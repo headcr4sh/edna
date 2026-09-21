@@ -320,9 +320,19 @@ abstract class PlayerJournalEventRecord {
   }
 
   factory PlayerJournalEventRecord.fromJson(final Map<String, dynamic> json) {
-    final record = _createFromJson(json);
-    record._rawJson = json;
-    return record;
+    try {
+      final record = _createFromJson(json);
+      record._rawJson = json;
+      return record;
+    } catch (e) {
+      final timestamp = json['timestamp'] != null
+          ? (DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now().toUtc())
+          : DateTime.now().toUtc();
+      final event = json['event'] != null ? json['event'].toString() : 'Unknown';
+      final record = PlayerJournalUnknownEventRecord(timestamp: timestamp, event: event);
+      record._rawJson = json;
+      return record;
+    }
   }
 
   factory PlayerJournalEventRecord.fromString(final String jsonString) => PlayerJournalEventRecord.fromJson(jsonDecode(jsonString) as Map<String, dynamic>);

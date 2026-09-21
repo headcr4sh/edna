@@ -15,6 +15,7 @@ import 'journal_log_file.dart' as journal_log_file;
 
 abstract class PlayerJournalEventRecordSource {
   Stream<PlayerJournalEventRecord> stream();
+  String? get activeFile => null;
 
   PlayerJournalEventRecordSource();
 
@@ -53,6 +54,9 @@ class DummyPlayerJournalEventRecordSource
   DummyPlayerJournalEventRecordSource() : _random = Random(1337);
 
   @override
+  String? get activeFile => 'assets/dummy/Journal.YYYY-MM-DDTAAAAAA.BB.log';
+
+  @override
   Stream<PlayerJournalEventRecord> stream() {
     _cachedStream ??= _buildStream().asBroadcastStream();
     return _cachedStream!;
@@ -87,6 +91,9 @@ class LocalPlayerJournalEventRecordSource
   final Directory _playerJournalPath;
   File? _currentJournalFile;
   Stream<PlayerJournalEventRecord>? _cachedStream;
+
+  @override
+  String? get activeFile => _currentJournalFile?.path;
 
   LocalPlayerJournalEventRecordSource(final Directory journalPath)
       : _playerJournalPath = journalPath {

@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'article.dart';
 import 'news.dart' as galnet;
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/elite_spinner.dart';
 
 class GalnetNewsPage extends StatefulWidget {
   const GalnetNewsPage({super.key});
@@ -23,40 +25,102 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Scaffold without AppBar so it blends seamlessly as a body page
     return FutureBuilder<List<Article>>(
       future: _newsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const EliteSpinner(
+            message: 'RECEIVING GALNET TRANSMISSION...',
+          );
         } else if (snapshot.hasError) {
-          return Center(child: Text('Error: ${snapshot.error}'));
+          return Center(
+              child: Text('Galnet Signal Error: ${snapshot.error}', style: const TextStyle(color: Colors.redAccent)));
         } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(child: Text('No news available.'));
+          return const Center(child: Text('NO GALNET DISPATCHES FOUND.', style: TextStyle(color: EdnaTheme.orange)));
         }
 
         final articles = snapshot.data!;
-        return ListView.separated(
-          padding: const EdgeInsets.all(8.0),
-          itemCount: articles.length,
-          separatorBuilder: (context, index) => const Divider(),
-          itemBuilder: (context, index) {
-            final article = articles[index];
-            return ListTile(
-              title: Text(article.title),
-              subtitle: Text(article.date,
-                  style: const TextStyle(color: Colors.orange)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ArticleDetailPage(article: article),
+        return Container(
+          color: EdnaTheme.bgBlack,
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16.0),
+            itemCount: articles.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 12),
+            itemBuilder: (context, index) {
+              final article = articles[index];
+              return Container(
+                  decoration: BoxDecoration(
+                    color: EdnaTheme.panelBg,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.4),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
-                );
-              },
-            );
-          },
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(4),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ArticleDetailPage(article: article),
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(14.0),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: EdnaTheme.orange.withValues(alpha: 0.1),
+                                border: Border.all(color: EdnaTheme.darkOrange),
+                              ),
+                              child: const Icon(Icons.newspaper, color: EdnaTheme.orange, size: 22),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    article.date.toUpperCase(),
+                                    style: const TextStyle(
+                                      color: EdnaTheme.darkOrange,
+                                      fontSize: 10,
+                                      letterSpacing: 1.2,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    article.title,
+                                    style: const TextStyle(
+                                      color: EdnaTheme.textHighEmphasis,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right, color: EdnaTheme.orange, size: 22),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ));
+            },
+          ),
         );
       },
     );
@@ -84,34 +148,59 @@ class ArticleDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Galnet Communication')),
+      appBar: AppBar(
+        title: const Text('GALNET TRANSMISSION'),
+        centerTitle: true,
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              article.title,
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              article.date,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(color: Colors.orange),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              _cleanContent(article.content),
-              style:
-                  Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
-            ),
-          ],
+        child: Container(
+          padding: const EdgeInsets.all(16.0),
+          decoration: BoxDecoration(
+            color: EdnaTheme.panelBg,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.satellite_alt, color: EdnaTheme.orange, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    'STATION DISPATCH • ${article.date}'.toUpperCase(),
+                    style: const TextStyle(
+                      color: EdnaTheme.darkOrange,
+                      fontSize: 11,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(color: EdnaTheme.panelBorder, height: 20),
+              Text(
+                article.title.toUpperCase(),
+                style: const TextStyle(
+                  color: EdnaTheme.orange,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                _cleanContent(article.content),
+                style: const TextStyle(
+                  color: EdnaTheme.textHighEmphasis,
+                  fontSize: 14,
+                  height: 1.6,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

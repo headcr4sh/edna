@@ -66,11 +66,11 @@ class _BonsoirMdnsManager extends MdnsManager {
     _discovery!.eventStream!.listen((event) {
       if (event is BonsoirDiscoveryServiceResolvedEvent) {
         final service = event.service;
-        final host = service.host;
-        if (host != null) {
+        final hostAddress = service.hostAddress;
+        if (hostAddress != null) {
           final mdnsService = MdnsService(
             name: service.name,
-            host: host,
+            host: hostAddress,
             port: service.port,
           );
           if (!_services.contains(mdnsService)) {

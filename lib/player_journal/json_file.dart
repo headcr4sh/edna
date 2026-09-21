@@ -29,11 +29,20 @@ class JsonFile<M> with ChangeNotifier {
           }
           if ([FileSystemEvent.create, FileSystemEvent.modify].contains(data.type)) {
             try {
-              _model = decoder(jsonDecode(_file.readAsStringSync()) as Map<String, dynamic>);
+              if (_file.existsSync()) {
+                final content = _file.readAsStringSync().trim();
+                if (content.isNotEmpty) {
+                  _model = decoder(jsonDecode(content) as Map<String, dynamic>);
+                } else {
+                  _model = null;
+                }
+              } else {
+                _model = null;
+              }
             } catch (e) {
               _model = null;
-              // File might does not (yet?) exist. That's o.k., though.
-              if (data != initialEvent) {
+              // File might be empty, deleted, or mid-write. Only rethrow if it wasn't initial read and not a format/file issue.
+              if (data != initialEvent && e is! FormatException) {
                 rethrow;
               }
             } finally {

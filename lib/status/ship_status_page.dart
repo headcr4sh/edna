@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/elite_spinner.dart';
 
 class ShipStatusPage extends StatefulWidget {
   const ShipStatusPage({super.key});
@@ -12,43 +13,163 @@ class ShipStatusPage extends StatefulWidget {
 class _ShipStatusPageState extends State<ShipStatusPage> {
   final _sessionStorage = SessionStorage();
 
+  Widget _buildMaterialRow(String title, int count, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: EdnaTheme.orange.withOpacity(0.1),
+              border: Border.all(color: EdnaTheme.darkOrange, width: 1),
+            ),
+            child: Icon(icon, color: EdnaTheme.orange, size: 20),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              title.toUpperCase(),
+              style: const TextStyle(
+                color: EdnaTheme.textHighEmphasis,
+                fontSize: 13,
+                letterSpacing: 1.1,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.black38,
+              borderRadius: BorderRadius.circular(3),
+              border: Border.all(color: EdnaTheme.panelBorder),
+            ),
+            child: Text(
+              '$count',
+              style: const TextStyle(
+                color: EdnaTheme.orange,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTelemetryItem(String label, String value, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(icon, color: EdnaTheme.darkOrange, size: 18),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label.toUpperCase(),
+              style: const TextStyle(
+                color: EdnaTheme.textMediumEmphasis,
+                fontSize: 12,
+                letterSpacing: 1.0,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: EdnaTheme.orange,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(final BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ship Status'),
+        title: const Text('SHIP TELEMETRY & INVENTORY'),
         centerTitle: true,
       ),
       body: ListenableBuilder(
         listenable: _sessionStorage,
         builder: (context, _) {
+          if (_sessionStorage.isLoading) {
+            return const EliteSpinner(
+              message: 'LOADING SHIP TELEMETRY...',
+            );
+          }
+
           final materials = _sessionStorage.materials;
+          final location = _sessionStorage.location;
+          final fsdJump = _sessionStorage.fsdJump;
+          final docked = _sessionStorage.docked;
+
+          final currentSystem = fsdJump?.starsystem ?? location?.starsystem ?? 'UNKNOWN SYSTEM';
+          final currentStation = docked?.stationname ?? location?.stationname ?? 'SPACEFLIGHT (IN SPACE)';
+          final isDocked = docked != null || (location?.docked ?? false);
+
           return ListView(
             padding: const EdgeInsets.all(16.0),
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Materials',
-                          style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.bold)),
-                      const Divider(),
-                      if (materials == null)
-                        const Text('No materials data received yet.')
-                      else ...[
-                        Text('Items: ${materials.items?.length ?? 0}'),
-                        Text(
-                            'Components: ${materials.components?.length ?? 0}'),
-                        Text(
-                            'Consumables: ${materials.consumables?.length ?? 0}'),
-                        Text('Data: ${materials.data?.length ?? 0}'),
-                      ]
-                    ],
-                  ),
-                ),
+              // Navigation Status HUD Panel
+              EdnaTheme.buildPanel(
+                children: [
+                  EdnaTheme.buildHeader('Navigation & Location Status', Icons.navigation),
+                  _buildTelemetryItem('Star System', currentSystem, Icons.public),
+                  const Divider(color: Colors.white12, height: 1),
+                  _buildTelemetryItem('Docking Status', isDocked ? 'DOCKED' : 'UNDOCKED', isDocked ? Icons.anchor : Icons.flight_takeoff),
+                  const Divider(color: Colors.white12, height: 1),
+                  _buildTelemetryItem('Station / Body', currentStation, Icons.business),
+                ],
+              ),
+
+              // On-Foot & Cargo Materials Panel
+              EdnaTheme.buildPanel(
+                children: [
+                  EdnaTheme.buildHeader('Ship & Backpack Inventory', Icons.inventory_2),
+                  if (materials == null)
+                    const Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: Text(
+                        'NO BACKPACK OR MATERIAL DATA RECEIVED YET.',
+                        style: TextStyle(color: EdnaTheme.textDisabled, fontSize: 12),
+                      ),
+                    )
+                  else ...[
+                    _buildMaterialRow(
+                      'Items & Assets',
+                      materials.items?.length ?? 0,
+                      Icons.category,
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    _buildMaterialRow(
+                      'Engineering Components',
+                      materials.components?.length ?? 0,
+                      Icons.build,
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    _buildMaterialRow(
+                      'Consumables & Cell Packs',
+                      materials.consumables?.length ?? 0,
+                      Icons.battery_charging_full,
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    _buildMaterialRow(
+                      'Encoded Data Logs',
+                      materials.data?.length ?? 0,
+                      Icons.memory,
+                    ),
+                  ],
+                ],
               ),
             ],
           );

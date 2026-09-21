@@ -12,9 +12,12 @@ import 'package:edna/news/news_page.dart';
 import 'package:edna/network/websocket_server.dart';
 
 import 'package:edna/app_mode.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart'
     show ServerStatus, ServerStatusLabel;
+
+import 'package:edna/status/ship_controls_page.dart';
 
 const String title = 'E.D.N.A.';
 
@@ -29,16 +32,17 @@ class _EdnaAppState extends State<EdnaApp> {
   UniqueKey _rawLogKey = UniqueKey();
 
   Map<String, Widget Function()> get _pages => {
-        'preferences': () => SettingsPage(onReset: _resetEventSource),
+        'ship_controls': () => const ShipControlsPage(),
         'ship_status': () => const ShipStatusPage(),
         'pilot_information': () => const PilotInformationPage(),
         'galnet_news': () => const GalnetNewsPage(),
+        'preferences': () => SettingsPage(onReset: _resetEventSource),
         'help_about': () => const AboutPage(),
         'raw_log': () => PlayerJournalEventRecordLogWidget(
             key: _rawLogKey, eventSource: _eventRecordSource),
       };
 
-  String _currentPage = 'ship_status';
+  String _currentPage = 'ship_controls';
 
   set currentPage(final String page) {
     setState(() => _currentPage = page);
@@ -94,6 +98,7 @@ class _EdnaAppState extends State<EdnaApp> {
 
   _EdnaAppState() {
     _eventRecordSource = PlayerJournalEventRecordSource.local();
+    _sessionStorage.listenTo(_eventRecordSource);
   }
 
   @override
@@ -245,12 +250,11 @@ class _EdnaAppState extends State<EdnaApp> {
                           ),
                           ServerStatusLabel(status: _serverStatus),
                           ListTile(
-                            title: const Text('Event Log'),
-                            subtitle:
-                                const Text('View the raw event log stream'),
-                            leading: const Icon(Icons.bug_report_outlined),
+                            title: const Text('Ship Controls'),
+                            subtitle: const Text('Systems & Flight Controls'),
+                            leading: const Icon(Icons.tune),
                             onTap: () {
-                              currentPage = 'raw_log';
+                              currentPage = 'ship_controls';
                               Scaffold.of(scaffoldContext).closeDrawer();
                             },
                           ),
@@ -323,11 +327,8 @@ class _EdnaAppState extends State<EdnaApp> {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             locale: _locale,
-            darkTheme: ThemeData.dark(useMaterial3: true),
-            theme: ThemeData(
-              useMaterial3: true,
-              primarySwatch: Colors.orange,
-            ),
+            darkTheme: EdnaTheme.darkTheme,
+            theme: EdnaTheme.lightTheme,
             themeMode: _themeMode,
             home: child,
           );
