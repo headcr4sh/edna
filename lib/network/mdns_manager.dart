@@ -1,115 +1,523 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:io'
+    show InternetAddressType, NetworkInterface, Platform, SocketException;
+
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter/foundation.dart';
 
-const String _serviceType = '_edna._tcp';
+/// The mDNS service type advertised by E.D.N.A. server instances.
+const String ednaServiceType = '_edna._tcp';
 
+/// The TCP port that E.D.N.A. server instances try to bind first.
+///
+/// A well-known port makes it possible to connect manually (see
+/// `Settings ▸ E.D.N.A. Server Selection ▸ Connect manually…`) in networks
+/// where mDNS multicast is blocked, e.g. by guest-WLAN access point
+/// isolation or by a VLAN between the gaming PC and the phone.
+const int ednaPreferredPort = 7500;
+
+/// The instance name that E.D.N.A. advertises via mDNS.
+String ednaAdvertisedServiceName() {
+  String hostname = 'Local Host';
+  try {
+    hostname = Platform.localHostname;
+  } catch (_) {
+    // `Platform.localHostname` may throw on some platforms/containers.
+  }
+  return 'E.D.N.A. on $hostname';
+}
+
+void _log(final String message) {
+  if (kDebugMode) {
+    debugPrint('[mdns] $message');
+  }
+}
+
+bool _looksLikeIpv4(final String host) =>
+    host.contains('.') && !host.contains(':');
+
+bool _isUnroutableIpv4(final String host) =>
+    host.startsWith('127.') || host.startsWith('169.254.');
+
+bool _isUnroutableIpv6(final String host) {
+  final value = host.toLowerCase();
+  return value == '::' ||
+      value == '::1' ||
+      value.startsWith('fe80') ||
+      value.startsWith('0:0:0:0:0:');
+}
+
+/// Picks the most useful address out of a resolved [BonsoirService].
+///
+/// Prefers a routable IPv4 address over IPv6: the E.D.N.A. WebSocket server
+/// only listens on IPv4, and mDNS records frequently carry a temporary
+/// global IPv6 address (or a link-local `fe80::` one) first, which the client
+/// would then fail to connect to.
+String? _bestHostOf(final BonsoirService service) {
+  final candidates =
+      service.hostAddresses.where((final a) => a.trim().isNotEmpty).toList();
+
+  final routableV4 =
+      candidates.where((final a) => _looksLikeIpv4(a) && !_isUnroutableIpv4(a));
+  if (routableV4.isNotEmpty) {
+    return routableV4.first;
+  }
+
+  final routableV6 =
+      candidates.where((final a) => !_looksLikeIpv4(a) && !_isUnroutableIpv6(a));
+  if (routableV6.isNotEmpty) {
+    return routableV6.first;
+  }
+
+  if (candidates.isNotEmpty) {
+    // Loop-back entries are still useful when server and client share a host.
+    return candidates.first;
+  }
+
+  // Fall back to the mDNS host name (e.g. `battlebook.local`).
+  final hostname = service.hostname?.trim();
+  if (hostname == null || hostname.isEmpty) {
+    return null;
+  }
+  return hostname.endsWith('.')
+      ? hostname.substring(0, hostname.length - 1)
+      : hostname;
+}
+
+/// A known E.D.N.A. server endpoint.
 class MdnsService {
+  /// The advertised instance name.
   final String name;
+
+  /// The host to connect to: an IP address if one could be determined,
+  /// otherwise the mDNS host name. Empty if the endpoint is not connectable.
   final String host;
+
+  /// The TCP port of the E.D.N.A. WebSocket server.
   final int port;
 
-  MdnsService({required this.name, required this.host, required this.port});
+  /// The mDNS (`*.local`) host name of the service, if the platform provided one.
+  final String? hostname;
+
+  /// All raw host addresses the platform reported for this service.
+  final List<String> addresses;
+
+  /// Whether the service record has been fully resolved.
+  final bool resolved;
+
+  const MdnsService({
+    required this.name,
+    required this.host,
+    required this.port,
+    this.hostname,
+    this.addresses = const <String>[],
+    this.resolved = false,
+  });
+
+  /// Whether [host] can actually be used to open a connection.
+  bool get isConnectable => host.isNotEmpty;
+
+  /// `host:port` representation, with IPv6 literals properly bracketed.
+  String get endpoint {
+    final h = _looksLikeIpv6(host) ? '[$host]' : host;
+    return '$h:$port';
+  }
+
+  bool _looksLikeIpv6(final String value) => value.contains(':');
+
+  MdnsService copyWith({
+    final String? host,
+    final String? hostname,
+    final int? port,
+    final List<String>? addresses,
+    final bool? resolved,
+  }) =>
+      MdnsService(
+        name: name,
+        host: host ?? this.host,
+        port: port ?? this.port,
+        hostname: hostname ?? this.hostname,
+        addresses: addresses ?? this.addresses,
+        resolved: resolved ?? this.resolved,
+      );
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is MdnsService &&
           runtimeType == other.runtimeType &&
+          name == other.name &&
           host == other.host &&
-          port == other.port;
+          port == other.port &&
+          hostname == other.hostname &&
+          resolved == other.resolved;
 
   @override
-  int get hashCode => host.hashCode ^ port.hashCode;
+  int get hashCode =>
+      name.hashCode ^ host.hashCode ^ port.hashCode ^ hostname.hashCode;
+
+  @override
+  String toString() => 'MdnsService($name @ $endpoint)';
 }
 
+/// Discovers E.D.N.A. server instances on the local network and announces
+/// this instance as a server, if applicable.
+///
+/// Announcing and discovering have *separate* lifecycles: stopping the local
+/// WebSocket server must not tear down the ability to discover remote servers.
 abstract class MdnsManager extends ChangeNotifier {
   static MdnsManager? _instance;
 
-  static MdnsManager get instance {
-    return _instance ??= _BonsoirMdnsManager();
-  }
+  static MdnsManager get instance => _instance ??= _BonsoirMdnsManager();
 
   static Future<void> initialize() async {
-    instance;
+    await instance.startDiscovery();
   }
 
-  static Future<MdnsManager> get({int? port}) async {
+  static Future<MdnsManager> get({final int? port}) async {
     final manager = instance;
+    await manager.startDiscovery();
     if (port != null) {
-      manager.startAnnouncing(port);
+      await manager.startAnnouncing(port);
     }
     return manager;
   }
 
+  /// All discovered endpoints that can be connected to.
   Set<MdnsService> get services;
-  void startAnnouncing(int port);
+
+  /// Discovered endpoints that have been announced but not resolved (yet).
+  Set<MdnsService> get pendingServices;
+
+  bool get isDiscovering;
+
+  bool get isAnnouncing;
+
+  int? get announcedPort;
+
+  /// The last error encountered while discovering or announcing, if any.
+  String? get lastError;
+
+  Future<void> startDiscovery();
+
+  Future<void> stopDiscovery();
+
+  /// Drops all known endpoints and runs a fresh discovery round.
+  Future<void> rescan();
+
+  Future<void> startAnnouncing(final int port,
+      {final List<String> hostAddresses = const <String>[]});
+
+  Future<void> stopAnnouncing();
+
+  /// Stops everything but keeps this manager usable.
   Future<void> stop();
+
+  /// All routable, non-loop-back IPv4 addresses of this host.
+  static Future<List<String>> localHostAddresses() async {
+    try {
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      return <String>[
+        for (final interface in interfaces)
+          for (final address in interface.addresses)
+            if (!_isUnroutableIpv4(address.address)) address.address,
+      ];
+    } on SocketException catch (e) {
+      _log('Could not enumerate local interfaces: $e');
+      return const <String>[];
+    } catch (e) {
+      _log('Could not enumerate local interfaces: $e');
+      return const <String>[];
+    }
+  }
 }
 
 class _BonsoirMdnsManager extends MdnsManager {
-  final Set<MdnsService> _services = {};
+  final Map<String, MdnsService> _entries = <String, MdnsService>{};
+  final Set<String> _resolveAttempts = <String>{};
+
   BonsoirDiscovery? _discovery;
+  StreamSubscription<BonsoirDiscoveryEvent>? _discoverySubscription;
+  bool _discovering = false;
+
   BonsoirBroadcast? _broadcast;
+  int? _announcedPort;
+
+  String? _lastError;
+  bool _notified = false;
+
+  _BonsoirMdnsManager();
 
   @override
-  Set<MdnsService> get services => _services;
+  Set<MdnsService> get services => _entries.values
+      .where((final s) => s.isConnectable)
+      .toList()
+      .sortedByName()
+      .toSet();
 
-  _BonsoirMdnsManager() {
-    _initDiscovery();
-  }
+  @override
+  Set<MdnsService> get pendingServices => _entries.values
+      .where((final s) => !s.isConnectable)
+      .toList()
+      .sortedByName()
+      .toSet();
 
-  Future<void> _initDiscovery() async {
-    _discovery = BonsoirDiscovery(type: _serviceType);
-    await _discovery!.initialize();
-    _discovery!.eventStream!.listen((event) {
-      if (event is BonsoirDiscoveryServiceResolvedEvent) {
-        final service = event.service;
-        final hostAddress = service.hostAddress;
-        if (hostAddress != null) {
-          final mdnsService = MdnsService(
-            name: service.name,
-            host: hostAddress,
-            port: service.port,
-          );
-          if (!_services.contains(mdnsService)) {
-            _services.add(mdnsService);
-            notifyListeners();
-          }
-        }
-      } else if (event is BonsoirDiscoveryServiceFoundEvent) {
-        event.service.resolve(_discovery!.serviceResolver);
-      } else if (event is BonsoirDiscoveryServiceLostEvent) {
-        _services.removeWhere((s) => s.name == event.service.name);
-        notifyListeners();
-      }
+  @override
+  bool get isDiscovering => _discovering;
+
+  @override
+  bool get isAnnouncing => _broadcast != null;
+
+  @override
+  int? get announcedPort => _announcedPort;
+
+  @override
+  String? get lastError => _lastError;
+
+  void _notify() {
+    if (_notified) {
+      return;
+    }
+    _notified = true;
+    // Coalesce bursts of discovery events into a single rebuild.
+    scheduleMicrotask(() {
+      _notified = false;
+      notifyListeners();
     });
-    await _discovery!.start();
+  }
+
+  // ---------------------------------------------------------------- discovery
+
+  @override
+  Future<void> startDiscovery() async {
+    if (_discovering && _discovery != null) {
+      return;
+    }
+    await _teardownDiscovery();
+
+    final discovery = BonsoirDiscovery(type: ednaServiceType);
+    try {
+      await discovery.initialize();
+      _discovery = discovery;
+      _discoverySubscription =
+          discovery.eventStream?.listen(_onDiscoveryEvent,
+              onError: (final Object error, final StackTrace stack) {
+        _lastError = 'mDNS discovery error: $error';
+        _log(_lastError!);
+        _notify();
+      });
+      await discovery.start();
+      _discovering = true;
+      _lastError = null;
+      _log('Started discovering `$ednaServiceType` services.');
+    } catch (e) {
+      _lastError =
+          'Could not start network discovery: $e';
+      _log(_lastError!);
+      await _teardownDiscovery();
+    }
+    _notify();
+  }
+
+  Future<void> _teardownDiscovery() async {
+    _discovering = false;
+    final subscription = _discoverySubscription;
+    final discovery = _discovery;
+    _discoverySubscription = null;
+    _discovery = null;
+    await subscription?.cancel();
+    try {
+      await discovery?.stop();
+    } catch (e) {
+      _log('Error while stopping discovery: $e');
+    }
   }
 
   @override
-  void startAnnouncing(int port) async {
-    if (_broadcast != null) {
-      await _broadcast!.stop();
+  Future<void> stopDiscovery() async {
+    await _teardownDiscovery();
+    _notify();
+  }
+
+  @override
+  Future<void> rescan() async {
+    _entries.clear();
+    _resolveAttempts.clear();
+    _notify();
+    await _teardownDiscovery();
+    await startDiscovery();
+  }
+
+  void _onDiscoveryEvent(final BonsoirDiscoveryEvent event) {
+    if (event is BonsoirDiscoveryServiceFoundEvent) {
+      final service = event.service;
+      _log('Found `${service.name}` (${service.type}).');
+      _register(service, resolved: false);
+      _resolve(service);
+    } else if (event is BonsoirDiscoveryServiceResolvedEvent) {
+      _log('Resolved `${event.service.name}` '
+          '${event.service.hostAddresses} ${event.service.hostname ?? ''}');
+      _register(event.service, resolved: true);
+    } else if (event is BonsoirDiscoveryServiceUpdatedEvent) {
+      // Some platforms deliver addresses/TXT data *after* the initial
+      // resolution through this event instead.
+      _register(event.service, resolved: true);
+    } else if (event is BonsoirDiscoveryServiceLostEvent) {
+      if (_entries.remove(event.service.name) != null) {
+        _resolveAttempts.remove(event.service.name);
+        _log('Lost `${event.service.name}`.');
+        _notify();
+      }
+    } else if (event is BonsoirDiscoveryServiceResolveFailedEvent) {
+      _log('Could not resolve `${event.service?.name ?? '?'}`; '
+          'falling back to the advertised host name.');
+      final service = event.service;
+      if (service != null) {
+        _register(service, resolved: false);
+      }
+    } else if (event is BonsoirDiscoveryStoppedEvent) {
+      _discovering = false;
+      _notify();
+    } else if (event is BonsoirDiscoveryStartedEvent) {
+      _discovering = true;
+      _notify();
+    }
+  }
+
+  void _resolve(final BonsoirService service) {
+    if (!_resolveAttempts.add(service.name)) {
+      return;
+    }
+    final resolver = _discovery?.serviceResolver;
+    if (resolver == null) {
+      return;
+    }
+    unawaited(() async {
+      try {
+        await service.resolve(resolver);
+      } catch (e) {
+        // Resolution is best-effort; the mDNS host name may still work.
+        _log('Resolving `${service.name}` failed: $e');
+      }
+    }());
+  }
+
+  /// Adds or upgrades the entry for [service]; returns whether anything changed.
+  bool _register(final BonsoirService service, {required final bool resolved}) {
+    final host = _bestHostOf(service);
+    final existing = _entries[service.name];
+
+    if (existing == null) {
+      _entries[service.name] = MdnsService(
+        name: service.name,
+        host: host ?? '',
+        port: service.port,
+        hostname: service.hostname,
+        addresses: List<String>.unmodifiable(service.hostAddresses),
+        resolved: resolved,
+      );
+      _notify();
+      return true;
     }
 
+    if (existing.host.isNotEmpty && (host == null || host.isEmpty)) {
+      // Keep the previously determined address, just update the resolution state.
+      if (existing.resolved == resolved) {
+        return false;
+      }
+      _entries[service.name] = existing.copyWith(resolved: resolved);
+      _notify();
+      return true;
+    }
+
+    final updated = existing.copyWith(
+      host: host,
+      hostname: service.hostname,
+      port: service.port,
+      addresses: List<String>.unmodifiable(service.hostAddresses),
+      resolved: resolved,
+    );
+    if (updated == existing) {
+      return false;
+    }
+    _entries[service.name] = updated;
+    _notify();
+    return true;
+  }
+
+  // ----------------------------------------------------------------- announce
+
+  @override
+  Future<void> startAnnouncing(final int port,
+      {final List<String> hostAddresses = const <String>[]}) async {
+    if (_broadcast != null && _announcedPort == port) {
+      return;
+    }
+    await stopAnnouncing();
+
     final service = BonsoirService(
-      name: 'E.D.N.A. on ${Platform.localHostname}',
-      type: _serviceType,
+      name: ednaAdvertisedServiceName(),
+      type: ednaServiceType,
       port: port,
+      hostAddresses: hostAddresses,
+      // Bonsoir requires a non-empty TXT record; some mDNS responders ignore
+      // services without one.
+      attributes: const <String, String>{'lib': 'bonsoir', 'app': 'edna'},
     );
 
-    _broadcast = BonsoirBroadcast(service: service);
-    await _broadcast!.initialize();
-    await _broadcast!.start();
+    try {
+      final broadcast = BonsoirBroadcast(service: service);
+      await broadcast.initialize();
+      await broadcast.start();
+      _broadcast = broadcast;
+      _announcedPort = port;
+      _lastError = null;
+      _log('Announcing `${service.name}` as `$ednaServiceType` on port $port'
+          '${hostAddresses.isEmpty ? '' : ' (${hostAddresses.join(', ')})'}.');
+    } catch (e) {
+      _lastError = 'Could not announce this instance on port $port: $e';
+      _log(_lastError!);
+    }
+    _notify();
+  }
+
+  @override
+  Future<void> stopAnnouncing() async {
+    final broadcast = _broadcast;
+    _broadcast = null;
+    _announcedPort = null;
+    if (broadcast == null) {
+      return;
+    }
+    try {
+      await broadcast.stop();
+      _log('Stopped announcing this instance.');
+    } catch (e) {
+      _log('Error while stopping announcement: $e');
+    }
+    _notify();
   }
 
   @override
   Future<void> stop() async {
-    await _discovery?.stop();
-    await _broadcast?.stop();
-    _discovery = null;
-    _broadcast = null;
+    await stopAnnouncing();
+    await stopDiscovery();
+    _entries.clear();
+    _resolveAttempts.clear();
+    _notify();
+  }
+}
+
+extension on List<MdnsService> {
+  List<MdnsService> sortedByName() {
+    final copy = <MdnsService>[...this]
+      ..sort((final a, final b) {
+        final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return byName != 0 ? byName : a.endpoint.compareTo(b.endpoint);
+      });
+    return copy;
   }
 }
