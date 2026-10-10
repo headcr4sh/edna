@@ -34,6 +34,7 @@ dependencies:
   win32: ^6.4.0
   bonsoir: ^7.1.5
   bonsoir_linux: ^7.1.0
+  xml: ^7.0.1
 
 dev_dependencies:
   build_runner: ^2.16.1
