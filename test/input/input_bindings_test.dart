@@ -88,6 +88,7 @@ void main() {
       expect(preset['HeadLookToggle']!.toggleOn, true);
       expect(preset['ToggleFlightAssist']!.toggleOn, false);
       expect(preset['PrimaryFire']!.toggleOn, isNull);
+      expect(preset['ToggleCargoScoop']!.toggleOn, true);
     });
 
     test('recognizes unbound actions', () {
@@ -218,12 +219,15 @@ void main() {
 
       await bindings.reload();
       expect(bindings.preset?.name, 'Custom');
+      expect(bindings.lastError, isNull);
 
       file.writeAsStringSync(
           '<Root PresetName="Broken" MajorVersion="4" MinorVersion="2"');
       await bindings.reload();
 
       expect(bindings.preset?.name, 'Custom');
+      // The reason is told to the user, see `LocalActionEmitter`.
+      expect(bindings.lastError, isA<FormatException>());
     });
 
     test('reports no bindings if the file disappears', () async {
@@ -254,6 +258,8 @@ void main() {
 
       expect(bindings.isAvailable, false);
       expect(bindings.preset, isNull);
+      // A missing file is not an error, it just means that no keys are bound.
+      expect(bindings.lastError, isNull);
     });
   });
 

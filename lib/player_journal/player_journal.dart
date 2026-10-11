@@ -74,6 +74,12 @@ class PlayerJournal with ChangeNotifier {
 
   late JsonFile<Status>? _status;
 
+  /// Whether the status file of a local Elite Dangerous installation is read.
+  ///
+  /// `false` in client mode, where the status of the ship can only be judged by
+  /// the events received from the server.
+  bool get hasLocalStatus => _status != null;
+
   Status get status =>
       (_status?.model) ??
       Status(

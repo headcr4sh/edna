@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:edna/input/action_emitter.dart' show ActionException;
+import 'package:edna/input/edna_actions.dart' show EdnaActions;
+import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
@@ -16,26 +19,45 @@ class ShipControlsPage extends StatefulWidget {
 class _ShipControlsPageState extends State<ShipControlsPage> {
   late final PlayerJournal _playerJournal;
   late final SessionStorage _sessionStorage;
+  late final EdnaActions _actions;
 
   @override
   void initState() {
     super.initState();
     _playerJournal = PlayerJournal();
     _sessionStorage = SessionStorage();
+    _actions = EdnaActions();
     _playerJournal.addListener(_onStateChange);
     _sessionStorage.addListener(_onStateChange);
+    _actions.addListener(_onStateChange);
   }
 
   @override
   void dispose() {
     _playerJournal.removeListener(_onStateChange);
     _sessionStorage.removeListener(_onStateChange);
+    _actions.removeListener(_onStateChange);
     super.dispose();
   }
 
   void _onStateChange() {
     if (mounted) {
       setState(() {});
+    }
+  }
+
+  /// Triggers [action] and tells the user if that did not work: the key is not
+  /// bound, this instance is not connected to its server, ... see [EdnaActions].
+  Future<void> _trigger(final GameAction action) async {
+    try {
+      await _actions.trigger(action);
+    } on ActionException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(error.message),
+          duration: const Duration(seconds: 4),
+        ));
+      }
     }
   }
 
@@ -66,7 +88,10 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     }
 
     final status = _playerJournal.status;
-    final isGameRunning = _sessionStorage.isGameRunning && status.online;
+    // The status file is only readable where the game runs, so instances in
+    // client mode judge the game session by the events of the server alone.
+    final isGameRunning = _sessionStorage.isGameRunning &&
+        (!_playerJournal.hasLocalStatus || status.online);
 
     final hudMode = status.hudMode;
     final isCombatMode = hudMode == HudMode.combat;
@@ -98,6 +123,16 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
 
   Widget _buildSystemStatusBanner(bool isGameRunning, Status status) {
     final bannerColor = isGameRunning ? EdnaTheme.orange : Colors.redAccent;
+    final String details;
+    if (!isGameRunning) {
+      details =
+          'No active game session (Game shut down or offline). Controls disabled.';
+    } else {
+      final unavailable = _actions.unavailableReason;
+      details = unavailable == null
+          ? 'Live journal stream active. Controls connected.'
+          : 'Controls unavailable: $unavailable';
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -127,9 +162,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                   ),
                 ),
                 Text(
-                  isGameRunning
-                      ? 'Live journal stream active. Controls connected.'
-                      : 'No active game session (Game shut down or offline). Controls disabled.',
+                  details,
                   style: TextStyle(
                     color: EdnaTheme.textMediumEmphasis,
                     fontSize: 12,
@@ -248,6 +281,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     activeColor: EdnaTheme.orange,
                     icon: Icons.flight_land,
                     isGameRunning: isGameRunning,
+                    action: GameAction.landingGear,
                   ),
                   _buildControlTile(
                     title: 'FLIGHT ASSIST',
@@ -257,6 +291,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     offText: 'OFF',
                     onText: 'ON',
                     isGameRunning: isGameRunning,
+                    action: GameAction.flightAssist,
                   ),
                   _buildControlTile(
                     title: 'CARGO SCOOP',
@@ -264,6 +299,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     activeColor: EdnaTheme.orange,
                     icon: Icons.inventory_2_outlined,
                     isGameRunning: isGameRunning,
+                    action: GameAction.cargoScoop,
                   ),
                   _buildControlTile(
                     title: 'HARDPOINTS',
@@ -271,6 +307,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     activeColor: Colors.deepOrangeAccent,
                     icon: Icons.shield,
                     isGameRunning: isGameRunning,
+                    action: GameAction.hardpoints,
                   ),
                 ],
               );
@@ -320,6 +357,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     activeColor: Colors.greenAccent,
                     icon: Icons.remove_red_eye,
                     isGameRunning: isGameRunning,
+                    action: GameAction.nightVision,
                   ),
                   _buildControlTile(
                     title: 'SHIP LIGHTS',
@@ -327,6 +365,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     activeColor: Colors.amberAccent,
                     icon: Icons.lightbulb,
                     isGameRunning: isGameRunning,
+                    action: GameAction.shipLights,
                   ),
                 ],
               );
@@ -360,6 +399,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     activeColor: Colors.blueAccent,
                     icon: Icons.rocket_launch,
                     isGameRunning: isGameRunning,
+                    action: GameAction.supercruise,
                   ),
                   _buildControlTile(
                     title: 'FSD CHARGING',
@@ -393,15 +433,20 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     );
   }
 
+  /// One system of the ship: its state and, if [action] is given and can be
+  /// triggered from this instance, a control to toggle it, see [EdnaActions].
   Widget _buildControlTile({
     required String title,
     required bool isActive,
     required Color activeColor,
     required IconData icon,
     required bool isGameRunning,
+    GameAction? action,
     String onText = 'DEPLOYED',
     String offText = 'RETRACTED',
   }) {
+    final canTrigger =
+        action != null && isGameRunning && _actions.isActionAvailable(action);
     final effectiveColor = !isGameRunning
         ? EdnaTheme.textDisabled
         : (isActive ? activeColor : EdnaTheme.textMediumEmphasis);
@@ -461,16 +506,63 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               ],
             ),
           ),
-          Switch(
-            value: isGameRunning && isActive,
-            onChanged: isGameRunning ? (val) {} : null,
-            activeColor: activeColor,
-            activeTrackColor: activeColor.withOpacity(0.3),
-            inactiveThumbColor: Colors.grey.shade600,
-            inactiveTrackColor: Colors.black45,
-          ),
+          if (action == null)
+            // A system whose state E.D.N.A. can show but not change.
+            _buildStateIndicator(effectiveColor)
+          else
+            Tooltip(
+              message: _triggerDescription(action),
+              child: Switch(
+                value: isGameRunning && isActive,
+                onChanged: canTrigger ? (_) => _trigger(action) : null,
+                activeColor: activeColor,
+                activeTrackColor: activeColor.withOpacity(0.3),
+                inactiveThumbColor: Colors.grey.shade600,
+                inactiveTrackColor: Colors.black45,
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  /// A lamp showing the state of a system which cannot be toggled from here.
+  Widget _buildStateIndicator(final Color color) {
+    return Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
+        boxShadow: [
+          BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 6)
+        ],
+      ),
+    );
+  }
+
+  /// What tapping the control of [action] does, including the key which gets
+  /// pressed - which only instances that read the key bindings of the player
+  /// know.
+  String _triggerDescription(final GameAction action) {
+    final binding = _actions.bindingOf(action);
+    if (binding != null) {
+      return 'Triggers ${action.label} in Elite Dangerous, '
+          'bound to ${_keyLabel(binding.key)}.';
+    }
+    return _actions.unavailableReason ??
+        'Triggers ${action.label} in Elite Dangerous.';
+  }
+
+  /// Turns a key name of a key bindings file into something readable:
+  /// `Key_LeftBracket` becomes `Left Bracket`.
+  static String _keyLabel(final String key) {
+    final name = key.startsWith('Key_') ? key.substring('Key_'.length) : key;
+    final words = name.split(RegExp('(?<=[a-z0-9])(?=[A-Z])|_'));
+    return words
+        .map((word) => word.isEmpty
+            ? word
+            : word[0].toUpperCase() + word.substring(1).toLowerCase())
+        .join(' ');
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:edna/help/about_page.dart';
+import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/settings/settings_page.dart';
 import 'package:edna/status/ship_status_page.dart';
@@ -58,29 +59,48 @@ class _EdnaAppState extends State<EdnaApp> {
 
   late PlayerJournalEventRecordSource _eventRecordSource;
 
+  /// Configures the source of player journal events and the emitter of game
+  /// actions, both of which depend on the mode of this instance.
   void _resetEventSource() {
     setState(() {
       _sessionStorage.clear();
       final settings = EdnaAppSettings();
       final mode = settings.mode;
       final localPath = PlayerJournal.localJournalPath();
+      final actions = EdnaActions();
 
       if (mode == EdnaAppMode.dummy) {
         _eventRecordSource = PlayerJournalEventRecordSource.dummy();
         WebsocketServer().stop();
-      } else if (mode == EdnaAppMode.client || (mode == EdnaAppMode.server && localPath == null)) {
+        actions.configure(EdnaAppMode.dummy);
+      } else if (mode == EdnaAppMode.client ||
+          (mode == EdnaAppMode.server && localPath == null)) {
         if (settings.serverHost != null && settings.serverPort != null) {
-          _eventRecordSource = PlayerJournalEventRecordSource.websocket(settings.serverHost!, settings.serverPort!);
+          final source = PlayerJournalEventRecordSource.websocket(
+              settings.serverHost!, settings.serverPort!);
+          _eventRecordSource = source;
+          // Actions are not triggered here but sent to the server, which has the
+          // key bindings of the player and presses the keys on the machine the
+          // game runs on.
+          actions.configure(EdnaAppMode.client,
+              transport: source.actionTransport);
           if (localPath == null && mode == EdnaAppMode.server) {
-             debugPrint('No local journal found while in server mode. Switching to client mode.');
+            debugPrint(
+                'No local journal found while in server mode. Switching to client mode.');
           }
         } else {
           _eventRecordSource = PlayerJournalEventRecordSource.dummy();
+          actions.configure(EdnaAppMode.client);
         }
         WebsocketServer().stop();
       } else {
-        _eventRecordSource = PlayerJournalEventRecordSource.local(path: localPath);
-        WebsocketServer().start(_eventRecordSource);
+        _eventRecordSource =
+            PlayerJournalEventRecordSource.local(path: localPath);
+        // This instance runs where the game runs: it triggers actions itself and
+        // does so for the clients connected to it, too.
+        actions.configure(EdnaAppMode.server);
+        WebsocketServer()
+            .start(_eventRecordSource, onActionRequest: actions.trigger);
       }
       _sessionStorage.listenTo(_eventRecordSource);
       _rawLogKey = UniqueKey();

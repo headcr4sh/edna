@@ -4,6 +4,8 @@
 /// `false` on platforms where key presses cannot be emitted.
 const supported = false;
 
+String? availabilityError() => 'Key presses cannot be emitted on this platform';
+
 Future<void> pressKey(final String key) async =>
     throw UnsupportedError('Pressing keys is not supported on this platform');
 

@@ -334,8 +334,9 @@ bool? _parseFlag(final XmlElement parent, final String name) {
 /// [notifyListeners] is called whenever the parsed contents actually changed.
 ///
 /// Access to the local file system is only available when E.D.N.A. runs in
-/// server mode, so instances of this class should only be created in that
-/// mode. No instance is created by the application so far.
+/// server mode, so instances of this class are only created in that mode -
+/// currently by `LocalActionEmitter`, which uses them to find the key an action
+/// is bound to.
 ///
 /// ```dart
 /// final bindings = InputBindings.custom();
@@ -363,6 +364,7 @@ class InputBindings with ChangeNotifier {
   final Duration _syncDebounce;
 
   InputPreset? _preset;
+  Object? _lastError;
   DateTime? _lastSynchronized;
   StreamSubscription<FileSystemEvent>? _watchSubscription;
   Timer? _syncTimer;
@@ -383,6 +385,10 @@ class InputBindings with ChangeNotifier {
 
   /// `true` if the bindings file exists and has been read successfully.
   bool get isAvailable => _preset != null;
+
+  /// The error of the last attempt to read the bindings file, `null` if the
+  /// last attempt succeeded - or has not happened, yet, see [isAvailable].
+  Object? get lastError => _lastError;
 
   /// The control with the given action [name], if any.
   InputAction? action(final String name) => _preset?[name];
@@ -418,6 +424,7 @@ class InputBindings with ChangeNotifier {
     _watchSubscription = null;
     unawaited(subscription?.cancel());
     _preset = null;
+    _lastError = null;
   }
 
   @override
@@ -509,8 +516,13 @@ class InputBindings with ChangeNotifier {
       }
     }
 
-    if (_closed || lastError != null) {
+    if (_closed) {
+      return;
+    }
+    _lastError = lastError;
+    if (lastError != null) {
       // Keep the last known state if the file could not be read at all.
+      notifyListeners();
       return;
     }
 

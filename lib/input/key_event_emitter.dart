@@ -16,6 +16,12 @@ class KeyEventEmitter {
   /// Whether key presses can be emitted on the current platform.
   bool get supported => impl.supported;
 
+  /// The reason why key presses cannot be emitted, `null` if they can be.
+  ///
+  /// On Linux this distinguishes a missing `uinput` kernel module from missing
+  /// permissions to write `/dev/uinput`, see `input_linux.dart`.
+  String? get availabilityError => impl.availabilityError();
+
   /// Emits a key press (key down and key up again) of the key called [key].
   ///
   /// Besides numeric key codes, the names of the keys used in Elite Dangerous

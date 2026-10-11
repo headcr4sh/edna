@@ -3,6 +3,10 @@ import 'dart:io' show Directory, File, sleep, WebSocket;
 import 'dart:math' show Random;
 import 'dart:convert' show jsonDecode, utf8, LineSplitter;
 
+import 'package:edna/input/action_emitter.dart'
+    show ActionException, ActionTransport;
+import 'package:edna/input/game_action.dart' show GameAction;
+import 'package:edna/network/protocol.dart' show KeyPressMessage;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart';
 
@@ -16,6 +20,11 @@ import 'journal_log_file.dart' as journal_log_file;
 abstract class PlayerJournalEventRecordSource {
   Stream<PlayerJournalEventRecord> stream();
   String? get activeFile => null;
+
+  /// Sources which are connected to a remote E.D.N.A. instance can send actions
+  /// back to it, which is then triggered on the machine Elite Dangerous runs
+  /// on. `null` for sources which are not fed by another instance.
+  ActionTransport? get actionTransport => null;
 
   PlayerJournalEventRecordSource();
 
@@ -179,13 +188,49 @@ class LocalPlayerJournalEventRecordSource
   }
 }
 
-class WebsocketPlayerJournalEventRecordSource extends PlayerJournalEventRecordSource {
+/// Receives player journal events from an E.D.N.A. server instance.
+///
+/// The connection is bidirectional: actions can be sent back to the server,
+/// which emits the key presses on the machine Elite Dangerous runs on, see
+/// [send] and `Protocol`.
+class WebsocketPlayerJournalEventRecordSource extends PlayerJournalEventRecordSource implements ActionTransport {
   final String _host;
   final int _port;
   WebSocket? _socket;
   Stream<PlayerJournalEventRecord>? _cachedStream;
+  final ValueNotifier<bool> _connected = ValueNotifier<bool>(false);
 
   WebsocketPlayerJournalEventRecordSource(this._host, this._port);
+
+  /// The address of the server this source receives events from.
+  String get serverAddress => '$_host:$_port';
+
+  @override
+  bool get isConnected => _connected.value;
+
+  /// Notifies about the connection to the server going up and down.
+  @override
+  Listenable? get changes => _connected;
+
+  @override
+  ActionTransport? get actionTransport => this;
+
+  /// Asks the server to trigger [action] for the player.
+  @override
+  Future<void> send(final GameAction action) async {
+    final socket = _socket;
+    if (socket == null) {
+      throw ActionException(
+          'No connection to the E.D.N.A. server at $serverAddress.');
+    }
+    try {
+      socket.add(KeyPressMessage(action).encode());
+    } on Object catch (error) {
+      throw ActionException(
+          'Could not send ${action.label} to the E.D.N.A. server at '
+          '$serverAddress: $error');
+    }
+  }
 
   @override
   Stream<PlayerJournalEventRecord> stream() {
@@ -198,6 +243,7 @@ class WebsocketPlayerJournalEventRecordSource extends PlayerJournalEventRecordSo
       StreamController<PlayerJournalEventRecord>? ctrl;
       try {
         _socket = await WebSocket.connect('ws://$_host:$_port');
+        _connected.value = true;
         debugPrint('Connected to generic WebSocket E.D.N.A provider at ws://$_host:$_port');
         
         ctrl = StreamController<PlayerJournalEventRecord>();
@@ -229,6 +275,7 @@ class WebsocketPlayerJournalEventRecordSource extends PlayerJournalEventRecordSo
         await ctrl?.close();
         _socket?.close();
         _socket = null;
+        _connected.value = false;
       }
       await Future.delayed(const Duration(seconds: 5));
     }

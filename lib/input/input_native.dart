@@ -15,6 +15,18 @@ import './input_windows.dart' as windows;
 /// Whether key presses can be emitted on the current platform.
 bool get supported => Platform.isLinux || Platform.isWindows;
 
+/// The reason why key presses cannot be emitted, `null` if they can be.
+String? availabilityError() {
+  if (Platform.isLinux) {
+    return linux.availabilityError();
+  }
+  if (Platform.isWindows) {
+    // Sending messages to the focused window always works.
+    return null;
+  }
+  return unsupported.availabilityError();
+}
+
 Future<void> pressKey(final String key) {
   if (Platform.isLinux) {
     return linux.pressKey(key);
