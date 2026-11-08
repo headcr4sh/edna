@@ -1,0 +1,414 @@
+import 'dart:convert' show base64Url, jsonDecode, jsonEncode, utf8;
+import 'dart:math' show Random;
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:http/http.dart' show Client, Response;
+
+import 'frontier_cache.dart' show FrontierCache, frontierCacheTtl;
+
+/// The base address of the Frontier Auth service, the OAuth2 provider of
+/// Frontier Developments, see
+/// <https://hosting.zaonce.net/docs/oauth2/instructions.html>.
+const String frontierAuthBaseUrl = 'https://auth.frontierstore.net';
+
+/// What E.D.N.A. asks Frontier for: the identity of the player and access to
+/// their Companion API information.
+const String frontierDefaultScope = 'auth capi';
+
+/// E.D.N.A. does not care which store a player bought Elite Dangerous in, so it
+/// accepts every login Frontier offers.
+const String frontierDefaultAudience = 'all';
+
+/// The client id E.D.N.A. logs in with when the player configured none.
+///
+/// Registered for `https://localhost:7500/oauth/callback`, the address a server
+/// instance answers at, see `FrontierAuth.redirectUri`. Public on purpose: it
+/// ships with the app, needs no secret and PKCE protects every login, so nobody
+/// has to hand out credentials to use E.D.N.A.
+const String frontierBuiltInClientId = 'd24f7154-ba9d-452c-a1d2-3e57b75c9f97';
+
+/// Frontier did not log the player in.
+///
+/// The message is phrased for users of the app, as it is shown to them when a
+/// login stays broken.
+final class FrontierAuthException implements Exception {
+  const FrontierAuthException(this.message);
+
+  /// What went wrong.
+  final String message;
+
+  @override
+  String toString() => 'FrontierAuthException: $message';
+}
+
+/// The tokens a player obtained from Frontier together with the name Frontier
+/// knows them by.
+final class FrontierSession {
+  const FrontierSession({
+    required this.accessToken,
+    required this.expiresAt,
+    this.refreshToken,
+    this.user,
+  });
+
+  /// The token to send to the Frontier APIs as `Authorization: Bearer`.
+  final String accessToken;
+
+  /// When [accessToken] stops being accepted. Frontier access tokens are short
+  /// lived, which is why [refreshToken] has to be kept around.
+  final DateTime expiresAt;
+
+  /// The token which yields a fresh [accessToken], `null` if Frontier did not
+  /// give one - then this session cannot outlive [expiresAt].
+  ///
+  /// Frontier replaces this token with every refresh, so it has to be stored
+  /// again each time.
+  final String? refreshToken;
+
+  /// The name Frontier knows the player by. Only this is kept of the account
+  /// details Frontier sends, see [FrontierOAuth.displayName].
+  final String? user;
+
+  /// Whether [accessToken] is past the point Frontier told us it would work.
+  bool get isExpired => !DateTime.now().isBefore(expiresAt);
+
+  String toJsonString() => jsonEncode(<String, Object?>{
+    'accessToken': accessToken,
+    'expiresAt': expiresAt.toIso8601String(),
+    'refreshToken': refreshToken,
+    'user': user,
+  });
+
+  /// Throws what [jsonDecode] and [DateTime.parse] throw for a value which is
+  /// not one of this class' own [toJsonString]s, see
+  /// `FrontierAuth._restoreSession`.
+  factory FrontierSession.fromJsonString(final String value) {
+    final json = jsonDecode(value) as Map<String, Object?>;
+    return FrontierSession(
+      accessToken: json['accessToken']! as String,
+      expiresAt: DateTime.parse(json['expiresAt']! as String),
+      refreshToken: json['refreshToken'] as String?,
+      user: json['user'] as String?,
+    );
+  }
+
+  /// This session with the tokens of a refreshed login, keeping the name of the
+  /// player.
+  FrontierSession withUser(final String? user) => FrontierSession(
+    accessToken: accessToken,
+    expiresAt: expiresAt,
+    refreshToken: refreshToken,
+    user: user ?? this.user,
+  );
+
+  @override
+  String toString() =>
+      'FrontierSession(${user ?? '<no name>'}, expires $expiresAt)';
+}
+
+/// Client of the Frontier Auth service: the OAuth2 authorization code grant
+/// with PKCE.
+///
+/// Only E.D.N.A. instances in server mode talk to Frontier, see `FrontierAuth`,
+/// because the service expects a redirect URI which has to point at a host the
+/// browser of the player can reach and because a client secret must never leave
+/// the machine it is configured on.
+class FrontierOAuth {
+  FrontierOAuth({
+    required this.clientId,
+    this.clientSecret = '',
+    this.scope = frontierDefaultScope,
+    this.audience = frontierDefaultAudience,
+    this.cache,
+    final Client? httpClient,
+  }) : _http = httpClient ?? Client();
+
+  /// The OAuth2 client id Frontier issued for this application.
+  final String clientId;
+
+  /// The secret belonging to [clientId], empty for applications which log in
+  /// without one - which is what PKCE is there for.
+  final String clientSecret;
+
+  /// What access [FrontierSession.accessToken] gives.
+  final String scope;
+
+  /// Which stores a player may log in with.
+  final String audience;
+
+  /// Where the answers of the Frontier APIs are kept between runs, `null` for
+  /// a client which asks Frontier on every request, see [cachedGet].
+  final FrontierCache? cache;
+
+  final Client _http;
+
+  /// The account details of the logged in player, the only answer of the
+  /// Frontier Auth service E.D.N.A. keeps, see [displayName].
+  static const String accountUrl = '$frontierAuthBaseUrl/me';
+
+  /// Proof key of the login which is in progress, see [_challengeOf].
+  String? _codeVerifier;
+
+  /// Random value handed to Frontier and expected back, which is what makes a
+  /// redirect arriving here belong to a login this instance started.
+  String? _state;
+
+  /// The redirect URI [loginUrl] told Frontier about; the token exchange has to
+  /// name exactly the address the browser was sent to.
+  String? _redirectUri;
+
+  /// The address of the Frontier login page for a player, asking them to let
+  /// this application see their account.
+  ///
+  /// [redirectUri] is the address Frontier is to send the browser back to,
+  /// which has to be one registered for [clientId] at Frontier. The result of
+  /// the login arrives there as query parameters, see [completeLogin].
+  String loginUrl({required final String redirectUri}) {
+    final verifier = _randomToken();
+    _codeVerifier = verifier;
+    _state = _randomToken();
+    _redirectUri = redirectUri;
+    return Uri.parse('$frontierAuthBaseUrl/auth')
+        .replace(
+          queryParameters: {
+            'response_type': 'code',
+            'client_id': clientId,
+            'redirect_uri': redirectUri,
+            'scope': scope,
+            'audience': audience,
+            'state': _state!,
+            'code_challenge': pkceChallengeOf(verifier),
+            'code_challenge_method': 'S256',
+          },
+        )
+        .toString();
+  }
+
+  /// The session behind the authorization code Frontier redirected the browser
+  /// back with.
+  ///
+  /// [query] are the query parameters of that redirect. Throws
+  /// [FrontierAuthException] if the redirect does not belong to a login started
+  /// with [loginUrl], if Frontier says the player is not allowed in or if the
+  /// code cannot be exchanged for a session.
+  Future<FrontierSession> completeLogin(final Map<String, String> query) async {
+    final state = _state;
+    final verifier = _codeVerifier;
+    final redirectUri = _redirectUri;
+    // A redirect nobody asked for could carry a code an attacker controls.
+    if (state == null ||
+        verifier == null ||
+        redirectUri == null ||
+        query['state'] != state) {
+      _state = null;
+      _codeVerifier = null;
+      throw const FrontierAuthException(
+        'This login does not match the one this E.D.N.A. instance started. '
+        'Ask the player to start the login again.',
+      );
+    }
+    _state = null;
+    final error = query['error'];
+    if (error != null) {
+      _codeVerifier = null;
+      final description = query['error_description'];
+      throw FrontierAuthException(
+        'Frontier did not log the player in: '
+        '${description == null || description.isEmpty ? error : description}',
+      );
+    }
+    final code = query['code'];
+    if (code == null || code.isEmpty) {
+      _codeVerifier = null;
+      throw const FrontierAuthException(
+        'The response from Frontier carries no authorization code.',
+      );
+    }
+    final session = await _token({
+      'grant_type': 'authorization_code',
+      'code': code,
+      'redirect_uri': redirectUri,
+      'code_verifier': verifier,
+    });
+    _codeVerifier = null;
+    // Whatever the cache holds belongs to whoever was logged in here before.
+    await cache?.clear();
+    return session.withUser(await displayName(session.accessToken));
+  }
+
+  /// The session of [session] with a fresh access token.
+  ///
+  /// Frontier replaces the refresh token too, so the result has to replace
+  /// [session] wherever it is stored.
+  Future<FrontierSession> refresh(final FrontierSession session) async {
+    final refreshToken = session.refreshToken;
+    if (refreshToken == null || refreshToken.isEmpty) {
+      throw const FrontierAuthException(
+        'The login at Frontier has expired and cannot be renewed. Ask the '
+        'player to log in again.',
+      );
+    }
+    final refreshed = await _token({
+      'grant_type': 'refresh_token',
+      'refresh_token': refreshToken,
+    });
+    // Refreshed tokens may say less about a player than the original ones, so
+    // the name which is already known is kept.
+    return refreshed.withUser(
+      await displayName(refreshed.accessToken) ?? session.user,
+    );
+  }
+
+  /// The name Frontier knows the holder of [accessToken] by, `null` if Frontier
+  /// does not tell or says something this version does not understand.
+  ///
+  /// The answer also carries personal data of the player - their address, their
+  /// given and family name - of which only the name to show is kept.
+  Future<String?> displayName(final String accessToken) async {
+    final account = await cachedGet(accountUrl, accessToken);
+    if (account == null) {
+      return null;
+    }
+    final name =
+        '${account['firstname'] ?? ''} ${account['lastname'] ?? ''}'.trim();
+    return name.isEmpty ? account['customer_id']?.toString() : name;
+  }
+
+  /// What a `GET` of [url] answers with: straight out of [cache] as long as an
+  /// answer of less than [maxAge] is kept, from Frontier otherwise, in which
+  /// case it is stored in [cache] for the next [frontierCacheTtl].
+  ///
+  /// `null` if Frontier refuses the request or answers with something which is
+  /// no JSON object - the answer of a request which went wrong is worth neither
+  /// showing nor keeping.
+  Future<Map<String, Object?>?> cachedGet(
+    final String url,
+    final String accessToken, {
+    final Duration maxAge = frontierCacheTtl,
+  }) async {
+    final cached = await cache?.read(url, maxAge: maxAge);
+    if (cached != null) {
+      return cached;
+    }
+    try {
+      final response = await _http.get(
+        Uri.parse(url),
+        headers: {
+          'Authorization': 'Bearer $accessToken',
+          'Accept': 'application/json',
+        },
+      );
+      if (response.statusCode != 200) {
+        return null;
+      }
+      final Object? json = jsonDecode(response.body);
+      if (json is! Map<String, Object?>) {
+        return null;
+      }
+      await cache?.write(url, json);
+      return json;
+    } on Object {
+      return null;
+    }
+  }
+
+  void close() => _http.close();
+
+  /// Requests tokens from Frontier, [parameters] naming the grant and what it
+  /// needs.
+  Future<FrontierSession> _token(final Map<String, String> parameters) async {
+    final response = await _http.post(
+      Uri.parse('$frontierAuthBaseUrl/token'),
+      headers: const <String, String>{'Accept': 'application/json'},
+      body: <String, String>{
+        ...parameters,
+        'client_id': clientId,
+        if (clientSecret.isNotEmpty) 'client_secret': clientSecret,
+      },
+    );
+    if (response.statusCode != 200) {
+      throw FrontierAuthException(_errorOf(response));
+    }
+    final Object? json;
+    try {
+      json = jsonDecode(response.body);
+    } on FormatException {
+      throw FrontierAuthException(
+        'Frontier answered the token request with something that is not '
+        'JSON (HTTP ${response.statusCode}).',
+      );
+    }
+    if (json is! Map<String, Object?>) {
+      throw const FrontierAuthException(
+        'Frontier answered the token request without a JSON object.',
+      );
+    }
+    final accessToken = json['access_token'];
+    if (accessToken is! String || accessToken.isEmpty) {
+      throw const FrontierAuthException(
+        'Frontier did not hand out an access token.',
+      );
+    }
+    return FrontierSession(
+      accessToken: accessToken,
+      expiresAt: _expiryOf(json),
+      refreshToken: json['refresh_token'] as String?,
+    );
+  }
+
+  /// What Frontier says about a failed request, phrased for players.
+  static String _errorOf(final Response response) {
+    try {
+      final json = jsonDecode(response.body) as Map<String, Object?>;
+      final description = json['error_description'];
+      if (description is String && description.isNotEmpty) {
+        return description;
+      }
+      final error = json['error'];
+      if (error is String && error.isNotEmpty) {
+        return error;
+      }
+    } on Object {
+      // Anything which is no error JSON at all ends up below.
+    }
+    return 'Frontier answered with HTTP ${response.statusCode}.';
+  }
+
+  /// When the tokens of a response stop being valid.
+  ///
+  /// Frontier answers with an absolute `expiry` timestamp, the OAuth2
+  /// specification with a relative `expires_in`; both are accepted, so that
+  /// Frontier moving to the specification does not break logins.
+  static DateTime _expiryOf(final Map<String, Object?> json) {
+    final expiry = json['expiry'];
+    if (expiry is num) {
+      return DateTime.fromMillisecondsSinceEpoch((expiry * 1000).toInt());
+    }
+    final expiresIn = json['expires_in'];
+    if (expiresIn is num) {
+      return DateTime.now().add(Duration(seconds: expiresIn.toInt()));
+    }
+    // Frontier access tokens are valid for half an hour.
+    return DateTime.now().add(const Duration(minutes: 25));
+  }
+
+  /// The PKCE challenge of [verifier]: its SHA-256 hash in base64url without
+  /// padding, which is what Frontier asks for when it sees the verifier again.
+  /// See RFC 7636, section 4.2.
+  @visibleForTesting
+  static String pkceChallengeOf(final String verifier) => _withoutPadding(
+    base64Url.encode(sha256.convert(utf8.encode(verifier)).bytes),
+  );
+
+  /// A random, URL safe value: 32 random bytes, base64url encoded without
+  /// padding, which is what makes both a PKCE verifier and a state valid.
+  static String _randomToken() => _withoutPadding(
+    base64Url.encode(List<int>.generate(32, (final _) => _random.nextInt(256))),
+  );
+
+  static String _withoutPadding(final String value) =>
+      value.replaceAll('=', '');
+
+  static final Random _random = Random.secure();
+}

@@ -169,12 +169,16 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      title.toUpperCase(),
-                      style: const TextStyle(
-                        color: EdnaTheme.textMediumEmphasis,
-                        fontSize: 12,
-                        letterSpacing: 1.1,
+                    Expanded(
+                      child: Text(
+                        title.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: EdnaTheme.textMediumEmphasis,
+                          fontSize: 12,
+                          letterSpacing: 1.1,
+                        ),
                       ),
                     ),
                     Text(
@@ -190,6 +194,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                 const SizedBox(height: 3),
                 Text(
                   rankName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: EdnaTheme.orange,
                     fontSize: 16,

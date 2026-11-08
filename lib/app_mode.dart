@@ -3,7 +3,10 @@ import 'dart:io' show Platform;
 import 'package:flutter/material.dart' show BuildContext;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
-bool _currentPlatformIsDesktop() =>
+/// Whether E.D.N.A. runs on a desktop platform.
+///
+/// Variable so tests can pretend to run on a phone or in a browser.
+bool Function() currentPlatformIsDesktop = () =>
     Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
 /// Mode of a currently running E.D.N.A. instance.
@@ -22,10 +25,16 @@ enum EdnaAppMode {
   /// Dummy mode for tests, development and demonstration purposes.
   dummy;
 
+  /// Only desktop builds can act as a server: they are the only ones with
+  /// access to the player journal and to the keyboard of the machine the game
+  /// runs on. Every other platform has to be a client.
+  bool get isSupportedOnCurrentPlatform =>
+      this != EdnaAppMode.server || currentPlatformIsDesktop();
+
   /// Default mode to run in if nothing else has been specified. If the current platform is
   /// a desktop platform, the default is server mode. Otherwise, it's client mode.
   static EdnaAppMode defaultForCurrentPlatform() =>
-      _currentPlatformIsDesktop() ? EdnaAppMode.server : EdnaAppMode.client;
+      currentPlatformIsDesktop() ? EdnaAppMode.server : EdnaAppMode.client;
 
   static EdnaAppMode fromString(final String? mode) =>
       EdnaAppMode.values.asNameMap()[mode] ??

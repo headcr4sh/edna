@@ -1,0 +1,454 @@
+import 'dart:io' show Directory, File;
+
+import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' show join;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/frontier/frontier_auth.dart'
+    show AuthTransport, FrontierAuth;
+import 'package:edna/frontier/frontier_cache.dart'
+    show FrontierCache, ednaFrontierCacheFile, frontierCacheFile;
+import 'package:edna/frontier/frontier_oauth.dart'
+    show FrontierOAuth, FrontierSession;
+import 'package:edna/input/action_emitter.dart' show ActionException;
+import 'package:edna/network/protocol.dart'
+    show AuthRequest, AuthStateMessage, FrontierAuthStatus, Protocol;
+
+import 'fake_frontier.dart';
+
+/// The address a browser in the same network reaches this fake server at.
+const String _address = '192.168.1.7:7500';
+
+/// A redirect URI registered for a client id of a player, an address which is
+/// not the loopback of the server.
+const String _otherRedirectUri =
+    'https://edna.example:7500${Protocol.authCallbackPath}';
+
+/// A stored login of a player, as `EdnaAppSettings` keeps it.
+String _stored({final bool expired = false}) => FrontierSession(
+  accessToken: 'at-old',
+  expiresAt: expired
+      ? DateTime.now().subtract(const Duration(hours: 1))
+      : DateTime.now().add(const Duration(hours: 1)),
+  refreshToken: 'rt-old',
+  user: 'Hull Serena',
+).toJsonString();
+
+void main() {
+  late FrontierAuth auth;
+  late List<AuthStateMessage> broadcast;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'frontier.clientId': 'edna-test',
+    });
+    await EdnaAppSettings().initialize();
+    auth = FrontierAuth();
+    broadcast = <AuthStateMessage>[];
+  });
+
+  /// What an instance in server mode does: it talks to [frontier] itself and
+  /// tells its connected clients about every step.
+  void startServer({
+    final FakeFrontier? frontier,
+    final List<String> endpoints = const <String>[_address],
+  }) {
+    auth.configure(
+      EdnaAppMode.server,
+      redirectEndpoints: () => endpoints,
+      broadcast: broadcast.add,
+      oauth: () => FrontierOAuth(
+        clientId: EdnaAppSettings().frontierClientId ?? '',
+        httpClient: (frontier ?? FakeFrontier()).client(),
+      ),
+    );
+  }
+
+  group('server', () {
+    test(
+      'a login offers the Frontier page and shows it to every client',
+      () async {
+        startServer();
+
+        await auth.login();
+
+        final url = Uri.parse(auth.state.loginUrl!);
+        expect(url.host, 'auth.frontierstore.net');
+        expect(
+          url.queryParameters['redirect_uri'],
+          // Not the address of the endpoint but the loopback of this machine,
+          // over HTTPS which Frontier insists on: the client id E.D.N.A. logs
+          // in with is registered for it, so no install needs to configure
+          // anything, see `FrontierAuth.redirectUri`.
+          'https://localhost:7500${Protocol.authCallbackPath}',
+        );
+        expect(auth.state.status, FrontierAuthStatus.awaitingLogin);
+        // Clients show the very same state, they never build one of their own.
+        expect(broadcast.last, auth.state);
+      },
+    );
+
+    test('the redirect of the browser logs the player in everywhere', () async {
+      final frontier = FakeFrontier(user: frontierAccount());
+      startServer(frontier: frontier);
+      await auth.login();
+      final state = Uri.parse(auth.state.loginUrl!).queryParameters['state']!;
+
+      final whatThePlayerReads = await auth.handleCallback({
+        'state': state,
+        'code': 'code-1',
+      });
+
+      expect(whatThePlayerReads, contains('Hull Serena'));
+      expect(auth.state.status, FrontierAuthStatus.loggedIn);
+      expect(auth.state.user, 'Hull Serena');
+      expect(await auth.accessToken(), 'at-1');
+      // The login outlives this run of the app.
+      expect(EdnaAppSettings().frontierSession, contains('at-1'));
+      // Clients learn the name of the player and nothing else: no token, no
+      // refresh token, no account details.
+      expect(broadcast.last.status, FrontierAuthStatus.loggedIn);
+      expect(broadcast.last.user, 'Hull Serena');
+      expect(broadcast.last.encode(), isNot(contains('at-1')));
+    });
+
+    test(
+      'a stored login comes back without the player doing anything',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          'frontier.clientId': 'edna-test',
+          'frontier.session': _stored(),
+        });
+        await EdnaAppSettings().initialize();
+        final frontier = FakeFrontier();
+
+        startServer(frontier: frontier);
+        await settle();
+
+        expect(auth.state.status, FrontierAuthStatus.loggedIn);
+        expect(auth.state.user, 'Hull Serena');
+        expect(frontier.received, isEmpty);
+      },
+    );
+
+    test('a stored login which ran out is renewed in secret', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'frontier.clientId': 'edna-test',
+        'frontier.session': _stored(expired: true),
+      });
+      await EdnaAppSettings().initialize();
+      final frontier = FakeFrontier(
+        tokens: const <Map<String, Object?>>[
+          <String, Object?>{'access_token': 'at-2', 'expiry': 4102444800},
+        ],
+      );
+
+      startServer(frontier: frontier);
+      await settle();
+
+      expect(await auth.accessToken(), 'at-2');
+      expect(frontier.tokenRequests.first['grant_type'], 'refresh_token');
+      expect(frontier.tokenRequests.first['refresh_token'], 'rt-old');
+      // Frontier replaced the refresh token, so the stored login has to be the
+      // new one.
+      expect(EdnaAppSettings().frontierSession, contains('at-2'));
+    });
+
+    test('a login which cannot be renewed ends', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'frontier.clientId': 'edna-test',
+        'frontier.session': _stored(expired: true),
+      });
+      await EdnaAppSettings().initialize();
+      // A Frontier which refuses every token request.
+      final frontier = FakeFrontier(
+        tokenStatus: 400,
+        tokenError: 'invalid_grant',
+      );
+
+      startServer(frontier: frontier);
+      await settle();
+
+      expect(auth.state.status, FrontierAuthStatus.loggedOut);
+      expect(await auth.accessToken(), isNull);
+      expect(EdnaAppSettings().frontierSession, isNull);
+    });
+
+    test('logging out throws the tokens away', () async {
+      startServer();
+      await auth.login();
+      await auth.handleCallback({
+        'state': Uri.parse(auth.state.loginUrl!).queryParameters['state']!,
+        'code': 'code-1',
+      });
+
+      await auth.logout();
+
+      expect(auth.state.status, FrontierAuthStatus.loggedOut);
+      expect(await auth.accessToken(), isNull);
+      expect(EdnaAppSettings().frontierSession, isNull);
+      expect(broadcast.last.status, FrontierAuthStatus.loggedOut);
+    });
+
+    test(
+      'what Frontier answered is kept and goes with the login',
+      () async {
+        // A file of this test instead of the one of the player.
+        final dir = Directory.systemTemp.createTempSync('edna_frontier_cache_');
+        frontierCacheFile = () => File(join(dir.path, 'frontier_cache.db'));
+        await FrontierCache().close();
+        addTearDown(() async {
+          await FrontierCache().close();
+          frontierCacheFile = ednaFrontierCacheFile;
+          dir.deleteSync(recursive: true);
+        });
+
+        final frontier = FakeFrontier(user: frontierAccount());
+        final oauth = FrontierOAuth(
+          clientId: 'edna-test',
+          cache: FrontierCache(),
+          httpClient: frontier.client(),
+        );
+        auth.configure(
+          EdnaAppMode.server,
+          redirectEndpoints: () => const <String>[_address],
+          broadcast: broadcast.add,
+          oauth: () => oauth,
+        );
+        await auth.login();
+        await auth.handleCallback({
+          'state': Uri.parse(auth.state.loginUrl!).queryParameters['state']!,
+          'code': 'code-1',
+        });
+
+        expect(await oauth.displayName('at-1'), 'Hull Serena');
+        final askedSoFar = frontier.received.length;
+        // The answer of Frontier is kept, so it is not asked for again and the
+        // player does not wait for one.
+        expect(await oauth.displayName('at-1'), 'Hull Serena');
+        expect(frontier.received.length, askedSoFar);
+        expect(
+          await FrontierCache().read(FrontierOAuth.accountUrl),
+          containsPair('firstname', 'Hull'),
+        );
+
+        await auth.logout();
+        // What was answered for a login which is over is dropped, which happens
+        // in the background.
+        await settle();
+
+        expect(await FrontierCache().read(FrontierOAuth.accountUrl), isNull);
+      },
+    );
+
+    test('a redirect nobody waited for logs nobody in', () async {
+      final frontier = FakeFrontier();
+      startServer(frontier: frontier);
+      await auth.login();
+
+      final whatThePlayerReads = await auth.handleCallback({
+        'state': 'state-of-another-login',
+        'code': 'code-1',
+      });
+
+      expect(whatThePlayerReads, contains('did not work'));
+      expect(auth.state.status, FrontierAuthStatus.failed);
+      expect(broadcast.last.status, FrontierAuthStatus.failed);
+      expect(frontier.tokenRequests, isEmpty);
+    });
+
+    test('a client of this server can ask for both', () async {
+      startServer();
+
+      await auth.handleAuthRequest(AuthRequest.login);
+      expect(auth.state.status, FrontierAuthStatus.awaitingLogin);
+
+      await auth.handleAuthRequest(AuthRequest.logout);
+      expect(auth.state.status, FrontierAuthStatus.loggedOut);
+    });
+
+    test('without a client id the player is told what to do', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await EdnaAppSettings().initialize();
+      startServer();
+
+      await auth.login();
+
+      expect(auth.state.status, FrontierAuthStatus.failed);
+      expect(auth.state.message, contains('client id'));
+    });
+
+    test('a redirect URI registered somewhere else wins', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'frontier.clientId': 'edna-test',
+        'frontier.redirectUri': _otherRedirectUri,
+      });
+      await EdnaAppSettings().initialize();
+      startServer();
+
+      await auth.login();
+
+      // Players who registered their client id for an address a browser on
+      // another device reaches, use that one.
+      expect(auth.redirectUri, _otherRedirectUri);
+      expect(
+        Uri.parse(auth.state.loginUrl!).queryParameters['redirect_uri'],
+        _otherRedirectUri,
+      );
+    });
+
+    test('a server no browser can reach says so', () async {
+      startServer(endpoints: const <String>[]);
+
+      await auth.login();
+
+      expect(auth.state.status, FrontierAuthStatus.failed);
+      expect(auth.state.message, contains('browser'));
+    });
+  });
+
+  group('client', () {
+    late _FakeServer server;
+
+    setUp(() {
+      server = _FakeServer();
+      auth.configure(EdnaAppMode.client, transport: server);
+    });
+
+    test('a login is a request to the server, never to Frontier', () async {
+      await auth.login();
+
+      expect(server.requests, <String>['login']);
+      expect(auth.isServer, isFalse);
+    });
+
+    test('the player sees what the server reports', () async {
+      await auth.login();
+      server.report(
+        const AuthStateMessage(
+          FrontierAuthStatus.awaitingLogin,
+          loginUrl: 'https://auth.frontierstore.net/auth?state=abc',
+        ),
+      );
+
+      expect(auth.state.status, FrontierAuthStatus.awaitingLogin);
+      expect(auth.state.loginUrl, contains('state=abc'));
+
+      server.report(
+        const AuthStateMessage(
+          FrontierAuthStatus.loggedIn,
+          user: 'Hull Serena',
+        ),
+      );
+      expect(auth.state.user, 'Hull Serena');
+      // A client holds no tokens, not even a copy of the name beyond what the
+      // server shows.
+      expect(auth.session, isNull);
+      expect(await auth.accessToken(), isNull);
+    });
+
+    test('a logout is a request to the server too', () async {
+      await auth.logout();
+
+      expect(server.requests, <String>['logout']);
+    });
+
+    test('a lost connection is not a login', () async {
+      server.report(
+        const AuthStateMessage(
+          FrontierAuthStatus.loggedIn,
+          user: 'Hull Serena',
+        ),
+      );
+
+      server.connected = false;
+
+      expect(auth.state.status, FrontierAuthStatus.loggedOut);
+    });
+
+    test('a request which cannot be delivered is reported', () async {
+      server.connected = false;
+
+      await auth.login();
+
+      expect(auth.state.status, FrontierAuthStatus.failed);
+      // Worded for the player, not as a dump of an exception class.
+      expect(auth.state.message, 'No connection to the E.D.N.A. server.');
+
+      // Once the server answers again, its state is shown again.
+      server.connected = true;
+      server.report(const AuthStateMessage(FrontierAuthStatus.loggedOut));
+      expect(auth.state.status, FrontierAuthStatus.loggedOut);
+    });
+
+    test('without a server there is nothing to ask', () async {
+      auth.configure(EdnaAppMode.client);
+
+      await auth.login();
+
+      expect(auth.state.status, FrontierAuthStatus.failed);
+      expect(auth.state.message, contains('server'));
+    });
+  });
+}
+
+/// Lets the login an instance restores in the background come to an end.
+Future<void> settle() async {
+  for (var attempt = 0; attempt < 10; attempt++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+/// The connection of a client instance to its server, as far as logins go: the
+/// requests it takes and the states it tells.
+class _FakeServer implements AuthTransport {
+  _FakeServer();
+
+  /// The requests this server was asked for, in order.
+  final List<String> requests = <String>[];
+
+  final ValueNotifier<AuthStateMessage?> state =
+      ValueNotifier<AuthStateMessage?>(null);
+
+  bool _connected = true;
+
+  /// Whether requests can still be delivered - a connection which is gone
+  /// leaves its clients without a login state, as
+  /// `WebsocketPlayerJournalEventRecordSource` does.
+  bool get connected => _connected;
+
+  set connected(final bool value) {
+    _connected = value;
+    if (!value) {
+      state.value = null;
+    }
+  }
+
+  /// What the server tells its clients about the login.
+  void report(final AuthStateMessage message) => state.value = message;
+
+  @override
+  bool get isConnected => connected;
+
+  @override
+  AuthStateMessage? get authState => connected ? state.value : null;
+
+  @override
+  Listenable? get authChanges => state;
+
+  @override
+  Future<void> requestLogin() => _ask('login');
+
+  @override
+  Future<void> requestLogout() => _ask('logout');
+
+  Future<void> _ask(final String what) async {
+    if (!connected) {
+      throw const ActionException('No connection to the E.D.N.A. server.');
+    }
+    requests.add(what);
+  }
+}

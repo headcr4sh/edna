@@ -68,23 +68,31 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
         children: [
           Icon(icon, color: EdnaTheme.darkOrange, size: 18),
           const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label.toUpperCase(),
-              style: const TextStyle(
-                color: EdnaTheme.textMediumEmphasis,
-                fontSize: 12,
-                letterSpacing: 1.0,
-              ),
+          // The label is short and always the same, the value is as long as
+          // the name of a star system: only the value gives way.
+          Text(
+            label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: EdnaTheme.textMediumEmphasis,
+              fontSize: 12,
+              letterSpacing: 1.0,
             ),
           ),
-          Text(
-            value,
-            style: const TextStyle(
-              color: EdnaTheme.orange,
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: EdnaTheme.orange,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+              ),
             ),
           ),
         ],
@@ -113,8 +121,10 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
           final fsdJump = _sessionStorage.fsdJump;
           final docked = _sessionStorage.docked;
 
-          final currentSystem = fsdJump?.starsystem ?? location?.starsystem ?? 'UNKNOWN SYSTEM';
-          final currentStation = docked?.stationname ?? location?.stationname ?? 'SPACEFLIGHT (IN SPACE)';
+          final currentSystem =
+              fsdJump?.starsystem ?? location?.starsystem ?? 'UNKNOWN';
+          final currentStation =
+              docked?.stationname ?? location?.stationname ?? 'IN SPACE';
           final isDocked = docked != null || (location?.docked ?? false);
 
           return ListView(
@@ -123,25 +133,33 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               // Navigation Status HUD Panel
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Navigation & Location Status', Icons.navigation),
-                  _buildTelemetryItem('Star System', currentSystem, Icons.public),
+                  EdnaTheme.buildHeader(
+                      'Navigation & Location Status', Icons.navigation),
+                  _buildTelemetryItem(
+                      'Star System', currentSystem, Icons.public),
                   const Divider(color: Colors.white12, height: 1),
-                  _buildTelemetryItem('Docking Status', isDocked ? 'DOCKED' : 'UNDOCKED', isDocked ? Icons.anchor : Icons.flight_takeoff),
+                  _buildTelemetryItem(
+                      'Docking Status',
+                      isDocked ? 'DOCKED' : 'UNDOCKED',
+                      isDocked ? Icons.anchor : Icons.flight_takeoff),
                   const Divider(color: Colors.white12, height: 1),
-                  _buildTelemetryItem('Station / Body', currentStation, Icons.business),
+                  _buildTelemetryItem(
+                      'Station / Body', currentStation, Icons.business),
                 ],
               ),
 
               // On-Foot & Cargo Materials Panel
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Ship & Backpack Inventory', Icons.inventory_2),
+                  EdnaTheme.buildHeader(
+                      'Ship & Backpack Inventory', Icons.inventory_2),
                   if (materials == null)
                     const Padding(
                       padding: EdgeInsets.all(16.0),
                       child: Text(
                         'NO BACKPACK OR MATERIAL DATA RECEIVED YET.',
-                        style: TextStyle(color: EdnaTheme.textDisabled, fontSize: 12),
+                        style: TextStyle(
+                            color: EdnaTheme.textDisabled, fontSize: 12),
                       ),
                     )
                   else ...[

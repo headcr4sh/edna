@@ -132,6 +132,24 @@ void main() {
           throwsA(isA<ActionException>()));
     });
 
+    test('only a client instance offers controls to its own users', () {
+      final actions = EdnaActions();
+
+      actions.configure(EdnaAppMode.client, transport: _FakeTransport());
+      expect(actions.canTriggerFromUserInterface, isTrue);
+
+      actions.configure(EdnaAppMode.dummy);
+      expect(actions.canTriggerFromUserInterface, isFalse);
+
+      // A server executes what its clients ask for; its own screen stays a
+      // display.
+      actions.configure(EdnaAppMode.server);
+      expect(actions.canTriggerFromUserInterface, isFalse);
+
+      // Gives the resources of the server instance away again.
+      actions.configure(EdnaAppMode.dummy);
+    });
+
     test('notifies about changes of the connection it uses', () {
       final transport = _FakeTransport();
       final actions = EdnaActions();

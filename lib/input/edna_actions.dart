@@ -43,10 +43,24 @@ class EdnaActions with ChangeNotifier {
   ActionEmitter _emitter = _unconfigured;
   Listenable? _changes;
 
+  /// The mode this instance was configured for, `null` until that happened.
+  EdnaAppMode? _mode;
+
   EdnaActions._internal();
 
   /// The [ActionEmitter] currently in use, see [configure].
   ActionEmitter get emitter => _emitter;
+
+  /// Whether the user interface of this instance may trigger actions.
+  ///
+  /// Only a client controls the sending of key events. A server instance shows
+  /// the state of the ship on its own screen and executes the requests of the
+  /// clients: pressing keys on the machine the game runs on does not work
+  /// reliably enough to be handed out to users there - see KeyEventEmitter
+  /// and the `input_*` implementations - and would bypass the order in which
+  /// the server forwards the requests of the players. Dummy mode has no game to
+  /// control at all.
+  bool get canTriggerFromUserInterface => _mode == EdnaAppMode.client;
 
   /// Whether [trigger] can currently succeed at all.
   bool get isReady => _emitter.isReady;
@@ -76,6 +90,7 @@ class EdnaActions with ChangeNotifier {
   /// emitted at all.
   void configure(final EdnaAppMode mode, {final ActionTransport? transport}) {
     final emitter = selectEmitter(mode, transport: transport);
+    _mode = mode;
 
     final previous = _emitter;
     _changes?.removeListener(notifyListeners);

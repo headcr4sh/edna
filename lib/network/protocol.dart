@@ -8,16 +8,25 @@ import 'package:edna/input/game_action.dart' show GameAction;
 ///
 /// Both directions of the connection carry text messages:
 ///  * server to client: the player journal events, as the JSON objects found in
-///    the journal log files, without any additional wrapping.
+///    the journal log files, without any additional wrapping, and
+///    [AuthStateMessage]s, the state of the Frontier login of the server.
 ///  * client to server: [KeyPressMessage]s, asking the server to trigger an
 ///    action for the player. The server resolves the action against the key
 ///    bindings of the machine Elite Dangerous runs on and emits the key press
-///    there, see `LocalActionEmitter`.
+///    there, see `LocalActionEmitter`. And [AuthRequestMessage]s, asking the
+///    server to log the player into or out of Frontier.
+///
+/// The login is performed by the server alone: it is the instance which talks
+/// to the Frontier Auth service, holds the tokens of the player and knows the
+/// address the browser of the player is redirected to. Clients only ask for a
+/// login and show what the server tells them, so that no device but the one
+/// the player logs in on ever sees a token.
 ///
 /// Messages which cannot be understood - including journal events received by
 /// a server - are ignored, so that both directions may be used by either side
 /// in later versions. There is no authentication yet: every host which can
-/// reach the server can read journal events and trigger actions.
+/// reach the server can read journal events, trigger actions and see - or
+/// change - the login state of the player.
 class Protocol {
   /// The field distinguishing the message types.
   static const String typeField = 'type';
@@ -27,6 +36,47 @@ class Protocol {
 
   /// The value of [typeField] for [KeyPressMessage]s.
   static const String keyPressType = 'keyPress';
+
+  /// The value of [typeField] for [AuthRequestMessage]s.
+  static const String authRequestType = 'frontierAuth';
+
+  /// The value of [typeField] for [AuthStateMessage]s.
+  static const String authStateType = 'frontierAuthState';
+
+  /// The field carrying what a client wants the server to do about the login.
+  static const String requestField = 'request';
+
+  /// The field carrying the status of an [AuthStateMessage].
+  static const String statusField = 'status';
+
+  /// The field carrying the address a player has to open to log in.
+  static const String loginUrlField = 'loginUrl';
+
+  /// The field carrying the name of the logged in player.
+  static const String userField = 'user';
+
+  /// The field carrying what went wrong, or what a player should read.
+  static const String messageField = 'message';
+
+  /// The path on which an E.D.N.A. server expects the redirect of the Frontier
+  /// Auth service after the player entered their credentials in a browser.
+  ///
+  /// This has to be registered as the redirect URI of the OAuth2 client at
+  /// Frontier, see `FrontierAuth`.
+  static const String authCallbackPath = '/oauth/callback';
+}
+
+/// Decodes a message of the protocol: the JSON object behind [text], `null` if
+/// that is not a JSON object at all - which includes the lines of the player
+/// journal, since those are only parsed as a whole.
+Map<String, Object?>? _jsonObject(final String text) {
+  Object? decoded;
+  try {
+    decoded = jsonDecode(text);
+  } on FormatException {
+    return null;
+  }
+  return decoded is Map<String, Object?> ? decoded : null;
 }
 
 /// A request of a client to trigger [action] for the player.
@@ -38,22 +88,17 @@ final class KeyPressMessage {
 
   /// This message as a text message for the WebSocket connection.
   String encode() => jsonEncode(<String, String>{
-        Protocol.typeField: Protocol.keyPressType,
-        Protocol.actionField: action.bindingName,
-      });
+    Protocol.typeField: Protocol.keyPressType,
+    Protocol.actionField: action.bindingName,
+  });
 
   /// Decodes [message], `null` if it is not a request to trigger a known
   /// action - which includes player journal events, messages of other types,
   /// requests for actions this version of E.D.N.A. does not know and anything
   /// that is not JSON at all.
   static KeyPressMessage? tryDecode(final String message) {
-    Object? decoded;
-    try {
-      decoded = jsonDecode(message);
-    } on FormatException {
-      return null;
-    }
-    if (decoded is! Map) {
+    final decoded = _jsonObject(message);
+    if (decoded == null) {
       return null;
     }
     if (decoded[Protocol.typeField] != Protocol.keyPressType) {
@@ -76,4 +121,134 @@ final class KeyPressMessage {
 
   @override
   String toString() => 'KeyPressMessage(${action.bindingName})';
+}
+
+/// What a client asks the E.D.N.A. server to do about the Frontier login.
+enum AuthRequest { login, logout }
+
+/// A request of a client to log the player into - or out of - Frontier.
+///
+/// The request only tells the server what to do; the login itself - the
+/// redirect through the Frontier Auth service and the token exchange - happens
+/// there and its outcome reaches the client as an [AuthStateMessage].
+final class AuthRequestMessage {
+  const AuthRequestMessage(this.request);
+
+  /// What the server should do.
+  final AuthRequest request;
+
+  /// This message as a text message for the WebSocket connection.
+  String encode() => jsonEncode(<String, String>{
+    Protocol.typeField: Protocol.authRequestType,
+    Protocol.requestField: request.name,
+  });
+
+  /// Decodes [text], `null` if it is not a login request - which includes
+  /// player journal events and messages of other types.
+  static AuthRequestMessage? tryDecode(final String text) {
+    final decoded = _jsonObject(text);
+    if (decoded == null ||
+        decoded[Protocol.typeField] != Protocol.authRequestType) {
+      return null;
+    }
+    final request = AuthRequest.values
+        .asNameMap()[decoded[Protocol.requestField]];
+    return request == null ? null : AuthRequestMessage(request);
+  }
+
+  @override
+  bool operator ==(final Object other) =>
+      other is AuthRequestMessage && other.request == request;
+
+  @override
+  int get hashCode => request.hashCode;
+
+  @override
+  String toString() => 'AuthRequestMessage(${request.name})';
+}
+
+/// How far the Frontier login of an E.D.N.A. server has come.
+enum FrontierAuthStatus {
+  /// No player is logged in.
+  loggedOut,
+
+  /// The server waits for a player to open [AuthStateMessage.loginUrl] and
+  /// finish the login there.
+  awaitingLogin,
+
+  /// [AuthStateMessage.user] is logged in at Frontier.
+  loggedIn,
+
+  /// The last attempt failed, [AuthStateMessage.message] says why.
+  failed,
+}
+
+/// The Frontier login state an E.D.N.A. server broadcasts to its clients.
+///
+/// This is what a client instance shows: the state of the login lives on the
+/// server alone, see [AuthRequestMessage].
+final class AuthStateMessage {
+  const AuthStateMessage(this.status, {this.loginUrl, this.user, this.message});
+
+  /// How far the login has come.
+  final FrontierAuthStatus status;
+
+  /// The address the player has to open to log in, set while [status] is
+  /// [FrontierAuthStatus.awaitingLogin].
+  final String? loginUrl;
+
+  /// The name Frontier knows the logged in player by, set while [status] is
+  /// [FrontierAuthStatus.loggedIn]. Only that name is broadcast, not the
+  /// address or the account details Frontier also sends.
+  final String? user;
+
+  /// Why the login failed, set while [status] is [FrontierAuthStatus.failed].
+  final String? message;
+
+  /// This message as a text message for the WebSocket connection. Fields which
+  /// do not belong to [status] are left out.
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: Protocol.authStateType,
+    Protocol.statusField: status.name,
+    if (loginUrl != null) Protocol.loginUrlField: loginUrl,
+    if (user != null) Protocol.userField: user,
+    if (message != null) Protocol.messageField: message,
+  });
+
+  /// Decodes [text], `null` if it is not a login state - which includes player
+  /// journal events, requests of clients and states of newer versions of
+  /// E.D.N.A.
+  static AuthStateMessage? tryDecode(final String text) {
+    final decoded = _jsonObject(text);
+    if (decoded == null ||
+        decoded[Protocol.typeField] != Protocol.authStateType) {
+      return null;
+    }
+    final status = FrontierAuthStatus.values
+        .asNameMap()[decoded[Protocol.statusField]];
+    if (status == null) {
+      return null;
+    }
+    return AuthStateMessage(
+      status,
+      loginUrl: decoded[Protocol.loginUrlField] as String?,
+      user: decoded[Protocol.userField] as String?,
+      message: decoded[Protocol.messageField] as String?,
+    );
+  }
+
+  @override
+  bool operator ==(final Object other) =>
+      other is AuthStateMessage &&
+      other.status == status &&
+      other.loginUrl == loginUrl &&
+      other.user == user &&
+      other.message == message;
+
+  @override
+  int get hashCode => Object.hash(status, loginUrl, user, message);
+
+  @override
+  String toString() =>
+      'AuthStateMessage(${status.name}${user == null ? '' : ', $user'})';
 }

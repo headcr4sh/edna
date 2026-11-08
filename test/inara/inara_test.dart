@@ -1,0 +1,392 @@
+import 'dart:async' show Stream, StreamController;
+import 'dart:convert' show jsonDecode, jsonEncode;
+import 'dart:io' show Directory, File;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' show Request, Response;
+import 'package:http/testing.dart' show MockClient;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/inara/inara.dart' show Inara, inaraEventOf;
+import 'package:edna/inara/inara_api.dart'
+    show InaraApi, InaraEvent, inaraApiUrl, inaraHttpClient;
+import 'package:edna/inara/inara_cache.dart' show InaraCache, inaraCacheFile;
+import 'package:edna/player_journal/player_journal.dart'
+    show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
+
+/// The journal this instance reads, fed by hand.
+class _FakeJournal extends PlayerJournalEventRecordSource {
+  final StreamController<PlayerJournalEventRecord> _events =
+      StreamController<PlayerJournalEventRecord>.broadcast();
+
+  void emit(final Map<String, Object?> json) =>
+      _events.add(PlayerJournalEventRecord.fromJson(json));
+
+  @override
+  Stream<PlayerJournalEventRecord> stream() => _events.stream;
+
+  void dispose() => _events.close();
+}
+
+/// The journal events the tests feed, as Elite Dangerous writes them.
+const Map<String, Object?> _commander = <String, Object?>{
+  'event': 'Commander',
+  'timestamp': '2026-01-01T09:59:00Z',
+  'Name': 'Telemund Ac',
+  'FID': 'F42',
+};
+
+const Map<String, Object?> _jump = <String, Object?>{
+  'event': 'FSDJump',
+  'timestamp': '2026-01-01T10:00:00Z',
+  'StarSystem': 'Deciat',
+  'StarPos': <num>[12.5, -30.0, 44.0],
+  'JumpDist': 12.5,
+};
+
+const Map<String, Object?> _secondJump = <String, Object?>{
+  'event': 'FSDJump',
+  'timestamp': '2026-01-01T10:09:00Z',
+  'StarSystem': 'Shinrarta Dezhra',
+  'StarPos': <num>[55.6, 17.8, 27.6],
+  'JumpDist': 12.0,
+};
+
+const Map<String, Object?> _shutdown = <String, Object?>{
+  'event': 'Shutdown',
+  'timestamp': '2026-01-01T10:10:00Z',
+};
+
+/// Counts the tests, see the key `setUp` configures.
+int _testNumber = 0;
+
+void main() {
+  late Directory temporary;
+  late List<Map<String, Object?>> sent;
+  late List<Uri> askedAddresses;
+  late List<Map<String, Object?>> answers;
+
+  /// What the next question to Inara answers with, `null` for "Inara does not
+  /// take the batch".
+  setUp(() async {
+    temporary = Directory.systemTemp.createTempSync('edna_inara_test');
+    inaraCacheFile = () => File('${temporary.path}/inara_cache.db');
+    sent = <Map<String, Object?>>[];
+    askedAddresses = <Uri>[];
+    askedAddresses = <Uri>[];
+    answers = <Map<String, Object?>>[];
+    inaraHttpClient = () => MockClient((final Request request) async {
+      askedAddresses.add(request.url);
+      sent.add(jsonDecode(request.body) as Map<String, Object?>);
+      if (answers.isEmpty) {
+        return Response('', 500);
+      }
+      final events = (sent.last['events']! as List).length;
+      return Response(
+        jsonEncode(<String, Object?>{
+          'header': <String, Object?>{'eventStatus': 200},
+          'events': answers.length == 1
+              ? List<Map<String, Object?>>.filled(events, answers.single)
+              : answers,
+        }),
+        200,
+        headers: <String, String>{'content-type': 'application/json'},
+      );
+    });
+    // A key of its own per test, so that `Inara` builds a client of its own
+    // too instead of holding on to the one of the test before.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await EdnaAppSettings().initialize()
+      ..inaraApiKey = 'the-key-of-the-player-${_testNumber++}'
+      ..inaraSendData = false;
+    await InaraCache().close();
+    Inara().stop();
+    addTearDown(() => Inara().stop());
+  });
+
+  tearDown(() => temporary.deleteSync(recursive: true));
+
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 30));
+
+  group('what Inara is asked', () {
+    test('every batch carries the key and the commander', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 200},
+      ];
+      final api = InaraApi(
+        apiKey: EdnaAppSettings().inaraApiKey!,
+        commanderName: 'Telemund Ac',
+        commanderFrontierId: 'F42',
+      );
+
+      await api.send(<InaraEvent>[
+        InaraEvent('getCommanderProfile', <String, Object?>{
+          'searchName': 'Telemund Ac',
+        }),
+      ]);
+
+      final header = sent.single['header']! as Map<String, Object?>;
+      expect(header['appName'], 'E.D.N.A.');
+      expect(header['APIkey'], EdnaAppSettings().inaraApiKey);
+      expect(header['commanderName'], 'Telemund Ac');
+      expect(header['commanderFrontierID'], 'F42');
+
+      final event =
+          (sent.single['events']! as List).single as Map<String, Object?>;
+      expect(event['eventName'], 'getCommanderProfile');
+      expect(event['eventData'], <String, Object?>{
+        'searchName': 'Telemund Ac',
+      });
+      expect(event['eventTimestamp'], matches(r'^\d{4}-\d{2}-.*Z$'));
+    });
+
+    test('an answer is asked for once and kept', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'userName': 'Telemund Ac'},
+        },
+      ];
+      final api = InaraApi(
+        apiKey: EdnaAppSettings().inaraApiKey!,
+        cache: InaraCache(),
+      );
+
+      final first = await api.query('getCommanderProfile', <String, Object?>{
+        'searchName': 'Telemund Ac',
+      });
+      final second = await api.query('getCommanderProfile', <String, Object?>{
+        'searchName': 'Telemund Ac',
+      });
+
+      expect(first?.isOk, isTrue);
+      expect(first?.data, <String, Object?>{'userName': 'Telemund Ac'});
+      expect(second?.data, first?.data);
+      expect(
+        sent,
+        hasLength(1),
+        reason: 'the second question is answered out of SQLite',
+      );
+
+      // And what Inara refused is not believed: it is asked again.
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 400, 'eventStatusText': 'bad key'},
+      ];
+      expect(
+        await api.query('getCommanderProfile', <String, Object?>{
+          'searchName': 'Nobody',
+        }),
+        isNull,
+      );
+      expect(
+        await api.query('getCommanderProfile', <String, Object?>{
+          'searchName': 'Nobody',
+        }),
+        isNull,
+      );
+      expect(sent, hasLength(3));
+    });
+
+    test('without a key nothing leaves the machine', () async {
+      final api = InaraApi(apiKey: '');
+
+      expect(
+        await api.send(<InaraEvent>[InaraEvent('getCommanderProfile', {})]),
+        isEmpty,
+      );
+      expect(sent, isEmpty);
+    });
+  });
+
+  group('what the journal becomes', () {
+    test('a jump, a docking and the ranks are handed over', () {
+      expect(
+        inaraEventOf(
+          PlayerJournalEventRecord.fromJson(<String, Object?>{
+            'event': 'FSDJump',
+            'timestamp': '2026-01-01T10:00:00Z',
+            'StarSystem': 'Deciat',
+            'StarPos': <num>[12.5, -30.0, 44.0],
+            'JumpDist': 12.5,
+          }),
+        )?.toJson(),
+        <String, Object?>{
+          'eventName': 'addCommanderTravelFSDJump',
+          'eventTimestamp': '2026-01-01T10:00:00Z',
+          'eventData': <String, Object?>{
+            'starsystemName': 'Deciat',
+            'starsystemCoords': <num>[12.5, -30.0, 44.0],
+            'jumpDistance': 12.5,
+          },
+        },
+      );
+
+      expect(
+        inaraEventOf(
+          PlayerJournalEventRecord.fromJson(<String, Object?>{
+            'event': 'Docked',
+            'timestamp': '2026-01-01T10:05:00Z',
+            'StationName': 'Hutton Orbital',
+            'StarSystem': 'Sol',
+            'MarketID': 128666762,
+          }),
+        )?.toJson()['eventName'],
+        'addCommanderTravelDock',
+      );
+
+      expect(
+        inaraEventOf(
+          PlayerJournalEventRecord.fromJson(<String, Object?>{
+            'event': 'Rank',
+            'timestamp': '2026-01-01T10:06:00Z',
+            'Combat': 8,
+            'Trade': 4,
+            'Explore': 5,
+            'Empire': 2,
+            'Federation': 3,
+            'CQC': 1,
+          }),
+        )?.toJson()['eventData'],
+        <Object?>[
+          <String, Object?>{'rankName': 'combat', 'rankValue': 8},
+          <String, Object?>{'rankName': 'trade', 'rankValue': 4},
+          <String, Object?>{'rankName': 'explore', 'rankValue': 5},
+          <String, Object?>{'rankName': 'empire', 'rankValue': 2},
+          <String, Object?>{'rankName': 'federation', 'rankValue': 3},
+          <String, Object?>{'rankName': 'cqc', 'rankValue': 1},
+        ],
+      );
+
+      // The statistics go over as the journal writes them, without the fields
+      // which say which event it was.
+      final statistics = inaraEventOf(
+        PlayerJournalEventRecord.fromJson(<String, Object?>{
+          'event': 'Statistics',
+          'timestamp': '2026-01-01T10:07:00Z',
+          'Bank_Account': <String, Object?>{'Current': 100, 'Loans': 0},
+        }),
+      );
+      expect(statistics?.toJson()['eventName'], 'setCommanderGameStatistics');
+      expect(statistics?.toJson()['eventData'], <String, Object?>{
+        'Bank_Account': <String, Object?>{'Current': 100, 'Loans': 0},
+      });
+
+      // What Inara has no event for stays at home.
+      expect(
+        inaraEventOf(
+          PlayerJournalEventRecord.fromJson(<String, Object?>{
+            'event': 'LoadGame',
+            'timestamp': '2026-01-01T10:08:00Z',
+            'Ship': 'Hauler',
+          }),
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('what the journal hands over', () {
+    test('nothing leaves the machine until the player allows it', () async {
+      final journal = _FakeJournal();
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 200},
+      ];
+      Inara().listenTo(journal);
+
+      journal.emit(_commander);
+      journal.emit(_jump);
+      await settle();
+      expect(
+        sent,
+        isEmpty,
+        reason: 'uploads are off until the player says otherwise',
+      );
+
+      EdnaAppSettings().inaraSendData = true;
+      journal.emit(_secondJump);
+      journal.emit(_shutdown);
+      await settle();
+
+      // What happened before the player said yes stays at home; what happens
+      // after is sent in one batch, carrying the commander of the journal.
+      final batch = sent.single;
+      expect(
+        (batch['header']! as Map<String, Object?>)['commanderName'],
+        'Telemund Ac',
+      );
+      expect(askedAddresses.single, Uri.parse(inaraApiUrl));
+      expect(askedAddresses.single, Uri.parse(inaraApiUrl));
+      expect(
+        (batch['events']! as List)
+            .map((final event) => (event as Map)['eventData'])
+            .toList(),
+        <Map<String, Object?>>[
+          <String, Object?>{
+            'starsystemName': 'Shinrarta Dezhra',
+            'starsystemCoords': <num>[55.6, 17.8, 27.6],
+            'jumpDistance': 12.0,
+          },
+        ],
+      );
+      journal.dispose();
+    });
+
+    test('without a key the player is told and nothing is asked', () async {
+      EdnaAppSettings().inaraApiKey = '';
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 200},
+      ];
+
+      await Inara().refreshProfile();
+
+      expect(sent, isEmpty);
+      expect(Inara().profile, isNull);
+      expect(Inara().profileError, contains('no API key'));
+    });
+
+    test('the profile of the commander is what Inara answers', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{
+            'userName': 'Telemund Ac',
+            'inaraURL': 'https://inara.cz/elite-commander/1/',
+          },
+        },
+      ];
+
+      await Inara().refreshProfile();
+
+      expect(Inara().profile, contains('Telemund Ac'));
+      expect(Inara().profile, contains('https://inara.cz/elite-commander/1/'));
+      expect(Inara().profileError, isNull);
+      expect(sent, hasLength(1));
+
+      // The next look is answered out of SQLite and does not reach Inara.
+      await Inara().refreshProfile();
+      expect(sent, hasLength(1));
+
+      // A new key is a new commander: what the old one was asked about is
+      // thrown away and asked again.
+      EdnaAppSettings().inaraApiKey = '${EdnaAppSettings().inaraApiKey!}-other';
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'userName': 'Hull Serena'},
+        },
+      ];
+      await Inara().refreshProfile();
+      expect(sent, hasLength(2));
+      expect(Inara().profile, contains('Hull Serena'));
+
+      // And when Inara does not answer, the player hears about it.
+      answers = <Map<String, Object?>>[];
+      EdnaAppSettings().inaraApiKey = '';
+      await Inara().refreshProfile();
+      expect(Inara().profile, isNull);
+      expect(Inara().profileError, isNotNull);
+    });
+  });
+}

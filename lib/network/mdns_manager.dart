@@ -4,6 +4,7 @@ import 'dart:io'
 
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 
 /// The mDNS service type advertised by E.D.N.A. server instances.
 const String ednaServiceType = '_edna._tcp';
@@ -33,6 +34,26 @@ void _log(final String message) {
   }
 }
 
+/// Android 13+ only grants the Wi-Fi multicast lock that bonsoir acquires on
+/// every discovery/broadcast start if the NEARBY_WIFI_DEVICES *runtime*
+/// permission has been granted; without it, starting fails and discovery
+/// finds nothing. Ask for it (no-op on other platforms / older Androids).
+Future<void> _ensureNearbyWifiPermission() async {
+  if (!Platform.isAndroid) {
+    return;
+  }
+  try {
+    final granted = await const MethodChannel(
+      'com.cathive.edna/permissions',
+    ).invokeMethod<bool>('requestNearbyWifiPermission');
+    if (granted != true) {
+      _log('Nearby-devices permission denied; mDNS may find nothing.');
+    }
+  } catch (e) {
+    _log('Could not request the nearby-devices permission: $e');
+  }
+}
+
 bool _looksLikeIpv4(final String host) =>
     host.contains('.') && !host.contains(':');
 
@@ -47,24 +68,29 @@ bool _isUnroutableIpv6(final String host) {
       value.startsWith('0:0:0:0:0:');
 }
 
-/// Picks the most useful address out of a resolved [BonsoirService].
+/// Picks the most useful address out of the addresses a service has been seen
+/// with.
 ///
 /// Prefers a routable IPv4 address over IPv6: the E.D.N.A. WebSocket server
 /// only listens on IPv4, and mDNS records frequently carry a temporary
 /// global IPv6 address (or a link-local `fe80::` one) first, which the client
 /// would then fail to connect to.
-String? _bestHostOf(final BonsoirService service) {
-  final candidates =
-      service.hostAddresses.where((final a) => a.trim().isNotEmpty).toList();
+String? _bestHostFrom(
+  final Iterable<String> addresses, {
+  final String? hostname,
+}) {
+  final candidates = addresses.where((final a) => a.trim().isNotEmpty).toList();
 
-  final routableV4 =
-      candidates.where((final a) => _looksLikeIpv4(a) && !_isUnroutableIpv4(a));
+  final routableV4 = candidates.where(
+    (final a) => _looksLikeIpv4(a) && !_isUnroutableIpv4(a),
+  );
   if (routableV4.isNotEmpty) {
     return routableV4.first;
   }
 
-  final routableV6 =
-      candidates.where((final a) => !_looksLikeIpv4(a) && !_isUnroutableIpv6(a));
+  final routableV6 = candidates.where(
+    (final a) => !_looksLikeIpv4(a) && !_isUnroutableIpv6(a),
+  );
   if (routableV6.isNotEmpty) {
     return routableV6.first;
   }
@@ -75,13 +101,11 @@ String? _bestHostOf(final BonsoirService service) {
   }
 
   // Fall back to the mDNS host name (e.g. `battlebook.local`).
-  final hostname = service.hostname?.trim();
-  if (hostname == null || hostname.isEmpty) {
+  final name = hostname?.trim();
+  if (name == null || name.isEmpty) {
     return null;
   }
-  return hostname.endsWith('.')
-      ? hostname.substring(0, hostname.length - 1)
-      : hostname;
+  return name.endsWith('.') ? name.substring(0, name.length - 1) : name;
 }
 
 /// A known E.D.N.A. server endpoint.
@@ -131,15 +155,14 @@ class MdnsService {
     final int? port,
     final List<String>? addresses,
     final bool? resolved,
-  }) =>
-      MdnsService(
-        name: name,
-        host: host ?? this.host,
-        port: port ?? this.port,
-        hostname: hostname ?? this.hostname,
-        addresses: addresses ?? this.addresses,
-        resolved: resolved ?? this.resolved,
-      );
+  }) => MdnsService(
+    name: name,
+    host: host ?? this.host,
+    port: port ?? this.port,
+    hostname: hostname ?? this.hostname,
+    addresses: addresses ?? this.addresses,
+    resolved: resolved ?? this.resolved,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -205,8 +228,7 @@ abstract class MdnsManager extends ChangeNotifier {
   /// Drops all known endpoints and runs a fresh discovery round.
   Future<void> rescan();
 
-  Future<void> startAnnouncing(final int port,
-      {final List<String> hostAddresses = const <String>[]});
+  Future<void> startAnnouncing(final int port);
 
   Future<void> stopAnnouncing();
 
@@ -245,6 +267,8 @@ class _BonsoirMdnsManager extends MdnsManager {
 
   BonsoirBroadcast? _broadcast;
   int? _announcedPort;
+  Timer? _announcementWatchdog;
+  DateTime _lastSeenOwnAnnouncement = DateTime.now();
 
   String? _lastError;
   bool _notified = false;
@@ -297,25 +321,26 @@ class _BonsoirMdnsManager extends MdnsManager {
       return;
     }
     await _teardownDiscovery();
+    await _ensureNearbyWifiPermission();
 
     final discovery = BonsoirDiscovery(type: ednaServiceType);
     try {
       await discovery.initialize();
       _discovery = discovery;
-      _discoverySubscription =
-          discovery.eventStream?.listen(_onDiscoveryEvent,
-              onError: (final Object error, final StackTrace stack) {
-        _lastError = 'mDNS discovery error: $error';
-        _log(_lastError!);
-        _notify();
-      });
+      _discoverySubscription = discovery.eventStream?.listen(
+        _onDiscoveryEvent,
+        onError: (final Object error, final StackTrace stack) {
+          _lastError = 'mDNS discovery error: $error';
+          _log(_lastError!);
+          _notify();
+        },
+      );
       await discovery.start();
       _discovering = true;
       _lastError = null;
       _log('Started discovering `$ednaServiceType` services.');
     } catch (e) {
-      _lastError =
-          'Could not start network discovery: $e';
+      _lastError = 'Could not start network discovery: $e';
       _log(_lastError!);
       await _teardownDiscovery();
     }
@@ -358,8 +383,10 @@ class _BonsoirMdnsManager extends MdnsManager {
       _register(service, resolved: false);
       _resolve(service);
     } else if (event is BonsoirDiscoveryServiceResolvedEvent) {
-      _log('Resolved `${event.service.name}` '
-          '${event.service.hostAddresses} ${event.service.hostname ?? ''}');
+      _log(
+        'Resolved `${event.service.name}` '
+        '${event.service.hostAddresses} ${event.service.hostname ?? ''}',
+      );
       _register(event.service, resolved: true);
     } else if (event is BonsoirDiscoveryServiceUpdatedEvent) {
       // Some platforms deliver addresses/TXT data *after* the initial
@@ -372,8 +399,10 @@ class _BonsoirMdnsManager extends MdnsManager {
         _notify();
       }
     } else if (event is BonsoirDiscoveryServiceResolveFailedEvent) {
-      _log('Could not resolve `${event.service?.name ?? '?'}`; '
-          'falling back to the advertised host name.');
+      _log(
+        'Could not resolve `${event.service?.name ?? '?'}`; '
+        'falling back to the advertised host name.',
+      );
       final service = event.service;
       if (service != null) {
         _register(service, resolved: false);
@@ -405,10 +434,22 @@ class _BonsoirMdnsManager extends MdnsManager {
     }());
   }
 
-  /// Adds or upgrades the entry for [service]; returns whether anything changed.
   bool _register(final BonsoirService service, {required final bool resolved}) {
-    final host = _bestHostOf(service);
+    if (service.name == ednaAdvertisedServiceName() &&
+        service.port == _announcedPort) {
+      _lastSeenOwnAnnouncement = DateTime.now();
+    }
     final existing = _entries[service.name];
+    // The responder reports one instance of a service per interface, and `lo`
+    // is an interface: the same server is also seen with 127.0.0.1 only. Keep
+    // every address ever seen for a name and advertise the best of them, or a
+    // loop-back record overwrites the routable address and a client on another
+    // host ends up connecting to itself.
+    final addresses = <String>[
+      ...?existing?.addresses,
+      ...service.hostAddresses,
+    ];
+    final host = _bestHostFrom(addresses, hostname: service.hostname);
 
     if (existing == null) {
       _entries[service.name] = MdnsService(
@@ -416,28 +457,18 @@ class _BonsoirMdnsManager extends MdnsManager {
         host: host ?? '',
         port: service.port,
         hostname: service.hostname,
-        addresses: List<String>.unmodifiable(service.hostAddresses),
+        addresses: List<String>.unmodifiable(addresses),
         resolved: resolved,
       );
       _notify();
       return true;
     }
 
-    if (existing.host.isNotEmpty && (host == null || host.isEmpty)) {
-      // Keep the previously determined address, just update the resolution state.
-      if (existing.resolved == resolved) {
-        return false;
-      }
-      _entries[service.name] = existing.copyWith(resolved: resolved);
-      _notify();
-      return true;
-    }
-
     final updated = existing.copyWith(
-      host: host,
+      host: host == null || host.isEmpty ? existing.host : host,
       hostname: service.hostname,
       port: service.port,
-      addresses: List<String>.unmodifiable(service.hostAddresses),
+      addresses: List<String>.unmodifiable(addresses),
       resolved: resolved,
     );
     if (updated == existing) {
@@ -451,18 +482,20 @@ class _BonsoirMdnsManager extends MdnsManager {
   // ----------------------------------------------------------------- announce
 
   @override
-  Future<void> startAnnouncing(final int port,
-      {final List<String> hostAddresses = const <String>[]}) async {
+  Future<void> startAnnouncing(final int port) async {
     if (_broadcast != null && _announcedPort == port) {
       return;
     }
     await stopAnnouncing();
+    await _ensureNearbyWifiPermission();
 
     final service = BonsoirService(
       name: ednaAdvertisedServiceName(),
       type: ednaServiceType,
       port: port,
-      hostAddresses: hostAddresses,
+      // No hostAddresses on purpose: on Linux bonsoir puts the first entry
+      // into Avahi's host (FQDN) field, which rejects IP literals.
+      // An empty host lets the mDNS responder announce this machine itself.
       // Bonsoir requires a non-empty TXT record; some mDNS responders ignore
       // services without one.
       attributes: const <String, String>{'lib': 'bonsoir', 'app': 'edna'},
@@ -475,8 +508,8 @@ class _BonsoirMdnsManager extends MdnsManager {
       _broadcast = broadcast;
       _announcedPort = port;
       _lastError = null;
-      _log('Announcing `${service.name}` as `$ednaServiceType` on port $port'
-          '${hostAddresses.isEmpty ? '' : ' (${hostAddresses.join(', ')})'}.');
+      _log('Announcing `${service.name}` as `$ednaServiceType` on port $port.');
+      _watchOwnAnnouncement();
     } catch (e) {
       _lastError = 'Could not announce this instance on port $port: $e';
       _log(_lastError!);
@@ -484,11 +517,59 @@ class _BonsoirMdnsManager extends MdnsManager {
     _notify();
   }
 
+  /// How long our own browser may stop seeing our own announcement before the
+  /// announcement is considered gone.
+  static const announcementGracePeriod = Duration(seconds: 30);
+
+  /// The responder may drop our entry group at any time without telling us.
+  /// Avahi does that every single time it restarts (it restarts whenever its
+  /// configuration or the files in /etc/avahi/services change), and while the
+  /// services it reads from those files come back on their own, ours does not.
+  ///
+  /// Our own browser sees our own announcement as long as both halves are
+  /// alive, so use it as a canary and rebuild both halves once the canary has
+  /// been quiet for [announcementGracePeriod].
+  ///
+  /// shortcut: a second E.D.N.A. announcing under this instance name on the
+  /// same machine gets renamed by the responder, so its canary never matches
+  /// and it re-announces every [announcementGracePeriod].
+  void _watchOwnAnnouncement() {
+    _announcementWatchdog?.cancel();
+    _lastSeenOwnAnnouncement = DateTime.now();
+    _announcementWatchdog = Timer.periodic(const Duration(seconds: 10), (
+      final _,
+    ) {
+      final port = _announcedPort;
+      if (port == null || _broadcast == null) {
+        return;
+      }
+      if (DateTime.now().difference(_lastSeenOwnAnnouncement) <
+          announcementGracePeriod) {
+        return;
+      }
+      _log('Own announcement went missing, announcing it again on port $port.');
+      // Re-arm first, so that a responder which is not up yet is retried at
+      // the same pace instead of on every tick.
+      _lastSeenOwnAnnouncement = DateTime.now();
+      unawaited(() async {
+        // The entry group this broadcast points at may well be the thing that
+        // is gone, so drop it rather than trying to stop it.
+        _broadcast = null;
+        await startAnnouncing(port);
+        // The browser may be the dead half, and a fresh one also re-announces
+        // our presence to everybody on the network.
+        await rescan();
+      }());
+    });
+  }
+
   @override
   Future<void> stopAnnouncing() async {
     final broadcast = _broadcast;
     _broadcast = null;
     _announcedPort = null;
+    _announcementWatchdog?.cancel();
+    _announcementWatchdog = null;
     if (broadcast == null) {
       return;
     }
