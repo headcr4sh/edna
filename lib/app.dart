@@ -51,9 +51,23 @@ class _EdnaAppState extends State<EdnaApp> {
       key: _rawLogKey,
       eventSource: _eventRecordSource,
     ),
+    _gameNotRunningPage: () => const _GameNotRunningPage(),
   };
 
   String _currentPage = 'ship_controls';
+
+  /// The page shown instead of any status page while the game is not running.
+  static const _gameNotRunningPage = 'game_not_running';
+
+  /// The pages showing the state of the game: the ship, an SRV, on foot and
+  /// the pilot. None of them is shown while the game is not running.
+  static const _statusPages = {
+    'ship_controls',
+    'ship_status',
+    'on_foot',
+    'srv',
+    'pilot_information',
+  };
 
   /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
   /// only the pages of the location the player is at are shown, see
@@ -61,10 +75,18 @@ class _EdnaAppState extends State<EdnaApp> {
   static const _shipPages = {'ship_controls', 'ship_status'};
   static const _locationPages = {'ship_controls', 'ship_status', 'on_foot', 'srv'};
 
-  /// The page to show for [page]. Where the player is decides which of the
-  /// location pages can be shown: on foot and in an SRV those pages, in a ship -
-  /// or while no game session tells where the player is - the ship pages.
+  /// The page to show for [page]. While the game is not running no status page
+  /// is shown at all, see [_gameNotRunningPage]. Otherwise where the player is
+  /// decides which of the location pages can be shown: on foot and in an SRV
+  /// those pages, in a ship - or while no game session tells where the player
+  /// is - the ship pages.
   String _effectivePage(final String page) {
+    if (!_statusPages.contains(page)) {
+      return page;
+    }
+    if (!_sessionStorage.isGameRunning) {
+      return _gameNotRunningPage;
+    }
     if (!_locationPages.contains(page)) {
       return page;
     }
@@ -218,6 +240,7 @@ class _EdnaAppState extends State<EdnaApp> {
   @override
   void dispose() {
     PlayerJournal().removeListener(_onLocationChanged);
+    _sessionStorage.removeListener(_onLocationChanged);
     super.dispose();
   }
 
@@ -225,8 +248,10 @@ class _EdnaAppState extends State<EdnaApp> {
   @override
   void initState() {
     super.initState();
-    // Which pages are shown depends on where the player is, see `_effectivePage`.
+    // Which pages are shown depends on where the player is and whether the game
+    // runs at all, see `_effectivePage`.
     PlayerJournal().addListener(_onLocationChanged);
+    _sessionStorage.addListener(_onLocationChanged);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -309,6 +334,8 @@ class _EdnaAppState extends State<EdnaApp> {
                       ServerStatusLabel(status: _serverStatus),
                       // Only the pages of where the player is are listed, see
                       // `_effectivePage`.
+                      // Status pages are only listed while the game runs, see
+                      // `_effectivePage`.
                       if (_effectivePage('ship_controls') == 'ship_controls') ...[
                         ListTile(
                           title: const Text('Ship Controls'),
@@ -349,15 +376,17 @@ class _EdnaAppState extends State<EdnaApp> {
                             Scaffold.of(scaffoldContext).closeDrawer();
                           },
                         ),
-                      ListTile(
-                        title: const Text('Pilot Information'),
-                        subtitle: const Text('Ranks & Stats'),
-                        leading: const Icon(Icons.person_outline),
-                        onTap: () {
-                          currentPage = 'pilot_information';
-                          Scaffold.of(scaffoldContext).closeDrawer();
-                        },
-                      ),
+                      if (_effectivePage('pilot_information') ==
+                          'pilot_information')
+                        ListTile(
+                          title: const Text('Pilot Information'),
+                          subtitle: const Text('Ranks & Stats'),
+                          leading: const Icon(Icons.person_outline),
+                          onTap: () {
+                            currentPage = 'pilot_information';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
                       ListTile(
                         title: const Text('Galnet News'),
                         subtitle: const Text('Latest Galnet Intel'),
@@ -415,6 +444,28 @@ class _EdnaAppState extends State<EdnaApp> {
             home: child,
           );
         },
+  );
+}
+
+/// Shown instead of the status pages while the game is not running. It shows
+/// nothing of the state of the game.
+class _GameNotRunningPage extends StatelessWidget {
+  const _GameNotRunningPage();
+
+  @override
+  Widget build(final BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.power_settings_new,
+          size: 48,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(height: 16),
+        const Text('Elite Dangerous is not running.'),
+      ],
+    ),
   );
 }
 

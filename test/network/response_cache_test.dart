@@ -20,7 +20,7 @@ class _Caches {
   final Directory directory;
 
   ResponseCache of(final String table) => ResponseCache(
-    file: () => File('$directory/$table.db'),
+    file: () => File('${directory.path}/$table.db'),
     table: table,
     maxAge: ttl,
   );
@@ -99,7 +99,7 @@ void main() {
     // How the file of `FrontierCache` looked before this table was shared:
     // another version of the file and a column of its own. What it holds is
     // fetched again, so nothing has to be moved over.
-    final file = File('${caches.directory}/frontier_response.db');
+    final file = File('${caches.directory.path}/frontier_response.db');
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       file.path,
@@ -139,7 +139,7 @@ void main() {
     'a cache which cannot be opened stays empty without complaining',
     () async {
       final cache = ResponseCache(
-        file: () => File('${caches.directory}/does/not/exist.db'),
+        file: () => File('${caches.directory.path}/does/not/exist.db'),
         maxAge: _Caches.ttl,
       );
 
