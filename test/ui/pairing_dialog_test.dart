@@ -14,13 +14,15 @@ void main() {
       await EdnaTrust().initialize();
       await WebsocketServer().start();
     });
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (c) => Scaffold(
-          body: const SingleChildScrollView(child: PairedClientsList()),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) => Scaffold(
+            body: const SingleChildScrollView(child: PairedClientsList()),
+          ),
         ),
       ),
-    ));
+    );
     expect(find.text('Pair new device'), findsOneWidget);
     await tester.tap(find.text('Pair new device'));
     await tester.pump();
@@ -29,8 +31,11 @@ void main() {
     expect(find.text('Pair a new device'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('Pair a new device'), findsNothing,
-        reason: 'Escape closes the dialog');
+    expect(
+      find.text('Pair a new device'),
+      findsNothing,
+      reason: 'Escape closes the dialog',
+    );
     await tester.runAsync(() => WebsocketServer().stop());
     handle.dispose();
   });

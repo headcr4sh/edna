@@ -428,27 +428,30 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ],
             ),
-          SettingsSection(
-            title: const Text('Expert'),
-            tiles: [
-              CustomSettingsTile(
-                child: _SettingTile(
-                  leading: const Icon(Icons.engineering_outlined),
-                  title: 'Expert Settings',
-                  description: const Text(
-                    'Shows the settings which rarely need a change, like the '
-                    'Frontier login of a server.',
-                  ),
-                  trailing: Switch(
-                    value: _settings.expertMode,
-                    onChanged: (final bool enabled) => setState(() {
-                      _settings.expertMode = enabled;
-                    }),
+          // Expert mode only reveals the Frontier login, which only a server
+          // performs: for clients and dummies the switch would do nothing.
+          if (_settings.mode == EdnaAppMode.server)
+            SettingsSection(
+              title: const Text('Expert'),
+              tiles: [
+                CustomSettingsTile(
+                  child: _SettingTile(
+                    leading: const Icon(Icons.engineering_outlined),
+                    title: 'Expert Settings',
+                    description: const Text(
+                      'Shows the settings which rarely need a change, like the '
+                      'Frontier login of a server.',
+                    ),
+                    trailing: Switch(
+                      value: _settings.expertMode,
+                      onChanged: (final bool enabled) => setState(() {
+                        _settings.expertMode = enabled;
+                      }),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );

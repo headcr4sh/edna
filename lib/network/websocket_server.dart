@@ -11,6 +11,7 @@ import 'package:edna/network/identity.dart'
     show fingerprintOfDer, fingerprintOfPem;
 import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
+import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:edna/network/protocol.dart'
     show
@@ -230,6 +231,7 @@ class WebsocketServer {
     await MdnsManager.instance.startAnnouncing(server.port);
 
     SessionStorage().addListener(_broadcastGameState);
+    HudColors().addListener(_broadcastGameState);
     PlayerJournal().addListener(_broadcastGameState);
     _gameStateTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -539,6 +541,7 @@ class WebsocketServer {
       running: running,
       status: status,
       system: session.systemMap?.toJson(),
+      hud: HudColors().matrix.isStandard ? null : HudColors().matrix.toJson(),
       journal: {
         for (final record in session.stateRecords) record.event: record.rawJson,
       },
@@ -624,6 +627,7 @@ class WebsocketServer {
     _clientFingerprints.clear();
     _tlsContext = null;
     SessionStorage().removeListener(_broadcastGameState);
+    HudColors().removeListener(_broadcastGameState);
     PlayerJournal().removeListener(_broadcastGameState);
     _gameStateTimer?.cancel();
     _gameStateTimer = null;

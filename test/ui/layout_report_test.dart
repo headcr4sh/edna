@@ -56,17 +56,21 @@ Future<void> _loadRealFonts(final WidgetTester tester) =>
     });
 
 Widget _screen(final Widget page) => MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
-      darkTheme: EdnaTheme.darkTheme,
-      theme: EdnaTheme.lightTheme,
-      themeMode: ThemeMode.dark,
-      home: page,
-    );
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('en'),
+  darkTheme: EdnaTheme.darkTheme,
+  theme: EdnaTheme.lightTheme,
+  themeMode: ThemeMode.dark,
+  home: page,
+);
 
-Future<void> _pumpScreen(final WidgetTester tester, final Widget page,
-    final Size size, final String name) async {
+Future<void> _pumpScreen(
+  final WidgetTester tester,
+  final Widget page,
+  final Size size,
+  final String name,
+) async {
   _errors.clear();
   _surface = size;
   _name = name;
@@ -75,7 +79,8 @@ Future<void> _pumpScreen(final WidgetTester tester, final Widget page,
     final buffer = StringBuffer(details.exception.toString().split('\n').first);
     for (final information
         in details.informationCollector?.call() ?? <DiagnosticsNode>[]) {
-      final text = information.toStringDeep(minLevel: DiagnosticLevel.info)
+      final text = information
+          .toStringDeep(minLevel: DiagnosticLevel.info)
           .trimRight();
       if (text.isNotEmpty) {
         buffer.write('\n  ${text.replaceAll('\n', '\n  ')}');
@@ -107,7 +112,7 @@ String _describe(final Widget widget) {
 /// /tmp/edna_boxes_<name>.tsv.
 void _dumpBoxes() {
   final lines = <String>[
-    '#surface ${_surface.width.round()} ${_surface.height.round()}'
+    '#surface ${_surface.width.round()} ${_surface.height.round()}',
   ];
   final seen = <String>{};
   for (final element in find.byWidgetPredicate((_) => true).evaluate()) {
@@ -117,7 +122,8 @@ void _dumpBoxes() {
       continue;
     }
     final kind = box.runtimeType.toString();
-    final interesting = box is RenderFlex ||
+    final interesting =
+        box is RenderFlex ||
         box is RenderParagraph ||
         widget is Switch ||
         widget is DropdownButton ||
@@ -129,19 +135,22 @@ void _dumpBoxes() {
     }
     final rect = box.localToGlobal(Offset.zero) & box.size;
     final label = _describe(widget);
-    final key = '$kind${rect.left.round()}${rect.top.round()}'
+    final key =
+        '$kind${rect.left.round()}${rect.top.round()}'
         '${rect.width.round()}${rect.height.round()}$label';
     if (!seen.add(key)) {
       continue;
     }
-    lines.add([
-      kind,
-      rect.left.toStringAsFixed(1),
-      rect.top.toStringAsFixed(1),
-      rect.width.toStringAsFixed(1),
-      rect.height.toStringAsFixed(1),
-      label.replaceAll('\t', ' '),
-    ].join('\t'));
+    lines.add(
+      [
+        kind,
+        rect.left.toStringAsFixed(1),
+        rect.top.toStringAsFixed(1),
+        rect.width.toStringAsFixed(1),
+        rect.height.toStringAsFixed(1),
+        label.replaceAll('\t', ' '),
+      ].join('\t'),
+    );
     if (lines.length > 240) {
       break;
     }
@@ -177,44 +186,61 @@ void _inspect() {
       }
       final horizontalScroll = find
           .ancestor(
-              of: find.byWidget(element.widget), matching: find.byType(ScrollView))
+            of: find.byWidget(element.widget),
+            matching: find.byType(ScrollView),
+          )
           .evaluate()
-          .any((final e) =>
-              (e.widget as ScrollView).scrollDirection != Axis.vertical);
+          .any(
+            (final e) =>
+                (e.widget as ScrollView).scrollDirection != Axis.vertical,
+          );
       final verticallyScrollable = find
           .ancestor(
-              of: find.byWidget(element.widget), matching: find.byType(Scrollable))
+            of: find.byWidget(element.widget),
+            matching: find.byType(Scrollable),
+          )
           .evaluate()
           .isNotEmpty;
       final label = _describe(element.widget);
       if (rect.right > _surface.width + 0.5) {
-        problems.add('OFF-SCREEN RIGHT ($kind): $label ends at '
-            '${rect.right.toStringAsFixed(0)} of ${_surface.width.round()}px');
+        problems.add(
+          'OFF-SCREEN RIGHT ($kind): $label ends at '
+          '${rect.right.toStringAsFixed(0)} of ${_surface.width.round()}px',
+        );
       }
       if (rect.left < -0.5) {
-        problems.add('OFF-SCREEN LEFT ($kind): $label starts at '
-            '${rect.left.toStringAsFixed(0)}');
+        problems.add(
+          'OFF-SCREEN LEFT ($kind): $label starts at '
+          '${rect.left.toStringAsFixed(0)}',
+        );
       }
       if (!verticallyScrollable && rect.bottom > _surface.height + 0.5) {
-        problems.add('OFF-SCREEN BOTTOM ($kind): $label ends at '
-            '${rect.bottom.toStringAsFixed(0)} of '
-            '${_surface.height.round()}px');
+        problems.add(
+          'OFF-SCREEN BOTTOM ($kind): $label ends at '
+          '${rect.bottom.toStringAsFixed(0)} of '
+          '${_surface.height.round()}px',
+        );
       }
     }
   }
 
   // Dialogs must not grow beyond the screen.
   for (final element
-      in find.byWidgetPredicate((w) => w is Dialog || w is AlertDialog).evaluate()) {
+      in find
+          .byWidgetPredicate((w) => w is Dialog || w is AlertDialog)
+          .evaluate()) {
     final box = element.renderObject;
     if (box is! RenderBox || !box.hasSize) {
       continue;
     }
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    if (rect.height > _surface.height + 0.5 || rect.width > _surface.width + 0.5) {
-      problems.add('DIALOG TOO BIG: ${rect.width.toStringAsFixed(0)} x '
-          '${rect.height.toStringAsFixed(0)} on '
-          '${_surface.width.round()} x ${_surface.height.round()} screen');
+    if (rect.height > _surface.height + 0.5 ||
+        rect.width > _surface.width + 0.5) {
+      problems.add(
+        'DIALOG TOO BIG: ${rect.width.toStringAsFixed(0)} x '
+        '${rect.height.toStringAsFixed(0)} on '
+        '${_surface.width.round()} x ${_surface.height.round()} screen',
+      );
     }
   }
 
@@ -239,8 +265,10 @@ void _inspect() {
     final fontSize = style.fontSize ?? 14.0;
     final lines = (box.size.height / (fontSize * 1.2)).round();
     if (lines > 3 && (widget.maxLines ?? 0) == 0) {
-      problems.add('SQUEEZED: "$text" wrapped into $lines lines of '
-          '${box.size.width.toStringAsFixed(0)}px');
+      problems.add(
+        'SQUEEZED: "$text" wrapped into $lines lines of '
+        '${box.size.width.toStringAsFixed(0)}px',
+      );
     }
     if (widget.overflow != TextOverflow.ellipsis &&
         (widget.maxLines ?? 0) != 1) {
@@ -252,13 +280,17 @@ void _inspect() {
       maxLines: widget.maxLines ?? 1,
     )..layout();
     if (painter.width > box.size.width + 1) {
-      problems.add('TRUNCATED: "$text" needs '
-          '${painter.width.toStringAsFixed(0)}px, has '
-          '${box.size.width.toStringAsFixed(0)}px');
+      problems.add(
+        'TRUNCATED: "$text" needs '
+        '${painter.width.toStringAsFixed(0)}px, has '
+        '${box.size.width.toStringAsFixed(0)}px',
+      );
     }
   }
 
-  _report.add('== $_name (${_surface.width.round()}x${_surface.height.round()}) ==');
+  _report.add(
+    '== $_name (${_surface.width.round()}x${_surface.height.round()}) ==',
+  );
   _report.addAll(problems.isEmpty ? ['   ok'] : problems.map((p) => '   $p'));
   _dumpBoxes();
 }
@@ -293,7 +325,12 @@ void main() {
 
     testWidgets('preferences, journal dialog $tag', (final tester) async {
       await _setUpSettings('server');
-      await _pumpScreen(tester, const SettingsPage(), size, 'journaldialog_$tag');
+      await _pumpScreen(
+        tester,
+        const SettingsPage(),
+        size,
+        'journaldialog_$tag',
+      );
       await tester.ensureVisible(find.text('Player Journal Location'));
       await tester.pump();
       await tester.tap(find.text('Player Journal Location'));
@@ -303,7 +340,12 @@ void main() {
 
     testWidgets('preferences, server dialog $tag', (final tester) async {
       await _setUpSettings('client');
-      await _pumpScreen(tester, const SettingsPage(), size, 'serverdialog_$tag');
+      await _pumpScreen(
+        tester,
+        const SettingsPage(),
+        size,
+        'serverdialog_$tag',
+      );
       await tester.ensureVisible(find.text('E.D.N.A Server Selection'));
       await tester.pump();
       await tester.tap(find.text('E.D.N.A Server Selection'));
@@ -315,20 +357,35 @@ void main() {
       await _setUpSettings('dummy');
       SessionStorage().listenTo(PlayerJournalEventRecordSource.dummy());
       await tester.pump(const Duration(seconds: 3));
-      await _pumpScreen(tester, const ShipControlsPage(), size, 'shipcontrols_$tag');
+      await _pumpScreen(
+        tester,
+        const ShipControlsPage(),
+        size,
+        'shipcontrols_$tag',
+      );
       await tester.pump(const Duration(seconds: 3));
       _inspect();
     });
 
     testWidgets('ship status $tag', (final tester) async {
       await _setUpSettings('dummy');
-      await _pumpScreen(tester, const ShipStatusPage(), size, 'shipstatus_$tag');
+      await _pumpScreen(
+        tester,
+        const ShipStatusPage(),
+        size,
+        'shipstatus_$tag',
+      );
       _inspect();
     });
 
     testWidgets('pilot information $tag', (final tester) async {
       await _setUpSettings('dummy');
-      await _pumpScreen(tester, const PilotInformationPage(), size, 'pilot_$tag');
+      await _pumpScreen(
+        tester,
+        const PilotInformationPage(),
+        size,
+        'pilot_$tag',
+      );
       _inspect();
     });
 
@@ -346,8 +403,9 @@ void main() {
   }
 
   tearDownAll(() {
-    File('/tmp/edna_layout_report.txt')
-        .writeAsStringSync('${_report.join('\n')}\n');
+    File(
+      '/tmp/edna_layout_report.txt',
+    ).writeAsStringSync('${_report.join('\n')}\n');
     // ignore: avoid_print
     print('REPORT\n${_report.join('\n')}');
   });

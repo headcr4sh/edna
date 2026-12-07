@@ -53,7 +53,7 @@ class _EliteSpinnerState extends State<EliteSpinner>
           const SizedBox(height: 24),
           Text(
             widget.message.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
               color: EdnaTheme.orange,
               fontSize: 12,
               fontWeight: FontWeight.bold,

@@ -66,6 +66,9 @@ class Protocol {
   /// The field of a [GameStateMessage] telling whether a session is running.
   static const String runningField = 'running';
 
+  /// The field of a [GameStateMessage] carrying the colours of the HUD.
+  static const String hudField = 'hud';
+
   /// The field of a [GameStateMessage] carrying the system map.
   static const String systemField = 'system';
 
@@ -241,7 +244,12 @@ final class GameStateMessage {
     required this.status,
     required this.journal,
     this.system,
+    this.hud,
   });
+
+  /// The colour matrix of the HUD of the game, see `HudColorMatrix.toJson`;
+  /// `null` for the default HUD - and for servers which do not send it.
+  final Map<String, Object?>? hud;
 
   /// The system the player is in with its bodies, see `SystemMap.toJson`;
   /// `null` if not known - and for servers which do not send it.
@@ -272,6 +280,7 @@ final class GameStateMessage {
     },
     Protocol.journalField: journal,
     if (system != null) Protocol.systemField: system,
+    if (hud != null) Protocol.hudField: hud,
   });
 
   /// Decodes [text], `null` if it is not a game state - which includes journal
@@ -315,6 +324,9 @@ final class GameStateMessage {
         guiFocus: guiFocus,
       ),
       journal: journal,
+      hud: decoded[Protocol.hudField] is Map<String, Object?>
+          ? decoded[Protocol.hudField]! as Map<String, Object?>
+          : null,
       system: decoded[Protocol.systemField] is Map<String, Object?>
           ? decoded[Protocol.systemField]! as Map<String, Object?>
           : null,

@@ -47,25 +47,34 @@ Future<void> _loadRealFonts() async {
 }
 
 Widget _screen(final Widget page) => MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
-      theme: EdnaTheme.lightTheme,
-      darkTheme: EdnaTheme.darkTheme,
-      themeMode: ThemeMode.dark,
-      home: page,
-    );
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('en'),
+  theme: EdnaTheme.lightTheme,
+  darkTheme: EdnaTheme.darkTheme,
+  themeMode: ThemeMode.dark,
+  home: page,
+);
 
 Future<void> _preview(
-    final WidgetTester tester, final Size size, final String name) async {
+  final WidgetTester tester,
+  final Size size,
+  final String name,
+) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   // Not pumpAndSettle: the journal pollers keep scheduling frames.
-  for (final delay in const [Duration.zero, Duration(milliseconds: 50), Duration(milliseconds: 400)]) {
+  for (final delay in const [
+    Duration.zero,
+    Duration(milliseconds: 50),
+    Duration(milliseconds: 400),
+  ]) {
     await tester.pump(delay);
   }
   await expectLater(
-      find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
+    find.byType(MaterialApp),
+    matchesGoldenFile('goldens/$name.png'),
+  );
 }
 
 void main() {

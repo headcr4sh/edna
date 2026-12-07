@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
+import 'package:edna/theme/hud_colors.dart' show HudColorMatrix, HudColors;
 import 'package:edna/system_map/system_tracker.dart';
 
 /// The state of the current game session, as the user interface shows it.
@@ -114,6 +115,8 @@ class SessionStorage with ChangeNotifier {
     _isLoading = state.loading;
     _isGameRunning = state.running;
     systemMap = SystemMap.tryFromJson(state.system);
+    // The colours of the HUD are those of the machine the game runs on.
+    HudColors().matrix = HudColorMatrix.tryFromJson(state.hud);
     _systemMapJson = null;
     notifyListeners();
   }

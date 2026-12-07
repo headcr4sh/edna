@@ -3,6 +3,7 @@ import 'dart:io'
     show InternetAddressType, NetworkInterface, Platform, SocketException;
 
 import 'package:bonsoir/bonsoir.dart';
+import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -134,6 +135,10 @@ class MdnsService {
   /// not announce one.
   final String? version;
 
+  /// The application id of the server, `null` for servers which do not
+  /// announce one.
+  final String? serverId;
+
   const MdnsService({
     required this.name,
     required this.host,
@@ -142,6 +147,7 @@ class MdnsService {
     this.addresses = const <String>[],
     this.resolved = false,
     this.version,
+    this.serverId,
   });
 
   /// Whether [host] can actually be used to open a connection.
@@ -162,6 +168,7 @@ class MdnsService {
     final List<String>? addresses,
     final bool? resolved,
     final String? version,
+    final String? serverId,
   }) => MdnsService(
     name: name,
     host: host ?? this.host,
@@ -170,6 +177,7 @@ class MdnsService {
     addresses: addresses ?? this.addresses,
     resolved: resolved ?? this.resolved,
     version: version ?? this.version,
+    serverId: serverId ?? this.serverId,
   );
 
   @override
@@ -182,7 +190,8 @@ class MdnsService {
           port == other.port &&
           hostname == other.hostname &&
           resolved == other.resolved &&
-          version == other.version;
+          version == other.version &&
+          serverId == other.serverId;
 
   @override
   int get hashCode =>
@@ -465,6 +474,11 @@ class _BonsoirMdnsManager extends MdnsManager {
     }());
   }
 
+  static String? _idOf(final BonsoirService service) {
+    final id = service.attributes['id'];
+    return id == null || id.isEmpty ? null : id;
+  }
+
   bool _register(final BonsoirService service, {required final bool resolved}) {
     if (service.name == ednaAdvertisedServiceName() &&
         service.port == _announcedPort) {
@@ -491,6 +505,7 @@ class _BonsoirMdnsManager extends MdnsManager {
         addresses: List<String>.unmodifiable(addresses),
         resolved: resolved,
         version: service.attributes['version'],
+        serverId: _idOf(service),
       );
       _notify();
       return true;
@@ -503,6 +518,7 @@ class _BonsoirMdnsManager extends MdnsManager {
       addresses: List<String>.unmodifiable(addresses),
       resolved: resolved,
       version: service.attributes['version'],
+      serverId: _idOf(service),
     );
     if (updated == existing) {
       return false;
@@ -536,6 +552,9 @@ class _BonsoirMdnsManager extends MdnsManager {
         'app': 'edna',
         // The version of this server, see `ednaVersion`.
         'version': ednaVersion,
+        // Which server this is, so that clients recognize the servers they
+        // are paired with whatever address those have now.
+        'id': EdnaTrust().isInitialized ? EdnaTrust().identity.id : '',
       },
     );
 

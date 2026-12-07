@@ -183,7 +183,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                     ),
                     Text(
                       '$progressPercent%',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: EdnaTheme.orange,
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -196,7 +196,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                   rankName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: EdnaTheme.orange,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -209,7 +209,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                   child: LinearProgressIndicator(
                     value: progressPercent / 100.0,
                     backgroundColor: Colors.black45,
-                    valueColor: const AlwaysStoppedAnimation<Color>(EdnaTheme.orange),
+                    valueColor: AlwaysStoppedAnimation<Color>(EdnaTheme.orange),
                     minHeight: 4,
                   ),
                 ),
@@ -334,7 +334,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                         border: Border.all(color: EdnaTheme.orange, width: 2),
                         color: Colors.black,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.person,
                         color: EdnaTheme.orange,
                         size: 36,
@@ -345,7 +345,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'COMMANDER',
                             style: TextStyle(
                               color: EdnaTheme.darkOrange,
@@ -357,7 +357,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                           const SizedBox(height: 2),
                           Text(
                             commanderName.toUpperCase(),
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: EdnaTheme.orange,
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
@@ -527,7 +527,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   const Text('Bounties Claimed', style: TextStyle(color: EdnaTheme.textHighEmphasis)),
-                                  Text('$combatBounties', style: const TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
+                                  Text('$combatBounties', style: TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
                                 ],
                               ),
                               const SizedBox(height: 8),
@@ -535,7 +535,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   const Text('Systems Visited', style: TextStyle(color: EdnaTheme.textHighEmphasis)),
-                                  Text('$systemsVisited', style: const TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
+                                  Text('$systemsVisited', style: TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
                                 ],
                               ),
                               const SizedBox(height: 8),
@@ -543,7 +543,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   const Text('Current Wealth', style: TextStyle(color: EdnaTheme.textHighEmphasis)),
-                                  Text('$totalProfit CR', style: const TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
+                                  Text('$totalProfit CR', style: TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
                                 ],
                               ),
                             ],

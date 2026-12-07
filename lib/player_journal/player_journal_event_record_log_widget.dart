@@ -115,9 +115,9 @@ class _PlayerJournalEventRecordLogWidgetState
         children: [
           Row(
             children: [
-              const Icon(Icons.terminal, color: EdnaTheme.orange, size: 20),
+              Icon(Icons.terminal, color: EdnaTheme.orange, size: 20),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'DIAGNOSTIC EVENT STREAM MONITOR',
                 style: TextStyle(
                   color: EdnaTheme.orange,
@@ -153,7 +153,7 @@ class _PlayerJournalEventRecordLogWidgetState
               ),
             ],
           ),
-          const Divider(color: EdnaTheme.panelBorder, height: 16),
+          Divider(color: EdnaTheme.panelBorder, height: 16),
           // Technical Info Grid
           Wrap(
             spacing: 20,
@@ -194,7 +194,7 @@ class _PlayerJournalEventRecordLogWidgetState
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: EdnaTheme.orange,
                   fontSize: 12,
                   fontFamily: 'monospace',
@@ -221,17 +221,17 @@ class _PlayerJournalEventRecordLogWidgetState
               decoration: InputDecoration(
                 hintText: 'Search raw payload or event type...',
                 hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
-                prefixIcon: const Icon(Icons.search, color: EdnaTheme.orange, size: 18),
+                prefixIcon: Icon(Icons.search, color: EdnaTheme.orange, size: 18),
                 filled: true,
                 fillColor: EdnaTheme.panelBg,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(4),
-                  borderSide: const BorderSide(color: EdnaTheme.panelBorder),
+                  borderSide: BorderSide(color: EdnaTheme.panelBorder),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(4),
-                  borderSide: const BorderSide(color: EdnaTheme.orange),
+                  borderSide: BorderSide(color: EdnaTheme.orange),
                 ),
               ),
             ),
@@ -248,8 +248,8 @@ class _PlayerJournalEventRecordLogWidgetState
               value: _selectedEventType,
               dropdownColor: EdnaTheme.panelBg,
               underline: const SizedBox(),
-              icon: const Icon(Icons.filter_list, color: EdnaTheme.orange, size: 18),
-              style: const TextStyle(color: EdnaTheme.orange, fontSize: 12),
+              icon: Icon(Icons.filter_list, color: EdnaTheme.orange, size: 18),
+              style: TextStyle(color: EdnaTheme.orange, fontSize: 12),
               hint: const Text('All Events', style: TextStyle(color: Colors.white70, fontSize: 12)),
               items: [
                 const DropdownMenuItem<String?>(
@@ -259,7 +259,7 @@ class _PlayerJournalEventRecordLogWidgetState
                 ...types.map(
                   (t) => DropdownMenuItem<String?>(
                     value: t,
-                    child: Text('$t (${_eventTypeCounts[t]})', style: const TextStyle(color: EdnaTheme.orange)),
+                    child: Text('$t (${_eventTypeCounts[t]})', style: TextStyle(color: EdnaTheme.orange)),
                   ),
                 ),
               ],
@@ -288,13 +288,13 @@ class _PlayerJournalEventRecordLogWidgetState
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(Icons.wifi_tethering, color: EdnaTheme.darkOrange, size: 40),
+                        Icon(Icons.wifi_tethering, color: EdnaTheme.darkOrange, size: 40),
                         const SizedBox(height: 12),
                         Text(
                           _events.isEmpty
                               ? 'WAITING FOR EVENT STREAM DISPATCH...'
                               : 'NO EVENTS MATCH FILTER',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: EdnaTheme.orange,
                             fontSize: 13,
                             letterSpacing: 1.2,
@@ -321,12 +321,12 @@ class _PlayerJournalEventRecordLogWidgetState
                           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                           child: ExpansionTile(
                             tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                            leading: const Icon(Icons.code, color: EdnaTheme.orange, size: 18),
+                            leading: Icon(Icons.code, color: EdnaTheme.orange, size: 18),
                             title: Row(
                               children: [
                                 Text(
                                   record.event.toUpperCase(),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: EdnaTheme.orange,
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
@@ -348,7 +348,7 @@ class _PlayerJournalEventRecordLogWidgetState
                               Container(
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(12),
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: Colors.black54,
                                   border: Border(top: BorderSide(color: EdnaTheme.panelBorder)),
                                 ),

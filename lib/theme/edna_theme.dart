@@ -1,13 +1,16 @@
+import 'package:edna/theme/hud_colors.dart';
 import 'package:flutter/material.dart';
 
 /// Encapsulates the Elite Dangerous visual theme system for E.D.N.A.
 abstract final class EdnaTheme {
   // Brand Colors
-  static const Color orange = Color(0xFFFF9D00);
-  static const Color darkOrange = Color(0xFFC77800);
+  /// The colour of the HUD of Elite Dangerous - orange unless the player
+  /// recoloured it, see [HudColors]. All accents derive from it.
+  static Color get orange => HudColors().accent;
+  static Color get darkOrange => Color.lerp(bgBlack, orange, 0.78)!;
   static const Color bgBlack = Color(0xFF0C0D10);
   static const Color panelBg = Color(0xFF14181F);
-  static const Color panelBorder = Color(0xFF3B280F);
+  static Color get panelBorder => Color.lerp(bgBlack, orange, 0.23)!;
 
   // Text Colors
   static const Color textHighEmphasis = Color(0xDEFFFFFF); // ~87% opacity white
@@ -25,7 +28,7 @@ abstract final class EdnaTheme {
         secondary: darkOrange,
         surface: panelBg,
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: bgBlack,
         foregroundColor: orange,
         elevation: 0,
@@ -37,7 +40,7 @@ abstract final class EdnaTheme {
           letterSpacing: 2.0,
         ),
       ),
-      dividerTheme: const DividerThemeData(
+      dividerTheme: DividerThemeData(
         color: panelBorder,
         thickness: 1,
       ),
@@ -52,7 +55,7 @@ abstract final class EdnaTheme {
         primary: orange,
         secondary: darkOrange,
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: orange,
         foregroundColor: Colors.white,
         centerTitle: true,
@@ -89,7 +92,7 @@ abstract final class EdnaTheme {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: orange.withOpacity(0.15),
-        border: const Border(
+        border: Border(
           left: BorderSide(color: orange, width: 4),
           bottom: BorderSide(color: panelBorder, width: 1),
         ),
@@ -103,7 +106,7 @@ abstract final class EdnaTheme {
               title.toUpperCase(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: orange,
                 fontSize: 14,
                 fontWeight: FontWeight.bold,

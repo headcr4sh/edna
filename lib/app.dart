@@ -23,6 +23,7 @@ import 'package:edna/network/websocket_server.dart';
 import 'package:edna/app_mode.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart'
     show ServerStatus, ServerStatusLabel;
@@ -155,6 +156,8 @@ class _EdnaAppState extends State<EdnaApp> {
         PlayerJournal().followLocal();
         WebsocketServer().stop();
         SystemMapService.instance.stop();
+        HudColors().stopWatching();
+        HudColors().matrix = null;
         actions.configure(EdnaAppMode.dummy);
         frontierAuth.configure(EdnaAppMode.dummy);
         inara.stop();
@@ -201,6 +204,7 @@ class _EdnaAppState extends State<EdnaApp> {
         }
         WebsocketServer().stop();
         SystemMapService.instance.stop();
+        HudColors().stopWatching();
         inara.stop();
       } else {
         _eventRecordSource = PlayerJournalEventRecordSource.local(
@@ -224,6 +228,9 @@ class _EdnaAppState extends State<EdnaApp> {
         // And it is the one which knows the bodies of the system, from the
         // journal and from EDSM, and tells the clients.
         SystemMapService.instance.start();
+        // The colours of the HUD of the game are the colours of the app, and of
+        // its clients.
+        HudColors().watch();
         server.start(
           onActionRequest: actions.trigger,
           onAuthRequest: frontierAuth.handleAuthRequest,
@@ -261,6 +268,7 @@ class _EdnaAppState extends State<EdnaApp> {
   @override
   void dispose() {
     EdnaAppSettings().removeListener(_onSettingsChanged);
+    HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
     _sessionStorage.removeListener(_onLocationChanged);
     super.dispose();
@@ -285,6 +293,7 @@ class _EdnaAppState extends State<EdnaApp> {
   @override
   void initState() {
     super.initState();
+    HudColors().addListener(_onSettingsChanged);
     _settingsLoaded.then((final settings) {
       // After the first load the listeners are told once, see `initialize`.
       settings.addListener(_onSettingsChanged);
@@ -488,7 +497,12 @@ class _EdnaAppState extends State<EdnaApp> {
             darkTheme: EdnaTheme.darkTheme,
             theme: EdnaTheme.lightTheme,
             themeMode: _themeMode,
-            home: child,
+            // The colours are those of the HUD, see `HudColors`: whatever was
+            // built with the old ones is built again.
+            home: KeyedSubtree(
+              key: ValueKey(HudColors().accent.toARGB32()),
+              child: child,
+            ),
           );
         },
   );

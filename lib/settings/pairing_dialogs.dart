@@ -7,7 +7,8 @@ import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/websocket_server.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show FilteringTextInputFormatter, LogicalKeyboardKey;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -256,11 +257,17 @@ class PairedServersList extends StatelessWidget {
     listenable: Listenable.merge([EdnaTrust(), MdnsManager.instance]),
     builder: (final context, _) {
       final servers = EdnaTrust().servers;
+      // Servers of the network this device is not paired with: recognized by
+      // their id, or - for servers which announce none - by their address.
       final discovered = MdnsManager.instance.services
           .where(
             (final s) =>
                 s.isConnectable &&
-                !servers.any((p) => p.host == s.host && p.port == s.port),
+                !servers.any(
+                  (p) => s.serverId != null
+                      ? p.id == s.serverId
+                      : p.host == s.host && p.port == s.port,
+                ),
           )
           .toList();
       return Column(
@@ -297,7 +304,10 @@ class PairedServersList extends StatelessWidget {
           if (discovered.isNotEmpty) ...[
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text('Found in your network, not paired yet:'),
+              child: Text(
+                'Found in your network, not paired yet. Tap one and enter '
+                'the code its server shows:',
+              ),
             ),
             for (final svc in discovered)
               ListTile(
@@ -313,6 +323,7 @@ class PairedServersList extends StatelessWidget {
                     context,
                     host: svc.host,
                     port: svc.port,
+                    serverName: svc.name,
                   ),
                 ),
               ),
@@ -349,16 +360,34 @@ Future<PairedPeer?> showPairManuallyDialog(
   final BuildContext context, {
   final String? host,
   final int? port,
+  final String? serverName,
+  final EdnaTrust? trust,
 }) => showDialog<PairedPeer>(
   context: context,
-  builder: (final context) => _PairManuallyDialog(host: host, port: port),
+  builder: (final context) => _PairManuallyDialog(
+    host: host,
+    port: port,
+    serverName: serverName,
+    trust: trust ?? EdnaTrust(),
+  ),
 );
 
 class _PairManuallyDialog extends StatefulWidget {
-  const _PairManuallyDialog({this.host, this.port});
+  const _PairManuallyDialog({
+    this.host,
+    this.port,
+    this.serverName,
+    required this.trust,
+  });
+
+  final EdnaTrust trust;
 
   final String? host;
   final int? port;
+
+  /// Set for a server found in the network: its address is known then, only
+  /// the code is missing.
+  final String? serverName;
 
   @override
   State<_PairManuallyDialog> createState() => _PairManuallyDialogState();
@@ -382,7 +411,9 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
   }
 
   Future<void> _pair() async {
-    final (host, port) = _parseAddress(_address.text);
+    final (host, port) = widget.host != null
+        ? (widget.host!, widget.port ?? ednaPreferredPort)
+        : _parseAddress(_address.text);
     final code = _code.text.replaceAll(RegExp(r'\s'), '');
     if (host.isEmpty || !RegExp(r'^\d{6}$').hasMatch(code)) {
       setState(() => _error = 'Enter the address and the six digit code.');
@@ -394,7 +425,7 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
     });
     try {
       final server = await pairWithServer(
-        trust: EdnaTrust(),
+        trust: widget.trust,
         host: host,
         port: port,
         code: code,
@@ -412,23 +443,41 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
 
   @override
   Widget build(final BuildContext context) => AlertDialog(
-    title: const Text('Pair with a server'),
+    title: Text(
+      widget.serverName == null
+          ? 'Pair with a server'
+          : 'Pair with ${widget.serverName}',
+    ),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
-          controller: _address,
-          enabled: !_busy,
-          decoration: const InputDecoration(
-            labelText: 'Server address',
-            hintText: 'hostname, ip, hostname:port or [ipv6]:port',
+        if (widget.host != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Enter the 6-digit code the server shows in its preferences '
+              '(Paired Devices, Pair new device).\n'
+              '${widget.host!.contains(':') ? '[${widget.host}]' : widget.host}'
+              ':${widget.port ?? ednaPreferredPort}',
+            ),
+          )
+        else
+          TextField(
+            controller: _address,
+            enabled: !_busy,
+            decoration: const InputDecoration(
+              labelText: 'Server address',
+              hintText: 'hostname, ip, hostname:port or [ipv6]:port',
+            ),
           ),
-        ),
         TextField(
           controller: _code,
           enabled: !_busy,
+          autofocus: widget.host != null,
           keyboardType: TextInputType.number,
-          maxLength: 7,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          maxLength: 6,
+          onSubmitted: (_) => _busy ? null : _pair(),
           decoration: const InputDecoration(labelText: 'Pairing code'),
         ),
         if (_error != null)

@@ -36,7 +36,7 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
           return Center(
               child: Text('Galnet Signal Error: ${snapshot.error}', style: const TextStyle(color: Colors.redAccent)));
         } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Center(child: Text('NO GALNET DISPATCHES FOUND.', style: TextStyle(color: EdnaTheme.orange)));
+          return Center(child: Text('NO GALNET DISPATCHES FOUND.', style: TextStyle(color: EdnaTheme.orange)));
         }
 
         final articles = snapshot.data!;
@@ -84,7 +84,7 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
                                 color: EdnaTheme.orange.withValues(alpha: 0.1),
                                 border: Border.all(color: EdnaTheme.darkOrange),
                               ),
-                              child: const Icon(Icons.newspaper, color: EdnaTheme.orange, size: 22),
+                              child: Icon(Icons.newspaper, color: EdnaTheme.orange, size: 22),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -93,7 +93,7 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
                                 children: [
                                   Text(
                                     article.date.toUpperCase(),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: EdnaTheme.darkOrange,
                                       fontSize: 10,
                                       letterSpacing: 1.2,
@@ -113,7 +113,7 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
                                 ],
                               ),
                             ),
-                            const Icon(Icons.chevron_right, color: EdnaTheme.orange, size: 22),
+                            Icon(Icons.chevron_right, color: EdnaTheme.orange, size: 22),
                           ],
                         ),
                       ),
@@ -166,11 +166,11 @@ class ArticleDetailPage extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.satellite_alt, color: EdnaTheme.orange, size: 18),
+                  Icon(Icons.satellite_alt, color: EdnaTheme.orange, size: 18),
                   const SizedBox(width: 8),
                   Text(
                     'STATION DISPATCH • ${article.date}'.toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: EdnaTheme.darkOrange,
                       fontSize: 11,
                       letterSpacing: 1.2,
@@ -179,10 +179,10 @@ class ArticleDetailPage extends StatelessWidget {
                   ),
                 ],
               ),
-              const Divider(color: EdnaTheme.panelBorder, height: 20),
+              Divider(color: EdnaTheme.panelBorder, height: 20),
               Text(
                 article.title.toUpperCase(),
-                style: const TextStyle(
+                style: TextStyle(
                   color: EdnaTheme.orange,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,

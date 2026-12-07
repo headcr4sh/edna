@@ -48,7 +48,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
             ),
             child: Text(
               '$count',
-              style: const TextStyle(
+              style: TextStyle(
                 color: EdnaTheme.orange,
                 fontSize: 14,
                 fontWeight: FontWeight.bold,
@@ -87,7 +87,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               maxLines: 1,
               textAlign: TextAlign.end,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: EdnaTheme.orange,
                 fontSize: 13,
                 fontWeight: FontWeight.bold,

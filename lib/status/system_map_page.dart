@@ -162,7 +162,7 @@ class _BodyNode extends StatelessWidget {
       child: DecoratedBox(
         decoration: depth == 0
             ? const BoxDecoration()
-            : const BoxDecoration(
+            : BoxDecoration(
                 border: Border(left: BorderSide(color: EdnaTheme.panelBorder)),
               ),
         child: Column(
@@ -204,11 +204,11 @@ class _BodyTile extends StatelessWidget {
             child: Text(
               body.name,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: EdnaTheme.orange),
+              style: TextStyle(color: EdnaTheme.orange),
             ),
           ),
           if (body.scannedByPlayer)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(left: 6),
               child: Icon(Icons.radar, size: 14, color: EdnaTheme.orange),
             ),

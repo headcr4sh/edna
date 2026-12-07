@@ -42,20 +42,24 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(360, 640));
     print('T4 surface set');
 
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
-      darkTheme: EdnaTheme.darkTheme,
-      theme: EdnaTheme.lightTheme,
-      themeMode: ThemeMode.dark,
-      home: const SettingsPage(),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        darkTheme: EdnaTheme.darkTheme,
+        theme: EdnaTheme.lightTheme,
+        themeMode: ThemeMode.dark,
+        home: const SettingsPage(),
+      ),
+    );
     print('T5 pumped');
     await tester.pump(const Duration(milliseconds: 100));
     print('T6 pumped again');
-    await expectLater(find.byType(MaterialApp),
-        matchesGoldenFile('goldens/step_by_step.png'));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/step_by_step.png'),
+    );
     print('T7 golden written');
   });
 }

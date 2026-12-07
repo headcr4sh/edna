@@ -60,7 +60,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(error.message),
-          duration: const Duration(seconds: 4),
+          duration: Duration(seconds: 4),
         ));
       }
     }
@@ -74,7 +74,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
+            children: [
               EliteSpinner(size: 80),
               SizedBox(height: 24),
               Text(
