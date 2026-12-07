@@ -69,6 +69,28 @@ final _flagInFighter = 0x02000000;
 /// In an SRV (Flags)
 final _flagInSrv = 0x04000000;
 
+/// Fuel below 25% (Flags)
+final _flagLowFuel = 0x00080000;
+
+/// Overheating, above 100% (Flags)
+final _flagOverHeating = 0x00100000;
+
+/// Latitude and longitude are known (Flags)
+final _flagHasLatLong = 0x00200000;
+
+/// In danger (Flags)
+final _flagIsInDanger = 0x00400000;
+
+/// Being interdicted (Flags)
+final _flagBeingInterdicted = 0x00800000;
+
+/// The altitude is relative to the average radius of the planet, not to the
+/// surface below (Flags)
+final _flagAltitudeFromAverageRadius = 0x20000000;
+
+/// In a hyperspace jump (Flags)
+final _flagFsdJump = 0x40000000;
+
 /// Srv high beams (Flags)
 final _flagSrvHighBeam = 0x80000000;
 
@@ -105,6 +127,12 @@ final _flag2Hot = 0x00000200;
 /// Gliding (Flags2)
 final _flag2GlideMode = 0x00001000;
 
+/// Very cold (Flags2)
+final _flag2VeryCold = 0x00000400;
+
+/// Very hot (Flags2)
+final _flag2VeryHot = 0x00000800;
+
 /// On foot inside a hangar (Flags2)
 final _flag2OnFootInHangar = 0x00002000;
 
@@ -116,6 +144,16 @@ final _flag2OnFootExterior = 0x00008000;
 
 /// The atmosphere around the commander is breathable (Flags2)
 final _flag2BreathableAtmosphere = 0x00010000;
+
+/// In someone else's ship, telepresent (Flags2)
+final _flag2TelepresenceMulticrew = 0x00020000;
+
+/// In someone else's ship, physically (Flags2)
+final _flag2PhysicalMulticrew = 0x00040000;
+
+/// The hyperdrive charges for a hyperspace jump (Flags2); `fsdCharging`
+/// (Flags) also covers supercruise
+final _flag2FsdHyperdriveCharging = 0x00080000;
 
 /// Where the player is: the ship, an SRV, on foot - which are mutually
 /// exclusive - or not known because no game session tells.
@@ -190,6 +228,15 @@ class Status with ChangeNotifier {
   bool get fsdMassLocked => _isFlagSet(_flagFsdMassLocked);
   bool get fsdCharging => _isFlagSet(_flagFsdCharging);
   bool get fsdCooldown => _isFlagSet(_flagFsdCooldown);
+  bool get inWing => _isFlagSet(_flagInWing);
+  bool get lowFuel => _isFlagSet(_flagLowFuel);
+  bool get overHeating => _isFlagSet(_flagOverHeating);
+  bool get hasLatLong => _isFlagSet(_flagHasLatLong);
+  bool get inDanger => _isFlagSet(_flagIsInDanger);
+  bool get beingInterdicted => _isFlagSet(_flagBeingInterdicted);
+  bool get altitudeFromAverageRadius =>
+      _isFlagSet(_flagAltitudeFromAverageRadius);
+  bool get inHyperspace => _isFlagSet(_flagFsdJump);
   bool get nightVision => _isFlagSet(_flagNightVision);
 
   bool _isFlag2Set(final int flag) => _flags2 & flag == flag;
@@ -221,6 +268,13 @@ class Status with ChangeNotifier {
   bool get aimDownSight => _isFlag2Set(_flag2AimDownSight);
   bool get lowOxygen => _isFlag2Set(_flag2LowOxygen);
   bool get lowHealth => _isFlag2Set(_flag2LowHealth);
+  bool get veryCold => _isFlag2Set(_flag2VeryCold);
+  bool get veryHot => _isFlag2Set(_flag2VeryHot);
+  bool get telepresenceMulticrew => _isFlag2Set(_flag2TelepresenceMulticrew);
+  bool get physicalMulticrew => _isFlag2Set(_flag2PhysicalMulticrew);
+
+  /// The hyperdrive is charging for a hyperspace jump, not for supercruise.
+  bool get fsdHyperdriveCharging => _isFlag2Set(_flag2FsdHyperdriveCharging);
   bool get cold => _isFlag2Set(_flag2Cold);
   bool get hot => _isFlag2Set(_flag2Hot);
   bool get glideMode => _isFlag2Set(_flag2GlideMode);

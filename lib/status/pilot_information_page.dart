@@ -298,6 +298,11 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
           final totalProfit = (stats?.bankAccount?['Current_Wealth'] as num?)?.toInt() ?? 0;
           final systemsVisited = (stats?.exploration?['Systems_Visited'] as num?)?.toInt() ?? 0;
 
+          final passengers = {
+            for (final e in (stats?.passengersByKind ?? const {}).entries)
+              if (e.value.delivered + e.value.ejected > 0) e.key: e.value,
+          };
+
           // Achievements unlocked logic based on progress / stats
           final isEliteCombat = (rank?.combat ?? 0) >= 8;
           final isEliteTrade = (rank?.trade ?? 0) >= 8;
@@ -435,6 +440,26 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                   ),
                 ],
               ),
+
+              // Passenger missions, by kind of passenger
+              if (passengers.isNotEmpty)
+                EdnaTheme.buildPanel(
+                  children: [
+                    EdnaTheme.buildHeader('Passengers', Icons.airline_seat_recline_normal),
+                    for (final entry in passengers.entries)
+                      ListTile(
+                        key: ValueKey('passengers-${entry.key}'),
+                        dense: true,
+                        title: Text(entry.key),
+                        subtitle: Text(
+                          'VIP ${entry.value.vipDelivered} delivered, '
+                          '${entry.value.vipEjected} lost · '
+                          'Bulk ${entry.value.bulkDelivered} delivered, '
+                          '${entry.value.bulkEjected} lost',
+                        ),
+                      ),
+                  ],
+                ),
 
               // Combat, Trade & Exploration Ranks
               EdnaTheme.buildPanel(

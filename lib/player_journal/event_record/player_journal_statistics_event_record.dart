@@ -27,6 +27,33 @@ class PlayerJournalStatisticsEventRecord extends PlayerJournalEventRecord {
   final Map<String, dynamic>? _passengers;
   Map<String, dynamic>? get passengers => _passengers;
 
+  /// The passenger missions per kind of passenger (journal version 38),
+  /// from `Passengers_Missions_<Kind>_<vip|bulk>_<delivered|ejected>`; the
+  /// kinds are e.g. `Tourist` and `Refugee`, the `Passengers_Missions_Bulk`
+  /// totals do not belong to a kind.
+  Map<String, PassengerStats> get passengersByKind {
+    final result = <String, PassengerStats>{};
+    final pattern = RegExp(
+      r'^Passengers_Missions_(.+)_(vip|bulk)_(delivered|ejected)$',
+      caseSensitive: false,
+    );
+    for (final entry in (_passengers ?? const <String, dynamic>{}).entries) {
+      final match = pattern.firstMatch(entry.key);
+      final count = entry.value;
+      if (match == null || count is! num) continue;
+      final kind = match.group(1)!.replaceAll(' ', '');
+      final stats = result[kind] ?? const PassengerStats();
+      final vip = match.group(2)!.toLowerCase() == 'vip';
+      final delivered = match.group(3)!.toLowerCase() == 'delivered';
+      result[kind] = stats.plus(
+        vip: vip,
+        delivered: delivered,
+        count: count.toInt(),
+      );
+    }
+    return result;
+  }
+
   final Map<String, dynamic>? _searchAndRescue;
   Map<String, dynamic>? get searchAndRescue => _searchAndRescue;
 
@@ -87,4 +114,33 @@ class PlayerJournalStatisticsEventRecord extends PlayerJournalEventRecord {
     _cqc = cqc,
     _fleetcarrier = fleetcarrier,
     super(event: PlayerJournalStatisticsEventRecord.type);
+}
+
+/// How many passengers of one kind were delivered and lost.
+final class PassengerStats {
+  const PassengerStats({
+    this.vipDelivered = 0,
+    this.vipEjected = 0,
+    this.bulkDelivered = 0,
+    this.bulkEjected = 0,
+  });
+
+  final int vipDelivered;
+  final int vipEjected;
+  final int bulkDelivered;
+  final int bulkEjected;
+
+  int get delivered => vipDelivered + bulkDelivered;
+  int get ejected => vipEjected + bulkEjected;
+
+  PassengerStats plus({
+    required final bool vip,
+    required final bool delivered,
+    required final int count,
+  }) => PassengerStats(
+    vipDelivered: vipDelivered + (vip && delivered ? count : 0),
+    vipEjected: vipEjected + (vip && !delivered ? count : 0),
+    bulkDelivered: bulkDelivered + (!vip && delivered ? count : 0),
+    bulkEjected: bulkEjected + (!vip && !delivered ? count : 0),
+  );
 }
