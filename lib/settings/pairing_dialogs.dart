@@ -7,6 +7,7 @@ import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/websocket_server.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -139,6 +140,22 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
     if (session == null || url == null) {
       return const SizedBox.shrink();
     }
+    // The barrier does not dismiss this dialog - a mis-tap next to the QR code
+    // must not end the pairing mode - and Flutter ties Escape to the barrier.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).pop(),
+      },
+      child: Focus(autofocus: true, child: _dialog(context, url, session)),
+    );
+  }
+
+  Widget _dialog(
+    final BuildContext context,
+    final PairingUrl url,
+    final PairingSession session,
+  ) {
     final remaining = session.expiresAt.difference(DateTime.now());
     final seconds = remaining.inSeconds.clamp(0, 1 << 30);
     final code = session.code;

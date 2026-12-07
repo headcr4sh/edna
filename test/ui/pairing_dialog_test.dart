@@ -2,6 +2,7 @@ import 'package:edna/network/trust.dart';
 import 'package:edna/network/websocket_server.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,8 +27,10 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Pair a new device'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(find.text('Pair a new device'), findsNothing,
+        reason: 'Escape closes the dialog');
     await tester.runAsync(() => WebsocketServer().stop());
     handle.dispose();
   });

@@ -21,6 +21,7 @@ import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/network/websocket_server.dart';
 
 import 'package:edna/app_mode.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:edna/theme/edna_theme.dart';
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart'
@@ -75,7 +76,12 @@ class _EdnaAppState extends State<EdnaApp> {
   /// only the pages of the location the player is at are shown, see
   /// [_effectivePage].
   static const _shipPages = {'ship_controls', 'ship_status'};
-  static const _locationPages = {'ship_controls', 'ship_status', 'on_foot', 'srv'};
+  static const _locationPages = {
+    'ship_controls',
+    'ship_status',
+    'on_foot',
+    'srv',
+  };
 
   /// The page to show for [page]. While the game is not running no status page
   /// is shown at all, see [_gameNotRunningPage]. Otherwise where the player is
@@ -342,7 +348,8 @@ class _EdnaAppState extends State<EdnaApp> {
                       // `_effectivePage`.
                       // Status pages are only listed while the game runs, see
                       // `_effectivePage`.
-                      if (_effectivePage('ship_controls') == 'ship_controls') ...[
+                      if (_effectivePage('ship_controls') ==
+                          'ship_controls') ...[
                         ListTile(
                           title: const Text('Ship Controls'),
                           subtitle: const Text('Systems & Flight Controls'),
@@ -528,49 +535,59 @@ class _FrontierAccountButtonState extends State<_FrontierAccountButton> {
               tooltip: _tooltip(state),
               onPressed: _controller.show,
             ),
-            overlayChildBuilder: (final BuildContext context) => Stack(
-              alignment: Alignment.topRight,
-              children: [
-                ModalBarrier(onDismiss: _controller.hide),
-                Dialog(
-                  child: Container(
-                    width: 340,
-                    alignment: Alignment.topCenter,
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).secondaryHeaderColor,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    clipBehavior: Clip.hardEdge,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+            overlayChildBuilder: (final BuildContext context) =>
+                CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        _controller.hide,
+                  },
+                  child: Focus(
+                    autofocus: true,
+                    child: Stack(
+                      alignment: Alignment.topRight,
                       children: [
-                        Row(
-                          children: [
-                            IconButton(
-                              onPressed: _controller.hide,
-                              icon: const Icon(Icons.close),
-                              iconSize: 16.0,
+                        ModalBarrier(onDismiss: _controller.hide),
+                        Dialog(
+                          child: Container(
+                            width: 340,
+                            alignment: Alignment.topCenter,
+                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).secondaryHeaderColor,
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                          ],
-                        ),
-                        Container(
-                          width: double.infinity,
-                          alignment: Alignment.topCenter,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(16),
+                            clipBehavior: Clip.hardEdge,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    IconButton(
+                                      onPressed: _controller.hide,
+                                      icon: const Icon(Icons.close),
+                                      iconSize: 16.0,
+                                    ),
+                                  ],
+                                ),
+                                Container(
+                                  width: double.infinity,
+                                  alignment: Alignment.topCenter,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).cardColor,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  clipBehavior: Clip.hardEdge,
+                                  child: _actions(context, state),
+                                ),
+                              ],
+                            ),
                           ),
-                          clipBehavior: Clip.hardEdge,
-                          child: _actions(context, state),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ],
-            ),
           ),
         );
       },
