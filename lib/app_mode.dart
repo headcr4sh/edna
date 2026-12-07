@@ -25,11 +25,11 @@ enum EdnaAppMode {
   /// Dummy mode for tests, development and demonstration purposes.
   dummy;
 
-  /// Only desktop builds can act as a server: they are the only ones with
-  /// access to the player journal and to the keyboard of the machine the game
-  /// runs on. Every other platform has to be a client.
+  /// Only desktop builds can run a server or the dummy mode: they are the only
+  /// ones with access to the player journal and to the keyboard of the machine
+  /// the game runs on. Every other platform has to be a client.
   bool get isSupportedOnCurrentPlatform =>
-      this != EdnaAppMode.server || currentPlatformIsDesktop();
+      this == EdnaAppMode.client || currentPlatformIsDesktop();
 
   /// Default mode to run in if nothing else has been specified. If the current platform is
   /// a desktop platform, the default is server mode. Otherwise, it's client mode.

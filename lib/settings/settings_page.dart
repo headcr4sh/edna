@@ -14,6 +14,21 @@ import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
 import '../player_journal/player_journal.dart' show PlayerJournal;
 
+/// Parses a manually entered server address - `hostname`, `ip` or
+/// `hostname:port` - into its parts. Without an entered port the well-known
+/// E.D.N.A. port is used.
+///
+/// shortcut: an unbracketed IPv6 literal is misread as host:port, wrap it in
+/// brackets if that ever matters
+(String, int) parseServerAddress(final String input) {
+  final value = input.trim();
+  final colon = value.lastIndexOf(':');
+  final port = colon == -1 ? null : int.tryParse(value.substring(colon + 1));
+  return port == null
+      ? (value, ednaPreferredPort)
+      : (value.substring(0, colon), port);
+}
+
 class SettingsPage extends StatefulWidget {
   final VoidCallback? onReset;
   const SettingsPage({super.key, this.onReset});
@@ -40,6 +55,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(final BuildContext context) {
+    // Modes this device can actually run: more than one only on desktop, where
+    // the mode can be chosen. Otherwise the picker would be a dead control.
+    final selectableModes = EdnaAppMode.values
+        .where((final EdnaAppMode mode) => mode.isSupportedOnCurrentPlatform)
+        .toList();
+
     // Determine string names of UI locales to make language more readable.
     String getDisplayLanguage(final Locale locale) {
       if (locale.languageCode == 'en') return 'English';
@@ -147,45 +168,42 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection(
             title: const Text('Behavior'),
             tiles: [
-              CustomSettingsTile(
-                child: _SettingTile(
-                  leading: const Icon(Icons.settings_suggest_outlined),
-                  title: 'Operation Mode',
-                  description: Text(_modeDescription(_settings.mode)),
-                  // The name of a mode does not always fit into the dropdown.
-                  trailingTooltip: _settings.mode.displayName(context),
-                  trailing: _PreferenceDropdown<EdnaAppMode>(
-                    value: _settings.mode,
-                    onChanged: (final EdnaAppMode? newMode) {
-                      if (newMode != null) {
-                        setState(() => _settings.mode = newMode);
-                        widget.onReset?.call();
-                      }
-                    },
-                    // Only desktop builds can run a server, so only they offer it.
-                    items: EdnaAppMode.values
-                        .where(
-                          (final EdnaAppMode mode) =>
-                              mode.isSupportedOnCurrentPlatform,
-                        )
-                        .map<DropdownMenuItem<EdnaAppMode>>(
-                          (final EdnaAppMode value) =>
-                              DropdownMenuItem<EdnaAppMode>(
-                                value: value,
-                                child: Text(
-                                  value.displayName(context),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
+              if (selectableModes.length > 1)
+                CustomSettingsTile(
+                  child: _SettingTile(
+                    leading: const Icon(Icons.settings_suggest_outlined),
+                    title: 'Operation Mode',
+                    description: Text(_modeDescription(_settings.mode)),
+                    // The name of a mode does not always fit into the dropdown.
+                    trailingTooltip: _settings.mode.displayName(context),
+                    trailing: _PreferenceDropdown<EdnaAppMode>(
+                      value: _settings.mode,
+                      onChanged: (final EdnaAppMode? newMode) {
+                        if (newMode != null) {
+                          setState(() => _settings.mode = newMode);
+                          widget.onReset?.call();
+                        }
+                      },
+                      // Only desktop builds can run a server, so only they offer it.
+                      items: selectableModes
+                          .map<DropdownMenuItem<EdnaAppMode>>(
+                            (final EdnaAppMode value) =>
+                                DropdownMenuItem<EdnaAppMode>(
+                                  value: value,
+                                  child: Text(
+                                    value.displayName(context),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
-                              ),
-                        )
-                        .toList(),
+                          )
+                          .toList(),
+                    ),
                   ),
                 ),
-              ),
               if (_settings.mode == EdnaAppMode.client)
                 CustomSettingsTile(
                   child: _SettingTile(
@@ -197,17 +215,40 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: () => _showServerSelectionDialog(context),
                   ),
                 ),
-              CustomSettingsTile(
-                child: _SettingTile(
-                  leading: const Icon(Icons.folder_outlined),
-                  title: 'Player Journal Location',
-                  value: _settings.journalDirOverride?.isNotEmpty == true
-                      ? _settings.journalDirOverride!
-                      : PlayerJournal.localJournalPath()?.path ?? 'Not found',
-                  description: _journalStatus(context),
-                  onTap: () => _showJournalDirectoryDialog(context),
+              if (_settings.mode == EdnaAppMode.client)
+                CustomSettingsTile(
+                  child: _SettingTile(
+                    leading: const Icon(Icons.edit_location_alt_outlined),
+                    title: 'Manual Server Address',
+                    value:
+                        _settings.serverHost != null
+                            ? '${_settings.serverHost}:${_settings.serverPort ?? ednaPreferredPort}'
+                            : 'Not set',
+                    description: const Text(
+                      'Enter the address of an E.D.N.A. server: hostname, ip '
+                      'or hostname:port. Without a port the default is used.',
+                    ),
+                    onTap: () => _showTextDialog(
+                      title: 'Manual Server Address',
+                      hint: 'hostname, ip or hostname:port',
+                      value: _settings.serverHost,
+                      save: _saveManualServerAddress,
+                    ),
+                  ),
                 ),
-              ),
+              // A client reads the journal of the server, not of this machine.
+              if (_settings.mode != EdnaAppMode.client)
+                CustomSettingsTile(
+                  child: _SettingTile(
+                    leading: const Icon(Icons.folder_outlined),
+                    title: 'Player Journal Location',
+                    value: _settings.journalDirOverride?.isNotEmpty == true
+                        ? _settings.journalDirOverride!
+                        : PlayerJournal.localJournalPath()?.path ?? 'Not found',
+                    description: _journalStatus(context),
+                    onTap: () => _showJournalDirectoryDialog(context),
+                  ),
+                ),
             ],
           ),
           // Only a server instance talks to Frontier, see `FrontierAuth`.
@@ -424,6 +465,19 @@ class _SettingsPageState extends State<SettingsPage> {
     if (newText != null) {
       setState(() => save(newText.trim()));
     }
+  }
+
+  /// Saves a manually entered server address, clearing the configured server
+  /// when the input is empty.
+  void _saveManualServerAddress(final String input) {
+    final (host, port) = input.isEmpty
+        ? ('', 0)
+        : parseServerAddress(input);
+    setState(() {
+      _settings.serverHost = host.isEmpty ? null : host;
+      _settings.serverPort = host.isEmpty ? null : port;
+    });
+    widget.onReset?.call();
   }
 
   /// Lets the user pick one of the E.D.N.A. servers found in the local network.

@@ -25,7 +25,7 @@ String ednaAdvertisedServiceName() {
   } catch (_) {
     // `Platform.localHostname` may throw on some platforms/containers.
   }
-  return 'E.D.N.A. on $hostname';
+  return 'Elite Dangerous Navigation Assistant';
 }
 
 void _log(final String message) {
@@ -498,7 +498,10 @@ class _BonsoirMdnsManager extends MdnsManager {
       // An empty host lets the mDNS responder announce this machine itself.
       // Bonsoir requires a non-empty TXT record; some mDNS responders ignore
       // services without one.
-      attributes: const <String, String>{'lib': 'bonsoir', 'app': 'edna'},
+      attributes: const <String, String>{
+        'lib': 'bonsoir',
+        'app': 'edna',
+      },
     );
 
     try {
