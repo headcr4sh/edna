@@ -7,7 +7,7 @@ import 'package:edna/frontier/frontier_oauth.dart' show frontierBuiltInClientId;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart' show serverConnectionIssue;
-import 'package:edna/network/trust.dart' show PairedPeer;
+import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:settings_ui/settings_ui.dart'
@@ -76,7 +76,10 @@ class _SettingsPageState extends State<SettingsPage> {
         title: const Text('Preferences'),
         centerTitle: true,
         actions: [
-          if (widget.onReset != null)
+          // Re-reads the journal, which only instances reading it have. A client
+          // keeps its connection to the server up by itself, reconnecting every
+          // few seconds - a restart would only drop what the server just sent.
+          if (widget.onReset != null && _settings.mode != EdnaAppMode.client)
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: 'Reset and restart event source',
@@ -171,6 +174,31 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection(
             title: const Text('Behavior'),
             tiles: [
+              CustomSettingsTile(
+                child: ListenableBuilder(
+                  listenable: EdnaTrust(),
+                  builder: (final context, _) => _SettingTile(
+                    leading: const Icon(Icons.badge_outlined),
+                    title: 'Device Name',
+                    value:
+                        EdnaTrust().deviceName +
+                        (EdnaTrust().hasChosenName ? '' : ' (default)'),
+                    description: const Text(
+                      'How this device is shown on the devices it is paired '
+                      'with. Leave empty to use the name of the device.',
+                    ),
+                    onTap: () => _showTextDialog(
+                      title: 'Device Name',
+                      hint: 'Name of this device',
+                      value: EdnaTrust().hasChosenName
+                          ? EdnaTrust().deviceName
+                          : '',
+                      save: (final name) =>
+                          unawaited(EdnaTrust().renameDevice(name)),
+                    ),
+                  ),
+                ),
+              ),
               if (selectableModes.length > 1)
                 CustomSettingsTile(
                   child: _SettingTile(

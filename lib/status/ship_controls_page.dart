@@ -5,6 +5,7 @@ import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/status/ship_control_availability.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 
@@ -103,6 +104,9 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     return Scaffold(
       backgroundColor: EdnaTheme.bgBlack,
       body: SingleChildScrollView(
+        // Remembered by the route: wherever the page is rebuilt from scratch,
+        // it comes back where the player was.
+        key: const PageStorageKey('ship-controls-scroll'),
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -208,8 +212,11 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
           ),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      // A Wrap: on a phone the badge does not fit next to the mode.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 8,
         children: [
           Row(
             children: [
@@ -449,8 +456,12 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     String onText = 'DEPLOYED',
     String offText = 'RETRACTED',
   }) {
+    final blocked = action == null
+        ? null
+        : shipControlBlockedReason(action, _playerJournal.status);
     final canTrigger = action != null &&
         isGameRunning &&
+        blocked == null &&
         _actions.canTriggerFromUserInterface &&
         _actions.isActionAvailable(action);
     final effectiveColor = !isGameRunning
@@ -466,6 +477,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         : (isActive ? activeColor.withOpacity(0.6) : EdnaTheme.panelBorder);
 
     return Container(
+      key: ValueKey('control-$title'),
       decoration: BoxDecoration(
         color: tileBg,
         borderRadius: BorderRadius.circular(4),
@@ -533,7 +545,9 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             )
           else
             Tooltip(
-              message: _triggerDescription(action),
+              message: blocked == null
+                  ? _triggerDescription(action)
+                  : '${action.label}: $blocked',
               child: Switch(
                 value: isGameRunning && isActive,
                 onChanged: canTrigger ? (_) => _trigger(action) : null,

@@ -230,7 +230,7 @@ Future<PairedPeer> pairWithServer({
       request.write(
         jsonEncode({
           'id': identity.id,
-          'name': identity.name,
+          'name': trust.deviceName,
           // The server has to know the certificate to accept it in the TLS
           // handshake of later connections, see `WebsocketServer`.
           'certificate': identity.certificatePem,

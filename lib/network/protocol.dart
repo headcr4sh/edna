@@ -36,6 +36,12 @@ class Protocol {
   /// The field carrying the name of the action of a [KeyPressMessage].
   static const String actionField = 'action';
 
+  /// The value of [typeField] for [DeviceNameMessage]s.
+  static const String deviceNameType = 'deviceName';
+
+  /// The field carrying the name of a [DeviceNameMessage].
+  static const String nameField = 'name';
+
   /// The value of [typeField] for [KeyPressMessage]s.
   static const String keyPressType = 'keyPress';
 
@@ -100,6 +106,33 @@ Map<String, Object?>? _jsonObject(final String text) {
     return null;
   }
   return decoded is Map<String, Object?> ? decoded : null;
+}
+
+/// Tells the other side of a connection what this device is called now, sent
+/// by both servers and clients: on connecting and whenever the player renames
+/// the device.
+final class DeviceNameMessage {
+  const DeviceNameMessage(this.name);
+
+  final String name;
+
+  String encode() => jsonEncode(<String, String>{
+    Protocol.typeField: Protocol.deviceNameType,
+    Protocol.nameField: name,
+  });
+
+  /// Decodes [message], `null` if it is not a device name.
+  static DeviceNameMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null ||
+        decoded[Protocol.typeField] != Protocol.deviceNameType) {
+      return null;
+    }
+    final name = decoded[Protocol.nameField];
+    return name is String && name.trim().isNotEmpty
+        ? DeviceNameMessage(name)
+        : null;
+  }
 }
 
 /// A request of a client to trigger [action] for the player.

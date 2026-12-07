@@ -1,5 +1,6 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
 
+import 'package:edna/network/device_name.dart';
 import 'package:edna/network/identity.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _identityKey = 'network.identity';
 const _pairedClientsKey = 'network.pairedClients';
 const _pairedServersKey = 'network.pairedServers';
+const _deviceNameKey = 'network.deviceName';
 
 /// Another E.D.N.A. instance this instance was paired with.
 final class PairedPeer {
@@ -35,6 +37,15 @@ final class PairedPeer {
   /// The certificate of a client, which a server needs to accept it in the TLS
   /// handshake; `null` for servers, which are only recognized by [fingerprint].
   final String? certificatePem;
+
+  PairedPeer withName(final String name) => PairedPeer(
+    id: id,
+    name: name,
+    fingerprint: fingerprint,
+    host: host,
+    port: port,
+    certificatePem: certificatePem,
+  );
 
   PairedPeer withEndpoint(final String host, final int port) => PairedPeer(
     id: id,
@@ -101,6 +112,8 @@ class EdnaTrust extends ChangeNotifier {
   EdnaIdentity? _identity;
   List<PairedPeer> _clients = const [];
   List<PairedPeer> _servers = const [];
+  String? _chosenName;
+  String _defaultName = 'E.D.N.A. device';
 
   /// Loads what was saved and creates the identity of this instance if this is
   /// the first launch. Safe to call again: the identity is never replaced.
@@ -109,6 +122,8 @@ class EdnaTrust extends ChangeNotifier {
         await SharedPreferences.getInstance();
     _clients = _readPeers(prefs.getString(_pairedClientsKey));
     _servers = _readPeers(prefs.getString(_pairedServersKey));
+    _chosenName = normalizeDeviceName(prefs.getString(_deviceNameKey));
+    _defaultName = await defaultDeviceName();
     _identity = _readIdentity(prefs.getString(_identityKey));
     if (_identity == null) {
       _identity = await EdnaIdentity.generate();
@@ -125,6 +140,53 @@ class EdnaTrust extends ChangeNotifier {
       throw StateError('EdnaTrust.initialize has not completed yet.');
     }
     return identity;
+  }
+
+  /// What this device is called to the devices it is paired with: the name
+  /// its player chose, see [renameDevice], else [defaultDeviceName].
+  String get deviceName => _chosenName ?? _defaultName;
+
+  /// Whether the player chose the name of this device.
+  bool get hasChosenName => _chosenName != null;
+
+  /// Names this device [name]; `null` or empty goes back to the default. The
+  /// paired devices are told, see `WebsocketServer` and
+  /// `WebsocketPlayerJournalEventRecordSource`.
+  Future<void> renameDevice(final String? name) async {
+    final normalized = normalizeDeviceName(name);
+    if (normalized == _chosenName) return;
+    _chosenName = normalized;
+    final prefs = _preferences;
+    if (prefs != null) {
+      if (normalized == null) {
+        await prefs.remove(_deviceNameKey);
+      } else {
+        await prefs.setString(_deviceNameKey, normalized);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Takes over the new [name] a paired device told: of the client with this
+  /// certificate [fingerprint] (server side), or of the server (client side).
+  Future<void> updatePeerName({
+    required final String fingerprint,
+    required final String name,
+    required final bool isClient,
+  }) async {
+    final normalized = normalizeDeviceName(name);
+    if (normalized == null) return;
+    final list = isClient ? _clients : _servers;
+    final index = list.indexWhere((final p) => p.fingerprint == fingerprint);
+    if (index < 0 || list[index].name == normalized) return;
+    final renamed = list[index].withName(normalized);
+    final updated = [...list]..[index] = renamed;
+    if (isClient) {
+      _clients = updated;
+    } else {
+      _servers = updated;
+    }
+    await _save();
   }
 
   bool get isInitialized => _identity != null;

@@ -12,6 +12,7 @@ import 'package:edna/network/protocol.dart'
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
+        DeviceNameMessage,
         GameStateMessage,
         KeyPressMessage;
 import 'package:edna/network/pairing.dart'
@@ -346,6 +347,7 @@ class WebsocketPlayerJournalEventRecordSource
   @override
   void close() {
     _closed = true;
+    _trust.removeListener(_sendDeviceName);
     serverConnectionIssue.value = null;
     _socket?.close();
     _socket = null;
@@ -372,6 +374,9 @@ class WebsocketPlayerJournalEventRecordSource
         }
         _socket = socket;
         _connected.value = true;
+        _trust.addListener(_sendDeviceName);
+        _lastSentName = null;
+        _sendDeviceName();
         serverConnectionIssue.value = null;
         debugPrint(
           'Connected to generic WebSocket E.D.N.A provider at wss://$_host:$_port',
@@ -394,6 +399,7 @@ class WebsocketPlayerJournalEventRecordSource
         debugPrint('Websocket client connection error: $e. Retrying in 5s...');
         if (!_closed) serverConnectionIssue.value = pairingIssueOf(e);
       } finally {
+        _trust.removeListener(_sendDeviceName);
         _socket?.close();
         _socket = null;
         _connected.value = false;
@@ -412,8 +418,35 @@ class WebsocketPlayerJournalEventRecordSource
     }
   }
 
+  String? _lastSentName;
+
+  /// Tells the server what this device is called, on connecting and after a
+  /// rename.
+  void _sendDeviceName() {
+    final socket = _socket;
+    final name = _trust.deviceName;
+    if (socket == null || name == _lastSentName) return;
+    _lastSentName = name;
+    try {
+      socket.add(DeviceNameMessage(name).encode());
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. WS client: could not send the device name: $error');
+    }
+  }
+
   void _handleMessage(final Object? message) {
     if (message is! String) {
+      return;
+    }
+    final serverName = DeviceNameMessage.tryDecode(message);
+    if (serverName != null) {
+      unawaited(
+        _trust.updatePeerName(
+          fingerprint: _serverFingerprint,
+          name: serverName.name,
+          isClient: false,
+        ),
+      );
       return;
     }
     final state = GameStateMessage.tryDecode(message);

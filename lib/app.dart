@@ -260,15 +260,35 @@ class _EdnaAppState extends State<EdnaApp> {
 
   @override
   void dispose() {
+    EdnaAppSettings().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
     _sessionStorage.removeListener(_onLocationChanged);
     super.dispose();
   }
 
   @override
+  /// The settings are loaded once. Asking for them in `build` made every build
+  /// load them again, which notified the listeners, which rebuilt: the app
+  /// rebuilt - and re-laid out its pages - over and over.
+  late final Future<EdnaAppSettings> _settingsLoaded = EdnaAppSettings()
+      .initialize();
+
+  void _onSettingsChanged() {
+    if (!mounted) return;
+    final settings = EdnaAppSettings();
+    setState(() {
+      _locale = settings.locale;
+      _themeMode = settings.themeMode;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _settingsLoaded.then((final settings) {
+      // After the first load the listeners are told once, see `initialize`.
+      settings.addListener(_onSettingsChanged);
+    });
     // Which pages are shown depends on where the player is and whether the game
     // runs at all, see `_effectivePage`.
     PlayerJournal().addListener(_onLocationChanged);
@@ -283,7 +303,7 @@ class _EdnaAppState extends State<EdnaApp> {
 
   @override
   Widget build(final BuildContext context) => FutureBuilder<EdnaAppSettings>(
-    future: EdnaAppSettings().initialize(),
+    future: _settingsLoaded,
     builder:
         (
           final BuildContext context,
@@ -294,13 +314,6 @@ class _EdnaAppState extends State<EdnaApp> {
             final settings = snapshot.requireData;
             _locale = settings.locale;
             _themeMode = settings.themeMode;
-            settings.addListener(() {
-              setState(() {
-                _locale = settings.locale;
-                _themeMode = settings.themeMode;
-              });
-            });
-
             child = Builder(
               builder: (context) => Scaffold(
                 appBar: AppBar(

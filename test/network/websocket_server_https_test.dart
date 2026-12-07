@@ -252,14 +252,56 @@ void main() {
       await clientTrust.forgetServer(peer.id);
 
       // And switching to client mode leaves nothing listening.
+      final stoppedPort = server.port!;
       await server.stop();
       expect(server.isRunning, isFalse);
       await expectLater(
-        Socket.connect('127.0.0.1', 7500).timeout(const Duration(seconds: 2)),
+        Socket.connect('127.0.0.1', stoppedPort).timeout(const Duration(seconds: 2)),
         throwsA(anything),
       );
     },
   );
+
+  test('renaming a device tells the device it is paired with', () async {
+    final session = server.startPairing();
+    final peer = await pairWithServer(
+      trust: clientTrust,
+      host: '127.0.0.1',
+      port: server.port!,
+      code: session.code,
+    );
+    final client = PlayerJournalEventRecordSource.websocket(
+      '127.0.0.1',
+      server.port!,
+      serverFingerprint: peer.fingerprint,
+      trust: clientTrust,
+      onGameState: (_) {},
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    final clientId = clientTrust.identity.id;
+    String? clientNameAtServer() =>
+        serverTrust.clients.where((c) => c.id == clientId).single.name;
+
+    // The client was paired with a name, and renames itself.
+    await clientTrust.renameDevice('Pixel of the Commander');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(clientNameAtServer(), 'Pixel of the Commander');
+
+    // The server renames itself while the client is connected.
+    await serverTrust.renameDevice('Gaming PC');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(clientTrust.servers.single.name, 'Gaming PC');
+
+    // Back to the default: the default name is told, not an empty one.
+    await clientTrust.renameDevice('  ');
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(clientNameAtServer(), clientTrust.deviceName);
+    expect(clientTrust.deviceName, isNot('localhost'));
+
+    client.close();
+    await serverTrust.renameDevice(null);
+    await clientTrust.forgetServer(peer.id);
+  });
 
   test('a client with a wrong server fingerprint does not connect', () async {
     final client = PlayerJournalEventRecordSource.websocket(

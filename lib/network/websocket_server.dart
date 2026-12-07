@@ -17,6 +17,7 @@ import 'package:edna/network/protocol.dart'
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
+        DeviceNameMessage,
         GameStateMessage,
         KeyPressMessage,
         Protocol;
@@ -103,6 +104,9 @@ class WebsocketServer {
   /// The login state connected clients were told about last, sent to each new
   /// client so that it does not start out assuming anything.
   AuthStateMessage? _lastAuthState;
+
+  /// The name of this device last sent to the clients.
+  String? _lastDeviceName;
 
   /// Called for actions requested by connected clients, `null` if this instance
   /// does not trigger actions.
@@ -233,7 +237,7 @@ class WebsocketServer {
     );
     _broadcastGameState();
 
-    EdnaTrust().addListener(_dropUnpairedClients);
+    EdnaTrust().addListener(_onTrustChanged);
 
     _server!.listen((final HttpRequest request) async {
       if (WebSocketTransformer.isUpgradeRequest(request)) {
@@ -257,6 +261,8 @@ class WebsocketServer {
 
           // A client has to know the state of the game and the login of the
           // player from the start on, and not only from the next change of it.
+          _lastDeviceName = EdnaTrust().deviceName;
+          _sendTo(socket, DeviceNameMessage(_lastDeviceName!).encode());
           _sendTo(socket, _currentGameState().encode());
           final authState = _lastAuthState;
           if (authState != null) {
@@ -264,7 +270,8 @@ class WebsocketServer {
           }
 
           socket.listen(
-            _handleClientMessage,
+            (final message) =>
+                _handleClientMessage(message, client.fingerprint),
             onDone: () {
               _clients.remove(socket);
               _clientFingerprints.remove(socket);
@@ -300,7 +307,7 @@ class WebsocketServer {
               'port': _server?.port,
               'version': ednaVersion,
               'id': EdnaTrust().identity.id,
-              'name': EdnaTrust().identity.name,
+              'name': EdnaTrust().deviceName,
             }),
           );
         await request.response.close();
@@ -353,7 +360,7 @@ class WebsocketServer {
       code: session.code,
       serverId: identity.id,
       serverFingerprint: identity.fingerprint,
-      serverName: identity.name,
+      serverName: EdnaTrust().deviceName,
     );
   }
 
@@ -403,7 +410,7 @@ class WebsocketServer {
             status = HttpStatus.ok;
             answer = {
               'id': identity.id,
-              'name': identity.name,
+              'name': EdnaTrust().deviceName,
               'proof': pairingProof(
                 code: session.code,
                 role: 'server',
@@ -428,6 +435,19 @@ class WebsocketServer {
     await request.response.close();
   }
 
+  /// Reacts to changes of who is paired and of the name of this device.
+  void _onTrustChanged() {
+    _dropUnpairedClients();
+    final name = EdnaTrust().deviceName;
+    if (name != _lastDeviceName) {
+      _lastDeviceName = name;
+      final message = DeviceNameMessage(name).encode();
+      for (final client in _clients.toList()) {
+        _sendTo(client, message);
+      }
+    }
+  }
+
   /// Disconnects clients which are not paired any more.
   void _dropUnpairedClients() {
     for (final entry in _clientFingerprints.entries.toList()) {
@@ -442,8 +462,20 @@ class WebsocketServer {
   /// Handles a message received from a client, which is either a request to
   /// trigger an action, a request about the Frontier login, or - for messages
   /// of other versions of E.D.N.A. - ignored.
-  void _handleClientMessage(final Object? message) {
+  void _handleClientMessage(final Object? message, final String fingerprint) {
     if (message is! String) {
+      return;
+    }
+    final deviceName = DeviceNameMessage.tryDecode(message);
+    if (deviceName != null) {
+      // The client was renamed, or tells its name for the first time.
+      unawaited(
+        EdnaTrust().updatePeerName(
+          fingerprint: fingerprint,
+          name: deviceName.name,
+          isClient: true,
+        ),
+      );
       return;
     }
     final keyPress = KeyPressMessage.tryDecode(message);
@@ -587,7 +619,7 @@ class WebsocketServer {
   });
 
   Future<void> _stop() async {
-    EdnaTrust().removeListener(_dropUnpairedClients);
+    EdnaTrust().removeListener(_onTrustChanged);
     stopPairing();
     _clientFingerprints.clear();
     _tlsContext = null;
