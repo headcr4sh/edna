@@ -2,6 +2,7 @@ import 'dart:io' show File;
 import 'dart:typed_data' show ByteData;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/settings/settings_page.dart' show SettingsPage;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
@@ -17,6 +18,10 @@ Future<ByteData> _readFont(final String name) async =>
     (await File('$_fontPath/$name').readAsBytes()).buffer.asByteData();
 
 void main() {
+  // The singleton starts a timer, which must not happen in the fake async of
+  // the test.
+  setUpAll(() => PlayerJournal());
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('step by step', (final tester) async {

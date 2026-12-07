@@ -7,7 +7,7 @@ import 'package:edna/help/about_page.dart' show AboutPage;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/news/news_page.dart' show GalnetNewsPage;
 import 'package:edna/player_journal/player_journal.dart'
-    show PlayerJournalEventRecordSource;
+    show PlayerJournal, PlayerJournalEventRecordSource;
 import 'package:edna/settings/settings_page.dart' show SettingsPage;
 import 'package:edna/status/pilot_information_page.dart'
     show PilotInformationPage;
@@ -308,6 +308,10 @@ Future<void> _setUpSettings(final String mode) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // The singleton starts a timer, which must not happen in the fake async of
+  // whichever test touches it first.
+  setUpAll(() => PlayerJournal());
+
   for (final size in const [
     Size(320, 568),
     Size(360, 640),
@@ -346,9 +350,8 @@ void main() {
         size,
         'serverdialog_$tag',
       );
-      await tester.ensureVisible(find.text('E.D.N.A Server Selection'));
-      await tester.pump();
-      await tester.tap(find.text('E.D.N.A Server Selection'));
+      // The paired servers are listed in the preferences themselves.
+      await tester.ensureVisible(find.text('E.D.N.A Servers'));
       await tester.pump(const Duration(milliseconds: 400));
       _inspect();
     });
