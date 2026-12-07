@@ -1,0 +1,532 @@
+import 'dart:async' show Timer;
+import 'dart:io' show Platform;
+import 'dart:ui' show FontFeature;
+
+import 'package:edna/network/mdns_manager.dart';
+import 'package:edna/network/pairing.dart';
+import 'package:edna/network/trust.dart';
+import 'package:edna/network/websocket_server.dart';
+import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+/// Whether this platform has a camera the QR code of a server can be scanned
+/// with.
+bool get canScanQrCodes =>
+    Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+
+/// The clients a server is paired with, listed in place: each can be unpaired,
+/// and new ones can be paired.
+class PairedClientsList extends StatelessWidget {
+  const PairedClientsList({super.key});
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: EdnaTrust(),
+    builder: (final context, _) {
+      final clients = EdnaTrust().clients;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (clients.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                'No device is paired yet. Only paired devices can connect to '
+                'this E.D.N.A. server.',
+              ),
+            ),
+          for (final client in clients)
+            ListTile(
+              leading: const Icon(Icons.devices_outlined),
+              title: Text(client.name),
+              subtitle: Text(
+                client.id,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.link_off),
+                tooltip: 'Unpair',
+                onPressed: () => EdnaTrust().forgetClient(client.id),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: FilledButton.icon(
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('Pair new device'),
+              onPressed: () => showPairingModeDialog(context),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Puts the server into pairing mode and shows the QR code and the six digit
+/// code a client needs. Closes itself once a client got paired or the time ran
+/// out.
+Future<void> showPairingModeDialog(final BuildContext context) async {
+  final server = WebsocketServer();
+  if (!server.isRunning) {
+    await showDialog<void>(
+      context: context,
+      builder: (final context) => AlertDialog(
+        title: const Text('Server not running'),
+        content: const Text(
+          'Pairing needs the E.D.N.A. server, which only runs while the game '
+          'does and E.D.N.A. is in server mode.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+    return;
+  }
+  server.startPairing();
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (final context) => _PairingModeDialog(server: server),
+  );
+  server.stopPairing();
+}
+
+class _PairingModeDialog extends StatefulWidget {
+  const _PairingModeDialog({required this.server});
+
+  final WebsocketServer server;
+
+  @override
+  State<_PairingModeDialog> createState() => _PairingModeDialogState();
+}
+
+class _PairingModeDialogState extends State<_PairingModeDialog> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.server.pairing.addListener(_onChange);
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    widget.server.pairing.removeListener(_onChange);
+    super.dispose();
+  }
+
+  /// The pairing mode ends with the first success, or after too many wrong
+  /// codes, or when it timed out.
+  void _onChange() {
+    if (widget.server.pairing.value == null && mounted) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  @override
+  Widget build(final BuildContext context) {
+    final session = widget.server.pairing.value;
+    final url = widget.server.pairingUrl;
+    if (session == null || url == null) {
+      return const SizedBox.shrink();
+    }
+    final remaining = session.expiresAt.difference(DateTime.now());
+    final seconds = remaining.inSeconds.clamp(0, 1 << 30);
+    final code = session.code;
+    return AlertDialog(
+      title: const Text('Pair a new device'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Scan this QR code with E.D.N.A. on the other device, or enter '
+              'the code there.',
+            ),
+            const SizedBox(height: 16),
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(8),
+              // Not `QrImageView`: it is built on a `LayoutBuilder`, which an
+              // `AlertDialog` cannot ask for its intrinsic size.
+              child: SizedBox.square(
+                dimension: 220,
+                child: CustomPaint(
+                  painter: QrPainter(
+                    data: url.toString(),
+                    version: QrVersions.auto,
+                    eyeStyle: const QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: Colors.black,
+                    ),
+                    dataModuleStyle: const QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SelectableText(
+              '${code.substring(0, 3)} ${code.substring(3)}',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                letterSpacing: 4,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            ...[
+              const SizedBox(height: 8),
+              Text(
+                'Valid for another ${seconds ~/ 60}:'
+                '${(seconds % 60).toString().padLeft(2, '0')} minutes.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              const Text('Or pair by address:'),
+              for (final host in url.hosts)
+                SelectableText(
+                  host.contains(':')
+                      ? '[$host]:${url.port}'
+                      : '$host:${url.port}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The servers a client is paired with, listed in place: tap one to use it,
+/// forget it, pair with one found in the network, scan a QR code or enter an
+/// address and code.
+///
+/// [onSelected] is called after the server in use changed.
+class PairedServersList extends StatelessWidget {
+  const PairedServersList({
+    super.key,
+    required this.selectedId,
+    required this.onSelected,
+  });
+
+  final String? selectedId;
+  final void Function(PairedPeer? server) onSelected;
+
+  Future<void> _paired(final Future<PairedPeer?> pairing) async {
+    final paired = await pairing;
+    if (paired != null) onSelected(paired);
+  }
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([EdnaTrust(), MdnsManager.instance]),
+    builder: (final context, _) {
+      final servers = EdnaTrust().servers;
+      final discovered = MdnsManager.instance.services
+          .where(
+            (final s) =>
+                s.isConnectable &&
+                !servers.any((p) => p.host == s.host && p.port == s.port),
+          )
+          .toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (servers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                'No server is paired yet. Put the server into pairing mode in '
+                'its preferences, then scan its QR code or enter its address '
+                'and code.',
+              ),
+            ),
+          for (final server in servers)
+            ListTile(
+              leading: Icon(
+                server.id == selectedId
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(server.name),
+              subtitle: Text('${server.host}:${server.port}'),
+              trailing: IconButton(
+                icon: const Icon(Icons.link_off),
+                tooltip: 'Forget this server',
+                onPressed: () async {
+                  await EdnaTrust().forgetServer(server.id);
+                  if (server.id == selectedId) onSelected(null);
+                },
+              ),
+              onTap: () => onSelected(server),
+            ),
+          if (discovered.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Text('Found in your network, not paired yet:'),
+            ),
+            for (final svc in discovered)
+              ListTile(
+                leading: const Icon(Icons.dns_outlined),
+                title: Text(svc.name),
+                subtitle: Text(
+                  svc.version == null
+                      ? svc.endpoint
+                      : '${svc.endpoint} · v${svc.version}',
+                ),
+                onTap: () => _paired(
+                  showPairManuallyDialog(
+                    context,
+                    host: svc.host,
+                    port: svc.port,
+                  ),
+                ),
+              ),
+          ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.pin_outlined),
+                  label: const Text('Pair with code…'),
+                  onPressed: () => _paired(showPairManuallyDialog(context)),
+                ),
+                if (canScanQrCodes)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Scan QR code'),
+                    onPressed: () => _paired(showQrScannerPage(context)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Pairs with a server by the address and the six digit code it displays.
+/// Returns the server, or `null` if the player cancelled.
+Future<PairedPeer?> showPairManuallyDialog(
+  final BuildContext context, {
+  final String? host,
+  final int? port,
+}) => showDialog<PairedPeer>(
+  context: context,
+  builder: (final context) => _PairManuallyDialog(host: host, port: port),
+);
+
+class _PairManuallyDialog extends StatefulWidget {
+  const _PairManuallyDialog({this.host, this.port});
+
+  final String? host;
+  final int? port;
+
+  @override
+  State<_PairManuallyDialog> createState() => _PairManuallyDialogState();
+}
+
+class _PairManuallyDialogState extends State<_PairManuallyDialog> {
+  late final TextEditingController _address = TextEditingController(
+    text: widget.host == null
+        ? ''
+        : '${widget.host}:${widget.port ?? ednaPreferredPort}',
+  );
+  final TextEditingController _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pair() async {
+    final (host, port) = _parseAddress(_address.text);
+    final code = _code.text.replaceAll(RegExp(r'\s'), '');
+    if (host.isEmpty || !RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() => _error = 'Enter the address and the six digit code.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final server = await pairWithServer(
+        trust: EdnaTrust(),
+        host: host,
+        port: port,
+        code: code,
+      );
+      if (mounted) Navigator.pop(context, server);
+    } on PairingException catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = error.message;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(final BuildContext context) => AlertDialog(
+    title: const Text('Pair with a server'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _address,
+          enabled: !_busy,
+          decoration: const InputDecoration(
+            labelText: 'Server address',
+            hintText: 'hostname, ip, hostname:port or [ipv6]:port',
+          ),
+        ),
+        TextField(
+          controller: _code,
+          enabled: !_busy,
+          keyboardType: TextInputType.number,
+          maxLength: 7,
+          decoration: const InputDecoration(labelText: 'Pairing code'),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (_busy)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: LinearProgressIndicator(),
+          ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _busy ? null : _pair, child: const Text('Pair')),
+    ],
+  );
+}
+
+(String, int) _parseAddress(final String input) {
+  final value = input.trim();
+  // `[2001:db8::1]:7500` or `[2001:db8::1]`
+  final bracketed = RegExp(r'^\[([^\]]+)\](?::(\d+))?$').firstMatch(value);
+  if (bracketed != null) {
+    return (
+      bracketed.group(1)!,
+      int.tryParse(bracketed.group(2) ?? '') ?? ednaPreferredPort,
+    );
+  }
+  final colon = value.lastIndexOf(':');
+  final port = colon == -1 ? null : int.tryParse(value.substring(colon + 1));
+  return port == null
+      ? (value, ednaPreferredPort)
+      : (value.substring(0, colon), port);
+}
+
+/// Scans the QR code of a server in pairing mode and pairs with it, returns the
+/// server or `null` if the player went back.
+Future<PairedPeer?> showQrScannerPage(final BuildContext context) =>
+    Navigator.of(context).push<PairedPeer>(
+      MaterialPageRoute(builder: (final context) => const _QrScannerPage()),
+    );
+
+class _QrScannerPage extends StatefulWidget {
+  const _QrScannerPage();
+
+  @override
+  State<_QrScannerPage> createState() => _QrScannerPageState();
+}
+
+class _QrScannerPageState extends State<_QrScannerPage> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _onDetect(final BarcodeCapture capture) async {
+    if (_busy) return;
+    for (final barcode in capture.barcodes) {
+      final url = PairingUrl.tryParse(barcode.rawValue ?? '');
+      if (url == null) continue;
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      PairingException? failure;
+      for (final host in url.hosts) {
+        try {
+          final server = await pairWithServer(
+            trust: EdnaTrust(),
+            host: host,
+            port: url.port,
+            code: url.code,
+            expectedFingerprint: url.serverFingerprint,
+          );
+          if (mounted) Navigator.pop(context, server);
+          return;
+        } on PairingException catch (error) {
+          failure = error;
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = failure?.message;
+        });
+      }
+      return;
+    }
+  }
+
+  @override
+  Widget build(final BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Scan the QR code of the server')),
+    body: Stack(
+      children: [
+        MobileScanner(onDetect: _onDetect),
+        if (_busy) const Center(child: CircularProgressIndicator()),
+        if (_error != null)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: double.infinity,
+              color: Theme.of(context).colorScheme.errorContainer,
+              padding: const EdgeInsets.all(16),
+              child: Text(_error!),
+            ),
+          ),
+      ],
+    ),
+  );
+}

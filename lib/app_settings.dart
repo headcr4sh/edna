@@ -12,8 +12,7 @@ const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appExpertModeKey = 'app.expertMode';
-const _appServerHostKey = 'app.serverHost';
-const _appServerPortKey = 'app.serverPort';
+const _appServerIdKey = 'app.serverId';
 const _frontierClientIdKey = 'frontier.clientId';
 const _frontierClientSecretKey = 'frontier.clientSecret';
 const _frontierRedirectUriKey = 'frontier.redirectUri';
@@ -153,41 +152,17 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
-  String? get serverHost =>
-      _isInitialized ? _preferences.getString(_appServerHostKey) : null;
+  /// The id of the paired server a client talks to, see `EdnaTrust.servers`;
+  /// `null` as long as none was picked.
+  String? get serverId =>
+      _isInitialized ? _preferences.getString(_appServerIdKey) : null;
 
-  set serverHost(final String? host) {
+  set serverId(final String? id) {
     Future<bool> f;
-    if (host == null || host.isEmpty) {
-      f = _preferences.remove(_appServerHostKey);
+    if (id == null || id.isEmpty) {
+      f = _preferences.remove(_appServerIdKey);
     } else {
-      f = _preferences.setString(_appServerHostKey, host);
-    }
-    f.then(
-      (_) {
-        notifyListeners();
-        return true;
-      },
-      onError: (error, stackTrace) {
-        logger.e(
-          'Error while saving settings.',
-          error: error,
-          stackTrace: stackTrace is StackTrace ? stackTrace : null,
-        );
-        return false;
-      },
-    );
-  }
-
-  int? get serverPort =>
-      _isInitialized ? _preferences.getInt(_appServerPortKey) : null;
-
-  set serverPort(final int? port) {
-    Future<bool> f;
-    if (port == null) {
-      f = _preferences.remove(_appServerPortKey);
-    } else {
-      f = _preferences.setInt(_appServerPortKey, port);
+      f = _preferences.setString(_appServerIdKey, id);
     }
     f.then(
       (_) {

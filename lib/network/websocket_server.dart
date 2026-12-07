@@ -7,8 +7,11 @@ import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/network/mdns_manager.dart';
-import 'package:edna/network/self_signed_certificate.dart'
-    show ednaServerSecurityContext;
+import 'package:edna/network/identity.dart'
+    show fingerprintOfDer, fingerprintOfPem;
+import 'package:edna/network/pairing.dart';
+import 'package:edna/network/trust.dart';
+import 'package:edna/version.dart' show ednaVersion;
 import 'package:edna/network/protocol.dart'
     show
         AuthRequest,
@@ -30,6 +33,19 @@ typedef AuthRequestHandler = Future<void> Function(AuthRequest request);
 /// returns what the player should read in their browser, see
 /// [WebsocketServer.onAuthCallback].
 typedef AuthCallback = Future<String> Function(Map<String, String> query);
+
+/// A server in pairing mode: for a short time a client which knows [code] can
+/// get paired, see [WebsocketServer.startPairing].
+class PairingSession {
+  PairingSession(this.code, this.expiresAt);
+
+  /// The six digits displayed to the player.
+  final String code;
+  final DateTime expiresAt;
+
+  /// How many wrong proofs were sent, see [maxPairingAttempts].
+  int failures = 0;
+}
 
 /// Tells E.D.N.A. client instances the complete state of the game.
 ///
@@ -54,6 +70,21 @@ class WebsocketServer {
   HttpServer? _server;
   final Set<WebSocket> _clients = {};
 
+  /// The fingerprint of the certificate every connected client presented, so
+  /// that clients which got unpaired can be disconnected.
+  final Map<WebSocket, String> _clientFingerprints = {};
+
+  /// The pairing mode of this server, `null` while no client can be paired.
+  final ValueNotifier<PairingSession?> pairing = ValueNotifier<PairingSession?>(
+    null,
+  );
+  Timer? _pairingTimer;
+
+  /// What the TLS handshake of this server checks the certificates of clients
+  /// against: the certificates of the paired clients, which are self-signed.
+  /// Who actually gets in is decided by [_pairedClientOf] on top of that.
+  SecurityContext? _tlsContext;
+
   /// Re-checks the state periodically, because a status file which stops being
   /// current does not change any file the state is watched by, see
   /// [_broadcastGameState].
@@ -63,8 +94,11 @@ class WebsocketServer {
   /// are not sent again.
   String? _lastGameState;
 
-  /// The addresses this instance advertised to the local network.
+  /// The IPv4 addresses this instance advertised to the local network.
   List<String> _advertisedAddresses = const <String>[];
+
+  /// The IPv6 addresses clients can reach this instance at.
+  List<String> _ipv6Addresses = const <String>[];
 
   /// The login state connected clients were told about last, sent to each new
   /// client so that it does not start out assuming anything.
@@ -112,22 +146,56 @@ class WebsocketServer {
     this.onAuthRequest = onAuthRequest;
     this.onAuthCallback = onAuthCallback;
 
+    // A server which is still shutting down must be gone before a new one
+    // takes its port, and its shutdown must not undo this start.
+    await _stopping;
+    this.onActionRequest = onActionRequest;
+    this.onAuthRequest = onAuthRequest;
+    this.onAuthCallback = onAuthCallback;
+
     if (isRunning) {
       return;
     }
 
     // Prefer the well-known E.D.N.A. port so that clients can connect manually
     // in networks where mDNS is unavailable; fall back to any free port.
-    // HTTPS with the certificate shipped with E.D.N.A.: Frontier only sends
-    // players back to an `https` address, see `FrontierAuth.redirectUri`.
+    // HTTPS only, with the certificate of this instance, see `EdnaIdentity`:
+    // Frontier only sends players back to an `https` address, see
+    // `FrontierAuth.redirectUri`. Clients are asked for their certificate, but
+    // not forced to present one: the browser of the player, which comes back
+    // from Frontier, has none, and pairing happens before a client is known.
+    // What a request may do depends on who sent it, see below.
     HttpServer? server;
     Object? lastBindError;
     for (final candidatePort in <int>[ednaPreferredPort, 0]) {
       try {
+        final context = EdnaTrust().identity.securityContext();
+        for (final client in EdnaTrust().clients) {
+          final pem = client.certificatePem;
+          if (pem != null) {
+            context.setTrustedCertificatesBytes(utf8.encode(pem));
+          }
+        }
+        _tlsContext = context;
+        // Dual-stack, so that IPv4 and IPv6 clients can both connect; hosts
+        // without IPv6 only listen on IPv4.
+        try {
+          server = await HttpServer.bindSecure(
+            InternetAddress.anyIPv6,
+            candidatePort,
+            context,
+            requestClientCertificate: true,
+            v6Only: false,
+          );
+          break;
+        } on SocketException catch (e) {
+          debugPrint('E.D.N.A. WS: no IPv6 on port $candidatePort ($e).');
+        }
         server = await HttpServer.bindSecure(
           InternetAddress.anyIPv4,
           candidatePort,
-          ednaServerSecurityContext(),
+          context,
+          requestClientCertificate: true,
         );
         break;
       } catch (e) {
@@ -143,6 +211,7 @@ class WebsocketServer {
 
     _server = server;
     _advertisedAddresses = await MdnsManager.localHostAddresses();
+    _ipv6Addresses = await MdnsManager.localHostIpv6Addresses();
     debugPrint(
       'E.D.N.A. WS: listening on https://0.0.0.0:${server.port}; '
       'manual endpoints: '
@@ -164,11 +233,24 @@ class WebsocketServer {
     );
     _broadcastGameState();
 
+    EdnaTrust().addListener(_dropUnpairedClients);
+
     _server!.listen((final HttpRequest request) async {
       if (WebSocketTransformer.isUpgradeRequest(request)) {
+        final client = _pairedClientOf(request);
+        if (client == null) {
+          debugPrint(
+            'E.D.N.A. WS: refused an unpaired client: '
+            '${request.connectionInfo?.remoteAddress.address}',
+          );
+          request.response.statusCode = HttpStatus.forbidden;
+          await request.response.close();
+          return;
+        }
         try {
           final socket = await WebSocketTransformer.upgrade(request);
           _clients.add(socket);
+          _clientFingerprints[socket] = client.fingerprint;
           debugPrint(
             'E.D.N.A. WS: client connected: ${request.connectionInfo?.remoteAddress.address}',
           );
@@ -185,6 +267,7 @@ class WebsocketServer {
             _handleClientMessage,
             onDone: () {
               _clients.remove(socket);
+              _clientFingerprints.remove(socket);
               debugPrint(
                 'E.D.N.A. WS: client disconnected: '
                 '${request.connectionInfo?.remoteAddress.address}',
@@ -192,6 +275,7 @@ class WebsocketServer {
             },
             onError: (final error) {
               _clients.remove(socket);
+              _clientFingerprints.remove(socket);
               debugPrint('E.D.N.A. WS: client error: $error');
             },
           );
@@ -201,6 +285,8 @@ class WebsocketServer {
       } else if (request.method == 'GET' &&
           request.uri.path == Protocol.authCallbackPath) {
         await _handleAuthCallback(request);
+      } else if (request.method == 'POST' && request.uri.path == pairingPath) {
+        await _handlePairing(request);
       } else {
         // Plain HTTP requests are used as a cheap reachability probe by the
         // "Connect manually…" dialog.
@@ -212,11 +298,145 @@ class WebsocketServer {
               'app': 'edna',
               'service': ednaServiceType,
               'port': _server?.port,
+              'version': ednaVersion,
+              'id': EdnaTrust().identity.id,
+              'name': EdnaTrust().identity.name,
             }),
           );
         await request.response.close();
       }
     });
+  }
+
+  /// The paired client which sent [request], `null` if the request did not
+  /// come with the certificate of a client this server was paired with.
+  PairedPeer? _pairedClientOf(final HttpRequest request) {
+    final certificate = request.certificate;
+    if (certificate == null) {
+      return null;
+    }
+    return EdnaTrust().clientByFingerprint(fingerprintOfDer(certificate.der));
+  }
+
+  /// Puts this server into pairing mode for [pairingDuration] and returns the
+  /// session, whose [PairingSession.code] has to be shown to the player; see
+  /// [pairingUrl] for the QR code.
+  PairingSession startPairing() {
+    _pairingTimer?.cancel();
+    final session = PairingSession(
+      generatePairingCode(),
+      DateTime.now().add(pairingDuration),
+    );
+    pairing.value = session;
+    _pairingTimer = Timer(pairingDuration, stopPairing);
+    return session;
+  }
+
+  void stopPairing() {
+    _pairingTimer?.cancel();
+    _pairingTimer = null;
+    pairing.value = null;
+  }
+
+  /// What the QR code of the pairing mode says, `null` outside of it or while
+  /// this server does not run.
+  PairingUrl? get pairingUrl {
+    final session = pairing.value;
+    final port = _server?.port;
+    if (session == null || port == null) {
+      return null;
+    }
+    final identity = EdnaTrust().identity;
+    return PairingUrl(
+      hosts: [..._advertisedAddresses, ..._ipv6Addresses],
+      port: port,
+      code: session.code,
+      serverId: identity.id,
+      serverFingerprint: identity.fingerprint,
+      serverName: identity.name,
+    );
+  }
+
+  /// Pairs a client which proves to know the code of the pairing mode.
+  ///
+  /// The client sends `{id, name, certificate, proof}`; the proof is bound to
+  /// both certificates, see
+  /// [pairingProof]. The pairing mode ends with the first success, and after
+  /// [maxPairingAttempts] failures.
+  Future<void> _handlePairing(final HttpRequest request) async {
+    final session = pairing.value;
+    var status = HttpStatus.forbidden;
+    Object? answer = const {'error': 'not accepted'};
+    try {
+      if (session != null && DateTime.now().isBefore(session.expiresAt)) {
+        final body = jsonDecode(await utf8.decodeStream(request));
+        final id = body is Map ? body['id'] : null;
+        final name = body is Map ? body['name'] : null;
+        final proof = body is Map ? body['proof'] : null;
+        final certificatePem = body is Map ? body['certificate'] : null;
+        if (id is String &&
+            name is String &&
+            proof is String &&
+            certificatePem is String) {
+          final identity = EdnaTrust().identity;
+          final clientFingerprint = fingerprintOfPem(certificatePem);
+          final expected = pairingProof(
+            code: session.code,
+            role: 'client',
+            clientFingerprint: clientFingerprint,
+            serverFingerprint: identity.fingerprint,
+          );
+          if (constantTimeEquals(proof, expected)) {
+            await EdnaTrust().rememberClient(
+              PairedPeer(
+                id: id,
+                name: name,
+                fingerprint: clientFingerprint,
+                certificatePem: certificatePem,
+              ),
+            );
+            _tlsContext?.setTrustedCertificatesBytes(
+              utf8.encode(certificatePem),
+            );
+            stopPairing();
+            debugPrint('E.D.N.A. WS: paired with client "$name" ($id)');
+            status = HttpStatus.ok;
+            answer = {
+              'id': identity.id,
+              'name': identity.name,
+              'proof': pairingProof(
+                code: session.code,
+                role: 'server',
+                clientFingerprint: clientFingerprint,
+                serverFingerprint: identity.fingerprint,
+              ),
+            };
+          } else if (++session.failures >= maxPairingAttempts) {
+            debugPrint('E.D.N.A. WS: too many wrong pairing codes, stopping.');
+            stopPairing();
+          }
+        }
+      }
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. WS: pairing request failed: $error');
+      status = HttpStatus.badRequest;
+    }
+    request.response
+      ..statusCode = status
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode(answer));
+    await request.response.close();
+  }
+
+  /// Disconnects clients which are not paired any more.
+  void _dropUnpairedClients() {
+    for (final entry in _clientFingerprints.entries.toList()) {
+      if (EdnaTrust().clientByFingerprint(entry.value) == null) {
+        _clientFingerprints.remove(entry.key);
+        _clients.remove(entry.key);
+        unawaited(entry.key.close(WebSocketStatus.policyViolation));
+      }
+    }
   }
 
   /// Handles a message received from a client, which is either a request to
@@ -287,8 +507,7 @@ class WebsocketServer {
       running: running,
       status: status,
       journal: {
-        for (final record in session.stateRecords)
-          record.event: record.rawJson,
+        for (final record in session.stateRecords) record.event: record.rawJson,
       },
     );
   }
@@ -358,7 +577,19 @@ class WebsocketServer {
     await request.response.close();
   }
 
-  Future<void> stop() async {
+  /// The shutdown in progress, which a [start] right after it waits for: modes
+  /// are switched back and forth without waiting for anything.
+  Future<void>? _stopping;
+
+  Future<void> stop() => _stopping ??= _stop().whenComplete(() {
+    _stopping = null;
+  });
+
+  Future<void> _stop() async {
+    EdnaTrust().removeListener(_dropUnpairedClients);
+    stopPairing();
+    _clientFingerprints.clear();
+    _tlsContext = null;
     SessionStorage().removeListener(_broadcastGameState);
     PlayerJournal().removeListener(_broadcastGameState);
     _gameStateTimer?.cancel();
@@ -369,18 +600,26 @@ class WebsocketServer {
     onAuthCallback = null;
     _lastAuthState = null;
 
-    for (final client in _clients.toList()) {
-      await client.close();
-    }
+    // Tell the clients this server goes away, instead of just dropping them;
+    // a client which does not answer the close handshake does not hold this up.
+    final clients = _clients.toList();
     _clients.clear();
+    await Future.wait([
+      for (final client in clients)
+        client
+            .close(WebSocketStatus.goingAway, 'E.D.N.A. server stopped')
+            .timeout(const Duration(seconds: 2), onTimeout: () {}),
+    ]);
 
     // Only withdraw *this* instance's announcement; discovering remote
     // servers must keep working.
     await MdnsManager.instance.stopAnnouncing();
 
-    await _server?.close(force: true);
+    final server = _server;
     _server = null;
+    await server?.close(force: true);
     _advertisedAddresses = const <String>[];
+    _ipv6Addresses = const <String>[];
 
     debugPrint('E.D.N.A. WS: server stopped');
   }

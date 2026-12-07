@@ -3,6 +3,7 @@ import 'dart:io'
     show InternetAddressType, NetworkInterface, Platform, SocketException;
 
 import 'package:bonsoir/bonsoir.dart';
+import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 
@@ -129,6 +130,10 @@ class MdnsService {
   /// Whether the service record has been fully resolved.
   final bool resolved;
 
+  /// The E.D.N.A. version the server announced, `null` for servers which do
+  /// not announce one.
+  final String? version;
+
   const MdnsService({
     required this.name,
     required this.host,
@@ -136,6 +141,7 @@ class MdnsService {
     this.hostname,
     this.addresses = const <String>[],
     this.resolved = false,
+    this.version,
   });
 
   /// Whether [host] can actually be used to open a connection.
@@ -155,6 +161,7 @@ class MdnsService {
     final int? port,
     final List<String>? addresses,
     final bool? resolved,
+    final String? version,
   }) => MdnsService(
     name: name,
     host: host ?? this.host,
@@ -162,6 +169,7 @@ class MdnsService {
     hostname: hostname ?? this.hostname,
     addresses: addresses ?? this.addresses,
     resolved: resolved ?? this.resolved,
+    version: version ?? this.version,
   );
 
   @override
@@ -173,7 +181,8 @@ class MdnsService {
           host == other.host &&
           port == other.port &&
           hostname == other.hostname &&
-          resolved == other.resolved;
+          resolved == other.resolved &&
+          version == other.version;
 
   @override
   int get hashCode =>
@@ -234,6 +243,28 @@ abstract class MdnsManager extends ChangeNotifier {
 
   /// Stops everything but keeps this manager usable.
   Future<void> stop();
+
+  /// The IPv6 addresses of this host which other devices can reach it at:
+  /// neither loop-back nor link-local (those need a zone to be usable).
+  static Future<List<String>> localHostIpv6Addresses() async {
+    try {
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv6,
+        includeLoopback: false,
+      );
+      return <String>[
+        for (final interface in interfaces)
+          for (final address in interface.addresses)
+            if (!_isUnroutableIpv6(address.address) &&
+                !address.isLinkLocal &&
+                !address.isLoopback)
+              address.address.split('%').first,
+      ];
+    } on Object catch (e) {
+      _log('Could not enumerate local IPv6 addresses: $e');
+      return const <String>[];
+    }
+  }
 
   /// All routable, non-loop-back IPv4 addresses of this host.
   static Future<List<String>> localHostAddresses() async {
@@ -459,6 +490,7 @@ class _BonsoirMdnsManager extends MdnsManager {
         hostname: service.hostname,
         addresses: List<String>.unmodifiable(addresses),
         resolved: resolved,
+        version: service.attributes['version'],
       );
       _notify();
       return true;
@@ -470,6 +502,7 @@ class _BonsoirMdnsManager extends MdnsManager {
       port: service.port,
       addresses: List<String>.unmodifiable(addresses),
       resolved: resolved,
+      version: service.attributes['version'],
     );
     if (updated == existing) {
       return false;
@@ -498,9 +531,11 @@ class _BonsoirMdnsManager extends MdnsManager {
       // An empty host lets the mDNS responder announce this machine itself.
       // Bonsoir requires a non-empty TXT record; some mDNS responders ignore
       // services without one.
-      attributes: const <String, String>{
+      attributes: <String, String>{
         'lib': 'bonsoir',
         'app': 'edna',
+        // The version of this server, see `ednaVersion`.
+        'version': ednaVersion,
       },
     );
 

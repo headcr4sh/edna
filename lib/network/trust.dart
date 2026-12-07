@@ -1,0 +1,246 @@
+import 'dart:convert' show jsonDecode, jsonEncode;
+
+import 'package:edna/network/identity.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _identityKey = 'network.identity';
+const _pairedClientsKey = 'network.pairedClients';
+const _pairedServersKey = 'network.pairedServers';
+
+/// Another E.D.N.A. instance this instance was paired with.
+final class PairedPeer {
+  const PairedPeer({
+    required this.id,
+    required this.name,
+    required this.fingerprint,
+    this.host,
+    this.port,
+    this.certificatePem,
+  });
+
+  /// The application id (UUID) of the peer.
+  final String id;
+
+  /// What the peer calls itself.
+  final String name;
+
+  /// The fingerprint of the certificate of the peer, which is what is trusted.
+  final String fingerprint;
+
+  /// Where a server was last reached, `null` for clients.
+  final String? host;
+  final int? port;
+
+  /// The certificate of a client, which a server needs to accept it in the TLS
+  /// handshake; `null` for servers, which are only recognized by [fingerprint].
+  final String? certificatePem;
+
+  PairedPeer withEndpoint(final String host, final int port) => PairedPeer(
+    id: id,
+    name: name,
+    fingerprint: fingerprint,
+    host: host,
+    port: port,
+    certificatePem: certificatePem,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'fingerprint': fingerprint,
+    if (host != null) 'host': host,
+    if (port != null) 'port': port,
+    if (certificatePem != null) 'certificate': certificatePem,
+  };
+
+  static PairedPeer? tryFromJson(final Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final id = json['id'];
+    final name = json['name'];
+    final fingerprint = json['fingerprint'];
+    if (id is! String || name is! String || fingerprint is! String) {
+      return null;
+    }
+    final host = json['host'];
+    final port = json['port'];
+    return PairedPeer(
+      id: id,
+      name: name,
+      fingerprint: fingerprint,
+      host: host is String ? host : null,
+      port: port is int ? port : null,
+      certificatePem: json['certificate'] is String
+          ? json['certificate'] as String
+          : null,
+    );
+  }
+}
+
+/// What this instance is and who it trusts: its own [EdnaIdentity], the
+/// clients a server remembers and the servers a client remembers.
+///
+/// Trust is established once by pairing, see `WebsocketServer.startPairing`
+/// and `pairWithServer`, and rests on certificate fingerprints afterwards:
+/// a server only lets clients in whose fingerprint it remembers, and a client
+/// only talks to servers whose fingerprint it remembers.
+/// shortcut: the private key lives in the preferences of the app, unprotected
+/// like the Frontier tokens - move both into the platform key store.
+class EdnaTrust extends ChangeNotifier {
+  static final EdnaTrust _instance = EdnaTrust._internal();
+
+  factory EdnaTrust() => _instance;
+
+  EdnaTrust._internal();
+
+  /// A trust store of its own, which tests use to act as a second instance.
+  @visibleForTesting
+  EdnaTrust.separate();
+
+  SharedPreferences? _preferences;
+  EdnaIdentity? _identity;
+  List<PairedPeer> _clients = const [];
+  List<PairedPeer> _servers = const [];
+
+  /// Loads what was saved and creates the identity of this instance if this is
+  /// the first launch. Safe to call again: the identity is never replaced.
+  Future<EdnaTrust> initialize({final SharedPreferences? preferences}) async {
+    final prefs = _preferences = preferences ??
+        await SharedPreferences.getInstance();
+    _clients = _readPeers(prefs.getString(_pairedClientsKey));
+    _servers = _readPeers(prefs.getString(_pairedServersKey));
+    _identity = _readIdentity(prefs.getString(_identityKey));
+    if (_identity == null) {
+      _identity = await EdnaIdentity.generate();
+      await prefs.setString(_identityKey, _writeIdentity(_identity!));
+    }
+    notifyListeners();
+    return this;
+  }
+
+  /// This instance. Only available after [initialize].
+  EdnaIdentity get identity {
+    final identity = _identity;
+    if (identity == null) {
+      throw StateError('EdnaTrust.initialize has not completed yet.');
+    }
+    return identity;
+  }
+
+  bool get isInitialized => _identity != null;
+
+  /// The clients a server lets in.
+  List<PairedPeer> get clients => List.unmodifiable(_clients);
+
+  /// The servers a client talks to.
+  List<PairedPeer> get servers => List.unmodifiable(_servers);
+
+  PairedPeer? clientByFingerprint(final String fingerprint) {
+    for (final client in _clients) {
+      if (client.fingerprint == fingerprint) return client;
+    }
+    return null;
+  }
+
+  PairedPeer? serverById(final String id) {
+    for (final server in _servers) {
+      if (server.id == id) return server;
+    }
+    return null;
+  }
+
+  /// Remembers [client]; a client paired again replaces its old entry.
+  Future<void> rememberClient(final PairedPeer client) async {
+    _clients = [
+      for (final c in _clients)
+        if (c.id != client.id) c,
+      client,
+    ];
+    await _save();
+  }
+
+  Future<void> forgetClient(final String id) async {
+    _clients = [
+      for (final c in _clients)
+        if (c.id != id) c,
+    ];
+    await _save();
+  }
+
+  /// Remembers [server]; a server paired again replaces its old entry.
+  Future<void> rememberServer(final PairedPeer server) async {
+    _servers = [
+      for (final s in _servers)
+        if (s.id != server.id) s,
+      server,
+    ];
+    await _save();
+  }
+
+  Future<void> forgetServer(final String id) async {
+    _servers = [
+      for (final s in _servers)
+        if (s.id != id) s,
+    ];
+    await _save();
+  }
+
+  Future<void> _save() async {
+    final prefs = _preferences;
+    if (prefs != null) {
+      await prefs.setString(
+        _pairedClientsKey,
+        jsonEncode([for (final c in _clients) c.toJson()]),
+      );
+      await prefs.setString(
+        _pairedServersKey,
+        jsonEncode([for (final s in _servers) s.toJson()]),
+      );
+    }
+    notifyListeners();
+  }
+
+  static List<PairedPeer> _readPeers(final String? json) {
+    if (json == null) return const [];
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is! List) return const [];
+      return [
+        for (final entry in decoded)
+          if (PairedPeer.tryFromJson(entry) case final peer?) peer,
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  static EdnaIdentity? _readIdentity(final String? json) {
+    if (json == null) return null;
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is! Map<String, Object?>) return null;
+      final id = decoded['id'];
+      final name = decoded['name'];
+      final cert = decoded['certificate'];
+      final key = decoded['privateKey'];
+      if (id is! String || name is! String || cert is! String || key is! String) {
+        return null;
+      }
+      return EdnaIdentity(
+        id: id,
+        name: name,
+        certificatePem: cert,
+        privateKeyPem: key,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static String _writeIdentity(final EdnaIdentity identity) => jsonEncode({
+    'id': identity.id,
+    'name': identity.name,
+    'certificate': identity.certificatePem,
+    'privateKey': identity.privateKeyPem,
+  });
+}

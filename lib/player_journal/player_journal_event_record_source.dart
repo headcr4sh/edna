@@ -1,5 +1,5 @@
 import 'dart:async' show Completer, Stream, StreamController, unawaited;
-import 'dart:io' show Directory, File, HttpClient, WebSocket;
+import 'dart:io' show Directory, File, WebSocket;
 import 'dart:math' show Random;
 import 'dart:convert' show jsonDecode, utf8, LineSplitter;
 
@@ -14,8 +14,9 @@ import 'package:edna/network/protocol.dart'
         AuthStateMessage,
         GameStateMessage,
         KeyPressMessage;
-import 'package:edna/network/self_signed_certificate.dart'
-    show ednaClientTrustingSelfSignedServers;
+import 'package:edna/network/pairing.dart'
+    show PinnedClient, pairingIssueOf, serverConnectionIssue;
+import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart';
 
@@ -66,13 +67,21 @@ abstract class PlayerJournalEventRecordSource {
 
   /// Creates an event source that connects to an external WebSocket server,
   /// see [WebsocketPlayerJournalEventRecordSource.onGameState].
+  ///
+  /// The server has to present the certificate with [serverFingerprint], the
+  /// one it was paired with, and this instance presents its own certificate
+  /// which the server must know, see `EdnaTrust`.
   factory PlayerJournalEventRecordSource.websocket(
     String host,
     int port, {
+    required final String serverFingerprint,
+    final EdnaTrust? trust,
     final void Function(GameStateMessage? state)? onGameState,
   }) => WebsocketPlayerJournalEventRecordSource(
     host,
     port,
+    serverFingerprint,
+    trust: trust,
     onGameState: onGameState,
   );
 }
@@ -232,12 +241,15 @@ class WebsocketPlayerJournalEventRecordSource
     implements ActionTransport, AuthTransport {
   final String _host;
   final int _port;
+  final String _serverFingerprint;
+  final EdnaTrust _trust;
   final void Function(GameStateMessage? state)? _onGameState;
   WebSocket? _socket;
 
-  /// Used for every connection to this server: accepts its self-signed
-  /// certificate, see `ednaClientTrustingSelfSignedServers`.
-  HttpClient? _trustsServer;
+  /// Used for every connection to this server: presents the certificate of
+  /// this instance and accepts nothing but the certificate of the server this
+  /// instance was paired with.
+  PinnedClient? _pinned;
 
   /// Whether [close] was called: no connection is made or kept afterwards.
   bool _closed = false;
@@ -251,9 +263,12 @@ class WebsocketPlayerJournalEventRecordSource
 
   WebsocketPlayerJournalEventRecordSource(
     this._host,
-    this._port, {
+    this._port,
+    this._serverFingerprint, {
+    final EdnaTrust? trust,
     final void Function(GameStateMessage? state)? onGameState,
-  }) : _onGameState = onGameState {
+  }) : _trust = trust ?? EdnaTrust(),
+       _onGameState = onGameState {
     unawaited(_connectWhileOpen());
   }
 
@@ -331,8 +346,11 @@ class WebsocketPlayerJournalEventRecordSource
   @override
   void close() {
     _closed = true;
+    serverConnectionIssue.value = null;
     _socket?.close();
     _socket = null;
+    _pinned?.client.close(force: true);
+    _pinned = null;
   }
 
   /// Keeps a connection to the server open until [close] is called, and
@@ -340,11 +358,13 @@ class WebsocketPlayerJournalEventRecordSource
   Future<void> _connectWhileOpen() async {
     while (!_closed) {
       try {
-        // E.D.N.A. servers answer with HTTPS and the certificate shipped with
-        // the app, see `ednaServerSecurityContext`.
+        // E.D.N.A. servers only speak TLS, and only with paired clients.
         final socket = await WebSocket.connect(
           'wss://$_host:$_port',
-          customClient: _trustsServer ??= ednaClientTrustingSelfSignedServers(),
+          customClient: (_pinned ??= PinnedClient(
+            _trust.identity,
+            pinnedFingerprint: _serverFingerprint,
+          )).client,
         );
         if (_closed) {
           await socket.close();
@@ -352,6 +372,7 @@ class WebsocketPlayerJournalEventRecordSource
         }
         _socket = socket;
         _connected.value = true;
+        serverConnectionIssue.value = null;
         debugPrint(
           'Connected to generic WebSocket E.D.N.A provider at wss://$_host:$_port',
         );
@@ -371,6 +392,7 @@ class WebsocketPlayerJournalEventRecordSource
         await done.future;
       } catch (e) {
         debugPrint('Websocket client connection error: $e. Retrying in 5s...');
+        if (!_closed) serverConnectionIssue.value = pairingIssueOf(e);
       } finally {
         _socket?.close();
         _socket = null;

@@ -16,6 +16,8 @@ import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/news/news_page.dart';
 import 'package:edna/network/protocol.dart'
     show AuthStateMessage, FrontierAuthStatus, GameStateMessage;
+import 'package:edna/network/pairing.dart' show serverConnectionIssue;
+import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/network/websocket_server.dart';
 
 import 'package:edna/app_mode.dart';
@@ -147,13 +149,17 @@ class _EdnaAppState extends State<EdnaApp> {
         inara.stop();
       } else if (mode == EdnaAppMode.client ||
           (mode == EdnaAppMode.server && journalDir == null)) {
-        if (settings.serverHost != null && settings.serverPort != null) {
+        final server = settings.serverId == null
+            ? null
+            : EdnaTrust().serverById(settings.serverId!);
+        if (server != null && server.host != null && server.port != null) {
           // The state of the game comes from the server alone, see
           // `_followServer`; until it arrives nothing is known.
           PlayerJournal().followServer(null);
           final source = PlayerJournalEventRecordSource.websocket(
-            settings.serverHost!,
-            settings.serverPort!,
+            server.host!,
+            server.port!,
+            serverFingerprint: server.fingerprint,
             onGameState: _followServer,
           );
           followsServer = true;
@@ -464,6 +470,23 @@ class _GameNotRunningPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         const Text('Elite Dangerous is not running.'),
+        // A client which the server does not accept (any more) can not know
+        // whether the game runs, and has to be told what to do about it.
+        ValueListenableBuilder<String?>(
+          valueListenable: serverConnectionIssue,
+          builder: (final context, final issue, _) => issue == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    issue,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+        ),
       ],
     ),
   );

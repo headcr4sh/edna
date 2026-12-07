@@ -1,3 +1,4 @@
+import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/material.dart';
 
 class AboutPage extends StatefulWidget {
@@ -39,6 +40,18 @@ class AboutPageState extends State<AboutPage> {
                 fit: BoxFit.scaleDown,
               ),
             ),
+          ),
+          const SizedBox(height: 16.0),
+          Text(
+            'Elite Dangerous Navigation Assistant',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4.0),
+          Text(
+            'Version $ednaVersion',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
       ),

@@ -41,5 +41,13 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>E.D.N.A. scans the QR code of an E.D.N.A. server to pair with it.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>E.D.N.A. finds and talks to E.D.N.A. servers in your local network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_edna._tcp</string>
+	</array>
 </dict>
 </plist>

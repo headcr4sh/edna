@@ -1,67 +1,306 @@
+import 'dart:async' show unawaited;
+import 'dart:convert';
 import 'dart:io';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as path;
+import 'package:edna/network/pairing.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
+import 'package:edna/network/trust.dart';
 import 'package:edna/network/websocket_server.dart';
 import 'package:edna/player_journal/player_journal_event_record_source.dart'
     show PlayerJournalEventRecordSource;
 import 'package:edna/status/session_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+// Deliberately no TestWidgetsFlutterBinding: it replaces HttpClient with a mock
+// that answers every request with 400, which would break the TLS handshake.
 void main() {
-  test('a client instance receives the state of the game over HTTPS', () async {
-    // The server answers with HTTPS and the certificate shipped with E.D.N.A.,
-    // the client has to accept it to get anything at all, so this is the whole
-    // path in one: bind, upgrade, connect.
-    //
-    // Deliberately no TestWidgetsFlutterBinding: it replaces HttpClient with a
-    // mock that answers every request with 400, which would break the WebSocket
-    // handshake the client performs.
-    final dir = Directory.systemTemp.createTempSync('edna_ws_test');
-    final journal = File(path.join(dir.path, 'Journal.210430110100.01.log'));
+  late EdnaTrust serverTrust;
+  late EdnaTrust clientTrust;
+  late Directory dir;
+  late File journal;
+  late WebsocketServer server;
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    serverTrust = await EdnaTrust().initialize();
+    clientTrust = EdnaTrust.separate();
+    await clientTrust.initialize(preferences: await _emptyPreferences());
+  });
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('edna_ws_test');
+    journal = File(path.join(dir.path, 'Journal.210430110100.01.log'));
     journal.writeAsStringSync(
       '{"timestamp": "2104-04-30T11:01:00Z", "event": "Fileheader", '
       '"part": 1, "language": "en", "gameversion": "17.00", "build": "test"}\n',
     );
-
-    // The server's state is folded from its journal by SessionStorage.
     SessionStorage().listenTo(PlayerJournalEventRecordSource.local(path: dir));
-    final server = WebsocketServer();
+    server = WebsocketServer();
     await server.start();
-    final port = server.port;
-    expect(port, isNotNull);
+  });
+
+  tearDown(() async {
+    await server.stop();
+    SessionStorage().clear();
+    dir.deleteSync(recursive: true);
+    for (final c in serverTrust.clients) {
+      await serverTrust.forgetClient(c.id);
+    }
+  });
+
+  test('identities are created once and have distinct ids', () {
+    expect(serverTrust.identity.id, isNot(clientTrust.identity.id));
+    expect(serverTrust.identity.fingerprint, hasLength(64));
+  });
+
+  test('the QR code url survives a round trip', () {
+    final url = PairingUrl(
+      hosts: const ['192.168.1.2', '10.0.0.3'],
+      port: 7500,
+      code: '012345',
+      serverId: 'id',
+      serverFingerprint: 'ab' * 32,
+      serverName: 'My PC',
+    );
+    final parsed = PairingUrl.tryParse(url.toString())!;
+    expect(parsed.hosts, url.hosts);
+    expect(parsed.code, '012345');
+    expect(parsed.serverFingerprint, url.serverFingerprint);
+    expect(PairingUrl.tryParse('https://example.com'), isNull);
+  });
+
+  test('unpaired clients are refused, paired clients get the state', () async {
+    final port = server.port!;
+    final fp = serverTrust.identity.fingerprint;
+
+    // Not paired: the TLS connection works, the upgrade is refused.
+    final stranger = PlayerJournalEventRecordSource.websocket(
+      '127.0.0.1',
+      port,
+      serverFingerprint: fp,
+      trust: clientTrust,
+      onGameState: (_) {},
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(
+      (stranger as dynamic).isConnected,
+      isFalse,
+      reason: 'a client which is not paired must not get in',
+    );
+    stranger.close();
+
+    // Pairing needs the pairing mode and the right code.
+    await expectLater(
+      pairWithServer(
+        trust: clientTrust,
+        host: '127.0.0.1',
+        port: port,
+        code: '000000',
+      ),
+      throwsA(isA<PairingException>()),
+    );
+    final session = server.startPairing();
+    final wrong = session.code == '000000' ? '111111' : '000000';
+    await expectLater(
+      pairWithServer(
+        trust: clientTrust,
+        host: '127.0.0.1',
+        port: port,
+        code: wrong,
+      ),
+      throwsA(isA<PairingException>()),
+    );
+    // A server pinned by a QR code which is not the one answering fails.
+    await expectLater(
+      pairWithServer(
+        trust: clientTrust,
+        host: '127.0.0.1',
+        port: port,
+        code: session.code,
+        expectedFingerprint: 'ff' * 32,
+      ),
+      throwsA(isA<PairingException>()),
+    );
+    expect(clientTrust.servers, isEmpty);
+
+    final peer = await pairWithServer(
+      trust: clientTrust,
+      host: '127.0.0.1',
+      port: port,
+      code: session.code,
+      expectedFingerprint: fp,
+    );
+    expect(peer.id, serverTrust.identity.id);
+    expect(peer.fingerprint, fp);
+    expect(serverTrust.clients.single.id, clientTrust.identity.id);
+    expect(server.pairing.value, isNull, reason: 'the code is single use');
+    await expectLater(
+      pairWithServer(
+        trust: clientTrust,
+        host: '127.0.0.1',
+        port: port,
+        code: session.code,
+      ),
+      throwsA(isA<PairingException>()),
+    );
 
     final states = <GameStateMessage>[];
     final client = PlayerJournalEventRecordSource.websocket(
       '127.0.0.1',
-      port!,
+      port,
+      serverFingerprint: peer.fingerprint,
+      trust: clientTrust,
       onGameState: (final state) {
-        if (state != null) {
-          states.add(state);
-        }
+        if (state != null) states.add(state);
       },
     );
-
-    // The server reads the journal from the start as soon as it listens, so the
-    // client has to be connected before a line is appended to see the change.
     await Future<void>.delayed(const Duration(seconds: 2));
     journal.writeAsStringSync(
       '{"timestamp": "2104-04-30T11:02:00Z", "event": "Commander", '
       '"FID": "abc123", "Name": "Test Commander"}\n',
       mode: FileMode.append,
     );
-
     await Future<void>.delayed(const Duration(seconds: 3));
-
-    // The client got the state on connecting and the change afterwards, as
-    // documents of the state - never as the event stream, which is empty here.
     expect(states, isNotEmpty);
-    expect(states.last.journal.containsKey('Commander'), isTrue);
     expect(states.last.journal['Commander']!['Name'], 'Test Commander');
     expect(client.stream().isEmpty, completion(isTrue));
 
+    // Unpairing disconnects.
+    await serverTrust.forgetClient(clientTrust.identity.id);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect((client as dynamic).isConnected, isFalse);
     client.close();
-    await server.stop();
-    SessionStorage().clear();
-    dir.deleteSync(recursive: true);
+    await clientTrust.forgetServer(peer.id);
   });
+
+  test(
+    'either side forgetting the other can be repaired by pairing again',
+    () async {
+      final port = server.port!;
+      Future<PairedPeer> pair() async {
+        final session = server.startPairing();
+        return pairWithServer(
+          trust: clientTrust,
+          host: '127.0.0.1',
+          port: port,
+          code: session.code,
+        );
+      }
+
+      final first = await pair();
+      // The server forgets the client: the client is turned away with something
+      // it can explain to the player.
+      await serverTrust.forgetClient(clientTrust.identity.id);
+      final client = PlayerJournalEventRecordSource.websocket(
+        '127.0.0.1',
+        port,
+        serverFingerprint: first.fingerprint,
+        trust: clientTrust,
+        onGameState: (_) {},
+      );
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(serverConnectionIssue.value, contains('Pair again'));
+      client.close();
+      expect(serverConnectionIssue.value, isNull);
+
+      // Pairing anew works although the client still knows the server...
+      await pair();
+      expect(serverTrust.clients, hasLength(1));
+      // ...and so does it after the client forgot the server while the server
+      // still knows the client: no duplicate, the entry is replaced.
+      await clientTrust.forgetServer(first.id);
+      await pair();
+      expect(serverTrust.clients, hasLength(1));
+      expect(clientTrust.servers, hasLength(1));
+      await clientTrust.forgetServer(first.id);
+    },
+  );
+
+  test(
+    'stopping and starting again right away shuts connections down',
+    () async {
+      final session = server.startPairing();
+      final peer = await pairWithServer(
+        trust: clientTrust,
+        host: '127.0.0.1',
+        port: server.port!,
+        code: session.code,
+      );
+      final client = PlayerJournalEventRecordSource.websocket(
+        '127.0.0.1',
+        server.port!,
+        serverFingerprint: peer.fingerprint,
+        trust: clientTrust,
+        onGameState: (_) {},
+      );
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect((client as dynamic).isConnected, isTrue);
+
+      // Server mode -> client mode -> server mode, without waiting.
+      unawaited(server.stop());
+      await server.start();
+      expect(server.isRunning, isTrue);
+      expect(server.pairing.value, isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(
+        (client as dynamic).isConnected,
+        isFalse,
+        reason: 'the connection of the old server is closed',
+      );
+      client.close();
+      await clientTrust.forgetServer(peer.id);
+
+      // And switching to client mode leaves nothing listening.
+      await server.stop();
+      expect(server.isRunning, isFalse);
+      await expectLater(
+        Socket.connect('127.0.0.1', 7500).timeout(const Duration(seconds: 2)),
+        throwsA(anything),
+      );
+    },
+  );
+
+  test('a client with a wrong server fingerprint does not connect', () async {
+    final client = PlayerJournalEventRecordSource.websocket(
+      '127.0.0.1',
+      server.port!,
+      serverFingerprint: 'ee' * 32,
+      trust: clientTrust,
+      onGameState: (_) {},
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect((client as dynamic).isConnected, isFalse);
+    client.close();
+  });
+
+  test(
+    'a browser without client certificate gets the reachability probe',
+    () async {
+      // The redirect of Frontier arrives like this, see `FrontierAuth`.
+      final client = HttpClient()..badCertificateCallback = (_, _, _) => true;
+      final request = await client.getUrl(
+        Uri.parse('https://127.0.0.1:${server.port}/'),
+      );
+      final response = await request.close();
+      expect(response.statusCode, HttpStatus.ok);
+      await response.drain<void>();
+      client.close(force: true);
+    },
+  );
+
+  test('plain http is not spoken', () async {
+    final socket = await Socket.connect('127.0.0.1', server.port!);
+    socket.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n');
+    final received = await socket
+        .fold<List<int>>([], (a, b) => a..addAll(b))
+        .timeout(const Duration(seconds: 3), onTimeout: () => <int>[]);
+    expect(utf8.decode(received, allowMalformed: true), isNot(contains('200')));
+    socket.destroy();
+  });
+}
+
+Future<SharedPreferences> _emptyPreferences() async {
+  SharedPreferences.setMockInitialValues({});
+  return SharedPreferences.getInstance();
 }

@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>E.D.N.A. scans the QR code of an E.D.N.A. server to pair with it.</string>
 </dict>
 </plist>

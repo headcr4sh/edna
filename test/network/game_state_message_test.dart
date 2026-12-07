@@ -11,7 +11,12 @@ void main() {
       final message = GameStateMessage(
         loading: false,
         running: true,
-        status: Status.fromServer(online: true, flags: 0, flags2: 0, guiFocus: 0),
+        status: Status.fromServer(
+          online: true,
+          flags: 0,
+          flags2: 0,
+          guiFocus: 0,
+        ),
         journal: const {
           'Commander': {'event': 'Commander', 'Name': 'Test'},
         },
@@ -24,13 +29,15 @@ void main() {
     });
 
     test('carries the ship status the server judged', () {
-      final decoded = GameStateMessage.tryDecode(jsonEncode({
-        'type': 'gameState',
-        'loading': false,
-        'running': true,
-        'status': {'online': false, 'flags': 0x4, 'flags2': 0, 'guiFocus': 2},
-        'journal': <String, Object?>{},
-      }));
+      final decoded = GameStateMessage.tryDecode(
+        jsonEncode({
+          'type': 'gameState',
+          'loading': false,
+          'running': true,
+          'status': {'online': false, 'flags': 0x4, 'flags2': 0, 'guiFocus': 2},
+          'journal': <String, Object?>{},
+        }),
+      );
       expect(decoded, isNotNull);
       expect(decoded!.status.online, isFalse);
       expect(decoded.status.landingGearDown, isTrue);

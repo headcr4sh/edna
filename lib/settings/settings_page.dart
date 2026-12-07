@@ -6,6 +6,9 @@ import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/frontier/frontier_oauth.dart' show frontierBuiltInClientId;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/network/mdns_manager.dart';
+import 'package:edna/network/pairing.dart' show serverConnectionIssue;
+import 'package:edna/network/trust.dart' show PairedPeer;
+import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:settings_ui/settings_ui.dart'
     show CustomSettingsTile, SettingsList, SettingsSection, SettingsThemeData;
@@ -206,36 +209,38 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               if (_settings.mode == EdnaAppMode.client)
                 CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.wifi_find_outlined),
-                    title: 'E.D.N.A Server Selection',
-                    value: _settings.serverHost != null
-                        ? '${_settings.serverHost}:${_settings.serverPort}'
-                        : 'Tap to scan and configure',
-                    onTap: () => _showServerSelectionDialog(context),
+                  child: ListenableBuilder(
+                    listenable: serverConnectionIssue,
+                    builder: (final context, _) => _SettingTile(
+                      leading: const Icon(Icons.wifi_find_outlined),
+                      title: 'E.D.N.A Servers',
+                      description: Text(
+                        serverConnectionIssue.value ??
+                            'Servers are paired once and then trusted by '
+                                'their certificate. Tap a server to use it.',
+                      ),
+                    ),
                   ),
                 ),
               if (_settings.mode == EdnaAppMode.client)
                 CustomSettingsTile(
+                  child: PairedServersList(
+                    selectedId: _settings.serverId,
+                    onSelected: _selectServer,
+                  ),
+                ),
+              if (_settings.mode == EdnaAppMode.server)
+                const CustomSettingsTile(
                   child: _SettingTile(
-                    leading: const Icon(Icons.edit_location_alt_outlined),
-                    title: 'Manual Server Address',
-                    value:
-                        _settings.serverHost != null
-                            ? '${_settings.serverHost}:${_settings.serverPort ?? ednaPreferredPort}'
-                            : 'Not set',
-                    description: const Text(
-                      'Enter the address of an E.D.N.A. server: hostname, ip '
-                      'or hostname:port. Without a port the default is used.',
-                    ),
-                    onTap: () => _showTextDialog(
-                      title: 'Manual Server Address',
-                      hint: 'hostname, ip or hostname:port',
-                      value: _settings.serverHost,
-                      save: _saveManualServerAddress,
+                    leading: Icon(Icons.devices_outlined),
+                    title: 'Paired Devices',
+                    description: Text(
+                      'Only paired devices can connect to this server.',
                     ),
                   ),
                 ),
+              if (_settings.mode == EdnaAppMode.server)
+                const CustomSettingsTile(child: PairedClientsList()),
               // A client reads the journal of the server, not of this machine.
               if (_settings.mode != EdnaAppMode.client)
                 CustomSettingsTile(
@@ -489,87 +494,10 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  /// Saves a manually entered server address, clearing the configured server
-  /// when the input is empty.
-  void _saveManualServerAddress(final String input) {
-    final (host, port) = input.isEmpty
-        ? ('', 0)
-        : parseServerAddress(input);
-    setState(() {
-      _settings.serverHost = host.isEmpty ? null : host;
-      _settings.serverPort = host.isEmpty ? null : port;
-    });
+  /// Makes [server] the one this client talks to, `null` for none.
+  void _selectServer(final PairedPeer? server) {
+    setState(() => _settings.serverId = server?.id);
     widget.onReset?.call();
-  }
-
-  /// Lets the user pick one of the E.D.N.A. servers found in the local network.
-  void _showServerSelectionDialog(final BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (final context) => ListenableBuilder(
-        listenable: MdnsManager.instance,
-        builder: (final context, _) {
-          final services = MdnsManager.instance.services.toList();
-          return AlertDialog(
-            title: const Text('Discovered Servers'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Select an E.D.N.A. server found on your local network:',
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.maxFinite,
-                  // The list needs a height of its own, but not more than the
-                  // screen gives: in landscape a phone is not tall at all.
-                  height: MediaQuery.sizeOf(context).height * 0.4,
-                  child: services.isEmpty
-                      ? const Center(child: Text('No servers discovered yet.'))
-                      : ListView.builder(
-                          itemCount: services.length,
-                          itemBuilder: (final context, final index) {
-                            final svc = services[index];
-                            return ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              leading: const Icon(Icons.dns_outlined),
-                              title: Text(
-                                svc.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                '${svc.host}:${svc.port}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: () {
-                                setState(() {
-                                  _settings.serverHost = svc.host;
-                                  _settings.serverPort = svc.port;
-                                });
-                                widget.onReset?.call();
-                                Navigator.pop(context);
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
   }
 
   /// Lets the user put the journal of Elite Dangerous somewhere else than in
