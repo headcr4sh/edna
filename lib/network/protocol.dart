@@ -69,6 +69,9 @@ class Protocol {
   /// The field of a [GameStateMessage] carrying the galaxy map.
   static const String galaxyField = 'galaxy';
 
+  /// The field of a [GameStateMessage] carrying the wing of the player.
+  static const String wingField = 'wing';
+
   /// The field of a [GameStateMessage] carrying the colours of the HUD.
   static const String hudField = 'hud';
 
@@ -249,7 +252,12 @@ final class GameStateMessage {
     this.system,
     this.hud,
     this.galaxy,
+    this.wing,
   });
+
+  /// The wing the player is in, see `Wing.toJson`; `null` if in none - and for
+  /// servers which do not send it.
+  final Map<String, Object?>? wing;
 
   /// Where the player is and has been, see `GalaxyMap.toJson`; `null` if not
   /// known - and for servers which do not send it.
@@ -290,6 +298,7 @@ final class GameStateMessage {
     if (system != null) Protocol.systemField: system,
     if (hud != null) Protocol.hudField: hud,
     if (galaxy != null) Protocol.galaxyField: galaxy,
+    if (wing != null) Protocol.wingField: wing,
   });
 
   /// Decodes [text], `null` if it is not a game state - which includes journal
@@ -333,6 +342,9 @@ final class GameStateMessage {
         guiFocus: guiFocus,
       ),
       journal: journal,
+      wing: decoded[Protocol.wingField] is Map<String, Object?>
+          ? decoded[Protocol.wingField]! as Map<String, Object?>
+          : null,
       galaxy: decoded[Protocol.galaxyField] is Map<String, Object?>
           ? decoded[Protocol.galaxyField]! as Map<String, Object?>
           : null,

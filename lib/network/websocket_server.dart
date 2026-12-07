@@ -542,6 +542,7 @@ class WebsocketServer {
       status: status,
       system: session.systemMap?.toJson(),
       galaxy: session.galaxyMap?.toJson(),
+      wing: session.wing?.toJson(),
       hud: HudColors().matrix.isStandard ? null : HudColors().matrix.toJson(),
       journal: {
         for (final record in session.stateRecords) record.event: record.rawJson,

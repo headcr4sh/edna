@@ -32,6 +32,7 @@ import 'package:edna/status/ship_controls_page.dart';
 import 'package:edna/status/system_map_page.dart';
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/galaxy_map_page.dart';
+import 'package:edna/status/wing_page.dart';
 import 'package:edna/system_map/system_map_service.dart';
 
 const String title = 'E.D.N.A.';
@@ -54,6 +55,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'pilot_information': () => const PilotInformationPage(),
     'system_map': () => const SystemMapPage(),
     'galaxy_map': () => const GalaxyMapPage(),
+    'wing': () => const WingPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -79,6 +81,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'pilot_information',
     'system_map',
     'galaxy_map',
+    'wing',
   };
 
   /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
@@ -98,6 +101,10 @@ class _EdnaAppState extends State<EdnaApp> {
   /// those pages, in a ship - or while no game session tells where the player
   /// is - the ship pages.
   String _effectivePage(final String page) {
+    // The wing page exists while the player is in a wing only.
+    if (page == 'wing' && _sessionStorage.wing == null) {
+      return _effectivePage('ship_controls');
+    }
     if (!_statusPages.contains(page)) {
       return page;
     }
@@ -446,6 +453,19 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.blur_circular),
                           onTap: () {
                             currentPage = 'galaxy_map';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('wing') == 'wing')
+                        ListTile(
+                          title: const Text('Wing'),
+                          subtitle: Text(
+                            '${_sessionStorage.wing?.members.length ?? 0} '
+                            'wing mates',
+                          ),
+                          leading: const Icon(Icons.groups),
+                          onTap: () {
+                            currentPage = 'wing';
                             Scaffold.of(scaffoldContext).closeDrawer();
                           },
                         ),

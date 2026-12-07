@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, JumpLog;
+import 'package:edna/wing/wing_model.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
 import 'package:edna/theme/hud_colors.dart' show HudColorMatrix, HudColors;
 import 'package:edna/system_map/system_tracker.dart';
@@ -41,6 +42,22 @@ class SessionStorage with ChangeNotifier {
 
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
+
+  /// What the journal says about the wing of the player, see [WingTracker].
+  /// Only filled where the journal is read.
+  final WingTracker wingTracker = WingTracker();
+
+  /// The wing the player is in, `null` while in none: taken from
+  /// [wingTracker], and from the server on clients.
+  Wing? wing;
+  String? _wingJson;
+
+  void _setWing(final Wing? value) {
+    final json = value == null ? null : jsonEncode(value.toJson());
+    if (json == _wingJson) return;
+    _wingJson = json;
+    wing = value;
+  }
 
   /// Where the player is and has been: made by `GalaxyService` where the
   /// journal is read, taken over from the server on clients.
@@ -96,6 +113,8 @@ class SessionStorage with ChangeNotifier {
     _subscription?.cancel();
     tracker.clear();
     jumpLog.clear();
+    wingTracker.clear();
+    _setWing(null);
     _isLoading = true;
     _isGameRunning = true;
     notifyListeners();
@@ -138,6 +157,7 @@ class SessionStorage with ChangeNotifier {
     _isGameRunning = state.running;
     systemMap = SystemMap.tryFromJson(state.system);
     galaxyMap = GalaxyMap.tryFromJson(state.galaxy);
+    _setWing(Wing.tryFromJson(state.wing));
     _galaxyMapJson = null;
     // The colours of the HUD are those of the machine the game runs on.
     HudColors().matrix = HudColorMatrix.tryFromJson(state.hud);
@@ -150,6 +170,8 @@ class SessionStorage with ChangeNotifier {
     if (event is PlayerJournalShutdownEventRecord) {
       _isGameRunning = false;
       _isLoading = false;
+      wingTracker.clear();
+      _setWing(null);
       notifyListeners();
       return;
     }
@@ -162,7 +184,11 @@ class SessionStorage with ChangeNotifier {
     if (jumpLog.apply(event)) {
       jumpLogChanges.value++;
     }
-    final updated = _store(event);
+    var updated = _store(event);
+    if (wingTracker.apply(event)) {
+      _setWing(wingTracker.wing);
+      updated = true;
+    }
 
     if (_isLoading && (commander != null || rank != null || progress != null || statistics != null || materials != null || location != null || fsdJump != null)) {
       _isLoading = false;
@@ -214,6 +240,8 @@ class SessionStorage with ChangeNotifier {
     _clearRecords();
     tracker.clear();
     jumpLog.clear();
+    wingTracker.clear();
+    _setWing(null);
     galaxyMap = null;
     _galaxyMapJson = null;
     systemMap = null;
