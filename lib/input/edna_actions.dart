@@ -1,9 +1,10 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, Listenable, visibleForTesting, debugPrint;
 
 import '../app_mode.dart' show EdnaAppMode;
+import '../player_journal/status.dart' show Status;
 import './action_emitter.dart';
 import './game_action.dart';
 import './input_bindings.dart' show InputBinding;
@@ -79,8 +80,76 @@ class EdnaActions with ChangeNotifier {
   InputBinding? bindingOf(final GameAction action) =>
       _emitter.bindingOf(action);
 
+  /// How long a sent action keeps [isBusy] without a status update answering
+  /// it, for actions which change no status at all.
+  static const Duration pendingTimeout = Duration(seconds: 5);
+
+  /// The actions sent to the server which no status update has answered yet.
+  final Map<GameAction, _PendingAction> _pending = {};
+
+  /// The status of the ship last seen, see [observeStatus].
+  Status? _lastStatus;
+
+  /// Whether [action] was sent to the server and the ship has not reacted yet.
+  /// Controls of [action] must not be used meanwhile, see [trigger].
+  bool isBusy(final GameAction action) => _pending.containsKey(action);
+
   /// Triggers [action], throwing an [ActionException] if that is not possible.
-  Future<void> trigger(final GameAction action) => _emitter.emit(action);
+  ///
+  /// Client instances send an action only once the previous press of it was
+  /// acknowledged: the status update the server sends after the key press
+  /// changed the status of the ship, see [observeStatus]. Presses while
+  /// [isBusy] do nothing.
+  Future<void> trigger(final GameAction action) async {
+    if (!canTriggerFromUserInterface) {
+      return _emitter.emit(action);
+    }
+    if (isBusy(action)) {
+      return;
+    }
+    final pending = _PendingAction(_lastStatus);
+    _pending[action] = pending;
+    pending.timer = Timer(pendingTimeout, () => _release(action, pending));
+    notifyListeners();
+    try {
+      await _emitter.emit(action);
+    } catch (_) {
+      _release(action, pending);
+      rethrow;
+    }
+  }
+
+  /// Tells that the server reports [status]. Actions sent before are
+  /// acknowledged once the flags or the GUI focus of the ship differ from what
+  /// they were when the action was sent.
+  void observeStatus(final Status status) {
+    _lastStatus = status;
+    for (final entry in _pending.entries.toList()) {
+      final before = entry.value.statusWhenSent;
+      if (before == null ||
+          before.flags != status.flags ||
+          before.guiFocusValue != status.guiFocusValue) {
+        _release(entry.key, entry.value);
+      }
+    }
+  }
+
+  /// Forgets about all sent actions, e.g. because the server cannot be reached
+  /// any more and will not acknowledge them.
+  void clearPending() {
+    for (final entry in _pending.entries.toList()) {
+      _release(entry.key, entry.value);
+    }
+  }
+
+  void _release(final GameAction action, final _PendingAction pending) {
+    pending.timer?.cancel();
+    if (_pending[action] != pending) {
+      return;
+    }
+    _pending.remove(action);
+    notifyListeners();
+  }
 
   /// Uses the emitter matching [mode], releasing the resources of the previous
   /// one.
@@ -93,6 +162,8 @@ class EdnaActions with ChangeNotifier {
     _mode = mode;
 
     final previous = _emitter;
+    clearPending();
+    _lastStatus = null;
     _changes?.removeListener(notifyListeners);
     _emitter = emitter;
     // Emitters which can change while running - the watched key bindings of the
@@ -144,4 +215,14 @@ class EdnaActions with ChangeNotifier {
 
   @override
   String toString() => 'EdnaActions($_emitter)';
+}
+
+/// An action sent to the server, waiting for the ship to react.
+class _PendingAction {
+  _PendingAction(this.statusWhenSent);
+
+  /// The status of the ship when the action was sent, `null` if none was known.
+  final Status? statusWhenSent;
+
+  Timer? timer;
 }

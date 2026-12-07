@@ -7,13 +7,15 @@ import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/settings/settings_page.dart';
 import 'package:edna/status/ship_status_page.dart';
+import 'package:edna/status/on_foot_page.dart';
+import 'package:edna/status/srv_page.dart';
 import 'package:edna/status/pilot_information_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/news/news_page.dart';
 import 'package:edna/network/protocol.dart'
-    show AuthStateMessage, FrontierAuthStatus;
+    show AuthStateMessage, FrontierAuthStatus, GameStateMessage;
 import 'package:edna/network/websocket_server.dart';
 
 import 'package:edna/app_mode.dart';
@@ -39,6 +41,8 @@ class _EdnaAppState extends State<EdnaApp> {
   Map<String, Widget Function()> get _pages => {
     'ship_controls': () => const ShipControlsPage(),
     'ship_status': () => const ShipStatusPage(),
+    'on_foot': () => const OnFootPage(),
+    'srv': () => const SrvPage(),
     'pilot_information': () => const PilotInformationPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
@@ -50,6 +54,27 @@ class _EdnaAppState extends State<EdnaApp> {
   };
 
   String _currentPage = 'ship_controls';
+
+  /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
+  /// only the pages of the location the player is at are shown, see
+  /// [_effectivePage].
+  static const _shipPages = {'ship_controls', 'ship_status'};
+  static const _locationPages = {'ship_controls', 'ship_status', 'on_foot', 'srv'};
+
+  /// The page to show for [page]. Where the player is decides which of the
+  /// location pages can be shown: on foot and in an SRV those pages, in a ship -
+  /// or while no game session tells where the player is - the ship pages.
+  String _effectivePage(final String page) {
+    if (!_locationPages.contains(page)) {
+      return page;
+    }
+    return switch (PlayerJournal().status.location) {
+      PlayerLocation.onFoot => 'on_foot',
+      PlayerLocation.srv => 'srv',
+      PlayerLocation.ship || PlayerLocation.unknown =>
+        _shipPages.contains(page) ? page : 'ship_controls',
+    };
+  }
 
   set currentPage(final String page) {
     setState(() => _currentPage = page);
@@ -65,29 +90,51 @@ class _EdnaAppState extends State<EdnaApp> {
 
   /// Configures the source of player journal events and the emitter of game
   /// actions, both of which depend on the mode of this instance.
+  /// Shows the state of the game and of the login a server instance sends, see
+  /// `GameStateMessage`: `null` while the server cannot be reached.
+  void _followServer(final GameStateMessage? state) {
+    PlayerJournal().followServer(state);
+    SessionStorage().applyServerState(state);
+    if (state != null) {
+      EdnaActions().observeStatus(state.status);
+    } else {
+      EdnaActions().clearPending();
+    }
+  }
+
   void _resetEventSource() {
     setState(() {
+      // Whatever the previous source held open - e.g. the connection to a
+      // server - is released, it must not feed the state of this instance.
+      _eventRecordSource.close();
       _sessionStorage.clear();
       final settings = EdnaAppSettings();
       final mode = settings.mode;
-      final localPath = PlayerJournal.localJournalPath();
+      final journalDir = PlayerJournal.journalDirectory();
       final actions = EdnaActions();
       final frontierAuth = FrontierAuth();
       final inara = Inara();
+      var followsServer = false;
 
       if (mode == EdnaAppMode.dummy) {
         _eventRecordSource = PlayerJournalEventRecordSource.dummy();
+        PlayerJournal().followLocal();
         WebsocketServer().stop();
         actions.configure(EdnaAppMode.dummy);
         frontierAuth.configure(EdnaAppMode.dummy);
         inara.stop();
       } else if (mode == EdnaAppMode.client ||
-          (mode == EdnaAppMode.server && localPath == null)) {
+          (mode == EdnaAppMode.server && journalDir == null)) {
         if (settings.serverHost != null && settings.serverPort != null) {
+          // The state of the game comes from the server alone, see
+          // `_followServer`; until it arrives nothing is known.
+          PlayerJournal().followServer(null);
           final source = PlayerJournalEventRecordSource.websocket(
             settings.serverHost!,
             settings.serverPort!,
+            onGameState: _followServer,
           );
+          followsServer = true;
           _eventRecordSource = source;
           // Actions are not triggered here but sent to the server, which has the
           // key bindings of the player and presses the keys on the machine the
@@ -102,13 +149,14 @@ class _EdnaAppState extends State<EdnaApp> {
             EdnaAppMode.client,
             transport: source.authTransport,
           );
-          if (localPath == null && mode == EdnaAppMode.server) {
+          if (journalDir == null && mode == EdnaAppMode.server) {
             debugPrint(
               'No local journal found while in server mode. Switching to client mode.',
             );
           }
         } else {
           _eventRecordSource = PlayerJournalEventRecordSource.dummy();
+          PlayerJournal().followLocal();
           actions.configure(EdnaAppMode.client);
           frontierAuth.configure(EdnaAppMode.client);
         }
@@ -116,8 +164,9 @@ class _EdnaAppState extends State<EdnaApp> {
         inara.stop();
       } else {
         _eventRecordSource = PlayerJournalEventRecordSource.local(
-          path: localPath,
+          path: journalDir,
         );
+        PlayerJournal().followLocal();
         // This instance runs where the game runs: it triggers actions itself and
         // does so for the clients connected to it, too.
         actions.configure(EdnaAppMode.server);
@@ -133,13 +182,14 @@ class _EdnaAppState extends State<EdnaApp> {
         // is the one which reports it, see `Inara`.
         inara.listenTo(_eventRecordSource);
         server.start(
-          _eventRecordSource,
           onActionRequest: actions.trigger,
           onAuthRequest: frontierAuth.handleAuthRequest,
           onAuthCallback: frontierAuth.handleCallback,
         );
       }
-      _sessionStorage.listenTo(_eventRecordSource);
+      if (!followsServer) {
+        _sessionStorage.listenTo(_eventRecordSource);
+      }
       _rawLogKey = UniqueKey();
     });
   }
@@ -159,9 +209,24 @@ class _EdnaAppState extends State<EdnaApp> {
     _sessionStorage.listenTo(_eventRecordSource);
   }
 
+  void _onLocationChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    PlayerJournal().removeListener(_onLocationChanged);
+    super.dispose();
+  }
+
+  @override
   @override
   void initState() {
     super.initState();
+    // Which pages are shown depends on where the player is, see `_effectivePage`.
+    PlayerJournal().addListener(_onLocationChanged);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -210,8 +275,8 @@ class _EdnaAppState extends State<EdnaApp> {
                   ),
                   actions: const [_FrontierAccountButton()],
                 ),
-                body: _pages.containsKey(_currentPage)
-                    ? _pages[_currentPage]!()
+                body: _pages.containsKey(_effectivePage(_currentPage))
+                    ? _pages[_effectivePage(_currentPage)]!()
                     : const Center(child: Text("Page Not Found")),
                 drawer: Builder(
                   builder: (scaffoldContext) => NavigationDrawer(
@@ -242,24 +307,48 @@ class _EdnaAppState extends State<EdnaApp> {
                         ),
                       ),
                       ServerStatusLabel(status: _serverStatus),
-                      ListTile(
-                        title: const Text('Ship Controls'),
-                        subtitle: const Text('Systems & Flight Controls'),
-                        leading: const Icon(Icons.tune),
-                        onTap: () {
-                          currentPage = 'ship_controls';
-                          Scaffold.of(scaffoldContext).closeDrawer();
-                        },
-                      ),
-                      ListTile(
-                        title: const Text('Ship Status'),
-                        subtitle: const Text('<Ship_name>'),
-                        leading: const Icon(Icons.dashboard_outlined),
-                        onTap: () {
-                          currentPage = 'ship_status';
-                          Scaffold.of(scaffoldContext).closeDrawer();
-                        },
-                      ),
+                      // Only the pages of where the player is are listed, see
+                      // `_effectivePage`.
+                      if (_effectivePage('ship_controls') == 'ship_controls') ...[
+                        ListTile(
+                          title: const Text('Ship Controls'),
+                          subtitle: const Text('Systems & Flight Controls'),
+                          leading: const Icon(Icons.tune),
+                          onTap: () {
+                            currentPage = 'ship_controls';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
+                        ListTile(
+                          title: const Text('Ship Status'),
+                          subtitle: const Text('<Ship_name>'),
+                          leading: const Icon(Icons.dashboard_outlined),
+                          onTap: () {
+                            currentPage = 'ship_status';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
+                      ],
+                      if (_effectivePage('srv') == 'srv')
+                        ListTile(
+                          title: const Text('SRV'),
+                          subtitle: const Text('Surface Vehicle'),
+                          leading: const Icon(Icons.directions_car),
+                          onTap: () {
+                            currentPage = 'srv';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('on_foot') == 'on_foot')
+                        ListTile(
+                          title: const Text('On Foot'),
+                          subtitle: const Text('Suit & Surroundings'),
+                          leading: const Icon(Icons.directions_walk),
+                          onTap: () {
+                            currentPage = 'on_foot';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
                       ListTile(
                         title: const Text('Pilot Information'),
                         subtitle: const Text('Ranks & Stats'),

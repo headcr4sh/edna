@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/status/session_storage.dart';
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/self_signed_certificate.dart'
     show ednaServerSecurityContext;
@@ -13,6 +14,7 @@ import 'package:edna/network/protocol.dart'
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
+        GameStateMessage,
         KeyPressMessage,
         Protocol;
 
@@ -29,7 +31,12 @@ typedef AuthRequestHandler = Future<void> Function(AuthRequest request);
 /// [WebsocketServer.onAuthCallback].
 typedef AuthCallback = Future<String> Function(Map<String, String> query);
 
-/// Broadcasts local player journal events to E.D.N.A. client instances.
+/// Tells E.D.N.A. client instances the complete state of the game.
+///
+/// The state is what [SessionStorage] and [PlayerJournal] hold here, which
+/// this instance folds from the player journal. It is sent to every client on
+/// connecting and whenever it changes, see [GameStateMessage]; the journal
+/// events themselves never leave this instance.
 ///
 /// Clients can send actions back, which this instance triggers in Elite
 /// Dangerous - see [onActionRequest] and `Protocol`. This is done here and not
@@ -46,8 +53,15 @@ class WebsocketServer {
 
   HttpServer? _server;
   final Set<WebSocket> _clients = {};
-  StreamSubscription<PlayerJournalEventRecord>? _subscription;
-  PlayerJournalEventRecordSource? _source;
+
+  /// Re-checks the state periodically, because a status file which stops being
+  /// current does not change any file the state is watched by, see
+  /// [_broadcastGameState].
+  Timer? _gameStateTimer;
+
+  /// The last game state sent to the clients, encoded, so that unchanged states
+  /// are not sent again.
+  String? _lastGameState;
 
   /// The addresses this instance advertised to the local network.
   List<String> _advertisedAddresses = const <String>[];
@@ -83,13 +97,13 @@ class WebsocketServer {
     for (final address in _advertisedAddresses) '$address:${_server?.port}',
   ];
 
-  /// Starts broadcasting events of [source] and triggers actions requested by
-  /// clients through [onActionRequest] (which may also be assigned later).
+  /// Starts telling clients about the state of the game - which [SessionStorage]
+  /// and [PlayerJournal] of this instance hold - and triggers actions requested
+  /// by clients through [onActionRequest] (which may also be assigned later).
   ///
   /// [onAuthRequest] and [onAuthCallback] make this instance the place where
   /// players log into Frontier, see [onAuthRequest] and [onAuthCallback].
-  Future<void> start(
-    final PlayerJournalEventRecordSource source, {
+  Future<void> start({
     final ActionRequest? onActionRequest,
     final AuthRequestHandler? onAuthRequest,
     final AuthCallback? onAuthCallback,
@@ -101,8 +115,6 @@ class WebsocketServer {
     if (isRunning) {
       return;
     }
-
-    _source = source;
 
     // Prefer the well-known E.D.N.A. port so that clients can connect manually
     // in networks where mDNS is unavailable; fall back to any free port.
@@ -144,12 +156,13 @@ class WebsocketServer {
     // `_bestHostOf` in mdns_manager.dart.
     await MdnsManager.instance.startAnnouncing(server.port);
 
-    _subscription = _source!.stream().listen((final event) {
-      final jsonValue = jsonEncode(event.rawJson);
-      for (final client in _clients.toList()) {
-        _sendTo(client, jsonValue);
-      }
-    });
+    SessionStorage().addListener(_broadcastGameState);
+    PlayerJournal().addListener(_broadcastGameState);
+    _gameStateTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (final _) => _broadcastGameState(),
+    );
+    _broadcastGameState();
 
     _server!.listen((final HttpRequest request) async {
       if (WebSocketTransformer.isUpgradeRequest(request)) {
@@ -160,8 +173,9 @@ class WebsocketServer {
             'E.D.N.A. WS: client connected: ${request.connectionInfo?.remoteAddress.address}',
           );
 
-          // A client has to know how far the login of the player has come from
-          // the start on, and not only from the next change of it.
+          // A client has to know the state of the game and the login of the
+          // player from the start on, and not only from the next change of it.
+          _sendTo(socket, _currentGameState().encode());
           final authState = _lastAuthState;
           if (authState != null) {
             _sendTo(socket, authState.encode());
@@ -259,6 +273,42 @@ class WebsocketServer {
     );
   }
 
+  /// The complete state of the game as this instance knows it right now.
+  GameStateMessage _currentGameState() {
+    final session = SessionStorage();
+    final status = PlayerJournal().status;
+    // The state of the game is over once its status file goes stale, the same
+    // judgement this instance's own user interface makes.
+    final running =
+        session.isGameRunning &&
+        (!PlayerJournal().hasLocalStatus || status.online);
+    return GameStateMessage(
+      loading: session.isLoading,
+      running: running,
+      status: status,
+      journal: {
+        for (final record in session.stateRecords)
+          record.event: record.rawJson,
+      },
+    );
+  }
+
+  /// Sends the current game state to every client, unless it is what they
+  /// already have.
+  void _broadcastGameState() {
+    if (!isRunning) {
+      return;
+    }
+    final message = _currentGameState().encode();
+    if (message == _lastGameState) {
+      return;
+    }
+    _lastGameState = message;
+    for (final client in _clients.toList()) {
+      _sendTo(client, message);
+    }
+  }
+
   /// Tells every connected client how far the login of the player has come, so
   /// that all E.D.N.A. instances show the same state the server is in.
   void broadcastAuth(final AuthStateMessage state) {
@@ -309,8 +359,11 @@ class WebsocketServer {
   }
 
   Future<void> stop() async {
-    await _subscription?.cancel();
-    _subscription = null;
+    SessionStorage().removeListener(_broadcastGameState);
+    PlayerJournal().removeListener(_broadcastGameState);
+    _gameStateTimer?.cancel();
+    _gameStateTimer = null;
+    _lastGameState = null;
     onActionRequest = null;
     onAuthRequest = null;
     onAuthCallback = null;

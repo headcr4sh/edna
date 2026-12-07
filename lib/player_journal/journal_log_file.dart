@@ -4,7 +4,12 @@ import 'package:path/path.dart' as path;
 /// Regular expression to match the format of Journal files as we know them.
 RegExp journalFilePattern = RegExp(r'^Journal\.(?<datestamp>.*?)\.(?<part>\d+)\.log$');
 
+/// The newest journal log file in [playerJournalPath], `null` while there is
+/// none - which includes a directory the game has not created yet.
 Future<File?> currentJournalLogFile({required Directory playerJournalPath}) async {
+  if (!await playerJournalPath.exists()) {
+    return null;
+  }
   var journalFile = await playerJournalPath.list().fold<File?>(null, (previous, element) {
     final filename = path.basename(element.path);
     final match = journalFilePattern.firstMatch(filename);

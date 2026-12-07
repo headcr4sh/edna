@@ -16,12 +16,15 @@ import 'package:edna/player_journal/json_file.dart' show JsonFile;
 import 'package:flutter/material.dart';
 import 'package:logger/logger.dart';
 
+import 'package:edna/network/protocol.dart' show GameStateMessage;
 import './status.dart';
 
 final logger = Logger();
 
 class PlayerJournal with ChangeNotifier {
-  static Directory? localJournalPath() {
+  /// The directory the journal of the player is in, whether it exists yet or
+  /// not; `null` where no such directory can be determined.
+  static Directory? journalDirectory() {
     final String edJournalPath;
     final ednaJournalDirEnv = Platform.environment['EDNA_JOURNAL_DIR'];
     final edJournalDirEnv = Platform.environment['ED_JOURNAL_DIR'];
@@ -64,47 +67,93 @@ class PlayerJournal with ChangeNotifier {
     } else {
       return null;
     }
-    final directory = Directory(edJournalPath);
-    return directory.existsSync() ? directory : null;
+    return Directory(edJournalPath);
+  }
+
+  /// The directory of the journal, `null` while it does not exist - e.g.
+  /// because the game was never started on this machine.
+  static Directory? localJournalPath() {
+    final directory = journalDirectory();
+    return directory != null && directory.existsSync() ? directory : null;
   }
 
   static final PlayerJournal _instance = PlayerJournal._internal();
 
   factory PlayerJournal() => _instance;
 
-  late JsonFile<Status>? _status;
+  JsonFile<Status>? _status;
+
+  /// Set while this instance mirrors a server, see [followServer].
+  bool _followsServer = false;
+
+  /// The state of the game the server last sent, `null` while none is known.
+  GameStateMessage? _serverState;
 
   /// Whether the status file of a local Elite Dangerous installation is read.
   ///
-  /// `false` in client mode, where the status of the ship can only be judged by
-  /// the events received from the server.
-  bool get hasLocalStatus => _status != null;
+  /// `false` in client mode, where the status of the ship is what the server
+  /// says, see [followServer].
+  bool get hasLocalStatus => !_followsServer && _status != null;
 
-  Status get status =>
-      (_status?.model) ??
-      Status(
-          timestamp: DateTime.fromMillisecondsSinceEpoch(0),
-          event: 'Status',
-          flags: 0);
+  Status get status {
+    if (_followsServer) {
+      return _serverState?.status ?? _unknownStatus;
+    }
+    return (_status?.model) ?? _unknownStatus;
+  }
+
+  static final Status _unknownStatus = Status(
+      timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+      event: 'Status',
+      flags: 0);
+
+  /// Shows the ship status [state] says the server has, instead of the local
+  /// status file. `null` while the server cannot be reached.
+  void followServer(GameStateMessage? state) {
+    _followsServer = true;
+    _serverState = state;
+    notifyListeners();
+  }
+
+  /// Reads the status of the ship from the local status file again, see
+  /// [followServer].
+  void followLocal() {
+    if (!_followsServer && _serverState == null) {
+      return;
+    }
+    _followsServer = false;
+    _serverState = null;
+    notifyListeners();
+  }
 
   PlayerJournal._internal() {
-    onChange() => notifyListeners();
+    _attachStatusFile();
+    // The game may be started after E.D.N.A. - and so write its status file
+    // only later. Until the status file can be watched the status is unknown,
+    // and an offline status is judged again periodically.
+    Timer.periodic(const Duration(seconds: 5), (timer) {
+      final attached = _attachStatusFile();
+      if (attached || status.offline) {
+        notifyListeners();
+      }
+    });
+    notifyListeners();
+  }
 
-    final journalPath = PlayerJournal.localJournalPath();
-    if (journalPath != null) {
-      _status = JsonFile(
-          file: File(path.join(journalPath.absolute.path, 'Status.json')),
-          decoder: Status.fromJson);
-      _status!.addListener(onChange);
-
-      Timer.periodic(const Duration(seconds: 30), (timer) {
-        if (status.offline) {
-          onChange();
-        }
-      });
-    } else {
-      _status = null;
+  /// Watches the status file of the journal directory, as soon as that
+  /// directory exists. Returns whether this call started watching it.
+  bool _attachStatusFile() {
+    if (_status != null) {
+      return false;
     }
-    onChange();
+    final journalPath = PlayerJournal.journalDirectory();
+    if (journalPath == null || !journalPath.existsSync()) {
+      return false;
+    }
+    _status = JsonFile(
+        file: File(path.join(journalPath.absolute.path, 'Status.json')),
+        decoder: Status.fromJson);
+    _status!.addListener(notifyListeners);
+    return true;
   }
 }

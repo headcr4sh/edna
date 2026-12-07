@@ -12,7 +12,7 @@ void main() {
 
   test('debug the upgrade', () async {
     final server = WebsocketServer();
-    await server.start(PlayerJournalEventRecordSource.empty());
+    await server.start();
     final port = server.port!;
     stderr.writeln('bound port $port');
 

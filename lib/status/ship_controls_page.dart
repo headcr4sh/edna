@@ -514,6 +514,23 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
           if (action == null || !_actions.canTriggerFromUserInterface)
             // A system whose state E.D.N.A. can show but not change here.
             _buildStateIndicator(effectiveColor)
+          else if (_actions.isBusy(action))
+            // Sent to the server, which has not reported the change yet: no
+            // second press until it did, see `EdnaActions.trigger`.
+            SizedBox(
+              width: 60,
+              height: 32,
+              child: Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: activeColor,
+                  ),
+                ),
+              ),
+            )
           else
             Tooltip(
               message: _triggerDescription(action),

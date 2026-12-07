@@ -1,7 +1,13 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
 
+/// The state of the current game session, as the user interface shows it.
+///
+/// Where the instance runs the game - or reads its journal - the state is
+/// folded from the journal events, see [listenTo]. Client instances do not read
+/// events: they take over the state of their server, see [applyServerState].
 class SessionStorage with ChangeNotifier {
   static final SessionStorage _instance = SessionStorage._internal();
 
@@ -25,6 +31,21 @@ class SessionStorage with ChangeNotifier {
 
   SessionStorage._internal();
 
+  /// The records which make up the state of the session, i.e. what
+  /// [GameStateMessage]s carry to clients.
+  Iterable<PlayerJournalEventRecord> get stateRecords =>
+      <PlayerJournalEventRecord?>[
+        commander,
+        statistics,
+        progress,
+        rank,
+        materials,
+        location,
+        docked,
+        fsdJump,
+      ].whereType<PlayerJournalEventRecord>();
+
+  /// Folds the events of [source] into the state of the session.
   void listenTo(PlayerJournalEventRecordSource source) {
     _subscription?.cancel();
     _isLoading = true;
@@ -50,6 +71,25 @@ class SessionStorage with ChangeNotifier {
     });
   }
 
+  /// Takes over the state of the session from the server [state] describes,
+  /// replacing whatever was known before; `null` while the server cannot be
+  /// reached, which leaves no session known at all.
+  void applyServerState(GameStateMessage? state) {
+    _subscription?.cancel();
+    _subscription = null;
+    if (state == null) {
+      clear();
+      return;
+    }
+    _clearRecords();
+    for (final document in state.journal.values) {
+      _store(PlayerJournalEventRecord.fromJson(document));
+    }
+    _isLoading = state.loading;
+    _isGameRunning = state.running;
+    notifyListeners();
+  }
+
   void _onEvent(PlayerJournalEventRecord event) {
     // Shutdown event indicates session end; disable controls & reset session
     if (event is PlayerJournalShutdownEventRecord) {
@@ -61,37 +101,12 @@ class SessionStorage with ChangeNotifier {
 
     _isGameRunning = true;
 
-    bool updated = false;
-
-    if (event is PlayerJournalCommanderEventRecord) {
-      commander = event;
-      updated = true;
-    } else if (event is PlayerJournalStatisticsEventRecord) {
-      statistics = event;
-      updated = true;
-    } else if (event is PlayerJournalProgressEventRecord) {
-      progress = event;
-      updated = true;
-    } else if (event is PlayerJournalRankEventRecord) {
-      rank = event;
-      updated = true;
-    } else if (event is PlayerJournalBackpackMaterialsEventRecord) {
-      materials = event;
-      updated = true;
-    } else if (event is PlayerJournalLocationEventRecord) {
-      location = event;
-      updated = true;
-    } else if (event is PlayerJournalDockedEventRecord) {
-      docked = event;
-      updated = true;
-    } else if (event is PlayerJournalFSDJumpEventRecord) {
-      fsdJump = event;
-      updated = true;
-    }
+    final updated = _store(event);
 
     if (_isLoading && (commander != null || rank != null || progress != null || statistics != null || materials != null || location != null || fsdJump != null)) {
       _isLoading = false;
-      updated = true;
+      notifyListeners();
+      return;
     }
 
     if (updated) {
@@ -99,7 +114,31 @@ class SessionStorage with ChangeNotifier {
     }
   }
 
-  void clear() {
+  /// Keeps [event] if it is part of the session state, returns whether it was.
+  bool _store(final PlayerJournalEventRecord event) {
+    if (event is PlayerJournalCommanderEventRecord) {
+      commander = event;
+    } else if (event is PlayerJournalStatisticsEventRecord) {
+      statistics = event;
+    } else if (event is PlayerJournalProgressEventRecord) {
+      progress = event;
+    } else if (event is PlayerJournalRankEventRecord) {
+      rank = event;
+    } else if (event is PlayerJournalBackpackMaterialsEventRecord) {
+      materials = event;
+    } else if (event is PlayerJournalLocationEventRecord) {
+      location = event;
+    } else if (event is PlayerJournalDockedEventRecord) {
+      docked = event;
+    } else if (event is PlayerJournalFSDJumpEventRecord) {
+      fsdJump = event;
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  void _clearRecords() {
     commander = null;
     statistics = null;
     progress = null;
@@ -108,6 +147,10 @@ class SessionStorage with ChangeNotifier {
     location = null;
     docked = null;
     fsdJump = null;
+  }
+
+  void clear() {
+    _clearRecords();
     _isLoading = false;
     _isGameRunning = false;
     notifyListeners();

@@ -1,5 +1,5 @@
-import 'dart:async' show Stream, StreamController;
-import 'dart:io' show Directory, File, HttpClient, sleep, WebSocket;
+import 'dart:async' show Completer, Stream, StreamController, unawaited;
+import 'dart:io' show Directory, File, HttpClient, WebSocket;
 import 'dart:math' show Random;
 import 'dart:convert' show jsonDecode, utf8, LineSplitter;
 
@@ -8,7 +8,12 @@ import 'package:edna/input/action_emitter.dart'
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/frontier/frontier_auth.dart' show AuthTransport;
 import 'package:edna/network/protocol.dart'
-    show AuthRequest, AuthRequestMessage, AuthStateMessage, KeyPressMessage;
+    show
+        AuthRequest,
+        AuthRequestMessage,
+        AuthStateMessage,
+        GameStateMessage,
+        KeyPressMessage;
 import 'package:edna/network/self_signed_certificate.dart'
     show ednaClientTrustingSelfSignedServers;
 import 'package:flutter/services.dart' show rootBundle;
@@ -37,6 +42,10 @@ abstract class PlayerJournalEventRecordSource {
 
   PlayerJournalEventRecordSource();
 
+  /// Releases what the source holds open, e.g. a connection to a server. The
+  /// source is not used afterwards.
+  void close() {}
+
   /// Creates an event source that emits random player journal events.
   /// Only for test or demonstration purposes.
   factory PlayerJournalEventRecordSource.dummy() =>
@@ -55,9 +64,17 @@ abstract class PlayerJournalEventRecordSource {
     return LocalPlayerJournalEventRecordSource(journalPath);
   }
 
-  /// Creates an event source that connects to an external WebSocket server.
-  factory PlayerJournalEventRecordSource.websocket(String host, int port) =>
-      WebsocketPlayerJournalEventRecordSource(host, port);
+  /// Creates an event source that connects to an external WebSocket server,
+  /// see [WebsocketPlayerJournalEventRecordSource.onGameState].
+  factory PlayerJournalEventRecordSource.websocket(
+    String host,
+    int port, {
+    final void Function(GameStateMessage? state)? onGameState,
+  }) => WebsocketPlayerJournalEventRecordSource(
+    host,
+    port,
+    onGameState: onGameState,
+  );
 }
 
 class EmptyPlayerJournalEventRecordSource
@@ -107,6 +124,16 @@ class DummyPlayerJournalEventRecordSource
   }
 }
 
+/// How long a local source waits before it looks for the journal again, while
+/// the game has not written one yet.
+const Duration _journalRetryInterval = Duration(seconds: 5);
+
+/// Reads the player journal of a local Elite Dangerous installation.
+///
+/// The journal does not have to exist when E.D.N.A. starts: the game may be
+/// started later. Until a journal log file appears the source keeps looking for
+/// one, without blocking the app. Each game session writes a new log file; once
+/// the game shuts down, the source waits for the next one, see [stream].
 class LocalPlayerJournalEventRecordSource
     extends PlayerJournalEventRecordSource {
   final Directory _playerJournalPath;
@@ -117,51 +144,44 @@ class LocalPlayerJournalEventRecordSource
   String? get activeFile => _currentJournalFile?.path;
 
   LocalPlayerJournalEventRecordSource(final Directory journalPath)
-    : _playerJournalPath = journalPath {
-    assert(_playerJournalPath.existsSync());
+    : _playerJournalPath = journalPath;
+
+  /// The journal log file currently read, waiting for one to appear if there is
+  /// none. With [forceRefresh] the newest log file is looked up again.
+  Future<File> currentJournalLogFile({final bool forceRefresh = false}) async {
+    if (forceRefresh || _currentJournalFile == null) {
+      _currentJournalFile = await _waitForJournalLogFile();
+    }
+    return _currentJournalFile!;
   }
 
-  Future<File> currentJournalLogFile({final bool forceRefresh = false}) async {
-    if (forceRefresh) {
+  /// Waits until a journal log file exists and returns the newest one, which
+  /// is not [after] - the file of the session which just ended, if any.
+  Future<File> _waitForJournalLogFile({final String? after}) async {
+    while (true) {
+      final file = await journal_log_file.currentJournalLogFile(
+        playerJournalPath: _playerJournalPath,
+      );
+      if (file != null && file.path != after) {
+        return file;
+      }
+      await Future<void>.delayed(_journalRetryInterval);
+    }
+  }
+
+  /// Emits the events of every game session, starting with the newest log
+  /// file. A session ends with a shutdown event or the continuation of the log
+  /// in another file, after which the next log file is read - as soon as the
+  /// game writes one.
+  Stream<PlayerJournalEventRecord> _buildStream() async* {
+    String? finishedPath;
+    while (true) {
+      final journalFile = await _waitForJournalLogFile(after: finishedPath);
+      _currentJournalFile = journalFile;
+      yield* _stream(journalFile);
+      finishedPath = journalFile.path;
       _currentJournalFile = null;
     }
-
-    if (_currentJournalFile != null) {
-      return _currentJournalFile!;
-    }
-    while (_currentJournalFile == null) {
-      _currentJournalFile = await journal_log_file.currentJournalLogFile(
-        playerJournalPath: _playerJournalPath,
-      );
-      // Wait a little while before retrying...
-      if (_currentJournalFile == null) {
-        sleep(Duration(seconds: 5));
-      }
-    }
-    return _currentJournalFile!;
-  }
-
-  Future<File> nextJournalLogFile(final int part) async {
-    if (_currentJournalFile == null) {
-      return currentJournalLogFile();
-    }
-    final lastFile = _currentJournalFile!;
-    final lastPath = lastFile.path;
-    _currentJournalFile = null;
-    while (_currentJournalFile == null) {
-      final possibleNextFile = await journal_log_file.nextJournalLogFile(
-        playerJournalPath: _playerJournalPath,
-        currentJournalFile: lastFile,
-      );
-      if (possibleNextFile?.path != lastPath) {
-        _currentJournalFile = possibleNextFile;
-      }
-      // Wait a little while before retrying...
-      if (_currentJournalFile == null) {
-        sleep(Duration(seconds: 5));
-      }
-    }
-    return _currentJournalFile!;
   }
 
   Stream<PlayerJournalEventRecord> _stream(final File journalFile) {
@@ -178,17 +198,8 @@ class LocalPlayerJournalEventRecordSource
         .transform(PlayerJournalEventRecordDecoder())
         .forEach((record) async {
           ctrl.add(record);
-          switch (record.event) {
-            case PlayerJournalContinuedEventRecord.type:
-              nextJournalLogFile(
-                (record as PlayerJournalContinuedEventRecord).part,
-              );
-              await ctrl.close();
-              tailer.cancel();
-              break;
-          }
-          if (record.event == PlayerJournalShutdownEventRecord.type) {
-            _currentJournalFile = null;
+          if (record.event == PlayerJournalContinuedEventRecord.type ||
+              record.event == PlayerJournalShutdownEventRecord.type) {
             await ctrl.close();
             tailer.cancel();
           }
@@ -202,36 +213,49 @@ class LocalPlayerJournalEventRecordSource
     _cachedStream ??= _buildStream().asBroadcastStream();
     return _cachedStream!;
   }
-
-  Stream<PlayerJournalEventRecord> _buildStream() async* {
-    yield* _stream(await currentJournalLogFile());
-  }
 }
 
-/// Receives player journal events from an E.D.N.A. server instance.
+/// Receives the state of the game from an E.D.N.A. server instance.
 ///
 /// The connection is bidirectional: actions can be sent back to the server,
 /// which emits the key presses on the machine Elite Dangerous runs on, and so
 /// can the requests to log the player into and out of Frontier, see [send],
 /// [requestLogin] and `Protocol`. Both are done on the server because that is
-/// the machine the game and the login run on; this instance only sees what the
-/// server broadcasts, see [authState].
+/// the machine the game and the login run on.
+///
+/// The server sends the complete state of the game, see [GameStateMessage], on
+/// connecting and after every change. It is handed to [onGameState], which gets
+/// `null` while the server cannot be reached. Player journal events are never
+/// sent, so [stream] is empty.
 class WebsocketPlayerJournalEventRecordSource
     extends PlayerJournalEventRecordSource
     implements ActionTransport, AuthTransport {
   final String _host;
   final int _port;
+  final void Function(GameStateMessage? state)? _onGameState;
   WebSocket? _socket;
 
   /// Used for every connection to this server: accepts its self-signed
   /// certificate, see `ednaClientTrustingSelfSignedServers`.
   HttpClient? _trustsServer;
-  Stream<PlayerJournalEventRecord>? _cachedStream;
+
+  /// Whether [close] was called: no connection is made or kept afterwards.
+  bool _closed = false;
+
+  /// Whether [_onGameState] was last told about a state, see [_connectWhileOpen].
+  bool _hasGameState = false;
   final ValueNotifier<bool> _connected = ValueNotifier<bool>(false);
   final ValueNotifier<AuthStateMessage?> _authState =
       ValueNotifier<AuthStateMessage?>(null);
+  Listenable? _authChanges;
 
-  WebsocketPlayerJournalEventRecordSource(this._host, this._port);
+  WebsocketPlayerJournalEventRecordSource(
+    this._host,
+    this._port, {
+    final void Function(GameStateMessage? state)? onGameState,
+  }) : _onGameState = onGameState {
+    unawaited(_connectWhileOpen());
+  }
 
   /// The address of the server this source receives events from.
   String get serverAddress => '$_host:$_port';
@@ -251,8 +275,6 @@ class WebsocketPlayerJournalEventRecordSource
   @override
   Listenable? get authChanges =>
       _authChanges ??= Listenable.merge([_authState, _connected]);
-
-  Listenable? _authChanges;
 
   @override
   ActionTransport? get actionTransport => this;
@@ -302,70 +324,87 @@ class WebsocketPlayerJournalEventRecordSource
     }
   }
 
+  /// Player journal events are not sent to clients, see [GameStateMessage].
   @override
-  Stream<PlayerJournalEventRecord> stream() {
-    _cachedStream ??= _buildStream().asBroadcastStream();
-    return _cachedStream!;
+  Stream<PlayerJournalEventRecord> stream() => const Stream.empty();
+
+  @override
+  void close() {
+    _closed = true;
+    _socket?.close();
+    _socket = null;
   }
 
-  Stream<PlayerJournalEventRecord> _buildStream() async* {
-    while (true) {
-      StreamController<PlayerJournalEventRecord>? ctrl;
+  /// Keeps a connection to the server open until [close] is called, and
+  /// reconnects after it went down.
+  Future<void> _connectWhileOpen() async {
+    while (!_closed) {
       try {
         // E.D.N.A. servers answer with HTTPS and the certificate shipped with
         // the app, see `ednaServerSecurityContext`.
-        _socket = await WebSocket.connect(
+        final socket = await WebSocket.connect(
           'wss://$_host:$_port',
           customClient: _trustsServer ??= ednaClientTrustingSelfSignedServers(),
         );
+        if (_closed) {
+          await socket.close();
+          break;
+        }
+        _socket = socket;
         _connected.value = true;
         debugPrint(
           'Connected to generic WebSocket E.D.N.A provider at wss://$_host:$_port',
         );
 
-        ctrl = StreamController<PlayerJournalEventRecord>();
-
-        _socket!.listen(
-          (message) {
-            if (message is! String) {
-              return;
-            }
-            // What the server says about the Frontier login shares the
-            // connection with the events of the player journal.
-            final authState = AuthStateMessage.tryDecode(message);
-            if (authState != null) {
-              _authState.value = authState;
-              return;
-            }
-            try {
-              final record = PlayerJournalEventRecord.fromString(message);
-              ctrl!.add(record);
-            } catch (e) {
-              // Ignore parse errors from network
-            }
+        final done = Completer<void>();
+        socket.listen(
+          _handleMessage,
+          onDone: () {
+            if (!done.isCompleted) done.complete();
           },
-          onDone: () async {
-            await ctrl?.close();
-          },
-          onError: (error) async {
-            await ctrl?.close();
+          onError: (final Object error) {
+            debugPrint('E.D.N.A. WS client error: $error');
+            if (!done.isCompleted) done.complete();
           },
           cancelOnError: true,
         );
-
-        yield* ctrl.stream;
+        await done.future;
       } catch (e) {
         debugPrint('Websocket client connection error: $e. Retrying in 5s...');
       } finally {
-        await ctrl?.close();
         _socket?.close();
         _socket = null;
         _connected.value = false;
-        // Without a connection the login state of the server is not known any
-        // more, whatever the server had to say about it last.
-        _authState.value = null;
+        if (!_closed) {
+          // Without a connection the login state of the server is not known any
+          // more, and neither is the state of the game.
+          _authState.value = null;
+          if (_hasGameState) {
+            _hasGameState = false;
+            _onGameState?.call(null);
+          }
+        }
       }
+      if (_closed) break;
       await Future.delayed(const Duration(seconds: 5));
     }
+  }
+
+  void _handleMessage(final Object? message) {
+    if (message is! String) {
+      return;
+    }
+    final state = GameStateMessage.tryDecode(message);
+    if (state != null) {
+      _hasGameState = true;
+      _onGameState?.call(state);
+      return;
+    }
+    final authState = AuthStateMessage.tryDecode(message);
+    if (authState != null) {
+      _authState.value = authState;
+    }
+    // Anything else is ignored, which includes the journal events older
+    // servers send.
   }
 }

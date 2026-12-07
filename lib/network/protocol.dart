@@ -1,15 +1,17 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/input/game_action.dart' show GameAction;
+import 'package:edna/player_journal/status.dart' show Status;
 
 /// Protocol of the WebSocket connection between E.D.N.A. server and client
 /// instances (`WebsocketServer` on the server side,
 /// `WebsocketPlayerJournalEventRecordSource` on the client side).
 ///
 /// Both directions of the connection carry text messages:
-///  * server to client: the player journal events, as the JSON objects found in
-///    the journal log files, without any additional wrapping, and
-///    [AuthStateMessage]s, the state of the Frontier login of the server.
+///  * server to client: [GameStateMessage]s, the complete state of the game -
+///    sent on connecting and after every change - and [AuthStateMessage]s, the
+///    state of the Frontier login of the server. Player journal events are not
+///    sent: clients never see them, only the state they lead to.
 ///  * client to server: [KeyPressMessage]s, asking the server to trigger an
 ///    action for the player. The server resolves the action against the key
 ///    bindings of the machine Elite Dangerous runs on and emits the key press
@@ -48,6 +50,24 @@ class Protocol {
 
   /// The field carrying the status of an [AuthStateMessage].
   static const String statusField = 'status';
+
+  /// The value of [typeField] for [GameStateMessage]s.
+  static const String gameStateType = 'gameState';
+
+  /// The field of a [GameStateMessage] telling whether the server is loading.
+  static const String loadingField = 'loading';
+
+  /// The field of a [GameStateMessage] telling whether a session is running.
+  static const String runningField = 'running';
+
+  /// The field of a [GameStateMessage] carrying the journal documents.
+  static const String journalField = 'journal';
+
+  /// The fields of the ship status of a [GameStateMessage].
+  static const String onlineField = 'online';
+  static const String flagsField = 'flags';
+  static const String flags2Field = 'flags2';
+  static const String guiFocusField = 'guiFocus';
 
   /// The field carrying the address a player has to open to log in.
   static const String loginUrlField = 'loginUrl';
@@ -165,6 +185,101 @@ final class AuthRequestMessage {
 
   @override
   String toString() => 'AuthRequestMessage(${request.name})';
+}
+
+/// The complete state of the game, as an E.D.N.A. server knows it right now.
+///
+/// Clients never see the player journal events themselves. They receive this
+/// message on connecting and again after every change, so a client which
+/// starts late shows the same ship and session state as the server without
+/// having to replay anything.
+///
+/// [journal] holds, per journal event type (e.g. `Location`), the latest
+/// document of that type the server has seen - only the types the user
+/// interface shows as state, see `SessionStorage`. Clients turn them into the
+/// same records the server holds.
+final class GameStateMessage {
+  const GameStateMessage({
+    required this.loading,
+    required this.running,
+    required this.status,
+    required this.journal,
+  });
+
+  /// Whether the server is still catching up with the journal.
+  final bool loading;
+
+  /// Whether a game session is running, as the server judges it.
+  final bool running;
+
+  /// The state of the ship, see [Status].
+  final Status status;
+
+  /// The latest document per journal event type, keyed by that type.
+  final Map<String, Map<String, dynamic>> journal;
+
+  /// This message as a text message for the WebSocket connection.
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: Protocol.gameStateType,
+    Protocol.loadingField: loading,
+    Protocol.runningField: running,
+    Protocol.statusField: <String, Object?>{
+      Protocol.onlineField: status.online,
+      Protocol.flagsField: status.flags,
+      Protocol.flags2Field: status.flags2,
+      Protocol.guiFocusField: status.guiFocusValue,
+    },
+    Protocol.journalField: journal,
+  });
+
+  /// Decodes [text], `null` if it is not a game state - which includes journal
+  /// events, the messages of other types and states which are incomplete.
+  static GameStateMessage? tryDecode(final String text) {
+    final decoded = _jsonObject(text);
+    if (decoded == null ||
+        decoded[Protocol.typeField] != Protocol.gameStateType) {
+      return null;
+    }
+    final loading = decoded[Protocol.loadingField];
+    final running = decoded[Protocol.runningField];
+    final statusFields = decoded[Protocol.statusField];
+    final journalFields = decoded[Protocol.journalField];
+    if (loading is! bool ||
+        running is! bool ||
+        statusFields is! Map<String, Object?> ||
+        journalFields is! Map<String, Object?>) {
+      return null;
+    }
+    final online = statusFields[Protocol.onlineField];
+    final flags = statusFields[Protocol.flagsField];
+    // Older servers do not send the second set of flags, see `Status.flags2`.
+    final flags2 = statusFields[Protocol.flags2Field] ?? 0;
+    final guiFocus = statusFields[Protocol.guiFocusField];
+    if (online is! bool || flags is! int || flags2 is! int || guiFocus is! int) {
+      return null;
+    }
+    final journal = <String, Map<String, dynamic>>{
+      for (final entry in journalFields.entries)
+        if (entry.value is Map<String, dynamic>)
+          entry.key: entry.value! as Map<String, dynamic>,
+    };
+    return GameStateMessage(
+      loading: loading,
+      running: running,
+      status: Status.fromServer(
+        online: online,
+        flags: flags,
+        flags2: flags2,
+        guiFocus: guiFocus,
+      ),
+      journal: journal,
+    );
+  }
+
+  @override
+  String toString() =>
+      'GameStateMessage(${running ? 'running' : 'not running'}, '
+      '${status.online ? 'online' : 'offline'}, ${journal.keys.join(', ')})';
 }
 
 /// How far the Frontier login of an E.D.N.A. server has come.

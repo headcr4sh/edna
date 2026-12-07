@@ -51,6 +51,81 @@ final _flagFsdCooldown = 0x00040000;
 /// Night Vision
 final _flagNightVision = 0x10000000;
 
+/// Srv Turret deployed (Flags)
+final _flagSrvTurret = 0x00002000;
+
+/// Srv under ship (Flags)
+final _flagSrvUnderShip = 0x00004000;
+
+/// Srv drive assist (Flags)
+final _flagSrvDriveAssist = 0x00008000;
+
+/// In the ship - as opposed to a fighter or an SRV (Flags)
+final _flagInMainShip = 0x01000000;
+
+/// In a fighter (Flags)
+final _flagInFighter = 0x02000000;
+
+/// In an SRV (Flags)
+final _flagInSrv = 0x04000000;
+
+/// Srv high beams (Flags)
+final _flagSrvHighBeam = 0x80000000;
+
+/// On foot, in the suit of the commander (Flags2)
+final _flag2OnFoot = 0x00000001;
+
+/// In a taxi (Flags2)
+final _flag2InTaxi = 0x00000002;
+
+/// In a multicrew session (Flags2)
+final _flag2InMulticrew = 0x00000004;
+
+/// On foot inside a station (Flags2)
+final _flag2OnFootInStation = 0x00000008;
+
+/// On foot on a planet's surface (Flags2)
+final _flag2OnFootOnPlanet = 0x00000010;
+
+/// Aiming down the sight of a weapon (Flags2)
+final _flag2AimDownSight = 0x00000020;
+
+/// Low oxygen (Flags2)
+final _flag2LowOxygen = 0x00000040;
+
+/// Low health (Flags2)
+final _flag2LowHealth = 0x00000080;
+
+/// Cold (Flags2)
+final _flag2Cold = 0x00000100;
+
+/// Hot (Flags2)
+final _flag2Hot = 0x00000200;
+
+/// Gliding (Flags2)
+final _flag2GlideMode = 0x00001000;
+
+/// On foot inside a hangar (Flags2)
+final _flag2OnFootInHangar = 0x00002000;
+
+/// On foot in a social space (Flags2)
+final _flag2OnFootSocialSpace = 0x00004000;
+
+/// On foot outside, e.g. on a planet or in a settlement exterior (Flags2)
+final _flag2OnFootExterior = 0x00008000;
+
+/// The atmosphere around the commander is breathable (Flags2)
+final _flag2BreathableAtmosphere = 0x00010000;
+
+/// Where the player is: the ship, an SRV, on foot - which are mutually
+/// exclusive - or not known because no game session tells.
+enum PlayerLocation {
+  ship,
+  srv,
+  onFoot,
+  unknown,
+}
+
 /// Hud in Analysis mode
 final _flagHudInAnalysisMode = 0x08000000;
 
@@ -79,10 +154,25 @@ class Status with ChangeNotifier {
   final DateTime _timestamp;
   // final String _event;
   final int _flags;
+  final int _flags2;
   final int _guiFocus;
 
-  bool get online => DateTime.now().difference(_timestamp).inSeconds < 60;
+  /// Set for statuses a server told us about: the server decides whether its
+  /// status file is current, see [Status.fromServer].
+  final bool? _online;
+
+  bool get online =>
+      _online ?? DateTime.now().difference(_timestamp).inSeconds < 60;
   bool get offline => !online;
+
+  /// The raw flags, see [Status.fromServer].
+  int get flags => _flags;
+
+  /// The raw second set of flags, see [Status.fromServer].
+  int get flags2 => _flags2;
+
+  /// The raw GUI focus value, see [Status.fromServer].
+  int get guiFocusValue => _guiFocus;
 
   bool _isFlagSet(final int flag) => _flags & flag == flag;
 
@@ -101,6 +191,40 @@ class Status with ChangeNotifier {
   bool get fsdCharging => _isFlagSet(_flagFsdCharging);
   bool get fsdCooldown => _isFlagSet(_flagFsdCooldown);
   bool get nightVision => _isFlagSet(_flagNightVision);
+
+  bool _isFlag2Set(final int flag) => _flags2 & flag == flag;
+
+  /// Where the player is, see [PlayerLocation]. Only a game session in which
+  /// the player is known to be somewhere tells this.
+  PlayerLocation get location {
+    if (_isFlag2Set(_flag2OnFoot)) return PlayerLocation.onFoot;
+    if (_isFlagSet(_flagInSrv)) return PlayerLocation.srv;
+    if (_isFlagSet(_flagInMainShip) || _isFlagSet(_flagInFighter)) {
+      return PlayerLocation.ship;
+    }
+    return PlayerLocation.unknown;
+  }
+
+  bool get srvTurretDeployed => _isFlagSet(_flagSrvTurret);
+  bool get srvUnderShip => _isFlagSet(_flagSrvUnderShip);
+  bool get srvDriveAssist => _isFlagSet(_flagSrvDriveAssist);
+  bool get srvHighBeam => _isFlagSet(_flagSrvHighBeam);
+  bool get srvHandbrake => _isFlagSet(_flagSrvHandbrake);
+
+  bool get inTaxi => _isFlag2Set(_flag2InTaxi);
+  bool get inMulticrew => _isFlag2Set(_flag2InMulticrew);
+  bool get onFootInStation => _isFlag2Set(_flag2OnFootInStation);
+  bool get onFootOnPlanet => _isFlag2Set(_flag2OnFootOnPlanet);
+  bool get onFootInHangar => _isFlag2Set(_flag2OnFootInHangar);
+  bool get onFootSocialSpace => _isFlag2Set(_flag2OnFootSocialSpace);
+  bool get onFootExterior => _isFlag2Set(_flag2OnFootExterior);
+  bool get aimDownSight => _isFlag2Set(_flag2AimDownSight);
+  bool get lowOxygen => _isFlag2Set(_flag2LowOxygen);
+  bool get lowHealth => _isFlag2Set(_flag2LowHealth);
+  bool get cold => _isFlag2Set(_flag2Cold);
+  bool get hot => _isFlag2Set(_flag2Hot);
+  bool get glideMode => _isFlag2Set(_flag2GlideMode);
+  bool get breathableAtmosphere => _isFlag2Set(_flag2BreathableAtmosphere);
   bool get hudInAnalysisMode => _isFlagSet(_flagHudInAnalysisMode);
   bool get hudInCombatMode => !_isFlagSet(_flagHudInAnalysisMode);
   HudMode get hudMode => hudInAnalysisMode ? HudMode.analysis : HudMode.combat;
@@ -114,20 +238,44 @@ class Status with ChangeNotifier {
     required String event,
     required int flags,
     int guiFocus = 0,
+    int flags2 = 0,
+    bool? online,
   })  : _timestamp = timestamp,
         _flags = flags,
-        _guiFocus = guiFocus;
+        _flags2 = flags2,
+        _guiFocus = guiFocus,
+        _online = online;
+
+  /// The status as a server instance reported it, see `GameStateMessage`. The
+  /// client cannot judge [online] itself: it has no status file and its clock
+  /// may differ from the one of the ship.
+  factory Status.fromServer({
+    required bool online,
+    required int flags,
+    required int flags2,
+    required int guiFocus,
+  }) =>
+      Status(
+        timestamp: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        event: 'Status',
+        flags: flags,
+        flags2: flags2,
+        guiFocus: guiFocus,
+        online: online,
+      );
 
 
   factory Status.fromJson(Map<String, dynamic> json) {
     final timestampStr = json['timestamp'] as String? ?? DateTime.now().toUtc().toIso8601String();
     final eventStr = json['event'] as String? ?? 'Status';
     final flagsVal = json['Flags'] as int? ?? 0;
+    final flags2Val = json['Flags2'] as int? ?? 0;
     final guiFocusVal = json['GuiFocus'] as int? ?? 0;
     return Status(
       timestamp: DateTime.tryParse(timestampStr) ?? DateTime.now().toUtc(),
       event: eventStr,
       flags: flagsVal,
+      flags2: flags2Val,
       guiFocus: guiFocusVal,
     );
   }

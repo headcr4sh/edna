@@ -1,7 +1,7 @@
 import 'dart:async' show StreamSubscription;
 import 'dart:convert' show jsonDecode;
 import 'dart:developer' as dev;
-import 'dart:io' show File, FileSystemModifyEvent, FileSystemEvent, Platform;
+import 'dart:io' show File, FileSystemModifyEvent, FileSystemEvent;
 import 'package:async/async.dart' show StreamGroup;
 import 'package:flutter/material.dart' show ChangeNotifier;
 
@@ -18,8 +18,9 @@ class JsonFile<M> with ChangeNotifier {
     final initialEvent = FileSystemModifyEvent(_file.path, false, true);
     final events = StreamGroup.merge([
       Stream.value(initialEvent),
-      Platform.isWindows ? _file.parent.watch(events: FileSystemEvent.all)
-                         : _file.watch(events: FileSystemEvent.all),
+      // The directory is watched, not the file: the file may not exist yet, and
+      // a watch on a missing file does not report its creation.
+      _file.parent.watch(events: FileSystemEvent.all),
     ]);
     dev.log('Watching file: "${_file.path}"', name: 'JsonFile');
     _subscription = events.listen(
