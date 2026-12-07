@@ -3,6 +3,7 @@ import 'dart:io' show File;
 
 import 'package:edna/network/response_cache.dart'
     show ResponseCache, ednaDataFile;
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -88,6 +89,54 @@ class EdsmApi {
       return stale == null
           ? const EdsmBodies(EdsmStatus.unavailable)
           : _parse(stale, EdsmStatus.stale);
+    }
+  }
+
+  /// The systems EDSM knows within [radius] light years (at most 100) of the
+  /// system called [systemName], nearest first; kept in [EdsmCache] like the
+  /// bodies. Empty if EDSM does not know the system or cannot be reached.
+  Future<List<GalaxySystem>> nearby(
+    final String systemName, {
+    final int radius = 100,
+    final int limit = 400,
+  }) async {
+    final key = 'sphere:${systemName.toLowerCase()}:$radius';
+    List<GalaxySystem> parse(final Map<String, Object?> body) {
+      final list = body['systems'];
+      return [
+        if (list is List)
+          for (final s in list)
+            if (s is Map<String, dynamic>)
+              if (GalaxySystem.fromEdsm(s) case final system?) system,
+      ].take(limit).toList();
+    }
+
+    final fresh = await _cache.read(key);
+    if (fresh != null) return parse(fresh);
+    try {
+      final response = await _client
+          .get(
+            Uri.https(_host, '/api-v1/sphere-systems', {
+              'systemName': systemName,
+              'radius': '$radius',
+              'showCoordinates': '1',
+            }),
+            headers: {'User-Agent': 'E.D.N.A./$ednaVersion'},
+          )
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200) {
+        throw http.ClientException('EDSM answered ${response.statusCode}');
+      }
+      final decoded = jsonDecode(response.body);
+      // The answer is a list, and `{}` for unknown systems; the cache keeps
+      // objects.
+      final body = <String, Object?>{'systems': decoded is List ? decoded : []};
+      await _cache.write(key, body);
+      return parse(body);
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. EDSM: systems near $systemName: $error');
+      final stale = await _cache.read(key, maxAge: const Duration(days: 3650));
+      return stale == null ? const [] : parse(stale);
     }
   }
 

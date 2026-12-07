@@ -30,6 +30,8 @@ import 'ed_server_status/ed_server_status.dart'
 
 import 'package:edna/status/ship_controls_page.dart';
 import 'package:edna/status/system_map_page.dart';
+import 'package:edna/galaxy_map/galaxy_service.dart';
+import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/system_map/system_map_service.dart';
 
 const String title = 'E.D.N.A.';
@@ -51,6 +53,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'srv': () => const SrvPage(),
     'pilot_information': () => const PilotInformationPage(),
     'system_map': () => const SystemMapPage(),
+    'galaxy_map': () => const GalaxyMapPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -75,6 +78,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'srv',
     'pilot_information',
     'system_map',
+    'galaxy_map',
   };
 
   /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
@@ -156,6 +160,7 @@ class _EdnaAppState extends State<EdnaApp> {
         PlayerJournal().followLocal();
         WebsocketServer().stop();
         SystemMapService.instance.stop();
+        GalaxyService.instance.stop();
         HudColors().stopWatching();
         HudColors().matrix = null;
         actions.configure(EdnaAppMode.dummy);
@@ -204,6 +209,7 @@ class _EdnaAppState extends State<EdnaApp> {
         }
         WebsocketServer().stop();
         SystemMapService.instance.stop();
+        GalaxyService.instance.stop();
         HudColors().stopWatching();
         inara.stop();
       } else {
@@ -228,6 +234,7 @@ class _EdnaAppState extends State<EdnaApp> {
         // And it is the one which knows the bodies of the system, from the
         // journal and from EDSM, and tells the clients.
         SystemMapService.instance.start();
+        GalaxyService.instance.start();
         // The colours of the HUD of the game are the colours of the app, and of
         // its clients.
         HudColors().watch();
@@ -429,6 +436,16 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.public),
                           onTap: () {
                             currentPage = 'system_map';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('galaxy_map') == 'galaxy_map')
+                        ListTile(
+                          title: const Text('Galaxy Map'),
+                          subtitle: const Text('Where You Are & Have Been'),
+                          leading: const Icon(Icons.blur_circular),
+                          onTap: () {
+                            currentPage = 'galaxy_map';
                             Scaffold.of(scaffoldContext).closeDrawer();
                           },
                         ),

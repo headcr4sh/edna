@@ -1,0 +1,73 @@
+import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/status/galaxy_map_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('EDSM placeholder systems at the origin are dropped', () {
+    expect(
+      GalaxySystem.fromEdsm({
+        'name': 'Nowhere',
+        'coords': {'x': 0, 'y': 0, 'z': 0},
+      }),
+      isNull,
+    );
+    expect(
+      GalaxySystem.fromEdsm({
+        'name': 'Sol',
+        'coords': {'x': 0, 'y': 0, 'z': 0},
+      }),
+      isNotNull,
+    );
+    expect(GalaxySystem.fromEdsm({'name': 'X'}), isNull);
+  });
+
+  test('GalaxyMap survives JSON', () {
+    const map = GalaxyMap(
+      current: GalaxySystem(name: 'A', x: 1, y: 2, z: 3, visits: 2),
+      visited: [GalaxySystem(name: 'B', x: 4, y: 5, z: 6)],
+      nearby: [GalaxySystem(name: 'C', x: 7, y: 8, z: 9)],
+    );
+    final back = GalaxyMap.tryFromJson(map.toJson())!;
+    expect(back.current!.name, 'A');
+    expect(back.current!.visits, 2);
+    expect(back.visited.single.z, 6);
+    expect(back.nearby.single.name, 'C');
+  });
+
+  test('scale bar lengths and labels', () {
+    expect(niceDistance(130), 100);
+    expect(niceDistance(260), 200);
+    expect(niceDistance(7), 5);
+    expect(formatLightYears(25000), '25 kly');
+    expect(formatLightYears(5), '5.0 ly');
+  });
+
+  test('viewport zoom keeps the focus point fixed', () {
+    const size = Size(400, 300);
+    const view = GalaxyViewport(centerX: 10, centerZ: 20, pixelsPerLy: 2);
+    const focus = Offset(300, 100);
+    final before = view.toWorld(focus, size);
+    final after = view.zoomed(3, focus, size).toWorld(focus, size);
+    expect(after.$1, closeTo(before.$1, 1e-9));
+    expect(after.$2, closeTo(before.$2, 1e-9));
+  });
+
+  testWidgets('map page shows the current system and opens a card on tap', (
+    tester,
+  ) async {
+    const map = GalaxyMap(
+      current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
+      visited: [GalaxySystem(name: 'Alpha Centauri', x: 3, y: 0, z: 3)],
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: GalaxyMapView(map: map))),
+    );
+    expect(find.text('Sol'), findsOneWidget);
+    expect(find.text('1 systems visited'), findsOneWidget);
+    // Centred on Sol: the centre of the widget is the player.
+    await tester.tapAt(tester.getCenter(find.byType(GalaxyMapView)));
+    await tester.pump();
+    expect(find.text('You are here'), findsOneWidget);
+  });
+}

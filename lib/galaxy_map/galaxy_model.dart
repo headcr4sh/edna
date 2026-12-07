@@ -1,0 +1,188 @@
+import 'dart:math' as math;
+
+import 'package:edna/player_journal/player_journal.dart'
+    show PlayerJournalEventRecord;
+
+/// A star system with its place in the galaxy, in light years from Sol:
+/// `x` to the right, `y` up out of the galactic plane, `z` towards the centre
+/// of the galaxy - the coordinates of the game.
+final class GalaxySystem {
+  const GalaxySystem({
+    required this.name,
+    required this.x,
+    required this.y,
+    required this.z,
+    this.visits,
+    this.lastVisit,
+  });
+
+  final String name;
+  final double x;
+  final double y;
+  final double z;
+
+  /// How often the player jumped in, if the player was there.
+  final int? visits;
+  final DateTime? lastVisit;
+
+  /// The distance to [other] in light years.
+  double distanceTo(final GalaxySystem other) {
+    final dx = x - other.x;
+    final dy = y - other.y;
+    final dz = z - other.z;
+    return math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'x': x,
+    'y': y,
+    'z': z,
+    if (visits != null) 'visits': visits,
+    if (lastVisit != null) 'lastVisit': lastVisit!.toIso8601String(),
+  };
+
+  static GalaxySystem? tryFromJson(final Object? json) {
+    if (json is! Map ||
+        json['name'] is! String ||
+        json['x'] is! num ||
+        json['y'] is! num ||
+        json['z'] is! num) {
+      return null;
+    }
+    return GalaxySystem(
+      name: json['name'] as String,
+      x: (json['x'] as num).toDouble(),
+      y: (json['y'] as num).toDouble(),
+      z: (json['z'] as num).toDouble(),
+      visits: json['visits'] as int?,
+      lastVisit: DateTime.tryParse('${json['lastVisit']}'),
+    );
+  }
+
+  /// A system of the EDSM `sphere-systems` API, `null` for the placeholder
+  /// systems EDSM keeps at the origin and for systems without known place.
+  static GalaxySystem? fromEdsm(final Map<String, dynamic> json) {
+    final name = json['name'];
+    final coords = json['coords'];
+    if (name is! String || coords is! Map) return null;
+    final x = coords['x'], y = coords['y'], z = coords['z'];
+    if (x is! num || y is! num || z is! num) return null;
+    final atOrigin = x == 0 && y == 0 && z == 0;
+    if (atOrigin && name != 'Sol') return null;
+    return GalaxySystem(
+      name: name,
+      x: x.toDouble(),
+      y: y.toDouble(),
+      z: z.toDouble(),
+    );
+  }
+}
+
+/// A system the player jumped to, as the journal tells.
+final class Jump {
+  const Jump(this.system, this.at);
+  final GalaxySystem system;
+  final DateTime at;
+}
+
+/// What the journal says about where the player has been: `FSDJump`,
+/// `CarrierJump` and `Location` events carry the name and the position
+/// (`StarPos`) of the system.
+class JumpLog {
+  final List<Jump> _jumps = [];
+
+  /// The jumps of the journal read so far, oldest first.
+  List<Jump> get jumps => List.unmodifiable(_jumps);
+
+  /// The system the player is in, `null` while unknown.
+  GalaxySystem? get current => _jumps.isEmpty ? null : _jumps.last.system;
+
+  /// Takes [event] into account; returns whether it was a jump (or the place
+  /// the player logged in at).
+  bool apply(final PlayerJournalEventRecord event) {
+    if (event.event != 'FSDJump' &&
+        event.event != 'CarrierJump' &&
+        event.event != 'Location') {
+      return false;
+    }
+    final json = event.rawJson;
+    final name = json['StarSystem'];
+    final pos = json['StarPos'];
+    if (name is! String ||
+        pos is! List ||
+        pos.length != 3 ||
+        pos.any((final v) => v is! num)) {
+      return false;
+    }
+    final system = GalaxySystem(
+      name: name,
+      x: (pos[0] as num).toDouble(),
+      y: (pos[1] as num).toDouble(),
+      z: (pos[2] as num).toDouble(),
+    );
+    // A `Location` of the system the player is in anyway adds nothing.
+    if (_jumps.isNotEmpty && _jumps.last.system.name == name) return false;
+    _jumps.add(Jump(system, event.timestamp));
+    return true;
+  }
+
+  void clear() => _jumps.clear();
+}
+
+/// Everything the galaxy map shows.
+final class GalaxyMap {
+  const GalaxyMap({
+    this.current,
+    this.trail = const [],
+    this.visited = const [],
+    this.nearby = const [],
+  });
+
+  /// Where the player is.
+  final GalaxySystem? current;
+
+  /// The recent jumps, oldest first: the route flown.
+  final List<GalaxySystem> trail;
+
+  /// Every system the player has been to - including earlier sessions.
+  final List<GalaxySystem> visited;
+
+  /// Systems around [current] which EDSM knows.
+  final List<GalaxySystem> nearby;
+
+  Map<String, Object?> toJson() => {
+    if (current != null) 'current': current!.toJson(),
+    'trail': [for (final s in trail) s.toJson()],
+    'visited': [for (final s in visited) s.toJson()],
+    'nearby': [for (final s in nearby) s.toJson()],
+  };
+
+  static GalaxyMap? tryFromJson(final Object? json) {
+    if (json is! Map) return null;
+    List<GalaxySystem> list(final Object? v) => [
+      if (v is List)
+        for (final e in v)
+          if (GalaxySystem.tryFromJson(e) case final s?) s,
+    ];
+    return GalaxyMap(
+      current: GalaxySystem.tryFromJson(json['current']),
+      trail: list(json['trail']),
+      visited: list(json['visited']),
+      nearby: list(json['nearby']),
+    );
+  }
+}
+
+/// Well-known places, to find one's way at the scale of the galaxy.
+const List<GalaxySystem> galaxyLandmarks = [
+  GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
+  GalaxySystem(
+    name: 'Sagittarius A*',
+    x: 25.21875,
+    y: -20.90625,
+    z: 25899.96875,
+  ),
+  GalaxySystem(name: 'Colonia', x: -9530.5, y: -910.28125, z: 19808.125),
+  GalaxySystem(name: 'Beagle Point', x: -1111.5625, y: -134.21875, z: 65269.75),
+];

@@ -66,6 +66,9 @@ class Protocol {
   /// The field of a [GameStateMessage] telling whether a session is running.
   static const String runningField = 'running';
 
+  /// The field of a [GameStateMessage] carrying the galaxy map.
+  static const String galaxyField = 'galaxy';
+
   /// The field of a [GameStateMessage] carrying the colours of the HUD.
   static const String hudField = 'hud';
 
@@ -245,7 +248,12 @@ final class GameStateMessage {
     required this.journal,
     this.system,
     this.hud,
+    this.galaxy,
   });
+
+  /// Where the player is and has been, see `GalaxyMap.toJson`; `null` if not
+  /// known - and for servers which do not send it.
+  final Map<String, Object?>? galaxy;
 
   /// The colour matrix of the HUD of the game, see `HudColorMatrix.toJson`;
   /// `null` for the default HUD - and for servers which do not send it.
@@ -281,6 +289,7 @@ final class GameStateMessage {
     Protocol.journalField: journal,
     if (system != null) Protocol.systemField: system,
     if (hud != null) Protocol.hudField: hud,
+    if (galaxy != null) Protocol.galaxyField: galaxy,
   });
 
   /// Decodes [text], `null` if it is not a game state - which includes journal
@@ -324,6 +333,9 @@ final class GameStateMessage {
         guiFocus: guiFocus,
       ),
       journal: journal,
+      galaxy: decoded[Protocol.galaxyField] is Map<String, Object?>
+          ? decoded[Protocol.galaxyField]! as Map<String, Object?>
+          : null,
       hud: decoded[Protocol.hudField] is Map<String, Object?>
           ? decoded[Protocol.hudField]! as Map<String, Object?>
           : null,

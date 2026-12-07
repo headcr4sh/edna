@@ -3,6 +3,7 @@ import 'dart:convert' show jsonEncode;
 import 'package:flutter/foundation.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, JumpLog;
 import 'package:edna/system_map/system_body.dart' show SystemMap;
 import 'package:edna/theme/hud_colors.dart' show HudColorMatrix, HudColors;
 import 'package:edna/system_map/system_tracker.dart';
@@ -33,6 +34,26 @@ class SessionStorage with ChangeNotifier {
 
   /// Notifies when [tracker] changed - the input of `SystemMapService`.
   final ValueNotifier<int> trackerChanges = ValueNotifier<int>(0);
+
+  /// Where the player jumped to, see [JumpLog]. Only filled where the journal
+  /// is read.
+  final JumpLog jumpLog = JumpLog();
+
+  /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
+  final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
+
+  /// Where the player is and has been: made by `GalaxyService` where the
+  /// journal is read, taken over from the server on clients.
+  GalaxyMap? galaxyMap;
+  String? _galaxyMapJson;
+
+  void setGalaxyMap(final GalaxyMap? map) {
+    final json = map == null ? null : jsonEncode(map.toJson());
+    if (json == _galaxyMapJson) return;
+    _galaxyMapJson = json;
+    galaxyMap = map;
+    notifyListeners();
+  }
 
   /// The system the player is in and its bodies: made by `SystemMapService`
   /// where the journal is read, taken over from the server on clients.
@@ -74,6 +95,7 @@ class SessionStorage with ChangeNotifier {
   void listenTo(PlayerJournalEventRecordSource source) {
     _subscription?.cancel();
     tracker.clear();
+    jumpLog.clear();
     _isLoading = true;
     _isGameRunning = true;
     notifyListeners();
@@ -115,6 +137,8 @@ class SessionStorage with ChangeNotifier {
     _isLoading = state.loading;
     _isGameRunning = state.running;
     systemMap = SystemMap.tryFromJson(state.system);
+    galaxyMap = GalaxyMap.tryFromJson(state.galaxy);
+    _galaxyMapJson = null;
     // The colours of the HUD are those of the machine the game runs on.
     HudColors().matrix = HudColorMatrix.tryFromJson(state.hud);
     _systemMapJson = null;
@@ -134,6 +158,9 @@ class SessionStorage with ChangeNotifier {
 
     if (tracker.apply(event)) {
       trackerChanges.value++;
+    }
+    if (jumpLog.apply(event)) {
+      jumpLogChanges.value++;
     }
     final updated = _store(event);
 
@@ -186,6 +213,9 @@ class SessionStorage with ChangeNotifier {
   void clear() {
     _clearRecords();
     tracker.clear();
+    jumpLog.clear();
+    galaxyMap = null;
+    _galaxyMapJson = null;
     systemMap = null;
     _systemMapJson = null;
     _isLoading = false;
