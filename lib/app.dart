@@ -28,6 +28,8 @@ import 'ed_server_status/ed_server_status.dart'
     show ServerStatus, ServerStatusLabel;
 
 import 'package:edna/status/ship_controls_page.dart';
+import 'package:edna/status/system_map_page.dart';
+import 'package:edna/system_map/system_map_service.dart';
 
 const String title = 'E.D.N.A.';
 
@@ -47,6 +49,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'on_foot': () => const OnFootPage(),
     'srv': () => const SrvPage(),
     'pilot_information': () => const PilotInformationPage(),
+    'system_map': () => const SystemMapPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -70,6 +73,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'on_foot',
     'srv',
     'pilot_information',
+    'system_map',
   };
 
   /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
@@ -150,6 +154,7 @@ class _EdnaAppState extends State<EdnaApp> {
         _eventRecordSource = PlayerJournalEventRecordSource.dummy();
         PlayerJournal().followLocal();
         WebsocketServer().stop();
+        SystemMapService.instance.stop();
         actions.configure(EdnaAppMode.dummy);
         frontierAuth.configure(EdnaAppMode.dummy);
         inara.stop();
@@ -195,6 +200,7 @@ class _EdnaAppState extends State<EdnaApp> {
           frontierAuth.configure(EdnaAppMode.client);
         }
         WebsocketServer().stop();
+        SystemMapService.instance.stop();
         inara.stop();
       } else {
         _eventRecordSource = PlayerJournalEventRecordSource.local(
@@ -215,6 +221,9 @@ class _EdnaAppState extends State<EdnaApp> {
         // The same holds for inara.cz: this instance reads the journal, so it
         // is the one which reports it, see `Inara`.
         inara.listenTo(_eventRecordSource);
+        // And it is the one which knows the bodies of the system, from the
+        // journal and from EDSM, and tells the clients.
+        SystemMapService.instance.start();
         server.start(
           onActionRequest: actions.trigger,
           onAuthRequest: frontierAuth.handleAuthRequest,
@@ -386,6 +395,18 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.directions_walk),
                           onTap: () {
                             currentPage = 'on_foot';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('system_map') == 'system_map')
+                        ListTile(
+                          title: const Text('System Map'),
+                          subtitle: Text(
+                            _sessionStorage.systemMap?.name ?? 'Current System',
+                          ),
+                          leading: const Icon(Icons.public),
+                          onTap: () {
+                            currentPage = 'system_map';
                             Scaffold.of(scaffoldContext).closeDrawer();
                           },
                         ),

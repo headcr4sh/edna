@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'package:flutter/foundation.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/system_map/system_body.dart' show SystemMap;
+import 'package:edna/system_map/system_tracker.dart';
 
 /// The state of the current game session, as the user interface shows it.
 ///
@@ -22,6 +25,27 @@ class SessionStorage with ChangeNotifier {
   PlayerJournalDockedEventRecord? docked;
   PlayerJournalFSDJumpEventRecord? fsdJump;
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
+
+  /// What the journal says about the bodies of the current system, see
+  /// [SystemTracker]. Only filled where the journal is read.
+  final SystemTracker tracker = SystemTracker();
+
+  /// Notifies when [tracker] changed - the input of `SystemMapService`.
+  final ValueNotifier<int> trackerChanges = ValueNotifier<int>(0);
+
+  /// The system the player is in and its bodies: made by `SystemMapService`
+  /// where the journal is read, taken over from the server on clients.
+  SystemMap? systemMap;
+  String? _systemMapJson;
+
+  /// Sets [systemMap], notifying only if it is not what it was already.
+  void setSystemMap(final SystemMap? map) {
+    final json = map == null ? null : jsonEncode(map.toJson());
+    if (json == _systemMapJson) return;
+    _systemMapJson = json;
+    systemMap = map;
+    notifyListeners();
+  }
 
   bool _isLoading = true;
   bool get isLoading => _isLoading;
@@ -48,9 +72,11 @@ class SessionStorage with ChangeNotifier {
   /// Folds the events of [source] into the state of the session.
   void listenTo(PlayerJournalEventRecordSource source) {
     _subscription?.cancel();
+    tracker.clear();
     _isLoading = true;
     _isGameRunning = true;
     notifyListeners();
+    trackerChanges.value++;
 
     _subscription = source.stream().listen(_onEvent, onError: (error) {
       debugPrint('Error in SessionStorage stream: $error');
@@ -87,6 +113,8 @@ class SessionStorage with ChangeNotifier {
     }
     _isLoading = state.loading;
     _isGameRunning = state.running;
+    systemMap = SystemMap.tryFromJson(state.system);
+    _systemMapJson = null;
     notifyListeners();
   }
 
@@ -101,6 +129,9 @@ class SessionStorage with ChangeNotifier {
 
     _isGameRunning = true;
 
+    if (tracker.apply(event)) {
+      trackerChanges.value++;
+    }
     final updated = _store(event);
 
     if (_isLoading && (commander != null || rank != null || progress != null || statistics != null || materials != null || location != null || fsdJump != null)) {
@@ -151,6 +182,9 @@ class SessionStorage with ChangeNotifier {
 
   void clear() {
     _clearRecords();
+    tracker.clear();
+    systemMap = null;
+    _systemMapJson = null;
     _isLoading = false;
     _isGameRunning = false;
     notifyListeners();

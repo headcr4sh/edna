@@ -60,6 +60,9 @@ class Protocol {
   /// The field of a [GameStateMessage] telling whether a session is running.
   static const String runningField = 'running';
 
+  /// The field of a [GameStateMessage] carrying the system map.
+  static const String systemField = 'system';
+
   /// The field of a [GameStateMessage] carrying the journal documents.
   static const String journalField = 'journal';
 
@@ -204,7 +207,12 @@ final class GameStateMessage {
     required this.running,
     required this.status,
     required this.journal,
+    this.system,
   });
+
+  /// The system the player is in with its bodies, see `SystemMap.toJson`;
+  /// `null` if not known - and for servers which do not send it.
+  final Map<String, Object?>? system;
 
   /// Whether the server is still catching up with the journal.
   final bool loading;
@@ -230,6 +238,7 @@ final class GameStateMessage {
       Protocol.guiFocusField: status.guiFocusValue,
     },
     Protocol.journalField: journal,
+    if (system != null) Protocol.systemField: system,
   });
 
   /// Decodes [text], `null` if it is not a game state - which includes journal
@@ -273,6 +282,9 @@ final class GameStateMessage {
         guiFocus: guiFocus,
       ),
       journal: journal,
+      system: decoded[Protocol.systemField] is Map<String, Object?>
+          ? decoded[Protocol.systemField]! as Map<String, Object?>
+          : null,
     );
   }
 

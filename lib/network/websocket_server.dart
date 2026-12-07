@@ -506,6 +506,7 @@ class WebsocketServer {
       loading: session.isLoading,
       running: running,
       status: status,
+      system: session.systemMap?.toJson(),
       journal: {
         for (final record in session.stateRecords) record.event: record.rawJson,
       },
