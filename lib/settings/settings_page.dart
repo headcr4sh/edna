@@ -251,8 +251,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
-          // Only a server instance talks to Frontier, see `FrontierAuth`.
-          if (_settings.mode == EdnaAppMode.server)
+          // Only a server instance talks to Frontier, see `FrontierAuth`. Its
+          // settings rarely need a change, so they are only shown to experts.
+          if (_settings.mode == EdnaAppMode.server && _settings.expertMode)
             SettingsSection(
               title: const Text('Frontier Login'),
               tiles: [
@@ -394,6 +395,27 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ],
             ),
+          SettingsSection(
+            title: const Text('Expert'),
+            tiles: [
+              CustomSettingsTile(
+                child: _SettingTile(
+                  leading: const Icon(Icons.engineering_outlined),
+                  title: 'Expert Settings',
+                  description: const Text(
+                    'Shows the settings which rarely need a change, like the '
+                    'Frontier login of a server.',
+                  ),
+                  trailing: Switch(
+                    value: _settings.expertMode,
+                    onChanged: (final bool enabled) => setState(() {
+                      _settings.expertMode = enabled;
+                    }),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

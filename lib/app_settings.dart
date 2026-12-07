@@ -11,6 +11,7 @@ const _appThemeKey = 'app.theme';
 const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
+const _appExpertModeKey = 'app.expertMode';
 const _appServerHostKey = 'app.serverHost';
 const _appServerPortKey = 'app.serverPort';
 const _frontierClientIdKey = 'frontier.clientId';
@@ -365,6 +366,30 @@ class EdnaAppSettings with ChangeNotifier {
         return false;
       },
     );
+  }
+
+  /// Whether the expert settings are shown in the preferences, e.g. the Frontier
+  /// login. Off until the player says otherwise, as those rarely need a change.
+  bool get expertMode =>
+      _isInitialized ? _preferences.getBool(_appExpertModeKey) ?? false : false;
+
+  set expertMode(final bool enabled) {
+    _preferences
+        .setBool(_appExpertModeKey, enabled)
+        .then(
+          (_) {
+            notifyListeners();
+            return true;
+          },
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
   }
 
   /// Whether the player lets E.D.N.A. hand their journal events to Inara, off
