@@ -173,6 +173,33 @@ abstract final class EdnaTheme {
         indicatorColor: accent.withValues(alpha: 0.2),
         elevation: 0,
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: bgBlack.withValues(alpha: 0.7),
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        elevation: 0,
+        height: 64,
+        indicatorColor: accent.withValues(alpha: 0.18),
+        indicatorShape: HudCutBorder(
+          cut: 6,
+          side: BorderSide(color: accent.withValues(alpha: 0.7)),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (final states) => IconThemeData(
+            size: 22,
+            color: states.contains(WidgetState.selected) ? accent : label,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (final states) => TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 11,
+            letterSpacing: 1.5,
+            fontWeight: FontWeight.w700,
+            color: states.contains(WidgetState.selected) ? accent : label,
+          ),
+        ),
+      ),
       listTileTheme: ListTileThemeData(
         iconColor: label,
         selectedColor: accent,

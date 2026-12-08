@@ -1,5 +1,6 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
+import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/material.dart';
 
 /// The top level of the navigation: what the side navigation lists. Every
@@ -51,6 +52,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('system_map', Icons.public, 'System'),
     NavItem('route', Icons.route, 'Route'),
     NavItem('bookmarks', Icons.bookmarks_outlined, 'Bookmarks'),
+    NavItem('station', Icons.storefront_outlined, 'Station'),
   ],
   NavSection.comms: [
     NavItem('comms', Icons.forum_outlined, 'Messages'),
@@ -199,7 +201,7 @@ class EdnaSectionNavigation extends StatelessWidget {
 /// The bottom navigation bar of the section of [currentPage]: its pages, the
 /// current one marked. Nothing for a page outside of the sections, or in a
 /// section of a single page.
-NavigationBar? subNavigationBar({
+Widget? subNavigationBar({
   required final String currentPage,
   required final PlayerLocation location,
   required final void Function(String page) onPage,
@@ -211,7 +213,7 @@ NavigationBar? subNavigationBar({
   if (items.length < 2) return null;
   final page = navPageId(currentPage);
   final selected = items.indexWhere((final i) => i.page == page);
-  return NavigationBar(
+  final bar = NavigationBar(
     key: const ValueKey('sub-navigation'),
     selectedIndex: selected < 0 ? 0 : selected,
     onDestinationSelected: (final i) => onPage(items[i].page),
@@ -233,6 +235,18 @@ NavigationBar? subNavigationBar({
               : tr(item.label),
         ),
     ],
+  );
+  // The rule on top answers the one below the app bar.
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(
+        top: BorderSide(
+          color: EdnaTheme.orange.withValues(alpha: 0.6),
+          width: 1,
+        ),
+      ),
+    ),
+    child: bar,
   );
 }
 
