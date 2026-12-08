@@ -1,0 +1,302 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:edna/frontier/capi.dart';
+import 'package:edna/frontier/capi_model.dart';
+import 'package:edna/frontier/capi_service.dart';
+import 'package:edna/network/response_cache.dart';
+import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:edna/status/fleet_page.dart';
+
+/// A cache in memory.
+class MemoryCache extends ResponseCache {
+  MemoryCache()
+    : super(file: () => File('/nonexistent'), maxAge: Duration.zero);
+
+  final Map<String, Map<String, Object?>> kept = {};
+
+  @override
+  Future<Map<String, Object?>?> read(
+    final String key, {
+    final Duration? maxAge,
+  }) async => maxAge == Duration.zero ? null : kept[key];
+
+  @override
+  Future<void> write(final String key, final Map<String, Object?> body) async =>
+      kept[key] = body;
+}
+
+Future<void> until(final bool Function() done) async {
+  for (var i = 0; i < 400 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
+PlayerJournalEventRecord ev(
+  final String event, [
+  final Map<String, Object?> f = const {},
+]) => PlayerJournalEventRecord.fromJson({
+  'timestamp': DateTime.now().toUtc().toIso8601String(),
+  'event': event,
+  ...f,
+});
+
+const profile = {
+  'commander': {'name': 'Jameson', 'credits': 1000, 'currentShipId': 2},
+  'ships': {
+    '1': {
+      'id': 1,
+      'name': 'Anaconda',
+      'shipName': 'Big One',
+      'shipID': 'BIG-1',
+      'starsystem': {'name': 'Shinrarta Dezhra'},
+      'station': {'name': 'Jameson Memorial'},
+      'value': {'total': 150000000},
+    },
+    '2': {
+      'id': 2,
+      'name': 'CobraMkIII',
+      'starsystem': {'name': 'Sol'},
+      'value': {'total': 1000000},
+    },
+  },
+};
+
+const carrier = {
+  'name': {'callsign': 'K7Q-1HT', 'vanityName': '4544204E41'},
+  'currentStarSystem': 'Sol',
+  'fuel': 800,
+  'balance': 5000000000,
+  'finance': {'bankReservedBalance': 1000},
+  'capacity': {'freeSpace': 20000},
+  'dockingAccess': 'all',
+  'state': 'normalOperation',
+};
+
+void main() {
+  group('CompanionApi', () {
+    test('renews a refused token once and asks again', () async {
+      final tokens = <String>[];
+      final api = CompanionApi(
+        client: () => MockClient((request) async {
+          tokens.add(request.headers['Authorization']!);
+          return request.headers['Authorization'] == 'Bearer new'
+              ? http.Response(jsonEncode(profile), 200)
+              : http.Response('', 401);
+        }),
+        token: () async => 'old',
+        renewToken: () async => 'new',
+        cache: MemoryCache(),
+      );
+      final answer = await api.get(CapiEndpoint.profile);
+      expect(answer.outcome, CapiOutcome.ok);
+      expect(tokens, ['Bearer old', 'Bearer new']);
+    });
+
+    test('nobody logged in, refused twice, no carrier, down', () async {
+      Future<CapiOutcome> outcome(
+        final int status, {
+        final String? token = 't',
+      }) async => (await CompanionApi(
+        client: () => MockClient((_) async => http.Response('', status)),
+        token: () async => token,
+        renewToken: () async => null,
+        cache: MemoryCache(),
+      ).get(CapiEndpoint.fleetCarrier)).outcome;
+      expect(await outcome(200, token: null), CapiOutcome.notLoggedIn);
+      expect(await outcome(401), CapiOutcome.notLoggedIn);
+      expect(await outcome(204), CapiOutcome.none);
+      expect(await outcome(418), CapiOutcome.unavailable);
+      expect(await outcome(503), CapiOutcome.unavailable);
+    });
+
+    test('answers from the cache within the age of the endpoint', () async {
+      var asked = 0;
+      final api = CompanionApi(
+        client: () => MockClient((_) async {
+          asked++;
+          return http.Response(jsonEncode(carrier), 200);
+        }),
+        token: () async => 't',
+        cache: MemoryCache(),
+      );
+      await api.get(CapiEndpoint.fleetCarrier);
+      await api.get(CapiEndpoint.fleetCarrier);
+      expect(asked, 1);
+      await api.get(CapiEndpoint.fleetCarrier, maxAge: Duration.zero);
+      expect(asked, 2);
+    });
+  });
+
+  group('model', () {
+    test('reads the fleet, the current ship first', () {
+      final ships = fleetFromProfile(profile);
+      expect(ships.map((s) => s.id), [2, 1]);
+      expect(ships.first.current, isTrue);
+      final anaconda = ships.last;
+      expect(anaconda.name, 'Big One');
+      expect(anaconda.ident, 'BIG-1');
+      expect(anaconda.system, 'Shinrarta Dezhra');
+      expect(anaconda.station, 'Jameson Memorial');
+      expect(anaconda.value, 150000000);
+    });
+
+    test('reads the carrier and its hex name', () {
+      final c = CapiCarrier.fromCapi(carrier)!;
+      expect(c.callsign, 'K7Q-1HT');
+      expect(c.name, 'ED NA');
+      expect(c.system, 'Sol');
+      expect(c.fuel, 800);
+      expect(c.balance, 5000000000);
+      expect(c.reserved, 1000);
+      expect(c.freeSpace, 20000);
+    });
+
+    test('state survives the trip to clients', () {
+      final state = CapiState(
+        status: CapiStatus.ok,
+        commander: 'Jameson',
+        ships: fleetFromProfile(profile),
+        carrier: CapiCarrier.fromCapi(carrier),
+      );
+      final back = CapiState.tryFromJson(
+        jsonDecode(jsonEncode(state.toJson())),
+      )!;
+      expect(jsonEncode(back.toJson()), jsonEncode(state.toJson()));
+    });
+  });
+
+  group('CapiService', () {
+    late SessionStorage session;
+    setUp(() {
+      session = SessionStorage()..clear();
+      session.setCapi(null);
+      CapiService.dockDelay = const Duration(milliseconds: 10);
+    });
+
+    CapiService service(final Map<String, Object?> answers) => CapiService(
+      session: session,
+      api: CompanionApi(
+        client: () => MockClient((request) async {
+          final body = answers[request.url.path];
+          return body == null
+              ? http.Response('', 204)
+              : http.Response(jsonEncode(body), 200);
+        }),
+        token: () async => 't',
+        cache: MemoryCache(),
+      ),
+    );
+
+    test('fills the session; no carrier is known as none', () async {
+      await service({'/profile': profile}).refreshAll();
+      final state = session.capi!;
+      expect(state.status, CapiStatus.ok);
+      expect(state.commander, 'Jameson');
+      expect(state.ships, hasLength(2));
+      expect(state.carrier, isNull);
+    });
+
+    test(
+      'a docking brings the market of that station to the cargo page',
+      () async {
+        final s = service({
+          '/profile': profile,
+          '/market': {
+            'id': 42,
+            'name': 'Jameson Memorial',
+            'commodities': [
+              {
+                'name': 'Gold',
+                'locName': 'Gold',
+                'buyPrice': 9000,
+                'sellPrice': 8800,
+                'stock': 10,
+                'demand': 0,
+              },
+            ],
+          },
+        });
+        s.onEvent(
+          ev('Docked', {'MarketID': 42, 'StationName': 'Jameson Memorial'}),
+        );
+        await until(() => session.cargoTracker.market != null);
+        final market = session.cargoTracker.market!;
+        expect(market.marketId, 42);
+        expect(market.items, isNotEmpty);
+      },
+    );
+
+    test('the market of another station is not taken', () async {
+      final s = service({
+        '/market': {'id': 7, 'name': 'Elsewhere', 'commodities': <Object>[]},
+      });
+      s.onEvent(ev('Docked', {'MarketID': 42}));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(session.cargoTracker.market, isNull);
+    });
+
+    test('old events of the replay ask nothing', () async {
+      var asked = 0;
+      final s = CapiService(
+        session: session,
+        api: CompanionApi(
+          client: () => MockClient((_) async {
+            asked++;
+            return http.Response('{}', 200);
+          }),
+          token: () async => 't',
+          cache: MemoryCache(),
+        ),
+      );
+      s.onEvent(
+        PlayerJournalEventRecord.fromJson({
+          'timestamp': '2020-01-01T00:00:00Z',
+          'event': 'Docked',
+          'MarketID': 1,
+        }),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(asked, 0);
+    });
+  });
+
+  group('FleetView', () {
+    testWidgets('asks to log in when nobody is', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: FleetView(state: CapiState())),
+        ),
+      );
+      expect(find.byKey(const ValueKey('capi-login')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fleet-ships')), findsNothing);
+    });
+
+    testWidgets('shows ships, carrier and goals', (tester) async {
+      String? shown;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FleetView(
+              state: CapiState(
+                status: CapiStatus.ok,
+                ships: fleetFromProfile(profile),
+                carrier: CapiCarrier.fromCapi(carrier),
+              ),
+              onShowSystem: (s) => shown = s,
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('ship-1')), findsOneWidget);
+      expect(find.textContaining('K7Q-1HT'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ship-1')));
+      expect(shown, 'Shinrarta Dezhra');
+    });
+  });
+}

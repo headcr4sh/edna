@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as path;
+import 'package:edna/network/device_os.dart';
 import 'package:edna/network/pairing.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/trust.dart';
@@ -134,6 +135,10 @@ void main() {
     expect(peer.id, serverTrust.identity.id);
     expect(peer.fingerprint, fp);
     expect(serverTrust.clients.single.id, clientTrust.identity.id);
+    // Both sides tell their operating system when pairing.
+    expect(peer.os, ednaOperatingSystem());
+    expect(clientTrust.servers.single.os, ednaOperatingSystem());
+    expect(serverTrust.clients.single.os, ednaOperatingSystem());
     expect(server.pairing.value, isNull, reason: 'the code is single use');
     await expectLater(
       pairWithServer(

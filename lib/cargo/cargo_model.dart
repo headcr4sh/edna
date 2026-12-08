@@ -310,6 +310,10 @@ class CargoTracker {
     return false;
   }
 
+  /// Takes [market] as the market the player has open - e.g. the one CAPI
+  /// told about the station they docked at.
+  void useMarket(final OpenedMarket market) => _market = market;
+
   static List<CargoItem> _sorted(final List<CargoItem> items) =>
       items..sort((a, b) => b.count.compareTo(a.count));
 

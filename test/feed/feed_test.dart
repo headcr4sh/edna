@@ -1,0 +1,393 @@
+import 'dart:convert';
+
+import 'package:edna/feed/feed_model.dart';
+import 'package:edna/feed/feed_text.dart';
+import 'package:edna/feed/feed_toasts.dart';
+import 'package:edna/feed/feed_tracker.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/missions/mission_model.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> ev(
+  final String event, [
+  final Map<String, Object?> fields = const {},
+  final String at = '2026-12-08T12:00:00Z',
+]) => {'timestamp': at, 'event': event, ...fields};
+
+/// The one entry [json] makes, in English.
+(FeedEntry, String) one(final Map<String, dynamic> json, {FeedTracker? t}) {
+  final tracker = t ?? FeedTracker();
+  expect(tracker.apply(json), isTrue, reason: '${json['event']}');
+  final e = tracker.entries.last;
+  return (e, feedText(e));
+}
+
+void main() {
+  setUp(() => TrLocale.language = 'en');
+  tearDown(() => TrLocale.language = 'en');
+
+  group('catalogue', () {
+    test('combat', () {
+      var (e, text) = one(
+        ev('Interdicted', {
+          'Submitted': false,
+          'Interdictor': 'Bob',
+          'IsPlayer': true,
+        }),
+      );
+      expect(text, 'Interdicted by Bob');
+      expect(e.severity, FeedSeverity.danger);
+      (e, text) = one(ev('Interdicted', {'Submitted': true}));
+      expect(text, 'Submitted to the interdiction');
+      (e, text) = one(ev('UnderAttack', {'Target': 'You'}));
+      expect(text, 'Under attack');
+      (e, text) = one(
+        ev('Bounty', {'Target_Localised': 'Python', 'TotalReward': 120000}),
+      );
+      expect(text, 'Bounty on Python: 120,000 CR');
+      expect(e.category, FeedCategory.combat);
+    });
+
+    test('a fight is one entry, not fifty', () {
+      final t = FeedTracker();
+      expect(t.apply(ev('UnderAttack')), isTrue);
+      expect(t.apply(ev('UnderAttack', {}, '2026-12-08T12:00:10Z')), isFalse);
+      expect(t.apply(ev('UnderAttack', {}, '2026-12-08T12:01:00Z')), isTrue);
+      expect(t.apply(ev('HeatWarning')), isTrue);
+      expect(t.apply(ev('HeatWarning', {}, '2026-12-08T12:00:05Z')), isFalse);
+      expect(t.apply(ev('HeatDamage')), isTrue);
+    });
+
+    test('ship', () {
+      expect(
+        one(ev('HullDamage', {'Health': 0.5, 'PlayerPilot': true})).$2,
+        'Hull at 50%',
+      );
+      expect(
+        one(ev('HullDamage', {'Health': 0.2, 'PlayerPilot': true})).$1.severity,
+        FeedSeverity.danger,
+      );
+      expect(
+        FeedTracker().apply(ev('HullDamage', {'Health': 0.2, 'Fighter': true})),
+        isFalse,
+      );
+      expect(one(ev('ShieldState', {'ShieldsUp': false})).$2, 'Shields down');
+      expect(
+        one(ev('ShieldState', {'ShieldsUp': true})).$2,
+        'Shields are back up',
+      );
+      expect(one(ev('HeatWarning')).$2, 'Heat warning');
+      expect(one(ev('HeatDamage')).$2, 'Taking heat damage');
+      expect(one(ev('CockpitBreached')).$2, 'Cockpit breached');
+      expect(
+        one(ev('Died', {'KillerName': 'Bob'})).$2,
+        'Ship destroyed by Bob',
+      );
+      expect(
+        one(
+          ev('Died', {
+            'Killers': [
+              {'Name': 'Wing A'},
+            ],
+          }),
+        ).$2,
+        'Ship destroyed by Wing A',
+      );
+      expect(one(ev('Died')).$2, 'Ship destroyed');
+    });
+
+    test('fuel full needs the size of the tank', () {
+      final t = FeedTracker();
+      expect(t.apply(ev('FuelScoop', {'Scooped': 5, 'Total': 32})), isFalse);
+      t.apply(
+        ev('Loadout', {
+          'FuelCapacity': {'Main': 32, 'Reserve': 0.5},
+        }),
+      );
+      expect(t.apply(ev('FuelScoop', {'Scooped': 5, 'Total': 20})), isFalse);
+      expect(
+        one(ev('FuelScoop', {'Scooped': 5, 'Total': 32}), t: t).$2,
+        'Fuel tanks full',
+      );
+    });
+
+    test('docking', () {
+      expect(
+        one(
+          ev('DockingGranted', {
+            'StationName': 'Jameson Memorial',
+            'LandingPad': 12,
+          }),
+        ).$2,
+        'Docking granted at Jameson Memorial, pad 12',
+      );
+      expect(
+        one(
+          ev('DockingDenied', {
+            'StationName': 'Jameson Memorial',
+            'Reason': 'TooLarge',
+          }),
+        ).$2,
+        'Docking denied at Jameson Memorial: ship too large',
+      );
+      expect(
+        one(ev('DockingTimeout', {'StationName': 'Jameson Memorial'})).$2,
+        'Docking request at Jameson Memorial timed out',
+      );
+    });
+
+    test('missions', () {
+      expect(
+        one(
+          ev('MissionAccepted', {
+            'LocalisedName': 'Deliver gold',
+            'MissionID': 1,
+          }),
+        ).$2,
+        'Mission accepted: Deliver gold',
+      );
+      expect(
+        one(
+          ev('MissionCompleted', {
+            'LocalisedName': 'Deliver gold',
+            'Reward': 1000,
+          }),
+        ).$2,
+        'Mission completed: Deliver gold (1,000 CR)',
+      );
+      expect(
+        one(ev('MissionFailed', {'LocalisedName': 'Deliver gold'})).$2,
+        'Mission failed: Deliver gold',
+      );
+      expect(
+        one(
+          ev('MissionRedirected', {
+            'NewDestinationStation': 'Abraham Lincoln',
+            'NewDestinationSystem': 'Sol',
+          }),
+        ).$2,
+        'Mission redirected: hand in at Abraham Lincoln, Sol',
+      );
+    });
+
+    test('a mission running out is told once', () {
+      final t = FeedTracker();
+      final now = DateTime.utc(2026, 12, 8, 12);
+      final missions = [
+        Mission(
+          id: 1,
+          name: 'm',
+          title: 'Soon',
+          expiry: now.add(const Duration(minutes: 40)),
+        ),
+        Mission(
+          id: 2,
+          name: 'm',
+          title: 'Later',
+          expiry: now.add(const Duration(hours: 3)),
+        ),
+        Mission(
+          id: 3,
+          name: 'm',
+          title: 'Done',
+          redirected: true,
+          expiry: now.add(const Duration(minutes: 5)),
+        ),
+      ];
+      expect(t.checkMissions(missions, now), isTrue);
+      expect(t.entries.map(feedText), ['Mission expires in 40 min: Soon']);
+      expect(
+        t.checkMissions(missions, now.add(const Duration(minutes: 1))),
+        isFalse,
+      );
+    });
+
+    test('crime, commander, exploration, comms, carrier', () {
+      expect(
+        one(ev('CommitCrime', {'CrimeType': 'assault', 'Fine': 400})).$2,
+        'Crime: Assault, fine 400 CR',
+      );
+      expect(
+        one(ev('CommitCrime', {'CrimeType': 'murder', 'Bounty': 5000})).$2,
+        'Crime: Murder, bounty 5,000 CR',
+      );
+      expect(
+        one(ev('Promotion', {'Combat': 6})).$2,
+        'Promoted: Combat Dangerous',
+      );
+      expect(
+        one(
+          ev('EngineerProgress', {
+            'Engineer': 'Felicity Farseer',
+            'Progress': 'Unlocked',
+          }),
+        ).$2,
+        'Felicity Farseer: unlocked',
+      );
+      expect(
+        one(
+          ev('EngineerProgress', {'Engineer': 'Felicity Farseer', 'Rank': 3}),
+        ).$2,
+        'Felicity Farseer: grade 3',
+      );
+      expect(
+        FeedTracker().apply(ev('EngineerProgress', {'Engineers': []})),
+        isFalse,
+      );
+      expect(
+        one(ev('FSSAllBodiesFound', {'SystemName': 'Sol', 'Count': 12})).$2,
+        'All 12 bodies found in Sol',
+      );
+      expect(
+        one(
+          ev('SAAScanComplete', {
+            'BodyName': 'Earth',
+            'ProbesUsed': 5,
+            'EfficiencyTarget': 7,
+          }),
+        ).$2,
+        'Earth mapped with 5 probes, efficiently',
+      );
+      expect(
+        one(
+          ev('ReceiveText', {
+            'Channel': 'player',
+            'From': r'$cmdr_decorate:#name=Bob;',
+            'Message': 'o7',
+          }),
+        ).$2,
+        'CMDR Bob: o7',
+      );
+      expect(
+        FeedTracker().apply(
+          ev('ReceiveText', {'Channel': 'local', 'From': 'x', 'Message': 'y'}),
+        ),
+        isFalse,
+      );
+      expect(
+        one(ev('CarrierJumpRequest', {'SystemName': 'Colonia'})).$2,
+        'Carrier jump to Colonia requested',
+      );
+      final t = FeedTracker();
+      final goal = {
+        'CurrentGoals': [
+          {'CGID': 7, 'Title': 'Build it', 'TierReached': 'Tier 1'},
+        ],
+      };
+      expect(t.apply(ev('CommunityGoal', goal)), isFalse);
+      (goal['CurrentGoals']! as List).first['TierReached'] = 'Tier 2';
+      expect(
+        one(ev('CommunityGoal', goal), t: t).$2,
+        'Community goal Build it: tier 2 reached',
+      );
+    });
+
+    test('status flags make an entry when they come on', () {
+      final t = FeedTracker();
+      final now = DateTime.utc(2026);
+      expect(
+        t.applyStatus(
+          inDanger: true,
+          beingInterdicted: false,
+          lowFuel: false,
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        t.applyStatus(
+          inDanger: true,
+          beingInterdicted: false,
+          lowFuel: false,
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        t.applyStatus(
+          inDanger: true,
+          beingInterdicted: true,
+          lowFuel: true,
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(t.entries.map(feedText), [
+        'Danger',
+        'Interdiction attempt',
+        'Low fuel',
+      ]);
+    });
+  });
+
+  test('a ring buffer of the newest entries; ids go on', () {
+    final t = FeedTracker(capacity: 3);
+    for (var i = 0; i < 5; i++) {
+      t.apply(ev('CockpitBreached'));
+    }
+    expect(t.entries.map((e) => e.id), [3, 4, 5]);
+    t.clear();
+    t.apply(ev('CockpitBreached'));
+    expect(t.entries.single.id, 6);
+  });
+
+  test('a German client reads German from the same entry', () {
+    final t = FeedTracker()
+      ..apply(
+        ev('DockingDenied', {
+          'StationName': 'Jameson Memorial',
+          'Reason': 'NoSpace',
+        }),
+      );
+    final entry = FeedEntry.tryFromJson(
+      jsonDecode(jsonEncode(t.entries.single.toJson())),
+    )!;
+    expect(feedText(entry), 'Docking denied at Jameson Memorial: no free pad');
+    TrLocale.language = 'de';
+    expect(
+      feedText(entry),
+      'Andocken an Jameson Memorial verweigert: kein freier Landeplatz',
+    );
+  });
+
+  testWidgets('toasts for news only, not for what was there', (tester) async {
+    final now = DateTime.utc(2026, 12, 8, 12);
+    final feed = ValueNotifier<List<FeedEntry>>(const []);
+    final t = FeedTracker()..apply(ev('CockpitBreached'));
+    feed.value = t.entries;
+    final off = <String>{};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FeedToasts(
+            feed: feed,
+            now: () => now,
+            noToast: () => off,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    // Was there before: no news.
+    expect(find.text('Cockpit breached'), findsNothing);
+    t.apply(ev('ShieldState', {'ShieldsUp': false}));
+    feed.value = t.entries;
+    await tester.pump();
+    expect(find.text('Shields down'), findsOneWidget);
+    // Too old to be news.
+    t.apply(ev('HeatWarning', {}, '2026-12-08T11:00:00Z'));
+    feed.value = t.entries;
+    await tester.pump();
+    expect(find.text('Heat warning'), findsNothing);
+    // Switched off on this device.
+    off.add('docking');
+    t.apply(ev('DockingTimeout', {'StationName': 'X'}));
+    feed.value = t.entries;
+    await tester.pump();
+    expect(find.textContaining('timed out'), findsNothing);
+    // Gone after a while.
+    await tester.pump(const Duration(seconds: 11));
+    expect(find.text('Shields down'), findsNothing);
+  });
+}

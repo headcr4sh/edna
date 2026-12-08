@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
@@ -19,6 +20,11 @@ const _frontierSessionKey = 'frontier.session';
 const _inaraApiKey = 'inara.apiKey';
 const _inaraSendDataKey = 'inara.sendData';
 const _edsmApiKey = 'edsm.apiKey';
+const _edsmSendDataKey = 'edsm.sendData';
+const _edsmSendDataSinceKey = 'edsm.sendDataSince';
+const _edsmQueueKey = 'edsm.journalQueue';
+const _feedNoToastKey = 'feed.noToast';
+const _feedHiddenKey = 'feed.hidden';
 
 class EdnaAppSettings with ChangeNotifier {
   static final EdnaAppSettings _instance = EdnaAppSettings._internal();
@@ -381,6 +387,93 @@ class EdnaAppSettings with ChangeNotifier {
   set inaraSendData(final bool enabled) {
     _preferences
         .setBool(_inaraSendDataKey, enabled)
+        .then(
+          (_) {
+            notifyListeners();
+            return true;
+          },
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
+  }
+
+  /// Whether the player lets E.D.N.A. send their journal to their EDSM
+  /// travel log, off until they say otherwise; see `EdsmJournalUpload`.
+  bool get edsmSendData =>
+      _isInitialized ? _preferences.getBool(_edsmSendDataKey) ?? false : false;
+
+  /// Since when [edsmSendData] is on: older events are not sent.
+  DateTime? get edsmSendDataSince => _isInitialized
+      ? DateTime.tryParse(_preferences.getString(_edsmSendDataSinceKey) ?? '')
+      : null;
+
+  set edsmSendData(final bool enabled) {
+    if (!_isInitialized) return;
+    // Switched on just now: from now on. Already on: since then.
+    final since = enabled && !edsmSendData
+        ? DateTime.now().toUtc().toIso8601String()
+        : null;
+    Future.wait([
+      _preferences.setBool(_edsmSendDataKey, enabled),
+      if (since != null)
+        _preferences.setString(_edsmSendDataSinceKey, since)
+      else if (!enabled)
+        _preferences.remove(_edsmSendDataSinceKey),
+    ]).then(
+      (_) {
+        notifyListeners();
+        return true;
+      },
+      onError: (error, stackTrace) {
+        logger.e(
+          'Error while saving settings.',
+          error: error,
+          stackTrace: stackTrace is StackTrace ? stackTrace : null,
+        );
+        return false;
+      },
+    );
+  }
+
+  /// The journal events waiting for EDSM, as JSON: kept over a restart.
+  List<String> get edsmJournalQueue => _isInitialized
+      ? _preferences.getStringList(_edsmQueueKey) ?? const []
+      : const [];
+
+  set edsmJournalQueue(final List<String> events) {
+    if (!_isInitialized) return;
+    // No listeners: nothing shown depends on it, and it changes often.
+    unawaited(_preferences.setStringList(_edsmQueueKey, events));
+  }
+
+  /// The feed categories (`FeedCategory.name`) which show no toast on this
+  /// device. Per device: a phone next to the keyboard may want fewer toasts
+  /// than a tablet on the side.
+  Set<String> get feedNoToast => _isInitialized
+      ? {...?_preferences.getStringList(_feedNoToastKey)}
+      : const {};
+
+  set feedNoToast(final Set<String> categories) =>
+      _saveList(_feedNoToastKey, categories);
+
+  /// The feed categories which this device leaves out of the feed page.
+  Set<String> get feedHidden => _isInitialized
+      ? {...?_preferences.getStringList(_feedHiddenKey)}
+      : const {};
+
+  set feedHidden(final Set<String> categories) =>
+      _saveList(_feedHiddenKey, categories);
+
+  void _saveList(final String key, final Set<String> values) {
+    if (!_isInitialized) return;
+    _preferences
+        .setStringList(key, values.toList()..sort())
         .then(
           (_) {
             notifyListeners();

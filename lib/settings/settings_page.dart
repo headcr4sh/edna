@@ -14,6 +14,7 @@ import 'package:edna/network/pairing.dart' show serverConnectionIssue;
 import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
+import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:flutter/material.dart';
 import 'package:settings_ui/settings_ui.dart'
     show CustomSettingsTile, SettingsList, SettingsSection, SettingsThemeData;
@@ -451,6 +452,43 @@ class _SettingsPageState extends State<SettingsPage> {
                       save: (final String value) =>
                           _settings.edsmApiKey = value,
                     ),
+                  ),
+                ),
+                CustomSettingsTile(
+                  child: ListenableBuilder(
+                    listenable: EdsmJournalUpload.instance,
+                    builder: (final BuildContext context, final Widget? _) {
+                      final upload = EdsmJournalUpload.instance.status;
+                      return _SettingTile(
+                        leading: const Icon(Icons.route_outlined),
+                        title: tr('Send Journal to EDSM'),
+                        value: upload.enabled
+                            ? tr('{queued} waiting, {sent} sent', {
+                                'queued': upload.queued,
+                                'sent': upload.sent,
+                              })
+                            : null,
+                        description: Text(
+                          tr(
+                            'Hands the journal over to your travel log at '
+                            'edsm.net: jumps, dockings, scans, missions and '
+                            'the rest EDSM takes - without chat and what '
+                            'EDSM does not want. Only events from after you '
+                            'switch this on, none of a beta of the game, and '
+                            'only once EDSM confirmed the key is the one of '
+                            'the commander of the journal. Off until you say '
+                            'otherwise.',
+                          ),
+                        ),
+                        trailing: Switch(
+                          key: const ValueKey('edsm-send'),
+                          value: _settings.edsmSendData,
+                          onChanged: (final bool enabled) => setState(() {
+                            _settings.edsmSendData = enabled;
+                          }),
+                        ),
+                      );
+                    },
                   ),
                 ),
                 CustomSettingsTile(

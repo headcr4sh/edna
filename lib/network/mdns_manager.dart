@@ -3,6 +3,8 @@ import 'dart:io'
     show InternetAddressType, NetworkInterface, Platform, SocketException;
 
 import 'package:bonsoir/bonsoir.dart';
+import 'package:edna/network/device_os.dart'
+    show ednaOperatingSystem, normalizeOperatingSystem;
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
@@ -133,6 +135,10 @@ class MdnsService {
   /// announce one.
   final String? serverId;
 
+  /// The operating system the server announced (`os` in the TXT record),
+  /// `null` for servers which do not announce one.
+  final String? os;
+
   const MdnsService({
     required this.name,
     required this.host,
@@ -142,6 +148,7 @@ class MdnsService {
     this.resolved = false,
     this.version,
     this.serverId,
+    this.os,
   });
 
   /// Whether [host] can actually be used to open a connection.
@@ -163,6 +170,7 @@ class MdnsService {
     final bool? resolved,
     final String? version,
     final String? serverId,
+    final String? os,
   }) => MdnsService(
     name: name,
     host: host ?? this.host,
@@ -172,6 +180,7 @@ class MdnsService {
     resolved: resolved ?? this.resolved,
     version: version ?? this.version,
     serverId: serverId ?? this.serverId,
+    os: os ?? this.os,
   );
 
   @override
@@ -185,7 +194,8 @@ class MdnsService {
           hostname == other.hostname &&
           resolved == other.resolved &&
           version == other.version &&
-          serverId == other.serverId;
+          serverId == other.serverId &&
+          os == other.os;
 
   @override
   int get hashCode =>
@@ -500,6 +510,7 @@ class _BonsoirMdnsManager extends MdnsManager {
         resolved: resolved,
         version: service.attributes['version'],
         serverId: _idOf(service),
+        os: normalizeOperatingSystem(service.attributes['os']),
       );
       _notify();
       return true;
@@ -513,6 +524,7 @@ class _BonsoirMdnsManager extends MdnsManager {
       resolved: resolved,
       version: service.attributes['version'],
       serverId: _idOf(service),
+      os: normalizeOperatingSystem(service.attributes['os']),
     );
     if (updated == existing) {
       return false;
@@ -552,6 +564,8 @@ class _BonsoirMdnsManager extends MdnsManager {
         // Which server this is, so that clients recognize the servers they
         // are paired with whatever address those have now.
         'id': EdnaTrust().isInitialized ? EdnaTrust().identity.id : '',
+        // The operating system of this server, see `ednaOperatingSystem`.
+        'os': ednaOperatingSystem(),
         // The version of Elite Dangerous, only while the game is running.
         if (SessionStorage().gameVersion.value case final String game
             when game.isNotEmpty)

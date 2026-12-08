@@ -20,7 +20,14 @@ String appBarText(final String page) {
     'on_foot' ||
     'pilot_information' ||
     'wing' ||
-    'comms' => [if (cmdr != null) 'CMDR $cmdr', ?system],
+    'comms' ||
+    'feed' ||
+    'crime' => [if (cmdr != null) 'CMDR $cmdr', ?system],
+    'fleet' => [
+      if (session.capi?.carrier case final c?) c.callsign,
+      if ((session.capi?.ships.length ?? 0) > 0)
+        tr('{n} ships', {'n': '${session.capi!.ships.length}'}),
+    ],
     'system_map' || 'cargo' || 'bounty_hunting' || 'missions' => [?system],
     'galaxy_map' => [
       session.galaxyMap?.current?.name ?? tr('Position unknown'),
@@ -219,6 +226,9 @@ const Map<String, String> navSubtitles = {
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',
+  'feed': 'Notable Events',
+  'crime': 'Bounties, Bonds & Fines',
+  'fleet': 'Ships, Carrier & Goals',
   'galnet_news': 'Latest Galnet Intel',
   'pilot_information': 'Ranks & Stats',
 };

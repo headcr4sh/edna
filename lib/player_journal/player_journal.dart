@@ -14,6 +14,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
 
+import 'package:edna/player_journal/steam_journal.dart'
+    show findSteamJournal, journalInLibrary;
 import 'package:path/path.dart' as path;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/player_journal/json_file.dart' show JsonFile;
@@ -58,27 +60,32 @@ class PlayerJournal with ChangeNotifier {
       if (userHomePath == null || userHomePath.isEmpty) {
         return null;
       }
-      edJournalPath = path.joinAll([
-        userHomePath,
-        '.local',
-        'share',
-        'Steam',
-        'steamapps',
-        'compatdata',
-        '359320',
-        'pfx',
-        'drive_c',
-        'users',
-        'steamuser',
-        'Saved Games',
-        'Frontier Developments',
-        'Elite Dangerous',
-      ]);
+      edJournalPath = linuxJournalPath(userHomePath);
     } else {
       return null;
     }
     return Directory(edJournalPath);
   }
+
+  static ({String home, String path})? _linuxJournal;
+
+  /// The journal directory on Linux: where the Steam configuration below
+  /// [home] says the game is installed (see [findSteamJournal]), else the
+  /// default library in `~/.local/share/Steam`. Looked up once, at the start.
+  static String linuxJournalPath(final String home) {
+    final known = _linuxJournal;
+    if (known != null && known.home == home) return known.path;
+    final found = findSteamJournal(home)?.path;
+    if (found != null) logger.i('Journal of the Steam installation: $found');
+    final result =
+        found ?? journalInLibrary(path.join(home, '.local', 'share', 'Steam'));
+    _linuxJournal = (home: home, path: result);
+    return result;
+  }
+
+  /// Forgets what [linuxJournalPath] found, for tests.
+  @visibleForTesting
+  static void forgetLinuxJournal() => _linuxJournal = null;
 
   /// The directory of the journal, `null` while it does not exist - e.g.
   /// because the game was never started on this machine.

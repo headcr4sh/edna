@@ -12,6 +12,7 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersionDisplay;
 import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart'
     show
@@ -60,6 +61,8 @@ class InfoPage extends StatelessWidget {
         session.gameVersion,
         serverLinkState,
         serverConnectionIssue,
+        EdsmJournalUpload.instance,
+        serverEdsmUploadStatus,
       ]),
       builder: (final context, _) {
         final status = ServerStatus.instance;
@@ -139,6 +142,26 @@ class InfoPage extends StatelessWidget {
                       (tr('System'), session.location!.starsystem!),
                   ],
                 ),
+                if (_edsmStatus() case final upload?)
+                  _InfoCard(
+                    icon: Icons.route_outlined,
+                    title: tr('EDSM travel log'),
+                    badge: upload.enabled
+                        ? _Badge(
+                            _edsmResultText(upload.result),
+                            _edsmResultColor(upload.result),
+                          )
+                        : _Badge(tr('Off'), Colors.grey),
+                    rows: [
+                      if (upload.enabled) (tr('Waiting'), '${upload.queued}'),
+                      if (upload.enabled) (tr('Sent'), '${upload.sent}'),
+                      if (upload.at != null)
+                        (tr('Last try'), _time(upload.at!)),
+                    ],
+                    footnote: tr(
+                      'Switch it on and off in the preferences of the server.',
+                    ),
+                  ),
                 if (webAddresses?.call() case final addresses?
                     when addresses.isNotEmpty)
                   _WebAppCard(addresses),
@@ -378,3 +401,22 @@ String describeServerLink() {
     null => tr('None selected'),
   };
 }
+
+/// The status of the EDSM travel log: this instance's when it reads the
+/// journal, the server's on clients; `null` where nobody uploads.
+EdsmUploadStatus? _edsmStatus() => EdsmJournalUpload.instance.isRunning
+    ? EdsmJournalUpload.instance.status
+    : serverEdsmUploadStatus.value;
+
+String _edsmResultText(final EdsmUploadResult result) => switch (result) {
+  EdsmUploadResult.none => tr('On'),
+  EdsmUploadResult.ok => tr('Sending'),
+  EdsmUploadResult.failed => tr('EDSM not reachable'),
+  EdsmUploadResult.notYours => tr('Key not yours'),
+};
+
+Color _edsmResultColor(final EdsmUploadResult result) => switch (result) {
+  EdsmUploadResult.none || EdsmUploadResult.ok => EdnaTheme.ok,
+  EdsmUploadResult.failed => EdnaTheme.warn,
+  EdsmUploadResult.notYours => EdnaTheme.danger,
+};

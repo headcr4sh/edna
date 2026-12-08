@@ -1,3 +1,5 @@
+import 'package:edna/network/device_os.dart'
+    show ednaOperatingSystem, normalizeOperatingSystem;
 import 'package:edna/l10n/tr.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -383,6 +385,7 @@ class WebsocketServer {
               'version': ednaVersion,
               'id': EdnaTrust().identity.id,
               'name': EdnaTrust().deviceName,
+              'os': ednaOperatingSystem(),
             }),
           );
         await request.response.close();
@@ -394,7 +397,10 @@ class WebsocketServer {
   /// from the start on, and not only from the next change of it.
   void _greet(final WebSocket socket) {
     _lastDeviceName = EdnaTrust().deviceName;
-    _sendTo(socket, DeviceNameMessage(_lastDeviceName!).encode());
+    _sendTo(
+      socket,
+      DeviceNameMessage(_lastDeviceName!, os: ednaOperatingSystem()).encode(),
+    );
     _sendTo(socket, _currentGameState().encode());
     final authState = _lastAuthState;
     if (authState != null) {
@@ -680,6 +686,7 @@ class WebsocketServer {
                 name: name,
                 fingerprint: clientFingerprint,
                 certificatePem: certificatePem,
+                os: normalizeOperatingSystem(body is Map ? body['os'] : null),
               ),
             );
             _tlsContext?.setTrustedCertificatesBytes(
@@ -691,6 +698,7 @@ class WebsocketServer {
             answer = {
               'id': identity.id,
               'name': EdnaTrust().deviceName,
+              'os': ednaOperatingSystem(),
               'proof': pairingProof(
                 code: session.code,
                 role: 'server',
@@ -721,7 +729,10 @@ class WebsocketServer {
     final name = EdnaTrust().deviceName;
     if (name != _lastDeviceName) {
       _lastDeviceName = name;
-      final message = DeviceNameMessage(name).encode();
+      final message = DeviceNameMessage(
+        name,
+        os: ednaOperatingSystem(),
+      ).encode();
       for (final client in _clients.toList()) {
         _sendTo(client, message);
       }
@@ -761,6 +772,7 @@ class WebsocketServer {
         EdnaTrust().updatePeerName(
           fingerprint: fingerprint,
           name: deviceName.name,
+          os: deviceName.os,
           isClient: true,
         ),
       );

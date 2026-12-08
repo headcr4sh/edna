@@ -269,6 +269,14 @@ class FrontierAuth with ChangeNotifier {
     return (session.isExpired ? await _renew(session) : session)?.accessToken;
   }
 
+  /// A new access token even if the old one has not run out yet: for an API
+  /// which refused the old one (HTTP 401). `null` if the login is over.
+  Future<String?> renewedAccessToken() async {
+    final session = _session;
+    if (session == null) return null;
+    return (await _renew(session))?.accessToken;
+  }
+
   /// The address Frontier is to send the browser of a player back to, `null`
   /// while no browser can reach this instance, see [_redirectUri].
   ///

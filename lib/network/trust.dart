@@ -1,6 +1,7 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/network/device_name.dart';
+import 'package:edna/network/device_os.dart' show normalizeOperatingSystem;
 import 'package:edna/network/identity.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,6 +20,7 @@ final class PairedPeer {
     this.host,
     this.port,
     this.certificatePem,
+    this.os,
   });
 
   /// The application id (UUID) of the peer.
@@ -38,13 +40,18 @@ final class PairedPeer {
   /// handshake; `null` for servers, which are only recognized by [fingerprint].
   final String? certificatePem;
 
-  PairedPeer withName(final String name) => PairedPeer(
+  /// The operating system of the peer, see `ednaOperatingSystem`; `null` if
+  /// it never told (older versions).
+  final String? os;
+
+  PairedPeer withName(final String name, {final String? os}) => PairedPeer(
     id: id,
     name: name,
     fingerprint: fingerprint,
     host: host,
     port: port,
     certificatePem: certificatePem,
+    os: os ?? this.os,
   );
 
   PairedPeer withEndpoint(final String host, final int port) => PairedPeer(
@@ -54,6 +61,7 @@ final class PairedPeer {
     host: host,
     port: port,
     certificatePem: certificatePem,
+    os: os,
   );
 
   Map<String, Object?> toJson() => {
@@ -63,6 +71,7 @@ final class PairedPeer {
     if (host != null) 'host': host,
     if (port != null) 'port': port,
     if (certificatePem != null) 'certificate': certificatePem,
+    if (os != null) 'os': os,
   };
 
   static PairedPeer? tryFromJson(final Object? json) {
@@ -84,6 +93,7 @@ final class PairedPeer {
       certificatePem: json['certificate'] is String
           ? json['certificate'] as String
           : null,
+      os: normalizeOperatingSystem(json['os']),
     );
   }
 }
@@ -167,19 +177,26 @@ class EdnaTrust extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Takes over the new [name] a paired device told: of the client with this
-  /// certificate [fingerprint] (server side), or of the server (client side).
+  /// Takes over the new [name] - and operating system [os] - a paired device
+  /// told: of the client with this certificate [fingerprint] (server side),
+  /// or of the server (client side).
   Future<void> updatePeerName({
     required final String fingerprint,
     required final String name,
     required final bool isClient,
+    final String? os,
   }) async {
     final normalized = normalizeDeviceName(name);
     if (normalized == null) return;
+    final system = normalizeOperatingSystem(os);
     final list = isClient ? _clients : _servers;
     final index = list.indexWhere((final p) => p.fingerprint == fingerprint);
-    if (index < 0 || list[index].name == normalized) return;
-    final renamed = list[index].withName(normalized);
+    if (index < 0) return;
+    final peer = list[index];
+    if (peer.name == normalized && (system == null || peer.os == system)) {
+      return;
+    }
+    final renamed = peer.withName(normalized, os: system);
     final updated = [...list]..[index] = renamed;
     if (isClient) {
       _clients = updated;

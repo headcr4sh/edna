@@ -80,6 +80,17 @@ visual (see T06 and T21).
   `Commander` event; no journal at all means no game. Until then the app shows
   a spinner (`_startingPage`); a client shows it until its server answered or
   failed, instead of "connection lost".
+- **Steam journal on Linux** (`lib/player_journal/steam_journal.dart`):
+  without an override (setting or `EDNA_JOURNAL_DIR`/`ED_JOURNAL_DIR`), the
+  journal is looked for in the Proton prefix of the Steam library that holds
+  app 359320, per `libraryfolders.vdf` of native, Flatpak or Snap Steam (or an
+  `appmanifest_359320.acf`); once per start, falling back to
+  `~/.local/share/Steam`.
+- **Operating system of devices:** servers announce `os` in their mDNS TXT
+  record; pairing and the `deviceName` message carry it both ways, so older
+  pairings learn it on the next connection (`lib/network/device_os.dart`,
+  `PairedPeer.os`). The preferences show it for paired clients, paired
+  servers and servers found in the network.
 
 Sources: the EDDI README, the wiki (Monitors, Ship Monitor, Material Monitor,
 Routing functions, events list) and the repository layout on the `develop`
@@ -96,12 +107,12 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Journal tailing and event parsing | ~300 typed events | Robust tailing (crash recovery, malformed lines, both file-name formats); catalogue of 277 events (`journal_event_catalogue.dart`), about 55 dedicated records, the rest generic typed records; unknown names flagged | done (see T00) |
 | Status.json monitor | All fields (fuel, pips, legal state, destination, lat/long, on-foot vitals) | Only `Flags`, `Flags2`, `GuiFocus` (`lib/player_journal/status.dart`) | partial |
 | Commander (ranks, progress, statistics) | Yes, plus home system/station and reputation | All eight ranks with EDDI's names and progress, superpower reputation, credits/loan/wealth, ship, game mode, Powerplay, squadron, engineers, statistics by category (`lib/commander/`, `pilot_information_page.dart`) | present (no home system/station, female Empire titles, Frontier-API squadron details) |
-| Ship monitor (loadout, modules, fleet, stored modules) | Yes, plus Coriolis export | None | missing |
+| Ship monitor (loadout, modules, fleet, stored modules) | Yes, plus Coriolis export | Fleet list (type, name, ident, location, value) from CAPI; no loadouts or stored modules | partial (see T13) |
 | Cargo monitor | Owned, stolen and mission cargo | Cargo page: hold, mission/stolen cargo, sell prices in the current system | present |
 | Material monitor (ship materials, thresholds) | Yes, with min/desired/max levels | Only Odyssey backpack counts (`BackpackMaterials`) | partial |
 | Odyssey ShipLocker and suits | Ship locker events | Backpack summary only | partial |
-| Mission monitor | Missions, destinations, expiry | Missions page: by destination, countdown, reward, cargo/passengers/targets, wing, failed/complete/hand-in states, jump to the galaxy map (`lib/missions/`) | present (no feed warnings yet, see T06) |
-| Crime and bounty monitor | Fines, bounties, factors search | None | missing |
+| Mission monitor | Missions, destinations, expiry | Missions page: by destination, countdown, reward, cargo/passengers/targets, wing, failed/complete/hand-in states, jump to the galaxy map (`lib/missions/`); feed entries | present |
+| Crime and bounty monitor | Fines, bounties, factors search | Vouchers & Legal page: bounty vouchers, combat bonds, fines and bounties on you per faction, crimes of the session (`lib/crime/`) | present (no factors search, see T11) |
 | Plotted route (NavRoute) | Route inspection | None (galaxy map shows flown jumps only) | missing |
 | Route planning (neutron, carrier, galaxy plotter) | Via Spansh | None | missing |
 | Nearest services (factors, material trader, tech broker, scoopable star) | Query types `nearest`, `facilitator`, `scoop`, `encoded`/`raw`/`manufactured`, `guardian`, `human` | EDSM sphere lookup of nearby systems only | missing |
@@ -109,19 +120,19 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Star system and body data | EDSM plus Spansh | EDSM system, bodies, nearby systems; journal scans merged (`system_map/`, `galaxy_map/`) | present |
 | Exploration value and exobiology | Body scanned/mapped events, organic scans | Bodies shown; no value, mapping or organic tracking | partial |
 | Commodity market data | Market events, EDDN | Cargo sell prices from Market.json and EDSM markets; no full market view | partial |
-| Fleet carrier monitor | Carrier state and events | `CarrierJump`, `CarrierStats`, `CarrierNameChange` parsed, not shown | partial |
+| Fleet carrier monitor | Carrier state and events | Fleet & Carrier page from CAPI: system, tritium, balance, free space, docking access; journal carrier events refresh it | partial (no carrier cargo/orders, see T22) |
 | Galnet | News monitor | Galnet page (`news/`) | present |
 | Chat and comms | Message received/sent events | Chat page; commander details (EDSM ranks with progress, last known position, session messages) from any message or by name | present |
 | Wing | Wing events | Wing page: members linked to EDSM ranks/position and commander details; Status.json `InWing` corrects the journal | present |
 | Ship controls from another device | No (VoiceAttack instead) | Key bindings sent from clients (`input/`) | E.D.N.A. only |
-| EDSM travel log upload | EDSM responder | None (EDSM read only) | missing |
+| EDSM travel log upload | EDSM responder | Opt-in journal upload to the EDSM travel log, key checked first (`lib/edsm/edsm_journal_upload.dart`) | present |
 | Inara sync | Many events | Ranks, statistics, FSD jump, dock, location (`inara/inara.dart`) | partial |
 | EDDN uploads | ~17 schemas | None | missing |
-| Frontier Companion API | Profile, market, shipyard, fleet carrier | OAuth login only (`frontier/`), no API data used | partial |
-| Event feed and notifications | Via speech responder | Raw log page only (server) | missing, visual replacement planned |
+| Frontier Companion API | Profile, market, shipyard, fleet carrier | Profile (fleet, credits), market of the docked station, fleet carrier, community goals (`lib/frontier/capi*.dart`); no shipyard | present |
+| Event feed and notifications | Via speech responder | Feed page and toasts on every device, per-device category settings (`lib/feed/`) | present (visual replacement) |
 | Scripting responder (Cottle) | Yes | n/a | replaced by visual rules (T21) |
 | Mining (prospector, refined) | Events | None | missing |
-| Community goals | Events | None | missing |
+| Community goals | Events | CAPI `/communitygoals` on the Fleet & Carrier page (refreshed on `CommunityGoal*` events) | partial (journal `CommunityGoal` not parsed, see T27) |
 | Powerplay and factions (BGS) | Events | Controlling faction from EDSM only | partial |
 | Colonisation | Events | None | missing |
 | VoiceAttack, TTS, personalities | Yes | Excluded | excluded |
@@ -350,7 +361,30 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   classification tests. A widget test of the list. German strings.
 - **Depends on:** T01. Fuel warning is better with T02, but not required.
 
-### T06: Event feed and on-screen notifications (visual replacement for speech)
+### T06: Event feed and on-screen notifications (visual replacement for speech) (done)
+
+- **Done:** `FeedTracker` (`lib/feed/feed_tracker.dart`) maps the whole
+  catalogue below, plus `Loadout` (tank size for "fuel full"), the rising
+  edges of the Status.json flags `IsInDanger`/`BeingInterdicted`/`LowFuel`,
+  and missions with less than an hour left (checked once a minute, told once
+  per mission), into `FeedEntry`s (`lib/feed/feed_model.dart`). Each entry
+  has an id, time, kind, category, severity and args. There is no text in
+  it: `feedText` (`lib/feed/feed_text.dart`) words it on each device in that
+  device's language. `UnderAttack` and the heat events are told at most once
+  per 30 s. The ring buffer holds 200 entries; the `feed` state section
+  carries the newest 100 (ids keep counting across `clear`).
+  `FeedPage` (`lib/status/feed_page.dart`) shows the entries newest first,
+  with category chips. `FeedToasts` (`lib/feed/feed_toasts.dart`), wrapped
+  around every page by `AdaptiveShell`, shows up to three toasts for entries
+  above the highest id seen that are less than 2 minutes old: no toasts for
+  the replay or for the feed a client gets on connecting. Danger toasts stay
+  10 s, others 6 s; tapping a toast opens the feed. Per device and category:
+  "toast" and "in feed" (`EdnaAppSettings.feedNoToast` / `feedHidden`, set
+  from the feed page's tune button). The web client now initializes
+  `EdnaAppSettings` for this. Tests: `test/feed/feed_test.dart`.
+- **Open:** later monitors add their own kinds (T09 crime is in). Settings for
+  thresholds (hull %, fuel) could follow.
+
 
 - **Why:** EDDI's main output is spoken reactions to events. The visual
   equivalent is a readable feed of notable events plus a toast on every
@@ -395,7 +429,8 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   `pageRequest` plus `galaxyMapFocus` in `lib/navigation.dart`; unknown
   systems are asked at EDSM, else left in the search). Tests:
   `test/missions/missions_test.dart`.
-- **Open:** feed entries for "expires in < 1 h" and redirects (needs T06).
+- **Feed (T06):** accepted, completed, failed, redirected, and "expires in
+  under an hour" are feed entries.
   Mission names from the `Missions` event are only made readable from the
   internal name (`Mission_Delivery_name` becomes "Delivery") until the
   journal replays the `MissionAccepted`.
@@ -441,7 +476,27 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   sample `ShipLocker.json`. A widget test. German strings.
 - **Depends on:** T01. T04 if it shares the page.
 
-### T09: Crime and bounty monitor
+### T09: Crime and bounty monitor (done)
+
+- **Done:** `CrimeTracker` (`lib/crime/crime_tracker.dart`) folds `Bounty`
+  (each of `Rewards[]`, or the single `Faction`/`Reward` of a skimmer),
+  `FactionKillBond`/`CapShipBond` (combat bonds per awarding faction),
+  `RedeemVoucher` (per faction via `Factions[]` or `Faction`, partial amounts;
+  without a faction, all of that type), `Died` (unredeemed vouchers and bonds
+  are lost; fines and bounties stay), `CommitCrime` (fine or bounty per
+  faction, plus the last 50 crimes), `PayFines`/`PayBounties` (one faction or
+  `AllFines`) and `PayLegacyFines`. Faction symbols (`$faction_Empire;`) are
+  shown by name. It reaches clients as the `crime` state section. The new
+  "Vouchers & Legal" page (`lib/status/crime_page.dart`) shows bounty
+  vouchers, combat bonds, fines and bounties on you, per faction with totals,
+  plus the crimes of the session in words (`crimeName`). Feed entries: crime
+  committed (T06), vouchers redeemed, fines and bounties paid. Tests:
+  `test/crime/crime_test.dart`.
+- **Open:** the legal-state badge needs Status.json `LegalState` (T02).
+  Vouchers from before the newest log are unknown, because nothing is
+  persisted across sessions. Persisting the sheet on the server would fix
+  that.
+
 
 - **Why:** Players need to know which bounty vouchers are unredeemed (and
   worth how much, per faction) and which fines or bounties they carry before
@@ -598,7 +653,29 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   strings.
 - **Depends on:** T01. T02 lat/long for organic sample distance.
 
-### T17: EDSM journal upload (opt-in)
+### T17: EDSM journal upload (opt-in) (done)
+
+- **Done:** `EdsmJournalUpload` (`lib/edsm/edsm_journal_upload.dart`), started
+  by the server next to `EdsmAccount`. It is opt-in with "Send Journal to EDSM" in
+  the EDSM preferences (`edsm.sendData`, off by default; switching it on
+  stores `edsm.sendDataSince`, and older events are never sent; switching it
+  off drops the queue). No events of a beta (`gameversion` contains "beta").
+  Sending only happens with `EdsmAccount.apiKeyFor(commander)`, so only
+  once EDSM confirmed the key. A key of another commander (or none) drops
+  the queue, and a `203` from the journal API does the same and makes the
+  account check again. Each event gets `_systemAddress`, `_systemName`,
+  `_systemCoordinates`, `_marketId`, `_stationName` and `_shipId` as they
+  were at that event (EDMC's convention: `Undocked` clears the station
+  first). EDSM's discard list (`api-journal-v1/discard`) is fetched before
+  the first batch and honoured. Batches hold at most 50 events, one every
+  30 s, and at once on `Shutdown` or when a batch is full. When EDSM is
+  unreachable, it retries with backoff (30 s doubling to 15 min). The queue
+  (at most 2,000) is kept in the preferences over a restart. The status
+  (on/off, waiting, sent, last result and time, never the key) is shown in
+  the preferences and on the info screen, and reaches clients as the
+  `edsmUpload` state section. Tests: `test/edsm/edsm_journal_upload_test.dart`.
+- **Open:** EDSM's per-event `msgnum`s are not inspected (only the request's).
+
 
 - **Why:** Keep the EDSM travel log and flight history current without
   another tool running. EDDI's EDSM responder does this.
@@ -666,7 +743,26 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   non-marketable and zero-stock/zero-demand rules per schema doc).
 - **Depends on:** T18, T01, Cargo (done) for Market.json reading.
 
-### T20: Frontier Companion API data
+### T20: Frontier Companion API data (done)
+
+- **Done:** `lib/frontier/capi.dart` (`CompanionApi`: bearer token from
+  `FrontierAuth`, renewed once on 401; 204/404 mean "none", 418/5xx
+  "unavailable"; answers kept in `FrontierCache` for 5 min (profile), 15 min
+  (carrier), 30 min (goals); the market is never cached),
+  `lib/frontier/capi_model.dart` (fleet, carrier with hex vanity name,
+  community goals, `CapiState`), `lib/frontier/capi_service.dart` (server
+  only: asks on login, `LoadGame`, every 30 min, and after live journal events
+  - `Docked` → market and profile, shipyard events → profile, `Carrier*` →
+  carrier, `CommunityGoal*` → goals; no endpoint asked past the cache more
+  than once a minute; replayed events ask nothing). The CAPI market of the
+  station the player docked at goes to the cargo page (`OpenedMarket`), only
+  if the market id matches the docked one and the CAPI commander the journal
+  one. State reaches clients as the `capi` section. New "Fleet & Carrier"
+  page (`lib/status/fleet_page.dart`): ships with location and value (tap →
+  galaxy map), carrier (system, tritium, balance, reserved, free space,
+  docking access), community goals; a hint to log in at Frontier.
+  Tests: `test/frontier/capi_test.dart`. Not done: `/shipyard`, module
+  loadouts of stored ships (T13), carrier cargo/market orders (T22).
 
 - **Why:** The OAuth login exists but its data is unused. CAPI gives the full
   fleet with loadouts, fleet-carrier details, and market/shipyard data
@@ -899,6 +995,9 @@ Powerplay ranks from `SessionStorage().cmdr`.
   suggest; confirm them with recorded requests before relying on them.
 - EDAstro POI API used by EDDI's `NavigationService/EDAstro.cs`: its endpoint
   was not checked.
+- The layout of CAPI `/communitygoals`: `CapiGoal.listFromCapi` guesses it
+  (a list, or a map of goals, with `title`, `starsystem_name`, `market_name`,
+  `expiry`, `tier`, ...) and was not checked against a live answer.
 - Exact EDDN schema list beyond the 17 schema files visible in
   `EDDNResponder/Schemas` (the GitHub listing was truncated). The personal
   field removal list in T18 comes from EDDN docs as remembered; recheck each

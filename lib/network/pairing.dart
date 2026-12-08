@@ -1,3 +1,5 @@
+import 'package:edna/network/device_os.dart'
+    show ednaOperatingSystem, normalizeOperatingSystem;
 import 'package:edna/l10n/tr.dart';
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode, utf8;
@@ -244,6 +246,7 @@ Future<PairedPeer> pairWithServer({
         jsonEncode({
           'id': identity.id,
           'name': trust.deviceName,
+          'os': ednaOperatingSystem(),
           // The server has to know the certificate to accept it in the TLS
           // handshake of later connections, see `WebsocketServer`.
           'certificate': identity.certificatePem,
@@ -317,6 +320,7 @@ Future<PairedPeer> pairWithServer({
       fingerprint: serverFingerprint,
       host: host,
       port: port,
+      os: normalizeOperatingSystem(answer['os']),
     );
     await trust.rememberServer(peer);
     return peer;

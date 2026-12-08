@@ -1,3 +1,4 @@
+import 'package:edna/feed/feed_toasts.dart';
 import 'package:flutter/material.dart';
 
 /// The width from which the navigation is shown next to the page instead of
@@ -26,6 +27,8 @@ class AdaptiveShell extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
+    // The news of the feed shows over every page, see `FeedToasts`.
+    final body = FeedToasts(child: this.body);
     final wide = MediaQuery.sizeOf(context).width >= permanentNavigationWidth;
     if (!wide) {
       return Scaffold(appBar: appBar, body: body, drawer: navigation);

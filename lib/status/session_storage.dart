@@ -5,9 +5,15 @@ import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/missions/mission_model.dart' show Mission;
+import 'package:edna/feed/feed_model.dart' show FeedEntry;
+import 'package:edna/feed/feed_tracker.dart' show FeedTracker;
+import 'package:edna/edsm/edsm_journal_upload.dart';
+import 'package:edna/crime/crime_tracker.dart' show CrimeSheet, CrimeTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/player_journal/player_journal.dart';
-import 'package:edna/cargo/cargo_model.dart' show CargoHold, CargoTracker;
+import 'package:edna/cargo/cargo_model.dart'
+    show CargoHold, CargoTracker, OpenedMarket;
+import 'package:edna/frontier/capi_model.dart' show CapiState;
 import 'package:edna/commander/commander.dart' show Commander, CommanderTracker;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, JumpLog;
 import 'package:edna/chat/chat_model.dart';
@@ -73,6 +79,27 @@ class SessionStorage with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Takes [market] as the market of the station the player is at, see
+  /// `CapiService`.
+  void useMarket(final OpenedMarket market) {
+    cargoTracker.useMarket(market);
+    cargoChanges.value++;
+  }
+
+  /// What the Frontier Companion API tells - fleet, carrier, community goals:
+  /// from `CapiService` where the journal is read, from the server on
+  /// clients (the `capi` block of the game state).
+  CapiState? capi;
+  String? _capiJson;
+
+  void setCapi(final CapiState? value) {
+    final json = value == null ? null : jsonEncode(value.toJson());
+    if (json == _capiJson) return;
+    _capiJson = json;
+    capi = value;
+    notifyListeners();
+  }
+
   /// What the journal says about the commander, see [CommanderTracker].
   /// Only filled where the journal is read.
   final CommanderTracker commanderTracker = CommanderTracker();
@@ -104,6 +131,67 @@ class SessionStorage with ChangeNotifier {
     if (json == _missionsJson) return;
     _missionsJson = json;
     missions = value;
+  }
+
+  /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
+  /// Only filled where the journal is read.
+  final CrimeTracker crimeTracker = CrimeTracker();
+
+  /// The sheet of [crimeTracker], from the server on clients - the `crime`
+  /// block of the game state.
+  CrimeSheet crime = const CrimeSheet();
+  String? _crimeJson;
+
+  void _setCrime(final CrimeSheet value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _crimeJson) return;
+    _crimeJson = json;
+    crime = value;
+  }
+
+  /// The notable events of the session, see [FeedTracker]. Only filled where
+  /// the journal is read.
+  final FeedTracker feedTracker = FeedTracker();
+
+  /// The feed, oldest first: from [feedTracker], and from the server on
+  /// clients - the `feed` block of the game state.
+  List<FeedEntry> feed = const [];
+  int _feedLastId = 0;
+
+  /// How many entries of the feed reach clients: the newest.
+  static const int feedSent = 100;
+
+  void _setFeed(final List<FeedEntry> value) {
+    final last = value.isEmpty ? 0 : value.last.id;
+    if (last == _feedLastId && value.length == feed.length) return;
+    _feedLastId = last;
+    feed = value;
+  }
+
+  /// Looks once a minute for missions running out, see
+  /// [FeedTracker.checkMissions].
+  Timer? _missionCheck;
+
+  /// Runs [_checkMissions] once a minute while there are missions - and only
+  /// then, so that no timer runs for nothing.
+  void _watchMissions() {
+    if (missions.isEmpty) {
+      _missionCheck?.cancel();
+      _missionCheck = null;
+    } else {
+      _missionCheck ??= Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => _checkMissions(),
+      );
+    }
+  }
+
+  void _checkMissions() {
+    if (_isLoading) return;
+    if (feedTracker.checkMissions(missions, DateTime.now())) {
+      _setFeed(feedTracker.entries);
+      notifyListeners();
+    }
   }
 
   /// What the journal says about the wing of the player, see [WingTracker].
@@ -196,6 +284,48 @@ class SessionStorage with ChangeNotifier {
         apply: (json) => _setMissions(Mission.listFromJson(json)),
       ),
     );
+    StateSections.instance.register(
+      StateSection(
+        name: 'edsmUpload',
+        produce: () => EdsmJournalUpload.instance.isRunning
+            ? EdsmJournalUpload.instance.status.toJson()
+            : null,
+        apply: (json) =>
+            serverEdsmUploadStatus.value = EdsmUploadStatus.tryFromJson(json),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'capi',
+        produce: () => capi?.toJson(),
+        apply: (json) {
+          final state = CapiState.tryFromJson(json);
+          _capiJson = state == null ? null : jsonEncode(state.toJson());
+          capi = state;
+        },
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'crime',
+        produce: () => crime.isEmpty ? null : crime.toJson(),
+        apply: (json) =>
+            _setCrime(CrimeSheet.tryFromJson(json) ?? const CrimeSheet()),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'feed',
+        produce: () => [
+          for (final e
+              in feed.length > feedSent
+                  ? feed.sublist(feed.length - feedSent)
+                  : feed)
+            e.toJson(),
+        ],
+        apply: (json) => _setFeed(FeedEntry.listFromJson(json)),
+      ),
+    );
   }
 
   /// The records which make up the state of the session, i.e. what
@@ -222,6 +352,12 @@ class SessionStorage with ChangeNotifier {
     _setCmdr(null);
     missionTracker.clear();
     _setMissions(const []);
+    feedTracker.clear();
+    _setFeed(const []);
+    crimeTracker.clear();
+    _setCrime(const CrimeSheet());
+    _missionCheck?.cancel();
+    _missionCheck = null;
     wingTracker.clear();
     chatLog.clear();
     _setChat(const []);
@@ -269,10 +405,20 @@ class SessionStorage with ChangeNotifier {
     if (_subscription == null || _isLoading || !journal.hasLocalStatus) return;
     final status = journal.status;
     if (!status.online) return;
+    var changed = false;
     if (wingTracker.applyStatus(inWing: status.inWing)) {
       _setWing(wingTracker.wing);
-      notifyListeners();
+      changed = true;
     }
+    if (feedTracker.applyStatus(
+      inDanger: status.inDanger,
+      beingInterdicted: status.beingInterdicted,
+      lowFuel: status.lowFuel,
+    )) {
+      _setFeed(feedTracker.entries);
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   /// Takes over the state of the session from the server [state] describes,
@@ -280,6 +426,7 @@ class SessionStorage with ChangeNotifier {
   /// reached, which leaves no session known at all.
   void applyServerState(GameStateMessage? state) {
     PlayerJournal().removeListener(_onStatus);
+    _missionCheck?.cancel();
     _settleTimer?.cancel();
     _subscription?.cancel();
     _subscription = null;
@@ -321,6 +468,7 @@ class SessionStorage with ChangeNotifier {
         if (!_isLoading) return;
         _isLoading = false;
         _onStatus();
+        _checkMissions();
         notifyListeners();
       });
     }
@@ -357,6 +505,15 @@ class SessionStorage with ChangeNotifier {
     }
     if (missionTracker.apply(event.rawJson)) {
       _setMissions(missionTracker.missions);
+      _watchMissions();
+      updated = true;
+    }
+    if (crimeTracker.apply(event.rawJson)) {
+      _setCrime(crimeTracker.sheet);
+      updated = true;
+    }
+    if (feedTracker.apply(event.rawJson)) {
+      _setFeed(feedTracker.entries);
       updated = true;
     }
     final said = chatLog.apply(event);
@@ -421,6 +578,9 @@ class SessionStorage with ChangeNotifier {
 
   void clear() {
     PlayerJournal().removeListener(_onStatus);
+    _missionCheck?.cancel();
+    feedTracker.clear();
+    crimeTracker.clear();
     _settleTimer?.cancel();
     _clearRecords();
     tracker.clear();
@@ -449,6 +609,7 @@ class SessionStorage with ChangeNotifier {
 
   @override
   void dispose() {
+    _missionCheck?.cancel();
     _settleTimer?.cancel();
     _subscription?.cancel();
     super.dispose();

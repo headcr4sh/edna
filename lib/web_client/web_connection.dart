@@ -193,7 +193,7 @@ class WebClientConnection extends ChangeNotifier
     _name = normalized;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_nameKey, normalized);
-    _channel?.sink.add(DeviceNameMessage(normalized).encode());
+    _channel?.sink.add(DeviceNameMessage(normalized, os: 'web').encode());
     notifyListeners();
   }
 
@@ -214,7 +214,7 @@ class WebClientConnection extends ChangeNotifier
         _channel = channel;
         await channel.ready;
         channel.sink.add(WebAuthMessage(_token!).encode());
-        channel.sink.add(DeviceNameMessage(_name).encode());
+        channel.sink.add(DeviceNameMessage(_name, os: 'web').encode());
         final done = Completer<void>();
         channel.stream.listen(
           (final message) {

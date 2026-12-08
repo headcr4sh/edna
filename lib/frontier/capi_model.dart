@@ -1,0 +1,478 @@
+/// What the Frontier Companion API (CAPI) tells, as E.D.N.A. shows it: the
+/// fleet, the fleet carrier and the community goals of the commander. See
+/// `CapiService`.
+library;
+
+/// One ship of the fleet (CAPI `/profile`, `ships`).
+final class CapiShip {
+  const CapiShip({
+    required this.id,
+    required this.type,
+    this.name,
+    this.ident,
+    this.system,
+    this.station,
+    this.value,
+    this.current = false,
+  });
+
+  final int id;
+
+  /// The game's name of the type, e.g. `Krait_MkII`; see [shipTypeName].
+  final String type;
+
+  /// The name the player gave it.
+  final String? name;
+  final String? ident;
+
+  /// Where it is stored (or is, for the current ship).
+  final String? system;
+  final String? station;
+
+  /// What it is worth with its modules, in credits.
+  final int? value;
+
+  /// Whether the player flies it.
+  final bool current;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'type': type,
+    'name': ?name,
+    'ident': ?ident,
+    'system': ?system,
+    'station': ?station,
+    'value': ?value,
+    if (current) 'current': true,
+  };
+
+  static CapiShip? tryFromJson(final Object? json) {
+    if (json is! Map || json['id'] is! int || json['type'] is! String) {
+      return null;
+    }
+    return CapiShip(
+      id: json['id'] as int,
+      type: json['type'] as String,
+      name: _str(json['name']),
+      ident: _str(json['ident']),
+      system: _str(json['system']),
+      station: _str(json['station']),
+      value: json['value'] is int ? json['value'] as int : null,
+      current: json['current'] == true,
+    );
+  }
+
+  /// One entry of `ships` of CAPI `/profile`.
+  static CapiShip? fromCapi(final Object? json, {final int? currentId}) {
+    if (json is! Map) return null;
+    final id = _int(json['id']);
+    final type = _str(json['name']);
+    if (id == null || type == null) return null;
+    final value = json['value'];
+    final system = json['starsystem'];
+    final station = json['station'];
+    return CapiShip(
+      id: id,
+      type: type,
+      name: _str(json['shipName']),
+      ident: _str(json['shipID']),
+      system: system is Map ? _str(system['name']) : null,
+      station: station is Map ? _str(station['name']) : null,
+      value: value is Map ? _int(value['total']) : null,
+      current: id == currentId,
+    );
+  }
+}
+
+/// The fleet carrier of the commander (CAPI `/fleetcarrier`).
+final class CapiCarrier {
+  const CapiCarrier({
+    required this.callsign,
+    this.name,
+    this.system,
+    this.fuel,
+    this.balance,
+    this.reserved,
+    this.freeSpace,
+    this.dockingAccess,
+    this.notoriousAccess = false,
+    this.state,
+  });
+
+  final String callsign;
+  final String? name;
+  final String? system;
+
+  /// Tritium in the depot, in tons.
+  final int? fuel;
+
+  /// Credits in the bank of the carrier, and how many of them are reserved.
+  final int? balance;
+  final int? reserved;
+
+  /// Free space in the hold, in tons.
+  final int? freeSpace;
+
+  /// `all`, `squadronfriends`, `friends`, `squadron` or `none`.
+  final String? dockingAccess;
+  final bool notoriousAccess;
+
+  /// E.g. `normalOperation`, `pendingDecommission`.
+  final String? state;
+
+  Map<String, Object?> toJson() => {
+    'callsign': callsign,
+    'name': ?name,
+    'system': ?system,
+    'fuel': ?fuel,
+    'balance': ?balance,
+    'reserved': ?reserved,
+    'freeSpace': ?freeSpace,
+    'dockingAccess': ?dockingAccess,
+    if (notoriousAccess) 'notoriousAccess': true,
+    'state': ?state,
+  };
+
+  static CapiCarrier? tryFromJson(final Object? json) {
+    if (json is! Map || json['callsign'] is! String) return null;
+    int? i(final String k) => json[k] is int ? json[k] as int : null;
+    return CapiCarrier(
+      callsign: json['callsign'] as String,
+      name: _str(json['name']),
+      system: _str(json['system']),
+      fuel: i('fuel'),
+      balance: i('balance'),
+      reserved: i('reserved'),
+      freeSpace: i('freeSpace'),
+      dockingAccess: _str(json['dockingAccess']),
+      notoriousAccess: json['notoriousAccess'] == true,
+      state: _str(json['state']),
+    );
+  }
+
+  /// The answer of CAPI `/fleetcarrier`; `null` without a carrier.
+  static CapiCarrier? fromCapi(final Object? json) {
+    if (json is! Map) return null;
+    final names = json['name'];
+    final callsign = names is Map ? _str(names['callsign']) : null;
+    if (callsign == null) return null;
+    final finance = json['finance'];
+    final capacity = json['capacity'];
+    return CapiCarrier(
+      callsign: callsign,
+      name: names is Map ? _vanityName(names['vanityName']) : null,
+      system: _str(json['currentStarSystem']),
+      fuel: _int(json['fuel']),
+      balance:
+          _int(json['balance']) ??
+          (finance is Map ? _int(finance['bankBalance']) : null),
+      reserved: finance is Map ? _int(finance['bankReservedBalance']) : null,
+      freeSpace: capacity is Map ? _int(capacity['freeSpace']) : null,
+      dockingAccess: _str(json['dockingAccess']),
+      notoriousAccess: json['notoriousAccess'] == true,
+      state: _str(json['state']),
+    );
+  }
+
+  /// CAPI sends the name of a carrier as hex of its ASCII bytes.
+  static String? _vanityName(final Object? hex) {
+    if (hex is! String || hex.isEmpty) return null;
+    if (!RegExp(r'^([0-9A-Fa-f]{2})+$').hasMatch(hex)) return hex;
+    final codes = [
+      for (var i = 0; i < hex.length; i += 2)
+        int.parse(hex.substring(i, i + 2), radix: 16),
+    ];
+    return String.fromCharCodes(codes).trim();
+  }
+}
+
+/// A community goal the commander joined (CAPI `/communitygoals`).
+final class CapiGoal {
+  const CapiGoal({
+    required this.title,
+    this.system,
+    this.station,
+    this.expiry,
+    this.tier,
+    this.contribution,
+    this.percentile,
+  });
+
+  final String title;
+  final String? system;
+  final String? station;
+  final DateTime? expiry;
+  final int? tier;
+
+  /// What the commander contributed, and the top percentage band they are in.
+  final int? contribution;
+  final int? percentile;
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    'system': ?system,
+    'station': ?station,
+    'expiry': ?expiry?.toUtc().toIso8601String(),
+    'tier': ?tier,
+    'contribution': ?contribution,
+    'percentile': ?percentile,
+  };
+
+  static CapiGoal? tryFromJson(final Object? json) {
+    if (json is! Map || json['title'] is! String) return null;
+    return CapiGoal(
+      title: json['title'] as String,
+      system: _str(json['system']),
+      station: _str(json['station']),
+      expiry: DateTime.tryParse('${json['expiry']}'),
+      tier: json['tier'] is int ? json['tier'] as int : null,
+      contribution: json['contribution'] is int
+          ? json['contribution'] as int
+          : null,
+      percentile: json['percentile'] is int ? json['percentile'] as int : null,
+    );
+  }
+
+  /// The goals in an answer of CAPI `/communitygoals`. Its layout is not
+  /// documented: goals are looked for in a list at the top or in any list
+  /// value, and read with the names the journal's `CommunityGoal` uses, too.
+  static List<CapiGoal> listFromCapi(final Object? json) {
+    final candidates = <Object?>[
+      if (json is List) ...json,
+      if (json is Map)
+        for (final v in json.values)
+          if (v is List) ...v else if (v is Map) ...v.values,
+    ];
+    return [
+      for (final g in candidates)
+        if (g is Map)
+          if (_str(g['title']) ?? _str(g['Title']) case final title?)
+            CapiGoal(
+              title: title,
+              system: _str(g['starsystem_name']) ?? _str(g['SystemName']),
+              station: _str(g['market_name']) ?? _str(g['MarketName']),
+              expiry: _time(g['expiry'] ?? g['Expiry']),
+              tier:
+                  _int(g['tier'] ?? g['current_tier']) ??
+                  _tierOf(g['TierReached']),
+              contribution: _int(
+                g['player_contribution'] ?? g['PlayerContribution'],
+              ),
+              percentile: _int(
+                g['player_percentile_band'] ?? g['PlayerPercentileBand'],
+              ),
+            ),
+    ];
+  }
+}
+
+/// How far CAPI could be asked.
+enum CapiStatus {
+  /// Nobody is logged in at Frontier on this server.
+  notLoggedIn,
+
+  /// Being asked.
+  loading,
+
+  /// Answered.
+  ok,
+
+  /// Frontier's servers are down or in maintenance.
+  unavailable,
+}
+
+/// Everything of CAPI the pages show - the `capi` state section.
+final class CapiState {
+  const CapiState({
+    this.status = CapiStatus.notLoggedIn,
+    this.commander,
+    this.credits,
+    this.ships = const [],
+    this.carrier,
+    this.goals = const [],
+    this.updated,
+  });
+
+  final CapiStatus status;
+
+  /// The commander of the Frontier account.
+  final String? commander;
+  final int? credits;
+
+  /// The fleet, the current ship first.
+  final List<CapiShip> ships;
+  final CapiCarrier? carrier;
+  final List<CapiGoal> goals;
+
+  /// When the profile was read.
+  final DateTime? updated;
+
+  CapiState copyWith({
+    final CapiStatus? status,
+    final String? commander,
+    final int? credits,
+    final List<CapiShip>? ships,
+    final CapiCarrier? carrier,
+    final bool noCarrier = false,
+    final List<CapiGoal>? goals,
+    final DateTime? updated,
+  }) => CapiState(
+    status: status ?? this.status,
+    commander: commander ?? this.commander,
+    credits: credits ?? this.credits,
+    ships: ships ?? this.ships,
+    carrier: noCarrier ? null : carrier ?? this.carrier,
+    goals: goals ?? this.goals,
+    updated: updated ?? this.updated,
+  );
+
+  Map<String, Object?> toJson() => {
+    'status': status.name,
+    'commander': ?commander,
+    'credits': ?credits,
+    if (ships.isNotEmpty) 'ships': [for (final s in ships) s.toJson()],
+    'carrier': ?carrier?.toJson(),
+    if (goals.isNotEmpty) 'goals': [for (final g in goals) g.toJson()],
+    'updated': ?updated?.toUtc().toIso8601String(),
+  };
+
+  static CapiState? tryFromJson(final Object? json) {
+    if (json is! Map) return null;
+    return CapiState(
+      status:
+          CapiStatus.values.asNameMap()[json['status']] ??
+          CapiStatus.notLoggedIn,
+      commander: _str(json['commander']),
+      credits: json['credits'] is int ? json['credits'] as int : null,
+      ships: [
+        if (json['ships'] is List)
+          for (final s in json['ships'] as List) ?CapiShip.tryFromJson(s),
+      ],
+      carrier: CapiCarrier.tryFromJson(json['carrier']),
+      goals: [
+        if (json['goals'] is List)
+          for (final g in json['goals'] as List) ?CapiGoal.tryFromJson(g),
+      ],
+      updated: DateTime.tryParse('${json['updated']}'),
+    );
+  }
+}
+
+/// The fleet in an answer of CAPI `/profile`: `ships` is a map by id - or,
+/// for some accounts, a list. The current ship first, then by value.
+List<CapiShip> fleetFromProfile(final Map<String, Object?> profile) {
+  final commander = profile['commander'];
+  final currentId = commander is Map ? _int(commander['currentShipId']) : null;
+  final raw = profile['ships'];
+  final entries = raw is Map ? raw.values : (raw is List ? raw : const []);
+  final ships = [
+    for (final s in entries) ?CapiShip.fromCapi(s, currentId: currentId),
+  ];
+  ships.sort((a, b) {
+    if (a.current != b.current) return a.current ? -1 : 1;
+    return (b.value ?? 0).compareTo(a.value ?? 0);
+  });
+  return ships;
+}
+
+/// The items of an answer of CAPI `/market`, shaped like those of
+/// `Market.json`, so that the cargo page takes them as the market the player
+/// has open.
+List<Map<String, dynamic>> marketItemsFromCapi(
+  final Map<String, Object?> json,
+) {
+  final commodities = json['commodities'];
+  if (commodities is! List) return const [];
+  return [
+    for (final c in commodities)
+      if (c is Map && _str(c['name']) != null)
+        <String, dynamic>{
+          'Name': '\$${_str(c['name'])!.toLowerCase()}_name;',
+          'Name_Localised': ?_str(c['locName']),
+          'SellPrice': ?_int(c['sellPrice']),
+          'BuyPrice': ?_int(c['buyPrice']),
+          'Demand': ?_int(c['demand']),
+          'Stock': ?_int(c['stock']),
+        },
+  ];
+}
+
+/// `Krait_MkII` as `Krait Mk II`, `Type9` as `Type-9 Heavy`: the name of a
+/// ship type for players.
+String shipTypeName(final String type) {
+  final known = _shipNames[type.toLowerCase()];
+  if (known != null) return known;
+  return type
+      .replaceAll('_', ' ')
+      .replaceAllMapped(RegExp(r'(?<=[a-z])(?=[A-Z])'), (_) => ' ')
+      .trim();
+}
+
+const Map<String, String> _shipNames = {
+  'adder': 'Adder',
+  'anaconda': 'Anaconda',
+  'asp': 'Asp Explorer',
+  'asp_scout': 'Asp Scout',
+  'belugaliner': 'Beluga Liner',
+  'cobramkiii': 'Cobra Mk III',
+  'cobramkiv': 'Cobra Mk IV',
+  'cobramkv': 'Cobra Mk V',
+  'corsair': 'Corsair',
+  'cutter': 'Imperial Cutter',
+  'diamondback': 'Diamondback Scout',
+  'diamondbackxl': 'Diamondback Explorer',
+  'dolphin': 'Dolphin',
+  'eagle': 'Eagle',
+  'empire_courier': 'Imperial Courier',
+  'empire_eagle': 'Imperial Eagle',
+  'empire_trader': 'Imperial Clipper',
+  'explorer_nx': 'Caspian Explorer',
+  'federation_corvette': 'Federal Corvette',
+  'federation_dropship': 'Federal Dropship',
+  'federation_dropship_mkii': 'Federal Assault Ship',
+  'federation_gunship': 'Federal Gunship',
+  'ferdelance': 'Fer-de-Lance',
+  'hauler': 'Hauler',
+  'independant_trader': 'Keelback',
+  'krait_light': 'Krait Phantom',
+  'krait_mkii': 'Krait Mk II',
+  'mamba': 'Mamba',
+  'mandalay': 'Mandalay',
+  'orca': 'Orca',
+  'panthermkii': 'Panther Clipper Mk II',
+  'python': 'Python',
+  'python_nx': 'Python Mk II',
+  'sidewinder': 'Sidewinder',
+  'type6': 'Type-6 Transporter',
+  'type7': 'Type-7 Transporter',
+  'type8': 'Type-8 Transporter',
+  'type9': 'Type-9 Heavy',
+  'type9_military': 'Type-10 Defender',
+  'typex': 'Alliance Chieftain',
+  'typex_2': 'Alliance Crusader',
+  'typex_3': 'Alliance Challenger',
+  'viper': 'Viper Mk III',
+  'viper_mkiv': 'Viper Mk IV',
+  'vulture': 'Vulture',
+};
+
+String? _str(final Object? v) => v is String && v.isNotEmpty ? v : null;
+
+/// CAPI sends numbers as numbers - or as strings.
+int? _int(final Object? v) => switch (v) {
+  final num n => n.toInt(),
+  final String s => num.tryParse(s)?.toInt(),
+  _ => null,
+};
+
+DateTime? _time(final Object? v) {
+  if (v is! String) return null;
+  return DateTime.tryParse(v) ??
+      DateTime.tryParse('${v.replaceFirst(' ', 'T')}Z');
+}
+
+int? _tierOf(final Object? v) {
+  if (v is num) return v.toInt();
+  if (v is! String) return null;
+  return int.tryParse(RegExp(r'\d+').firstMatch(v)?.group(0) ?? '');
+}

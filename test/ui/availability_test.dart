@@ -14,11 +14,15 @@ void main() {
   testWidgets('a client without connection hides what needs the server', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({'app.mode': 'client', 'app.locale': 'en'});
+    SharedPreferences.setMockInitialValues({
+      'app.mode': 'client',
+      'app.locale': 'en',
+    });
     await EdnaAppSettings().initialize();
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    // Tall enough for the whole drawer: its list builds what is in view.
+    await tester.binding.setSurfaceSize(const Size(1280, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     serverLinkState.value = ServerLinkState.failed;
     await tester.pumpWidget(EdnaApp());

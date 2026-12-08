@@ -1,0 +1,136 @@
+import 'dart:convert' show jsonDecode;
+
+import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/frontier/frontier_cache.dart' show FrontierCache;
+import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/network/response_cache.dart' show ResponseCache;
+import 'package:edna/version.dart' show ednaVersion;
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:http/http.dart' as http;
+
+/// The endpoints of the Frontier Companion API E.D.N.A. uses, with how long
+/// an answer is good for. Frontier asks applications to call CAPI as rarely
+/// as they can: the cache answers within that time.
+enum CapiEndpoint {
+  profile('/profile', Duration(minutes: 5)),
+  market('/market', Duration(minutes: 2)),
+  fleetCarrier('/fleetcarrier', Duration(minutes: 15)),
+  communityGoals('/communitygoals', Duration(minutes: 30));
+
+  const CapiEndpoint(this.path, this.maxAge);
+
+  final String path;
+  final Duration maxAge;
+
+  /// Whether answers are kept in `FrontierCache`, which `FrontierAuth`
+  /// refreshes every half hour. Not the market: it is of the station the
+  /// player is docked at, and only then worth asking for.
+  bool get cached => this != CapiEndpoint.market;
+}
+
+/// What became of a CAPI request.
+enum CapiOutcome {
+  /// Answered: see [CapiAnswer.json].
+  ok,
+
+  /// Nothing there: e.g. no fleet carrier (HTTP 204).
+  none,
+
+  /// Nobody logged in at Frontier, or the login ended.
+  notLoggedIn,
+
+  /// Frontier is down, in maintenance (HTTP 418), or not reachable.
+  unavailable,
+}
+
+typedef CapiAnswer = ({CapiOutcome outcome, Object? json});
+
+/// The Frontier Companion API (`companion.orerve.net`), asked with the tokens
+/// of the Frontier login of this server, see [FrontierAuth].
+///
+/// A refused token (HTTP 401) is renewed once and the request tried again.
+class CompanionApi {
+  CompanionApi({
+    final http.Client Function()? client,
+    final Future<String?> Function()? token,
+    final Future<String?> Function()? renewToken,
+    final ResponseCache? cache,
+    this.host = 'companion.orerve.net',
+  }) : _client = client ?? http.Client.new,
+       _token = token ?? (() => FrontierAuth().accessToken()),
+       _renewToken = renewToken ?? (() => FrontierAuth().renewedAccessToken()),
+       _store = cache ?? FrontierCache();
+
+  final http.Client Function() _client;
+  final Future<String?> Function() _token;
+  final Future<String?> Function() _renewToken;
+  final ResponseCache _store;
+  final String host;
+
+  String _url(final CapiEndpoint e) => 'https://$host${e.path}';
+
+  /// Asks [endpoint]; an answer of less than [maxAge] (by default the one of
+  /// the endpoint) is taken from the cache.
+  Future<CapiAnswer> get(
+    final CapiEndpoint endpoint, {
+    final Duration? maxAge,
+  }) async {
+    if (!ExternalAccess.allowed) {
+      return (outcome: CapiOutcome.unavailable, json: null);
+    }
+    final url = _url(endpoint);
+    if (endpoint.cached) {
+      final cached = await _store.read(url, maxAge: maxAge ?? endpoint.maxAge);
+      if (cached != null) return (outcome: CapiOutcome.ok, json: cached);
+    }
+    var token = await _token();
+    if (token == null) return (outcome: CapiOutcome.notLoggedIn, json: null);
+    var response = await _ask(url, token);
+    if (response?.statusCode == 401) {
+      token = await _renewToken();
+      if (token == null) return (outcome: CapiOutcome.notLoggedIn, json: null);
+      response = await _ask(url, token);
+    }
+    switch (response?.statusCode) {
+      case null || 418 || >= 500:
+        return (outcome: CapiOutcome.unavailable, json: null);
+      case 401 || 403:
+        return (outcome: CapiOutcome.notLoggedIn, json: null);
+      case 204 || 404:
+        return (outcome: CapiOutcome.none, json: null);
+      case 200:
+        final Object? json;
+        try {
+          json = jsonDecode(response!.body);
+        } on FormatException {
+          return (outcome: CapiOutcome.unavailable, json: null);
+        }
+        if (endpoint.cached && json is Map<String, Object?>) {
+          await _store.write(url, json);
+        }
+        return (outcome: CapiOutcome.ok, json: json);
+    }
+    return (outcome: CapiOutcome.unavailable, json: null);
+  }
+
+  Future<http.Response?> _ask(final String url, final String token) async {
+    final client = _client();
+    try {
+      return await client
+          .get(
+            Uri.parse(url),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Accept': 'application/json',
+              'User-Agent': 'E.D.N.A./$ednaVersion',
+            },
+          )
+          .timeout(const Duration(seconds: 30));
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. CAPI: $url failed: $error');
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+}

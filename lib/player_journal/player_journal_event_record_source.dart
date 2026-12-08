@@ -3,6 +3,7 @@ import 'dart:io' show Directory, File, FileSystemException, WebSocket;
 import 'dart:math' show Random;
 import 'dart:convert' show jsonDecode, LineSplitter, Utf8Decoder;
 
+import 'package:edna/network/device_os.dart' show ednaOperatingSystem;
 import 'package:edna/input/action_emitter.dart'
     show ActionException, ActionTransport;
 import 'package:edna/input/game_action.dart' show GameAction;
@@ -554,7 +555,7 @@ class WebsocketPlayerJournalEventRecordSource
     if (socket == null || name == _lastSentName) return;
     _lastSentName = name;
     try {
-      socket.add(DeviceNameMessage(name).encode());
+      socket.add(DeviceNameMessage(name, os: ednaOperatingSystem()).encode());
     } on Object catch (error) {
       debugPrint('E.D.N.A. WS client: could not send the device name: $error');
     }
@@ -570,6 +571,7 @@ class WebsocketPlayerJournalEventRecordSource
         _trust.updatePeerName(
           fingerprint: _serverFingerprint,
           name: serverName.name,
+          os: serverName.os,
           isClient: false,
         ),
       );

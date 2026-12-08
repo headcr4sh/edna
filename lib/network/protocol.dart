@@ -42,6 +42,9 @@ class Protocol {
   /// The field carrying the name of a [DeviceNameMessage].
   static const String nameField = 'name';
 
+  /// The operating system of a device, see `ednaOperatingSystem`.
+  static const String osField = 'os';
+
   /// The value of [typeField] for [KeyPressMessage]s.
   static const String keyPressType = 'keyPress';
 
@@ -182,13 +185,18 @@ Map<String, Object?>? _jsonObject(final String text) {
 /// by both servers and clients: on connecting and whenever the player renames
 /// the device.
 final class DeviceNameMessage {
-  const DeviceNameMessage(this.name);
+  const DeviceNameMessage(this.name, {this.os});
 
   final String name;
+
+  /// The operating system of the device, see `ednaOperatingSystem`; `null`
+  /// from older versions.
+  final String? os;
 
   String encode() => jsonEncode(<String, String>{
     Protocol.typeField: Protocol.deviceNameType,
     Protocol.nameField: name,
+    Protocol.osField: ?os,
   });
 
   /// Decodes [message], `null` if it is not a device name.
@@ -199,8 +207,9 @@ final class DeviceNameMessage {
       return null;
     }
     final name = decoded[Protocol.nameField];
+    final os = decoded[Protocol.osField];
     return name is String && name.trim().isNotEmpty
-        ? DeviceNameMessage(name)
+        ? DeviceNameMessage(name, os: os is String ? os : null)
         : null;
   }
 }

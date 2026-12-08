@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:edna/help/about_page.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/inara/inara.dart' show Inara;
+import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
+import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/settings/settings_page.dart';
@@ -44,6 +46,9 @@ import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/missions_page.dart';
+import 'package:edna/status/feed_page.dart';
+import 'package:edna/status/crime_page.dart';
+import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/status/camera_suite_page.dart';
@@ -75,6 +80,9 @@ class _EdnaAppState extends State<EdnaApp> {
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
     'comms': () => const ChatPage(),
+    'feed': () => const FeedPage(),
+    'crime': () => const CrimePage(),
+    'fleet': () => const FleetPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -123,6 +131,9 @@ class _EdnaAppState extends State<EdnaApp> {
     'wing',
     'camera_suite',
     'comms',
+    'feed',
+    'crime',
+    'fleet',
     'galnet_news',
   };
 
@@ -247,6 +258,9 @@ class _EdnaAppState extends State<EdnaApp> {
     'wing' => tr('Wing'),
     'pilot_information' => tr('Pilot Information'),
     'comms' => tr('Comms'),
+    'feed' => tr('Feed'),
+    'crime' => tr('Vouchers & Legal'),
+    'fleet' => tr('Fleet & Carrier'),
     'galnet_news' => tr('Galnet News'),
     _ => page,
   };
@@ -380,6 +394,8 @@ class _EdnaAppState extends State<EdnaApp> {
         GalaxyService.instance.stop();
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
+        EdsmJournalUpload.instance.stop();
+        CapiService.instance.stop();
         HudColors().stopWatching();
         HudColors().matrix = null;
         actions.configure(EdnaAppMode.dummy);
@@ -435,6 +451,8 @@ class _EdnaAppState extends State<EdnaApp> {
         GalaxyService.instance.stop();
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
+        EdsmJournalUpload.instance.stop();
+        CapiService.instance.stop();
         HudColors().stopWatching();
         inara.stop();
       } else {
@@ -464,6 +482,11 @@ class _EdnaAppState extends State<EdnaApp> {
         // The EDSM key is checked against the commander of the journal before
         // it is used for anything.
         EdsmAccount.instance.start();
+        // With the key confirmed, and if the player opted in, the journal goes
+        // to their EDSM travel log.
+        EdsmJournalUpload.instance.listenTo(_eventRecordSource);
+        // And with the Frontier login, what the Companion API knows.
+        CapiService.instance.listenTo(_eventRecordSource);
         // The colours of the HUD of the game are the colours of the app, and of
         // its clients.
         HudColors().watch();
@@ -816,6 +839,39 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.forum_outlined),
                           onTap: () {
                             currentPage = 'comms';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('crime') == 'crime')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'crime',
+                          title: Text(tr('Vouchers & Legal').toUpperCase()),
+                          subtitle: Text(navSubtitle('crime')),
+                          leading: const Icon(Icons.gavel),
+                          onTap: () {
+                            currentPage = 'crime';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('fleet') == 'fleet')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'fleet',
+                          title: Text(tr('Fleet & Carrier').toUpperCase()),
+                          subtitle: Text(navSubtitle('fleet')),
+                          leading: const Icon(Icons.directions_boat_outlined),
+                          onTap: () {
+                            currentPage = 'fleet';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('feed') == 'feed')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'feed',
+                          title: Text(tr('Feed').toUpperCase()),
+                          subtitle: Text(navSubtitle('feed')),
+                          leading: const Icon(Icons.notifications_none),
+                          onTap: () {
+                            currentPage = 'feed';
                             Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),

@@ -6,6 +6,9 @@ import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/missions_page.dart';
+import 'package:edna/status/feed_page.dart';
+import 'package:edna/status/crime_page.dart';
+import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/on_foot_page.dart';
 import 'package:edna/status/pilot_information_page.dart';
@@ -367,6 +370,24 @@ class _WebShellState extends State<WebShell> {
           () => const PilotInformationPage(),
         ),
       _Page('comms', tr('Comms'), Icons.forum_outlined, () => const ChatPage()),
+      _Page(
+        'crime',
+        tr('Vouchers & Legal'),
+        Icons.gavel,
+        () => const CrimePage(),
+      ),
+      _Page(
+        'fleet',
+        tr('Fleet & Carrier'),
+        Icons.directions_boat_outlined,
+        () => const FleetPage(),
+      ),
+      _Page(
+        'feed',
+        tr('Feed'),
+        Icons.notifications_none,
+        () => const FeedPage(),
+      ),
       _Page(
         'galnet_news',
         tr('Galnet News'),

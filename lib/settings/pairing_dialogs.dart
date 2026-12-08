@@ -1,3 +1,5 @@
+import 'package:edna/network/device_os.dart'
+    show operatingSystemIcon, operatingSystemName;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show Timer;
@@ -18,6 +20,11 @@ import 'package:qr_flutter/qr_flutter.dart';
 /// with.
 bool get canScanQrCodes =>
     Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+
+/// The operating system of [client]: as it told, or - for browsers of older
+/// versions, which did not tell - `web`.
+String? _osOfClient(final PairedPeer client) =>
+    client.os ?? (isWebFingerprint(client.fingerprint) ? 'web' : null);
 
 /// The clients a server is paired with, listed in place: each can be unpaired,
 /// and new ones can be paired.
@@ -48,11 +55,14 @@ class PairedClientsList extends StatelessWidget {
             ),
           for (final client in clients)
             ListTile(
-              leading: const Icon(Icons.devices_outlined),
+              leading: Icon(operatingSystemIcon(_osOfClient(client))),
               title: Text(client.name),
               subtitle: Text(
-                '${isWebFingerprint(client.fingerprint) ? '${tr('Web browser')} · ' : ''}'
-                '${client.id}',
+                [
+                  if (_osOfClient(client) case final os?)
+                    operatingSystemName(os),
+                  client.id,
+                ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -295,6 +305,22 @@ class PairedServersList extends StatelessWidget {
   final String? selectedId;
   final void Function(PairedPeer? server) onSelected;
 
+  /// Where [server] was reached, and on which operating system it runs: as
+  /// it told when pairing or connecting, else as it announces in the network.
+  static String _serverLine(final PairedPeer server) {
+    final os =
+        server.os ??
+        MdnsManager.instance.services
+            .where((s) => s.serverId == server.id)
+            .map((s) => s.os)
+            .nonNulls
+            .firstOrNull;
+    return [
+      '${server.host}:${server.port}',
+      if (os != null) operatingSystemName(os),
+    ].join(' · ');
+  }
+
   Future<void> _paired(final Future<PairedPeer?> pairing) async {
     final paired = await pairing;
     if (paired != null) onSelected(paired);
@@ -367,6 +393,7 @@ class PairedServersList extends StatelessWidget {
             ),
           for (final server in servers)
             ListTile(
+              key: ValueKey('paired-server-${server.id}'),
               leading: Icon(
                 server.id == selectedId
                     ? Icons.radio_button_checked
@@ -377,9 +404,9 @@ class PairedServersList extends StatelessWidget {
                 server.id == selectedId &&
                         serverLinkState.value == ServerLinkState.failed &&
                         serverConnectionIssue.value != null
-                    ? '${server.host}:${server.port}\n'
+                    ? '${_serverLine(server)}\n'
                           '${serverConnectionIssue.value}'
-                    : '${server.host}:${server.port}',
+                    : _serverLine(server),
               ),
               isThreeLine:
                   server.id == selectedId &&
@@ -421,9 +448,11 @@ class PairedServersList extends StatelessWidget {
                 leading: const Icon(Icons.dns_outlined),
                 title: Text(svc.name),
                 subtitle: Text(
-                  svc.version == null
-                      ? svc.endpoint
-                      : '${svc.endpoint} · v${svc.version}',
+                  [
+                    svc.endpoint,
+                    if (svc.os != null) operatingSystemName(svc.os!),
+                    if (svc.version != null) 'v${svc.version}',
+                  ].join(' · '),
                 ),
                 onTap: () => _paired(
                   showPairManuallyDialog(

@@ -1,0 +1,256 @@
+import 'dart:async' show StreamSubscription, Timer, unawaited;
+
+import 'package:edna/commander_match.dart' show sameCommander;
+import 'package:edna/frontier/capi.dart';
+import 'package:edna/frontier/capi_model.dart';
+import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
+import 'package:edna/player_journal/player_journal.dart'
+    show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
+
+/// Keeps what the Frontier Companion API knows - the fleet, the fleet
+/// carrier, the community goals - in `SessionStorage.capi`, and hands the
+/// market of the station the player docked at to the cargo page.
+///
+/// It asks when the player logs in at Frontier, when the game starts, and
+/// when the journal says that something CAPI knows changed: a docking (the
+/// market, and where the ships are), a change of ships, carrier events,
+/// community goal events. Every half hour it asks again. Frontier wants CAPI
+/// asked rarely: no endpoint is asked anew within [minGap].
+///
+/// Runs where the journal is read only; clients see the `capi` section.
+class CapiService {
+  CapiService({final CompanionApi? api, final SessionStorage? session})
+    : _api = api ?? CompanionApi(),
+      _sessionOverride = session;
+
+  static final CapiService instance = CapiService();
+
+  /// The least time between two questions to one endpoint which are not
+  /// answered from the cache.
+  static const Duration minGap = Duration(minutes: 1);
+
+  /// How long after a docking the market is asked for: CAPI needs a moment.
+  static Duration dockDelay = const Duration(seconds: 5);
+
+  final CompanionApi _api;
+  final SessionStorage? _sessionOverride;
+  SessionStorage get _session => _sessionOverride ?? SessionStorage();
+
+  StreamSubscription<PlayerJournalEventRecord>? _subscription;
+  Timer? _periodic;
+  final Map<CapiEndpoint, Timer> _pending = {};
+  final Map<CapiEndpoint, DateTime> _asked = {};
+  FrontierAuthStatus? _auth;
+
+  /// The market the player docked at, as the journal says.
+  int? _dockedMarket;
+  bool _replaying = true;
+
+  CapiState get _state => _session.capi ?? const CapiState();
+
+  void listenTo(final PlayerJournalEventRecordSource source) {
+    stop();
+    _replaying = true;
+    _subscription = source.stream().listen(onEvent);
+    FrontierAuth().addListener(_onAuth);
+    _onAuth();
+    _periodic = Timer.periodic(
+      const Duration(minutes: 30),
+      (_) => unawaited(refreshAll()),
+    );
+  }
+
+  void stop() {
+    _subscription?.cancel();
+    _subscription = null;
+    FrontierAuth().removeListener(_onAuth);
+    _periodic?.cancel();
+    _periodic = null;
+    for (final t in _pending.values) {
+      t.cancel();
+    }
+    _pending.clear();
+    _auth = null;
+  }
+
+  void _onAuth() {
+    final status = FrontierAuth().state.status;
+    if (status == _auth) return;
+    _auth = status;
+    if (status == FrontierAuthStatus.loggedIn) {
+      unawaited(refreshAll());
+    } else if (status == FrontierAuthStatus.loggedOut) {
+      _session.setCapi(const CapiState());
+    }
+  }
+
+  /// Asks every endpoint, from the cache where it is fresh enough.
+  Future<void> refreshAll() async {
+    await refresh(CapiEndpoint.profile);
+    await refresh(CapiEndpoint.fleetCarrier);
+    await refresh(CapiEndpoint.communityGoals);
+  }
+
+  /// Takes one event of the journal; public for tests.
+  void onEvent(final PlayerJournalEventRecord record) {
+    final json = record.rawJson;
+    final event = json['event'];
+    // The journal is replayed at the start: old events are no news, but
+    // where the player is docked is.
+    final live =
+        DateTime.now().difference(record.timestamp) <
+        const Duration(minutes: 2);
+    switch (event) {
+      case 'Docked':
+        _dockedMarket = json['MarketID'] is num
+            ? (json['MarketID'] as num).toInt()
+            : null;
+        if (live) {
+          _soon(CapiEndpoint.market, delay: dockDelay);
+          _soon(CapiEndpoint.profile, delay: dockDelay);
+        }
+      case 'Location' when json['Docked'] == true:
+        _dockedMarket = json['MarketID'] is num
+            ? (json['MarketID'] as num).toInt()
+            : null;
+      case 'Location' || 'Undocked' || 'FSDJump':
+        _dockedMarket = null;
+      case 'LoadGame' when live:
+        _soon(CapiEndpoint.profile);
+        _soon(CapiEndpoint.fleetCarrier);
+        _soon(CapiEndpoint.communityGoals);
+      case 'ShipyardSwap' ||
+              'ShipyardBuy' ||
+              'ShipyardSell' ||
+              'ShipyardTransfer' ||
+              'ShipyardNew' ||
+              'SellShipOnRebuy' ||
+              'SetUserShipName'
+          when live:
+        _soon(CapiEndpoint.profile);
+      case 'CarrierJump' ||
+              'CarrierStats' ||
+              'CarrierFinance' ||
+              'CarrierDepositFuel' ||
+              'CarrierBankTransfer' ||
+              'CarrierDockingPermission' ||
+              'CarrierNameChange' ||
+              'CarrierBuy' ||
+              'CarrierDecommission' ||
+              'CarrierCancelDecommission'
+          when live:
+        _soon(CapiEndpoint.fleetCarrier);
+      case 'CommunityGoal' ||
+              'CommunityGoalJoin' ||
+              'CommunityGoalReward' ||
+              'CommunityGoalDiscard'
+          when live:
+        _soon(CapiEndpoint.communityGoals);
+    }
+    if (live) _replaying = false;
+  }
+
+  /// Asks [endpoint] anew after [delay], once however often it is asked for
+  /// meanwhile.
+  void _soon(
+    final CapiEndpoint endpoint, {
+    final Duration delay = const Duration(seconds: 2),
+  }) {
+    _pending[endpoint] ??= Timer(delay, () {
+      _pending.remove(endpoint);
+      unawaited(refresh(endpoint, fresh: true));
+    });
+  }
+
+  /// Asks [endpoint]; with [fresh] past the cache, unless it was asked less
+  /// than [minGap] ago.
+  Future<void> refresh(
+    final CapiEndpoint endpoint, {
+    final bool fresh = false,
+  }) async {
+    if (FrontierAuth().state.status != FrontierAuthStatus.loggedIn &&
+        _sessionOverride == null) {
+      return;
+    }
+    final last = _asked[endpoint];
+    final mayAsk = last == null || DateTime.now().difference(last) >= minGap;
+    if (fresh && mayAsk) _asked[endpoint] = DateTime.now();
+    if (_state.status == CapiStatus.notLoggedIn) {
+      _session.setCapi(_state.copyWith(status: CapiStatus.loading));
+    }
+    final answer = await _api.get(
+      endpoint,
+      maxAge: fresh && mayAsk ? Duration.zero : null,
+    );
+    switch (answer.outcome) {
+      case CapiOutcome.notLoggedIn:
+        _session.setCapi(const CapiState());
+        return;
+      case CapiOutcome.unavailable:
+        _session.setCapi(_state.copyWith(status: CapiStatus.unavailable));
+        return;
+      case CapiOutcome.none:
+        if (endpoint == CapiEndpoint.fleetCarrier) {
+          _session.setCapi(_state.copyWith(noCarrier: true));
+        }
+        return;
+      case CapiOutcome.ok:
+        _take(endpoint, answer.json);
+    }
+  }
+
+  void _take(final CapiEndpoint endpoint, final Object? json) {
+    var state = _state.copyWith(status: CapiStatus.ok);
+    switch (endpoint) {
+      case CapiEndpoint.profile:
+        if (json is! Map<String, Object?>) return;
+        final commander = json['commander'];
+        state = state.copyWith(
+          commander: commander is Map && commander['name'] is String
+              ? commander['name'] as String
+              : null,
+          credits: commander is Map && commander['credits'] is num
+              ? (commander['credits'] as num).toInt()
+              : null,
+          ships: fleetFromProfile(json),
+          updated: DateTime.now(),
+        );
+      case CapiEndpoint.fleetCarrier:
+        final carrier = CapiCarrier.fromCapi(json);
+        state = carrier == null
+            ? state.copyWith(noCarrier: true)
+            : state.copyWith(carrier: carrier);
+      case CapiEndpoint.communityGoals:
+        state = state.copyWith(goals: CapiGoal.listFromCapi(json));
+      case CapiEndpoint.market:
+        if (json is Map<String, Object?>) _useMarket(json);
+    }
+    _session.setCapi(state);
+  }
+
+  /// The market of the station the player is docked at, for the cargo page:
+  /// only if it is that station, and the account the one of the journal.
+  void _useMarket(final Map<String, Object?> json) {
+    final id = json['id'] is num ? (json['id'] as num).toInt() : null;
+    final station = json['name'];
+    if (id == null || id != _dockedMarket || station is! String) return;
+    final journal = _session.commander?.name;
+    final account = _state.commander;
+    if (journal != null &&
+        account != null &&
+        !sameCommander(journal, account)) {
+      return;
+    }
+    _session.useMarket((
+      marketId: id,
+      station: station,
+      system: _session.fsdJump?.starsystem ?? _session.location?.starsystem,
+      items: marketItemsFromCapi(json),
+    ));
+  }
+
+  /// Whether the replay of the journal is still going on, for tests.
+  bool get replaying => _replaying;
+}
