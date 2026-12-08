@@ -244,6 +244,14 @@ class FeedTracker {
               : cleanCommanderName(json['From'] as String)),
           'text': ?s('Message'),
         });
+      case 'ProspectedAsteroid':
+        final motherlode =
+            s('MotherlodeMaterial_Localised') ?? s('MotherlodeMaterial');
+        if (motherlode == null) return false;
+        return add('motherlode', FeedCategory.mining, FeedSeverity.success, {
+          'material': motherlode,
+          'content': ?s('Content_Localised'),
+        });
       case 'CarrierJumpRequest':
         return add('carrierJump', FeedCategory.carrier, FeedSeverity.info, {
           'system': ?s('SystemName'),

@@ -10,6 +10,7 @@ enum FeedCategory {
   comms,
   commander,
   carrier,
+  mining,
 }
 
 /// How much a feed entry matters: it decides its colour.

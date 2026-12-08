@@ -191,8 +191,15 @@ class Status with ChangeNotifier {
   /// status file is current, see [Status.fromServer].
   final bool? _online;
 
-  bool get online =>
-      _online ?? DateTime.now().difference(_timestamp).inSeconds < 60;
+  /// How long the status file may go unwritten before the game counts as
+  /// offline. Long: the game writes it only when something changes, and a
+  /// game which freezes for a while - or idles - is still running.
+  static const Duration staleAfter = Duration(minutes: 5);
+
+  /// How long ago the game wrote this status.
+  Duration get age => DateTime.now().difference(_timestamp);
+
+  bool get online => _online ?? age < staleAfter;
   bool get offline => !online;
 
   /// The raw flags, see [Status.fromServer].

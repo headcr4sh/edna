@@ -82,8 +82,11 @@ visual (see T06 and T21).
   failed, instead of "connection lost".
 - **Crashed games:** a session ending without `Shutdown` (crash, kill) is
   over once the game process is gone (`/proc` on Linux, `tasklist` on
-  Windows, `lib/player_journal/game_process.dart`) and Status.json is stale -
-  checked when the replay settles and every 15 s while the game runs.
+  Windows, `lib/player_journal/game_process.dart`) and Status.json is older
+  than a minute - checked when the replay settles and every 15 s while the
+  game runs. Otherwise the game counts as offline only once Status.json is
+  older than `Status.staleAfter` (5 min, was 60 s): a game which freezes for
+  a while is not taken for gone.
   `test/status/game_start_stop_test.dart` plays app-first, game-first,
   restart, crash and missing-directory orders with real log files.
 - **Steam journal on Linux** (`lib/player_journal/steam_journal.dart`):
@@ -119,7 +122,7 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Odyssey ShipLocker and suits | Ship locker events | Backpack summary only | partial |
 | Mission monitor | Missions, destinations, expiry | Missions page: by destination, countdown, reward, cargo/passengers/targets, wing, failed/complete/hand-in states, jump to the galaxy map (`lib/missions/`); feed entries | present |
 | Crime and bounty monitor | Fines, bounties, factors search | Vouchers & Legal page: bounty vouchers, combat bonds, fines and bounties on you per faction, crimes of the session (`lib/crime/`) | present (no factors search, see T11) |
-| Plotted route (NavRoute) | Route inspection | None (galaxy map shows flown jumps only) | missing |
+| Plotted route (NavRoute) | Route inspection | Route page (jumps left, distance, star classes, scoopable stars, warning before 3+ jumps without one) and the remaining route drawn on the galaxy map (`lib/galaxy_map/nav_route.dart`) | present |
 | Route planning (neutron, carrier, galaxy plotter) | Via Spansh | None | missing |
 | Nearest services (factors, material trader, tech broker, scoopable star) | Query types `nearest`, `facilitator`, `scoop`, `encoded`/`raw`/`manufactured`, `guardian`, `human` | EDSM sphere lookup of nearby systems only | missing |
 | Bookmarks and points of interest | Yes (Navigation monitor, EDAstro) | None | missing |
@@ -137,8 +140,8 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Frontier Companion API | Profile, market, shipyard, fleet carrier | Profile (fleet, credits), market of the docked station, fleet carrier, community goals (`lib/frontier/capi*.dart`); no shipyard | present |
 | Event feed and notifications | Via speech responder | Feed page and toasts on every device, per-device category settings (`lib/feed/`) | present (visual replacement) |
 | Scripting responder (Cottle) | Yes | n/a | replaced by visual rules (T21) |
-| Mining (prospector, refined) | Events | None | missing |
-| Community goals | Events | CAPI `/communitygoals` on the Fleet & Carrier page (refreshed on `CommunityGoal*` events) | partial (journal `CommunityGoal` not parsed, see T27) |
+| Mining (prospector, refined) | Events | Mining page: last prospector in large type, highlighted materials per device, motherlode, tons refined per commodity and per hour, limpets; feed entry for motherlodes (`lib/mining/`) | present (no ring hotspots) |
+| Community goals | Events | Joined goals from the journal on the Galnet page (tier progress, contribution, percentile, reward, time left; `lib/community/`); CAPI goals on the Fleet & Carrier page | present |
 | Powerplay and factions (BGS) | Events | Controlling faction from EDSM only | partial |
 | Colonisation | Events | None | missing |
 | VoiceAttack, TTS, personalities | Yes | Excluded | excluded |
@@ -348,7 +351,19 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   test. German names for the categories and the page.
 - **Depends on:** T01.
 
-### T05: Plotted route (NavRoute)
+### T05: Plotted route (NavRoute) (done)
+
+- **Done:** `lib/galaxy_map/nav_route.dart` (`RouteStop`, `NavRoute`,
+  `NavRouteTracker`): `NavRoute` plots from `NavRoute.json` (the companion
+  file) or the event's own `Route`, `NavRouteClear` clears, `FSDJump`/
+  `CarrierJump`/`Location` move the player along it (or off it). Scoopable =
+  K, G, B, F, O, A, M and their giants. `route` section. Route page
+  (`lib/status/route_page.dart`): destination, jumps and light years left,
+  every stop with star class and a fuel badge, a warning when the next 3+
+  jumps have no star to scoop at, tap a stop for the galaxy map. The galaxy
+  map draws the remaining route dashed, scoopable stops green. Tests:
+  `test/galaxy_map/nav_route_test.dart`. Not done: fuel-based warning (needs
+  T02 fuel data).
 
 - **Why:** Show the plotted route on the phone: jumps left, star classes,
   scoopable stars, and stretches without a scoopable star. EDDI calls this
@@ -820,7 +835,18 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   A widget test. German strings.
 - **Depends on:** T01. T10 for routing, T20 optional.
 
-### T23: Mining assistant
+### T23: Mining assistant (done)
+
+- **Done:** `lib/mining/mining_tracker.dart` (`Prospect`, `MiningSession`,
+  `MiningTracker`; reset on `LoadGame`), `mining` section, Mining page
+  (`lib/status/mining_page.dart`): last prospector (materials largest first,
+  content, remaining, motherlode), stars to highlight materials (per device,
+  `EdnaAppSettings.miningHighlights`), tons refined per commodity, tons per
+  hour (from the first mining event to the last ton, after 5 min), limpets,
+  cores cracked. Feed entry `motherlode` in the new `mining` feed category.
+  Tests: `test/mining/mining_test.dart`. Not done: ring hotspots from
+  `SAASignalsFound`, a feed entry for highlighted materials (the feed is
+  made on the server, highlights are per device).
 
 - **Why:** Prospector results on a second screen are a classic phone use:
   content, materials and percentages, remaining, plus a refined tally per
@@ -907,7 +933,15 @@ Powerplay ranks from `SessionStorage().cmdr`.
   German strings.
 - **Depends on:** T02 for surface bookmarks.
 
-### T27: Community goals
+### T27: Community goals (done)
+
+- **Done:** `lib/community/community_goals.dart` (`CommunityGoal`,
+  `CommunityGoalTracker`: `CommunityGoal` replaces the list,
+  `CommunityGoalReward`/`CommunityGoalDiscard` end one), `communityGoals`
+  section (not `stateRecords`), panel on the Galnet page
+  (`lib/community/community_goals_panel.dart`) with tier progress bar,
+  contribution, percentile or top rank, reward and a countdown. Tests:
+  `test/community/community_goals_test.dart`.
 
 - **Why:** Show progress, tier and time left of joined CGs.
 - **Data source:** `CommunityGoal` (CurrentGoals[] with Title, SystemName,

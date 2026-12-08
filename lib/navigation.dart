@@ -29,6 +29,15 @@ String appBarText(final String page) {
         tr('{n} ships', {'n': '${session.capi!.ships.length}'}),
     ],
     'system_map' || 'cargo' || 'bounty_hunting' || 'missions' => [?system],
+    'route' => [
+      if (session.navRoute.destination case final d?) d.system,
+      if (!session.navRoute.isEmpty && !session.navRoute.arrived)
+        tr('{n} jumps', {'n': '${session.navRoute.jumpsLeft}'}),
+    ],
+    'mining' => [
+      if (session.mining.totalRefined > 0) '${session.mining.totalRefined} t',
+      ?system,
+    ],
     'galaxy_map' => [
       session.galaxyMap?.current?.name ?? tr('Position unknown'),
     ],
@@ -222,6 +231,8 @@ const Map<String, String> navSubtitles = {
   'galaxy_map': 'Where You Are & Have Been',
   'bounty_hunting': 'Hunting Grounds (I.N.T.R.A.)',
   'missions': 'Destinations & Time Left',
+  'route': 'Plotted Jumps & Fuel Stars',
+  'mining': 'Prospector & Refinery',
   'cargo': 'Hold & Selling Prices',
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',

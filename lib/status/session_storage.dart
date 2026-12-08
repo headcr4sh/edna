@@ -9,6 +9,11 @@ import 'package:edna/feed/feed_model.dart' show FeedEntry;
 import 'package:edna/feed/feed_tracker.dart' show FeedTracker;
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/crime/crime_tracker.dart' show CrimeSheet, CrimeTracker;
+import 'package:edna/community/community_goals.dart'
+    show CommunityGoal, CommunityGoalTracker;
+import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
+import 'package:edna/mining/mining_tracker.dart'
+    show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/player_journal/game_process.dart'
     show isGameProcessRunning;
@@ -151,6 +156,45 @@ class SessionStorage with ChangeNotifier {
     crime = value;
   }
 
+  /// The route the player plotted, see [NavRouteTracker]; from the server on
+  /// clients - the `route` block of the game state.
+  final NavRouteTracker navRouteTracker = NavRouteTracker();
+  NavRoute navRoute = const NavRoute();
+  String? _navRouteJson;
+
+  void _setNavRoute(final NavRoute value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _navRouteJson) return;
+    _navRouteJson = json;
+    navRoute = value;
+  }
+
+  /// What the player mined, see [MiningTracker]; from the server on clients -
+  /// the `mining` block of the game state.
+  final MiningTracker miningTracker = MiningTracker();
+  MiningSession mining = const MiningSession();
+  String? _miningJson;
+
+  void _setMining(final MiningSession value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _miningJson) return;
+    _miningJson = json;
+    mining = value;
+  }
+
+  /// The community goals the player joined, see [CommunityGoalTracker]; from
+  /// the server on clients - the `communityGoals` block of the game state.
+  final CommunityGoalTracker communityGoalTracker = CommunityGoalTracker();
+  List<CommunityGoal> communityGoals = const [];
+  String? _communityGoalsJson;
+
+  void _setCommunityGoals(final List<CommunityGoal> value) {
+    final json = jsonEncode([for (final g in value) g.toJson()]);
+    if (json == _communityGoalsJson) return;
+    _communityGoalsJson = json;
+    communityGoals = value;
+  }
+
   /// The notable events of the session, see [FeedTracker]. Only filled where
   /// the journal is read.
   final FeedTracker feedTracker = FeedTracker();
@@ -289,11 +333,14 @@ class SessionStorage with ChangeNotifier {
   @visibleForTesting
   static Future<bool?> Function() gameProcessCheck = isGameProcessRunning;
 
-  /// Whether the status file of the game is old, see `Status.online`;
-  /// replaced by tests.
+  /// Whether the status file of the game is old for the crash check: a minute
+  /// is enough here - shorter than `Status.staleAfter` - because the process
+  /// being gone is checked too, and a frozen game still has its process.
+  /// Replaced by tests.
   @visibleForTesting
   static bool Function() statusStale = () =>
-      !PlayerJournal().hasLocalStatus || PlayerJournal().status.offline;
+      !PlayerJournal().hasLocalStatus ||
+      PlayerJournal().status.age > const Duration(minutes: 1);
 
   @visibleForTesting
   static Duration processCheckInterval = const Duration(seconds: 15);
@@ -325,6 +372,32 @@ class SessionStorage with ChangeNotifier {
           _capiJson = state == null ? null : jsonEncode(state.toJson());
           capi = state;
         },
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'route',
+        produce: () => navRoute.isEmpty ? null : navRoute.toJson(),
+        apply: (json) =>
+            _setNavRoute(NavRoute.tryFromJson(json) ?? const NavRoute()),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'mining',
+        produce: () => mining.isEmpty ? null : mining.toJson(),
+        apply: (json) => _setMining(
+          MiningSession.tryFromJson(json) ?? const MiningSession(),
+        ),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'communityGoals',
+        produce: () => communityGoals.isEmpty
+            ? null
+            : [for (final g in communityGoals) g.toJson()],
+        apply: (json) => _setCommunityGoals(CommunityGoal.listFromJson(json)),
       ),
     );
     StateSections.instance.register(
@@ -378,6 +451,12 @@ class SessionStorage with ChangeNotifier {
     _setFeed(const []);
     crimeTracker.clear();
     _setCrime(const CrimeSheet());
+    navRouteTracker.clear();
+    _setNavRoute(const NavRoute());
+    miningTracker.clear();
+    _setMining(const MiningSession());
+    communityGoalTracker.clear();
+    _setCommunityGoals(const []);
     _missionCheck?.cancel();
     _missionCheck = null;
     wingTracker.clear();
@@ -606,6 +685,18 @@ class SessionStorage with ChangeNotifier {
       _setCrime(crimeTracker.sheet);
       updated = true;
     }
+    if (navRouteTracker.apply(event.rawJson, companion: event.companion)) {
+      _setNavRoute(navRouteTracker.route);
+      updated = true;
+    }
+    if (miningTracker.apply(event.rawJson)) {
+      _setMining(miningTracker.session);
+      updated = true;
+    }
+    if (communityGoalTracker.apply(event.rawJson)) {
+      _setCommunityGoals(communityGoalTracker.goals);
+      updated = true;
+    }
     if (feedTracker.apply(event.rawJson)) {
       _setFeed(feedTracker.entries);
       updated = true;
@@ -675,6 +766,9 @@ class SessionStorage with ChangeNotifier {
     _missionCheck?.cancel();
     feedTracker.clear();
     crimeTracker.clear();
+    navRouteTracker.clear();
+    miningTracker.clear();
+    communityGoalTracker.clear();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;

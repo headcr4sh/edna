@@ -2,6 +2,7 @@ import 'dart:async' show Timer;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:edna/galaxy_map/nav_route.dart' show NavRoute;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/system_lookup.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -91,7 +92,10 @@ class GalaxyMapPage extends StatelessWidget {
         listenable: session,
         builder: (final context, _) {
           if (session.isLoading) return const EliteSpinner(size: 80);
-          return GalaxyMapView(map: session.galaxyMap ?? const GalaxyMap());
+          return GalaxyMapView(
+            map: session.galaxyMap ?? const GalaxyMap(),
+            route: session.navRoute,
+          );
         },
       ),
     );
@@ -99,10 +103,17 @@ class GalaxyMapPage extends StatelessWidget {
 }
 
 class GalaxyMapView extends StatefulWidget {
-  GalaxyMapView({super.key, required this.map, final SystemLookup? lookup})
-    : lookup = lookup ?? SystemLookup();
+  GalaxyMapView({
+    super.key,
+    required this.map,
+    this.route = const NavRoute(),
+    final SystemLookup? lookup,
+  }) : lookup = lookup ?? SystemLookup();
 
   final GalaxyMap map;
+
+  /// The plotted route, drawn ahead of the player.
+  final NavRoute route;
 
   /// Where the details of systems and the search come from beyond the map.
   final SystemLookup lookup;
@@ -374,6 +385,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
                 child: CustomPaint(
                   painter: GalaxyPainter(
                     map: widget.map,
+                    route: widget.route,
                     view: view,
                     selected: _selected,
                     accent: EdnaTheme.orange,
@@ -781,6 +793,7 @@ String formatLightYears(final double ly) {
 class GalaxyPainter extends CustomPainter {
   GalaxyPainter({
     required this.map,
+    this.route = const NavRoute(),
     required this.view,
     required this.selected,
     required this.accent,
@@ -788,6 +801,7 @@ class GalaxyPainter extends CustomPainter {
   });
 
   final GalaxyMap map;
+  final NavRoute route;
   final GalaxyViewport view;
   final GalaxySystem? selected;
   final Color accent;
@@ -806,6 +820,7 @@ class GalaxyPainter extends CustomPainter {
     _visited(canvas, size);
     if (showNearby) _nearby(canvas, size);
     _trail(canvas, size);
+    _route(canvas, size);
     _landmarks(canvas, size);
     _current(canvas, size);
     final s = selected;
@@ -911,6 +926,41 @@ class GalaxyPainter extends CustomPainter {
     }
   }
 
+  /// The rest of the plotted route: dashes from stop to stop, a dot at each
+  /// stop where fuel can be scooped.
+  void _route(final Canvas canvas, final Size size) {
+    if (route.isEmpty || route.arrived) return;
+    final stops = [
+      if (route.position >= 0) route.stops[route.position],
+      ...route.ahead,
+    ].where((s) => s.hasPosition).toList();
+    final line = Paint()
+      ..strokeWidth = 1.5
+      ..color = Colors.white.withValues(alpha: 0.75);
+    for (var i = 1; i < stops.length; i++) {
+      final a = view.toScreen(stops[i - 1].x!, stops[i - 1].z!, size);
+      final b = view.toScreen(stops[i].x!, stops[i].z!, size);
+      final length = (b - a).distance;
+      if (length < 1) continue;
+      final step = (b - a) / length;
+      for (var d = 0.0; d < length; d += 8) {
+        canvas.drawLine(a + step * d, a + step * math.min(d + 4, length), line);
+      }
+    }
+    for (final s in stops.skip(1)) {
+      final p = view.toScreen(s.x!, s.z!, size);
+      if (!_onScreen(p, size)) continue;
+      canvas.drawCircle(
+        p,
+        s == stops.last ? 4 : 2,
+        Paint()
+          ..color = s.scoopable
+              ? Colors.lightGreenAccent.withValues(alpha: 0.9)
+              : Colors.white.withValues(alpha: 0.9),
+      );
+    }
+  }
+
   void _landmarks(final Canvas canvas, final Size size) {
     for (final s in galaxyLandmarks) {
       final p = view.toScreen(s.x, s.z, size);
@@ -977,6 +1027,7 @@ class GalaxyPainter extends CustomPainter {
   @override
   bool shouldRepaint(final GalaxyPainter old) =>
       old.map != map ||
+      old.route != route ||
       old.view.centerX != view.centerX ||
       old.view.centerZ != view.centerZ ||
       old.view.pixelsPerLy != view.pixelsPerLy ||

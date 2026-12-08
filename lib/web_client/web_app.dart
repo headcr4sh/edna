@@ -8,6 +8,8 @@ import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
 import 'package:edna/status/crime_page.dart';
+import 'package:edna/status/mining_page.dart';
+import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/on_foot_page.dart';
@@ -340,6 +342,13 @@ class _WebShellState extends State<WebShell> {
         tr('Missions'),
         Icons.assignment_outlined,
         () => const MissionsPage(),
+      ),
+      _Page('route', tr('Route'), Icons.route, () => const RoutePage()),
+      _Page(
+        'mining',
+        tr('Mining'),
+        Icons.diamond_outlined,
+        () => const MiningPage(),
       ),
       _Page(
         'galaxy_map',

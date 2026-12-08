@@ -1,0 +1,254 @@
+/// How much material an asteroid holds, as a prospector limpet tells.
+enum AsteroidContent { low, medium, high }
+
+/// What a prospector limpet found in an asteroid (`ProspectedAsteroid`).
+final class Prospect {
+  const Prospect({
+    required this.at,
+    this.materials = const [],
+    this.content,
+    this.remaining,
+    this.motherlode,
+  });
+
+  final DateTime at;
+
+  /// The materials and their share in per cent, the largest first.
+  final List<({String name, double percent})> materials;
+  final AsteroidContent? content;
+
+  /// How much of the asteroid is left to mine, in per cent.
+  final double? remaining;
+
+  /// The material of a motherlode (core) to crack, `null` if there is none.
+  final String? motherlode;
+
+  Map<String, Object?> toJson() => {
+    'at': at.toUtc().toIso8601String(),
+    'materials': [
+      for (final m in materials) {'name': m.name, 'percent': m.percent},
+    ],
+    'content': ?content?.name,
+    'remaining': ?remaining,
+    'motherlode': ?motherlode,
+  };
+
+  static Prospect? tryFromJson(final Object? json) {
+    if (json is! Map) return null;
+    final at = DateTime.tryParse('${json['at']}');
+    if (at == null) return null;
+    final materials = json['materials'];
+    return Prospect(
+      at: at,
+      materials: [
+        if (materials is List)
+          for (final m in materials)
+            if (m is Map && m['name'] is String && m['percent'] is num)
+              (
+                name: m['name'] as String,
+                percent: (m['percent'] as num).toDouble(),
+              ),
+      ],
+      content: AsteroidContent.values
+          .where((c) => c.name == json['content'])
+          .firstOrNull,
+      remaining: json['remaining'] is num
+          ? (json['remaining'] as num).toDouble()
+          : null,
+      motherlode: json['motherlode'] is String
+          ? json['motherlode'] as String
+          : null,
+    );
+  }
+}
+
+/// What the player mined in this session of the game.
+final class MiningSession {
+  const MiningSession({
+    this.lastProspect,
+    this.refined = const {},
+    this.started,
+    this.lastRefined,
+    this.prospectors = 0,
+    this.collectors = 0,
+    this.prospected = 0,
+    this.cracked = 0,
+  });
+
+  final Prospect? lastProspect;
+
+  /// Tons refined per commodity.
+  final Map<String, int> refined;
+
+  /// The first mining of the session: a limpet, a prospect or a ton refined.
+  final DateTime? started;
+  final DateTime? lastRefined;
+
+  /// Limpets launched: prospectors and collectors.
+  final int prospectors;
+  final int collectors;
+
+  /// Asteroids prospected, and cores cracked.
+  final int prospected;
+  final int cracked;
+
+  int get totalRefined => refined.values.fold(0, (a, b) => a + b);
+
+  bool get isEmpty =>
+      lastProspect == null &&
+      refined.isEmpty &&
+      prospectors == 0 &&
+      collectors == 0 &&
+      cracked == 0;
+
+  /// Tons refined per hour, from [started] to the last ton; `null` before
+  /// five minutes of mining, which tell nothing yet.
+  double? get tonsPerHour {
+    final from = started, to = lastRefined;
+    if (from == null || to == null) return null;
+    final span = to.difference(from);
+    if (span < const Duration(minutes: 5)) return null;
+    return totalRefined / (span.inSeconds / 3600);
+  }
+
+  Map<String, Object?> toJson() => {
+    if (lastProspect != null) 'prospect': lastProspect!.toJson(),
+    if (refined.isNotEmpty) 'refined': refined,
+    if (started != null) 'started': started!.toUtc().toIso8601String(),
+    if (lastRefined != null)
+      'lastRefined': lastRefined!.toUtc().toIso8601String(),
+    if (prospectors > 0) 'prospectors': prospectors,
+    if (collectors > 0) 'collectors': collectors,
+    if (prospected > 0) 'prospected': prospected,
+    if (cracked > 0) 'cracked': cracked,
+  };
+
+  static MiningSession? tryFromJson(final Object? json) {
+    if (json is! Map) return null;
+    int count(final String key) => json[key] is int ? json[key] as int : 0;
+    final refined = json['refined'];
+    return MiningSession(
+      lastProspect: Prospect.tryFromJson(json['prospect']),
+      refined: {
+        if (refined is Map)
+          for (final e in refined.entries)
+            if (e.value is int) '${e.key}': e.value as int,
+      },
+      started: DateTime.tryParse('${json['started']}'),
+      lastRefined: DateTime.tryParse('${json['lastRefined']}'),
+      prospectors: count('prospectors'),
+      collectors: count('collectors'),
+      prospected: count('prospected'),
+      cracked: count('cracked'),
+    );
+  }
+}
+
+/// Folds the journal into the [MiningSession]: `ProspectedAsteroid`,
+/// `MiningRefined`, `AsteroidCracked`, `LaunchDrone`. A new session of the
+/// game (`LoadGame`) starts a new tally.
+class MiningTracker {
+  MiningSession _session = const MiningSession();
+  MiningSession get session => _session;
+
+  void clear() => _session = const MiningSession();
+
+  /// Takes the journal event [json] into account; returns whether the
+  /// session changed.
+  bool apply(final Map<String, dynamic> json) {
+    final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
+    final s = _session;
+    MiningSession next({
+      final Prospect? lastProspect,
+      final Map<String, int>? refined,
+      final DateTime? lastRefined,
+      final int? prospectors,
+      final int? collectors,
+      final int? prospected,
+      final int? cracked,
+    }) => MiningSession(
+      lastProspect: lastProspect ?? s.lastProspect,
+      refined: refined ?? s.refined,
+      started: s.started ?? at,
+      lastRefined: lastRefined ?? s.lastRefined,
+      prospectors: prospectors ?? s.prospectors,
+      collectors: collectors ?? s.collectors,
+      prospected: prospected ?? s.prospected,
+      cracked: cracked ?? s.cracked,
+    );
+    switch (json['event']) {
+      case 'LoadGame':
+        if (s.isEmpty) return false;
+        _session = const MiningSession();
+        return true;
+      case 'ProspectedAsteroid':
+        if (at == null) return false;
+        final materials = json['Materials'];
+        final list = [
+          if (materials is List)
+            for (final m in materials)
+              if (m is Map && m['Proportion'] is num)
+                if (_name(m, 'Name') case final name?)
+                  (name: name, percent: (m['Proportion'] as num).toDouble()),
+        ]..sort((a, b) => b.percent.compareTo(a.percent));
+        _session = next(
+          lastProspect: Prospect(
+            at: at,
+            materials: list,
+            content: _content(json['Content']),
+            remaining: json['Remaining'] is num
+                ? (json['Remaining'] as num).toDouble()
+                : null,
+            motherlode: _name(json, 'MotherlodeMaterial'),
+          ),
+          prospected: s.prospected + 1,
+        );
+        return true;
+      case 'MiningRefined':
+        final type = _name(json, 'Type');
+        if (type == null || at == null) return false;
+        _session = next(
+          refined: {...s.refined, type: (s.refined[type] ?? 0) + 1},
+          lastRefined: at,
+        );
+        return true;
+      case 'AsteroidCracked':
+        _session = next(cracked: s.cracked + 1);
+        return true;
+      case 'LaunchDrone':
+        switch (json['Type']) {
+          case 'Prospector':
+            _session = next(prospectors: s.prospectors + 1);
+            return true;
+          case 'Collection':
+            _session = next(collectors: s.collectors + 1);
+            return true;
+        }
+    }
+    return false;
+  }
+
+  /// `$AsteroidMaterialContent_High;` and the like.
+  static AsteroidContent? _content(final Object? symbol) {
+    if (symbol is! String) return null;
+    final s = symbol.toLowerCase();
+    if (s.contains('high')) return AsteroidContent.high;
+    if (s.contains('medium')) return AsteroidContent.medium;
+    if (s.contains('low')) return AsteroidContent.low;
+    return null;
+  }
+
+  /// A material name: localised if the journal has it, else the symbol made
+  /// readable (`$painite_name;` → `Painite`, `LowTemperatureDiamond` stays).
+  static String? _name(final Map<dynamic, dynamic> json, final String key) {
+    final localised = json['${key}_Localised'];
+    if (localised is String && localised.isNotEmpty) return localised;
+    final v = json[key];
+    if (v is! String || v.isEmpty) return null;
+    var name = v;
+    if (name.startsWith(r'$') && name.endsWith('_name;')) {
+      name = name.substring(1, name.length - '_name;'.length);
+    }
+    return name[0].toUpperCase() + name.substring(1);
+  }
+}

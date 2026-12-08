@@ -1,6 +1,7 @@
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 
+import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/navigation.dart' show appBarText, appBarSubtext;
 import 'package:edna/network/response_cache.dart' show ResponseCache;
@@ -80,6 +81,32 @@ void main() {
     final after = view.zoomed(3, focus, size).toWorld(focus, size);
     expect(after.$1, closeTo(before.$1, 1e-9));
     expect(after.$2, closeTo(before.$2, 1e-9));
+  });
+
+  testWidgets('the plotted route is drawn ahead of the player', (tester) async {
+    const map = GalaxyMap(current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0));
+    const route = NavRoute(
+      stops: [
+        RouteStop(system: 'Sol', x: 0, y: 0, z: 0, starClass: 'G'),
+        RouteStop(system: 'Next', x: 5, y: 0, z: 5, starClass: 'DA'),
+        RouteStop(system: 'Last', x: 9, y: 0, z: 2, starClass: 'K'),
+        RouteStop(system: 'Nowhere'),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalaxyMapView(map: map, route: route, lookup: lookup),
+        ),
+      ),
+    );
+    final painter = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((c) => c.painter)
+        .whereType<GalaxyPainter>()
+        .single;
+    expect(painter.route, same(route));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('map page shows the current system and opens a card on tap', (

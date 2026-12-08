@@ -25,6 +25,7 @@ const _edsmSendDataSinceKey = 'edsm.sendDataSince';
 const _edsmQueueKey = 'edsm.journalQueue';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
+const _miningHighlightsKey = 'mining.highlights';
 
 class EdnaAppSettings with ChangeNotifier {
   static final EdnaAppSettings _instance = EdnaAppSettings._internal();
@@ -469,6 +470,15 @@ class EdnaAppSettings with ChangeNotifier {
 
   set feedHidden(final Set<String> categories) =>
       _saveList(_feedHiddenKey, categories);
+
+  /// The materials this device highlights in prospector results, by the
+  /// name the journal gives them (e.g. `Painite`).
+  Set<String> get miningHighlights => _isInitialized
+      ? {...?_preferences.getStringList(_miningHighlightsKey)}
+      : const {};
+
+  set miningHighlights(final Set<String> materials) =>
+      _saveList(_miningHighlightsKey, materials);
 
   void _saveList(final String key, final Set<String> values) {
     if (!_isInitialized) return;

@@ -1,3 +1,5 @@
+import 'package:edna/community/community_goals_panel.dart'
+    show SessionCommunityGoals;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'article.dart';
@@ -72,7 +74,18 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(
+    children: [
+      // The community goals the player joined fit with the news.
+      const Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: SessionCommunityGoals(),
+      ),
+      Expanded(child: _news(context)),
+    ],
+  );
+
+  Widget _news(final BuildContext context) {
     return FutureBuilder<List<Article>>(
       future: _newsFuture,
       builder: (context, snapshot) {

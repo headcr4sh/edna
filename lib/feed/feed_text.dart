@@ -126,6 +126,7 @@ String feedText(final FeedEntry entry) {
     'carrierJump' => tr('Carrier jump to {system} requested', {
       'system': str('system'),
     }),
+    'motherlode' => tr('Motherlode: {material}', {'material': str('material')}),
     'communityGoal' => tr('Community goal {title}: tier {tier} reached', {
       'title': str('title'),
       'tier': str('tier'),
@@ -166,6 +167,7 @@ String feedCategoryName(final FeedCategory category) => switch (category) {
   FeedCategory.comms => tr('Comms'),
   FeedCategory.commander => tr('Commander'),
   FeedCategory.carrier => tr('Fleet carrier'),
+  FeedCategory.mining => tr('Mining'),
 };
 
 IconData feedCategoryIcon(final FeedCategory category) => switch (category) {
@@ -178,4 +180,5 @@ IconData feedCategoryIcon(final FeedCategory category) => switch (category) {
   FeedCategory.comms => Icons.mail_outline,
   FeedCategory.commander => Icons.military_tech_outlined,
   FeedCategory.carrier => Icons.directions_boat_outlined,
+  FeedCategory.mining => Icons.diamond_outlined,
 };

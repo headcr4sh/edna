@@ -48,6 +48,8 @@ import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
 import 'package:edna/status/crime_page.dart';
+import 'package:edna/status/mining_page.dart';
+import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
@@ -77,6 +79,8 @@ class _EdnaAppState extends State<EdnaApp> {
     'bounty_hunting': () => const BountyHuntingPage(),
     'cargo': () => const CargoPage(),
     'missions': () => const MissionsPage(),
+    'route': () => const RoutePage(),
+    'mining': () => const MiningPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
     'comms': () => const ChatPage(),
@@ -128,6 +132,8 @@ class _EdnaAppState extends State<EdnaApp> {
     'bounty_hunting',
     'cargo',
     'missions',
+    'route',
+    'mining',
     'wing',
     'camera_suite',
     'comms',
@@ -254,6 +260,8 @@ class _EdnaAppState extends State<EdnaApp> {
     'bounty_hunting' => tr('Bounty Hunting'),
     'cargo' => tr('Cargo'),
     'missions' => tr('Missions'),
+    'route' => tr('Route'),
+    'mining' => tr('Mining'),
     'camera_suite' => tr('Camera Suite'),
     'wing' => tr('Wing'),
     'pilot_information' => tr('Pilot Information'),
@@ -762,6 +770,28 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.assignment_outlined),
                           onTap: () {
                             currentPage = 'missions';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('route') == 'route')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'route',
+                          title: Text(tr('Route').toUpperCase()),
+                          subtitle: Text(navSubtitle('route')),
+                          leading: const Icon(Icons.route),
+                          onTap: () {
+                            currentPage = 'route';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('mining') == 'mining')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'mining',
+                          title: Text(tr('Mining').toUpperCase()),
+                          subtitle: Text(navSubtitle('mining')),
+                          leading: const Icon(Icons.diamond_outlined),
+                          onTap: () {
+                            currentPage = 'mining';
                             Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
