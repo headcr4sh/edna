@@ -1,0 +1,251 @@
+/// Where credits of a session came from, or went to.
+enum EarningKind {
+  exploration('Exploration data'),
+  exobiology('Exobiology'),
+  trade('Trade'),
+  mining('Mining & salvage'),
+  combat('Bounties & bonds'),
+  missions('Missions'),
+  other('Other income'),
+  repairs('Repairs', cost: true),
+  fuel('Fuel', cost: true),
+  supplies('Ammo, limpets & restock', cost: true),
+  rebuy('Rebuy', cost: true),
+  fines('Fines & bounties paid', cost: true);
+
+  const EarningKind(this.label, {this.cost = false});
+
+  /// The English name, translated with `tr`.
+  final String label;
+
+  /// Whether credits of this kind were spent, not earned.
+  final bool cost;
+
+  static EarningKind? byName(final Object? name) {
+    for (final k in values) {
+      if (k.name == name) return k;
+    }
+    return null;
+  }
+}
+
+/// One payment of the session: a sale, a reward or a cost.
+class EarningEntry {
+  const EarningEntry({
+    required this.at,
+    required this.kind,
+    required this.amount,
+    this.note,
+  });
+
+  final DateTime at;
+  final EarningKind kind;
+
+  /// Credits, always counted from the side of [kind]: what was earned for
+  /// income, what was paid for a cost. Trade can be negative: a sale at a
+  /// loss.
+  final int amount;
+
+  /// What it was, e.g. `4 t Gold` or the name of the mission.
+  final String? note;
+
+  Map<String, Object?> toJson() => {
+    'at': at.toUtc().toIso8601String(),
+    'kind': kind.name,
+    'amount': amount,
+    'note': ?note,
+  };
+
+  static EarningEntry? tryFromJson(final Object? j) {
+    if (j is! Map) return null;
+    final at = DateTime.tryParse('${j['at']}');
+    final kind = EarningKind.byName(j['kind']);
+    final amount = j['amount'];
+    if (at == null || kind == null || amount is! num) return null;
+    return EarningEntry(
+      at: at,
+      kind: kind,
+      amount: amount.toInt(),
+      note: j['note'] is String ? j['note'] as String : null,
+    );
+  }
+}
+
+/// The credits of one session of the game, by [EarningKind].
+class EarningsState {
+  const EarningsState({
+    this.started,
+    this.last,
+    this.totals = const {},
+    this.recent = const [],
+  });
+
+  /// When the session began (`LoadGame`), else the first payment.
+  final DateTime? started;
+
+  /// The last payment.
+  final DateTime? last;
+
+  final Map<EarningKind, int> totals;
+
+  /// The latest payments, newest first, at most [EarningsTracker.keep].
+  final List<EarningEntry> recent;
+
+  bool get isEmpty => totals.isEmpty;
+
+  int _sum(final bool cost) => totals.entries
+      .where((e) => e.key.cost == cost)
+      .fold(0, (a, e) => a + e.value);
+
+  int get income => _sum(false);
+  int get costs => _sum(true);
+  int get net => income - costs;
+
+  /// From [started] to the last payment.
+  Duration? get span {
+    final from = started, to = last;
+    return from == null || to == null ? null : to.difference(from);
+  }
+
+  /// [credits] per hour of [span]; `null` before five minutes, which tell
+  /// nothing yet.
+  double? perHour(final int credits) {
+    final s = span;
+    if (s == null || s < const Duration(minutes: 5)) return null;
+    return credits / (s.inSeconds / 3600);
+  }
+
+  Map<String, Object?> toJson() => {
+    if (started != null) 'started': started!.toUtc().toIso8601String(),
+    if (last != null) 'last': last!.toUtc().toIso8601String(),
+    'totals': {for (final e in totals.entries) e.key.name: e.value},
+    'recent': [for (final e in recent) e.toJson()],
+  };
+
+  static EarningsState tryFromJson(final Object? j) {
+    if (j is! Map) return const EarningsState();
+    final totals = j['totals'];
+    final recent = j['recent'];
+    return EarningsState(
+      started: DateTime.tryParse('${j['started']}'),
+      last: DateTime.tryParse('${j['last']}'),
+      totals: {
+        if (totals is Map)
+          for (final e in totals.entries)
+            if ((EarningKind.byName(e.key), e.value) case (
+              final k?,
+              final num v,
+            ))
+              k: v.toInt(),
+      },
+      recent: [
+        if (recent is List)
+          for (final e in recent) ?EarningEntry.tryFromJson(e),
+      ],
+    );
+  }
+}
+
+/// Folds the payments of the journal into an [EarningsState]: exploration
+/// and organic data sold, commodities sold (trade profit from the average
+/// price paid; goods paid nothing for count as mining and salvage), vouchers
+/// redeemed, mission rewards, and the costs of repairs, fuel, ammunition,
+/// limpets, rebuys and fines. Buying ships and modules is no cost of the
+/// session: the credits are kept in the ship. A new session of the game
+/// (`LoadGame`) starts a new tally.
+class EarningsTracker {
+  /// How many payments [EarningsState.recent] keeps.
+  static const keep = 30;
+
+  EarningsState _state = const EarningsState();
+  EarningsState get state => _state;
+
+  void clear() => _state = const EarningsState();
+
+  static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
+  static int _i(final Object? v) => v is num ? v.toInt() : 0;
+
+  /// Takes the journal event [json] into account; returns whether the state
+  /// changed.
+  bool apply(final Map<String, dynamic> json) {
+    final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
+    if (at == null) return false;
+    if (json['event'] == 'LoadGame') {
+      _state = EarningsState(started: at);
+      return true;
+    }
+    final payment = _payment(json);
+    if (payment == null) return false;
+    final (kind, amount, note) = payment;
+    if (amount == 0) return false;
+    final s = _state;
+    _state = EarningsState(
+      started: s.started ?? at,
+      last: at,
+      totals: {...s.totals, kind: (s.totals[kind] ?? 0) + amount},
+      recent: [
+        EarningEntry(at: at, kind: kind, amount: amount, note: note),
+        ...s.recent.take(keep - 1),
+      ],
+    );
+    return true;
+  }
+
+  static (EarningKind, int, String?)? _payment(final Map<String, dynamic> j) {
+    switch (j['event']) {
+      case 'SellExplorationData' || 'MultiSellExplorationData':
+        return (EarningKind.exploration, _i(j['TotalEarnings']), null);
+      case 'SellOrganicData':
+        final data = j['BioData'];
+        if (data is! List) return null;
+        var sum = 0;
+        for (final d in data) {
+          if (d is Map) sum += _i(d['Value']) + _i(d['Bonus']);
+        }
+        return (EarningKind.exobiology, sum, null);
+      case 'MarketSell':
+        final count = _i(j['Count']);
+        final paid = _i(j['AvgPricePaid']);
+        final total = _i(j['TotalSale']);
+        final what = _s(j['Type_Localised']) ?? _s(j['Type']) ?? '?';
+        final note = '$count t $what';
+        return paid > 0
+            ? (EarningKind.trade, total - paid * count, note)
+            : (EarningKind.mining, total, note);
+      case 'RedeemVoucher':
+        final type = _s(j['Type']);
+        return (
+          type == 'bounty' || type == 'CombatBond'
+              ? EarningKind.combat
+              : EarningKind.other,
+          _i(j['Amount']),
+          null,
+        );
+      case 'MissionCompleted':
+        return (
+          EarningKind.missions,
+          _i(j['Reward']),
+          _s(j['LocalisedName']) ?? _s(j['Name']),
+        );
+      case 'CommunityGoalReward':
+        return (EarningKind.other, _i(j['Reward']), _s(j['Name']));
+      case 'SearchAndRescue':
+        return (EarningKind.other, _i(j['Reward']), _s(j['Name_Localised']));
+      case 'PowerplaySalary':
+        return (EarningKind.other, _i(j['Amount']), _s(j['Power']));
+      case 'RepairAll' || 'Repair':
+        return (EarningKind.repairs, _i(j['Cost']), null);
+      case 'RefuelAll' || 'RefuelPartial':
+        return (EarningKind.fuel, _i(j['Cost']), null);
+      case 'BuyAmmo' || 'RestockVehicle':
+        return (EarningKind.supplies, _i(j['Cost']), null);
+      case 'BuyDrones':
+        return (EarningKind.supplies, _i(j['TotalCost']), null);
+      case 'Resurrect':
+        return (EarningKind.rebuy, _i(j['Cost']), null);
+      case 'PayFines' || 'PayBounties' || 'PayLegacyFines':
+        return (EarningKind.fines, _i(j['Amount']), null);
+    }
+    return null;
+  }
+}

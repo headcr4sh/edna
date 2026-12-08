@@ -46,6 +46,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
     NavItem('carrier', Icons.directions_boat_outlined, 'Carrier'),
+    NavItem('earnings', Icons.payments_outlined, 'Earnings'),
   ],
   NavSection.nav: [
     NavItem('galaxy_map', Icons.blur_circular, 'Galaxy'),

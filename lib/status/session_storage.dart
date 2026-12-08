@@ -25,6 +25,7 @@ import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
+import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/station/station_services.dart';
@@ -180,6 +181,21 @@ class SessionStorage with ChangeNotifier {
     if (json == _shipJson) return;
     _shipJson = json;
     ship = value;
+  }
+
+  /// The credits earned and spent this session, see [EarningsTracker]. Only
+  /// filled where the journal is read.
+  final EarningsTracker earningsTracker = EarningsTracker();
+
+  /// The state of [earningsTracker], from the server on clients.
+  EarningsState earnings = const EarningsState();
+  String? _earningsJson;
+
+  void _setEarnings(final EarningsState value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _earningsJson) return;
+    _earningsJson = json;
+    earnings = value;
   }
 
   /// Unsold exploration data and organic samples, see [ExplorationTracker].
@@ -701,6 +717,13 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'earnings',
+        produce: () => earnings.isEmpty ? null : earnings.toJson(),
+        apply: (json) => _setEarnings(EarningsState.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'exploration',
         produce: () => exploration.isEmpty ? null : exploration.toJson(),
         apply: (json) => _setExploration(ExplorationState.tryFromJson(json)),
@@ -898,6 +921,8 @@ class SessionStorage with ChangeNotifier {
     _setStation(const StationServices());
     explorationTracker.clear();
     _setExploration(const ExplorationState());
+    earningsTracker.clear();
+    _setEarnings(const EarningsState());
     _setShip(null);
     materialTracker.clear();
     _setShipMaterials(const []);
@@ -1171,6 +1196,10 @@ class SessionStorage with ChangeNotifier {
       _setShipMaterials(materialTracker.stacks);
       updated = true;
     }
+    if (earningsTracker.apply(event.rawJson)) {
+      _setEarnings(earningsTracker.state);
+      updated = true;
+    }
     if (explorationTracker.apply(event.rawJson)) {
       _setExploration(explorationTracker.state);
       updated = true;
@@ -1299,6 +1328,8 @@ class SessionStorage with ChangeNotifier {
     _setStation(const StationServices());
     explorationTracker.clear();
     _setExploration(const ExplorationState());
+    earningsTracker.clear();
+    _setEarnings(const EarningsState());
     materialTracker.clear();
     lockerTracker.clear();
     localNewsTracker.clear();

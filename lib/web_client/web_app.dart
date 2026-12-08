@@ -8,6 +8,7 @@ import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
+import 'package:edna/status/earnings_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
@@ -373,6 +374,12 @@ class _WebShellState extends State<WebShell> {
         tr('Station'),
         Icons.storefront_outlined,
         () => const StationPage(),
+      ),
+      'earnings' => _Page(
+        id,
+        tr('Earnings'),
+        Icons.payments_outlined,
+        () => const EarningsPage(),
       ),
       'carrier' => _Page(
         id,

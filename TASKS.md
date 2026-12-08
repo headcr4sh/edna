@@ -165,6 +165,7 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Community goals | Events | Joined goals from the journal on the Galnet page (tier progress, contribution, percentile, reward, time left; `lib/community/`); CAPI goals on the Fleet & Carrier page | present |
 | Powerplay and factions (BGS) | Events | Controlling faction from EDSM only | partial |
 | Colonisation | Events | None | missing |
+| Session earnings | No | Earnings page: credits per activity and per hour, expenses, latest payments, rebuy warning for unsold data (`lib/earnings/`) | E.D.N.A. only |
 | VoiceAttack, TTS, personalities | Yes | Excluded | excluded |
 
 ---
@@ -1204,6 +1205,32 @@ Powerplay ranks from `SessionStorage().cmdr`.
   the `ExternalAccess` doc.
 - **Acceptance:** encoder test with a golden URL, widget test.
 - **Depends on:** T03.
+
+### T31: Session earnings ledger (done)
+
+- **Why:** EDDI's monitors track what a commander *has*; nothing showed what
+  a session *earned*. Credits per activity and per hour help decide whether a
+  run is worth continuing, and a warning when the unsold exploration data is
+  worth more than the rebuy protects long trips. Not an EDDI feature.
+- **Data source:** `SellExplorationData`, `MultiSellExplorationData`,
+  `SellOrganicData` (value plus bonus), `MarketSell` (profit from
+  `AvgPricePaid`; goods paid nothing for count as mining and salvage),
+  `RedeemVoucher`, `MissionCompleted`, `CommunityGoalReward`,
+  `SearchAndRescue`, `PowerplaySalary`; costs from `RepairAll`/`Repair`,
+  `RefuelAll`/`RefuelPartial`, `BuyAmmo`, `RestockVehicle`, `BuyDrones`,
+  `Resurrect`, `PayFines`/`PayBounties`/`PayLegacyFines`. `LoadGame` starts a
+  new session. Ships and modules bought are not costs: the credits stay in
+  the ship.
+- **Done:** `lib/earnings/earnings_tracker.dart` (folded state, last 30
+  payments), `earnings` section, Earnings page in the Activities section
+  (`lib/status/earnings_page.dart`): net, earned and spent, credits per hour
+  after five minutes, income and expenses by kind with bars, latest payments,
+  and the rebuy warning from the T16 unsold value and the T03 rebuy. German
+  strings in `lib/l10n/de/earnings.dart`. Tests:
+  `test/earnings/earnings_test.dart`.
+- **Not done:** keeping past sessions to compare them (e.g. credits per hour
+  of exobiology over the last week); a feed entry for large sales. The rate
+  runs from the start of the session to the last payment, not to now.
 
 ---
 

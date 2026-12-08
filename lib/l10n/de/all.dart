@@ -5,6 +5,7 @@ import 'package:edna/l10n/de/commander.dart' show deCommander;
 import 'package:edna/l10n/de/comms.dart' show deComms;
 import 'package:edna/l10n/de/feed.dart' show deFeed;
 import 'package:edna/l10n/de/eddn.dart' show deEddn;
+import 'package:edna/l10n/de/earnings.dart' show deEarnings;
 import 'package:edna/l10n/de/edsm.dart' show deEdsm;
 import 'package:edna/l10n/de/fleet.dart' show deFleet;
 import 'package:edna/l10n/de/route_mining.dart' show deRouteMining;
@@ -32,6 +33,7 @@ final Map<String, String> germanStrings = {
   ...deEddn,
   ...deFleet,
   ...deRouteMining,
+  ...deEarnings,
 };
 
 const Map<String, String> deCommon = {'Cancel': 'Abbrechen', 'OK': 'OK'};

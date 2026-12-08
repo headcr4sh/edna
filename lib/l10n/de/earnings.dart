@@ -1,0 +1,30 @@
+/// The German texts of the earnings page.
+const Map<String, String> deEarnings = {
+  'Earnings': 'Verdienst',
+  'Credits of This Session': 'Credits dieser Sitzung',
+  'This session': 'Diese Sitzung',
+  'Earned {income} · spent {costs}': 'Verdient {income} · ausgegeben {costs}',
+  '{credits}/h': '{credits}/h',
+  'Income': 'Einnahmen',
+  'Expenses': 'Ausgaben',
+  'Latest payments': 'Letzte Zahlungen',
+  'Profit over the average price paid':
+      'Gewinn über dem durchschnittlich gezahlten Preis',
+  'Nothing earned in this session yet. Sell cargo or data, redeem vouchers or '
+          'complete a mission: it shows here.':
+      'In dieser Sitzung noch nichts verdient. Verkaufe Fracht oder Daten, '
+      'löse Gutscheine ein oder schließe eine Mission ab: Es erscheint hier.',
+  'Your unsold exploration data (about {data}) is worth more than your rebuy '
+          '({rebuy}): it is lost if the ship is destroyed.':
+      'Deine unverkauften Erkundungsdaten (etwa {data}) sind mehr wert als '
+      'dein Rebuy ({rebuy}): Sie gehen verloren, wenn das Schiff zerstört '
+      'wird.',
+  // Kinds of payments
+  'Exploration data': 'Erkundungsdaten',
+  'Mining & salvage': 'Bergbau & Bergung',
+  'Bounties & bonds': 'Kopfgelder & Kampfanleihen',
+  'Other income': 'Sonstige Einnahmen',
+  'Repairs': 'Reparaturen',
+  'Ammo, limpets & restock': 'Munition, Drohnen & Nachschub',
+  'Fines & bounties paid': 'Bezahlte Bußgelder & Kopfgelder',
+};

@@ -105,7 +105,7 @@ final class ChatMessage {
   String? get commander => own || npc ? null : from;
 
   Map<String, Object?> toJson() => {
-    'at': at.toIso8601String(),
+    'at': at.toUtc().toIso8601String(),
     'channel': channel,
     'from': from,
     'text': text,

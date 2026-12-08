@@ -3,7 +3,9 @@ import 'package:edna/chat/commander_info.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/navigation.dart' show appBarSubtext;
 import 'package:edna/status/chat_page.dart';
+import 'package:edna/status/session_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -339,5 +341,103 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  group('times', () {
+    // The journal writes UTC; what is shown is the time of the device.
+    final utc = DateTime.utc(2026, 1, 1, 10);
+    String hhmm(final DateTime t) =>
+        '${t.hour.toString().padLeft(2, '0')}:'
+        '${t.minute.toString().padLeft(2, '0')}';
+
+    test('journal timestamps are read as UTC', () {
+      final m = ChatLog().apply(
+        ev('ReceiveText', {
+          'From': 'Erimus',
+          'Message': 'o7',
+          'Channel': 'local',
+        }),
+      )!;
+      expect(m.at.isUtc, isTrue);
+      expect(m.at, utc);
+    });
+
+    test('the time survives the way to a client in another zone', () {
+      for (final at in [utc, utc.toLocal()]) {
+        final json = ChatMessage(
+          at: at,
+          channel: 'local',
+          from: 'Erimus',
+          text: 'o7',
+        ).toJson();
+        expect(json['at'], '2026-01-01T10:00:00.000Z');
+        final back = ChatMessage.tryFromJson(json)!;
+        expect(back.at.isAtSameMomentAs(utc), isTrue);
+      }
+    });
+
+    testWidgets('a message shows the local time of the device', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ChatView(
+              directory: CommanderDirectory(
+                data: RemoteData(
+                  persist: false,
+                  direct: (kind, params) async => const {},
+                ),
+              ),
+              messages: [
+                ChatMessage(
+                  at: utc,
+                  channel: 'local',
+                  from: 'Erimus',
+                  text: 'o7',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(hhmm(utc.toLocal())),
+        findsWidgets,
+        reason: 'local ${hhmm(utc.toLocal())}, UTC ${hhmm(utc)}',
+      );
+    });
+
+    test('the age of the last message received', () {
+      final storage = SessionStorage();
+      addTearDown(() => storage.chat = const []);
+      ChatMessage received(final Duration ago) => ChatMessage(
+        // In UTC, as the journal writes it.
+        at: DateTime.now().toUtc().subtract(ago),
+        channel: 'local',
+        from: 'Erimus',
+        text: 'o7',
+      );
+      storage.chat = [received(const Duration(seconds: 10))];
+      expect(appBarSubtext('comms'), 'Last message just now');
+      storage.chat = [
+        received(const Duration(hours: 3)),
+        received(const Duration(minutes: 5, seconds: 10)),
+      ];
+      expect(appBarSubtext('comms'), 'Last message 5 min ago');
+      storage.chat = [received(const Duration(hours: 3, minutes: 2))];
+      expect(appBarSubtext('comms'), 'Last message 3 h ago');
+      // Own messages are not received.
+      storage.chat = [
+        received(const Duration(hours: 3, minutes: 2)),
+        ChatMessage(
+          at: DateTime.now().toUtc(),
+          channel: 'local',
+          from: 'You',
+          text: 'o7',
+          own: true,
+        ),
+      ];
+      expect(appBarSubtext('comms'), 'Last message 3 h ago');
+    });
   });
 }

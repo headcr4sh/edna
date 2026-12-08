@@ -1,0 +1,225 @@
+import 'package:edna/earnings/earnings_tracker.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/network/protocol.dart';
+import 'package:edna/network/state_sections.dart';
+import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/status/earnings_page.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> ev(
+  final String name,
+  final int minute, [
+  final Map<String, dynamic>? fields,
+]) => {
+  'timestamp': DateTime.utc(2026, 12, 8, 10, minute).toIso8601String(),
+  'event': name,
+  ...?fields,
+};
+
+/// A session of an hour: exploration, organics, trade with profit and loss,
+/// mined goods, vouchers, a mission and some costs.
+EarningsTracker played() {
+  final t = EarningsTracker();
+  for (final e in [
+    ev('LoadGame', 0),
+    ev('MultiSellExplorationData', 5, {
+      'Discovered': [
+        {'SystemName': 'Sol', 'NumBodies': 3},
+      ],
+      'BaseValue': 900000,
+      'Bonus': 100000,
+      'TotalEarnings': 1000000,
+    }),
+    ev('SellOrganicData', 10, {
+      'BioData': [
+        {'Genus': 'Bacterium', 'Value': 500000, 'Bonus': 0},
+        {'Genus': 'Tussock', 'Value': 200000, 'Bonus': 50000},
+      ],
+    }),
+    ev('MarketSell', 20, {
+      'Type': 'gold',
+      'Type_Localised': 'Gold',
+      'Count': 10,
+      'SellPrice': 12000,
+      'TotalSale': 120000,
+      'AvgPricePaid': 9000,
+    }),
+    ev('MarketSell', 25, {
+      'Type': 'grain',
+      'Count': 10,
+      'SellPrice': 100,
+      'TotalSale': 1000,
+      'AvgPricePaid': 150,
+    }),
+    ev('MarketSell', 30, {
+      'Type': 'painite',
+      'Type_Localised': 'Painite',
+      'Count': 2,
+      'SellPrice': 300000,
+      'TotalSale': 600000,
+      'AvgPricePaid': 0,
+    }),
+    ev('RedeemVoucher', 35, {'Type': 'bounty', 'Amount': 40000}),
+    ev('RedeemVoucher', 36, {'Type': 'CombatBond', 'Amount': 10000}),
+    ev('RedeemVoucher', 37, {'Type': 'codex', 'Amount': 5000}),
+    ev('MissionCompleted', 40, {
+      'Name': 'Mission_Courier_name',
+      'LocalisedName': 'Courier to Sol',
+      'Reward': 75000,
+    }),
+    ev('RepairAll', 45, {'Cost': 3000}),
+    ev('RefuelAll', 46, {'Cost': 500, 'Amount': 8.0}),
+    ev('BuyDrones', 47, {'Count': 4, 'TotalCost': 404}),
+    ev('BuyAmmo', 48, {'Cost': 96}),
+    ev('PayFines', 50, {'Amount': 400}),
+    // Not a cost of the session: the credits are kept in the ship.
+    ev('ModuleBuy', 55, {'BuyPrice': 1000000}),
+    ev('Resurrect', 60, {'Option': 'rebuy', 'Cost': 20000, 'Bankrupt': false}),
+  ]) {
+    t.apply(e);
+  }
+  return t;
+}
+
+void main() {
+  tearDown(() => TrLocale.language = null);
+
+  test('payments are folded by kind', () {
+    final s = played().state;
+    expect(s.totals[EarningKind.exploration], 1000000);
+    expect(s.totals[EarningKind.exobiology], 750000);
+    // 10 t of gold at 3000 profit, 10 t of grain at a loss of 50.
+    expect(s.totals[EarningKind.trade], 30000 - 500);
+    expect(s.totals[EarningKind.mining], 600000);
+    expect(s.totals[EarningKind.combat], 50000);
+    expect(s.totals[EarningKind.other], 5000);
+    expect(s.totals[EarningKind.missions], 75000);
+    expect(s.totals[EarningKind.repairs], 3000);
+    expect(s.totals[EarningKind.fuel], 500);
+    expect(s.totals[EarningKind.supplies], 500);
+    expect(s.totals[EarningKind.fines], 400);
+    expect(s.totals[EarningKind.rebuy], 20000);
+    expect(s.costs, 3000 + 500 + 500 + 400 + 20000);
+    expect(s.net, s.income - s.costs);
+    expect(s.span, const Duration(hours: 1));
+    expect(s.perHour(s.net), s.net.toDouble());
+    expect(s.recent.first.kind, EarningKind.rebuy);
+    expect(
+      s.recent.firstWhere((e) => e.kind == EarningKind.missions).note,
+      'Courier to Sol',
+    );
+    expect(
+      s.recent.firstWhere((e) => e.kind == EarningKind.mining).note,
+      '2 t Painite',
+    );
+  });
+
+  test('a new game session starts a new tally', () {
+    final t = played();
+    expect(t.apply(ev('LoadGame', 59)), isTrue);
+    expect(t.state.isEmpty, isTrue);
+    expect(t.state.started, DateTime.utc(2026, 12, 8, 10, 59));
+  });
+
+  test('no rate before five minutes, and only so many payments', () {
+    final t = EarningsTracker()..apply(ev('LoadGame', 0));
+    for (var i = 0; i < EarningsTracker.keep + 5; i++) {
+      t.apply(ev('RedeemVoucher', 1, {'Type': 'bounty', 'Amount': 1}));
+    }
+    expect(t.state.perHour(100), isNull);
+    expect(t.state.recent.length, EarningsTracker.keep);
+    expect(t.state.totals[EarningKind.combat], EarningsTracker.keep + 5);
+    // Nothing paid, nothing changed.
+    expect(t.apply(ev('MissionCompleted', 2, {'Reward': 0})), isFalse);
+    expect(t.apply(ev('Docked', 2)), isFalse);
+  });
+
+  test('the state survives a round trip to the clients', () {
+    final state = played().state;
+    expect(EarningsState.tryFromJson(state.toJson()).toJson(), state.toJson());
+    expect(EarningsState.tryFromJson('nonsense').isEmpty, isTrue);
+    final storage = SessionStorage();
+    final message = GameStateMessage(
+      loading: false,
+      running: true,
+      status: Status.fromServer(online: true, flags: 0, flags2: 0, guiFocus: 0),
+      journal: const {},
+      sections: {'earnings': state.toJson()},
+    );
+    StateSections.instance.applyAll(
+      GameStateMessage.tryDecode(message.encode())!.sections,
+    );
+    expect(storage.earnings.net, state.net);
+    StateSections.instance.applyAll(null);
+    expect(storage.earnings.isEmpty, isTrue);
+  });
+
+  Widget host(final Widget view) => MaterialApp(home: Scaffold(body: view));
+
+  testWidgets('the page shows totals, rates and the latest payments', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(host(EarningsView(earnings: played().state)));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('earnings-net')), findsOneWidget);
+    expect(find.byKey(const ValueKey('earnings-rate')), findsOneWidget);
+    expect(find.byKey(const ValueKey('earnings-exploration')), findsOneWidget);
+    expect(find.byKey(const ValueKey('earnings-risk')), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('earnings-rebuy')),
+      200,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('earnings-recent')),
+      200,
+    );
+    expect(find.textContaining('Courier to Sol'), findsOneWidget);
+  });
+
+  testWidgets('an empty session says how to fill it', (tester) async {
+    await tester.pumpWidget(
+      host(const EarningsView(earnings: EarningsState())),
+    );
+    expect(find.byKey(const ValueKey('earnings-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('earnings-summary')), findsNothing);
+  });
+
+  testWidgets('unsold data worth more than the rebuy is warned of', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        const EarningsView(
+          earnings: EarningsState(),
+          unsoldExploration: 5000000,
+          rebuy: 1000000,
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('earnings-risk')), findsOneWidget);
+    await tester.pumpWidget(
+      host(
+        const EarningsView(
+          earnings: EarningsState(),
+          unsoldExploration: 500000,
+          rebuy: 1000000,
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('earnings-risk')), findsNothing);
+  });
+
+  testWidgets('the page speaks German', (tester) async {
+    TrLocale.language = 'de';
+    await tester.pumpWidget(host(EarningsView(earnings: played().state)));
+    expect(find.text('Diese Sitzung'), findsOneWidget);
+    expect(find.text('Erkundungsdaten'), findsOneWidget);
+    expect(find.text('Ausgaben'), findsOneWidget);
+  });
+}

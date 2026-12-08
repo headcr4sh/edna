@@ -1,6 +1,7 @@
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,6 +42,9 @@ String appBarText(final String page) {
     'mining' => [
       if (session.mining.totalRefined > 0) '${session.mining.totalRefined} t',
       ?system,
+    ],
+    'earnings' => [
+      if (!session.earnings.isEmpty) formatCredits(session.earnings.net),
     ],
     'galaxy_map' => [
       session.galaxyMap?.current?.name ?? tr('Position unknown'),
@@ -238,6 +242,7 @@ const Map<String, String> navSubtitles = {
   'missions': 'Destinations & Time Left',
   'route': 'Plotted Jumps & Fuel Stars',
   'mining': 'Prospector & Refinery',
+  'earnings': 'Credits of This Session',
   'cargo': 'Hold & Selling Prices',
   'materials': 'Raw, Manufactured & Encoded',
   'locker': 'Ship Locker & Backpack',
