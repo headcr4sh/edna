@@ -6,6 +6,8 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/galaxy_map/service_search.dart' show ServiceKind;
+import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:flutter/material.dart';
 
 /// What the player has to redeem - bounty vouchers, combat bonds - and what
@@ -50,6 +52,24 @@ class CrimeView extends StatelessWidget {
                 'from sessions before the newest journal are not known.',
               ),
               style: TextStyle(color: EdnaTheme.label),
+            ),
+          ),
+        // Fines and bounties are paid at Interstellar Factors.
+        if (s.totalFines > 0 || s.totalBounties > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('nearest-factors'),
+                icon: const Icon(Icons.travel_explore),
+                label: Text(tr('Nearest Interstellar Factors')),
+                onPressed: () => showServiceSearch(
+                  context,
+                  reference: SessionStorage().galaxyMap?.current?.name,
+                  initial: ServiceKind.interstellarFactors,
+                ),
+              ),
             ),
           ),
         _Ledger(

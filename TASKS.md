@@ -640,7 +640,20 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   instance throws `ExternalAccessDenied`. A protocol test for the new kinds.
 - **Depends on:** none.
 
-### T11: Nearest services finder
+### T11: Nearest services finder (done)
+
+- **Done:** `lib/galaxy_map/service_search.dart` builds the Spansh request
+  for nearest station, Interstellar Factors, material traders (raw,
+  manufactured, encoded), technology brokers (human, guardian), large pad
+  and scoopable main star (systems search), limited to 10,000 Ls from the
+  star, and parses and sorts the answer. `service_search_sheet.dart` is the
+  "Find nearest…" sheet (button on the galaxy map; a result opens its
+  system on the map) and the crime page offers "Nearest Interstellar
+  Factors" while fines or bounties are carried. Filter names were checked
+  against live Spansh answers (2026-12-08); the star subtypes other than K
+  and G are from memory. Recorded answers are in `test/spansh/testdata/`.
+  Not done: results are not drawn on the map, only the chosen system is
+  shown. Tests: `test/spansh/service_search_test.dart`.
 
 - **Why:** "Where is the nearest Interstellar Factors / material trader /
   technology broker / scoopable star / station with a large pad?" comes up

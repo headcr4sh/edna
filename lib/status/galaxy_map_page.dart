@@ -1,5 +1,7 @@
 import 'dart:async' show Timer;
 import 'dart:math' as math;
+
+import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'dart:ui' as ui;
 
 import 'package:edna/galaxy_map/nav_route.dart' show NavRoute;
@@ -417,6 +419,14 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
                   onPressed: widget.map.current == null
                       ? null
                       : () => _recenter(size),
+                ),
+                _MapButton(
+                  icon: Icons.travel_explore,
+                  tooltip: tr('Find nearest…'),
+                  onPressed: () => showServiceSearch(
+                    context,
+                    reference: widget.map.current?.name,
+                  ),
                 ),
                 _MapButton(
                   icon: Icons.blur_circular,

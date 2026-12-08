@@ -1,0 +1,99 @@
+{
+ "count": 10000,
+ "from": 0,
+ "reference": {
+  "id64": 10477373803,
+  "name": "Sol",
+  "x": 0.0,
+  "y": 0.0,
+  "z": 0.0
+ },
+ "results": [
+  {
+   "name": "Sol",
+   "distance": 0.0,
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0,
+   "bodies": [
+    {
+     "name": "Sol",
+     "subtype": "G (White-Yellow) Star",
+     "is_main_star": true,
+     "distance_to_arrival": 0.0
+    }
+   ]
+  },
+  {
+   "name": "Alpha Centauri",
+   "distance": 4.37712002205788,
+   "x": 3.03125,
+   "y": -0.09375,
+   "z": 3.15625,
+   "bodies": [
+    {
+     "name": "Alpha Centauri",
+     "subtype": "G (White-Yellow) Star",
+     "is_main_star": true,
+     "distance_to_arrival": 0.0
+    }
+   ]
+  },
+  {
+   "name": "Yin Sector CL-Y d127",
+   "distance": 9.85619253312353,
+   "x": 1.0625,
+   "y": 3.875,
+   "z": -9.0,
+   "bodies": [
+    {
+     "name": "Yin Sector CL-Y d127 A",
+     "subtype": "K (Yellow-Orange) Star",
+     "is_main_star": true,
+     "distance_to_arrival": 0.0
+    }
+   ]
+  }
+ ],
+ "search": {
+  "filters": {
+   "bodies": [
+    {
+     "is_main_star": {
+      "value": true
+     },
+     "subtype": {
+      "value": [
+       "K (Yellow-Orange) Star",
+       "G (White-Yellow) Star"
+      ]
+     },
+     "type": {
+      "value": [
+       "Star"
+      ]
+     }
+    }
+   ]
+  },
+  "page": 0,
+  "reference_system": "Sol",
+  "reference_system_details": {
+   "id64": 10477373803,
+   "name": "Sol",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "size": 3,
+  "sort": [
+   {
+    "distance": {
+     "direction": "asc"
+    }
+   }
+  ]
+ },
+ "search_reference": "14605252-F33C-11F1-BFD1-B2BA6F3B57B4",
+ "size": 3
+}

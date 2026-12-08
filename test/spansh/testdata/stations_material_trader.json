@@ -1,0 +1,472 @@
+{
+ "count": 345,
+ "from": 0,
+ "reference": {
+  "id64": 10477373803,
+  "name": "Sol",
+  "x": 0.0,
+  "y": 0.0,
+  "z": 0.0
+ },
+ "results": [
+  {
+   "name": "Broglie Terminal",
+   "system_name": "61 Cygni",
+   "distance": 11.3687311022383,
+   "distance_to_arrival": 24.015614,
+   "has_large_pad": true,
+   "is_planetary": false,
+   "type": "Ocellus Starport",
+   "material_trader": "Raw",
+   "services": [
+    {
+     "name": "Dock"
+    },
+    {
+     "name": "Autodock"
+    },
+    {
+     "name": "Market"
+    },
+    {
+     "name": "Contacts"
+    },
+    {
+     "name": "Universal Cartographics"
+    },
+    {
+     "name": "Missions"
+    },
+    {
+     "name": "Outfitting"
+    },
+    {
+     "name": "Crew Lounge"
+    },
+    {
+     "name": "Restock"
+    },
+    {
+     "name": "Refuel"
+    },
+    {
+     "name": "Repair"
+    },
+    {
+     "name": "Shipyard"
+    },
+    {
+     "name": "Tuning"
+    },
+    {
+     "name": "Workshop"
+    },
+    {
+     "name": "Missions Generated"
+    },
+    {
+     "name": "Flight Controller"
+    },
+    {
+     "name": "Station Operations"
+    },
+    {
+     "name": "Powerplay"
+    },
+    {
+     "name": "Search and Rescue"
+    },
+    {
+     "name": "Material Trader"
+    },
+    {
+     "name": "Station Menu"
+    },
+    {
+     "name": "Shop"
+    },
+    {
+     "name": "Livery"
+    },
+    {
+     "name": "Social Space"
+    },
+    {
+     "name": "Bartender"
+    },
+    {
+     "name": "Vista Genomics"
+    },
+    {
+     "name": "Pioneer Supplies"
+    },
+    {
+     "name": "Apex Interstellar"
+    },
+    {
+     "name": "Frontline Solutions"
+    },
+    {
+     "name": "System Colonisation"
+    }
+   ],
+   "system_x": -11.21875,
+   "system_y": -1.1875,
+   "system_z": 1.40625,
+   "market_id": 3228837888
+  },
+  {
+   "name": "Bresnik Port",
+   "system_name": "82 Eridani",
+   "distance": 19.709139892763,
+   "distance_to_arrival": 94.813385,
+   "has_large_pad": true,
+   "is_planetary": false,
+   "type": "Coriolis Starport",
+   "material_trader": "Raw",
+   "services": [
+    {
+     "name": "Dock"
+    },
+    {
+     "name": "Autodock"
+    },
+    {
+     "name": "Market"
+    },
+    {
+     "name": "Contacts"
+    },
+    {
+     "name": "Universal Cartographics"
+    },
+    {
+     "name": "Missions"
+    },
+    {
+     "name": "Outfitting"
+    },
+    {
+     "name": "Crew Lounge"
+    },
+    {
+     "name": "Restock"
+    },
+    {
+     "name": "Refuel"
+    },
+    {
+     "name": "Repair"
+    },
+    {
+     "name": "Shipyard"
+    },
+    {
+     "name": "Tuning"
+    },
+    {
+     "name": "Workshop"
+    },
+    {
+     "name": "Missions Generated"
+    },
+    {
+     "name": "Flight Controller"
+    },
+    {
+     "name": "Station Operations"
+    },
+    {
+     "name": "Powerplay"
+    },
+    {
+     "name": "Search and Rescue"
+    },
+    {
+     "name": "Material Trader"
+    },
+    {
+     "name": "Station Menu"
+    },
+    {
+     "name": "Shop"
+    },
+    {
+     "name": "Livery"
+    },
+    {
+     "name": "Social Space"
+    },
+    {
+     "name": "Bartender"
+    },
+    {
+     "name": "Vista Genomics"
+    },
+    {
+     "name": "Pioneer Supplies"
+    },
+    {
+     "name": "Apex Interstellar"
+    },
+    {
+     "name": "Frontline Solutions"
+    },
+    {
+     "name": "System Colonisation"
+    }
+   ],
+   "system_x": 10.40625,
+   "system_y": -16.3125,
+   "system_z": -3.75,
+   "market_id": 3228724992
+  },
+  {
+   "name": "Hooper Relay",
+   "system_name": "Delta Pavonis",
+   "distance": 19.9266722165293,
+   "distance_to_arrival": 195.534446,
+   "has_large_pad": true,
+   "is_planetary": false,
+   "type": "Coriolis Starport",
+   "material_trader": "Raw",
+   "services": [
+    {
+     "name": "Dock"
+    },
+    {
+     "name": "Autodock"
+    },
+    {
+     "name": "Market"
+    },
+    {
+     "name": "Contacts"
+    },
+    {
+     "name": "Universal Cartographics"
+    },
+    {
+     "name": "Missions"
+    },
+    {
+     "name": "Outfitting"
+    },
+    {
+     "name": "Crew Lounge"
+    },
+    {
+     "name": "Restock"
+    },
+    {
+     "name": "Refuel"
+    },
+    {
+     "name": "Repair"
+    },
+    {
+     "name": "Shipyard"
+    },
+    {
+     "name": "Tuning"
+    },
+    {
+     "name": "Workshop"
+    },
+    {
+     "name": "Missions Generated"
+    },
+    {
+     "name": "Flight Controller"
+    },
+    {
+     "name": "Station Operations"
+    },
+    {
+     "name": "Powerplay"
+    },
+    {
+     "name": "Search and Rescue"
+    },
+    {
+     "name": "Material Trader"
+    },
+    {
+     "name": "Station Menu"
+    },
+    {
+     "name": "Shop"
+    },
+    {
+     "name": "Livery"
+    },
+    {
+     "name": "Social Space"
+    },
+    {
+     "name": "Bartender"
+    },
+    {
+     "name": "Vista Genomics"
+    },
+    {
+     "name": "Pioneer Supplies"
+    },
+    {
+     "name": "Apex Interstellar"
+    },
+    {
+     "name": "Frontline Solutions"
+    },
+    {
+     "name": "System Colonisation"
+    }
+   ],
+   "system_x": 8.375,
+   "system_y": -10.84375,
+   "system_z": 14.46875,
+   "market_id": 128117240
+  },
+  {
+   "name": "Horowitz Hub",
+   "system_name": "LTT 3572",
+   "distance": 20.2425236970344,
+   "distance_to_arrival": 389.81643,
+   "has_large_pad": true,
+   "is_planetary": false,
+   "type": "Ocellus Starport",
+   "material_trader": "Raw",
+   "services": [
+    {
+     "name": "Dock"
+    },
+    {
+     "name": "Autodock"
+    },
+    {
+     "name": "Market"
+    },
+    {
+     "name": "Contacts"
+    },
+    {
+     "name": "Universal Cartographics"
+    },
+    {
+     "name": "Missions"
+    },
+    {
+     "name": "Outfitting"
+    },
+    {
+     "name": "Crew Lounge"
+    },
+    {
+     "name": "Restock"
+    },
+    {
+     "name": "Refuel"
+    },
+    {
+     "name": "Repair"
+    },
+    {
+     "name": "Shipyard"
+    },
+    {
+     "name": "Tuning"
+    },
+    {
+     "name": "Workshop"
+    },
+    {
+     "name": "Missions Generated"
+    },
+    {
+     "name": "Flight Controller"
+    },
+    {
+     "name": "Station Operations"
+    },
+    {
+     "name": "Powerplay"
+    },
+    {
+     "name": "Search and Rescue"
+    },
+    {
+     "name": "Material Trader"
+    },
+    {
+     "name": "Station Menu"
+    },
+    {
+     "name": "Shop"
+    },
+    {
+     "name": "Livery"
+    },
+    {
+     "name": "Social Space"
+    },
+    {
+     "name": "Bartender"
+    },
+    {
+     "name": "Vista Genomics"
+    },
+    {
+     "name": "Pioneer Supplies"
+    },
+    {
+     "name": "Apex Interstellar"
+    },
+    {
+     "name": "Frontline Solutions"
+    },
+    {
+     "name": "System Colonisation"
+    }
+   ],
+   "system_x": 18.90625,
+   "system_y": -4.21875,
+   "system_z": 5.875,
+   "market_id": 3228515840
+  }
+ ],
+ "search": {
+  "filters": {
+   "distance_to_arrival": {
+    "comparison": "<=>",
+    "value": [
+     0,
+     10000
+    ]
+   },
+   "material_trader": {
+    "value": [
+     "Raw"
+    ]
+   }
+  },
+  "page": 0,
+  "reference_system": "Sol",
+  "reference_system_details": {
+   "id64": 10477373803,
+   "name": "Sol",
+   "x": 0.0,
+   "y": 0.0,
+   "z": 0.0
+  },
+  "size": 4,
+  "sort": [
+   {
+    "distance": {
+     "direction": "asc"
+    }
+   }
+  ]
+ },
+ "search_reference": "19DCF938-F33C-11F1-A864-DB9F6E269219",
+ "size": 4
+}

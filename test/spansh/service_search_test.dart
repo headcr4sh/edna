@@ -1,0 +1,178 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/galaxy_map/service_search.dart';
+import 'package:edna/galaxy_map/service_search_sheet.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/network/protocol.dart';
+import 'package:edna/navigation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Object? load(final String name) =>
+    jsonDecode(File('test/spansh/testdata/$name').readAsStringSync());
+
+void main() {
+  tearDown(() => TrLocale.language = null);
+
+  test('requests carry the filter of the service and the arrival limit', () {
+    final raw = const ServiceQuery(
+      ServiceKind.materialTraderRaw,
+      'Sol',
+    ).toRequest();
+    expect(raw['reference_system'], 'Sol');
+    expect((raw['filters']! as Map)['material_trader'], {
+      'value': ['Raw'],
+    });
+    expect((raw['filters']! as Map)['distance_to_arrival'], {
+      'value': [0, 10000],
+      'comparison': '<=>',
+    });
+    expect(
+      const ServiceQuery(
+        ServiceKind.technologyBrokerGuardian,
+        'Sol',
+      ).toRequest()['filters'],
+      containsPair('technology_broker', {
+        'value': ['Guardian'],
+      }),
+    );
+    expect(
+      const ServiceQuery(
+        ServiceKind.interstellarFactors,
+        'Sol',
+      ).toRequest()['filters'],
+      containsPair('services', [
+        {'name': 'Interstellar Factors Contact'},
+      ]),
+    );
+    expect(
+      const ServiceQuery(ServiceKind.largePad, 'Sol').toRequest()['filters'],
+      containsPair('has_large_pad', {'value': true}),
+    );
+    final scoop = const ServiceQuery(ServiceKind.scoopable, 'Sol');
+    expect(scoop.dataKind, DataKind.spanshSystems);
+    expect(jsonEncode(scoop.toRequest()), contains('is_main_star'));
+    expect(
+      const ServiceQuery(ServiceKind.nearest, 'Sol').dataKind,
+      DataKind.spanshStations,
+    );
+  });
+
+  test('a recorded station answer is parsed and sorted nearest first', () {
+    final q = const ServiceQuery(ServiceKind.materialTraderRaw, 'Sol');
+    final data = load('stations_material_trader.json') as Map;
+    // Shuffle: the order of the answer is not trusted.
+    (data['results'] as List).insert(0, (data['results'] as List).removeLast());
+    final results = q.parse(data);
+    expect(results.first.name, 'Broglie Terminal');
+    expect(results.first.system, '61 Cygni');
+    expect(results.first.distanceLy, closeTo(11.4, 0.1));
+    expect(results.first.arrivalLs, closeTo(24, 1));
+    expect(results.first.largePad, isTrue);
+    expect(
+      results.map((r) => r.distanceLy),
+      orderedEquals([...results.map((r) => r.distanceLy)]..sort()),
+    );
+    expect(q.parse('garbage'), isEmpty);
+    expect(
+      q.parse({
+        'results': [
+          {'name': 'x'},
+          5,
+        ],
+      }),
+      isEmpty,
+    );
+  });
+
+  test('a recorded system answer gives the stars', () {
+    final results = const ServiceQuery(
+      ServiceKind.scoopable,
+      'Sol',
+    ).parse(load('systems_scoopable.json'));
+    expect(results.first.system, 'Sol');
+    expect(results.first.star, 'G (White-Yellow) Star');
+  });
+
+  testWidgets('the sheet lists results and sends the player to the map', (
+    tester,
+  ) async {
+    final asked = <DataKind>[];
+    final search = ServiceSearch(
+      data: RemoteData(
+        persist: false,
+        direct: (kind, params) async {
+          asked.add(kind);
+          return load('stations_material_trader.json');
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ServiceSearchSheet(reference: 'Sol', search: search),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, [DataKind.spanshStations]);
+    expect(find.text('Broglie Terminal'), findsOneWidget);
+    expect(find.text('From Sol'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('service-kind')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Interstellar Factors').last);
+    await tester.pumpAndSettle();
+    expect(asked, hasLength(2));
+    await tester.tap(
+      find.byKey(const ValueKey('service-61 Cygni-Broglie Terminal')),
+    );
+    expect(galaxyMapFocus.value, '61 Cygni');
+    expect(pageRequest.value, 'galaxy_map');
+    pageRequest.value = null;
+    galaxyMapFocus.value = null;
+  });
+
+  testWidgets('without a known position and with an error', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: ServiceSearchSheet(reference: null)),
+      ),
+    );
+    expect(find.text('Your position is not known yet.'), findsOneWidget);
+    final search = ServiceSearch(
+      data: RemoteData(
+        persist: false,
+        direct: (_, _) async => throw StateError('offline'),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ServiceSearchSheet(
+            reference: 'Sol',
+            search: search,
+            key: const ValueKey('b'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Spansh could not be reached'), findsOneWidget);
+    TrLocale.language = 'de';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ServiceSearchSheet(
+            reference: 'Sol',
+            search: search,
+            key: const ValueKey('c'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Spansh nicht erreichbar'), findsOneWidget);
+  });
+}
