@@ -130,8 +130,7 @@ class EdsmApi {
     }
 
     List<GalaxySystem> parse(final Map<String, Object?> body) => [
-      for (final s in nearest(body['systems']))
-        if (GalaxySystem.fromEdsm(s) case final system?) system,
+      for (final s in nearest(body['systems'])) ?GalaxySystem.fromEdsm(s),
     ];
 
     final fresh = await _cache.read(key);
@@ -250,8 +249,7 @@ class EdsmApi {
     }
     return EdsmBodies(status, [
       for (final b in list)
-        if (b is Map<String, dynamic>)
-          if (SystemBody.fromEdsm(b) case final body?) body,
+        if (b is Map<String, dynamic>) ?SystemBody.fromEdsm(b),
     ], body['bodyCount'] as int?);
   }
 

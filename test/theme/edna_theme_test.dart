@@ -17,7 +17,10 @@ void main() {
     expect(blue.b, greaterThan(blue.r));
     // Meaning carrying colours pass through the matrix too.
     expect(EdnaTheme.danger.b, greaterThan(EdnaTheme.danger.r));
-    expect(EdnaTheme.darkTheme.textTheme.bodyMedium?.fontFamily, EdnaTheme.fontFamily);
+    expect(
+      EdnaTheme.darkTheme.textTheme.bodyMedium?.fontFamily,
+      EdnaTheme.fontFamily,
+    );
   });
 
   testWidgets('panels have two cut corners', (tester) async {

@@ -1,3 +1,4 @@
+import 'package:edna/chat/chat_model.dart' show cleanCommanderName;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord;
 
@@ -48,7 +49,21 @@ final class Wing {
     this.invited = const [],
     this.activity = const [],
     this.since,
+    this.membersKnown = true,
   });
+
+  /// Whether the journal told who is in the wing. Not when the player joined
+  /// before the log E.D.N.A. reads began: then only Status.json knows that
+  /// there is a wing, and [members] holds just those who joined since.
+  final bool membersKnown;
+
+  /// When [name] last wrote in the wing channel, `null` if not since joining.
+  DateTime? lastHeard(final String name) {
+    for (final e in activity.reversed) {
+      if (e.kind == 'message' && e.name == name) return e.at;
+    }
+    return null;
+  }
 
   /// The other commanders of the wing.
   final List<String> members;
@@ -67,6 +82,7 @@ final class Wing {
     'invited': invited,
     'activity': [for (final e in activity) e.toJson()],
     if (since != null) 'since': since!.toIso8601String(),
+    if (!membersKnown) 'membersKnown': false,
   };
 
   static Wing? tryFromJson(final Object? json) {
@@ -81,10 +97,10 @@ final class Wing {
       invited: names(json['invited']),
       activity: [
         if (json['activity'] is List)
-          for (final e in json['activity'] as List)
-            if (WingEntry.tryFromJson(e) case final entry?) entry,
+          for (final e in json['activity'] as List) ?WingEntry.tryFromJson(e),
       ],
       since: DateTime.tryParse('${json['since']}'),
+      membersKnown: json['membersKnown'] != false,
     );
   }
 }
@@ -95,10 +111,22 @@ final class Wing {
 ///
 /// The journal does not tell when *another* commander leaves a wing; such a
 /// commander stays in the list until the player leaves, too.
+///
+/// The `InWing` flag of Status.json corrects the journal, see [applyStatus]:
+/// it knows of a wing joined before the log began, and of a wing which ended
+/// without `WingLeave`.
 class WingTracker {
   static const int maxActivity = 100;
 
+  /// How long after a wing event of the journal Status.json is not believed
+  /// about the wing.
+  static const Duration statusGrace = Duration(seconds: 10);
+
   bool _inWing = false;
+  bool _membersKnown = true;
+
+  /// When the last wing event of the journal happened.
+  DateTime? _lastWingEvent;
   DateTime? _since;
   final List<String> _members = [];
   final List<String> _invited = [];
@@ -112,10 +140,34 @@ class WingTracker {
           invited: List.unmodifiable(_invited),
           activity: List.unmodifiable(_activity),
           since: _since,
+          membersKnown: _membersKnown,
         );
+
+  /// Takes the `InWing` flag of the live Status.json into account; returns
+  /// whether the wing changed. Only for a running game: the file of a game
+  /// which ended tells nothing.
+  bool applyStatus({required final bool inWing, final DateTime? now}) {
+    if (inWing == _inWing) return false;
+    // The journal and Status.json are written apart: right after a wing
+    // event the flag may not have caught up yet.
+    final last = _lastWingEvent;
+    if (last != null &&
+        (now ?? DateTime.now()).difference(last) < statusGrace) {
+      return false;
+    }
+    if (inWing) {
+      clear();
+      _inWing = true;
+      _membersKnown = false;
+    } else {
+      clear();
+    }
+    return true;
+  }
 
   void clear() {
     _inWing = false;
+    _membersKnown = true;
     _since = null;
     _members.clear();
     _invited.clear();
@@ -125,6 +177,11 @@ class WingTracker {
   /// Takes [event] into account; returns whether the wing changed.
   bool apply(final PlayerJournalEventRecord event) {
     final json = event.rawJson;
+    // The time of the event, not of its arrival: a replayed wing event is
+    // old, and Status.json is believed at once.
+    if (const {'WingJoin', 'WingAdd', 'WingLeave'}.contains(event.event)) {
+      _lastWingEvent = event.timestamp;
+    }
     switch (event.event) {
       case 'WingJoin':
         clear();
@@ -159,9 +216,10 @@ class WingTracker {
         clear();
         return true;
       case 'ReceiveText' when json['Channel'] == 'wing' && _inWing:
-        final from = json['From_Localised'] ?? json['From'];
+        final raw = json['From'];
         final text = json['Message_Localised'] ?? json['Message'];
-        if (from is! String || text is! String) return false;
+        if (raw is! String || text is! String) return false;
+        final from = cleanCommanderName(raw);
         _log(
           WingEntry(
             kind: 'message',

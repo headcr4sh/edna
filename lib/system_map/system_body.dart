@@ -394,8 +394,7 @@ final class SystemBody {
       },
       rings: [
         if (json['rings'] is List)
-          for (final r in json['rings'] as List)
-            if (BodyRing.tryFromJson(r) case final ring?) ring,
+          for (final r in json['rings'] as List) ?BodyRing.tryFromJson(r),
       ],
       scannedByPlayer: json['scannedByPlayer'] == true,
       wasDiscovered: json['wasDiscovered'] as bool?,
@@ -469,8 +468,7 @@ final class SystemMap {
       edsm: EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown,
       bodies: [
         if (json['bodies'] is List)
-          for (final b in json['bodies'] as List)
-            if (SystemBody.tryFromJson(b) case final body?) body,
+          for (final b in json['bodies'] as List) ?SystemBody.tryFromJson(b),
       ],
     );
   }

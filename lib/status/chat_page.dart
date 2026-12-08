@@ -1,6 +1,8 @@
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/navigation.dart' show commsFilter;
+import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/material.dart';
 
@@ -74,13 +76,63 @@ class _ChatViewState extends State<ChatView> {
   bool _npcs = true;
 
   @override
+  void initState() {
+    super.initState();
+    commsFilter.addListener(_onFilter);
+    _takeFilter();
+  }
+
+  @override
   void dispose() {
+    commsFilter.removeListener(_onFilter);
     _search.dispose();
     super.dispose();
   }
 
+  /// Shows what a commander said, as another page asked, see [commsFilter].
+  void _onFilter() {
+    if (_takeFilter()) setState(() {});
+  }
+
+  /// Takes the name of [commsFilter] into the search; returns whether there
+  /// was one.
+  bool _takeFilter() {
+    final name = commsFilter.value;
+    if (name == null) return false;
+    commsFilter.value = null;
+    _search.text = name;
+    _hidden.clear();
+    return true;
+  }
+
   Future<CommanderInfo> _info(final String name) =>
       _commanders.putIfAbsent(name, () => _directory.lookup(name));
+
+  /// Opens what is known of the commander [name]; coming back with "show in
+  /// comms" the chat shows what they said.
+  Future<void> _open(final String name) async {
+    final back = await openCommanderDetails(
+      context,
+      name,
+      directory: _directory,
+    );
+    if (back == null || !mounted) return;
+    setState(() {
+      _search.text = back.name;
+      _hidden.clear();
+    });
+  }
+
+  /// Asks for the name of a commander and opens what EDSM knows about them.
+  Future<void> _lookUp() async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (final context) => const _LookupDialog(),
+    );
+    final cleaned = name == null ? '' : cleanCommanderName(name).trim();
+    if (cleaned.isEmpty || !mounted) return;
+    await _open(cleaned);
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -100,22 +152,34 @@ class _ChatViewState extends State<ChatView> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          child: TextField(
-            key: const ValueKey('chat-search'),
-            controller: _search,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: tr('Search messages and commanders'),
-              prefixIcon: const Icon(Icons.search),
-              isDense: true,
-              suffixIcon: query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () => setState(_search.clear),
-                    ),
-              border: const OutlineInputBorder(),
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('chat-search'),
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: tr('Search messages and commanders'),
+                    prefixIcon: const Icon(Icons.search),
+                    isDense: true,
+                    suffixIcon: query.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () => setState(_search.clear),
+                          ),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('lookup-commander'),
+                tooltip: tr('Look up a commander'),
+                icon: const Icon(Icons.person_search),
+                onPressed: _lookUp,
+              ),
+            ],
           ),
         ),
         if (channels.isNotEmpty)
@@ -167,7 +231,7 @@ class _ChatViewState extends State<ChatView> {
                   padding: const EdgeInsets.all(12),
                   itemCount: shown.length,
                   itemBuilder: (context, i) =>
-                      _Bubble(message: shown[i], info: _info),
+                      _Bubble(message: shown[i], info: _info, open: _open),
                 ),
         ),
       ],
@@ -176,10 +240,17 @@ class _ChatViewState extends State<ChatView> {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.info});
+  const _Bubble({
+    required this.message,
+    required this.info,
+    required this.open,
+  });
 
   final ChatMessage message;
   final Future<CommanderInfo> Function(String name) info;
+
+  /// Opens the details of a commander.
+  final void Function(String name) open;
 
   @override
   Widget build(final BuildContext context) {
@@ -204,30 +275,34 @@ class _Bubble extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(_channelIcon(m.channel), size: 14),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        m.own && m.to != null
-                            ? tr('You → CMDR {name}', {'name': m.to})
-                            : m.own
-                            ? tr(m.from)
-                            : m.npc
-                            ? m.from
-                            : tr('CMDR {name}', {'name': m.from}),
-                        style: theme.textTheme.labelLarge,
-                        overflow: TextOverflow.ellipsis,
+                _CommanderLink(
+                  name: m.commander ?? (m.own ? m.to : null),
+                  open: open,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(_channelIcon(m.channel), size: 14),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          m.own && m.to != null
+                              ? tr('You → CMDR {name}', {'name': m.to})
+                              : m.own
+                              ? tr(m.from)
+                              : m.npc
+                              ? m.from
+                              : tr('CMDR {name}', {'name': m.from}),
+                          style: theme.textTheme.labelLarge,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${_channelName(m.channel)} · $time',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        '${_channelName(m.channel)} · $time',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
                 if (m.commander case final name?)
                   FutureBuilder<CommanderInfo>(
@@ -277,4 +352,75 @@ class _Bubble extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The head of a message: opens the details of the commander [name] - the one
+/// who wrote it, or the one it was written to - if there is one.
+class _CommanderLink extends StatelessWidget {
+  const _CommanderLink({
+    required this.name,
+    required this.open,
+    required this.child,
+  });
+
+  final String? name;
+  final void Function(String name) open;
+  final Widget child;
+
+  @override
+  Widget build(final BuildContext context) {
+    final n = name;
+    if (n == null) return child;
+    return Tooltip(
+      message: tr('Commander details'),
+      child: InkWell(
+        key: ValueKey('cmdr-$n'),
+        borderRadius: BorderRadius.circular(4),
+        onTap: () => open(n),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Asks for the name of a commander. Its own state: the field is still shown
+/// while the dialog fades out, after `showDialog` returned.
+class _LookupDialog extends StatefulWidget {
+  const _LookupDialog();
+
+  @override
+  State<_LookupDialog> createState() => _LookupDialogState();
+}
+
+class _LookupDialogState extends State<_LookupDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) => AlertDialog(
+    title: Text(tr('Look up a commander')),
+    content: TextField(
+      key: const ValueKey('lookup-name'),
+      controller: _controller,
+      autofocus: true,
+      decoration: InputDecoration(hintText: tr('Name of the commander')),
+      onSubmitted: (v) => Navigator.pop(context, v),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('Cancel')),
+      ),
+      FilledButton(
+        key: const ValueKey('lookup-go'),
+        onPressed: () => Navigator.pop(context, _controller.text),
+        child: Text(tr('Look up')),
+      ),
+    ],
+  );
 }

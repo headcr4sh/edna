@@ -9,9 +9,8 @@ class PlayerJournalShieldStateEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalShieldStateEventRecord({
     required super.timestamp,
-    final bool? shieldsUp,
-  }) : _shieldsUp = shieldsUp,
-       super(event: PlayerJournalShieldStateEventRecord.type);
+    this._shieldsUp,
+  }) : super(event: PlayerJournalShieldStateEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

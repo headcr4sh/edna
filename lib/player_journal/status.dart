@@ -281,17 +281,13 @@ class Status with ChangeNotifier {
       : GuiFocus.noFocus;
 
   Status({
-    required DateTime timestamp,
+    required this._timestamp,
     required String event,
-    required int flags,
-    int guiFocus = 0,
-    int flags2 = 0,
-    bool? online,
-  }) : _timestamp = timestamp,
-       _flags = flags,
-       _flags2 = flags2,
-       _guiFocus = guiFocus,
-       _online = online;
+    required this._flags,
+    this._guiFocus = 0,
+    this._flags2 = 0,
+    this._online,
+  });
 
   /// The status as a server instance reported it, see `GameStateMessage`. The
   /// client cannot judge [online] itself: it has no status file and its clock

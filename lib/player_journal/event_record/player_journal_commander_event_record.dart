@@ -11,9 +11,7 @@ class PlayerJournalCommanderEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalCommanderEventRecord({
     required super.timestamp,
-    required final String fid,
-    required final String name,
-  }) : _fid = fid,
-       _name = name,
-       super(event: PlayerJournalCommanderEventRecord.type);
+    required this._fid,
+    required this._name,
+  }) : super(event: PlayerJournalCommanderEventRecord.type);
 }

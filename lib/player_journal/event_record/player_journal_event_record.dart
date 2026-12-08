@@ -1,11 +1,8 @@
 import 'dart:convert';
 import 'dart:developer' as dev;
 
-import 'package:edna/player_journal/journal_event_catalogue.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-
-import './journal_fields.dart';
 
 export './journal_fields.dart';
 export './journal_values.dart';
@@ -74,11 +71,7 @@ abstract class PlayerJournalEventRecord {
   final PlayerJournalEventType _event;
   PlayerJournalEventType get event => _event;
 
-  PlayerJournalEventRecord({
-    required final DateTime timestamp,
-    required final PlayerJournalEventType event,
-  }) : _timestamp = timestamp,
-       _event = event;
+  PlayerJournalEventRecord({required this._timestamp, required this._event});
   Map<String, dynamic> _rawJson = const {};
 
   /// The journal line this record was read from, unchanged. Most consumers
@@ -96,18 +89,13 @@ abstract class PlayerJournalEventRecord {
   /// The area of the game the event belongs to, `null` for unknown events.
   JournalEventCategory? get eventCategory => definition?.category;
 
-  Map<String, dynamic>? _companion;
-
   /// The content of the companion file this event announces (e.g.
   /// `Market.json` for `Market`), read when the event arrived; `null` for
   /// events which announce no file and whenever the file did not belong to this
   /// event, e.g. because it was replayed from an old journal. See
   /// `CompanionFiles`. Kept apart from [rawJson], which stays the journal line.
-  Map<String, dynamic>? get companion => _companion;
-
-  /// Attaches the content of the companion file announced by this event, see
-  /// [companion]. Only meant for the source reading the journal.
-  set companion(final Map<String, dynamic>? value) => _companion = value;
+  /// Only the source reading the journal sets it.
+  Map<String, dynamic>? companion;
 
   /// Safe typed access to the fields of [rawJson], see [JournalFields].
   JournalFields get fields => JournalFields(_rawJson);

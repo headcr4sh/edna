@@ -1,6 +1,8 @@
 import 'package:edna/l10n/de/app.dart' show deApp;
 import 'package:edna/l10n/de/intra.dart' show deIntra;
+import 'package:edna/l10n/de/missions.dart' show deMissions;
 import 'package:edna/l10n/de/commander.dart' show deCommander;
+import 'package:edna/l10n/de/comms.dart' show deComms;
 import 'package:edna/l10n/de/network.dart' show deNetwork;
 import 'package:edna/l10n/de/settings.dart' show deSettings;
 import 'package:edna/l10n/de/status.dart' show deStatus;
@@ -16,9 +18,8 @@ final Map<String, String> germanStrings = {
   ...deSettings,
   ...deStatus,
   ...deIntra,
+  ...deMissions,
+  ...deComms,
 };
 
-const Map<String, String> deCommon = {
-  'Cancel': 'Abbrechen',
-  'OK': 'OK',
-};
+const Map<String, String> deCommon = {'Cancel': 'Abbrechen', 'OK': 'OK'};

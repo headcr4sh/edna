@@ -77,6 +77,10 @@ class Protocol {
   /// something else.
   static const String cmdrField = 'cmdr';
 
+  /// The field of a [GameStateMessage] carrying the blocks of state the
+  /// features register, see `StateSections`.
+  static const String sectionsField = 'sections';
+
   /// The field of a [GameStateMessage] carrying the wing of the player.
   static const String wingField = 'wing';
 
@@ -315,7 +319,12 @@ final class GameStateMessage {
     this.edServer,
     this.gameVersion,
     this.chat,
+    this.sections = const {},
   });
+
+  /// The blocks of state beyond the fields of this message, by name, see
+  /// `StateSections`; empty for servers which do not send any.
+  final Map<String, Object?> sections;
 
   /// The chat of the session, see `ChatMessage.toJson`; `null` for servers
   /// which do not send it.
@@ -388,6 +397,7 @@ final class GameStateMessage {
     if (edServer != null) Protocol.edServerField: edServer,
     if (gameVersion != null) 'gameVersion': gameVersion,
     if (chat != null && chat!.isNotEmpty) 'chat': chat,
+    if (sections.isNotEmpty) Protocol.sectionsField: sections,
   });
 
   /// Decodes [text], `null` if it is not a game state - which includes journal
@@ -459,6 +469,9 @@ final class GameStateMessage {
       system: decoded[Protocol.systemField] is Map<String, Object?>
           ? decoded[Protocol.systemField]! as Map<String, Object?>
           : null,
+      sections: decoded[Protocol.sectionsField] is Map<String, Object?>
+          ? decoded[Protocol.sectionsField]! as Map<String, Object?>
+          : const {},
     );
   }
 
@@ -568,6 +581,10 @@ enum DataKind {
 
   /// The ranks of a commander at EDSM, param `name`.
   edsmCommander,
+
+  /// Where a commander was last seen, as far as they share it at EDSM, param
+  /// `name`. Servers which do not know it answer with an error.
+  edsmCommanderPosition,
 
   /// Places for bounty hunting at I.N.T.R.A.: the params are the request
   /// object of its API, see `IntraQuery.toJson`.

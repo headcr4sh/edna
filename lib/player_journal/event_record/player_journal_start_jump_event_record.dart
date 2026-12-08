@@ -23,17 +23,12 @@ class PlayerJournalStartJumpEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalStartJumpEventRecord({
     required super.timestamp,
-    final String? jumpType,
-    final bool? taxi,
-    final String? starSystem,
-    final int? systemAddress,
-    final String? starClass,
-  }) : _jumpType = jumpType,
-       _taxi = taxi,
-       _starSystem = starSystem,
-       _systemAddress = systemAddress,
-       _starClass = starClass,
-       super(event: PlayerJournalStartJumpEventRecord.type);
+    this._jumpType,
+    this._taxi,
+    this._starSystem,
+    this._systemAddress,
+    this._starClass,
+  }) : super(event: PlayerJournalStartJumpEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

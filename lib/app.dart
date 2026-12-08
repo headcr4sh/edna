@@ -17,6 +17,7 @@ import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/adaptive_shell.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart';
+import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart'
     show InfoScreen, describeServerLink;
@@ -42,6 +43,7 @@ import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/status/camera_suite_page.dart';
@@ -69,6 +71,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'galaxy_map': () => const GalaxyMapPage(),
     'bounty_hunting': () => const BountyHuntingPage(),
     'cargo': () => const CargoPage(),
+    'missions': () => const MissionsPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
     'comms': () => const ChatPage(),
@@ -81,6 +84,7 @@ class _EdnaAppState extends State<EdnaApp> {
     ),
     _gameNotRunningPage: () => const _GameNotRunningPage(),
     _connectionLostPage: () => const _ConnectionLostPage(),
+    _startingPage: () => const _StartingPage(),
   };
 
   String _currentPage = 'ship_controls';
@@ -91,6 +95,17 @@ class _EdnaAppState extends State<EdnaApp> {
   /// The page shown instead of the pages which need the server while a client
   /// has no connection to it.
   static const _connectionLostPage = 'connection_lost';
+
+  /// The page shown instead of the pages of the game while their state is not
+  /// known yet: the app has just started (or changed its source) and neither
+  /// has the journal been read nor did the server answer. Any page of the
+  /// game shown then could be wrong - the ship of a game which ended hours
+  /// ago.
+  static const _startingPage = 'starting';
+
+  /// Whether the server this instance follows answered - or failed to - since
+  /// the source was set: until then it is not lost, just not reached yet.
+  bool _linkSettled = false;
 
   /// The pages which show what the server tells: a client without connection
   /// to its server has none of them, see [_effectivePage].
@@ -104,6 +119,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'galaxy_map',
     'bounty_hunting',
     'cargo',
+    'missions',
     'wing',
     'camera_suite',
     'comms',
@@ -153,7 +169,7 @@ class _EdnaAppState extends State<EdnaApp> {
   /// is - the ship pages.
   String _effectivePage(final String page) {
     if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
-      return _connectionLostPage;
+      return _linkSettled ? _connectionLostPage : _startingPage;
     }
     // The camera suite is controlled from clients only.
     if (page == 'camera_suite' &&
@@ -166,6 +182,9 @@ class _EdnaAppState extends State<EdnaApp> {
     }
     if (!_statusPages.contains(page)) {
       return page;
+    }
+    if (_sessionStorage.isLoading) {
+      return _startingPage;
     }
     if (!_sessionStorage.isGameRunning) {
       return _gameNotRunningPage;
@@ -205,6 +224,14 @@ class _EdnaAppState extends State<EdnaApp> {
   final GlobalKey<ScaffoldMessengerState> _messenger =
       GlobalKey<ScaffoldMessengerState>();
 
+  /// Goes to the page some part of the app asked for, see [pageRequest].
+  void _onPageRequest() {
+    final page = pageRequest.value;
+    if (page == null || !mounted) return;
+    pageRequest.value = null;
+    if (_pages.containsKey(page)) currentPage = page;
+  }
+
   /// What the player sees of a page in words.
   String _pageTitle(final String page) => switch (page) {
     'ship_controls' => tr('Ship Controls'),
@@ -215,6 +242,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'galaxy_map' => tr('Galaxy Map'),
     'bounty_hunting' => tr('Bounty Hunting'),
     'cargo' => tr('Cargo'),
+    'missions' => tr('Missions'),
     'camera_suite' => tr('Camera Suite'),
     'wing' => tr('Wing'),
     'pilot_information' => tr('Pilot Information'),
@@ -228,6 +256,12 @@ class _EdnaAppState extends State<EdnaApp> {
   /// without any help: [_currentPage] is not touched, only what is shown for it
   /// changes, see [_effectivePage].
   void _checkAvailability() {
+    final link = serverLinkState.value;
+    if (link == ServerLinkState.connected || link == ServerLinkState.failed) {
+      _linkSettled = true;
+    }
+    // Nothing known yet: neither gone nor there.
+    if (_effectivePage(_currentPage) == _startingPage) return;
     final unavailable = {
       _gameNotRunningPage,
       _connectionLostPage,
@@ -328,6 +362,7 @@ class _EdnaAppState extends State<EdnaApp> {
       // server - is released, it must not feed the state of this instance.
       _eventRecordSource.close();
       _sessionStorage.clear();
+      _linkSettled = false;
       final settings = EdnaAppSettings();
       final mode = settings.mode;
       final journalDir = PlayerJournal.journalDirectory();
@@ -388,6 +423,8 @@ class _EdnaAppState extends State<EdnaApp> {
             );
           }
         } else {
+          // No server to wait for: there is no connection, and that is all.
+          _linkSettled = true;
           _eventRecordSource = PlayerJournalEventRecordSource.dummy();
           PlayerJournal().followLocal();
           actions.configure(EdnaAppMode.client);
@@ -497,6 +534,7 @@ class _EdnaAppState extends State<EdnaApp> {
     MdnsManager.instance.removeListener(_followPairedServers);
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);
+    pageRequest.removeListener(_onPageRequest);
     EdnaAppSettings().removeListener(_onSettingsChanged);
     HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
@@ -505,7 +543,6 @@ class _EdnaAppState extends State<EdnaApp> {
     super.dispose();
   }
 
-  @override
   /// The settings are loaded once. Asking for them in `build` made every build
   /// load them again, which notified the listeners, which rebuilt: the app
   /// rebuilt - and re-laid out its pages - over and over.
@@ -539,6 +576,7 @@ class _EdnaAppState extends State<EdnaApp> {
     // A key of another commander holds data back: the player is told at once.
     Inara().addListener(_onCommanderMatch);
     EdsmAccount.instance.addListener(_onCommanderMatch);
+    pageRequest.addListener(_onPageRequest);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -690,6 +728,17 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.inventory_2_outlined),
                           onTap: () {
                             currentPage = 'cargo';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('missions') == 'missions')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'missions',
+                          title: Text(tr('Missions').toUpperCase()),
+                          subtitle: Text(navSubtitle('missions')),
+                          leading: const Icon(Icons.assignment_outlined),
+                          onTap: () {
+                            currentPage = 'missions';
                             Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
@@ -870,6 +919,16 @@ class _ConnectionLostPage extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Shown instead of the pages of the game until their state is known, see
+/// `_EdnaAppState._startingPage`.
+class _StartingPage extends StatelessWidget {
+  const _StartingPage();
+
+  @override
+  Widget build(final BuildContext context) =>
+      const Center(child: EliteSpinner(key: ValueKey('starting'), size: 80));
 }
 
 class _GameNotRunningPage extends StatelessWidget {

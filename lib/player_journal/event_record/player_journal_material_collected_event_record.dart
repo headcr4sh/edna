@@ -22,15 +22,11 @@ class PlayerJournalMaterialCollectedEventRecord
 
   PlayerJournalMaterialCollectedEventRecord({
     required super.timestamp,
-    final String? category,
-    final String? name,
-    final String? nameLocalised,
-    final int? count,
-  }) : _category = category,
-       _name = name,
-       _nameLocalised = nameLocalised,
-       _count = count,
-       super(event: PlayerJournalMaterialCollectedEventRecord.type);
+    this._category,
+    this._name,
+    this._nameLocalised,
+    this._count,
+  }) : super(event: PlayerJournalMaterialCollectedEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

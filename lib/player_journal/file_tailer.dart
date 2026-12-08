@@ -226,15 +226,12 @@ class _FileTailer implements FileTailer {
 
   _FileTailer(
     final File file, {
-    required final bool follow,
+    required this._follow,
     required final int bufferSize,
-    required final Duration readTimeout,
-    required final _StartPosition start,
+    required this._readTimeout,
+    required this._start,
   }) : _file = file,
-       _buf = Uint8List(bufferSize),
-       _readTimeout = readTimeout,
-       _follow = follow,
-       _start = start;
+       _buf = Uint8List(bufferSize);
 
   @override
   File get file => _file;

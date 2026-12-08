@@ -27,19 +27,13 @@ class PlayerJournalMarketBuyEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalMarketBuyEventRecord({
     required super.timestamp,
-    final int? marketId,
-    final String? commodity,
-    final String? commodityLocalised,
-    final int? count,
-    final int? buyPrice,
-    final int? totalCost,
-  }) : _marketId = marketId,
-       _commodity = commodity,
-       _commodityLocalised = commodityLocalised,
-       _count = count,
-       _buyPrice = buyPrice,
-       _totalCost = totalCost,
-       super(event: PlayerJournalMarketBuyEventRecord.type);
+    this._marketId,
+    this._commodity,
+    this._commodityLocalised,
+    this._count,
+    this._buyPrice,
+    this._totalCost,
+  }) : super(event: PlayerJournalMarketBuyEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

@@ -5,6 +5,7 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/on_foot_page.dart';
 import 'package:edna/status/pilot_information_page.dart';
@@ -267,12 +268,22 @@ class _WebShellState extends State<WebShell> {
     super.initState();
     widget.connection.addListener(_check);
     SessionStorage().addListener(_check);
+    pageRequest.addListener(_onPageRequest);
+  }
+
+  /// Goes to the page some part of the app asked for, see [pageRequest].
+  void _onPageRequest() {
+    final page = pageRequest.value;
+    if (page == null || !mounted) return;
+    pageRequest.value = null;
+    setState(() => _selected = page);
   }
 
   @override
   void dispose() {
     widget.connection.removeListener(_check);
     SessionStorage().removeListener(_check);
+    pageRequest.removeListener(_onPageRequest);
     super.dispose();
   }
 
@@ -321,6 +332,12 @@ class _WebShellState extends State<WebShell> {
           () => const CargoPage(),
         ),
       ],
+      _Page(
+        'missions',
+        tr('Missions'),
+        Icons.assignment_outlined,
+        () => const MissionsPage(),
+      ),
       _Page(
         'galaxy_map',
         tr('Galaxy Map'),

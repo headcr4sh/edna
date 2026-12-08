@@ -19,6 +19,8 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.edsmSystem => const Duration(days: 7),
   // Commanders change rank now and then; EDSM is asked once an hour at most.
   DataKind.edsmCommander => const Duration(minutes: 60),
+  // Commanders move: a position is old news soon.
+  DataKind.edsmCommanderPosition => const Duration(minutes: 5),
   // Its data changes daily; an hour spares it repeated questions.
   DataKind.intraSearch => const Duration(hours: 1),
 };

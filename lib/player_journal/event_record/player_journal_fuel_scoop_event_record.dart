@@ -14,11 +14,9 @@ class PlayerJournalFuelScoopEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalFuelScoopEventRecord({
     required super.timestamp,
-    final double? scooped,
-    final double? total,
-  }) : _scooped = scooped,
-       _total = total,
-       super(event: PlayerJournalFuelScoopEventRecord.type);
+    this._scooped,
+    this._total,
+  }) : super(event: PlayerJournalFuelScoopEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

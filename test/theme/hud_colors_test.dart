@@ -5,7 +5,6 @@ import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart';
-import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _blue = '''<?xml version="1.0" encoding="UTF-8" ?>
@@ -69,7 +68,8 @@ void main() {
       expect(EdnaTheme.orange.b, 1.0);
 
       // The game writes a new file next to it and renames it over the old.
-      final next = File('${dir.path}/tmp.xml')..writeAsStringSync('<GraphicsConfig/>');
+      final next = File('${dir.path}/tmp.xml')
+        ..writeAsStringSync('<GraphicsConfig/>');
       next.renameSync(file.path);
       await Future<void>.delayed(const Duration(milliseconds: 800));
       expect(HudColors().matrix.isStandard, isTrue, reason: 'back to orange');

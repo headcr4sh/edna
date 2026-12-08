@@ -16,13 +16,10 @@ class PlayerJournalResurrectEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalResurrectEventRecord({
     required super.timestamp,
-    final String? option,
-    final int? cost,
-    final bool? bankrupt,
-  }) : _option = option,
-       _cost = cost,
-       _bankrupt = bankrupt,
-       super(event: PlayerJournalResurrectEventRecord.type);
+    this._option,
+    this._cost,
+    this._bankrupt,
+  }) : super(event: PlayerJournalResurrectEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

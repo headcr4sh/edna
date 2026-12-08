@@ -4,10 +4,8 @@ import 'package:edna/input/edna_actions.dart';
 import 'package:edna/input/game_action.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/player_journal.dart';
-import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/ship_controls_page.dart';
-import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

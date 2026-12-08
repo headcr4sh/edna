@@ -162,8 +162,7 @@ final class GalaxyMap {
     if (json is! Map) return null;
     List<GalaxySystem> list(final Object? v) => [
       if (v is List)
-        for (final e in v)
-          if (GalaxySystem.tryFromJson(e) case final s?) s,
+        for (final e in v) ?GalaxySystem.tryFromJson(e),
     ];
     return GalaxyMap(
       current: GalaxySystem.tryFromJson(json['current']),

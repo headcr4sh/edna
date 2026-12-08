@@ -259,40 +259,42 @@ void main() {
       expect(connection.message, contains('not paired'));
     });
 
-    test('a client gets Galnet and EDSM data through its server, cached', () async {
-      var asked = 0;
-      RemoteData.instance.direct = (kind, params) async {
-        asked++;
-        return kind == DataKind.edsmSearch
-            ? [
-                {'name': 'Sol'},
-              ]
-            : {'kind': kind.name, ...params};
-      };
-      addTearDown(() => RemoteData.instance.direct = null);
-      await connection.start();
-      final session = server.startPairing();
-      await connection.pair(session.code, 'Tablet');
-      await until(() => connection.state == WebLinkState.connected);
+    test(
+      'a client gets Galnet and EDSM data through its server, cached',
+      () async {
+        var asked = 0;
+        RemoteData.instance.direct = (kind, params) async {
+          asked++;
+          return kind == DataKind.edsmSearch
+              ? [
+                  {'name': 'Sol'},
+                ]
+              : {'kind': kind.name, ...params};
+        };
+        addTearDown(() => RemoteData.instance.direct = null);
+        await connection.start();
+        final session = server.startPairing();
+        await connection.pair(session.code, 'Tablet');
+        await until(() => connection.state == WebLinkState.connected);
 
-      final client = RemoteData(
-        persist: false,
-      )..remote = connection.fetchData;
-      // The server keeps answers in SQLite between runs: ask for something it
-      // cannot have been asked before.
-      final name = 'Sol-${DateTime.now().microsecondsSinceEpoch}';
-      final first = await client.get(DataKind.edsmSystem, {'name': name});
-      expect(first, {'kind': 'edsmSystem', 'name': name});
-      expect(await client.get(DataKind.edsmSystem, {'name': name}), first);
-      expect(asked, 1, reason: 'the second answer comes from the cache');
+        final client = RemoteData(persist: false)
+          ..remote = connection.fetchData;
+        // The server keeps answers in SQLite between runs: ask for something it
+        // cannot have been asked before.
+        final name = 'Sol-${DateTime.now().microsecondsSinceEpoch}';
+        final first = await client.get(DataKind.edsmSystem, {'name': name});
+        expect(first, {'kind': 'edsmSystem', 'name': name});
+        expect(await client.get(DataKind.edsmSystem, {'name': name}), first);
+        expect(asked, 1, reason: 'the second answer comes from the cache');
 
-      RemoteData.instance.direct = (_, _) async => throw Exception('down');
-      final other = RemoteData(persist: false)..remote = connection.fetchData;
-      await expectLater(
-        other.get(DataKind.galnet, {'language': 'xx-$name'}),
-        throwsException,
-      );
-    });
+        RemoteData.instance.direct = (_, _) async => throw Exception('down');
+        final other = RemoteData(persist: false)..remote = connection.fetchData;
+        await expectLater(
+          other.get(DataKind.galnet, {'language': 'xx-$name'}),
+          throwsException,
+        );
+      },
+    );
   });
 }
 

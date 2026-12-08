@@ -32,21 +32,14 @@ class PlayerJournalCommitCrimeEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalCommitCrimeEventRecord({
     required super.timestamp,
-    final String? crimeType,
-    final String? crimeTypeLocalised,
-    final String? faction,
-    final String? victim,
-    final String? victimLocalised,
-    final int? fine,
-    final int? bounty,
-  }) : _crimeType = crimeType,
-       _crimeTypeLocalised = crimeTypeLocalised,
-       _faction = faction,
-       _victim = victim,
-       _victimLocalised = victimLocalised,
-       _fine = fine,
-       _bounty = bounty,
-       super(event: PlayerJournalCommitCrimeEventRecord.type);
+    this._crimeType,
+    this._crimeTypeLocalised,
+    this._faction,
+    this._victim,
+    this._victimLocalised,
+    this._fine,
+    this._bounty,
+  }) : super(event: PlayerJournalCommitCrimeEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

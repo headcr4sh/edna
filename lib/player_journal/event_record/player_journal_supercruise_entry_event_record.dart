@@ -19,15 +19,11 @@ class PlayerJournalSupercruiseEntryEventRecord
 
   PlayerJournalSupercruiseEntryEventRecord({
     required super.timestamp,
-    final String? starSystem,
-    final int? systemAddress,
-    final bool? taxi,
-    final bool? multicrew,
-  }) : _starSystem = starSystem,
-       _systemAddress = systemAddress,
-       _taxi = taxi,
-       _multicrew = multicrew,
-       super(event: PlayerJournalSupercruiseEntryEventRecord.type);
+    this._starSystem,
+    this._systemAddress,
+    this._taxi,
+    this._multicrew,
+  }) : super(event: PlayerJournalSupercruiseEntryEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

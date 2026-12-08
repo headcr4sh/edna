@@ -21,7 +21,7 @@ String appBarText(final String page) {
     'pilot_information' ||
     'wing' ||
     'comms' => [if (cmdr != null) 'CMDR $cmdr', ?system],
-    'system_map' || 'cargo' || 'bounty_hunting' => [?system],
+    'system_map' || 'cargo' || 'bounty_hunting' || 'missions' => [?system],
     'galaxy_map' => [
       session.galaxyMap?.current?.name ?? tr('Position unknown'),
     ],
@@ -56,6 +56,17 @@ String appBarSubtext(final String page) {
       return tr('Last message {count} h ago', {'count': age.inHours});
     }
     return tr('Last message {count} d ago', {'count': age.inDays});
+  }
+  if (page == 'wing') {
+    final wing = SessionStorage().wing;
+    if (wing == null) return '';
+    final since = wing.since?.toLocal();
+    final count = tr('{count} wing mates', {'count': wing.members.length});
+    if (since == null) return count;
+    final time =
+        '${since.hour.toString().padLeft(2, '0')}:'
+        '${since.minute.toString().padLeft(2, '0')}';
+    return '$count · ${tr('since {time}', {'time': time})}';
   }
   if (page != 'galaxy_map') return '';
   final map = SessionStorage().galaxyMap;
@@ -170,6 +181,30 @@ class EdnaDrawerHeader extends StatelessWidget {
   );
 }
 
+/// A page some part of the app wants shown, e.g. the galaxy map from the
+/// missions; the app and the web app go there and set it back to `null`.
+final ValueNotifier<String?> pageRequest = ValueNotifier<String?>(null);
+
+/// A system the galaxy map should show, see [showSystemOnGalaxyMap]: the map
+/// takes it and sets it back to `null`.
+final ValueNotifier<String?> galaxyMapFocus = ValueNotifier<String?>(null);
+
+/// A commander whose messages the comms page should show: it takes the name
+/// into its search and sets this back to `null`.
+final ValueNotifier<String?> commsFilter = ValueNotifier<String?>(null);
+
+/// Opens the comms page on what the commander [name] said.
+void showMessagesInComms(final String name) {
+  commsFilter.value = name;
+  pageRequest.value = 'comms';
+}
+
+/// Opens the galaxy map on the system [name].
+void showSystemOnGalaxyMap(final String name) {
+  galaxyMapFocus.value = name;
+  pageRequest.value = 'galaxy_map';
+}
+
 /// What the entry for a page says below its title.
 const Map<String, String> navSubtitles = {
   'ship_controls': 'Systems & Flight Controls',
@@ -178,7 +213,8 @@ const Map<String, String> navSubtitles = {
   'on_foot': 'Suit & Surroundings',
   'system_map': 'Current System',
   'galaxy_map': 'Where You Are & Have Been',
-  'bounty_hunting': 'Missions & Pirates (I.N.T.R.A.)',
+  'bounty_hunting': 'Hunting Grounds (I.N.T.R.A.)',
+  'missions': 'Destinations & Time Left',
   'cargo': 'Hold & Selling Prices',
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',

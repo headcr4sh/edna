@@ -109,8 +109,7 @@ class SystemLookup {
       if (decoded is! List) return const [];
       return [
         for (final s in decoded)
-          if (s is Map<String, dynamic>)
-            if (GalaxySystem.fromEdsm(s) case final system?) system,
+          if (s is Map<String, dynamic>) ?GalaxySystem.fromEdsm(s),
       ].take(limit).toList();
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDSM: search for $name: $error');

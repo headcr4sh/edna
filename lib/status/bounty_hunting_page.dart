@@ -4,6 +4,8 @@ import 'package:edna/intra/intra_model.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/l10n/numbers.dart';
+import 'package:edna/widgets/edna_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
@@ -99,7 +101,7 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
       key: const PageStorageKey('bounty-hunting'),
       padding: const EdgeInsets.all(12),
       children: [
-        _Panel(
+        EdnaPanel(
           children: [
             SegmentedButton<IntraMode>(
               key: const ValueKey('intra-mode'),
@@ -168,7 +170,7 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
               );
             }
             if (snapshot.hasError) {
-              return _Panel(
+              return EdnaPanel(
                 children: [
                   Text(
                     tr('I.N.T.R.A. cannot be reached right now.'),
@@ -183,7 +185,7 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
             }
             final results = snapshot.data ?? const [];
             if (results.isEmpty) {
-              return _Panel(
+              return EdnaPanel(
                 children: [Text(tr('Nothing found. Try a larger range.'))],
               );
             }
@@ -222,7 +224,7 @@ class _ResultCard extends StatelessWidget {
   final IntraResult result;
 
   @override
-  Widget build(final BuildContext context) => _Panel(
+  Widget build(final BuildContext context) => EdnaPanel(
     children: [
       if (result.shop case final shop?)
         _SystemBlock(label: tr('Shop'), system: shop, rank: rank, shop: true),
@@ -258,7 +260,7 @@ class _SystemBlock extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final text = Theme.of(context).textTheme;
-    String ls(final int d) => '${_grouped(d)} ls';
+    String ls(final int d) => '${formatNumber(d)} ls';
     final lines = <String>[
       if (system.distanceLy != null)
         tr('{ly} ly away', {'ly': system.distanceLy!.toStringAsFixed(1)}),
@@ -324,32 +326,3 @@ String _resKind(final String kind) => switch (kind) {
   'Medium' => tr('Medium RES'),
   _ => tr('Low RES'),
 };
-
-/// 1234567 as `1,234,567`.
-String _grouped(final int n) =>
-    n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(final BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Material(
-      color: EdnaTheme.panelBg,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: EdnaTheme.panelBorder),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
-        ),
-      ),
-    ),
-  );
-}

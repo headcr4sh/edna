@@ -3,6 +3,9 @@ import 'dart:convert' show jsonEncode;
 import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
+import 'package:edna/network/state_sections.dart';
+import 'package:edna/missions/mission_model.dart' show Mission;
+import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart' show CargoHold, CargoTracker;
 import 'package:edna/commander/commander.dart' show Commander, CommanderTracker;
@@ -86,6 +89,23 @@ class SessionStorage with ChangeNotifier {
     cmdr = value;
   }
 
+  /// What the journal says about the missions of the player, see
+  /// [MissionTracker]. Only filled where the journal is read.
+  final MissionTracker missionTracker = MissionTracker();
+
+  /// The missions of the player: from [missionTracker], and from the server
+  /// on clients - as the `missions` block of the game state, see
+  /// [StateSections].
+  List<Mission> missions = const [];
+  String? _missionsJson;
+
+  void _setMissions(final List<Mission> value) {
+    final json = jsonEncode([for (final m in value) m.toJson()]);
+    if (json == _missionsJson) return;
+    _missionsJson = json;
+    missions = value;
+  }
+
   /// What the journal says about the wing of the player, see [WingTracker].
   /// Only filled where the journal is read.
   final WingTracker wingTracker = WingTracker();
@@ -144,8 +164,19 @@ class SessionStorage with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the state is not known yet: from the start of the app until the
+  /// journal was read up to its end (or the server told its state). Pages
+  /// showing the state of the game wait for it - shown earlier they would
+  /// show a game which ended long ago.
   bool _isLoading = true;
   bool get isLoading => _isLoading;
+
+  /// Ends [_isLoading] once the journal stopped coming in a burst: the replay
+  /// of the log file is over, see [_onEvent].
+  Timer? _settleTimer;
+
+  /// Whether the source sent any event since [listenTo].
+  bool _anyEvent = false;
 
   /// The version of the running game as the journal's file header names it,
   /// `null` while the game is not known to run. Announced via mDNS.
@@ -154,7 +185,18 @@ class SessionStorage with ChangeNotifier {
   bool _isGameRunning = true;
   bool get isGameRunning => _isGameRunning;
 
-  SessionStorage._internal();
+  /// How long the journal has to be quiet for its replay to count as over.
+  static const Duration _settleDelay = Duration(milliseconds: 500);
+
+  SessionStorage._internal() {
+    StateSections.instance.register(
+      StateSection(
+        name: 'missions',
+        produce: () => [for (final m in missions) m.toJson()],
+        apply: (json) => _setMissions(Mission.listFromJson(json)),
+      ),
+    );
+  }
 
   /// The records which make up the state of the session, i.e. what
   /// [GameStateMessage]s carry to clients.
@@ -178,15 +220,21 @@ class SessionStorage with ChangeNotifier {
     cargoTracker.clear();
     commanderTracker.clear();
     _setCmdr(null);
+    missionTracker.clear();
+    _setMissions(const []);
     wingTracker.clear();
     chatLog.clear();
     _setChat(const []);
     _setWing(null);
     _isLoading = true;
     _isGameRunning = true;
+    _anyEvent = false;
+    _settleTimer?.cancel();
     notifyListeners();
     trackerChanges.value++;
 
+    PlayerJournal().removeListener(_onStatus);
+    PlayerJournal().addListener(_onStatus);
     _subscription = source.stream().listen(
       _onEvent,
       onError: (error) {
@@ -195,6 +243,7 @@ class SessionStorage with ChangeNotifier {
         notifyListeners();
       },
       onDone: () {
+        _settleTimer?.cancel();
         _isLoading = false;
         _isGameRunning = false;
         gameVersion.value = null;
@@ -202,19 +251,36 @@ class SessionStorage with ChangeNotifier {
       },
     );
 
-    // Dismiss spinner after a short delay if no events or after initial catch-up burst
+    // No journal to read at all: then no game is running either.
     Timer(const Duration(seconds: 2), () {
-      if (_isLoading) {
+      if (_isLoading && !_anyEvent) {
         _isLoading = false;
+        _isGameRunning = false;
         notifyListeners();
       }
     });
+  }
+
+  /// Lets the live Status.json correct the wing, see
+  /// [WingTracker.applyStatus]. Only where the journal is read, and only once
+  /// it was read up to its end.
+  void _onStatus() {
+    final journal = PlayerJournal();
+    if (_subscription == null || _isLoading || !journal.hasLocalStatus) return;
+    final status = journal.status;
+    if (!status.online) return;
+    if (wingTracker.applyStatus(inWing: status.inWing)) {
+      _setWing(wingTracker.wing);
+      notifyListeners();
+    }
   }
 
   /// Takes over the state of the session from the server [state] describes,
   /// replacing whatever was known before; `null` while the server cannot be
   /// reached, which leaves no session known at all.
   void applyServerState(GameStateMessage? state) {
+    PlayerJournal().removeListener(_onStatus);
+    _settleTimer?.cancel();
     _subscription?.cancel();
     _subscription = null;
     if (state == null) {
@@ -234,6 +300,7 @@ class SessionStorage with ChangeNotifier {
     _setWing(Wing.tryFromJson(state.wing));
     _setCmdr(Commander.tryFromJson(state.cmdr));
     _setChat(ChatLog.messagesFromJson(state.chat));
+    StateSections.instance.applyAll(state.sections);
     ServerStatus.instance.applyFromServer(state.edServer);
     gameVersion.value = state.gameVersion;
     _galaxyMapJson = null;
@@ -244,8 +311,22 @@ class SessionStorage with ChangeNotifier {
   }
 
   void _onEvent(PlayerJournalEventRecord event) {
+    _anyEvent = true;
+    // The log is replayed from its start in one burst: the state is known once
+    // the burst is over - not with its first events, the game might have
+    // ended since.
+    if (_isLoading) {
+      _settleTimer?.cancel();
+      _settleTimer = Timer(_settleDelay, () {
+        if (!_isLoading) return;
+        _isLoading = false;
+        _onStatus();
+        notifyListeners();
+      });
+    }
     // Shutdown event indicates session end; disable controls & reset session
     if (event is PlayerJournalShutdownEventRecord) {
+      _settleTimer?.cancel();
       _isGameRunning = false;
       gameVersion.value = null;
       _isLoading = false;
@@ -266,12 +347,16 @@ class SessionStorage with ChangeNotifier {
     if (jumpLog.apply(event)) {
       jumpLogChanges.value++;
     }
-    if (cargoTracker.apply(event.rawJson)) {
+    if (cargoTracker.apply(event.rawJson, companion: event.companion)) {
       cargoChanges.value++;
     }
     var updated = _store(event);
     if (commanderTracker.apply(event.rawJson)) {
       _setCmdr(commanderTracker.commander);
+      updated = true;
+    }
+    if (missionTracker.apply(event.rawJson)) {
+      _setMissions(missionTracker.missions);
       updated = true;
     }
     final said = chatLog.apply(event);
@@ -292,19 +377,6 @@ class SessionStorage with ChangeNotifier {
     if (wingTracker.apply(event)) {
       _setWing(wingTracker.wing);
       updated = true;
-    }
-
-    if (_isLoading &&
-        (commander != null ||
-            rank != null ||
-            progress != null ||
-            statistics != null ||
-            materials != null ||
-            location != null ||
-            fsdJump != null)) {
-      _isLoading = false;
-      notifyListeners();
-      return;
     }
 
     if (updated) {
@@ -348,6 +420,8 @@ class SessionStorage with ChangeNotifier {
   }
 
   void clear() {
+    PlayerJournal().removeListener(_onStatus);
+    _settleTimer?.cancel();
     _clearRecords();
     tracker.clear();
     jumpLog.clear();
@@ -356,6 +430,8 @@ class SessionStorage with ChangeNotifier {
     _cargoJson = null;
     commanderTracker.clear();
     _setCmdr(null);
+    missionTracker.clear();
+    StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);
     chatLog.clear();
@@ -373,6 +449,7 @@ class SessionStorage with ChangeNotifier {
 
   @override
   void dispose() {
+    _settleTimer?.cancel();
     _subscription?.cancel();
     super.dispose();
   }

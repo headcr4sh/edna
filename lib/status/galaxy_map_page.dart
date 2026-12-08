@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/system_lookup.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/navigation.dart' show galaxyMapFocus;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -137,10 +139,39 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
       const GalaxyViewport(centerX: 0, centerZ: 12000, pixelsPerLy: 0.006);
 
   @override
+  void initState() {
+    super.initState();
+    galaxyMapFocus.addListener(_onFocusRequest);
+    // Asked for before the map was built - the page is built for it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onFocusRequest());
+  }
+
+  @override
   void dispose() {
+    galaxyMapFocus.removeListener(_onFocusRequest);
     _searchTimer?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// Shows the system some other page asked for, see [galaxyMapFocus]: the
+  /// system if its place is known - or found at EDSM -, else the search for
+  /// its name, which tells what became of it.
+  Future<void> _onFocusRequest() async {
+    final name = galaxyMapFocus.value;
+    if (name == null || !mounted) return;
+    galaxyMapFocus.value = null;
+    bool exact(final GalaxySystem s) =>
+        s.name.toLowerCase() == name.toLowerCase();
+    var system = _localMatches(name).where(exact).firstOrNull;
+    system ??= (await widget.lookup.search(name))?.where(exact).firstOrNull;
+    if (!mounted) return;
+    if (system != null) {
+      _goTo(system);
+    } else {
+      _searchController.text = name;
+      _onQueryChanged(name);
+    }
   }
 
   /// The view which shows the player and the way they came: the last jumps
@@ -701,7 +732,7 @@ class _SystemCard extends StatelessWidget {
                           ),
                         if (d.security != null) (tr('Security'), d.security!),
                         if (d.population != null)
-                          (tr('Population'), _grouped(d.population!)),
+                          (tr('Population'), formatNumber(d.population!)),
                         if (d.permit != null) (tr('Permit'), d.permit!),
                       ];
                       return Padding(
@@ -726,12 +757,6 @@ class _SystemCard extends StatelessWidget {
     );
   }
 }
-
-/// 1234567 as `1,234,567`.
-String _grouped(final int n) => n.toString().replaceAllMapped(
-  RegExp(r'\B(?=(\d{3})+(?!\d))'),
-  (final m) => ',',
-);
 
 /// [ly] rounded down to 1, 2 or 5 times a power of ten: a length for a scale
 /// bar.

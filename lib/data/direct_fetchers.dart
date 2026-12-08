@@ -94,6 +94,16 @@ class DirectFetchers {
           }),
           const Duration(seconds: 15),
         );
+      case DataKind.edsmCommanderPosition:
+        final apiKey = EdsmAccount.instance.apiKeyFor('${params['name']}');
+        return _get(
+          Uri.https(edsmHost, '/api-logs-v1/get-position', {
+            'commanderName': '${params['name']}',
+            'showCoordinates': '1',
+            'apiKey': ?apiKey,
+          }),
+          const Duration(seconds: 15),
+        );
       case DataKind.edsmSystem:
         return _get(
           Uri.https(edsmHost, '/api-v1/system', {

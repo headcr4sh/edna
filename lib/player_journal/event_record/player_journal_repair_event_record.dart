@@ -23,15 +23,11 @@ class PlayerJournalRepairEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalRepairEventRecord({
     required super.timestamp,
-    final String? item,
-    final String? itemLocalised,
-    final List<dynamic>? items,
-    final int? cost,
-  }) : _item = item,
-       _itemLocalised = itemLocalised,
-       _items = items,
-       _cost = cost,
-       super(event: PlayerJournalRepairEventRecord.type);
+    this._item,
+    this._itemLocalised,
+    this._items,
+    this._cost,
+  }) : super(event: PlayerJournalRepairEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

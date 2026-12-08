@@ -21,15 +21,11 @@ class PlayerJournalMissionFailedEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalMissionFailedEventRecord({
     required super.timestamp,
-    final String? name,
-    final String? localisedName,
-    final int? missionId,
-    final int? fine,
-  }) : _name = name,
-       _localisedName = localisedName,
-       _missionId = missionId,
-       _fine = fine,
-       super(event: PlayerJournalMissionFailedEventRecord.type);
+    this._name,
+    this._localisedName,
+    this._missionId,
+    this._fine,
+  }) : super(event: PlayerJournalMissionFailedEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

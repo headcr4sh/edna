@@ -17,13 +17,9 @@ class PlayerJournalMarketEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalMarketEventRecord({
     required super.timestamp,
-    final int? marketid,
-    final String? stationname,
-    final String? stationtype,
-    final String? starsystem,
-  }) : _marketid = marketid,
-       _stationname = stationname,
-       _stationtype = stationtype,
-       _starsystem = starsystem,
-       super(event: PlayerJournalMarketEventRecord.type);
+    this._marketid,
+    this._stationname,
+    this._stationtype,
+    this._starsystem,
+  }) : super(event: PlayerJournalMarketEventRecord.type);
 }

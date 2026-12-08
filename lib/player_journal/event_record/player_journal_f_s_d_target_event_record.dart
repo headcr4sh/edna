@@ -19,15 +19,11 @@ class PlayerJournalFSDTargetEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalFSDTargetEventRecord({
     required super.timestamp,
-    final String? name,
-    final int? systemAddress,
-    final String? starClass,
-    final int? remainingJumpsInRoute,
-  }) : _name = name,
-       _systemAddress = systemAddress,
-       _starClass = starClass,
-       _remainingJumpsInRoute = remainingJumpsInRoute,
-       super(event: PlayerJournalFSDTargetEventRecord.type);
+    this._name,
+    this._systemAddress,
+    this._starClass,
+    this._remainingJumpsInRoute,
+  }) : super(event: PlayerJournalFSDTargetEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

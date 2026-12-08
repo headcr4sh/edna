@@ -21,15 +21,10 @@ class PlayerJournalEngineerProgressEventRecord
 
   PlayerJournalEngineerProgressEventRecord({
     required super.timestamp,
-    final String? engineer,
-    final String? progress,
-    final int? engineerid,
-    final int? rank,
-    final List<dynamic>? engineers,
-  }) : _engineer = engineer,
-       _progress = progress,
-       _engineerid = engineerid,
-       _rank = rank,
-       _engineers = engineers,
-       super(event: PlayerJournalEngineerProgressEventRecord.type);
+    this._engineer,
+    this._progress,
+    this._engineerid,
+    this._rank,
+    this._engineers,
+  }) : super(event: PlayerJournalEngineerProgressEventRecord.type);
 }

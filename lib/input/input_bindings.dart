@@ -367,10 +367,9 @@ class InputBindings with ChangeNotifier {
     syncDebounce: syncDebounce,
   );
 
-  /// Tracks the given bindings [file].
-  InputBindings({required final File file, final Duration? syncDebounce})
-    : _file = file,
-      _syncDebounce = syncDebounce ?? _defaultSyncDebounce {
+  /// Tracks the given bindings [_file].
+  InputBindings({required this._file, final Duration? syncDebounce})
+    : _syncDebounce = syncDebounce ?? _defaultSyncDebounce {
     _watch();
     _scheduleSync();
   }

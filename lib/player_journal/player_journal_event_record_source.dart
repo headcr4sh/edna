@@ -366,9 +366,8 @@ class WebsocketPlayerJournalEventRecordSource
     this._port,
     this._serverFingerprint, {
     final EdnaTrust? trust,
-    final void Function(GameStateMessage? state)? onGameState,
-  }) : _trust = trust ?? EdnaTrust(),
-       _onGameState = onGameState {
+    this._onGameState,
+  }) : _trust = trust ?? EdnaTrust() {
     unawaited(_connectWhileOpen());
   }
 

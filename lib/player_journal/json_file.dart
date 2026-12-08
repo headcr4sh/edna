@@ -13,9 +13,9 @@ class JsonFile<M> with ChangeNotifier {
   M? get model => _model;
 
   JsonFile({
-    required final File file,
+    required this._file,
     required M Function(Map<String, dynamic>) decoder,
-  }) : _file = file {
+  }) {
     // Initial event, because the file might already contain data which
     // we want to consume before the file is being replaced.
     final initialEvent = FileSystemModifyEvent(_file.path, false, true);

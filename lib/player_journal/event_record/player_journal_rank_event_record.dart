@@ -31,21 +31,13 @@ class PlayerJournalRankEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalRankEventRecord({
     required super.timestamp,
-    required final int combat,
-    required final int trade,
-    required final int explore,
-    required final int empire,
-    required final int federation,
-    required final int cqc,
-    final int? soldier,
-    final int? exobiologist,
-  }) : _combat = combat,
-       _trade = trade,
-       _explore = explore,
-       _empire = empire,
-       _federation = federation,
-       _cqc = cqc,
-       _soldier = soldier,
-       _exobiologist = exobiologist,
-       super(event: PlayerJournalRankEventRecord.type);
+    required this._combat,
+    required this._trade,
+    required this._explore,
+    required this._empire,
+    required this._federation,
+    required this._cqc,
+    this._soldier,
+    this._exobiologist,
+  }) : super(event: PlayerJournalRankEventRecord.type);
 }

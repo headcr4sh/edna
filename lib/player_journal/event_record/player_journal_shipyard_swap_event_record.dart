@@ -32,23 +32,15 @@ class PlayerJournalShipyardSwapEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalShipyardSwapEventRecord({
     required super.timestamp,
-    final String? shipType,
-    final String? shipTypeLocalised,
-    final int? shipId,
-    final String? storeOldShip,
-    final int? storeShipId,
-    final String? sellOldShip,
-    final int? sellShipId,
-    final int? marketId,
-  }) : _shipType = shipType,
-       _shipTypeLocalised = shipTypeLocalised,
-       _shipId = shipId,
-       _storeOldShip = storeOldShip,
-       _storeShipId = storeShipId,
-       _sellOldShip = sellOldShip,
-       _sellShipId = sellShipId,
-       _marketId = marketId,
-       super(event: PlayerJournalShipyardSwapEventRecord.type);
+    this._shipType,
+    this._shipTypeLocalised,
+    this._shipId,
+    this._storeOldShip,
+    this._storeShipId,
+    this._sellOldShip,
+    this._sellShipId,
+    this._marketId,
+  }) : super(event: PlayerJournalShipyardSwapEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

@@ -53,29 +53,18 @@ class PlayerJournalBountyEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalBountyEventRecord({
     required super.timestamp,
-    final String? target,
-    final String? targetLocalised,
-    final String? victimFaction,
-    final String? victimFactionLocalised,
-    final List<BountyReward> rewards = const [],
-    final int? totalReward,
-    final String? faction,
-    final int? reward,
-    final int? sharedWithOthers,
-    final String? pilotName,
-    final String? pilotNameLocalised,
-  }) : _target = target,
-       _targetLocalised = targetLocalised,
-       _victimFaction = victimFaction,
-       _victimFactionLocalised = victimFactionLocalised,
-       _rewards = rewards,
-       _totalReward = totalReward,
-       _faction = faction,
-       _reward = reward,
-       _sharedWithOthers = sharedWithOthers,
-       _pilotName = pilotName,
-       _pilotNameLocalised = pilotNameLocalised,
-       super(event: PlayerJournalBountyEventRecord.type);
+    this._target,
+    this._targetLocalised,
+    this._victimFaction,
+    this._victimFactionLocalised,
+    this._rewards = const [],
+    this._totalReward,
+    this._faction,
+    this._reward,
+    this._sharedWithOthers,
+    this._pilotName,
+    this._pilotNameLocalised,
+  }) : super(event: PlayerJournalBountyEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

@@ -1,7 +1,9 @@
 import 'package:edna/cargo/cargo_model.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/material.dart';
 
@@ -50,7 +52,7 @@ class CargoView extends StatelessWidget {
       key: const PageStorageKey('cargo'),
       padding: const EdgeInsets.all(12),
       children: [
-        _Section(
+        EdnaPanel(
           title: tr('Hold'),
           children: [
             Text(
@@ -88,7 +90,7 @@ class CargoView extends StatelessWidget {
               ),
           ],
         ),
-        _Section(
+        EdnaPanel(
           title: tr('Cargo'),
           children: [
             if (hold.items.isEmpty)
@@ -166,45 +168,4 @@ class _ItemTile extends StatelessWidget {
       ],
     );
   }
-}
-
-/// 1234567 as `1,234,567 CR`.
-String formatCredits(final int credits) =>
-    '${credits.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')} CR';
-
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  // A Material, not a coloured box: the rows show their ink on it.
-  @override
-  Widget build(final BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Material(
-      color: EdnaTheme.panelBg,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: EdnaTheme.panelBorder),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                color: EdnaTheme.orange,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 6),
-            ...children,
-          ],
-        ),
-      ),
-    ),
-  );
 }

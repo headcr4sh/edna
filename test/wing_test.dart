@@ -1,3 +1,6 @@
+import 'package:edna/chat/commander_info.dart';
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/navigation.dart' show commsFilter, pageRequest;
 import 'package:edna/network/protocol.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/wing/wing_model.dart';
@@ -62,5 +65,89 @@ void main() {
       ),
     );
     expect(find.text('CMDR Alice'), findsOneWidget);
+  });
+
+  test('Status.json corrects the wing; not right after a wing event', () {
+    final t = WingTracker();
+    // Joined before the journal began: only the flag knows.
+    expect(t.applyStatus(inWing: true), isTrue);
+    expect(t.wing!.membersKnown, isFalse);
+    expect(Wing.tryFromJson(t.wing!.toJson())!.membersKnown, isFalse);
+    // The wing ended without WingLeave.
+    expect(t.applyStatus(inWing: false), isTrue);
+    expect(t.wing, isNull);
+
+    final joined = DateTime.utc(2026, 12, 7, 10);
+    t.apply(
+      ev('WingJoin', {
+        'Others': ['A'],
+      }),
+    );
+    expect(t.wing!.membersKnown, isTrue);
+    // The flag lags behind the journal.
+    expect(
+      t.applyStatus(inWing: false, now: joined.add(const Duration(seconds: 2))),
+      isFalse,
+    );
+    expect(t.wing!.members, ['A']);
+    expect(
+      t.applyStatus(inWing: false, now: joined.add(const Duration(minutes: 1))),
+      isTrue,
+    );
+  });
+
+  test('decorated names in the wing channel are cleaned', () {
+    final t = WingTracker()
+      ..apply(
+        ev('WingJoin', {
+          'Others': ['Alice'],
+        }),
+      );
+    t.apply(
+      ev('ReceiveText', {
+        'Channel': 'wing',
+        'From': r'$cmdr_decorate:#name=Alice;',
+        'From_Localised': 'CMDR Alice',
+        'Message': 'o7',
+      }),
+    );
+    expect(t.wing!.activity.last.name, 'Alice');
+    expect(t.wing!.lastHeard('Alice'), DateTime.utc(2026, 12, 7, 10));
+  });
+
+  testWidgets('wing mates are linked to what EDSM knows about them', (
+    tester,
+  ) async {
+    final data = RemoteData(
+      persist: false,
+      direct: (kind, params) async => switch (kind) {
+        DataKind.edsmCommanderPosition => {'system': 'Sol'},
+        _ => {
+          'ranksVerbose': {'Combat': 'Elite', 'Explore': 'Pioneer'},
+        },
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WingView(
+            directory: CommanderDirectory(data: data),
+            wing: const Wing(members: ['Alice']),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Combat: Elite · Explore: Pioneer'), findsOneWidget);
+    expect(find.byKey(const ValueKey('position-Alice')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('member-Alice')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pioneer'), findsOneWidget);
+    // Back on the wing page.
+    await tester.tap(find.byKey(const ValueKey('commander-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('member-Alice')), findsOneWidget);
+    expect(pageRequest.value, isNull);
+    expect(commsFilter.value, isNull);
   });
 }

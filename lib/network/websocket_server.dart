@@ -19,6 +19,7 @@ import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/network/state_sections.dart' show StateSections;
 import 'package:edna/network/protocol.dart'
     show
         AuthRequest,
@@ -847,6 +848,7 @@ class WebsocketServer {
       galaxy: session.galaxyMap?.toJson(),
       cargo: session.cargo?.toJson(),
       cmdr: session.cmdr?.toJson(),
+      sections: StateSections.instance.produceAll(),
       wing: session.wing?.toJson(),
       chat: [for (final m in session.chat) m.toJson()],
       edServer: ServerStatus.instance.toJson(),

@@ -147,7 +147,6 @@ class ChatLog {
 
   static List<ChatMessage> messagesFromJson(final Object? json) => [
     if (json is List)
-      for (final m in json)
-        if (ChatMessage.tryFromJson(m) case final message?) message,
+      for (final m in json) ?ChatMessage.tryFromJson(m),
   ];
 }

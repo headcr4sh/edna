@@ -16,13 +16,10 @@ class PlayerJournalHullDamageEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalHullDamageEventRecord({
     required super.timestamp,
-    final double? health,
-    final bool? playerPilot,
-    final bool? fighter,
-  }) : _health = health,
-       _playerPilot = playerPilot,
-       _fighter = fighter,
-       super(event: PlayerJournalHullDamageEventRecord.type);
+    this._health,
+    this._playerPilot,
+    this._fighter,
+  }) : super(event: PlayerJournalHullDamageEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

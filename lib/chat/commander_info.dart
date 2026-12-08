@@ -47,6 +47,64 @@ final class CommanderInfo {
   }
 }
 
+/// Where a commander was last seen, as they share it at EDSM.
+final class CommanderPosition {
+  const CommanderPosition({
+    required this.system,
+    this.station,
+    this.at,
+    this.x,
+    this.y,
+    this.z,
+    this.shipType,
+    this.profileUrl,
+  });
+
+  final String system;
+
+  /// The station they were docked at, if they were.
+  final String? station;
+
+  /// When they were there.
+  final DateTime? at;
+
+  /// The coordinates of [system], in light years.
+  final double? x, y, z;
+
+  final String? shipType;
+
+  /// The page of the commander at EDSM.
+  final String? profileUrl;
+
+  /// From the answer of `api-logs-v1/get-position`; `null` when EDSM does
+  /// not know the commander or they do not share where they are.
+  static CommanderPosition? fromEdsm(final Object? json) {
+    if (json is! Map || json['system'] is! String) return null;
+    final coords = json['coordinates'];
+    double? coord(final String key) => coords is Map && coords[key] is num
+        ? (coords[key] as num).toDouble()
+        : null;
+    final date = json['date'];
+    String? string(final String key) =>
+        json[key] is String && (json[key] as String).isNotEmpty
+        ? json[key] as String
+        : null;
+    return CommanderPosition(
+      system: json['system'] as String,
+      station: json['isDocked'] == true ? string('station') : null,
+      // EDSM writes UTC as `2026-12-08 12:00:00`.
+      at: date is String
+          ? DateTime.tryParse('${date.replaceFirst(' ', 'T')}Z')
+          : null,
+      x: coord('x'),
+      y: coord('y'),
+      z: coord('z'),
+      shipType: string('shipType'),
+      profileUrl: string('url'),
+    );
+  }
+}
+
 /// Looks commanders up at EDSM: servers ask EDSM, clients their server, and
 /// both keep the answers in SQLite for an hour, see `RemoteData`.
 class CommanderDirectory {
@@ -64,6 +122,18 @@ class CommanderDirectory {
       );
     } on Object {
       return const CommanderInfo();
+    }
+  }
+
+  /// Where [name] was last seen; `null` if EDSM does not tell or cannot be
+  /// reached.
+  Future<CommanderPosition?> position(final String name) async {
+    try {
+      return CommanderPosition.fromEdsm(
+        await _data.get(DataKind.edsmCommanderPosition, {'name': name}),
+      );
+    } on Object {
+      return null;
     }
   }
 }

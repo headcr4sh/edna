@@ -1,7 +1,6 @@
 import 'dart:io' show File;
 import 'dart:typed_data' show ByteData;
 
-import 'package:edna/app.dart' show EdnaApp;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/help/about_page.dart' show AboutPage;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
@@ -23,7 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Scratch harness: reports layout problems (overflow, truncated text, widgets
 /// beyond the screen) of all screens at phone and desktop sizes and dumps the
-/// box geometry of each screen to /tmp/edna_boxes_<name>.tsv, which can be
+/// box geometry of each screen to `/tmp/edna_boxes_<name>.tsv`, which can be
 /// drawn with `tool/boxes.py`.
 ///
 ///   flutter test test/ui/layout_report_test.dart
@@ -109,7 +108,7 @@ String _describe(final Widget widget) {
 }
 
 /// Collects the geometry of the boxes a user can see and writes them to
-/// /tmp/edna_boxes_<name>.tsv.
+/// `/tmp/edna_boxes_<name>.tsv`.
 void _dumpBoxes() {
   final lines = <String>[
     '#surface ${_surface.width.round()} ${_surface.height.round()}',
@@ -184,16 +183,6 @@ void _inspect() {
       if (rect.width <= 0 || rect.height <= 0) {
         continue;
       }
-      final horizontalScroll = find
-          .ancestor(
-            of: find.byWidget(element.widget),
-            matching: find.byType(ScrollView),
-          )
-          .evaluate()
-          .any(
-            (final e) =>
-                (e.widget as ScrollView).scrollDirection != Axis.vertical,
-          );
       final verticallyScrollable = find
           .ancestor(
             of: find.byWidget(element.widget),

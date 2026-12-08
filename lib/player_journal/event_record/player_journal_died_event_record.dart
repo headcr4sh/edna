@@ -24,17 +24,12 @@ class PlayerJournalDiedEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalDiedEventRecord({
     required super.timestamp,
-    final String? killerName,
-    final String? killerNameLocalised,
-    final String? killerShip,
-    final String? killerRank,
-    final List<Killer> killers = const [],
-  }) : _killerName = killerName,
-       _killerNameLocalised = killerNameLocalised,
-       _killerShip = killerShip,
-       _killerRank = killerRank,
-       _killers = killers,
-       super(event: PlayerJournalDiedEventRecord.type);
+    this._killerName,
+    this._killerNameLocalised,
+    this._killerShip,
+    this._killerRank,
+    this._killers = const [],
+  }) : super(event: PlayerJournalDiedEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

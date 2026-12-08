@@ -18,15 +18,11 @@ class PlayerJournalApproachBodyEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalApproachBodyEventRecord({
     required super.timestamp,
-    final String? starSystem,
-    final int? systemAddress,
-    final String? body,
-    final int? bodyId,
-  }) : _starSystem = starSystem,
-       _systemAddress = systemAddress,
-       _body = body,
-       _bodyId = bodyId,
-       super(event: PlayerJournalApproachBodyEventRecord.type);
+    this._starSystem,
+    this._systemAddress,
+    this._body,
+    this._bodyId,
+  }) : super(event: PlayerJournalApproachBodyEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

@@ -98,7 +98,11 @@ class HudCutBorder extends OutlinedBorder {
         ..drawLine(Offset(r.right - t, r.top), Offset(r.right, r.top), tick)
         ..drawLine(Offset(r.right, r.top), Offset(r.right, r.top + t), tick)
         ..drawLine(Offset(r.left, r.bottom - t), Offset(r.left, r.bottom), tick)
-        ..drawLine(Offset(r.left, r.bottom), Offset(r.left + t, r.bottom), tick);
+        ..drawLine(
+          Offset(r.left, r.bottom),
+          Offset(r.left + t, r.bottom),
+          tick,
+        );
     }
   }
 

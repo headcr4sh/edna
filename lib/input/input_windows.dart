@@ -16,8 +16,13 @@ Future<void> pressKey(final String key) async {
   // In win32 6.x, wVk might be a VIRTUAL_KEY type or int.
   // We'll try to cast to dynamic to bypass strong typing if it's a wrapper class.
   (kbd.ref.ki as dynamic).wVk = keyCode;
-  final result = win32.SendInput(1, kbd, sizeOf<win32.INPUT>());
-  if (result == 0) {
-    throw ('Error: ${win32.GetLastError()}');
+  try {
+    final result = win32.SendInput(1, kbd, sizeOf<win32.INPUT>());
+    // Not `result == 0`: a `Win32Result` is never 0, so a failure went unseen.
+    if (result.value == 0) {
+      throw StateError('SendInput failed: ${result.error}');
+    }
+  } finally {
+    calloc.free(kbd);
   }
 }

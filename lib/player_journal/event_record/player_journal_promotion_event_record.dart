@@ -49,23 +49,15 @@ class PlayerJournalPromotionEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalPromotionEventRecord({
     required super.timestamp,
-    final int? combat,
-    final int? trade,
-    final int? explore,
-    final int? soldier,
-    final int? exobiologist,
-    final int? empire,
-    final int? federation,
-    final int? cqc,
-  }) : _combat = combat,
-       _trade = trade,
-       _explore = explore,
-       _soldier = soldier,
-       _exobiologist = exobiologist,
-       _empire = empire,
-       _federation = federation,
-       _cqc = cqc,
-       super(event: PlayerJournalPromotionEventRecord.type);
+    this._combat,
+    this._trade,
+    this._explore,
+    this._soldier,
+    this._exobiologist,
+    this._empire,
+    this._federation,
+    this._cqc,
+  }) : super(event: PlayerJournalPromotionEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

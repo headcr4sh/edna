@@ -192,13 +192,11 @@ final class UinputDevice {
 
   UinputDevice._({
     required this.name,
-    required final int fd,
+    required this._fd,
     required this.devicePath,
     required final Iterable<int> keyCodes,
-    required final Set<String> existingSysfsEntries,
-  }) : _fd = fd,
-       _keyCodes = Set<int>.of(keyCodes),
-       _existingSysfsEntries = existingSysfsEntries;
+    required this._existingSysfsEntries,
+  }) : _keyCodes = Set<int>.of(keyCodes);
 
   /// The name the device is registered under.
   final String name;

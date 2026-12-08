@@ -1,26 +1,20 @@
 import 'dart:async';
-import 'dart:convert' show jsonDecode;
-import 'dart:io' show Directory, File;
 
 import 'package:edna/cargo/cargo_model.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi, EdsmStation;
-import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:path/path.dart' as path;
 
 /// Keeps `SessionStorage.cargo` current on the instance which reads the
-/// journal: what is in the hold (journal and `Cargo.json`) and what it fetches
-/// at the stations of the current system - exactly at the market the player
+/// journal: what is in the hold (see `CargoTracker`) and what it fetches at
+/// the stations of the current system - exactly at the market the player
 /// opened (`Market.json`), and as EDSM last heard at the others.
 ///
 /// EDSM is only asked while there is cargo to sell, once per system and at
 /// most [maxStations] markets. Clients do not run this; they take the hold over
 /// from their server.
 class CargoService {
-  CargoService({EdsmApi? api, Directory? Function()? journalDirectory})
-    : _api = api ?? EdsmApi(),
-      _journalDirectory = journalDirectory ?? PlayerJournal.journalDirectory;
+  CargoService({EdsmApi? api}) : _api = api ?? EdsmApi();
 
   static final CargoService instance = CargoService();
 
@@ -31,17 +25,12 @@ class CargoService {
   static const int offersPerItem = 3;
 
   final EdsmApi _api;
-  final Directory? Function() _journalDirectory;
   SessionStorage? _session;
 
   /// The system whose markets were asked for, and what came of it.
   String? _pricedSystem;
   CargoPrices _prices = CargoPrices.none;
   List<(EdsmStation, List<Map<String, dynamic>>)> _markets = const [];
-
-  /// The market the player opened last, read from `Market.json`.
-  ({String station, String? system, List<Map<String, dynamic>> items})? _live;
-  int? _liveMarketId;
 
   void start([final SessionStorage? session]) {
     stop();
@@ -58,36 +47,12 @@ class CargoService {
     _pricedSystem = null;
     _prices = CargoPrices.none;
     _markets = const [];
-    _live = null;
-    _liveMarketId = null;
   }
 
   void _update() {
     final session = _session;
     if (session == null) return;
     final tracker = session.cargoTracker;
-    if (tracker.takeFileChanged()) {
-      final json = _readCompanion('Cargo.json');
-      if (json != null && json['Inventory'] is List) tracker.apply(json);
-    }
-    final market = tracker.market;
-    if (market != null && market.marketId != _liveMarketId) {
-      final json = _readCompanion('Market.json');
-      // The file is of the market opened last; an older one does not count.
-      if (json != null && json['MarketID'] == market.marketId) {
-        _liveMarketId = market.marketId;
-        _live = (
-          station: market.station,
-          system: market.system,
-          items: [
-            if (json['Items'] case final List<Object?> items)
-              for (final i in items)
-                if (i is Map<String, dynamic>) i,
-          ],
-        );
-      }
-    }
-
     final system = session.jumpLog.current?.name;
     final forSale = tracker.items.any((i) => i.forSale);
     if (system != _pricedSystem) {
@@ -100,15 +65,18 @@ class CargoService {
       _prices = CargoPrices.loading;
       unawaited(_fetch(system));
     }
-    session.setCargo(_hold(tracker.items, tracker.capacity, system));
+    session.setCargo(
+      _hold(tracker.items, tracker.capacity, system, tracker.market),
+    );
   }
 
   CargoHold _hold(
     final List<CargoItem> items,
     final int? capacity,
     final String? system,
+    final OpenedMarket? market,
   ) {
-    final live = _live != null && _live!.system == system ? _live : null;
+    final live = market != null && market.system == system ? market : null;
     final offers = <String, List<CargoOffer>>{};
     for (final item in items) {
       if (!item.forSale || offers.containsKey(item.symbol)) continue;
@@ -194,22 +162,5 @@ class CargoService {
         ? CargoPrices.known
         : CargoPrices.unavailable;
     _update();
-  }
-
-  Map<String, dynamic>? _readCompanion(final String name) {
-    final dir = _journalDirectory();
-    if (dir == null) return null;
-    final file = File(path.join(dir.path, name));
-    try {
-      if (!file.existsSync()) return null;
-      final content = file.readAsStringSync().trim();
-      if (content.isEmpty) return null;
-      final decoded = jsonDecode(content);
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } on Object catch (error) {
-      // The game may be writing the file right now; the next event reads it.
-      debugPrint('E.D.N.A. cargo: $name cannot be read: $error');
-      return null;
-    }
   }
 }

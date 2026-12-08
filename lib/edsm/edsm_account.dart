@@ -24,9 +24,8 @@ import 'package:http/http.dart' as http;
 class EdsmAccount with ChangeNotifier {
   EdsmAccount({
     final http.Client Function()? client,
-    final String host = 'www.edsm.net',
-  }) : _client = client ?? http.Client.new,
-       _host = host;
+    this._host = 'www.edsm.net',
+  }) : _client = client ?? http.Client.new;
 
   static final EdsmAccount instance = EdsmAccount();
 

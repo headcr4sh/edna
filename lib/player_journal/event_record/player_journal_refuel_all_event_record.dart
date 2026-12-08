@@ -12,11 +12,9 @@ class PlayerJournalRefuelAllEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalRefuelAllEventRecord({
     required super.timestamp,
-    final int? cost,
-    final double? amount,
-  }) : _cost = cost,
-       _amount = amount,
-       super(event: PlayerJournalRefuelAllEventRecord.type);
+    this._cost,
+    this._amount,
+  }) : super(event: PlayerJournalRefuelAllEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

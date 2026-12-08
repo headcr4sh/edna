@@ -15,13 +15,10 @@ class PlayerJournalMissionsEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalMissionsEventRecord({
     required super.timestamp,
-    final List<MissionSummary> active = const [],
-    final List<MissionSummary> failed = const [],
-    final List<MissionSummary> complete = const [],
-  }) : _active = active,
-       _failed = failed,
-       _complete = complete,
-       super(event: PlayerJournalMissionsEventRecord.type);
+    this._active = const [],
+    this._failed = const [],
+    this._complete = const [],
+  }) : super(event: PlayerJournalMissionsEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

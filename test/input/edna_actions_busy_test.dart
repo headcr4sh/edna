@@ -20,40 +20,42 @@ class _CountingTransport implements ActionTransport {
   Future<void> send(final GameAction action) async => sent.add(action);
 }
 
-Status _status({required int flags}) => Status.fromServer(
-      online: true,
-      flags: flags,
-      flags2: 0,
-      guiFocus: 0,
-    );
+Status _status({required int flags}) =>
+    Status.fromServer(online: true, flags: flags, flags2: 0, guiFocus: 0);
 
 void main() {
   group('EdnaActions in client mode', () {
-    test('a sent action is busy until the status of the ship changes', () async {
-      final transport = _CountingTransport();
-      final actions = EdnaActions();
-      actions.configure(EdnaAppMode.client, transport: transport);
-      actions.observeStatus(_status(flags: 0));
+    test(
+      'a sent action is busy until the status of the ship changes',
+      () async {
+        final transport = _CountingTransport();
+        final actions = EdnaActions();
+        actions.configure(EdnaAppMode.client, transport: transport);
+        actions.observeStatus(_status(flags: 0));
 
-      await actions.trigger(GameAction.landingGear);
-      expect(actions.isBusy(GameAction.landingGear), isTrue);
+        await actions.trigger(GameAction.landingGear);
+        expect(actions.isBusy(GameAction.landingGear), isTrue);
 
-      // Pressing again before the ship reacted sends nothing.
-      await actions.trigger(GameAction.landingGear);
-      expect(transport.sent, [GameAction.landingGear]);
+        // Pressing again before the ship reacted sends nothing.
+        await actions.trigger(GameAction.landingGear);
+        expect(transport.sent, [GameAction.landingGear]);
 
-      // A status update which does not show the change keeps it busy.
-      actions.observeStatus(_status(flags: 0));
-      expect(actions.isBusy(GameAction.landingGear), isTrue);
+        // A status update which does not show the change keeps it busy.
+        actions.observeStatus(_status(flags: 0));
+        expect(actions.isBusy(GameAction.landingGear), isTrue);
 
-      // The status update showing the landing gear down acknowledges it.
-      actions.observeStatus(_status(flags: 0x4));
-      expect(actions.isBusy(GameAction.landingGear), isFalse);
+        // The status update showing the landing gear down acknowledges it.
+        actions.observeStatus(_status(flags: 0x4));
+        expect(actions.isBusy(GameAction.landingGear), isFalse);
 
-      await actions.trigger(GameAction.landingGear);
-      expect(transport.sent, [GameAction.landingGear, GameAction.landingGear]);
-      actions.clearPending();
-    });
+        await actions.trigger(GameAction.landingGear);
+        expect(transport.sent, [
+          GameAction.landingGear,
+          GameAction.landingGear,
+        ]);
+        actions.clearPending();
+      },
+    );
 
     test('busy is per action', () async {
       final transport = _CountingTransport();
@@ -70,14 +72,42 @@ void main() {
 
   group('Status.location', () {
     test('tells on foot, SRV and ship apart', () {
-      expect(Status.fromServer(online: true, flags: 0x01000000, flags2: 0, guiFocus: 0).location,
-          PlayerLocation.ship);
-      expect(Status.fromServer(online: true, flags: 0x04000000, flags2: 0, guiFocus: 0).location,
-          PlayerLocation.srv);
-      expect(Status.fromServer(online: true, flags: 0, flags2: 0x1, guiFocus: 0).location,
-          PlayerLocation.onFoot);
-      expect(Status.fromServer(online: true, flags: 0, flags2: 0, guiFocus: 0).location,
-          PlayerLocation.unknown);
+      expect(
+        Status.fromServer(
+          online: true,
+          flags: 0x01000000,
+          flags2: 0,
+          guiFocus: 0,
+        ).location,
+        PlayerLocation.ship,
+      );
+      expect(
+        Status.fromServer(
+          online: true,
+          flags: 0x04000000,
+          flags2: 0,
+          guiFocus: 0,
+        ).location,
+        PlayerLocation.srv,
+      );
+      expect(
+        Status.fromServer(
+          online: true,
+          flags: 0,
+          flags2: 0x1,
+          guiFocus: 0,
+        ).location,
+        PlayerLocation.onFoot,
+      );
+      expect(
+        Status.fromServer(
+          online: true,
+          flags: 0,
+          flags2: 0,
+          guiFocus: 0,
+        ).location,
+        PlayerLocation.unknown,
+      );
     });
   });
 }

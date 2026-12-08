@@ -289,10 +289,7 @@ class EdnaTrust extends ChangeNotifier {
     try {
       final decoded = jsonDecode(json);
       if (decoded is! List) return const [];
-      return [
-        for (final entry in decoded)
-          if (PairedPeer.tryFromJson(entry) case final peer?) peer,
-      ];
+      return [for (final entry in decoded) ?PairedPeer.tryFromJson(entry)];
     } on FormatException {
       return const [];
     }

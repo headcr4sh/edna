@@ -1,7 +1,6 @@
 /// The German texts of the bounty-hunting page, see `BountyHuntingPage`.
 const Map<String, String> deIntra = {
   'Bounty Hunting': 'Kopfgeldjagd',
-  'Missions & Pirates (I.N.T.R.A.)': 'Missionen & Piraten (I.N.T.R.A.)',
   'Shop & Arena': 'Shop & Arena',
   'Shops': 'Shops',
   'Arenas': 'Arenen',

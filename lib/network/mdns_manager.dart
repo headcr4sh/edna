@@ -21,15 +21,8 @@ const String ednaServiceType = '_edna._tcp';
 const int ednaPreferredPort = 7500;
 
 /// The instance name that E.D.N.A. advertises via mDNS.
-String ednaAdvertisedServiceName() {
-  String hostname = 'Local Host';
-  try {
-    hostname = Platform.localHostname;
-  } catch (_) {
-    // `Platform.localHostname` may throw on some platforms/containers.
-  }
-  return 'Elite Dangerous Navigation Assistant';
-}
+// Not the host name: that would tell everybody on the network who plays.
+String ednaAdvertisedServiceName() => 'Elite Dangerous Navigation Assistant';
 
 void _log(final String message) {
   if (kDebugMode) {

@@ -3,7 +3,6 @@ import 'package:edna/input/action_emitter.dart' show ActionException;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/player_journal/player_journal.dart';
-import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/ship_control_availability.dart';
 import 'package:edna/theme/edna_theme.dart';

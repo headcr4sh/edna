@@ -5,7 +5,6 @@ import 'package:edna/edsm/edsm_api.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/response_cache.dart';
 import 'package:edna/player_journal/player_journal.dart';
-import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/system_map_page.dart';
 import 'package:edna/system_map/system_body.dart';

@@ -193,56 +193,53 @@ void main() {
       expect(broadcast.last.status, FrontierAuthStatus.loggedOut);
     });
 
-    test(
-      'what Frontier answered is kept and goes with the login',
-      () async {
-        // A file of this test instead of the one of the player.
-        final dir = Directory.systemTemp.createTempSync('edna_frontier_cache_');
-        frontierCacheFile = () => File(join(dir.path, 'frontier_cache.db'));
+    test('what Frontier answered is kept and goes with the login', () async {
+      // A file of this test instead of the one of the player.
+      final dir = Directory.systemTemp.createTempSync('edna_frontier_cache_');
+      frontierCacheFile = () => File(join(dir.path, 'frontier_cache.db'));
+      await FrontierCache().close();
+      addTearDown(() async {
         await FrontierCache().close();
-        addTearDown(() async {
-          await FrontierCache().close();
-          frontierCacheFile = ednaFrontierCacheFile;
-          dir.deleteSync(recursive: true);
-        });
+        frontierCacheFile = ednaFrontierCacheFile;
+        dir.deleteSync(recursive: true);
+      });
 
-        final frontier = FakeFrontier(user: frontierAccount());
-        final oauth = FrontierOAuth(
-          clientId: 'edna-test',
-          cache: FrontierCache(),
-          httpClient: frontier.client(),
-        );
-        auth.configure(
-          EdnaAppMode.server,
-          redirectEndpoints: () => const <String>[_address],
-          broadcast: broadcast.add,
-          oauth: () => oauth,
-        );
-        await auth.login();
-        await auth.handleCallback({
-          'state': Uri.parse(auth.state.loginUrl!).queryParameters['state']!,
-          'code': 'code-1',
-        });
+      final frontier = FakeFrontier(user: frontierAccount());
+      final oauth = FrontierOAuth(
+        clientId: 'edna-test',
+        cache: FrontierCache(),
+        httpClient: frontier.client(),
+      );
+      auth.configure(
+        EdnaAppMode.server,
+        redirectEndpoints: () => const <String>[_address],
+        broadcast: broadcast.add,
+        oauth: () => oauth,
+      );
+      await auth.login();
+      await auth.handleCallback({
+        'state': Uri.parse(auth.state.loginUrl!).queryParameters['state']!,
+        'code': 'code-1',
+      });
 
-        expect(await oauth.displayName('at-1'), 'Hull Serena');
-        final askedSoFar = frontier.received.length;
-        // The answer of Frontier is kept, so it is not asked for again and the
-        // player does not wait for one.
-        expect(await oauth.displayName('at-1'), 'Hull Serena');
-        expect(frontier.received.length, askedSoFar);
-        expect(
-          await FrontierCache().read(FrontierOAuth.accountUrl),
-          containsPair('firstname', 'Hull'),
-        );
+      expect(await oauth.displayName('at-1'), 'Hull Serena');
+      final askedSoFar = frontier.received.length;
+      // The answer of Frontier is kept, so it is not asked for again and the
+      // player does not wait for one.
+      expect(await oauth.displayName('at-1'), 'Hull Serena');
+      expect(frontier.received.length, askedSoFar);
+      expect(
+        await FrontierCache().read(FrontierOAuth.accountUrl),
+        containsPair('firstname', 'Hull'),
+      );
 
-        await auth.logout();
-        // What was answered for a login which is over is dropped, which happens
-        // in the background.
-        await settle();
+      await auth.logout();
+      // What was answered for a login which is over is dropped, which happens
+      // in the background.
+      await settle();
 
-        expect(await FrontierCache().read(FrontierOAuth.accountUrl), isNull);
-      },
-    );
+      expect(await FrontierCache().read(FrontierOAuth.accountUrl), isNull);
+    });
 
     test('a redirect nobody waited for logs nobody in', () async {
       final frontier = FakeFrontier();

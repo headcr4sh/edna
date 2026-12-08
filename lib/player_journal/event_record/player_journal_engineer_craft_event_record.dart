@@ -17,13 +17,9 @@ class PlayerJournalEngineerCraftEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalEngineerCraftEventRecord({
     required super.timestamp,
-    final String? engineer,
-    final String? blueprint,
-    final int? level,
-    final Map<String, dynamic>? ingredients,
-  }) : _engineer = engineer,
-       _blueprint = blueprint,
-       _level = level,
-       _ingredients = ingredients,
-       super(event: PlayerJournalEngineerCraftEventRecord.type);
+    this._engineer,
+    this._blueprint,
+    this._level,
+    this._ingredients,
+  }) : super(event: PlayerJournalEngineerCraftEventRecord.type);
 }

@@ -8,7 +8,6 @@ class PlayerJournalContinuedEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalContinuedEventRecord({
     required super.timestamp,
-    required final int part,
-  }) : _part = part,
-       super(event: PlayerJournalContinuedEventRecord.type);
+    required this._part,
+  }) : super(event: PlayerJournalContinuedEventRecord.type);
 }

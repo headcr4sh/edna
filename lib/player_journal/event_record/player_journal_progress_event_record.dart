@@ -30,21 +30,13 @@ class PlayerJournalProgressEventRecord extends PlayerJournalEventRecord {
   static const type = 'Progress';
   PlayerJournalProgressEventRecord({
     required super.timestamp,
-    required int combat,
-    required int trade,
-    required int explore,
-    required int empire,
-    required int federation,
-    required int cqc,
-    final int? soldier,
-    final int? exobiologist,
-  }) : _combat = combat,
-       _trade = trade,
-       _explore = explore,
-       _empire = empire,
-       _federation = federation,
-       _cqc = cqc,
-       _soldier = soldier,
-       _exobiologist = exobiologist,
-       super(event: PlayerJournalProgressEventRecord.type);
+    required this._combat,
+    required this._trade,
+    required this._explore,
+    required this._empire,
+    required this._federation,
+    required this._cqc,
+    this._soldier,
+    this._exobiologist,
+  }) : super(event: PlayerJournalProgressEventRecord.type);
 }

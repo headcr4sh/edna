@@ -15,11 +15,8 @@ class PlayerJournalCarrierNameChangeEventRecord
 
   PlayerJournalCarrierNameChangeEventRecord({
     required super.timestamp,
-    final int? carrierid,
-    final String? name,
-    final String? callsign,
-  }) : _carrierid = carrierid,
-       _name = name,
-       _callsign = callsign,
-       super(event: PlayerJournalCarrierNameChangeEventRecord.type);
+    this._carrierid,
+    this._name,
+    this._callsign,
+  }) : super(event: PlayerJournalCarrierNameChangeEventRecord.type);
 }

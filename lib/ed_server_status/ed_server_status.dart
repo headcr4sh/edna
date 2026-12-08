@@ -37,11 +37,7 @@ class ServerStatus with ChangeNotifier {
   Future<http.Response>? _refreshResponse;
   bool get isRefreshing => _refreshResponse != null;
 
-  ServerStatus({String? status, String? message, int? code, String? product})
-    : _status = status,
-      _message = message,
-      _code = code,
-      _product = product;
+  ServerStatus({this._status, this._message, this._code, this._product});
 
   ServerStatus.fromJson(Map<String, dynamic> json) {
     _status = json['status'] as String;

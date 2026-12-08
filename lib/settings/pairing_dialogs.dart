@@ -2,7 +2,6 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show Timer;
 import 'dart:io' show Platform;
-import 'dart:ui' show FontFeature;
 
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart';

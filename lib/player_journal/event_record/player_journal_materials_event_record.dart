@@ -15,13 +15,10 @@ class PlayerJournalMaterialsEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalMaterialsEventRecord({
     required super.timestamp,
-    final List<MaterialAmount> raw = const [],
-    final List<MaterialAmount> manufactured = const [],
-    final List<MaterialAmount> encoded = const [],
-  }) : _raw = raw,
-       _manufactured = manufactured,
-       _encoded = encoded,
-       super(event: PlayerJournalMaterialsEventRecord.type);
+    this._raw = const [],
+    this._manufactured = const [],
+    this._encoded = const [],
+  }) : super(event: PlayerJournalMaterialsEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

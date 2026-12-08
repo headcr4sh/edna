@@ -30,8 +30,9 @@ class _FakeTransport implements ActionTransport {
 }
 
 Future<InputBindings> _fixtureBindings() async {
-  final bindings =
-      InputBindings(file: File('test/input/testdata/Custom.4.2.binds'));
+  final bindings = InputBindings(
+    file: File('test/input/testdata/Custom.4.2.binds'),
+  );
   addTearDown(bindings.dispose);
   await bindings.reload();
   return bindings;
@@ -39,24 +40,32 @@ Future<InputBindings> _fixtureBindings() async {
 
 void main() {
   group('EdnaActions.selectEmitter', () {
-    test('a server emits key presses using the key bindings of the player',
-        () async {
-      final bindings = await _fixtureBindings();
-      final presses = <String>[];
-      final emitter = EdnaActions.selectEmitter(EdnaAppMode.server,
-          server: () => LocalActionEmitter(bindings,
-              pressKey: (key) async => presses.add(key)));
+    test(
+      'a server emits key presses using the key bindings of the player',
+      () async {
+        final bindings = await _fixtureBindings();
+        final presses = <String>[];
+        final emitter = EdnaActions.selectEmitter(
+          EdnaAppMode.server,
+          server: () => LocalActionEmitter(
+            bindings,
+            pressKey: (key) async => presses.add(key),
+          ),
+        );
 
-      expect(emitter, isA<LocalActionEmitter>());
-      expect(emitter.isActionAvailable(GameAction.landingGear), isTrue);
-      expect(emitter.bindingOf(GameAction.landingGear)?.key, 'Key_T');
-    });
+        expect(emitter, isA<LocalActionEmitter>());
+        expect(emitter.isActionAvailable(GameAction.landingGear), isTrue);
+        expect(emitter.bindingOf(GameAction.landingGear)?.key, 'Key_T');
+      },
+    );
 
     test('a client sends actions to its transport', () {
       final transport = _FakeTransport();
 
-      final emitter =
-          EdnaActions.selectEmitter(EdnaAppMode.client, transport: transport);
+      final emitter = EdnaActions.selectEmitter(
+        EdnaAppMode.client,
+        transport: transport,
+      );
 
       expect(emitter, isA<RemoteActionEmitter>());
       expect(emitter.isReady, isTrue);
@@ -81,10 +90,14 @@ void main() {
       // configured as server and emits key presses itself.
       final bindings = await _fixtureBindings();
       final presses = <String>[];
-      final emitter = EdnaActions.selectEmitter(EdnaAppMode.server,
-          transport: _FakeTransport(),
-          server: () => LocalActionEmitter(bindings,
-              pressKey: (key) async => presses.add(key)));
+      final emitter = EdnaActions.selectEmitter(
+        EdnaAppMode.server,
+        transport: _FakeTransport(),
+        server: () => LocalActionEmitter(
+          bindings,
+          pressKey: (key) async => presses.add(key),
+        ),
+      );
 
       await emitter.emit(GameAction.shipLights);
 
@@ -117,8 +130,10 @@ void main() {
       expect(actions.isReady, isFalse);
       expect(actions.isActionAvailable(GameAction.landingGear), isFalse);
       expect(actions.unavailableReason, contains('client mode'));
-      expect(() => actions.trigger(GameAction.landingGear),
-          throwsA(isA<ActionException>()));
+      expect(
+        () => actions.trigger(GameAction.landingGear),
+        throwsA(isA<ActionException>()),
+      );
     });
 
     test('explains that the running instance is a dummy', () async {
@@ -128,8 +143,10 @@ void main() {
 
       expect(actions.isReady, isFalse);
       expect(actions.unavailableReason, contains('dummy mode'));
-      expect(() => actions.trigger(GameAction.supercruise),
-          throwsA(isA<ActionException>()));
+      expect(
+        () => actions.trigger(GameAction.supercruise),
+        throwsA(isA<ActionException>()),
+      );
     });
 
     test('only a client instance offers controls to its own users', () {

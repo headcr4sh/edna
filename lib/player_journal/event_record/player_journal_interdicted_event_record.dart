@@ -32,23 +32,15 @@ class PlayerJournalInterdictedEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalInterdictedEventRecord({
     required super.timestamp,
-    final bool? submitted,
-    final String? interdictor,
-    final String? interdictorLocalised,
-    final bool? isPlayer,
-    final bool? isThargoid,
-    final int? combatRank,
-    final String? faction,
-    final String? power,
-  }) : _submitted = submitted,
-       _interdictor = interdictor,
-       _interdictorLocalised = interdictorLocalised,
-       _isPlayer = isPlayer,
-       _isThargoid = isThargoid,
-       _combatRank = combatRank,
-       _faction = faction,
-       _power = power,
-       super(event: PlayerJournalInterdictedEventRecord.type);
+    this._submitted,
+    this._interdictor,
+    this._interdictorLocalised,
+    this._isPlayer,
+    this._isThargoid,
+    this._combatRank,
+    this._faction,
+    this._power,
+  }) : super(event: PlayerJournalInterdictedEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

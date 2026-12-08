@@ -42,6 +42,27 @@ visual (see T06 and T21).
   allegiance, the Powerplay/owner/present-faction/population filters and the
   `cnb3` (Elite 3.8) data; a follow-up could expose them, and could hand the
   chosen Shop/Arena to the galaxy map or a route plotter (T12).
+- **State sections (T01, done)** and the **mission monitor (T07, done)**, see
+  those tasks.
+- **Commander details in comms** (`lib/status/commander_details_page.dart`,
+  `lib/chat/commander_info.dart`): tapping the head of a message (the
+  commander who wrote it, or the one it was written to) opens their details:
+  all EDSM ranks with progress, where they were last seen
+  (`api-logs-v1/get-position`, `DataKind.edsmCommanderPosition`, cached 5
+  minutes; system, station, time, distance from the player, ship, EDSM
+  profile link to copy) with a jump to the galaxy map, and what they said in
+  this session. Back returns to the chat as it was; "Show in comms" returns
+  with the chat filtered to the commander. A button next to the chat search
+  looks up any commander by name. The player's own EDSM key is only sent for
+  the player's own commander, and only once it is confirmed theirs. Older
+  servers do not know the position request; clients then show "does not
+  share their position".
+- **Clean start:** pages of the game are no longer shown before their state is
+  known. `SessionStorage.isLoading` now lasts until the journal replay has
+  been quiet for 500 ms (or ended in `Shutdown`), not until its first
+  `Commander` event; no journal at all means no game. Until then the app shows
+  a spinner (`_startingPage`); a client shows it until its server answered or
+  failed, instead of "connection lost".
 
 Sources: the EDDI README, the wiki (Monitors, Ship Monitor, Material Monitor,
 Routing functions, events list) and the repository layout on the `develop`
@@ -62,7 +83,7 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Cargo monitor | Owned, stolen and mission cargo | Cargo page: hold, mission/stolen cargo, sell prices in the current system | present |
 | Material monitor (ship materials, thresholds) | Yes, with min/desired/max levels | Only Odyssey backpack counts (`BackpackMaterials`) | partial |
 | Odyssey ShipLocker and suits | Ship locker events | Backpack summary only | partial |
-| Mission monitor | Missions, destinations, expiry | None | missing |
+| Mission monitor | Missions, destinations, expiry | Missions page: by destination, countdown, reward, cargo/passengers/targets, wing, failed/complete/hand-in states, jump to the galaxy map (`lib/missions/`) | present (no feed warnings yet, see T06) |
 | Crime and bounty monitor | Fines, bounties, factors search | None | missing |
 | Plotted route (NavRoute) | Route inspection | None (galaxy map shows flown jumps only) | missing |
 | Route planning (neutron, carrier, galaxy plotter) | Via Spansh | None | missing |
@@ -73,7 +94,7 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Commodity market data | Market events, EDDN | Cargo sell prices from Market.json and EDSM markets; no full market view | partial |
 | Fleet carrier monitor | Carrier state and events | `CarrierJump`, `CarrierStats`, `CarrierNameChange` parsed, not shown | partial |
 | Galnet | News monitor | Galnet page (`news/`) | present |
-| Chat and comms | Message received/sent events | Chat page with EDSM commander lookup | present |
+| Chat and comms | Message received/sent events | Chat page; commander details (EDSM ranks with progress, last known position, session messages) from any message or by name | present |
 | Wing | Wing events | Wing page | present |
 | Ship controls from another device | No (VoiceAttack instead) | Key bindings sent from clients (`input/`) | E.D.N.A. only |
 | EDSM travel log upload | EDSM responder | None (EDSM read only) | missing |
@@ -106,16 +127,23 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
      the `journal` map automatically.
   2. *Folded state* (counts changed by many events, e.g. materials): write a
      tracker class like `WingTracker` or `SystemTracker` with `apply(event)`,
-     `toJson()` and `tryFromJson()`, and add it as its own section to
-     `GameStateMessage` (as `wing`, `system` and `galaxy` are). Keep it
-     optional so older servers and clients still interoperate.
+     `toJson()` and `tryFromJson()`, and register a `StateSection` with
+     `StateSections.instance` (`lib/network/state_sections.dart`), as
+     `SessionStorage` does for `missions`. Do not add new named fields to
+     `GameStateMessage`; `wing`, `system`, `galaxy`, `cargo` and `cmdr` are
+     older and stay for compatibility.
 - **New journal events** get a record in `lib/player_journal/event_record/`
   and a `case` in `PlayerJournalEventRecord._createFromJson`. Add a test log
   under `test/player_journal/testdata/events/<Event>/` and a parse test.
 - **New pages** must be registered in `_pages`, `_serverPages` and (if they
   need a running game) `_statusPages` in `lib/app.dart`, in the drawer of
   `lib/app.dart`, in `lib/web_client/web_app.dart`, and in `appBarText` /
-  page titles in `lib/navigation.dart`.
+  page titles in `lib/navigation.dart`. Framed blocks use `EdnaPanel`
+  (`lib/widgets/edna_panel.dart`); numbers, credits and durations use
+  `formatNumber` / `formatCredits` / `formatDuration`
+  (`lib/l10n/numbers.dart`). To send the player to another page (for
+  example the galaxy map on a system), use `pageRequest` /
+  `showSystemOnGalaxyMap` in `lib/navigation.dart`.
 - **Strings** go through `tr()` (`lib/l10n/tr.dart`). Every new string gets a
   German entry in the matching `lib/l10n/de/*.dart` map (add a new map to
   `de/all.dart` for a new area). Extend `test/l10n_german_test.dart` or add an
@@ -159,21 +187,33 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   (Scan signals, Cargo, ShipLocker, Backpack, CarrierJumpRequest, PowerplayMerits,
   Colonisation*). Recheck the catalogue against each new game update.
 
-### T01: Companion-file watcher and state-section plumbing
+### T01: Companion-file watcher and state-section plumbing (done)
 
-- **Status:** watcher part done. `CompanionFiles`
+- **Done:** `CompanionFiles`
   (`lib/player_journal/companion_files.dart`) reads the announced file when
   `Market`, `NavRoute`, `ModuleInfo`, `Outfitting`, `Shipyard`, `Backpack`,
   `ShipLocker`, `FCMaterials` or `Cargo` (without `Inventory`) arrives,
   retries while the file is older or half written (event-before-file race),
   never attaches a newer file to a replayed event, attaches the content as
   `record.companion` (`rawJson` unchanged) and exposes the latest content per
-  file as a `ValueListenable`. The local source owns one
-  (`LocalPlayerJournalEventRecordSource.companionFiles`). `Status.json` is
-  still watched by `JsonFile`. **Still open:** the `GameStateMessage`
-  `sections` plumbing below; `companion` data does not reach clients yet
-  (only `rawJson` is sent), and `CargoService` still reads `Cargo.json` and
-  `Market.json` itself and could use `CompanionFiles.latest` instead.
+  file as a `ValueListenable`. `Status.json` is still watched by `JsonFile`.
+  `CargoTracker` now takes `Cargo.json`/`Market.json` from `record.companion`
+  instead of reading the files itself.
+  `GameStateMessage.sections` carries blocks registered in
+  `StateSections.instance` (`lib/network/state_sections.dart`): a name, a
+  server-side `produce` and a client-side `apply`. The server puts
+  `produceAll()` into every game state; `SessionStorage.applyServerState`
+  hands them to `applyAll` (`null` for missing blocks, so an old server
+  clears them). Blocks without data are left out; messages without
+  `sections` still decode. The named fields (cargo, cmdr, ...) stay for
+  compatibility. The first section is `missions`.
+  **Size:** 20 missions (the game's maximum) are about 8.4 KB. A 300-jump
+  NavRoute would be about 40 KB, estimated at ~130 bytes per jump (not
+  measured with a real route). Both are well under the ~256 KB budget, so
+  there are no deltas.
+- **Follow-up:** new monitors should register a section instead of adding a
+  field; moving the existing named fields into sections needs a protocol
+  version bump and is not worth it alone.
 
 - **Why:** Most monitors below read a companion file and push a new block of
   state to clients. Doing this once avoids copy-paste and a growing,
@@ -322,7 +362,27 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   widget test for the toast. German strings.
 - **Depends on:** T01. Later monitors add their own entries.
 
-### T07: Mission monitor
+### T07: Mission monitor (done)
+
+- **Done:** `MissionTracker` (`lib/missions/mission_tracker.dart`) folds
+  `MissionAccepted` (origin from the last `Location`/`FSDJump`/`Docked`),
+  `MissionRedirected` (new destination, "hand in"), `CargoDepot`
+  (delivered/total), `Passengers`, `MissionFailed` (kept as failed),
+  `MissionCompleted`/`MissionAbandoned` (removed), and `Missions` at login
+  (drops missions it does not list, adds unknown ones with expiry =
+  timestamp + `Expires`). Missions reach clients as the `missions` state
+  section. `MissionsPage` groups by destination system, counts down on the
+  client every second (red below one hour), shows reward, cargo, passengers
+  (VIP/wanted), targets, a wing badge and failed/complete/hand-in/expired
+  states. Each destination opens on the galaxy map (`showSystemOnGalaxyMap`:
+  `pageRequest` plus `galaxyMapFocus` in `lib/navigation.dart`; unknown
+  systems are asked at EDSM, else left in the search). Tests:
+  `test/missions/missions_test.dart`.
+- **Open:** feed entries for "expires in < 1 h" and redirects (needs T06).
+  Mission names from the `Missions` event are only made readable from the
+  internal name (`Mission_Delivery_name` becomes "Delivery") until the
+  journal replays the `MissionAccepted`.
+
 
 - **Why:** Players juggle up to 20 missions. Seeing destinations, rewards
   and time left on a second screen is a big win, and EDDI shows exactly this.

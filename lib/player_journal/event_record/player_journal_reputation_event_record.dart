@@ -19,15 +19,11 @@ class PlayerJournalReputationEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalReputationEventRecord({
     required super.timestamp,
-    final double? empire,
-    final double? federation,
-    final double? independent,
-    final double? alliance,
-  }) : _empire = empire,
-       _federation = federation,
-       _independent = independent,
-       _alliance = alliance,
-       super(event: PlayerJournalReputationEventRecord.type);
+    this._empire,
+    this._federation,
+    this._independent,
+    this._alliance,
+  }) : super(event: PlayerJournalReputationEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

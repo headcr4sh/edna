@@ -24,14 +24,10 @@ class FileContentsTester {
   final AsyncCallback? _onClose;
   final IOSink _ioSink;
   int _linesWritten = 0;
-  FileContentsTester(
-    final File file,
-    final List<String> lines, {
-    final AsyncCallback? onClose,
-  }) : _file = file,
-       _lines = lines,
-       _onClose = onClose,
-       _ioSink = file.openWrite(mode: FileMode.writeOnlyAppend);
+  FileContentsTester(final File file, final List<String> lines, {this._onClose})
+    : _file = file,
+      _lines = lines,
+      _ioSink = file.openWrite(mode: FileMode.writeOnlyAppend);
 
   File get file => _file;
 

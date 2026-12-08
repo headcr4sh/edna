@@ -26,17 +26,12 @@ class PlayerJournalPowerplayEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalPowerplayEventRecord({
     required super.timestamp,
-    final String? power,
-    final int? rank,
-    final int? merits,
-    final int? votes,
-    final int? timePledged,
-  }) : _power = power,
-       _rank = rank,
-       _merits = merits,
-       _votes = votes,
-       _timePledged = timePledged,
-       super(event: PlayerJournalPowerplayEventRecord.type);
+    this._power,
+    this._rank,
+    this._merits,
+    this._votes,
+    this._timePledged,
+  }) : super(event: PlayerJournalPowerplayEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

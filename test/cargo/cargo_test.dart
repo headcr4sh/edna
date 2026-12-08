@@ -59,10 +59,20 @@ void main() {
         isFalse,
       );
       expect(tracker.items, hasLength(3));
-      // Without inventory, Cargo.json tells.
-      expect(tracker.apply({'event': 'Cargo', 'Vessel': 'Ship'}), isTrue);
-      expect(tracker.takeFileChanged(), isTrue);
-      expect(tracker.takeFileChanged(), isFalse);
+      // Without inventory, Cargo.json tells - attached to the event by the
+      // source of the journal, unless the event is older than the file.
+      expect(tracker.apply({'event': 'Cargo', 'Vessel': 'Ship'}), isFalse);
+      expect(tracker.items, hasLength(3));
+      expect(
+        tracker.apply(
+          {'event': 'Cargo', 'Vessel': 'Ship'},
+          companion: {
+            'Inventory': [inventory.first],
+          },
+        ),
+        isTrue,
+      );
+      expect(tracker.items.single.symbol, 'gold');
       expect(tracker.apply({'event': 'Loadout', 'CargoCapacity': 64}), isTrue);
       expect(tracker.capacity, 64);
     });
@@ -128,7 +138,6 @@ void main() {
 
     CargoService service(final http.Client client) => CargoService(
       api: EdsmApi(client: client, cache: cache),
-      journalDirectory: () => dir,
     );
 
     http.Client edsm() => MockClient((request) async {
@@ -187,8 +196,11 @@ void main() {
       session.jumpLogChanges.value++;
     }
 
-    void cargoEvent(final Map<String, dynamic> json) {
-      session.cargoTracker.apply(json);
+    void cargoEvent(
+      final Map<String, dynamic> json, {
+      final Map<String, dynamic>? companion,
+    }) {
+      session.cargoTracker.apply(json, companion: companion);
       session.cargoChanges.value++;
     }
 
@@ -197,14 +209,10 @@ void main() {
       addTearDown(s.stop);
       jumpTo('Lave');
       // Cargo.json holds the inventory the event leaves out.
-      File('${dir.path}/Cargo.json').writeAsStringSync(
-        jsonEncode({
-          'event': 'Cargo',
-          'Vessel': 'Ship',
-          'Inventory': inventory,
-        }),
+      cargoEvent(
+        {'event': 'Cargo', 'Vessel': 'Ship', 'Count': 16},
+        companion: {'event': 'Cargo', 'Vessel': 'Ship', 'Inventory': inventory},
       );
-      cargoEvent({'event': 'Cargo', 'Vessel': 'Ship', 'Count': 16});
       expect(session.cargo!.items, hasLength(3));
       expect(session.cargo!.prices, CargoPrices.loading);
 
@@ -226,22 +234,22 @@ void main() {
       expect(hold.value, 4 * 9500);
 
       // The market the player opens beats what EDSM heard.
-      File('${dir.path}/Market.json').writeAsStringSync(
-        jsonEncode({
+      cargoEvent(
+        {
+          'event': 'Market',
+          'MarketID': 5,
+          'StationName': 'Far Settlement',
+          'StarSystem': 'Lave',
+        },
+        companion: {
           'MarketID': 5,
           'StationName': 'Far Settlement',
           'StarSystem': 'Lave',
           'Items': [
             {'Name': r'$gold_name;', 'SellPrice': 9900, 'Demand': 3},
           ],
-        }),
+        },
       );
-      cargoEvent({
-        'event': 'Market',
-        'MarketID': 5,
-        'StationName': 'Far Settlement',
-        'StarSystem': 'Lave',
-      });
       final best = session.cargo!.offers['gold']!.first;
       expect(
         (best.station, best.sellPrice, best.live),

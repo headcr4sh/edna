@@ -12,8 +12,8 @@ class PlayerJournalEventRecordLogWidget extends StatefulWidget {
 
   const PlayerJournalEventRecordLogWidget({
     super.key,
-    required PlayerJournalEventRecordSource eventSource,
-  }) : _eventSource = eventSource;
+    required this._eventSource,
+  });
 
   @override
   State<PlayerJournalEventRecordLogWidget> createState() =>
@@ -30,7 +30,7 @@ class _PlayerJournalEventRecordLogWidgetState
   DateTime? _lastMessageTime;
   String _filterQuery = '';
   String? _selectedEventType;
-  int _maxEvents = 1024;
+  final int _maxEvents = 1024;
 
   @override
   void initState() {
@@ -75,11 +75,12 @@ class _PlayerJournalEventRecordLogWidgetState
     final diff = DateTime.now().difference(time);
     if (diff.inSeconds < 5) return tr('Just now');
     if (diff.inSeconds < 60) return tr('{s}s ago', {'s': diff.inSeconds});
-    if (diff.inMinutes < 60)
+    if (diff.inMinutes < 60) {
       return tr('{m}m {s}s ago', {
         'm': diff.inMinutes,
         's': diff.inSeconds % 60,
       });
+    }
     return tr('{h}h {m}m ago', {'h': diff.inHours, 'm': diff.inMinutes % 60});
   }
 
@@ -357,7 +358,7 @@ class _PlayerJournalEventRecordLogWidgetState
                   )
                 : ListView.separated(
                     itemCount: filteredEvents.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 6),
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
                       // Reverse order: newest at the top
                       final record =

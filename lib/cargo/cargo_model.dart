@@ -219,10 +219,7 @@ final class CargoHold {
     if (json is! Map || json['items'] is! List) return null;
     final offers = json['offers'];
     return CargoHold(
-      items: [
-        for (final i in json['items'] as List)
-          if (CargoItem.tryFromJson(i) case final item?) item,
-      ],
+      items: [for (final i in json['items'] as List) ?CargoItem.tryFromJson(i)],
       capacity: json['capacity'] is int ? json['capacity'] as int : null,
       system: json['system'] is String ? json['system'] as String : null,
       offers: {
@@ -230,8 +227,7 @@ final class CargoHold {
           for (final e in offers.entries)
             if (e.key is String && e.value is List)
               e.key as String: [
-                for (final o in e.value as List)
-                  if (CargoOffer.tryFromJson(o) case final offer?) offer,
+                for (final o in e.value as List) ?CargoOffer.tryFromJson(o),
               ],
       },
       prices:
@@ -240,47 +236,48 @@ final class CargoHold {
   }
 }
 
+/// The market the player opened last: its station and what it trades, as
+/// `Market.json` tells.
+typedef OpenedMarket = ({
+  int marketId,
+  String station,
+  String? system,
+  List<Map<String, dynamic>> items,
+});
+
 /// What the journal says about the hold of the ship: `Cargo` events tell what
-/// is in it - or, without an `Inventory`, that `Cargo.json` does - and
-/// `Loadout` events how much fits. Only the ship counts, not an SRV.
+/// is in it - or, without an `Inventory`, `Cargo.json` does, which the source
+/// of the journal attaches to the event (`companion`) - and `Loadout` events
+/// how much fits. Only the ship counts, not an SRV. `Market` events bring the
+/// market the player opened, from `Market.json` the same way.
 class CargoTracker {
   List<CargoItem> _items = const [];
   int? _capacity;
-  bool _fileChanged = false;
-  ({int marketId, String station, String? system})? _market;
+  OpenedMarket? _market;
 
   List<CargoItem> get items => _items;
   int? get capacity => _capacity;
 
-  /// Whether a `Cargo` event without inventory said that `Cargo.json` holds
-  /// what is in the hold now; see [takeFileChanged].
-  bool get fileChanged => _fileChanged;
+  /// The market the player opened last, `null` before any (or when the file
+  /// was not current enough to be attached).
+  OpenedMarket? get market => _market;
 
-  /// The market the player opened last, see `Market.json`.
-  ({int marketId, String station, String? system})? get market => _market;
-
-  /// Returns and resets [fileChanged].
-  bool takeFileChanged() {
-    final changed = _fileChanged;
-    _fileChanged = false;
-    return changed;
-  }
-
-  /// Takes the journal event [json] into account; returns whether it was about
-  /// the hold or the market.
-  bool apply(final Map<String, dynamic> json) {
+  /// Takes the journal event [json] into account, with the [companion] file
+  /// the event announced; returns whether it was about the hold or the
+  /// market.
+  bool apply(
+    final Map<String, dynamic> json, {
+    final Map<String, dynamic>? companion,
+  }) {
     switch (json['event']) {
       case 'Cargo':
         if (json['Vessel'] != null && json['Vessel'] != 'Ship') return false;
-        final inventory = json['Inventory'];
-        if (inventory is List) {
-          _items = _sorted([
-            for (final i in inventory)
-              if (CargoItem.fromJournal(i) case final item?) item,
-          ]);
-        } else {
-          _fileChanged = true;
-        }
+        final inventory = json['Inventory'] ?? companion?['Inventory'];
+        // Replayed from an old journal: Cargo.json is of a later event.
+        if (inventory is! List) return false;
+        _items = _sorted([
+          for (final i in inventory) ?CargoItem.fromJournal(i),
+        ]);
         return true;
       case 'Loadout':
         final capacity = json['CargoCapacity'];
@@ -290,13 +287,23 @@ class CargoTracker {
       case 'Market':
         final id = json['MarketID'];
         final station = json['StationName'];
-        if (id is! num || station is! String) return false;
+        final items = companion?['Items'];
+        if (id is! num ||
+            station is! String ||
+            items is! List ||
+            companion?['MarketID'] != id) {
+          return false;
+        }
         _market = (
           marketId: id.toInt(),
           station: station,
           system: json['StarSystem'] is String
               ? json['StarSystem'] as String
               : null,
+          items: [
+            for (final i in items)
+              if (i is Map<String, dynamic>) i,
+          ],
         );
         return true;
     }
@@ -309,7 +316,6 @@ class CargoTracker {
   void clear() {
     _items = const [];
     _capacity = null;
-    _fileChanged = false;
     _market = null;
   }
 }

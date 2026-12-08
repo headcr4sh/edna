@@ -256,7 +256,10 @@ void main() {
       await server.stop();
       expect(server.isRunning, isFalse);
       await expectLater(
-        Socket.connect('127.0.0.1', stoppedPort).timeout(const Duration(seconds: 2)),
+        Socket.connect(
+          '127.0.0.1',
+          stoppedPort,
+        ).timeout(const Duration(seconds: 2)),
         throwsA(anything),
       );
     },

@@ -27,21 +27,14 @@ class PlayerJournalSupercruiseExitEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalSupercruiseExitEventRecord({
     required super.timestamp,
-    final String? starSystem,
-    final int? systemAddress,
-    final String? body,
-    final int? bodyId,
-    final String? bodyType,
-    final bool? taxi,
-    final bool? multicrew,
-  }) : _starSystem = starSystem,
-       _systemAddress = systemAddress,
-       _body = body,
-       _bodyId = bodyId,
-       _bodyType = bodyType,
-       _taxi = taxi,
-       _multicrew = multicrew,
-       super(event: PlayerJournalSupercruiseExitEventRecord.type);
+    this._starSystem,
+    this._systemAddress,
+    this._body,
+    this._bodyId,
+    this._bodyType,
+    this._taxi,
+    this._multicrew,
+  }) : super(event: PlayerJournalSupercruiseExitEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

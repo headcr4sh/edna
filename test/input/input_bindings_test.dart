@@ -38,8 +38,11 @@ void main() {
   group('InputPreset.parse', () {
     late InputPreset preset;
 
-    setUp(() => preset = InputPreset.parse(
-        _testdataFile('Custom.4.2.binds').readAsStringSync()));
+    setUp(
+      () => preset = InputPreset.parse(
+        _testdataFile('Custom.4.2.binds').readAsStringSync(),
+      ),
+    );
 
     test('reads the preset metadata', () {
       expect(preset.name, 'Custom');
@@ -51,29 +54,38 @@ void main() {
       final yawLeft = preset['YawLeftButton'];
       expect(yawLeft, isNotNull);
       expect(yawLeft!.kind, InputActionKind.button);
-      expect(yawLeft.primary,
-          const InputBinding(device: 'Keyboard', key: 'Key_A'));
+      expect(
+        yawLeft.primary,
+        const InputBinding(device: 'Keyboard', key: 'Key_A'),
+      );
       expect(yawLeft.secondary.isBound, false);
       expect(yawLeft.isBound, true);
       expect(yawLeft.toggleOn, isNull);
-      expect(yawLeft.bindings,
-          [const InputBinding(device: 'Keyboard', key: 'Key_A')]);
+      expect(yawLeft.bindings, [
+        const InputBinding(device: 'Keyboard', key: 'Key_A'),
+      ]);
     });
 
     test('parses multiple bindings of a single action', () {
       final uiBack = preset['UI_Back']!;
-      expect(uiBack.primary,
-          const InputBinding(device: 'Keyboard', key: 'Key_Backspace'));
-      expect(uiBack.secondary,
-          const InputBinding(device: 'Mouse', key: 'Mouse_2'));
+      expect(
+        uiBack.primary,
+        const InputBinding(device: 'Keyboard', key: 'Key_Backspace'),
+      );
+      expect(
+        uiBack.secondary,
+        const InputBinding(device: 'Mouse', key: 'Mouse_2'),
+      );
       expect(uiBack.bindings.length, 2);
     });
 
     test('parses axes', () {
       final throttle = preset['ThrottleAxis']!;
       expect(throttle.kind, InputActionKind.axis);
-      expect(throttle.primary,
-          const InputBinding(device: 'Joystick', key: 'Joy_RZAxis'));
+      expect(
+        throttle.primary,
+        const InputBinding(device: 'Joystick', key: 'Joy_RZAxis'),
+      );
       expect(throttle.inverted, true);
       expect(throttle.deadzone, closeTo(0.05, 0.000001));
 
@@ -94,7 +106,9 @@ void main() {
     test('recognizes unbound actions', () {
       expect(preset['LandingGearDeploy']!.isBound, false);
       expect(
-          preset['LandingGearDeploy']!.primary, const InputBinding.unbound());
+        preset['LandingGearDeploy']!.primary,
+        const InputBinding.unbound(),
+      );
     });
 
     test('parses settings', () {
@@ -104,27 +118,33 @@ void main() {
 
     test('splits actions into buttons and axes', () {
       expect(
-          preset.buttons
-              .every((action) => action.kind == InputActionKind.button),
-          true);
-      expect(preset.axes.every((action) => action.kind == InputActionKind.axis),
-          true);
+        preset.buttons.every((action) => action.kind == InputActionKind.button),
+        true,
+      );
+      expect(
+        preset.axes.every((action) => action.kind == InputActionKind.axis),
+        true,
+      );
       expect(preset.buttons.length + preset.axes.length, preset.actions.length);
     });
 
     test('lists bound actions and performs reverse lookups', () {
       expect(
-          preset.boundActions.map((action) => action.name),
-          containsAll(
-              <String>['YawLeftButton', 'PrimaryFire', 'ThrottleAxis']));
-      expect(preset.boundActions.map((action) => action.name),
-          isNot(contains('LandingGearDeploy')));
+        preset.boundActions.map((action) => action.name),
+        containsAll(<String>['YawLeftButton', 'PrimaryFire', 'ThrottleAxis']),
+      );
       expect(
-          preset
-              .actionsBoundTo(
-                  const InputBinding(device: 'Keyboard', key: 'Key_A'))
-              .map((action) => action.name),
-          ['YawLeftButton']);
+        preset.boundActions.map((action) => action.name),
+        isNot(contains('LandingGearDeploy')),
+      );
+      expect(
+        preset
+            .actionsBoundTo(
+              const InputBinding(device: 'Keyboard', key: 'Key_A'),
+            )
+            .map((action) => action.name),
+        ['YawLeftButton'],
+      );
     });
 
     test('nothing ends up in unsupportedEntries', () {
@@ -133,18 +153,23 @@ void main() {
 
     test('tolerates a byte order mark', () {
       final withBom = InputPreset.parse(
-          '\u{FEFF}${_testdataFile('Custom.4.2.binds').readAsStringSync()}');
+        '\u{FEFF}${_testdataFile('Custom.4.2.binds').readAsStringSync()}',
+      );
       expect(withBom, preset);
     });
 
     test('rejects garbage', () {
-      expect(() => InputPreset.parse('this is not xml at all'),
-          throwsFormatException);
+      expect(
+        () => InputPreset.parse('this is not xml at all'),
+        throwsFormatException,
+      );
     });
 
     test('rejects foreign xml documents', () {
-      expect(() => InputPreset.parse('<Something><Foo /></Something>'),
-          throwsFormatException);
+      expect(
+        () => InputPreset.parse('<Something><Foo /></Something>'),
+        throwsFormatException,
+      );
     });
   });
 
@@ -152,8 +177,9 @@ void main() {
     test('reads the bindings file on reload and notifies listeners', () async {
       var notifications = 0;
       final bindings = InputBindings(
-          file: _tempBindingsFile(_sampleBindings),
-          syncDebounce: const Duration(milliseconds: 10));
+        file: _tempBindingsFile(_sampleBindings),
+        syncDebounce: const Duration(milliseconds: 10),
+      );
       addTearDown(bindings.close);
       bindings.addListener(() => notifications++);
 
@@ -162,8 +188,9 @@ void main() {
       expect(bindings.isAvailable, true);
       expect(bindings.preset?.name, 'Custom');
       expect(bindings.action('YawLeftButton')?.primary.key, 'Key_A');
-      expect(bindings.boundActions.map((action) => action.name),
-          ['YawLeftButton']);
+      expect(bindings.boundActions.map((action) => action.name), [
+        'YawLeftButton',
+      ]);
       expect(bindings.lastSynchronized, isNotNull);
       expect(notifications, 1);
     });
@@ -171,7 +198,9 @@ void main() {
     test('does not notify listeners if nothing changed', () async {
       final file = _tempBindingsFile(_sampleBindings);
       final bindings = InputBindings(
-          file: file, syncDebounce: const Duration(milliseconds: 10));
+        file: file,
+        syncDebounce: const Duration(milliseconds: 10),
+      );
       addTearDown(bindings.close);
 
       await bindings.reload();
@@ -186,7 +215,9 @@ void main() {
     test('synchronizes state when the file changes on disk', () async {
       final file = _tempBindingsFile(_sampleBindings);
       final bindings = InputBindings(
-          file: file, syncDebounce: const Duration(milliseconds: 20));
+        file: file,
+        syncDebounce: const Duration(milliseconds: 20),
+      );
       addTearDown(bindings.close);
 
       final reloaded = Completer<void>();
@@ -198,23 +229,32 @@ void main() {
       });
 
       // Simulate how Elite Dangerous saves the file: replace it completely.
-      final replacement = File(
-          path.join(path.dirname(file.path), 'replacement.binds'))
-        ..writeAsStringSync(_sampleBindings.replaceFirst('</Root>',
-            '\t<LandingGearDeploy>\n\t\t<Primary Device="Keyboard" Key="Key_G" />\n\t\t<Secondary Device="{NoDevice}" Key="" />\n\t</LandingGearDeploy>\n</Root>\n'));
+      final replacement =
+          File(
+            path.join(path.dirname(file.path), 'replacement.binds'),
+          )..writeAsStringSync(
+            _sampleBindings.replaceFirst(
+              '</Root>',
+              '\t<LandingGearDeploy>\n\t\t<Primary Device="Keyboard" Key="Key_G" />\n\t\t<Secondary Device="{NoDevice}" Key="" />\n\t</LandingGearDeploy>\n</Root>\n',
+            ),
+          );
       replacement.renameSync(file.path);
 
       await reloaded.future.timeout(const Duration(seconds: 10));
 
-      expect(bindings.action('LandingGearDeploy')?.primary,
-          const InputBinding(device: 'Keyboard', key: 'Key_G'));
+      expect(
+        bindings.action('LandingGearDeploy')?.primary,
+        const InputBinding(device: 'Keyboard', key: 'Key_G'),
+      );
       expect(bindings.action('YawLeftButton')?.primary.key, 'Key_A');
     });
 
     test('keeps the last known state if the file is malformed', () async {
       final file = _tempBindingsFile(_sampleBindings);
       final bindings = InputBindings(
-          file: file, syncDebounce: const Duration(milliseconds: 10));
+        file: file,
+        syncDebounce: const Duration(milliseconds: 10),
+      );
       addTearDown(bindings.close);
 
       await bindings.reload();
@@ -222,7 +262,8 @@ void main() {
       expect(bindings.lastError, isNull);
 
       file.writeAsStringSync(
-          '<Root PresetName="Broken" MajorVersion="4" MinorVersion="2"');
+        '<Root PresetName="Broken" MajorVersion="4" MinorVersion="2"',
+      );
       await bindings.reload();
 
       expect(bindings.preset?.name, 'Custom');
@@ -233,7 +274,9 @@ void main() {
     test('reports no bindings if the file disappears', () async {
       final file = _tempBindingsFile(_sampleBindings);
       final bindings = InputBindings(
-          file: file, syncDebounce: const Duration(milliseconds: 10));
+        file: file,
+        syncDebounce: const Duration(milliseconds: 10),
+      );
       addTearDown(bindings.close);
 
       await bindings.reload();
@@ -250,8 +293,9 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('edna_input_bindings');
       addTearDown(() => dir.deleteSync(recursive: true));
       final bindings = InputBindings(
-          file: File(path.join(dir.path, 'Custom.4.2.binds')),
-          syncDebounce: const Duration(milliseconds: 10));
+        file: File(path.join(dir.path, 'Custom.4.2.binds')),
+        syncDebounce: const Duration(milliseconds: 10),
+      );
       addTearDown(bindings.close);
 
       await bindings.reload();
@@ -276,7 +320,9 @@ void main() {
       expect(binding.toString(), 'Keyboard:Key_A');
       expect(binding, const InputBinding(device: 'Keyboard', key: 'Key_A'));
       expect(
-          binding, isNot(const InputBinding(device: 'Keyboard', key: 'Key_B')));
+        binding,
+        isNot(const InputBinding(device: 'Keyboard', key: 'Key_B')),
+      );
     });
   });
 }

@@ -1,12 +1,20 @@
+import 'dart:math' as math;
+
+import 'package:edna/chat/commander_info.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/navigation.dart' show showMessagesInComms;
+import 'package:edna/status/commander_details_page.dart';
+import 'package:edna/status/galaxy_map_page.dart' show formatLightYears;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/wing/wing_model.dart';
 import 'package:flutter/material.dart';
-import 'package:edna/l10n/tr.dart';
 
-/// The wing the player is in: who flies with them and what was said. Only
-/// reachable while in a wing, see `_EdnaAppState._effectivePage`.
+/// The wing the player is in: who flies with them, what EDSM knows about
+/// them, and what was said. Only reachable while in a wing, see
+/// `_EdnaAppState._effectivePage`.
 class WingPage extends StatelessWidget {
   const WingPage({super.key});
 
@@ -30,34 +38,89 @@ class WingPage extends StatelessWidget {
   }
 }
 
-class WingView extends StatelessWidget {
-  const WingView({super.key, required this.wing});
+class WingView extends StatefulWidget {
+  const WingView({super.key, required this.wing, this.directory});
 
   final Wing wing;
 
+  /// Where the commanders are looked up, EDSM by default.
+  final CommanderDirectory? directory;
+
+  @override
+  State<WingView> createState() => _WingViewState();
+}
+
+class _WingViewState extends State<WingView> {
+  late final CommanderDirectory _directory =
+      widget.directory ?? CommanderDirectory();
+
+  // Asked once per commander while the page is open; `CommanderDirectory`
+  // caches the answers beyond that.
+  final Map<String, Future<CommanderInfo>> _infos = {};
+  final Map<String, Future<CommanderPosition?>> _positions = {};
+
+  Future<CommanderInfo> _info(final String name) =>
+      _infos.putIfAbsent(name, () => _directory.lookup(name));
+
+  Future<CommanderPosition?> _position(final String name) =>
+      _positions.putIfAbsent(name, () => _directory.position(name));
+
+  /// Opens the commander [name]; "show in comms" there goes on to the comms
+  /// page, filtered to them.
+  Future<void> _open(final String name) async {
+    final back = await openCommanderDetails(
+      context,
+      name,
+      directory: _directory,
+    );
+    if (back != null) showMessagesInComms(back.name);
+  }
+
   @override
   Widget build(final BuildContext context) {
+    final wing = widget.wing;
     final text = Theme.of(context).textTheme;
+    final since = wing.since?.toLocal();
     return ListView(
       key: const PageStorageKey('wing'),
       padding: const EdgeInsets.all(12),
       children: [
-        _Section(
+        EdnaPanel(
           title: tr('Wing members ({count})', {'count': wing.members.length}),
+          trailing: since == null
+              ? null
+              : Text(
+                  tr('since {time}', {'time': _hhmm(since)}),
+                  style: text.bodySmall?.copyWith(color: EdnaTheme.label),
+                ),
           children: [
+            if (!wing.membersKnown)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  tr(
+                    'You joined this wing before E.D.N.A. started reading '
+                    'the journal: only commanders who joined since are '
+                    'listed.',
+                  ),
+                  style: text.bodySmall?.copyWith(color: EdnaTheme.label),
+                ),
+              ),
             if (wing.members.isEmpty)
               Text(tr('Nobody else in the wing yet.'), style: text.bodySmall),
             for (final name in wing.members)
-              ListTile(
+              _MemberTile(
                 key: ValueKey('member-$name'),
-                dense: true,
-                leading: Icon(Icons.person, color: EdnaTheme.orange),
-                title: Text(tr('CMDR {name}', {'name': name})),
+                name: name,
+                info: _info(name),
+                position: _position(name),
+                lastHeard: wing.lastHeard(name),
+                onTap: () => _open(name),
               ),
           ],
         ),
         if (wing.invited.isNotEmpty)
-          _Section(
+          EdnaPanel(
             title: tr('Invited'),
             children: [
               for (final name in wing.invited)
@@ -66,15 +129,18 @@ class WingView extends StatelessWidget {
                   dense: true,
                   leading: const Icon(Icons.hourglass_empty),
                   title: Text(tr('CMDR {name}', {'name': name})),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _open(name),
                 ),
             ],
           ),
-        _Section(
+        EdnaPanel(
           title: tr('Wing channel'),
           children: [
             if (wing.activity.isEmpty)
               Text(tr('Nothing happened yet.'), style: text.bodySmall),
-            for (final e in wing.activity.reversed) _EntryTile(entry: e),
+            for (final e in wing.activity.reversed)
+              _EntryTile(entry: e, onOpen: _open),
           ],
         ),
       ],
@@ -82,62 +148,125 @@ class WingView extends StatelessWidget {
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children});
+String _hhmm(final DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:'
+    '${t.minute.toString().padLeft(2, '0')}';
 
-  final String title;
-  final List<Widget> children;
+/// A wing mate: the top ranks EDSM knows, where they were last seen and how
+/// far that is; tapping opens all there is, see `CommanderDetailsPage`.
+class _MemberTile extends StatelessWidget {
+  const _MemberTile({
+    super.key,
+    required this.name,
+    required this.info,
+    required this.position,
+    required this.onTap,
+    this.lastHeard,
+  });
 
-  @override
-  Widget build(final BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(10),
-    decoration: BoxDecoration(
-      color: EdnaTheme.panelBg,
-      border: Border.all(color: EdnaTheme.panelBorder),
-      borderRadius: BorderRadius.circular(4),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: EdnaTheme.orange,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 6),
-        ...children,
-      ],
-    ),
-  );
-}
-
-class _EntryTile extends StatelessWidget {
-  const _EntryTile({required this.entry});
-
-  final WingEntry entry;
+  final String name;
+  final Future<CommanderInfo> info;
+  final Future<CommanderPosition?> position;
+  final DateTime? lastHeard;
+  final VoidCallback onTap;
 
   @override
   Widget build(final BuildContext context) {
-    final time = entry.at.toLocal().toString().substring(11, 16);
+    final small = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: EdnaTheme.label);
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(Icons.person, color: EdnaTheme.orange),
+      title: Text(tr('CMDR {name}', {'name': name})),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FutureBuilder<CommanderInfo>(
+            future: info,
+            builder: (context, snapshot) {
+              final data = snapshot.data;
+              if (data == null || data.isEmpty) return const SizedBox.shrink();
+              final ranks = [
+                for (final d in const ['Combat', 'Trade', 'Explore'])
+                  if (data.ranks[d] case final rank?) '${tr(d)}: $rank',
+              ];
+              return Text(
+                ranks.join(' · '),
+                key: ValueKey('ranks-$name'),
+                style: small,
+              );
+            },
+          ),
+          FutureBuilder<CommanderPosition?>(
+            future: position,
+            builder: (context, snapshot) {
+              final p = snapshot.data;
+              if (p == null) return const SizedBox.shrink();
+              final here = SessionStorage().galaxyMap?.current;
+              final distance =
+                  here == null || p.x == null || p.y == null || p.z == null
+                  ? null
+                  : math.sqrt(
+                      math.pow(here.x - p.x!, 2) +
+                          math.pow(here.y - p.y!, 2) +
+                          math.pow(here.z - p.z!, 2),
+                    );
+              return Text(
+                [
+                  p.system,
+                  if (distance != null) formatLightYears(distance),
+                ].join(' · '),
+                key: ValueKey('position-$name'),
+                style: small,
+              );
+            },
+          ),
+          if (lastHeard != null)
+            Text(
+              tr('Last heard {time}', {'time': _hhmm(lastHeard!.toLocal())}),
+              style: small,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EntryTile extends StatelessWidget {
+  const _EntryTile({required this.entry, required this.onOpen});
+
+  final WingEntry entry;
+  final void Function(String name) onOpen;
+
+  @override
+  Widget build(final BuildContext context) {
+    final time = _hhmm(entry.at.toLocal());
+    final own = entry.kind == 'sent';
     final line = switch (entry.kind) {
       'joined' => tr('CMDR {name} joined the wing', {'name': entry.name}),
       'invited' => tr('CMDR {name} was invited', {'name': entry.name}),
-      _ =>
-        '${entry.name == 'You' ? tr('You') : entry.name}: ${entry.text ?? ''}',
+      _ => '${own ? tr('You') : entry.name}: ${entry.text ?? ''}',
     };
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Text(
         '$time  $line',
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          fontStyle: entry.kind == 'message' || entry.kind == 'sent'
+          fontStyle: entry.kind == 'message' || own
               ? FontStyle.normal
               : FontStyle.italic,
         ),
       ),
+    );
+    if (own) return row;
+    return InkWell(
+      key: ValueKey('entry-${entry.kind}-${entry.name}-${entry.at}'),
+      onTap: () => onOpen(entry.name),
+      child: row,
     );
   }
 }

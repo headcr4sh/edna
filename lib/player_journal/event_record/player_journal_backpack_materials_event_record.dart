@@ -18,13 +18,9 @@ class PlayerJournalBackpackMaterialsEventRecord
 
   PlayerJournalBackpackMaterialsEventRecord({
     required super.timestamp,
-    final List<dynamic>? items,
-    final List<dynamic>? components,
-    final List<dynamic>? consumables,
-    final List<dynamic>? data,
-  }) : _items = items,
-       _components = components,
-       _consumables = consumables,
-       _data = data,
-       super(event: PlayerJournalBackpackMaterialsEventRecord.type);
+    this._items,
+    this._components,
+    this._consumables,
+    this._data,
+  }) : super(event: PlayerJournalBackpackMaterialsEventRecord.type);
 }

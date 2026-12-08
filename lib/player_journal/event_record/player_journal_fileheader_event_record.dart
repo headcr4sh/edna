@@ -17,13 +17,9 @@ class PlayerJournalFileheaderEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalFileheaderEventRecord({
     required super.timestamp,
-    required final int part,
-    required final String language,
-    required final String gameVersion,
-    required final String build,
-  }) : _part = part,
-       _language = language,
-       _gameVersion = gameVersion,
-       _build = build,
-       super(event: PlayerJournalFileheaderEventRecord.type);
+    required this._part,
+    required this._language,
+    required this._gameVersion,
+    required this._build,
+  }) : super(event: PlayerJournalFileheaderEventRecord.type);
 }

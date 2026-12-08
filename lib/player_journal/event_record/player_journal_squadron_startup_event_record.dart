@@ -12,11 +12,9 @@ class PlayerJournalSquadronStartupEventRecord extends PlayerJournalEventRecord {
 
   PlayerJournalSquadronStartupEventRecord({
     required super.timestamp,
-    final String? squadronName,
-    final int? currentRank,
-  }) : _squadronName = squadronName,
-       _currentRank = currentRank,
-       super(event: PlayerJournalSquadronStartupEventRecord.type);
+    this._squadronName,
+    this._currentRank,
+  }) : super(event: PlayerJournalSquadronStartupEventRecord.type);
 
   /// Reads the event from its journal line [json]; never throws for missing
   /// or oddly typed fields, see [JournalFields].

@@ -42,10 +42,12 @@ Future<InputBindings> _bindings(final String actions) async {
   final directory = Directory.systemTemp.createTempSync('edna_action_emitter');
   addTearDown(() => directory.deleteSync(recursive: true));
   final file = File('${directory.path}/Custom.4.2.binds');
-  file.writeAsStringSync('<?xml version="1.0" encoding="UTF-8" ?>\n'
-      '<Root PresetName="Custom" MajorVersion="4" MinorVersion="2">\n'
-      '$actions\n'
-      '</Root>\n');
+  file.writeAsStringSync(
+    '<?xml version="1.0" encoding="UTF-8" ?>\n'
+    '<Root PresetName="Custom" MajorVersion="4" MinorVersion="2">\n'
+    '$actions\n'
+    '</Root>\n',
+  );
   final bindings = InputBindings(file: file);
   await bindings.reload();
   return bindings;
@@ -54,18 +56,23 @@ Future<InputBindings> _bindings(final String actions) async {
 void main() {
   group('LocalActionEmitter', () {
     test('uses the watched key bindings as source of changes', () {
-      final bindings =
-          InputBindings(file: File('test/input/testdata/Custom.4.2.binds'));
+      final bindings = InputBindings(
+        file: File('test/input/testdata/Custom.4.2.binds'),
+      );
       addTearDown(bindings.dispose);
-      final emitter =
-          LocalActionEmitter(bindings, pressKey: _KeyPressRecorder().press);
+      final emitter = LocalActionEmitter(
+        bindings,
+        pressKey: _KeyPressRecorder().press,
+      );
 
       expect(emitter.changes, same(bindings));
     });
 
     test('reports that keys cannot be pressed on this platform', () async {
-      final emitter = LocalActionEmitter(await _bindings(''),
-          pressKey: _KeyPressRecorder().press);
+      final emitter = LocalActionEmitter(
+        await _bindings(''),
+        pressKey: _KeyPressRecorder().press,
+      );
       // E.g. the `uinput` kernel module is not loaded on Linux.
       final keyError = const KeyEventEmitter().availabilityError;
 
@@ -75,11 +82,14 @@ void main() {
 
     test('presses the key of a bound action', () async {
       final presses = _KeyPressRecorder();
-      final emitter = LocalActionEmitter(await _bindings('''
+      final emitter = LocalActionEmitter(
+        await _bindings('''
         <LandingGearToggle>
           <Primary Device="Keyboard" Key="Key_T" />
         </LandingGearToggle>
-      '''), pressKey: presses.press);
+      '''),
+        pressKey: presses.press,
+      );
 
       await emitter.emit(GameAction.landingGear);
 
@@ -88,11 +98,14 @@ void main() {
 
     test('presses the mouse button of an action bound to a mouse', () async {
       final presses = _KeyPressRecorder();
-      final emitter = LocalActionEmitter(await _bindings('''
+      final emitter = LocalActionEmitter(
+        await _bindings('''
         <DeployHardpointToggle>
           <Primary Device="Mouse" Key="Mouse_2" />
         </DeployHardpointToggle>
-      '''), pressKey: presses.press);
+      '''),
+        pressKey: presses.press,
+      );
 
       await emitter.emit(GameAction.hardpoints);
 
@@ -101,14 +114,17 @@ void main() {
 
     test('ignores the braces around device names', () async {
       final presses = _KeyPressRecorder();
-      final emitter = LocalActionEmitter(await _bindings('''
+      final emitter = LocalActionEmitter(
+        await _bindings('''
         <LandingGearToggle>
           <Primary Device="{Keyboard}" Key="Key_T" />
         </LandingGearToggle>
         <DeployHardpointToggle>
           <Primary Device="{Throttle}" Key="Thr_X" />
         </DeployHardpointToggle>
-      '''), pressKey: presses.press);
+      '''),
+        pressKey: presses.press,
+      );
 
       await emitter.emit(GameAction.landingGear);
 
@@ -118,12 +134,15 @@ void main() {
 
     test('falls back to the secondary binding', () async {
       final presses = _KeyPressRecorder();
-      final emitter = LocalActionEmitter(await _bindings('''
+      final emitter = LocalActionEmitter(
+        await _bindings('''
         <NightVisionToggle>
           <Primary Device="{NoDevice}" Key="" />
           <Secondary Device="Keyboard" Key="Key_N" />
         </NightVisionToggle>
-      '''), pressKey: presses.press);
+      '''),
+        pressKey: presses.press,
+      );
 
       await emitter.emit(GameAction.nightVision);
 
@@ -131,7 +150,8 @@ void main() {
     });
 
     test('knows which actions can be triggered', () async {
-      final emitter = LocalActionEmitter(await _bindings('''
+      final emitter = LocalActionEmitter(
+        await _bindings('''
         <LandingGearToggle>
           <Primary Device="Keyboard" Key="Key_T" />
         </LandingGearToggle>
@@ -141,7 +161,9 @@ void main() {
         <ToggleCargoScoop>
           <Binding Device="Joystick" Key="Joy_RZAxis" />
         </ToggleCargoScoop>
-      '''), pressKey: _KeyPressRecorder().press);
+      '''),
+        pressKey: _KeyPressRecorder().press,
+      );
 
       expect(emitter.isActionAvailable(GameAction.landingGear), isTrue);
       expect(emitter.bindingOf(GameAction.landingGear)?.key, 'Key_T');
@@ -152,39 +174,63 @@ void main() {
     });
 
     test('explains why an action cannot be triggered', () async {
-      final emitter = LocalActionEmitter(await _bindings('''
+      final emitter = LocalActionEmitter(
+        await _bindings('''
         <NightVisionToggle>
           <Primary Device="{NoDevice}" Key="" />
         </NightVisionToggle>
         <ToggleCargoScoop>
           <Primary Device="Joystick" Key="Joy_3" />
         </ToggleCargoScoop>
-      '''), pressKey: _KeyPressRecorder().press);
+      '''),
+        pressKey: _KeyPressRecorder().press,
+      );
 
       // Not bound at all, not even to something E.D.N.A. cannot press.
       expect(
-          () => emitter.emit(GameAction.nightVision),
-          throwsA(isA<ActionException>().having((error) => error.message,
-              'message', contains('has no key binding'))));
+        () => emitter.emit(GameAction.nightVision),
+        throwsA(
+          isA<ActionException>().having(
+            (error) => error.message,
+            'message',
+            contains('has no key binding'),
+          ),
+        ),
+      );
       // Bound, but to an input E.D.N.A. does not emulate.
       expect(
-          () => emitter.emit(GameAction.cargoScoop),
-          throwsA(isA<ActionException>().having(
-              (error) => error.message, 'message', contains('cannot press'))));
+        () => emitter.emit(GameAction.cargoScoop),
+        throwsA(
+          isA<ActionException>().having(
+            (error) => error.message,
+            'message',
+            contains('cannot press'),
+          ),
+        ),
+      );
       // Not even part of these key bindings.
       expect(
-          () => emitter.emit(GameAction.supercruise),
-          throwsA(isA<ActionException>().having((error) => error.message,
-              'message', contains('is not part of the key bindings'))));
+        () => emitter.emit(GameAction.supercruise),
+        throwsA(
+          isA<ActionException>().having(
+            (error) => error.message,
+            'message',
+            contains('is not part of the key bindings'),
+          ),
+        ),
+      );
     });
 
     test('explains where the key bindings are missing', () async {
       final bindings = InputBindings(
-          file: File('/definitely/not/here/Custom.4.2.binds'),
-          syncDebounce: const Duration(milliseconds: 10));
+        file: File('/definitely/not/here/Custom.4.2.binds'),
+        syncDebounce: const Duration(milliseconds: 10),
+      );
       addTearDown(bindings.close);
-      final emitter =
-          LocalActionEmitter(bindings, pressKey: _KeyPressRecorder().press);
+      final emitter = LocalActionEmitter(
+        bindings,
+        pressKey: _KeyPressRecorder().press,
+      );
 
       await bindings.reload();
 
@@ -194,16 +240,25 @@ void main() {
 
     test('wraps a failing key press', () async {
       final presses = _KeyPressRecorder()..error = StateError('no uinput');
-      final emitter = LocalActionEmitter(await _bindings('''
+      final emitter = LocalActionEmitter(
+        await _bindings('''
         <LandingGearToggle>
           <Primary Device="Keyboard" Key="Key_T" />
         </LandingGearToggle>
-      '''), pressKey: presses.press);
+      '''),
+        pressKey: presses.press,
+      );
 
       expect(
-          () => emitter.emit(GameAction.landingGear),
-          throwsA(isA<ActionException>()
-              .having((error) => error.message, 'message', contains('Key_T'))));
+        () => emitter.emit(GameAction.landingGear),
+        throwsA(
+          isA<ActionException>().having(
+            (error) => error.message,
+            'message',
+            contains('Key_T'),
+          ),
+        ),
+      );
     });
   });
 
@@ -229,9 +284,15 @@ void main() {
       expect(emitter.isReady, isFalse);
       expect(emitter.unavailableReason, contains('E.D.N.A. server'));
       expect(
-          () => emitter.emit(GameAction.supercruise),
-          throwsA(isA<ActionException>().having((error) => error.message,
-              'message', contains('E.D.N.A. server'))));
+        () => emitter.emit(GameAction.supercruise),
+        throwsA(
+          isA<ActionException>().having(
+            (error) => error.message,
+            'message',
+            contains('E.D.N.A. server'),
+          ),
+        ),
+      );
     });
 
     test('wraps a failing delivery', () async {
@@ -239,9 +300,15 @@ void main() {
       final emitter = RemoteActionEmitter(transport);
 
       expect(
-          () => emitter.emit(GameAction.supercruise),
-          throwsA(isA<ActionException>().having(
-              (error) => error.message, 'message', contains('Supercruise'))));
+        () => emitter.emit(GameAction.supercruise),
+        throwsA(
+          isA<ActionException>().having(
+            (error) => error.message,
+            'message',
+            contains('Supercruise'),
+          ),
+        ),
+      );
     });
   });
 
@@ -255,9 +322,15 @@ void main() {
       expect(emitter.bindingOf(GameAction.landingGear), isNull);
       expect(emitter.changes, isNull);
       expect(
-          () => emitter.emit(GameAction.landingGear),
-          throwsA(isA<ActionException>().having((error) => error.message,
-              'message', 'No server address configured.')));
+        () => emitter.emit(GameAction.landingGear),
+        throwsA(
+          isA<ActionException>().having(
+            (error) => error.message,
+            'message',
+            'No server address configured.',
+          ),
+        ),
+      );
     });
   });
 }
