@@ -63,7 +63,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'galaxy_map': () => const GalaxyMapPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
-    'chat': () => const ChatPage(),
+    'comms': () => const ChatPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -539,12 +539,12 @@ class _EdnaAppState extends State<EdnaApp> {
                           },
                         ),
                       ListTile(
-                        selected: _effectivePage(_currentPage) == 'chat',
-                        title: const Text('Chat'),
+                        selected: _effectivePage(_currentPage) == 'comms',
+                        title: const Text('Comms'),
                         subtitle: const Text('Messages & Commanders'),
                         leading: const Icon(Icons.forum_outlined),
                         onTap: () {
-                          currentPage = 'chat';
+                          currentPage = 'comms';
                           Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                         },
                       ),

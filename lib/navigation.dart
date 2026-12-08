@@ -59,6 +59,6 @@ const Map<String, String> navSubtitles = {
   'galaxy_map': 'Where You Are & Have Been',
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',
-  'chat': 'Messages & Commanders',
+  'comms': 'Messages & Commanders',
   'pilot_information': 'Ranks & Stats',
 };

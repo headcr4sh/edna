@@ -156,7 +156,7 @@ class _ChatViewState extends State<ChatView> {
                   ),
                 )
               : ListView.builder(
-                  key: const PageStorageKey('chat'),
+                  key: const PageStorageKey('comms'),
                   reverse: true,
                   padding: const EdgeInsets.all(12),
                   itemCount: shown.length,

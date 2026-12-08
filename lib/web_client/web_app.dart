@@ -243,7 +243,7 @@ class _WebShellState extends State<WebShell> {
         Icons.photo_camera,
         () => const CameraSuitePage(),
       ),
-      _Page('chat', 'Chat', Icons.forum_outlined, () => const ChatPage()),
+      _Page('comms', 'Comms', Icons.forum_outlined, () => const ChatPage()),
       _Page(
         'pilot_information',
         'Pilot Information',
@@ -367,7 +367,7 @@ class _WebShellState extends State<WebShell> {
             Expanded(
               child:
                   !connected ||
-                      (!running && page.id != 'galaxy_map' && page.id != 'chat')
+                      (!running && page.id != 'galaxy_map' && page.id != 'comms')
                   ? _NotRunning(connected: connected)
                   : page.build(),
             ),
