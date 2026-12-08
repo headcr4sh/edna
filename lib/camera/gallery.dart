@@ -43,8 +43,7 @@ class GalleryEntry {
 
   static List<GalleryEntry> listFromJson(final Object? json) => [
     if (json is List)
-      for (final j in json)
-        if (tryFromJson(j) case final e?) e,
+      for (final j in json) ?tryFromJson(j),
   ];
 }
 

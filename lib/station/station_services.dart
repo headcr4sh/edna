@@ -131,18 +131,15 @@ class StationServices {
       system: j['system'] as String?,
       modules: [
         if (j['modules'] is List)
-          for (final m in j['modules'] as List)
-            if (OutfittingItem.tryFromJson(m) case final v?) v,
+          for (final m in j['modules'] as List) ?OutfittingItem.tryFromJson(m),
       ],
       ships: [
         if (j['ships'] is List)
-          for (final s in j['ships'] as List)
-            if (ShipyardItem.tryFromJson(s) case final v?) v,
+          for (final s in j['ships'] as List) ?ShipyardItem.tryFromJson(s),
       ],
       market: [
         if (j['market'] is List)
-          for (final m in j['market'] as List)
-            if (MarketItem.tryFromJson(m) case final v?) v,
+          for (final m in j['market'] as List) ?MarketItem.tryFromJson(m),
       ],
     );
   }

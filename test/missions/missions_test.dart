@@ -6,7 +6,7 @@ import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/missions_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> accepted(

@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart'
         LicenseEntryWithLineBreaks,
         LicenseParagraph,
         LicenseRegistry;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 /// Something E.D.N.A. uses which others made: a font, a picture, a service.

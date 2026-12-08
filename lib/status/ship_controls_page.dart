@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:edna/input/action_emitter.dart' show ActionException;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/input/game_action.dart' show GameAction;
@@ -158,7 +158,10 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
       decoration: BoxDecoration(
         color: bannerColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: bannerColor.withOpacity(0.5), width: 1.5),
+        border: Border.all(
+          color: bannerColor.withValues(alpha: 0.5),
+          width: 1.5,
+        ),
       ),
       child: Row(
         children: [
@@ -207,12 +210,12 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       decoration: BoxDecoration(
-        color: modeColor.withOpacity(0.12),
+        color: modeColor.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: modeColor, width: 2.0),
         boxShadow: [
           BoxShadow(
-            color: modeColor.withOpacity(0.2),
+            color: modeColor.withValues(alpha: 0.2),
             blurRadius: 8,
             spreadRadius: 1,
           ),
@@ -238,7 +241,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                   Text(
                     tr('HUD COCKPIT MODE'),
                     style: TextStyle(
-                      color: modeColor.withOpacity(0.7),
+                      color: modeColor.withValues(alpha: 0.7),
                       fontSize: 10,
                       letterSpacing: 1.5,
                       fontWeight: FontWeight.bold,
@@ -264,9 +267,9 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: modeColor.withOpacity(0.2),
+              color: modeColor.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(2),
-              border: Border.all(color: modeColor.withOpacity(0.6)),
+              border: Border.all(color: modeColor.withValues(alpha: 0.6)),
             ),
             child: Text(
               !isGameRunning
@@ -533,7 +536,9 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
 
     final borderColor = !isGameRunning
         ? EdnaTheme.panelBorder
-        : (isActive ? activeColor.withOpacity(0.6) : EdnaTheme.panelBorder);
+        : (isActive
+              ? activeColor.withValues(alpha: 0.6)
+              : EdnaTheme.panelBorder);
 
     return Container(
       key: ValueKey('control-$title'),
@@ -613,8 +618,8 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               child: Switch(
                 value: isGameRunning && isActive,
                 onChanged: canTrigger ? (_) => _trigger(action) : null,
-                activeColor: activeColor,
-                activeTrackColor: activeColor.withOpacity(0.3),
+                activeThumbColor: activeColor,
+                activeTrackColor: activeColor.withValues(alpha: 0.3),
                 inactiveThumbColor: Colors.grey.shade600,
                 inactiveTrackColor: Colors.black45,
               ),

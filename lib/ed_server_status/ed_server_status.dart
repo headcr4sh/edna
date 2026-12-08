@@ -2,7 +2,7 @@ export './status_label.dart';
 
 import 'dart:convert' show jsonDecode;
 import 'dart:developer' as dev;
-import 'package:flutter/material.dart' show ChangeNotifier;
+import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:http/http.dart' as http;

@@ -1,7 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/theme/edna_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The top level of the navigation: what the side navigation lists. Every
 /// section has pages of its own, which the bottom navigation bar lists.

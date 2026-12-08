@@ -10,7 +10,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/wing/wing_model.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The wing the player is in: who flies with them, what EDSM knows about
 /// them, and what was said. Only reachable while in a wing, see

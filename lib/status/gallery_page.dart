@@ -12,7 +12,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The photos taken in the game, the newest first. Where the game runs they
 /// are read from disk; clients get thumbnails from their server.

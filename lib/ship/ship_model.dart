@@ -179,8 +179,7 @@ class ShipLoadout {
       cargoCapacity: i('cargoCapacity'),
       modules: [
         if (json['modules'] is List)
-          for (final m in json['modules'] as List)
-            if (ShipModule.tryFromJson(m) case final module?) module,
+          for (final m in json['modules'] as List) ?ShipModule.tryFromJson(m),
       ],
     );
   }

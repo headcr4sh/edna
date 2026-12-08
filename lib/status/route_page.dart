@@ -6,7 +6,7 @@ import 'package:edna/status/planner_panel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// How many jumps without a star to scoop at are worth a warning.
 const int scoopWarningJumps = 3;

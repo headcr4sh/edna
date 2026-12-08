@@ -7,7 +7,7 @@ import 'package:edna/frontier/capi_service.dart';
 import 'package:edna/network/response_cache.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

@@ -9,7 +9,7 @@ import 'package:edna/ship/module_names.dart';
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/ship/ship_tracker.dart';
 import 'package:edna/status/session_storage.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> ev(final String event, [final Map<String, dynamic>? f]) =>

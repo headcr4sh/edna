@@ -1,4 +1,7 @@
-import 'dart:io' show File;
+@Tags(['preview'])
+library;
+
+import 'dart:io' show File, Platform;
 import 'dart:typed_data' show ByteData;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -6,13 +9,13 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/settings/settings_page.dart' show SettingsPage;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _fontPath =
-    '/home/ben/.local/opt/flutter/bin/cache/artifacts/material_fonts';
+final _fontPath =
+    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
 
 Future<ByteData> _readFont(final String name) async =>
     (await File('$_fontPath/$name').readAsBytes()).buffer.asByteData();

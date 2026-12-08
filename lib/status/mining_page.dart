@@ -7,7 +7,7 @@ import 'package:edna/mining/mining_tracker.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The mining assistant: the last prospector result in large type, with the
 /// materials this device highlights, and what was refined this session. See

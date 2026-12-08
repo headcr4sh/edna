@@ -5,7 +5,7 @@ import 'package:edna/navigation.dart' show commsFilter;
 import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The chat of the session as the journal recorded it, with what EDSM knows
 /// about the commanders who wrote.

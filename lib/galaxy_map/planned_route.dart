@@ -98,8 +98,7 @@ class PlannedRoute {
     if (json is! Map || json['w'] is! List) return null;
     return PlannedRoute(
       waypoints: [
-        for (final w in json['w'] as List)
-          if (PlannedWaypoint.tryFromJson(w) case final x?) x,
+        for (final w in json['w'] as List) ?PlannedWaypoint.tryFromJson(w),
       ],
       position: (json['p'] as num?)?.toInt() ?? 0,
       deviated: json['v'] == true,

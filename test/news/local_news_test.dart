@@ -8,7 +8,7 @@ import 'package:edna/news/local_news.dart';
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/session_storage.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<Map<String, dynamic>> events(final String name) => [

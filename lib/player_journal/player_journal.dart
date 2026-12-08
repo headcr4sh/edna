@@ -19,7 +19,7 @@ import 'package:edna/player_journal/steam_journal.dart'
 import 'package:path/path.dart' as path;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/player_journal/json_file.dart' show JsonFile;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:logger/logger.dart';
 
 import 'package:edna/network/protocol.dart' show GameStateMessage;

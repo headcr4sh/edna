@@ -1,6 +1,6 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import './ed_server_status.dart';
 

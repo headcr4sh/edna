@@ -6,7 +6,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// What is in the hold of the ship and what it fetches at the stations of the
 /// current system, see `CargoService`.

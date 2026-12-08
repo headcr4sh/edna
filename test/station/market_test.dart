@@ -6,7 +6,7 @@ import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/station_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final market = {
@@ -82,6 +82,39 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('market-gold')), findsNothing);
     expect(find.byKey(const ValueKey('market-grain')), findsOneWidget);
+  });
+
+  testWidgets('market panel fits a phone', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final t = StationServicesTracker()
+      ..apply(
+        {'event': 'Market'},
+        companion: {
+          ...market,
+          'Items': [
+            ...market['Items']! as List,
+            // Bought and sold: two lines of prices next to it.
+            {
+              'Name': '\$painite_name;',
+              'Name_Localised': 'Low Temperature Diamonds',
+              'Category_Localised': 'Minerals',
+              'BuyPrice': 1234567,
+              'SellPrice': 1234567,
+              'MeanPrice': 1000000,
+              'Stock': 123456,
+              'Demand': 123456,
+            },
+          ],
+        },
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: StationView(services: t.state)),
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   test('nearby prices of a recorded Spansh answer', () {

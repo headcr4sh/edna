@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/location_lamp.dart';
 import 'package:edna/status/session_storage.dart';

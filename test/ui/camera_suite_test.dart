@@ -1,6 +1,6 @@
 import 'package:edna/input/game_action.dart';
 import 'package:edna/status/camera_suite_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

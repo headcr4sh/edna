@@ -93,8 +93,7 @@ class LockerState {
     if (json is! Map) return null;
     List<LockerStack> list(final Object? v) => [
       if (v is List)
-        for (final j in v)
-          if (LockerStack.tryFromJson(j) case final s?) s,
+        for (final j in v) ?LockerStack.tryFromJson(j),
     ];
     return LockerState(
       shipLocker: list(json['locker']),

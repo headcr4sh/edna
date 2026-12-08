@@ -14,7 +14,7 @@ import 'package:edna/status/on_foot_page.dart';
 import 'package:edna/status/srv_page.dart';
 import 'package:edna/status/pilot_information_page.dart';
 import 'package:edna/status/session_storage.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/adaptive_shell.dart';

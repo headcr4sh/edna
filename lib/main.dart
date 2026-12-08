@@ -4,7 +4,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/network/response_cache.dart' show mobileDataDirectory;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 

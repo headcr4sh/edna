@@ -6,7 +6,7 @@ import 'package:edna/feed/feed_toasts.dart';
 import 'package:edna/feed/feed_tracker.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/missions/mission_model.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> ev(

@@ -2,7 +2,7 @@ import 'package:edna/exploration/exploration_tracker.dart';
 import 'package:edna/status/system_map_page.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> ev(final String n, [final Map<String, dynamic>? m]) => {

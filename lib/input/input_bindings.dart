@@ -1,7 +1,7 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:developer' as dev;
 import 'dart:io' show File, FileSystemEvent, FileSystemException;
-import 'package:flutter/material.dart' show ChangeNotifier;
+import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 import 'package:path/path.dart' as path;
 import 'package:xml/xml.dart'
     show XmlElement, XmlException, XmlStringExtension, XmlDocument;

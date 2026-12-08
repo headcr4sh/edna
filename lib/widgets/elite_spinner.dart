@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 
@@ -87,7 +87,7 @@ class _EliteSpinnerPainter extends CustomPainter {
 
     // Outer ring paint
     final outerRingPaint = Paint()
-      ..color = EdnaTheme.darkOrange.withOpacity(0.3)
+      ..color = EdnaTheme.darkOrange.withValues(alpha: 0.3)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
     canvas.drawCircle(center, radius - 4, outerRingPaint);
@@ -124,7 +124,7 @@ class _EliteSpinnerPainter extends CustomPainter {
     canvas.rotate(-angle * 1.5);
 
     final innerArcPaint = Paint()
-      ..color = EdnaTheme.orange.withOpacity(0.8)
+      ..color = EdnaTheme.orange.withValues(alpha: 0.8)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
 

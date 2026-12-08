@@ -227,7 +227,7 @@ class CarrierState {
       services: [
         if (json['services'] is List)
           for (final x in json['services'] as List)
-            if (CarrierService.tryFromJson(x) case final v?) v,
+            ?CarrierService.tryFromJson(x),
       ],
       decommission: DateTime.tryParse('${json['decommission']}'),
       pendingDecommission: json['pending'] == true,

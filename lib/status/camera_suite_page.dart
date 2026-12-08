@@ -3,7 +3,7 @@ import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:edna/l10n/tr.dart';
 
 /// The controls of the camera suite of Elite Dangerous: opening it, switching

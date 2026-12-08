@@ -11,7 +11,7 @@ import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The bodies of the system the player is in, laid out like the system map of
 /// the game: the stars, and below each of them what orbits it - planets with

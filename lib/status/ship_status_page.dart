@@ -1,5 +1,5 @@
 import 'package:edna/navigation.dart' show pageRequest;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:edna/ship/loadout_panel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -25,7 +25,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: EdnaTheme.orange.withOpacity(0.1),
+              color: EdnaTheme.orange.withValues(alpha: 0.1),
               border: Border.all(color: EdnaTheme.darkOrange, width: 1),
             ),
             child: Icon(icon, color: EdnaTheme.orange, size: 20),

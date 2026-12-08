@@ -8,7 +8,7 @@ import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/galaxy_map/service_search.dart' show ServiceKind;
 import 'package:edna/galaxy_map/service_search_sheet.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// What the player has to redeem - bounty vouchers, combat bonds - and what
 /// they owe - fines, bounties on them - per faction, see `CrimeTracker`.

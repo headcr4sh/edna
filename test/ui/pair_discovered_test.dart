@@ -1,6 +1,6 @@
 import 'package:edna/network/trust.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

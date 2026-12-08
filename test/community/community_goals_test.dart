@@ -1,6 +1,6 @@
 import 'package:edna/community/community_goals.dart';
 import 'package:edna/community/community_goals_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final journal = {

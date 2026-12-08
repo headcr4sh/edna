@@ -36,7 +36,7 @@ import 'package:edna/news/news_page.dart' show GalnetNewsPage;
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart' show InfoScreen;
 import 'package:edna/web_client/web_connection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The E.D.N.A. app as a web page: the client of the server which delivered
 /// the page, and only of that one. Until the browser is paired it asks for the

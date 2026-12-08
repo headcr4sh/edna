@@ -1,6 +1,6 @@
 import 'package:edna/theme/hud_colors.dart';
 import 'package:edna/theme/hud_shapes.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The look of the Elite Dangerous HUD for E.D.N.A.: near-black glass, thin
 /// lines in the colour of the HUD, panels with two cut corners, wide-set

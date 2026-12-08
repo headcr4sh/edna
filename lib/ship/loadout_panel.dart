@@ -3,7 +3,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/ship/module_names.dart';
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The ship with its figures and its modules, grouped by slot class, each
 /// with a health bar.

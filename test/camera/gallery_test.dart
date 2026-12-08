@@ -10,7 +10,7 @@ import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/session_storage.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A 2x2, 24 bit BMP.

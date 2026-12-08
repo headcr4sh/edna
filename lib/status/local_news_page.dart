@@ -5,7 +5,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The local news: what is going on in the system the player is in, and at
 /// the station they are docked at. Told from the journal; the game's own

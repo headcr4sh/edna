@@ -16,7 +16,7 @@ import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/eddn/eddn_upload.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart'
     show
         QrPainter,

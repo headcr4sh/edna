@@ -1,7 +1,7 @@
 import 'dart:async' show StreamSubscription, Timer;
 import 'dart:convert' show JsonEncoder;
 import 'package:edna/l10n/tr.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
@@ -119,7 +119,7 @@ class _PlayerJournalEventRecordLogWidgetState
         border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.4),
+            color: Colors.black.withValues(alpha: 0.4),
             blurRadius: 6,
             offset: const Offset(0, 3),
           ),

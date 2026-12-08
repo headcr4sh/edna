@@ -4,7 +4,7 @@ import 'package:edna/materials/material_tracker.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The raw, manufactured and encoded materials of the ship, with the grade
 /// and a bar against the cap of that grade.

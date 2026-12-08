@@ -8,7 +8,7 @@ import 'package:edna/navigation.dart' show pageRequest;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The colour of [severity]: the colours of the HUD of the game.
 Color feedSeverityColor(final FeedSeverity severity) => switch (severity) {

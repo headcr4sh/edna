@@ -4,7 +4,7 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Plots a neutron route at Spansh, shows how far the player came and puts
 /// the next waypoint on the clipboard of the game PC.

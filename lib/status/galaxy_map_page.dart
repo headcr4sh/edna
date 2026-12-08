@@ -14,7 +14,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Which part of the galaxy is on screen: the point of the galaxy in the
 /// middle of the widget and how many pixels a light year is.

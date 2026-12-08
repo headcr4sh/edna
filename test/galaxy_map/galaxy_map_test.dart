@@ -8,7 +8,7 @@ import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/status/galaxy_map_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:edna/galaxy_map/system_lookup.dart';
 import 'package:http/http.dart' as http;

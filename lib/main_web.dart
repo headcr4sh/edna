@@ -12,7 +12,7 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/web_client/web_app.dart';
 import 'package:edna/web_client/web_connection.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Entry point of the web client, which E.D.N.A. servers deliver to browsers:
 /// build it with `make webclient`. It is the app in client mode, tied to the

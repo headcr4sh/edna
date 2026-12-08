@@ -2,7 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
-import 'package:flutter/material.dart' show ChangeNotifier, Locale;
+import 'package:material_ui/material_ui.dart' show ChangeNotifier, Locale;
 import 'package:logger/logger.dart' show Logger;
 import 'package:shared_preferences/shared_preferences.dart';
 

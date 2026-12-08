@@ -2,7 +2,7 @@ import 'package:edna/crime/crime_text.dart';
 import 'package:edna/feed/feed_model.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:flutter/material.dart' show IconData, Icons;
+import 'package:material_ui/material_ui.dart' show IconData, Icons;
 
 /// [entry] in words, in the language of this device.
 String feedText(final FeedEntry entry) {

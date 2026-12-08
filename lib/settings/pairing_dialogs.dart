@@ -10,7 +10,7 @@ import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart' show isWebFingerprint;
 import 'package:edna/network/websocket_server.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
     show FilteringTextInputFormatter, LogicalKeyboardKey;
 import 'package:mobile_scanner/mobile_scanner.dart';

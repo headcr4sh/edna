@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:bonsoir_linux/bonsoir_linux.dart';
 import 'package:edna/network/network.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A client looking for servers it has not been paired with yet: with the

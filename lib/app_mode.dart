@@ -1,6 +1,6 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/material.dart' show BuildContext;
+import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
 /// Whether E.D.N.A. runs on a desktop platform.

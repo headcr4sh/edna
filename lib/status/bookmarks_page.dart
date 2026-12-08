@@ -6,7 +6,7 @@ import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The places the player wants to find again.
 class BookmarksPage extends StatelessWidget {

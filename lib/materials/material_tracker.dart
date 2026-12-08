@@ -246,7 +246,6 @@ class MaterialTracker {
 
   static List<MaterialStack> listFromJson(final Object? json) => [
     if (json is List)
-      for (final j in json)
-        if (MaterialStack.tryFromJson(j) case final s?) s,
+      for (final j in json) ?MaterialStack.tryFromJson(j),
   ];
 }

@@ -5,7 +5,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/telemetry_widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Status sample(final String name) => Status.fromJson(

@@ -4,7 +4,7 @@ import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/chat_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 PlayerJournalEventRecord ev(String event, Map<String, dynamic> fields) =>

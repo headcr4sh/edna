@@ -5,7 +5,7 @@ import 'package:edna/network/protocol.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/wing/wing_model.dart';
 import 'package:edna/player_journal/player_journal.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 PlayerJournalEventRecord ev(final String name, [Map<String, Object?>? f]) =>

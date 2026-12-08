@@ -1,7 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
-import 'package:flutter/material.dart' show IconData, Icons;
+import 'package:material_ui/material_ui.dart' show IconData, Icons;
 
 /// The operating system of this device as paired devices and the mDNS
 /// announcement tell it: `linux`, `windows`, `macos`, `android`, `ios`,

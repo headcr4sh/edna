@@ -4,7 +4,7 @@ import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/mining/mining_tracker.dart';
 import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The route, mining and community goal views on a small phone, with long

@@ -2,7 +2,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/l10n/tr.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The pieces of the navigation the app and the web app share, so that both
 /// look the same.

@@ -7,7 +7,7 @@ import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/navigation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Object? load(final String name) =>

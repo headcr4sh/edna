@@ -6,7 +6,7 @@ import 'package:edna/station/station_services.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// What the docked station sells: modules and ships, searchable.
 class StationPage extends StatelessWidget {
@@ -128,36 +128,59 @@ class _StationViewState extends State<StationView> {
                 onSelectionChanged: (v) => setState(() => _sort = v.first),
               ),
               for (final m in market)
-                ListTile(
+                // Not a ListTile: its trailing side may not shrink, and the
+                // prices take the whole width of a phone.
+                Padding(
                   key: ValueKey('market-${m.symbol}'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(m.name),
-                  subtitle: Text(
-                    [
-                      ?m.category,
-                      if (m.forSale)
-                        tr('stock {n}', {'n': formatNumber(m.stock)}),
-                      if (m.wanted)
-                        tr('demand {count}', {'count': formatNumber(m.demand)}),
-                    ].join(' · '),
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
                     children: [
-                      if (m.forSale)
-                        Text('${tr('Costs')} ${formatCredits(m.buyPrice)}'),
-                      if (m.wanted)
-                        Text(
-                          '${tr('Sells for')} ${formatCredits(m.sellPrice)}'
-                          '${m.sellVsMean == null ? '' : ' (${m.sellVsMean! > 0 ? '+' : ''}${m.sellVsMean} %)'}',
-                          style: TextStyle(
-                            color: (m.sellVsMean ?? 0) > 0
-                                ? EdnaTheme.ok
-                                : null,
-                          ),
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(m.name),
+                            Text(
+                              [
+                                ?m.category,
+                                if (m.forSale)
+                                  tr('stock {n}', {'n': formatNumber(m.stock)}),
+                                if (m.wanted)
+                                  tr('demand {count}', {
+                                    'count': formatNumber(m.demand),
+                                  }),
+                              ].join(' · '),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (m.forSale)
+                              Text(
+                                '${tr('Costs')} ${formatCredits(m.buyPrice)}',
+                                textAlign: TextAlign.end,
+                              ),
+                            if (m.wanted)
+                              Text(
+                                '${tr('Sells for')} ${formatCredits(m.sellPrice)}'
+                                '${m.sellVsMean == null ? '' : ' (${m.sellVsMean! > 0 ? '+' : ''}${m.sellVsMean} %)'}',
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  color: (m.sellVsMean ?? 0) > 0
+                                      ? EdnaTheme.ok
+                                      : null,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

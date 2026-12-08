@@ -46,8 +46,7 @@ class ShipTracker {
           cargoCapacity: _int(json['CargoCapacity']),
           modules: [
             if (json['Modules'] is List)
-              for (final m in json['Modules'] as List)
-                if (_module(m) case final module?) module,
+              for (final m in json['Modules'] as List) ?_module(m),
           ],
         );
       case 'LoadGame':
@@ -91,7 +90,7 @@ class ShipTracker {
       case 'Repair':
         if (ship == null) return;
         final items = <String>[
-          if (_string(json['Item']) case final i?) i,
+          ?_string(json['Item']),
           if (json['Items'] is List)
             for (final i in json['Items'] as List)
               if (i is String) i,

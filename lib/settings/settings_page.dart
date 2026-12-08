@@ -16,7 +16,7 @@ import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:settings_ui/settings_ui.dart'
     show CustomSettingsTile, SettingsList, SettingsSection, SettingsThemeData;
 

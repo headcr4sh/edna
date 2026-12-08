@@ -1,7 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/nav_structure.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget host(

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The outline of the panels of the Elite Dangerous HUD: rectangles with two
 /// opposite corners - top left and bottom right - cut off at 45 degrees.

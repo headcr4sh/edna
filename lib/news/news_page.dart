@@ -1,6 +1,6 @@
 import 'package:edna/community/community_goals_panel.dart'
     show SessionCommunityGoals;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'article.dart';
 import 'news.dart' as galnet;

@@ -129,13 +129,11 @@ class FleetState {
     return FleetState(
       ships: [
         if (j['ships'] is List)
-          for (final s in j['ships'] as List)
-            if (StoredShip.tryFromJson(s) case final v?) v,
+          for (final s in j['ships'] as List) ?StoredShip.tryFromJson(s),
       ],
       modules: [
         if (j['modules'] is List)
-          for (final m in j['modules'] as List)
-            if (StoredModule.tryFromJson(m) case final v?) v,
+          for (final m in j['modules'] as List) ?StoredModule.tryFromJson(m),
       ],
     );
   }

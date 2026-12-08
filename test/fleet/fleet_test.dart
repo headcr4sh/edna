@@ -1,7 +1,7 @@
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/status/fleet_page.dart';
 import 'package:edna/frontier/capi_model.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> ev(final String n, [final Map<String, dynamic>? m]) => {

@@ -73,8 +73,7 @@ class Bookmark {
 
   static List<Bookmark> listFromJson(final Object? json) => [
     if (json is List)
-      for (final j in json)
-        if (tryFromJson(j) case final b?) b,
+      for (final j in json) ?tryFromJson(j),
   ];
 }
 

@@ -262,12 +262,12 @@ class LocalBulletin {
       factions: [
         if (json['factions'] is List)
           for (final f in json['factions'] as List)
-            if (LocalFaction.tryFromJson(f) case final x?) x,
+            ?LocalFaction.tryFromJson(f),
       ],
       conflicts: [
         if (json['conflicts'] is List)
           for (final c in json['conflicts'] as List)
-            if (LocalConflict.tryFromJson(c) case final x?) x,
+            ?LocalConflict.tryFromJson(c),
       ],
       station: s('station'),
       stationType: s('stationType'),
@@ -309,7 +309,7 @@ class LocalNewsState {
       history: [
         if (json['history'] is List)
           for (final b in json['history'] as List)
-            if (LocalBulletin.tryFromJson(b) case final x?) x,
+            ?LocalBulletin.tryFromJson(b),
       ],
     );
   }

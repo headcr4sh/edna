@@ -1,7 +1,7 @@
 import 'package:edna/feed/feed_tracker.dart';
 import 'package:edna/mining/mining_tracker.dart';
 import 'package:edna/status/mining_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> ev(

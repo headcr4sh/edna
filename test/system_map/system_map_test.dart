@@ -10,7 +10,7 @@ import 'package:edna/status/system_map_page.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_map_service.dart';
 import 'package:edna/system_map/system_tracker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

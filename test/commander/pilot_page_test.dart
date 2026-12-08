@@ -1,7 +1,7 @@
 import 'package:edna/commander/commander.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/pilot_information_page.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _cmdr = Commander(

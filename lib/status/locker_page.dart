@@ -3,7 +3,7 @@ import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// What the ship locker and the backpack hold, item by item.
 class LockerPage extends StatelessWidget {

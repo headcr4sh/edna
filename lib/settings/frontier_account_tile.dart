@@ -1,7 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Where the player logs into and out of Frontier. Only shown by the E.D.N.A.
 /// server, which performs the login; other instances just show its state in
