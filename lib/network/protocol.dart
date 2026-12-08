@@ -1,6 +1,7 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/input/game_action.dart' show GameAction;
+import 'package:edna/galaxy_map/planned_route.dart' show PlannerOp;
 import 'package:edna/player_journal/status.dart' show Status;
 
 /// Protocol of the WebSocket connection between E.D.N.A. server and client
@@ -580,6 +581,32 @@ final class AuthStateMessage {
   @override
   String toString() =>
       'AuthStateMessage(${status.name}${user == null ? '' : ', $user'})';
+}
+
+/// A client asking its server to plot, forget or copy a route, see
+/// `PlannerOp`. The plan lives on the server.
+final class PlannerRequestMessage {
+  const PlannerRequestMessage(this.op, [this.params = const {}]);
+
+  final PlannerOp op;
+  final Map<String, Object?> params;
+
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: 'planner',
+    'op': op.name,
+    'params': params,
+  });
+
+  static PlannerRequestMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null || decoded[Protocol.typeField] != 'planner') {
+      return null;
+    }
+    final op = PlannerOp.values.asNameMap()[decoded['op']];
+    final params = decoded['params'];
+    if (op == null || params is! Map<String, Object?>) return null;
+    return PlannerRequestMessage(op, params);
+  }
 }
 
 /// What a client asks its server to fetch from the internet for it: clients

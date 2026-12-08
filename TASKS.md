@@ -673,7 +673,26 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   them as test data). A widget test. German service names.
 - **Depends on:** T10.
 
-### T12: Route plotter (neutron and galaxy plotter) with waypoint copy
+### T12: Route plotter (neutron and galaxy plotter) with waypoint copy (done, neutron only)
+
+- **Done:** `PlannedRoute` / `PlannedRouteTracker`
+  (`lib/galaxy_map/planned_route.dart`) hold a neutron route plotted at
+  Spansh and move along it with `FSDJump`/`CarrierJump`/`Location`: a jump
+  to a waypoint ahead moves on (also past skipped ones), a jump back moves
+  back, any other system marks a deviation. The plan lives on the server
+  (`SessionStorage.handlePlanner`) and reaches clients as the `plannedRoute`
+  section. Clients send `PlannerRequestMessage` (`plot`, `clear`,
+  `copyNext`; routed by `PlannerCommands`) - the server puts the next
+  waypoint on its own clipboard. The panel is on the Route page
+  (`lib/status/planner_panel.dart`): destination, range (default: the
+  ship's `MaxJumpRange`), efficiency, waypoint list. The neutron job form
+  (`from`, `to`, `range`, `efficiency`) and its answer (`system_jumps`) were
+  checked against the live API on 2026-12-08; a recorded answer is in
+  `test/spansh/testdata/neutron_route.json`.
+- **Not done:** the galaxy plotter. Spansh answered "ship details are
+  invalid" to every combination of the form fields I tried (form and JSON);
+  its fields remain unknown, so the data kind is there but no UI. Tests:
+  `test/spansh/planner_test.dart`.
 
 - **Why:** Long trips need a Spansh neutron or galaxy-plotter route, and the
   next waypoint needs to get into the game. EDDI plots and copies the next

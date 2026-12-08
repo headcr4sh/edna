@@ -319,6 +319,10 @@ class WebClientConnection extends ChangeNotifier
   Future<void> send(final GameAction action) =>
       _send(KeyPressMessage(action).encode(), action.label);
 
+  /// Asks the server about the planned route, see `PlannerCommands`.
+  Future<void> sendPlanner(final PlannerRequestMessage request) =>
+      _send(request.encode(), tr('the route request'));
+
   @override
   Future<void> requestLogin() => _send(
     const AuthRequestMessage(AuthRequest.login).encode(),

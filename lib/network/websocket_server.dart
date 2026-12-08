@@ -32,6 +32,7 @@ import 'package:edna/network/protocol.dart'
         DeviceNameMessage,
         GameStateMessage,
         KeyPressMessage,
+        PlannerRequestMessage,
         Protocol,
         WebAuthMessage;
 
@@ -775,6 +776,18 @@ class WebsocketServer {
           os: deviceName.os,
           isClient: true,
         ),
+      );
+      return;
+    }
+    final planner = PlannerRequestMessage.tryDecode(message);
+    if (planner != null) {
+      unawaited(
+        SessionStorage()
+            .handlePlanner(planner)
+            .catchError(
+              (final Object error) =>
+                  debugPrint('E.D.N.A. WS: planner request failed: $error'),
+            ),
       );
       return;
     }

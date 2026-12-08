@@ -2,6 +2,7 @@ import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
+import 'package:edna/status/planner_panel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
@@ -22,9 +23,16 @@ class RoutePage extends StatelessWidget {
       backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
-        builder: (final context, _) => RouteView(
-          route: session.navRoute,
-          onShowSystem: showSystemOnGalaxyMap,
+        builder: (final context, _) => Column(
+          children: [
+            PlannerPanel.fromSession(),
+            Expanded(
+              child: RouteView(
+                route: session.navRoute,
+                onShowSystem: showSystemOnGalaxyMap,
+              ),
+            ),
+          ],
         ),
       ),
     );

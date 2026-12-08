@@ -1,5 +1,25 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Route plotter (neutron)': 'Routenplaner (Neutronensterne)',
+  'Destination system': 'Zielsystem',
+  'Jump range (ly)': 'Sprungreichweite (Lj)',
+  'Efficiency (%)': 'Effizienz (%)',
+  'Plot': 'Planen',
+  'Plotting…': 'Plane…',
+  'Copy next waypoint': 'Nächsten Wegpunkt kopieren',
+  'Clear': 'Löschen',
+  '{system} is on the clipboard of the game PC.':
+      '{system} ist in der Zwischenablage des Spiel-PCs.',
+  'You arrived at {system}.': 'Du bist in {system} angekommen.',
+  'Next: {system} · {jumps} jumps left':
+      'Weiter: {system} · noch {jumps} Sprünge',
+  'You left the route: the next waypoint is still the one ahead.':
+      'Du hast die Route verlassen: Der nächste Wegpunkt ist weiterhin der vor dir.',
+  'neutron star': 'Neutronenstern',
+  'No destination.': 'Kein Ziel.',
+  'The current system is not known.': 'Das aktuelle System ist nicht bekannt.',
+  'The jump range is not known.': 'Die Sprungreichweite ist nicht bekannt.',
+  'Spansh found no route.': 'Spansh hat keine Route gefunden.',
   'Suite': 'Suite',
   'Gallery': 'Galerie',
   'Screenshots Taken': 'Aufgenommene Screenshots',

@@ -1,0 +1,112 @@
+{
+ "destination_system": {
+  "id64": 3238296097059,
+  "name": "Colonia",
+  "x": -9530.5,
+  "y": -910.28125,
+  "z": 19808.125
+ },
+ "distance": 22000.4740453411,
+ "job": "77372080-F33D-11F1-906D-DDD06ADF013E",
+ "range": "30",
+ "source_system": {
+  "id64": 10477373803,
+  "name": "Sol",
+  "x": 0,
+  "y": 0,
+  "z": 0
+ },
+ "supercharge_multiplier": 4,
+ "total_jumps": 460,
+ "via": [],
+ "system_jumps": [
+  {
+   "distance_jumped": 0,
+   "distance_left": 22000.4740453411,
+   "id64": 10477373803,
+   "jumps": 0,
+   "neutron_star": false,
+   "system": "Sol",
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  {
+   "distance_jumped": 715.767838501293,
+   "distance_left": 21310.5160363687,
+   "id64": 1797099850147,
+   "jumps": 27,
+   "neutron_star": true,
+   "system": "Col 359 Sector ZZ-P d5-52",
+   "x": -416.96875,
+   "y": -160.3125,
+   "z": 559.25
+  },
+  {
+   "distance_jumped": 100.789272936471,
+   "distance_left": 21214.6877790713,
+   "id64": 594509007275,
+   "jumps": 1,
+   "neutron_star": true,
+   "system": "Col 359 Sector DG-O d6-17",
+   "x": -430.65625,
+   "y": -171.84375,
+   "z": 658.4375
+  },
+  {
+   "distance_jumped": 358.989894204036,
+   "distance_left": 20884.8809499586,
+   "id64": 1109905082835,
+   "jumps": 10,
+   "neutron_star": true,
+   "system": "Col 359 Sector XK-F d11-32",
+   "x": -447.625,
+   "y": -158.59375,
+   "z": 1016.78125
+  },
+  {
+   "distance_jumped": 115.113950847356,
+   "distance_left": 20807.0059685903,
+   "id64": 2690436286931,
+   "jumps": 1,
+   "neutron_star": true,
+   "system": "Col 359 Sector UP-F d11-78",
+   "x": -476.65625,
+   "y": -77.125,
+   "z": 1092.75
+  },
+  {
+   "distance_jumped": 215.588178468376,
+   "distance_left": 20606.8454064771,
+   "id64": 1934505282027,
+   "jumps": 5,
+   "neutron_star": true,
+   "system": "Pru Euq JC-D d12-56",
+   "x": -573.40625,
+   "y": -6.03125,
+   "z": 1271.8125
+  },
+  {
+   "distance_jumped": 544.932464278832,
+   "distance_left": 20070.0323044133,
+   "id64": 1212883651091,
+   "jumps": 17,
+   "neutron_star": true,
+   "system": "Bleia Eohn JI-Z d1-35",
+   "x": -886.40625,
+   "y": -55.03125,
+   "z": 1715.1875
+  },
+  {
+   "distance_jumped": 113.187249792656,
+   "distance_left": 19969.9581811,
+   "id64": 869269473819,
+   "jumps": 1,
+   "neutron_star": true,
+   "system": "Bleia Eohn OJ-X d2-25",
+   "x": -952,
+   "y": -105.25,
+   "z": 1792.5625
+  }
+ ]
+}

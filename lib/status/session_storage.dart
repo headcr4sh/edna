@@ -2,6 +2,10 @@ import 'dart:async';
 import 'dart:convert' show jsonEncode;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/network/protocol.dart'
+    show DataKind, PlannerRequestMessage;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
@@ -20,6 +24,7 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/camera/gallery.dart'
     show GalleryEntry, GalleryNotes, picturesDirectory, scanGallery;
 import 'package:edna/news/local_news.dart'
@@ -242,6 +247,94 @@ class SessionStorage with ChangeNotifier {
     if (EdnaAppSettings().mode == EdnaAppMode.client) return;
     final found = await scanGallery(picturesDirectory(), galleryNotes);
     _setGallery(found);
+    notifyListeners();
+  }
+
+  /// The route plotted at Spansh, advanced by the jumps of the player, see
+  /// [PlannedRouteTracker]. Kept where the journal is read; from the server on
+  /// clients - the `plannedRoute` block of the game state.
+  final PlannedRouteTracker plannedTracker = PlannedRouteTracker();
+  PlannedRoute plannedRoute = const PlannedRoute();
+
+  /// Whether a route is being plotted, and why the last plot failed.
+  bool plannerBusy = false;
+  String? plannerError;
+  String? _plannedJson;
+
+  void _setPlanned(
+    final PlannedRoute route, {
+    final bool busy = false,
+    final String? error,
+  }) {
+    final json = jsonEncode([route.toJson(), busy, error]);
+    if (json == _plannedJson) return;
+    _plannedJson = json;
+    plannedRoute = route;
+    plannerBusy = busy;
+    plannerError = error;
+  }
+
+  /// Does what a request about the planned route asks, see `PlannerCommands`.
+  Future<void> handlePlanner(final PlannerRequestMessage request) async {
+    final p = request.params;
+    switch (request.op) {
+      case PlannerOp.clear:
+        plannedTracker.clear();
+        _setPlanned(const PlannedRoute());
+      case PlannerOp.copyNext:
+        final next = plannedTracker.route.next?.system;
+        if (next != null) await Clipboard.setData(ClipboardData(text: next));
+        return;
+      case PlannerOp.plot:
+        final to = '${p['to'] ?? ''}'.trim();
+        final from =
+            '${p['from'] ?? fsdJump?.starsystem ?? location?.starsystem ?? ''}'
+                .trim();
+        final range = (p['range'] as num?)?.toDouble() ?? ship?.maxJumpRange;
+        final efficiency = ((p['efficiency'] as num?)?.toInt() ?? 60).clamp(
+          1,
+          100,
+        );
+        final old = plannedTracker.route;
+        if (to.isEmpty || from.isEmpty || range == null || range <= 0) {
+          _setPlanned(
+            old,
+            error: to.isEmpty
+                ? 'No destination.'
+                : from.isEmpty
+                ? 'The current system is not known.'
+                : 'The jump range is not known.',
+          );
+          notifyListeners();
+          return;
+        }
+        _setPlanned(old, busy: true);
+        notifyListeners();
+        try {
+          final result = await RemoteData.instance.get(DataKind.spanshRoute, {
+            'route': 'neutron',
+            'form': {
+              'from': from,
+              'to': to,
+              'range': range,
+              'efficiency': efficiency,
+            },
+          });
+          final route = PlannedRoute.fromSpansh(
+            result,
+            range: range,
+            efficiency: efficiency,
+          );
+          if (route == null || route.isEmpty) {
+            _setPlanned(old, error: 'Spansh found no route.');
+          } else {
+            plannedTracker.set(route);
+            _setPlanned(route);
+          }
+        } on Object catch (error) {
+          _setPlanned(old, error: '$error');
+        }
+    }
     notifyListeners();
   }
 
@@ -502,6 +595,27 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'plannedRoute',
+        produce: () =>
+            plannedRoute.isEmpty && !plannerBusy && plannerError == null
+            ? null
+            : {
+                'route': plannedRoute.toJson(),
+                if (plannerBusy) 'busy': true,
+                'error': ?plannerError,
+              },
+        apply: (json) {
+          final m = json is Map ? json : const {};
+          _setPlanned(
+            PlannedRoute.tryFromJson(m['route']) ?? const PlannedRoute(),
+            busy: m['busy'] == true,
+            error: m['error'] is String ? m['error'] as String : null,
+          );
+        },
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'edsmUpload',
         produce: () => EdsmJournalUpload.instance.isRunning
             ? EdsmJournalUpload.instance.status.toJson()
@@ -614,6 +728,8 @@ class SessionStorage with ChangeNotifier {
     _setLocalNews(const LocalNewsState());
     galleryNotes.clear();
     _setGallery(const []);
+    plannedTracker.clear();
+    _setPlanned(const PlannedRoute());
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -848,6 +964,10 @@ class SessionStorage with ChangeNotifier {
       _setCmdr(commanderTracker.commander);
       updated = true;
     }
+    if (plannedTracker.apply(event.rawJson)) {
+      _setPlanned(plannedTracker.route, error: plannerError);
+      updated = true;
+    }
     if (galleryNotes.apply(event.rawJson)) {
       // A new photo: it takes the game a moment to write the file.
       Future<void>.delayed(const Duration(seconds: 3), refreshGallery);
@@ -978,6 +1098,7 @@ class SessionStorage with ChangeNotifier {
     lockerTracker.clear();
     localNewsTracker.clear();
     galleryNotes.clear();
+    plannedTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);

@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/adaptive_shell.dart';
+import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart';
 import 'package:edna/nav_structure.dart';
@@ -418,6 +419,7 @@ class _EdnaAppState extends State<EdnaApp> {
       final frontierAuth = FrontierAuth();
       final inara = Inara();
       RemoteData.instance.remote = null;
+      PlannerCommands.instance.remote = null;
       var followsServer = false;
 
       if (mode == EdnaAppMode.dummy) {
@@ -454,6 +456,7 @@ class _EdnaAppState extends State<EdnaApp> {
           followsServer = true;
           // Data of the internet - Galnet, EDSM - comes from the server too.
           RemoteData.instance.remote = source.fetchData;
+          PlannerCommands.instance.remote = source.sendPlanner;
           _eventRecordSource = source;
           // Actions are not triggered here but sent to the server, which has the
           // key bindings of the player and presses the keys on the machine the
