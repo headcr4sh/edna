@@ -600,7 +600,24 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   partial redemption per faction. A widget test. German strings.
 - **Depends on:** T01. T02 for the legal state badge.
 
-### T10: Spansh data provider on the server
+### T10: Spansh data provider on the server (done)
+
+- **Done:** `DataKind.spanshStations`, `spanshSystems` and `spanshRoute`;
+  `DirectFetchers` posts station and system searches (JSON) and runs route
+  jobs (form POST to `/api/route` neutron, `/api/generic/route` galaxy,
+  `/api/fleetcarrier/route` carrier, then polls `/api/results/{job}` until
+  `result` appears, with a timeout). The answers are cached by `RemoteData`
+  (TTL 30 min / 1 day / 6 hours); no new table was needed. Only servers call
+  Spansh (`ExternalAccess.require('Spansh')`).
+  **Checked against the live API on 2026-12-08:** station search and system
+  search (`filters`, `sort`, `size`, `page`, `reference_system`; the answer
+  has `count`, `reference`, `results`), the neutron job (`from`, `to`,
+  `range`, `efficiency`; the result has `every_jump`) and the carrier job
+  (`source`, `destinations`, `capacity_used`, `calculate_starting_fuel`).
+  The galaxy plotter answered "ship details are invalid" without ship
+  fields; its form fields (`source`, `destination`, ship mass, tank and
+  boost values) are still unchecked - verify them in T12.
+  Tests: `test/spansh/spansh_test.dart`.
 
 - **Why:** EDSM lacks station services, market and route plotting at the
   level players expect. EDDI uses Spansh for station and system queries and
@@ -1127,7 +1144,7 @@ Powerplay ranks from `SessionStorage().cmdr`.
 - The grades of the raw materials in `lib/materials/material_catalogue.dart`
   (T04) are from memory; check them against the game or EDCD data.
 
-- Spansh API endpoints and payloads (T10, T12, T15) are unofficial. The paths
+- Spansh API: search and neutron/carrier jobs were checked on 2026-12-08 (T10); the galaxy plotter form and the market/outfitting payloads (T12, T15) were not. The API is unofficial. The paths
   given are what EDDI's `EddiSpanshService` file names and community usage
   suggest; confirm them with recorded requests before relying on them.
 - EDAstro POI API used by EDDI's `NavigationService/EDAstro.cs`: its endpoint

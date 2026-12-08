@@ -1,3 +1,4 @@
+import 'dart:async' show TimeoutException;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:ui' show Locale;
 
@@ -42,15 +43,37 @@ String galnetUrlFor(
       '?&sort=-published_at&page[offset]=$offset&page[limit]=$limit';
 }
 
-/// Fetches data from Galnet, EDSM and I.N.T.R.A. Only servers do this, see
+/// Fetches data from Galnet, EDSM, Spansh and I.N.T.R.A. Only servers do this, see
 /// [ExternalAccess]; clients ask their server for it.
 class DirectFetchers {
-  DirectFetchers({final http.Client? client, this.edsmHost = 'www.edsm.net'})
-    // EDSM is asked through its throttle, see `EdsmThrottle`.
-    : _client = EdsmClient(client);
+  DirectFetchers({
+    final http.Client? client,
+    this.edsmHost = 'www.edsm.net',
+    this.spanshHost = 'spansh.co.uk',
+    this.spanshPollInterval = const Duration(seconds: 2),
+    this.spanshJobTimeout = const Duration(minutes: 3),
+  }) // EDSM is asked through its throttle, see `EdsmThrottle`.
+  : _client = EdsmClient(client),
+       _plain = client ?? http.Client();
 
   final http.Client _client;
+
+  /// For services which need no throttle.
+  final http.Client _plain;
   final String edsmHost;
+  final String spanshHost;
+
+  /// How often a Spansh job is asked whether it is done, and how long it is
+  /// waited for.
+  final Duration spanshPollInterval;
+  final Duration spanshJobTimeout;
+
+  /// The plotters of Spansh by the name of a `DataKind.spanshRoute` request.
+  static const Map<String, String> _spanshRoutes = {
+    'neutron': '/api/route',
+    'galaxy': '/api/generic/route',
+    'carrier': '/api/fleetcarrier/route',
+  };
 
   Map<String, String> get _headers => {'User-Agent': 'E.D.N.A./$ednaVersion'};
 
@@ -61,6 +84,9 @@ class DirectFetchers {
     ExternalAccess.require(switch (kind) {
       DataKind.galnet => 'Galnet',
       DataKind.intraSearch => 'I.N.T.R.A.',
+      DataKind.spanshStations ||
+      DataKind.spanshSystems ||
+      DataKind.spanshRoute => 'Spansh',
       _ => 'EDSM',
     });
     switch (kind) {
@@ -116,6 +142,22 @@ class DirectFetchers {
           }),
           const Duration(seconds: 15),
         );
+      case DataKind.spanshStations:
+        return _postJson(
+          Uri.https(spanshHost, '/api/stations/search'),
+          params,
+          const Duration(seconds: 30),
+          client: _plain,
+        );
+      case DataKind.spanshSystems:
+        return _postJson(
+          Uri.https(spanshHost, '/api/systems/search'),
+          params,
+          const Duration(seconds: 30),
+          client: _plain,
+        );
+      case DataKind.spanshRoute:
+        return _spanshRoute(params);
       case DataKind.intraSearch:
         return _postJson(
           Uri.parse(intraApiUrl),
@@ -129,9 +171,10 @@ class DirectFetchers {
   Future<Object?> _postJson(
     final Uri uri,
     final Object? body,
-    final Duration timeout,
-  ) async {
-    final response = await _client
+    final Duration timeout, {
+    final http.Client? client,
+  }) async {
+    final response = await (client ?? _client)
         .post(
           uri,
           headers: {..._headers, 'Content-Type': 'application/json'},
@@ -142,6 +185,59 @@ class DirectFetchers {
       throw http.ClientException('${uri.host} answered ${response.statusCode}');
     }
     return jsonDecode(response.body);
+  }
+
+  /// Starts a route job at Spansh and waits for its result: the jobs are
+  /// answered with an id at once and are polled until they are done.
+  Future<Object?> _spanshRoute(final Map<String, Object?> params) async {
+    final path = _spanshRoutes['${params['route']}'];
+    final form = params['form'];
+    if (path == null || form is! Map) {
+      throw ArgumentError('Unknown Spansh route request: $params');
+    }
+    final uri = Uri.https(spanshHost, path);
+    final start = await _plain
+        .post(
+          uri,
+          headers: _headers,
+          body: {for (final e in form.entries) '${e.key}': '${e.value}'},
+        )
+        .timeout(const Duration(seconds: 30));
+    final started = jsonDecode(start.body);
+    if (start.statusCode != 202 && start.statusCode != 200 ||
+        started is! Map ||
+        started['job'] is! String) {
+      final reason = started is Map ? started['error'] : null;
+      throw http.ClientException(
+        'Spansh refused the route${reason == null ? '' : ': $reason'}',
+      );
+    }
+    final deadline = DateTime.now().add(spanshJobTimeout);
+    final job = Uri.https(spanshHost, '/api/results/${started['job']}');
+    while (true) {
+      await Future<void>.delayed(spanshPollInterval);
+      final response = await _plain
+          .get(job, headers: _headers)
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode == 200 || response.statusCode == 202) {
+        final body = jsonDecode(response.body);
+        if (body is Map) {
+          if (body['result'] != null) return body['result'];
+          if (body['status'] == 'error' || body['error'] != null) {
+            throw http.ClientException(
+              'Spansh failed the route: ${body['error'] ?? body['reason']}',
+            );
+          }
+        }
+      } else if (response.statusCode != 404) {
+        throw http.ClientException(
+          '${job.host} answered ${response.statusCode}',
+        );
+      }
+      if (DateTime.now().isAfter(deadline)) {
+        throw TimeoutException('Spansh did not finish the route in time.');
+      }
+    }
   }
 
   Future<Object?> _get(final Uri uri, final Duration timeout) async {

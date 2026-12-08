@@ -23,6 +23,11 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.edsmCommanderPosition => const Duration(minutes: 5),
   // Its data changes daily; an hour spares it repeated questions.
   DataKind.intraSearch => const Duration(hours: 1),
+  // Markets and services change slowly; stations come and go with the BGS.
+  DataKind.spanshStations => const Duration(minutes: 30),
+  DataKind.spanshSystems => const Duration(days: 1),
+  // The same plot is rarely wanted twice; do not keep it for long.
+  DataKind.spanshRoute => const Duration(hours: 6),
 };
 
 /// Where data of the internet comes from, on servers and clients alike.

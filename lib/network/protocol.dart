@@ -604,6 +604,19 @@ enum DataKind {
   /// Places for bounty hunting at I.N.T.R.A.: the params are the request
   /// object of its API, see `IntraQuery.toJson`.
   intraSearch,
+
+  /// Stations at Spansh: the params are the request object of its
+  /// `/api/stations/search` (`filters`, `sort`, `size`, `page`,
+  /// `reference_system`); the answer is Spansh's.
+  spanshStations,
+
+  /// Systems at Spansh: like [spanshStations], for `/api/systems/search`.
+  spanshSystems,
+
+  /// A route plotted at Spansh, params `route` (`neutron`, `galaxy` or
+  /// `carrier`) and `form` (the form fields of that plotter, text to text).
+  /// The server starts the job and waits for it; the answer is its `result`.
+  spanshRoute,
 }
 
 /// A client asking its server for data of [kind], answered by the
