@@ -1,40 +1,53 @@
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
+import 'package:edna/news/news_page.dart' show ingameDate;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/l10n/tr.dart';
 import 'package:flutter/material.dart';
 
 /// The pieces of the navigation the app and the web app share, so that both
 /// look the same.
 
-/// The title of the app bar: the name of the app in wide capitals with its
-/// long name below.
+/// What the app bar says for the page [page]: the commander, the system, ...
+/// whatever fits the page and is known. Empty if nothing fits.
+String appBarText(final String page) {
+  final session = SessionStorage();
+  final cmdr = session.commander?.name;
+  final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
+  final parts = switch (page) {
+    'ship_controls' ||
+    'ship_status' ||
+    'srv' ||
+    'on_foot' ||
+    'pilot_information' ||
+    'wing' ||
+    'comms' => [if (cmdr != null) 'CMDR $cmdr', ?system],
+    'system_map' || 'galaxy_map' => [?system],
+    'galnet_news' => [ingameDate()],
+    _ => <String>[],
+  };
+  return parts.join('  ·  ');
+}
+
+/// The title of the app bar: what [appBarText] says for [page], nothing if
+/// there is nothing to say.
 class EdnaAppBarTitle extends StatelessWidget {
-  const EdnaAppBarTitle({super.key});
+  const EdnaAppBarTitle({super.key, this.page = ''});
+
+  final String page;
 
   @override
-  Widget build(final BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          (l10n?.appTitle ?? 'E.D.N.A.').toUpperCase(),
-          overflow: TextOverflow.ellipsis,
-        ),
-        Text(
-          (l10n?.appName ?? 'Elite Dangerous Navigation Assistant')
-              .toUpperCase(),
-          style: TextStyle(
-            fontSize: 10,
-            letterSpacing: 2.5,
-            color: EdnaTheme.orange.withValues(alpha: 0.65),
-          ),
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-  }
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: SessionStorage(),
+    builder: (final context, _) {
+      final text = appBarText(page);
+      if (text.isEmpty) return const SizedBox.shrink();
+      return Text(
+        text.toUpperCase(),
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(letterSpacing: 2.5, color: EdnaTheme.orange),
+      );
+    },
+  );
 }
 
 /// The top of the navigation: the logo between thin lines of the HUD colour.
@@ -100,6 +113,7 @@ const Map<String, String> navSubtitles = {
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',
+  'galnet_news': 'Latest Galnet Intel',
   'pilot_information': 'Ranks & Stats',
 };
 

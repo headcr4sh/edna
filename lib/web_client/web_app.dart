@@ -16,6 +16,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/adaptive_shell.dart';
 import 'package:edna/navigation.dart';
+import 'package:edna/news/news_page.dart' show GalnetNewsPage;
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart' show InfoScreen;
 import 'package:edna/web_client/web_connection.dart';
@@ -103,7 +104,7 @@ class _WebPairingPageState extends State<WebPairingPage> {
     final text = Theme.of(context).textTheme;
     final notice = widget.connection.message;
     return Scaffold(
-      appBar: AppBar(title: const EdnaAppBarTitle()),
+      appBar: AppBar(),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -199,6 +200,17 @@ class _Page {
   final Widget Function() build;
 }
 
+const _needsGame = {
+  'ship_controls',
+  'ship_status',
+  'srv',
+  'on_foot',
+  'system_map',
+  'camera_suite',
+  'wing',
+  'pilot_information',
+};
+
 class _WebShellState extends State<WebShell> {
   String _selected = 'ship_controls';
 
@@ -209,9 +221,7 @@ class _WebShellState extends State<WebShell> {
 
   bool _viewable(final String page) =>
       widget.connection.state == WebLinkState.connected &&
-      (SessionStorage().isGameRunning ||
-          page == 'galaxy_map' ||
-          page == 'comms');
+      (SessionStorage().isGameRunning || !_needsGame.contains(page));
 
   /// Tells the visitor when the page they are on is gone and when it is back.
   /// The page stays selected, so it comes back by itself; going to another
@@ -268,56 +278,69 @@ class _WebShellState extends State<WebShell> {
   /// ship, SRV and on foot pages exist, and the wing page only while in a wing.
   List<_Page> _pages() {
     final location = PlayerJournal().status.location;
+    final running = SessionStorage().isGameRunning;
+    // The same pages in the same order as the app lists them, see `EdnaApp`:
+    // while the game does not run only the pages which do not need it remain.
     return [
-      if (location == PlayerLocation.onFoot)
+      if (running) ...[
+        if (location == PlayerLocation.onFoot)
+          _Page(
+            'on_foot',
+            tr('On Foot'),
+            Icons.directions_walk,
+            () => const OnFootPage(),
+          )
+        else if (location == PlayerLocation.srv)
+          _Page('srv', 'SRV', Icons.directions_car, () => const SrvPage())
+        else ...[
+          _Page(
+            'ship_controls',
+            tr('Ship Controls'),
+            Icons.tune,
+            () => const ShipControlsPage(),
+          ),
+          _Page(
+            'ship_status',
+            tr('Ship Status'),
+            Icons.dashboard_outlined,
+            () => const ShipStatusPage(),
+          ),
+        ],
         _Page(
-          'on_foot',
-          tr('On Foot'),
-          Icons.directions_walk,
-          () => const OnFootPage(),
-        )
-      else if (location == PlayerLocation.srv)
-        _Page('srv', tr('SRV'), Icons.directions_car, () => const SrvPage())
-      else ...[
-        _Page(
-          'ship_controls',
-          tr('Ship Controls'),
-          Icons.tune,
-          () => const ShipControlsPage(),
-        ),
-        _Page(
-          'ship_status',
-          tr('Ship Status'),
-          Icons.rocket_launch,
-          () => const ShipStatusPage(),
+          'system_map',
+          tr('System Map'),
+          Icons.public,
+          () => const SystemMapPage(),
         ),
       ],
-      _Page(
-        'system_map',
-        tr('System Map'),
-        Icons.public,
-        () => const SystemMapPage(),
-      ),
       _Page(
         'galaxy_map',
         tr('Galaxy Map'),
         Icons.blur_circular,
         () => const GalaxyMapPage(),
       ),
-      if (SessionStorage().wing != null)
+      if (running)
+        _Page(
+          'camera_suite',
+          tr('Camera Suite'),
+          Icons.photo_camera,
+          () => const CameraSuitePage(),
+        ),
+      if (running && SessionStorage().wing != null)
         _Page('wing', tr('Wing'), Icons.groups, () => const WingPage()),
-      _Page(
-        'camera_suite',
-        tr('Camera Suite'),
-        Icons.photo_camera,
-        () => const CameraSuitePage(),
-      ),
+      if (running)
+        _Page(
+          'pilot_information',
+          tr('Pilot Information'),
+          Icons.person_outline,
+          () => const PilotInformationPage(),
+        ),
       _Page('comms', tr('Comms'), Icons.forum_outlined, () => const ChatPage()),
       _Page(
-        'pilot_information',
-        tr('Pilot Information'),
-        Icons.person_outline,
-        () => const PilotInformationPage(),
+        'galnet_news',
+        tr('Galnet News'),
+        Icons.newspaper,
+        () => const GalnetNewsPage(),
       ),
     ];
   }
@@ -361,9 +384,12 @@ class _WebShellState extends State<WebShell> {
       );
       final connected = widget.connection.state == WebLinkState.connected;
       final running = SessionStorage().isGameRunning;
+      // The page of the visitor needs the game, and the game does not run: say
+      // so, as the app does, instead of showing another page.
+      final gone = !running && _needsGame.contains(_selected);
       return AdaptiveShell(
         appBar: AppBar(
-          title: const EdnaAppBarTitle(),
+          title: EdnaAppBarTitle(page: page.id),
           actions: [
             IconButton(
               key: const ValueKey('info-button'),
@@ -398,12 +424,15 @@ class _WebShellState extends State<WebShell> {
                     key: ValueKey('nav-${p.id}'),
                     leading: Icon(p.icon),
                     title: Text(p.title.toUpperCase()),
-                    subtitle: Text(
-                      p.id == 'system_map'
-                          ? SessionStorage().systemMap?.name ??
-                                navSubtitle('system_map')
-                          : navSubtitle(p.id),
-                    ),
+                    subtitle: Text(switch (p.id) {
+                      'system_map' =>
+                        SessionStorage().systemMap?.name ??
+                            navSubtitle('system_map'),
+                      'wing' => tr('{count} wing mates', {
+                        'count': SessionStorage().wing?.members.length ?? 0,
+                      }),
+                      _ => navSubtitle(p.id),
+                    }),
                     selected: p.id == page.id,
                     onTap: () {
                       setState(() {
@@ -444,11 +473,7 @@ class _WebShellState extends State<WebShell> {
                 actions: const [SizedBox.shrink()],
               ),
             Expanded(
-              child:
-                  !connected ||
-                      (!running &&
-                          page.id != 'galaxy_map' &&
-                          page.id != 'comms')
+              child: !connected || gone
                   ? _NotRunning(connected: connected)
                   : page.build(),
             ),

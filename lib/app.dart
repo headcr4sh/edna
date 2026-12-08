@@ -499,7 +499,7 @@ class _EdnaAppState extends State<EdnaApp> {
             child = Builder(
               builder: (context) => AdaptiveShell(
                 appBar: AppBar(
-                  title: const EdnaAppBarTitle(),
+                  title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
                   actions: [
                     IconButton(
                       key: const ValueKey('info-button'),

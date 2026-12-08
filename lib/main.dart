@@ -1,3 +1,4 @@
+import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -33,5 +34,6 @@ Future<void> main(final List<String> args) async {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
   dev.log('Starting E.D.N.A. app', name: 'main');
+  await initializeDateFormatting();
   runApp(EdnaApp());
 }

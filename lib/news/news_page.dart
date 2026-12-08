@@ -1,5 +1,5 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'article.dart';
 import 'news.dart' as galnet;
 import 'package:edna/l10n/tr.dart';
@@ -13,16 +13,20 @@ class GalnetNewsPage extends StatefulWidget {
   State<GalnetNewsPage> createState() => _GalnetNewsPageState();
 }
 
+/// Today in the game: the game is set 1286 years after our time.
+String ingameDate([DateTime? now]) {
+  final today = (now ?? DateTime.now()).toUtc();
+  final date = DateTime.utc(today.year + 1286, today.month, today.day);
+  return DateFormat.yMMMMd(TrLocale.language).format(date);
+}
+
 class _GalnetNewsPageState extends State<GalnetNewsPage> {
   late Future<List<Article>> _newsFuture;
 
   @override
   void initState() {
     super.initState();
-    final parts = Platform.localeName.split('_');
-    final locale = parts.length > 1
-        ? Locale(parts[0], parts[1])
-        : Locale(parts[0]);
+    final locale = Locale(TrLocale.language);
     _newsFuture = galnet.fetchGalnetNews(locale);
   }
 
