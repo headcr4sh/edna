@@ -27,57 +27,64 @@ class SrvPage extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              EdnaTheme.buildPanel(children: [
-                EdnaTheme.buildHeader('Surface Vehicle', Icons.directions_car),
-                LocationLamp(
-                  label: 'Surface',
-                  isOn: true,
-                  icon: Icons.public,
-                  onText: '',
-                  offText: '',
-                ),
-                LocationLamp(
-                  label: body,
-                  isOn: true,
-                  icon: Icons.terrain,
-                  onText: '',
-                  offText: '',
-                ),
-              ]),
+              EdnaTheme.buildPanel(
+                children: [
+                  EdnaTheme.buildHeader(
+                    'Surface Vehicle',
+                    Icons.directions_car,
+                  ),
+                  LocationLamp(
+                    label: 'Surface',
+                    isOn: true,
+                    icon: Icons.public,
+                    onText: '',
+                    offText: '',
+                  ),
+                  LocationLamp(
+                    label: body,
+                    isOn: true,
+                    icon: Icons.terrain,
+                    onText: '',
+                    offText: '',
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
-              EdnaTheme.buildPanel(children: [
-                EdnaTheme.buildHeader('Systems', Icons.tune),
-                LocationLamp(
-                  label: 'Lights',
-                  isOn: status.lightsOn,
-                  icon: Icons.light_mode_outlined,
-                ),
-                LocationLamp(
-                  label: 'High beams',
-                  isOn: status.srvHighBeam,
-                  icon: Icons.highlight,
-                ),
-                LocationLamp(
-                  label: 'Handbrake',
-                  isOn: status.srvHandbrake,
-                  icon: Icons.local_parking,
-                ),
-                LocationLamp(
-                  label: 'Turret deployed',
-                  isOn: status.srvTurretDeployed,
-                  icon: Icons.gps_fixed,
-                ),
-                LocationLamp(
-                  label: 'Under ship',
-                  isOn: status.srvUnderShip,
-                  icon: Icons.flight_takeoff,
-                ),
-                LocationLamp(
-                  label: 'Drive assist',
-                  isOn: status.srvDriveAssist,
-                  icon: Icons.assistant_outlined,
-                ),
-              ]),
+              EdnaTheme.buildPanel(
+                children: [
+                  EdnaTheme.buildHeader('Systems', Icons.tune),
+                  LocationLamp(
+                    label: 'Lights',
+                    isOn: status.lightsOn,
+                    icon: Icons.light_mode_outlined,
+                  ),
+                  LocationLamp(
+                    label: 'High beams',
+                    isOn: status.srvHighBeam,
+                    icon: Icons.highlight,
+                  ),
+                  LocationLamp(
+                    label: 'Handbrake',
+                    isOn: status.srvHandbrake,
+                    icon: Icons.local_parking,
+                  ),
+                  LocationLamp(
+                    label: 'Turret deployed',
+                    isOn: status.srvTurretDeployed,
+                    icon: Icons.gps_fixed,
+                  ),
+                  LocationLamp(
+                    label: 'Under ship',
+                    isOn: status.srvUnderShip,
+                    icon: Icons.flight_takeoff,
+                  ),
+                  LocationLamp(
+                    label: 'Drive assist',
+                    isOn: status.srvDriveAssist,
+                    icon: Icons.assistant_outlined,
+                  ),
+                ],
+              ),
             ],
           );
         },

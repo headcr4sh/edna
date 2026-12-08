@@ -21,10 +21,9 @@ class PlayerJournalEngineerCraftEventRecord extends PlayerJournalEventRecord {
     final String? blueprint,
     final int? level,
     final Map<String, dynamic>? ingredients,
-  })
-  : _engineer = engineer,
-    _blueprint = blueprint,
-    _level = level,
-    _ingredients = ingredients,
-    super(event: PlayerJournalEngineerCraftEventRecord.type);
+  }) : _engineer = engineer,
+       _blueprint = blueprint,
+       _level = level,
+       _ingredients = ingredients,
+       super(event: PlayerJournalEngineerCraftEventRecord.type);
 }

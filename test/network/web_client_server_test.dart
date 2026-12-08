@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart';
@@ -256,6 +257,38 @@ void main() {
       await until(() => connection.state == WebLinkState.unpaired);
       expect(states.last, isNull);
       expect(connection.message, contains('not paired'));
+    });
+
+    test('a client gets Galnet and EDSM data through its server, cached', () async {
+      var asked = 0;
+      RemoteData.instance.direct = (kind, params) async {
+        asked++;
+        return kind == DataKind.edsmSearch
+            ? [
+                {'name': 'Sol'},
+              ]
+            : {'kind': kind.name, ...params};
+      };
+      addTearDown(() => RemoteData.instance.direct = null);
+      await connection.start();
+      final session = server.startPairing();
+      await connection.pair(session.code, 'Tablet');
+      await until(() => connection.state == WebLinkState.connected);
+
+      final client = RemoteData(
+        persist: false,
+      )..remote = connection.fetchData;
+      final first = await client.get(DataKind.edsmSystem, {'name': 'Sol'});
+      expect(first, {'kind': 'edsmSystem', 'name': 'Sol'});
+      expect(await client.get(DataKind.edsmSystem, {'name': 'Sol'}), first);
+      expect(asked, 1, reason: 'the second answer comes from the cache');
+
+      RemoteData.instance.direct = (_, _) async => throw Exception('down');
+      final other = RemoteData(persist: false)..remote = connection.fetchData;
+      await expectLater(
+        other.get(DataKind.galnet, {'language': 'en'}),
+        throwsException,
+      );
     });
   });
 }

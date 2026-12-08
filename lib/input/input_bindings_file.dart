@@ -9,14 +9,15 @@ File inputBindingsCustomFile() {
       throw Exception('Variable %USERPROFILE% has not been set');
     }
     edCustomBindingsPath = path.join(
-        userHomePath,
-        'AppData',
-        'Local',
-        'Frontier Developments',
-        'Elite Dangerous',
-        'Options',
-        'Bindings',
-        'Custom.4.2.binds');
+      userHomePath,
+      'AppData',
+      'Local',
+      'Frontier Developments',
+      'Elite Dangerous',
+      'Options',
+      'Bindings',
+      'Custom.4.2.binds',
+    );
   } else if (Platform.isLinux) {
     final userHomePath = Platform.environment['HOME'];
     if (userHomePath == null || userHomePath.isEmpty) {
@@ -40,7 +41,7 @@ File inputBindingsCustomFile() {
       'Elite Dangerous',
       'Options',
       'Bindings',
-      'Custom.4.2.binds'
+      'Custom.4.2.binds',
     ]);
   } else {
     throw Exception('Custom input binding configuration not found');

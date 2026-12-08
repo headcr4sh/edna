@@ -32,7 +32,8 @@ int _calculatePos(final File file, {final String? bytes, String? lines}) {
 
   if (bytes != null && lines != null) {
     throw ArgumentError(
-        'Either "bytes" or "lines" must be specified, not both.');
+      'Either "bytes" or "lines" must be specified, not both.',
+    );
   }
 
   final posMode = bytes != null ? _PositionMode.bytes : _PositionMode.lines;
@@ -75,44 +76,54 @@ abstract class FileTailer {
   Future<void> cancel({int pos = -1});
 
   // Creates a new tailer, that can be used to stream the contents of a file.
-  factory FileTailer(final File file,
-          {final bool? follow,
-          final String? lines,
-          final String? bytes,
-          final int? bufferSize,
-          final Duration? readTimeout}) =>
-      _FileTailer(file,
-          follow: follow ?? false,
-          bufferSize: bufferSize ?? _defaultBufferSize,
-          readTimeout: readTimeout ?? _defaultReadTimeout,
-          pos: _calculatePos(file, lines: lines, bytes: bytes));
+  factory FileTailer(
+    final File file, {
+    final bool? follow,
+    final String? lines,
+    final String? bytes,
+    final int? bufferSize,
+    final Duration? readTimeout,
+  }) => _FileTailer(
+    file,
+    follow: follow ?? false,
+    bufferSize: bufferSize ?? _defaultBufferSize,
+    readTimeout: readTimeout ?? _defaultReadTimeout,
+    pos: _calculatePos(file, lines: lines, bytes: bytes),
+  );
 
   // Creates a new tailer that ready everything from the start of the given
   // file.
-  factory FileTailer.fromStart(final File file,
-          {final bool? follow,
-          final int? bufferSize,
-          final Duration? readTimeout}) =>
-      FileTailer(file,
-          follow: follow,
-          bufferSize: bufferSize,
-          readTimeout: readTimeout,
-          bytes: '+0');
+  factory FileTailer.fromStart(
+    final File file, {
+    final bool? follow,
+    final int? bufferSize,
+    final Duration? readTimeout,
+  }) => FileTailer(
+    file,
+    follow: follow,
+    bufferSize: bufferSize,
+    readTimeout: readTimeout,
+    bytes: '+0',
+  );
 }
 
 // Starts tailing the contents of a file.
-(Stream<List<int>>, Future<void> Function({int pos})) tailFile(final File file,
-    {final bool follow = false,
-    final String? lines,
-    final String? bytes,
-    final int bufferSize = _defaultBufferSize,
-    final Duration readTimeout = _defaultReadTimeout}) {
-  final tailer = FileTailer(file,
-      follow: follow,
-      lines: lines,
-      bytes: bytes,
-      bufferSize: bufferSize,
-      readTimeout: readTimeout);
+(Stream<List<int>>, Future<void> Function({int pos})) tailFile(
+  final File file, {
+  final bool follow = false,
+  final String? lines,
+  final String? bytes,
+  final int bufferSize = _defaultBufferSize,
+  final Duration readTimeout = _defaultReadTimeout,
+}) {
+  final tailer = FileTailer(
+    file,
+    follow: follow,
+    lines: lines,
+    bytes: bytes,
+    bufferSize: bufferSize,
+    readTimeout: readTimeout,
+  );
   return (tailer.stream(), tailer.cancel);
 }
 
@@ -129,16 +140,17 @@ class _FileTailer implements FileTailer {
   int _cancelledPos = -1;
   final bool _follow;
 
-  _FileTailer(final File file,
-      {required final bool follow,
-      required final int bufferSize,
-      required final Duration readTimeout,
-      required final int pos})
-      : _file = file,
-        _buf = Uint8List(bufferSize),
-        _readTimeout = readTimeout,
-        _follow = follow,
-        _pos = pos;
+  _FileTailer(
+    final File file, {
+    required final bool follow,
+    required final int bufferSize,
+    required final Duration readTimeout,
+    required final int pos,
+  }) : _file = file,
+       _buf = Uint8List(bufferSize),
+       _readTimeout = readTimeout,
+       _follow = follow,
+       _pos = pos;
 
   @override
   File get file => _file;
@@ -150,7 +162,7 @@ class _FileTailer implements FileTailer {
       // we want to consume before something gets appended.
       Stream.value(FileSystemModifyEvent(_file.path, false, true)),
       // Modification events
-      _file.watch(events: FileSystemEvent.all)
+      _file.watch(events: FileSystemEvent.all),
     ]);
 
     final fileHandle = await _file.open(mode: FileMode.read);

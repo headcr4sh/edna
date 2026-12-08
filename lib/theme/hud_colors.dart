@@ -1,7 +1,8 @@
 import 'dart:async' show StreamSubscription, Timer;
 import 'dart:io' show File, FileSystemEvent, FileSystemMoveEvent;
 
-import 'package:edna/input/input_bindings_file.dart' show inputBindingsCustomFile;
+import 'package:edna/input/input_bindings_file.dart'
+    show inputBindingsCustomFile;
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:flutter/painting.dart' show Color;
 import 'package:path/path.dart' as path;
@@ -18,11 +19,11 @@ final class HudColorMatrix {
   const HudColorMatrix(this.red, this.green, this.blue);
 
   /// The default HUD: nothing is changed.
-  static const HudColorMatrix standard = HudColorMatrix(
-    [1, 0, 0],
-    [0, 1, 0],
-    [0, 0, 1],
-  );
+  static const HudColorMatrix standard = HudColorMatrix([1, 0, 0], [0, 1, 0], [
+    0,
+    0,
+    1,
+  ]);
 
   final List<double> red;
   final List<double> green;
@@ -56,17 +57,14 @@ final class HudColorMatrix {
 
   static HudColorMatrix? tryFromJson(final Object? json) {
     if (json is! Map) return null;
-    List<double>? row(final Object? value) => value is List &&
-            value.length == 3 &&
-            value.every((final v) => v is num)
+    List<double>? row(final Object? value) =>
+        value is List && value.length == 3 && value.every((final v) => v is num)
         ? [for (final v in value) (v as num).toDouble()]
         : null;
     final r = row(json['red']);
     final g = row(json['green']);
     final b = row(json['blue']);
-    return r == null || g == null || b == null
-        ? null
-        : HudColorMatrix(r, g, b);
+    return r == null || g == null || b == null ? null : HudColorMatrix(r, g, b);
   }
 
   /// Reads the matrix the game applies out of the text of a
@@ -101,9 +99,7 @@ final class HudColorMatrix {
     final r = row('MatrixRed');
     final g = row('MatrixGreen');
     final b = row('MatrixBlue');
-    return r == null || g == null || b == null
-        ? null
-        : HudColorMatrix(r, g, b);
+    return r == null || g == null || b == null ? null : HudColorMatrix(r, g, b);
   }
 
   @override

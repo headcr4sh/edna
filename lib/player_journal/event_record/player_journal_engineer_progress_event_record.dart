@@ -1,6 +1,7 @@
 import 'package:edna/player_journal/player_journal.dart';
 
-class PlayerJournalEngineerProgressEventRecord extends PlayerJournalEventRecord {
+class PlayerJournalEngineerProgressEventRecord
+    extends PlayerJournalEventRecord {
   static const type = 'EngineerProgress';
 
   final String? _engineer;
@@ -25,11 +26,10 @@ class PlayerJournalEngineerProgressEventRecord extends PlayerJournalEventRecord 
     final int? engineerid,
     final int? rank,
     final List<dynamic>? engineers,
-  })
-  : _engineer = engineer,
-    _progress = progress,
-    _engineerid = engineerid,
-    _rank = rank,
-    _engineers = engineers,
-    super(event: PlayerJournalEngineerProgressEventRecord.type);
+  }) : _engineer = engineer,
+       _progress = progress,
+       _engineerid = engineerid,
+       _rank = rank,
+       _engineers = engineers,
+       super(event: PlayerJournalEngineerProgressEventRecord.type);
 }

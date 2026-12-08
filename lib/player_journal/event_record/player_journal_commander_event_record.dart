@@ -1,7 +1,6 @@
 import 'package:edna/player_journal/player_journal.dart';
 
 class PlayerJournalCommanderEventRecord extends PlayerJournalEventRecord {
-
   static const type = 'Commander';
 
   final String _fid;
@@ -14,8 +13,7 @@ class PlayerJournalCommanderEventRecord extends PlayerJournalEventRecord {
     required super.timestamp,
     required final String fid,
     required final String name,
-  })
-  : _fid = fid,
-    _name = name,
-    super(event: PlayerJournalCommanderEventRecord.type);
+  }) : _fid = fid,
+       _name = name,
+       super(event: PlayerJournalCommanderEventRecord.type);
 }

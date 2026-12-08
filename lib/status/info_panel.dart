@@ -1,0 +1,355 @@
+import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
+import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/network/pairing.dart'
+    show ServerLinkState, serverConnectionIssue, serverLinkState;
+import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/version.dart' show ednaVersion;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart' show QrPainter, QrVersions, QrEyeStyle, QrEyeShape, QrDataModuleStyle, QrDataModuleShape;
+
+/// [InfoPage] as a screen of its own, opened like the preferences are.
+class InfoScreen extends StatelessWidget {
+  const InfoScreen({super.key, this.connectionLine, this.webAddresses});
+
+  final String Function()? connectionLine;
+  final List<String> Function()? webAddresses;
+
+  @override
+  Widget build(final BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Status & Information')),
+    body: InfoPage(connectionLine: connectionLine, webAddresses: webAddresses),
+  );
+}
+
+/// Read-only facts on one page: the Elite Dangerous servers, the Frontier
+/// login, the game and this app. Logging in and out is done in the
+/// preferences.
+class InfoPage extends StatelessWidget {
+  const InfoPage({super.key, this.connectionLine, this.webAddresses});
+
+  /// The addresses of the web app of this server, for server instances.
+  final List<String> Function()? webAddresses;
+
+  /// What to say about the link to the server, for instances which have one.
+  final String Function()? connectionLine;
+
+  @override
+  Widget build(final BuildContext context) {
+    final auth = FrontierAuth();
+    final session = SessionStorage();
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ServerStatus.instance,
+        auth,
+        session,
+        session.gameVersion,
+        serverLinkState,
+        serverConnectionIssue,
+      ]),
+      builder: (final context, _) {
+        final status = ServerStatus.instance;
+        final frontier = auth.state;
+        final running = session.isGameRunning;
+        final mode = kIsWeb ? EdnaAppMode.client : EdnaAppSettings().mode;
+        final scheme = Theme.of(context).colorScheme;
+
+        final (Color serverColor, IconData serverIcon) = status.isGood
+            ? (Colors.green, Icons.cloud_done_outlined)
+            : status.isMaintenance
+            ? (Colors.red, Icons.cloud_off_outlined)
+            : (Colors.amber, Icons.cloud_queue_outlined);
+
+        final (String loginText, Color loginColor) = switch (frontier.status) {
+          FrontierAuthStatus.loggedIn => (
+            'Logged in as ${frontier.user ?? '<unknown>'}',
+            Colors.green,
+          ),
+          FrontierAuthStatus.awaitingLogin => (
+            'Waiting for the login',
+            Colors.amber,
+          ),
+          FrontierAuthStatus.failed => (
+            'Failed: ${frontier.message ?? 'unknown reason'}',
+            scheme.error,
+          ),
+          FrontierAuthStatus.loggedOut => ('Not logged in', Colors.grey),
+        };
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _InfoCard(
+                  icon: serverIcon,
+                  title: 'Elite Dangerous servers',
+                  badge: _Badge(status.status ?? 'Unknown', serverColor),
+                  rows: [
+                    if (status.hasMessage) ('Message', status.message),
+                    if (status.lastRefreshed != null)
+                      ('Checked', _time(status.lastRefreshed!)),
+                  ],
+                ),
+                _InfoCard(
+                  icon: Icons.account_circle_outlined,
+                  title: 'Frontier account',
+                  badge: _Badge(loginText, loginColor),
+                  footnote: 'Log in and out in the preferences.',
+                ),
+                _InfoCard(
+                  icon: Icons.sports_esports_outlined,
+                  title: 'Game',
+                  badge: _Badge(
+                    running ? 'Running' : 'Not running',
+                    running ? Colors.green : Colors.grey,
+                  ),
+                  rows: [
+                    if (running)
+                      ('Version', session.gameVersion.value ?? 'Unknown'),
+                    if (session.commander != null)
+                      ('Commander', session.commander!.name),
+                    if (running && session.location?.starsystem != null)
+                      ('System', session.location!.starsystem!),
+                  ],
+                ),
+                if (webAddresses?.call() case final addresses?
+                    when addresses.isNotEmpty)
+                  _WebAppCard(addresses),
+                _InfoCard(
+                  icon: Icons.info_outline,
+                  title: 'E.D.N.A.',
+                  rows: [
+                    ('Version', ednaVersion),
+                    ('Mode', _modeName(mode)),
+                    if (connectionLine != null)
+                      ('Server', connectionLine!())
+                    else if (mode == EdnaAppMode.client &&
+                        serverLinkState.value != null)
+                      ('Server', describeServerLink()),
+                    if (mode == EdnaAppMode.client)
+                      ('Journal', 'Read by the server')
+                    else
+                      (
+                        'Journal',
+                        PlayerJournal.localJournalPath()?.path ?? 'Not found',
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static String _modeName(final EdnaAppMode mode) => switch (mode) {
+    EdnaAppMode.server => 'Server',
+    EdnaAppMode.client => 'Client',
+    EdnaAppMode.dummy => 'Demo',
+  };
+
+  static String _time(final DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:'
+      '${t.minute.toString().padLeft(2, '0')}';
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    this.badge,
+    this.rows = const [],
+    this.footnote,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget? badge;
+  final List<(String, String)> rows;
+  final String? footnote;
+
+  @override
+  Widget build(final BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: theme.colorScheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(title, style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
+            if (badge != null) ...[const SizedBox(height: 12), badge!],
+            if (rows.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final (label, value) in rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 104,
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Expanded(child: SelectableText(value)),
+                    ],
+                  ),
+                ),
+            ],
+            if (footnote != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                footnote!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Where browsers open the web app of this server, with a QR code of the
+/// first address for phones and tablets.
+class _WebAppCard extends StatelessWidget {
+  const _WebAppCard(this.addresses);
+
+  final List<String> addresses;
+
+  @override
+  Widget build(final BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.language, color: theme.colorScheme.primary),
+                const SizedBox(width: 12),
+                Text('Web app', style: theme.textTheme.titleMedium),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  key: const ValueKey('web-app-qr'),
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(6),
+                  child: SizedBox.square(
+                    dimension: 104,
+                    child: CustomPaint(
+                      painter: QrPainter(
+                        data: addresses.first,
+                        version: QrVersions.auto,
+                        eyeStyle: const QrEyeStyle(
+                          eyeShape: QrEyeShape.square,
+                          color: Colors.black,
+                        ),
+                        dataModuleStyle: const QrDataModuleStyle(
+                          dataModuleShape: QrDataModuleShape.square,
+                          color: Colors.black,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final address in addresses)
+                        SelectableText(
+                          address,
+                          style: const TextStyle(fontFamily: 'monospace'),
+                        ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Open it in a browser on any device in this network '
+                        'and enter the pairing code. The browser warns about '
+                        'the self-signed certificate: that is expected.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A status in words with a coloured dot.
+class _Badge extends StatelessWidget {
+  const _Badge(this.text, this.color);
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(final BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.15),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: color.withValues(alpha: 0.6)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.circle, size: 10, color: color),
+        const SizedBox(width: 8),
+        Flexible(child: Text(text)),
+      ],
+    ),
+  );
+}
+
+/// Words for the link a client has to its server.
+String describeServerLink() {
+  final issue = serverConnectionIssue.value;
+  return switch (serverLinkState.value) {
+    ServerLinkState.connected => 'Connected',
+    ServerLinkState.connecting => 'Connecting…',
+    ServerLinkState.failed => issue ?? 'Connection failed',
+    null => 'None selected',
+  };
+}

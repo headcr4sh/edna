@@ -7,11 +7,15 @@ import 'package:edna/input/action_emitter.dart'
     show ActionException, ActionTransport;
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/frontier/frontier_auth.dart' show AuthTransport;
+import 'package:edna/data/remote_data.dart' show DataChannel;
 import 'package:edna/network/protocol.dart'
     show
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
+        DataKind,
+        DataRequestMessage,
+        DataResultMessage,
         DeviceNameMessage,
         GameStateMessage,
         KeyPressMessage;
@@ -48,6 +52,15 @@ abstract class PlayerJournalEventRecordSource {
   AuthTransport? get authTransport => null;
 
   PlayerJournalEventRecordSource();
+
+  /// Sources connected to a remote E.D.N.A. instance can ask it to fetch data
+  /// of the internet, see `RemoteData`. Other sources cannot.
+  Future<Object?> fetchData(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) => Future<Object?>.error(
+    Exception('This source is not connected to an E.D.N.A. server.'),
+  );
 
   /// Releases what the source holds open, e.g. a connection to a server. The
   /// source is not used afterwards.
@@ -326,6 +339,20 @@ class WebsocketPlayerJournalEventRecordSource
     'the logout',
   );
 
+  final DataChannel _data = DataChannel();
+
+  /// Asks the server to fetch data of the internet for this instance, see
+  /// `RemoteData.remote`.
+  @override
+  Future<Object?> fetchData(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) => _data.request(
+    (final id) => _socket == null
+        ? throw Exception('No connection to the E.D.N.A. server.')
+        : _socket!.add(DataRequestMessage(id, kind, params).encode()),
+  );
+
   /// Sends a request of this instance to the server, [what] naming it for the
   /// player.
   Future<void> _send(final String message, final String what) async {
@@ -428,6 +455,7 @@ class WebsocketPlayerJournalEventRecordSource
           if (_hasGameState) {
             _hasGameState = false;
             _onGameState?.call(null);
+            _data.failAll('The connection to the server was lost.');
           }
         }
       }
@@ -471,6 +499,11 @@ class WebsocketPlayerJournalEventRecordSource
     if (state != null) {
       _hasGameState = true;
       _onGameState?.call(state);
+      return;
+    }
+    final result = DataResultMessage.tryDecode(message);
+    if (result != null) {
+      _data.complete(result.id, data: result.data, error: result.error);
       return;
     }
     final authState = AuthStateMessage.tryDecode(message);

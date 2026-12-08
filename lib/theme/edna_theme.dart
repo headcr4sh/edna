@@ -14,7 +14,9 @@ abstract final class EdnaTheme {
 
   // Text Colors
   static const Color textHighEmphasis = Color(0xDEFFFFFF); // ~87% opacity white
-  static const Color textMediumEmphasis = Color(0x99FFFFFF); // ~60% opacity white
+  static const Color textMediumEmphasis = Color(
+    0x99FFFFFF,
+  ); // ~60% opacity white
   static const Color textDisabled = Color(0x61FFFFFF); // ~38% opacity white
 
   /// Returns the customized dark ThemeData for Elite Dangerous UI components.
@@ -40,10 +42,7 @@ abstract final class EdnaTheme {
           letterSpacing: 2.0,
         ),
       ),
-      dividerTheme: DividerThemeData(
-        color: panelBorder,
-        thickness: 1,
-      ),
+      dividerTheme: DividerThemeData(color: panelBorder, thickness: 1),
     );
   }
 
@@ -64,7 +63,10 @@ abstract final class EdnaTheme {
   }
 
   /// Creates a standard Elite Dangerous panel container.
-  static Widget buildPanel({required List<Widget> children, EdgeInsetsGeometry? margin}) {
+  static Widget buildPanel({
+    required List<Widget> children,
+    EdgeInsetsGeometry? margin,
+  }) {
     return Container(
       margin: margin ?? const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(

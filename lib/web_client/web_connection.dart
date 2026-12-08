@@ -5,6 +5,7 @@ import 'package:edna/input/action_emitter.dart'
     show ActionException, ActionTransport;
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/frontier/frontier_auth.dart' show AuthTransport;
+import 'package:edna/data/remote_data.dart' show DataChannel;
 import 'package:edna/network/protocol.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -172,6 +173,7 @@ class WebClientConnection extends ChangeNotifier
     _channel = null;
     _authState.value = null;
     onGameState?.call(null);
+    _data.failAll('The connection to the server was lost.');
     _set(WebLinkState.needsPairing);
   }
 
@@ -226,6 +228,7 @@ class WebClientConnection extends ChangeNotifier
       _channel = null;
       _authState.value = null;
       onGameState?.call(null);
+      _data.failAll('The connection to the server was lost.');
       if (channel?.closeCode == Protocol.unpairedCloseCode) {
         // The server does not know this browser: the token is of no use.
         final prefs = await SharedPreferences.getInstance();
@@ -260,6 +263,11 @@ class WebClientConnection extends ChangeNotifier
       onGameState?.call(state);
       return;
     }
+    final result = DataResultMessage.tryDecode(message);
+    if (result != null) {
+      _data.complete(result.id, data: result.data, error: result.error);
+      return;
+    }
     final auth = AuthStateMessage.tryDecode(message);
     if (auth != null) _authState.value = auth;
   }
@@ -284,6 +292,17 @@ class WebClientConnection extends ChangeNotifier
 
   @override
   AuthStateMessage? get authState => _authState.value;
+
+  final DataChannel _data = DataChannel();
+
+  /// Asks the server to fetch data of the internet, see `RemoteData.remote`.
+  Future<Object?> fetchData(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) => _data.request((final id) {
+    if (!isConnected) throw Exception('No connection to the server.');
+    _channel!.sink.add(DataRequestMessage(id, kind, params).encode());
+  });
 
   @override
   Future<void> send(final GameAction action) =>

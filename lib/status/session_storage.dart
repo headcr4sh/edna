@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
 import 'package:flutter/foundation.dart';
+import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, JumpLog;
+import 'package:edna/chat/chat_model.dart';
+import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/wing/wing_model.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
 import 'package:edna/theme/hud_colors.dart' show HudColorMatrix, HudColors;
@@ -47,6 +51,21 @@ class SessionStorage with ChangeNotifier {
   /// Only filled where the journal is read.
   final WingTracker wingTracker = WingTracker();
 
+  /// What the journal says was written in the chat, see [ChatLog].
+  final ChatLog chatLog = ChatLog();
+
+  /// The chat of the session, oldest first: from [chatLog], and from the
+  /// server on clients.
+  List<ChatMessage> chat = const [];
+  String? _chatJson;
+
+  void _setChat(final List<ChatMessage> value) {
+    final json = jsonEncode([for (final m in value) m.toJson()]);
+    if (json == _chatJson) return;
+    _chatJson = json;
+    chat = value;
+  }
+
   /// The wing the player is in, `null` while in none: taken from
   /// [wingTracker], and from the server on clients.
   Wing? wing;
@@ -89,6 +108,10 @@ class SessionStorage with ChangeNotifier {
   bool _isLoading = true;
   bool get isLoading => _isLoading;
 
+  /// The version of the running game as the journal's file header names it,
+  /// `null` while the game is not known to run. Announced via mDNS.
+  final ValueNotifier<String?> gameVersion = ValueNotifier<String?>(null);
+
   bool _isGameRunning = true;
   bool get isGameRunning => _isGameRunning;
 
@@ -114,21 +137,28 @@ class SessionStorage with ChangeNotifier {
     tracker.clear();
     jumpLog.clear();
     wingTracker.clear();
+    chatLog.clear();
+    _setChat(const []);
     _setWing(null);
     _isLoading = true;
     _isGameRunning = true;
     notifyListeners();
     trackerChanges.value++;
 
-    _subscription = source.stream().listen(_onEvent, onError: (error) {
-      debugPrint('Error in SessionStorage stream: $error');
-      _isLoading = false;
-      notifyListeners();
-    }, onDone: () {
-      _isLoading = false;
-      _isGameRunning = false;
-      notifyListeners();
-    });
+    _subscription = source.stream().listen(
+      _onEvent,
+      onError: (error) {
+        debugPrint('Error in SessionStorage stream: $error');
+        _isLoading = false;
+        notifyListeners();
+      },
+      onDone: () {
+        _isLoading = false;
+        _isGameRunning = false;
+        gameVersion.value = null;
+        notifyListeners();
+      },
+    );
 
     // Dismiss spinner after a short delay if no events or after initial catch-up burst
     Timer(const Duration(seconds: 2), () {
@@ -158,6 +188,9 @@ class SessionStorage with ChangeNotifier {
     systemMap = SystemMap.tryFromJson(state.system);
     galaxyMap = GalaxyMap.tryFromJson(state.galaxy);
     _setWing(Wing.tryFromJson(state.wing));
+    _setChat(ChatLog.messagesFromJson(state.chat));
+    ServerStatus.instance.applyFromServer(state.edServer);
+    gameVersion.value = state.gameVersion;
     _galaxyMapJson = null;
     // The colours of the HUD are those of the machine the game runs on.
     HudColors().matrix = HudColorMatrix.tryFromJson(state.hud);
@@ -169,6 +202,7 @@ class SessionStorage with ChangeNotifier {
     // Shutdown event indicates session end; disable controls & reset session
     if (event is PlayerJournalShutdownEventRecord) {
       _isGameRunning = false;
+      gameVersion.value = null;
       _isLoading = false;
       wingTracker.clear();
       _setWing(null);
@@ -177,6 +211,9 @@ class SessionStorage with ChangeNotifier {
     }
 
     _isGameRunning = true;
+    if (event is PlayerJournalFileheaderEventRecord) {
+      gameVersion.value = event.gameVersion;
+    }
 
     if (tracker.apply(event)) {
       trackerChanges.value++;
@@ -185,12 +222,34 @@ class SessionStorage with ChangeNotifier {
       jumpLogChanges.value++;
     }
     var updated = _store(event);
+    final said = chatLog.apply(event);
+    if (said != null) {
+      _setChat(chatLog.messages);
+      updated = true;
+      // A commander who writes right now is worth knowing: ask EDSM (servers
+      // only, and the answer is kept for an hour) so that the chat shows
+      // their ranks at once. Old lines of the journal are not worth asking
+      // about.
+      final name = said.commander;
+      if (name != null &&
+          ExternalAccess.allowed &&
+          DateTime.now().difference(said.at) < const Duration(minutes: 5)) {
+        unawaited(CommanderDirectory().lookup(name));
+      }
+    }
     if (wingTracker.apply(event)) {
       _setWing(wingTracker.wing);
       updated = true;
     }
 
-    if (_isLoading && (commander != null || rank != null || progress != null || statistics != null || materials != null || location != null || fsdJump != null)) {
+    if (_isLoading &&
+        (commander != null ||
+            rank != null ||
+            progress != null ||
+            statistics != null ||
+            materials != null ||
+            location != null ||
+            fsdJump != null)) {
       _isLoading = false;
       notifyListeners();
       return;
@@ -242,6 +301,10 @@ class SessionStorage with ChangeNotifier {
     jumpLog.clear();
     wingTracker.clear();
     _setWing(null);
+    chatLog.clear();
+    _setChat(const []);
+    ServerStatus.instance.applyFromServer(null);
+    gameVersion.value = null;
     galaxyMap = null;
     _galaxyMapJson = null;
     systemMap = null;

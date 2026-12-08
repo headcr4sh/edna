@@ -13,8 +13,7 @@ class PlayerJournalSynthesisEventRecord extends PlayerJournalEventRecord {
     required super.timestamp,
     final String? name,
     final Map<String, dynamic>? materials,
-  })
-  : _name = name,
-    _materials = materials,
-    super(event: PlayerJournalSynthesisEventRecord.type);
+  }) : _name = name,
+       _materials = materials,
+       super(event: PlayerJournalSynthesisEventRecord.type);
 }

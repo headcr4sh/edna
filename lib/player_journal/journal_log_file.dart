@@ -2,15 +2,22 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 /// Regular expression to match the format of Journal files as we know them.
-RegExp journalFilePattern = RegExp(r'^Journal\.(?<datestamp>.*?)\.(?<part>\d+)\.log$');
+RegExp journalFilePattern = RegExp(
+  r'^Journal\.(?<datestamp>.*?)\.(?<part>\d+)\.log$',
+);
 
 /// The newest journal log file in [playerJournalPath], `null` while there is
 /// none - which includes a directory the game has not created yet.
-Future<File?> currentJournalLogFile({required Directory playerJournalPath}) async {
+Future<File?> currentJournalLogFile({
+  required Directory playerJournalPath,
+}) async {
   if (!await playerJournalPath.exists()) {
     return null;
   }
-  var journalFile = await playerJournalPath.list().fold<File?>(null, (previous, element) {
+  var journalFile = await playerJournalPath.list().fold<File?>(null, (
+    previous,
+    element,
+  ) {
     final filename = path.basename(element.path);
     final match = journalFilePattern.firstMatch(filename);
     if (match == null) {
@@ -21,9 +28,15 @@ Future<File?> currentJournalLogFile({required Directory playerJournalPath}) asyn
         return element;
       }
     } else {
-      final prevMatch = journalFilePattern.firstMatch(path.basename(previous.path));
-      if (match.namedGroup('datestamp')!.compareTo(prevMatch!.namedGroup('datestamp')!) >= 0 &&
-          match.namedGroup('part')!.compareTo(prevMatch.namedGroup('part')!) >= 0) {
+      final prevMatch = journalFilePattern.firstMatch(
+        path.basename(previous.path),
+      );
+      if (match
+                  .namedGroup('datestamp')!
+                  .compareTo(prevMatch!.namedGroup('datestamp')!) >=
+              0 &&
+          match.namedGroup('part')!.compareTo(prevMatch.namedGroup('part')!) >=
+              0) {
         return element is File ? element : null;
       }
     }
@@ -32,8 +45,13 @@ Future<File?> currentJournalLogFile({required Directory playerJournalPath}) asyn
   return journalFile;
 }
 
-Future<File?> nextJournalLogFile({required Directory playerJournalPath, required File currentJournalFile}) async {
-  final possibleNextFile = await currentJournalLogFile(playerJournalPath: playerJournalPath);
+Future<File?> nextJournalLogFile({
+  required Directory playerJournalPath,
+  required File currentJournalFile,
+}) async {
+  final possibleNextFile = await currentJournalLogFile(
+    playerJournalPath: playerJournalPath,
+  );
   if (possibleNextFile?.path != currentJournalFile.path) {
     return possibleNextFile;
   }

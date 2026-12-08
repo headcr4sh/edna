@@ -19,7 +19,9 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
   void initState() {
     super.initState();
     final parts = Platform.localeName.split('_');
-    final locale = parts.length > 1 ? Locale(parts[0], parts[1]) : Locale(parts[0]);
+    final locale = parts.length > 1
+        ? Locale(parts[0], parts[1])
+        : Locale(parts[0]);
     _newsFuture = galnet.fetchGalnetNews(locale);
   }
 
@@ -34,9 +36,18 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
           );
         } else if (snapshot.hasError) {
           return Center(
-              child: Text('Galnet Signal Error: ${snapshot.error}', style: const TextStyle(color: Colors.redAccent)));
+            child: Text(
+              'Galnet Signal Error: ${snapshot.error}',
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          );
         } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return Center(child: Text('NO GALNET DISPATCHES FOUND.', style: TextStyle(color: EdnaTheme.orange)));
+          return Center(
+            child: Text(
+              'NO GALNET DISPATCHES FOUND.',
+              style: TextStyle(color: EdnaTheme.orange),
+            ),
+          );
         }
 
         final articles = snapshot.data!;
@@ -49,76 +60,86 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
             itemBuilder: (context, index) {
               final article = articles[index];
               return Container(
-                  decoration: BoxDecoration(
-                    color: EdnaTheme.panelBg,
+                decoration: BoxDecoration(
+                  color: EdnaTheme.panelBg,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      blurRadius: 6,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.4),
-                        blurRadius: 6,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(4),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ArticleDetailPage(article: article),
-                          ),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(14.0),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: EdnaTheme.orange.withValues(alpha: 0.1),
-                                border: Border.all(color: EdnaTheme.darkOrange),
-                              ),
-                              child: Icon(Icons.newspaper, color: EdnaTheme.orange, size: 22),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    article.date.toUpperCase(),
-                                    style: TextStyle(
-                                      color: EdnaTheme.darkOrange,
-                                      fontSize: 10,
-                                      letterSpacing: 1.2,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    article.title,
-                                    style: const TextStyle(
-                                      color: EdnaTheme.textHighEmphasis,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(Icons.chevron_right, color: EdnaTheme.orange, size: 22),
-                          ],
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              ArticleDetailPage(article: article),
                         ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(14.0),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: EdnaTheme.orange.withValues(alpha: 0.1),
+                              border: Border.all(color: EdnaTheme.darkOrange),
+                            ),
+                            child: Icon(
+                              Icons.newspaper,
+                              color: EdnaTheme.orange,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  article.date.toUpperCase(),
+                                  style: TextStyle(
+                                    color: EdnaTheme.darkOrange,
+                                    fontSize: 10,
+                                    letterSpacing: 1.2,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  article.title,
+                                  style: const TextStyle(
+                                    color: EdnaTheme.textHighEmphasis,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            color: EdnaTheme.orange,
+                            size: 22,
+                          ),
+                        ],
                       ),
                     ),
-                  ));
+                  ),
+                ),
+              );
             },
           ),
         );

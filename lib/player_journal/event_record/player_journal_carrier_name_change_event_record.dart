@@ -1,6 +1,7 @@
 import 'package:edna/player_journal/player_journal.dart';
 
-class PlayerJournalCarrierNameChangeEventRecord extends PlayerJournalEventRecord {
+class PlayerJournalCarrierNameChangeEventRecord
+    extends PlayerJournalEventRecord {
   static const type = 'CarrierNameChange';
 
   final int? _carrierid;
@@ -17,9 +18,8 @@ class PlayerJournalCarrierNameChangeEventRecord extends PlayerJournalEventRecord
     final int? carrierid,
     final String? name,
     final String? callsign,
-  })
-  : _carrierid = carrierid,
-    _name = name,
-    _callsign = callsign,
-    super(event: PlayerJournalCarrierNameChangeEventRecord.type);
+  }) : _carrierid = carrierid,
+       _name = name,
+       _callsign = callsign,
+       super(event: PlayerJournalCarrierNameChangeEventRecord.type);
 }

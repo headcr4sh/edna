@@ -96,7 +96,7 @@ final class LocalActionEmitter implements ActionEmitter {
   /// [pressKey] defaults to a [KeyEventEmitter] of the current platform and can
   /// be replaced for testing.
   LocalActionEmitter(this.bindings, {final KeyPresser? pressKey})
-      : _pressKey = pressKey ?? const KeyEventEmitter().pressKey;
+    : _pressKey = pressKey ?? const KeyEventEmitter().pressKey;
 
   /// Emits key presses using the bindings file of the local Elite Dangerous
   /// installation, see `InputBindings.custom`.
@@ -139,9 +139,9 @@ final class LocalActionEmitter implements ActionEmitter {
     if (!bindings.isAvailable) {
       return bindings.file.existsSync()
           ? 'The key bindings in ${bindings.file.path} have not been read, '
-              'yet.'
+                'yet.'
           : 'The key bindings of Elite Dangerous are not in '
-              '${bindings.file.path}.';
+                '${bindings.file.path}.';
     }
     return null;
   }
@@ -186,8 +186,10 @@ final class LocalActionEmitter implements ActionEmitter {
     try {
       await _pressKey(binding.key);
     } on Object catch (error) {
-      throw ActionException('Could not press the key "${binding.key}" of '
-          '${action.label}: $error');
+      throw ActionException(
+        'Could not press the key "${binding.key}" of '
+        '${action.label}: $error',
+      );
     }
   }
 
@@ -224,8 +226,10 @@ final class LocalActionEmitter implements ActionEmitter {
 /// trigger - which is exactly why actions are identified by the names Elite
 /// Dangerous uses for them.
 final class RemoteActionEmitter implements ActionEmitter {
-  const RemoteActionEmitter(this.transport,
-      {this.serverName = 'E.D.N.A. server'});
+  const RemoteActionEmitter(
+    this.transport, {
+    this.serverName = 'E.D.N.A. server',
+  });
 
   /// The connection to the server to send actions to.
   final ActionTransport transport;
@@ -240,7 +244,7 @@ final class RemoteActionEmitter implements ActionEmitter {
   String? get unavailableReason => transport.isConnected
       ? null
       : 'This E.D.N.A. instance is not connected to $serverName, which emits '
-          'the key presses.';
+            'the key presses.';
 
   /// Key bindings are only known to the server, so every action is assumed to
   /// be available as long as the connection works.
@@ -264,8 +268,10 @@ final class RemoteActionEmitter implements ActionEmitter {
     } on ActionException {
       rethrow;
     } on Object catch (error) {
-      throw ActionException(//
-          'Could not send ${action.label} to $serverName: $error');
+      throw ActionException(
+        //
+        'Could not send ${action.label} to $serverName: $error',
+      );
     }
   }
 

@@ -8,6 +8,7 @@ import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart' show serverConnectionIssue;
 import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
+import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:settings_ui/settings_ui.dart'
@@ -284,6 +285,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
+          // The login is done here; servers perform it, clients ask them to.
+          if (_settings.mode != EdnaAppMode.dummy)
+            SettingsSection(
+              title: const Text('Frontier Account'),
+              tiles: const [CustomSettingsTile(child: FrontierAccountTile())],
+            ),
           // Only a server instance talks to Frontier, see `FrontierAuth`. Its
           // settings rarely need a change, so they are only shown to experts.
           if (_settings.mode == EdnaAppMode.server && _settings.expertMode)

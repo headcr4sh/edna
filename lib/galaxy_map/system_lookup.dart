@@ -1,9 +1,8 @@
-import 'dart:async';
-import 'dart:convert' show jsonDecode;
-
+import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
+import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
-import 'package:edna/version.dart' show ednaVersion;
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 /// What EDSM knows about a system besides where it is.
@@ -81,16 +80,18 @@ final class SystemDetails {
 }
 
 /// Looks systems up at EDSM: by (the beginning of) a name, and the details of
-/// one system. Runs in browsers, too, so it keeps nothing on disk.
+/// one system. Servers ask EDSM, clients their server; both cache the answers,
+/// see `RemoteData`.
 class SystemLookup {
-  SystemLookup({final http.Client? client, this.host = 'www.edsm.net'})
-    : _client = client ?? http.Client();
+  SystemLookup({final http.Client? client, final String host = 'www.edsm.net'})
+    : _data = client == null
+          ? RemoteData.instance
+          : RemoteData(
+              direct: DirectFetchers(client: client, edsmHost: host).fetch,
+              persist: false,
+            );
 
-  final http.Client _client;
-  final String host;
-
-  Map<String, String> get _headers =>
-      kIsWeb ? const {} : {'User-Agent': 'E.D.N.A./$ednaVersion'};
+  final RemoteData _data;
 
   /// Systems whose name starts with [prefix], at most [limit]; empty if there
   /// are none or EDSM cannot be reached.
@@ -101,17 +102,9 @@ class SystemLookup {
     final name = prefix.trim();
     if (name.length < 3) return const [];
     try {
-      final response = await _client
-          .get(
-            Uri.https(host, '/api-v1/systems', {
-              'systemName': name,
-              'showCoordinates': '1',
-            }),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) return const [];
-      final decoded = jsonDecode(response.body);
+      final decoded = await _data.get(DataKind.edsmSearch, {
+        'prefix': name.toLowerCase(),
+      });
       if (decoded is! List) return const [];
       return [
         for (final s in decoded)
@@ -127,19 +120,9 @@ class SystemLookup {
   /// What EDSM knows about [systemName], `null` if it cannot be reached.
   Future<SystemDetails?> details(final String systemName) async {
     try {
-      final response = await _client
-          .get(
-            Uri.https(host, '/api-v1/system', {
-              'systemName': systemName,
-              'showInformation': '1',
-              'showPrimaryStar': '1',
-              'showPermit': '1',
-            }),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) return null;
-      return SystemDetails.fromEdsm(jsonDecode(response.body));
+      return SystemDetails.fromEdsm(
+        await _data.get(DataKind.edsmSystem, {'name': systemName}),
+      );
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDSM: details of $systemName: $error');
       return null;

@@ -1,3 +1,4 @@
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -135,7 +136,7 @@ class InaraApi {
   /// Sends [events] as one batch, answering what Inara said about each of them
   /// - an empty list when Inara did not take the batch at all.
   Future<List<InaraReply>> send(final List<InaraEvent> events) async {
-    if (events.isEmpty || apiKey.isEmpty) {
+    if (events.isEmpty || apiKey.isEmpty || !ExternalAccess.allowed) {
       return const <InaraReply>[];
     }
     try {

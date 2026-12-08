@@ -3,11 +3,16 @@ export './status_label.dart';
 import 'dart:convert' show jsonDecode;
 import 'dart:developer' as dev;
 import 'package:flutter/material.dart' show ChangeNotifier;
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:http/http.dart' as http;
 
 const url = 'https://ed-server-status.orerve.net/';
 
 class ServerStatus with ChangeNotifier {
+  /// The status this instance shows. Servers ask Frontier for it, clients are
+  /// told by their server, see [applyFromServer].
+  static final ServerStatus instance = ServerStatus();
+
   String? _status;
   String? _message;
   int? _code;
@@ -32,10 +37,10 @@ class ServerStatus with ChangeNotifier {
   bool get isRefreshing => _refreshResponse != null;
 
   ServerStatus({String? status, String? message, int? code, String? product})
-      : _status = status,
-        _message = message,
-        _code = code,
-        _product = product;
+    : _status = status,
+      _message = message,
+      _code = code,
+      _product = product;
 
   ServerStatus.fromJson(Map<String, dynamic> json) {
     _status = json['status'] as String;
@@ -45,32 +50,81 @@ class ServerStatus with ChangeNotifier {
   }
 
   @override
-  int get hashCode => _status.hashCode ^ _message.hashCode ^ _code.hashCode ^ _product.hashCode;
+  int get hashCode =>
+      _status.hashCode ^ _message.hashCode ^ _code.hashCode ^ _product.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-          (other is ServerStatus && runtimeType == other.runtimeType && (
-              _status == other._status
-           && _message == other._message
-           && _code == other._code
-           && _product == other._product)
-          );
+      (other is ServerStatus &&
+          runtimeType == other.runtimeType &&
+          (_status == other._status &&
+              _message == other._message &&
+              _code == other._code &&
+              _product == other._product));
 
-  void refresh({ String url = url }) async {
+  /// The status as sent to clients, `null` while it is not known.
+  Map<String, Object?>? toJson() => _status == null || _status == 'Unknown'
+      ? null
+      : <String, Object?>{
+          'status': _status,
+          'message': _message ?? '',
+          'code': _code ?? 0,
+          'product': _product ?? '',
+        };
+
+  /// Takes over what the server reports, `null` if it reports nothing.
+  void applyFromServer(final Map<String, Object?>? json) {
+    final status = json?['status'];
+    final message = json?['message'];
+    final code = json?['code'];
+    final product = json?['product'];
+    final next = status is String
+        ? ServerStatus(
+            status: status,
+            message: message is String ? message : null,
+            code: code is int ? code : null,
+            product: product is String ? product : null,
+          )
+        : ServerStatus();
+    if (this == next) {
+      return;
+    }
+    _status = next._status;
+    _message = next._message;
+    _code = next._code;
+    _product = next._product;
+    notifyListeners();
+  }
+
+  /// Asks Frontier for the status of the game servers. Clients do not: they
+  /// get it from their server, see [applyFromServer].
+  void refresh({String url = url}) async {
+    if (!ExternalAccess.allowed) {
+      return;
+    }
     dev.log('Refresh of server status requested', name: 'ServerStatus');
     if (_refreshResponse != null) {
       return;
     }
 
-    ServerStatus newStatus = ServerStatus(status: 'Unknown', message: 'Refreshing...');
+    ServerStatus newStatus = ServerStatus(
+      status: 'Unknown',
+      message: 'Refreshing...',
+    );
     try {
-      _refreshResponse = http.get(Uri.parse(url), headers: {'Accept': 'application/json'});
+      _refreshResponse = http.get(
+        Uri.parse(url),
+        headers: {'Accept': 'application/json'},
+      );
       final response = await _refreshResponse;
       if (response!.statusCode == 200) {
-        newStatus = ServerStatus.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+        newStatus = ServerStatus.fromJson(
+          jsonDecode(response.body) as Map<String, dynamic>,
+        );
       } else {
-        newStatus._message = 'Server returned status code ${response.statusCode}';
+        newStatus._message =
+            'Server returned status code ${response.statusCode}';
       }
     } on Exception catch (e) {
       newStatus._message = e.toString();
@@ -88,8 +142,10 @@ class ServerStatus with ChangeNotifier {
       notifyListeners();
     }
 
-    dev.log('E:D Server status has changed: "$_status"${_message != null ? " $_message" : ""}', name: 'ServerStatus');
+    dev.log(
+      'E:D Server status has changed: "$_status"${_message != null ? " $_message" : ""}',
+      name: 'ServerStatus',
+    );
     notifyListeners();
   }
-
 }

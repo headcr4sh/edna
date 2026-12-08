@@ -13,9 +13,14 @@ import 'package:edna/status/pilot_information_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
+import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/adaptive_shell.dart';
+import 'package:edna/navigation.dart';
+import 'package:edna/status/chat_page.dart';
+import 'package:edna/status/info_panel.dart'
+    show InfoScreen, describeServerLink;
 import 'package:edna/news/news_page.dart';
-import 'package:edna/network/protocol.dart'
-    show AuthStateMessage, FrontierAuthStatus, GameStateMessage;
+import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/mdns_manager.dart' show MdnsManager;
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverConnectionIssue, serverLinkState;
@@ -23,12 +28,10 @@ import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/network/websocket_server.dart';
 
 import 'package:edna/app_mode.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'app_settings.dart';
-import 'ed_server_status/ed_server_status.dart'
-    show ServerStatus, ServerStatusLabel;
+import 'ed_server_status/ed_server_status.dart' show ServerStatus;
 
 import 'package:edna/status/ship_controls_page.dart';
 import 'package:edna/status/system_map_page.dart';
@@ -60,6 +63,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'galaxy_map': () => const GalaxyMapPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
+    'chat': () => const ChatPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -84,10 +88,12 @@ class _EdnaAppState extends State<EdnaApp> {
     'srv',
     'pilot_information',
     'system_map',
-    'galaxy_map',
     'wing',
     'camera_suite',
   };
+
+  // The galaxy map is not among them: it shows what is known of the galaxy
+  // with or without a running game, see `GalaxyMapView`.
 
   /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
   /// only the pages of the location the player is at are shown, see
@@ -107,7 +113,8 @@ class _EdnaAppState extends State<EdnaApp> {
   /// is - the ship pages.
   String _effectivePage(final String page) {
     // The camera suite is controlled from clients only.
-    if (page == 'camera_suite' && EdnaAppSettings().mode != EdnaAppMode.client) {
+    if (page == 'camera_suite' &&
+        EdnaAppSettings().mode != EdnaAppMode.client) {
       return _effectivePage('ship_controls');
     }
     // The wing page exists while the player is in a wing only.
@@ -138,7 +145,6 @@ class _EdnaAppState extends State<EdnaApp> {
   Locale _locale = Locale(Platform.localeName);
   ThemeMode _themeMode = ThemeMode.system;
 
-  final _serverStatus = ServerStatus()..refresh();
   final SessionStorage _sessionStorage = SessionStorage();
 
   late PlayerJournalEventRecordSource _eventRecordSource;
@@ -169,6 +175,7 @@ class _EdnaAppState extends State<EdnaApp> {
       final actions = EdnaActions();
       final frontierAuth = FrontierAuth();
       final inara = Inara();
+      RemoteData.instance.remote = null;
       var followsServer = false;
 
       if (mode == EdnaAppMode.dummy) {
@@ -198,6 +205,8 @@ class _EdnaAppState extends State<EdnaApp> {
             onGameState: _followServer,
           );
           followsServer = true;
+          // Data of the internet - Galnet, EDSM - comes from the server too.
+          RemoteData.instance.remote = source.fetchData;
           _eventRecordSource = source;
           // Actions are not triggered here but sent to the server, which has the
           // key bindings of the player and presses the keys on the machine the
@@ -344,6 +353,7 @@ class _EdnaAppState extends State<EdnaApp> {
   @override
   void initState() {
     super.initState();
+    ServerStatus.instance.refresh();
     HudColors().addListener(_onSettingsChanged);
     _settingsLoaded.then((final settings) {
       // After the first load the listeners are told once, see `initialize`.
@@ -376,57 +386,41 @@ class _EdnaAppState extends State<EdnaApp> {
             _locale = settings.locale;
             _themeMode = settings.themeMode;
             child = Builder(
-              builder: (context) => Scaffold(
+              builder: (context) => AdaptiveShell(
                 appBar: AppBar(
-                  title: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        AppLocalizations.of(context)!.appTitle,
-                        overflow: TextOverflow.ellipsis,
+                  title: const EdnaAppBarTitle(),
+                  actions: [
+                    IconButton(
+                      key: const ValueKey('info-button'),
+                      icon: const Icon(Icons.info_outline),
+                      tooltip: 'Status & information',
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => InfoScreen(
+                            connectionLine:
+                                EdnaAppSettings().mode == EdnaAppMode.client
+                                ? describeServerLink
+                                : null,
+                            webAddresses:
+                                EdnaAppSettings().mode == EdnaAppMode.server
+                                ? () => WebsocketServer().webAddresses
+                                : null,
+                          ),
+                        ),
                       ),
-                      Text(
-                        AppLocalizations.of(context)!.appName,
-                        textScaler: const TextScaler.linear(0.6),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                  actions: const [_FrontierAccountButton()],
+                    ),
+                  ],
                 ),
                 body: _pages.containsKey(_effectivePage(_currentPage))
                     ? _pages[_effectivePage(_currentPage)]!()
                     : const Center(child: Text("Page Not Found")),
-                drawer: Builder(
+                navigation: Builder(
                   builder: (scaffoldContext) => NavigationDrawer(
                     // Important: Remove any padding from the ListView.
                     tilePadding: EdgeInsets.zero,
                     children: [
-                      DrawerHeader(
-                        decoration: BoxDecoration(color: Colors.orange),
-                        child: Container(
-                          width: 32.0,
-                          height: 32.0,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            boxShadow: const [
-                              BoxShadow(color: Colors.black87, blurRadius: 2.0),
-                            ],
-                            border: Border.all(
-                              color: Colors.deepOrange,
-                              width: 2.0,
-                            ),
-                            image: DecorationImage(
-                              image: AssetImage(
-                                "assets/icons/ed_logo_clean.png",
-                              ),
-                              fit: BoxFit.scaleDown,
-                            ),
-                          ),
-                        ),
-                      ),
-                      ServerStatusLabel(status: _serverStatus),
+                      const EdnaDrawerHeader(),
                       // Only the pages of where the player is are listed, see
                       // `_effectivePage`.
                       // Status pages are only listed while the game runs, see
@@ -434,46 +428,54 @@ class _EdnaAppState extends State<EdnaApp> {
                       if (_effectivePage('ship_controls') ==
                           'ship_controls') ...[
                         ListTile(
+                          selected:
+                              _effectivePage(_currentPage) == 'ship_controls',
                           title: const Text('Ship Controls'),
                           subtitle: const Text('Systems & Flight Controls'),
                           leading: const Icon(Icons.tune),
                           onTap: () {
                             currentPage = 'ship_controls';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                         ListTile(
+                          selected:
+                              _effectivePage(_currentPage) == 'ship_status',
                           title: const Text('Ship Status'),
                           subtitle: const Text('<Ship_name>'),
                           leading: const Icon(Icons.dashboard_outlined),
                           onTap: () {
                             currentPage = 'ship_status';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       ],
                       if (_effectivePage('srv') == 'srv')
                         ListTile(
+                          selected: _effectivePage(_currentPage) == 'srv',
                           title: const Text('SRV'),
                           subtitle: const Text('Surface Vehicle'),
                           leading: const Icon(Icons.directions_car),
                           onTap: () {
                             currentPage = 'srv';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       if (_effectivePage('on_foot') == 'on_foot')
                         ListTile(
+                          selected: _effectivePage(_currentPage) == 'on_foot',
                           title: const Text('On Foot'),
                           subtitle: const Text('Suit & Surroundings'),
                           leading: const Icon(Icons.directions_walk),
                           onTap: () {
                             currentPage = 'on_foot';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       if (_effectivePage('system_map') == 'system_map')
                         ListTile(
+                          selected:
+                              _effectivePage(_currentPage) == 'system_map',
                           title: const Text('System Map'),
                           subtitle: Text(
                             _sessionStorage.systemMap?.name ?? 'Current System',
@@ -481,31 +483,36 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.public),
                           onTap: () {
                             currentPage = 'system_map';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       if (_effectivePage('galaxy_map') == 'galaxy_map')
                         ListTile(
+                          selected:
+                              _effectivePage(_currentPage) == 'galaxy_map',
                           title: const Text('Galaxy Map'),
                           subtitle: const Text('Where You Are & Have Been'),
                           leading: const Icon(Icons.blur_circular),
                           onTap: () {
                             currentPage = 'galaxy_map';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       if (_effectivePage('camera_suite') == 'camera_suite')
                         ListTile(
+                          selected:
+                              _effectivePage(_currentPage) == 'camera_suite',
                           title: const Text('Camera Suite'),
                           subtitle: const Text('Photo & Free Camera'),
                           leading: const Icon(Icons.photo_camera),
                           onTap: () {
                             currentPage = 'camera_suite';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       if (_effectivePage('wing') == 'wing')
                         ListTile(
+                          selected: _effectivePage(_currentPage) == 'wing',
                           title: const Text('Wing'),
                           subtitle: Text(
                             '${_sessionStorage.wing?.members.length ?? 0} '
@@ -514,34 +521,48 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.groups),
                           onTap: () {
                             currentPage = 'wing';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       if (_effectivePage('pilot_information') ==
                           'pilot_information')
                         ListTile(
+                          selected:
+                              _effectivePage(_currentPage) ==
+                              'pilot_information',
                           title: const Text('Pilot Information'),
                           subtitle: const Text('Ranks & Stats'),
                           leading: const Icon(Icons.person_outline),
                           onTap: () {
                             currentPage = 'pilot_information';
-                            Scaffold.of(scaffoldContext).closeDrawer();
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
                       ListTile(
+                        selected: _effectivePage(_currentPage) == 'chat',
+                        title: const Text('Chat'),
+                        subtitle: const Text('Messages & Commanders'),
+                        leading: const Icon(Icons.forum_outlined),
+                        onTap: () {
+                          currentPage = 'chat';
+                          Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                        },
+                      ),
+                      ListTile(
+                        selected: _effectivePage(_currentPage) == 'galnet_news',
                         title: const Text('Galnet News'),
                         subtitle: const Text('Latest Galnet Intel'),
                         leading: const Icon(Icons.newspaper),
                         onTap: () {
                           currentPage = 'galnet_news';
-                          Scaffold.of(scaffoldContext).closeDrawer();
+                          Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                         },
                       ),
                       ListTile(
                         title: const Text('Preferences'),
                         leading: const Icon(Icons.settings_outlined),
                         onTap: () {
-                          Scaffold.of(scaffoldContext).closeDrawer();
+                          Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           Navigator.push(
                             context,
                             MaterialPageRoute(
@@ -638,177 +659,3 @@ class _GameNotRunningPage extends StatelessWidget {
 /// An instance in client mode asks its server for the login here as well: the
 /// login is performed there and its state comes back over the connection, see
 /// `FrontierAuth`.
-class _FrontierAccountButton extends StatefulWidget {
-  const _FrontierAccountButton();
-
-  @override
-  State<_FrontierAccountButton> createState() => _FrontierAccountButtonState();
-}
-
-class _FrontierAccountButtonState extends State<_FrontierAccountButton> {
-  final OverlayPortalController _controller = OverlayPortalController();
-
-  @override
-  Widget build(final BuildContext context) {
-    final auth = FrontierAuth();
-    return ListenableBuilder(
-      listenable: auth,
-      builder: (final BuildContext context, final Widget? _) {
-        final state = auth.state;
-        return FittedBox(
-          fit: BoxFit.scaleDown,
-          child: OverlayPortal(
-            controller: _controller,
-            child: IconButton(
-              icon: Icon(
-                state.status == FrontierAuthStatus.loggedIn
-                    ? Icons.account_circle
-                    : Icons.account_circle_outlined,
-              ),
-              tooltip: _tooltip(state),
-              onPressed: _controller.show,
-            ),
-            overlayChildBuilder: (final BuildContext context) =>
-                CallbackShortcuts(
-                  bindings: {
-                    const SingleActivator(LogicalKeyboardKey.escape):
-                        _controller.hide,
-                  },
-                  child: Focus(
-                    autofocus: true,
-                    child: Stack(
-                      alignment: Alignment.topRight,
-                      children: [
-                        ModalBarrier(onDismiss: _controller.hide),
-                        Dialog(
-                          child: Container(
-                            width: 340,
-                            alignment: Alignment.topCenter,
-                            padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).secondaryHeaderColor,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            clipBehavior: Clip.hardEdge,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  children: [
-                                    IconButton(
-                                      onPressed: _controller.hide,
-                                      icon: const Icon(Icons.close),
-                                      iconSize: 16.0,
-                                    ),
-                                  ],
-                                ),
-                                Container(
-                                  width: double.infinity,
-                                  alignment: Alignment.topCenter,
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context).cardColor,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  clipBehavior: Clip.hardEdge,
-                                  child: _actions(context, state),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// What a player can do about the login as it looks right now.
-  Widget _actions(final BuildContext context, final AuthStateMessage state) {
-    final auth = FrontierAuth();
-    return switch (state.status) {
-      FrontierAuthStatus.loggedIn => _column([
-        Text('Logged in to Frontier as ${state.user ?? '<unknown>'}'),
-        OutlinedButton.icon(
-          onPressed: () {
-            _controller.hide();
-            auth.logout();
-          },
-          icon: const Icon(Icons.logout),
-          label: const Text('Log out'),
-        ),
-      ]),
-      FrontierAuthStatus.awaitingLogin => _column([
-        const Text(
-          'Open this address in a browser on the machine the E.D.N.A. server '
-          'runs on to log in:',
-        ),
-        SelectableText(
-          state.loginUrl ?? '<none>',
-          style: const TextStyle(fontFamily: 'monospace'),
-        ),
-        _hint(
-          'The login is performed by the E.D.N.A. server, so this device '
-          'never sees your Frontier password. The browser will warn about the '
-          'certificate of the server: it is self-signed, accept it to continue.',
-        ),
-        TextButton(
-          onPressed: auth.cancelLogin,
-          child: const Text('Do it later'),
-        ),
-      ]),
-      FrontierAuthStatus.failed => _column([
-        Text(
-          state.message ?? 'The login at Frontier did not work.',
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
-        FilledButton.icon(
-          onPressed: auth.login,
-          icon: const Icon(Icons.login),
-          label: const Text('Try again'),
-        ),
-      ]),
-      FrontierAuthStatus.loggedOut => _column([
-        const Text('Not logged in to Frontier.'),
-        _hint(
-          'E.D.N.A. needs to know which player it is reading the journal '
-          'of and may ask Frontier for information about the galaxy.',
-        ),
-        FilledButton.icon(
-          onPressed: auth.login,
-          icon: const Icon(Icons.login),
-          label: const Text('Log in with Frontier'),
-        ),
-      ]),
-    };
-  }
-
-  Widget _column(final List<Widget> children) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final child in children) ...[child, const SizedBox(height: 12)],
-    ],
-  );
-
-  Widget _hint(final String text) => Text(
-    text,
-    textAlign: TextAlign.center,
-    style: TextStyle(
-      fontSize: 12,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-  );
-
-  String _tooltip(final AuthStateMessage state) => switch (state.status) {
-    FrontierAuthStatus.loggedOut => 'Not logged in to Frontier',
-    FrontierAuthStatus.awaitingLogin => 'Waiting for the login at Frontier',
-    FrontierAuthStatus.loggedIn =>
-      'Logged in to Frontier as ${state.user ?? '<unknown>'}',
-    FrontierAuthStatus.failed =>
-      'Frontier login failed: ${state.message ?? 'unknown reason'}',
-  };
-}

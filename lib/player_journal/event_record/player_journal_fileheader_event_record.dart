@@ -1,7 +1,6 @@
 import 'package:edna/player_journal/player_journal.dart';
 
 class PlayerJournalFileheaderEventRecord extends PlayerJournalEventRecord {
-
   static const type = 'Fileheader';
 
   final int _part;
@@ -22,10 +21,9 @@ class PlayerJournalFileheaderEventRecord extends PlayerJournalEventRecord {
     required final String language,
     required final String gameVersion,
     required final String build,
-  })
-  : _part = part,
-    _language = language,
-    _gameVersion = gameVersion,
-    _build = build,
-    super(event: PlayerJournalFileheaderEventRecord.type);
+  }) : _part = part,
+       _language = language,
+       _gameVersion = gameVersion,
+       _build = build,
+       super(event: PlayerJournalFileheaderEventRecord.type);
 }

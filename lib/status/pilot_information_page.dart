@@ -263,7 +263,9 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: isUnlocked ? EdnaTheme.textHighEmphasis : EdnaTheme.textDisabled,
+              color: isUnlocked
+                  ? EdnaTheme.textHighEmphasis
+                  : EdnaTheme.textDisabled,
               fontSize: 9,
             ),
           ),
@@ -275,10 +277,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
   @override
   Widget build(final BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('PILOT DOSSIER'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('PILOT DOSSIER'), centerTitle: true),
       body: ListenableBuilder(
         listenable: _sessionStorage,
         builder: (context, _) {
@@ -288,15 +287,19 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
             );
           }
 
-          final commanderName = _sessionStorage.commander?.name ?? 'CMDR UNKNOWN';
+          final commanderName =
+              _sessionStorage.commander?.name ?? 'CMDR UNKNOWN';
           final rank = _sessionStorage.rank;
           final progress = _sessionStorage.progress;
           final stats = _sessionStorage.statistics;
 
           // Combat stats
-          final combatBounties = (stats?.combat?['Bounties_Claimed'] as num?)?.toInt() ?? 0;
-          final totalProfit = (stats?.bankAccount?['Current_Wealth'] as num?)?.toInt() ?? 0;
-          final systemsVisited = (stats?.exploration?['Systems_Visited'] as num?)?.toInt() ?? 0;
+          final combatBounties =
+              (stats?.combat?['Bounties_Claimed'] as num?)?.toInt() ?? 0;
+          final totalProfit =
+              (stats?.bankAccount?['Current_Wealth'] as num?)?.toInt() ?? 0;
+          final systemsVisited =
+              (stats?.exploration?['Systems_Visited'] as num?)?.toInt() ?? 0;
 
           final passengers = {
             for (final e in (stats?.passengersByKind ?? const {}).entries)
@@ -390,7 +393,10 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
               // Achievements Section
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Achievements & Medals', Icons.emoji_events),
+                  EdnaTheme.buildHeader(
+                    'Achievements & Medals',
+                    Icons.emoji_events,
+                  ),
                   Padding(
                     padding: const EdgeInsets.all(12.0),
                     child: SizedBox(
@@ -445,7 +451,10 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
               if (passengers.isNotEmpty)
                 EdnaTheme.buildPanel(
                   children: [
-                    EdnaTheme.buildHeader('Passengers', Icons.airline_seat_recline_normal),
+                    EdnaTheme.buildHeader(
+                      'Passengers',
+                      Icons.airline_seat_recline_normal,
+                    ),
                     for (final entry in passengers.entries)
                       ListTile(
                         key: ValueKey('passengers-${entry.key}'),
@@ -470,7 +479,10 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                       padding: EdgeInsets.all(16.0),
                       child: Text(
                         'NO RANK DATA RECEIVED YET.',
-                        style: TextStyle(color: EdnaTheme.textDisabled, fontSize: 12),
+                        style: TextStyle(
+                          color: EdnaTheme.textDisabled,
+                          fontSize: 12,
+                        ),
                       ),
                     )
                   else ...[
@@ -514,7 +526,10 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                       padding: EdgeInsets.all(16.0),
                       child: Text(
                         'NO NAVAL DATA RECEIVED YET.',
-                        style: TextStyle(color: EdnaTheme.textDisabled, fontSize: 12),
+                        style: TextStyle(
+                          color: EdnaTheme.textDisabled,
+                          fontSize: 12,
+                        ),
                       ),
                     )
                   else ...[
@@ -544,31 +559,70 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                     child: stats == null
                         ? const Text(
                             'NO STATISTICS DATA RECEIVED YET.',
-                            style: TextStyle(color: EdnaTheme.textDisabled, fontSize: 12),
+                            style: TextStyle(
+                              color: EdnaTheme.textDisabled,
+                              fontSize: 12,
+                            ),
                           )
                         : Column(
                             children: [
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Bounties Claimed', style: TextStyle(color: EdnaTheme.textHighEmphasis)),
-                                  Text('$combatBounties', style: TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
+                                  const Text(
+                                    'Bounties Claimed',
+                                    style: TextStyle(
+                                      color: EdnaTheme.textHighEmphasis,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$combatBounties',
+                                    style: TextStyle(
+                                      color: EdnaTheme.orange,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: 8),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Systems Visited', style: TextStyle(color: EdnaTheme.textHighEmphasis)),
-                                  Text('$systemsVisited', style: TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
+                                  const Text(
+                                    'Systems Visited',
+                                    style: TextStyle(
+                                      color: EdnaTheme.textHighEmphasis,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$systemsVisited',
+                                    style: TextStyle(
+                                      color: EdnaTheme.orange,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: 8),
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('Current Wealth', style: TextStyle(color: EdnaTheme.textHighEmphasis)),
-                                  Text('$totalProfit CR', style: TextStyle(color: EdnaTheme.orange, fontWeight: FontWeight.bold)),
+                                  const Text(
+                                    'Current Wealth',
+                                    style: TextStyle(
+                                      color: EdnaTheme.textHighEmphasis,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$totalProfit CR',
+                                    style: TextStyle(
+                                      color: EdnaTheme.orange,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],

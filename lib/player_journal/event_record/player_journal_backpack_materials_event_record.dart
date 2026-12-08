@@ -1,6 +1,7 @@
 import 'package:edna/player_journal/player_journal.dart';
 
-class PlayerJournalBackpackMaterialsEventRecord extends PlayerJournalEventRecord {
+class PlayerJournalBackpackMaterialsEventRecord
+    extends PlayerJournalEventRecord {
   static const type = 'BackpackMaterials';
 
   final List<dynamic>? _items;
@@ -21,10 +22,9 @@ class PlayerJournalBackpackMaterialsEventRecord extends PlayerJournalEventRecord
     final List<dynamic>? components,
     final List<dynamic>? consumables,
     final List<dynamic>? data,
-  })
-  : _items = items,
-    _components = components,
-    _consumables = consumables,
-    _data = data,
-    super(event: PlayerJournalBackpackMaterialsEventRecord.type);
+  }) : _items = items,
+       _components = components,
+       _consumables = consumables,
+       _data = data,
+       super(event: PlayerJournalBackpackMaterialsEventRecord.type);
 }

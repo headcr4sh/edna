@@ -4,6 +4,7 @@ import 'dart:io'
 
 import 'package:bonsoir/bonsoir.dart';
 import 'package:edna/network/trust.dart' show EdnaTrust;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -246,7 +247,7 @@ abstract class MdnsManager extends ChangeNotifier {
   /// Drops all known endpoints and runs a fresh discovery round.
   Future<void> rescan();
 
-  Future<void> startAnnouncing(final int port);
+  Future<void> startAnnouncing(final int port, {final bool force = false});
 
   Future<void> stopAnnouncing();
 
@@ -531,8 +532,11 @@ class _BonsoirMdnsManager extends MdnsManager {
   // ----------------------------------------------------------------- announce
 
   @override
-  Future<void> startAnnouncing(final int port) async {
-    if (_broadcast != null && _announcedPort == port) {
+  Future<void> startAnnouncing(
+    final int port, {
+    final bool force = false,
+  }) async {
+    if (!force && _broadcast != null && _announcedPort == port) {
       return;
     }
     await stopAnnouncing();
@@ -555,6 +559,10 @@ class _BonsoirMdnsManager extends MdnsManager {
         // Which server this is, so that clients recognize the servers they
         // are paired with whatever address those have now.
         'id': EdnaTrust().isInitialized ? EdnaTrust().identity.id : '',
+        // The version of Elite Dangerous, only while the game is running.
+        if (SessionStorage().gameVersion.value case final String game
+            when game.isNotEmpty)
+          'game': game,
       },
     );
 
@@ -567,11 +575,34 @@ class _BonsoirMdnsManager extends MdnsManager {
       _lastError = null;
       _log('Announcing `${service.name}` as `$ednaServiceType` on port $port.');
       _watchOwnAnnouncement();
+      _watchGameVersion(port);
     } catch (e) {
       _lastError = 'Could not announce this instance on port $port: $e';
       _log(_lastError!);
     }
     _notify();
+  }
+
+  String? _announcedGame;
+
+  /// The TXT record is fixed once announced, so announce again when the game
+  /// starts, stops or changes its version.
+  void _watchGameVersion(final int port) {
+    final notifier = SessionStorage().gameVersion;
+    _announcedGame = notifier.value;
+    void onChange() {
+      if (_broadcast == null || _announcedPort != port) {
+        notifier.removeListener(onChange);
+        return;
+      }
+      if (notifier.value == _announcedGame) {
+        return;
+      }
+      notifier.removeListener(onChange);
+      unawaited(startAnnouncing(port, force: true));
+    }
+
+    notifier.addListener(onChange);
   }
 
   /// How long our own browser may stop seeing our own announcement before the

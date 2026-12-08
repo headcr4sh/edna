@@ -157,12 +157,7 @@ final _flag2FsdHyperdriveCharging = 0x00080000;
 
 /// Where the player is: the ship, an SRV, on foot - which are mutually
 /// exclusive - or not known because no game session tells.
-enum PlayerLocation {
-  ship,
-  srv,
-  onFoot,
-  unknown,
-}
+enum PlayerLocation { ship, srv, onFoot, unknown }
 
 /// Hud in Analysis mode
 final _flagHudInAnalysisMode = 0x08000000;
@@ -182,10 +177,7 @@ enum GuiFocus {
   codex,
 }
 
-enum HudMode {
-  combat,
-  analysis,
-}
+enum HudMode { combat, analysis }
 
 /// See: https://elite-journal.readthedocs.io/en/latest/Status%20File/
 class Status with ChangeNotifier {
@@ -283,7 +275,8 @@ class Status with ChangeNotifier {
   bool get hudInCombatMode => !_isFlagSet(_flagHudInAnalysisMode);
   HudMode get hudMode => hudInAnalysisMode ? HudMode.analysis : HudMode.combat;
 
-  GuiFocus get guiFocus => (_guiFocus >= 0 && _guiFocus < GuiFocus.values.length)
+  GuiFocus get guiFocus =>
+      (_guiFocus >= 0 && _guiFocus < GuiFocus.values.length)
       ? GuiFocus.values[_guiFocus]
       : GuiFocus.noFocus;
 
@@ -294,11 +287,11 @@ class Status with ChangeNotifier {
     int guiFocus = 0,
     int flags2 = 0,
     bool? online,
-  })  : _timestamp = timestamp,
-        _flags = flags,
-        _flags2 = flags2,
-        _guiFocus = guiFocus,
-        _online = online;
+  }) : _timestamp = timestamp,
+       _flags = flags,
+       _flags2 = flags2,
+       _guiFocus = guiFocus,
+       _online = online;
 
   /// The status as a server instance reported it, see `GameStateMessage`. The
   /// client cannot judge [online] itself: it has no status file and its clock
@@ -308,19 +301,19 @@ class Status with ChangeNotifier {
     required int flags,
     required int flags2,
     required int guiFocus,
-  }) =>
-      Status(
-        timestamp: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-        event: 'Status',
-        flags: flags,
-        flags2: flags2,
-        guiFocus: guiFocus,
-        online: online,
-      );
-
+  }) => Status(
+    timestamp: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    event: 'Status',
+    flags: flags,
+    flags2: flags2,
+    guiFocus: guiFocus,
+    online: online,
+  );
 
   factory Status.fromJson(Map<String, dynamic> json) {
-    final timestampStr = json['timestamp'] as String? ?? DateTime.now().toUtc().toIso8601String();
+    final timestampStr =
+        json['timestamp'] as String? ??
+        DateTime.now().toUtc().toIso8601String();
     final eventStr = json['event'] as String? ?? 'Status';
     final flagsVal = json['Flags'] as int? ?? 0;
     final flags2Val = json['Flags2'] as int? ?? 0;
@@ -333,5 +326,4 @@ class Status with ChangeNotifier {
       guiFocus: guiFocusVal,
     );
   }
-
 }

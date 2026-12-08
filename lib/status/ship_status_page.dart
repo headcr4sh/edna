@@ -111,9 +111,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
         listenable: _sessionStorage,
         builder: (context, _) {
           if (_sessionStorage.isLoading) {
-            return const EliteSpinner(
-              message: 'LOADING SHIP TELEMETRY...',
-            );
+            return const EliteSpinner(message: 'LOADING SHIP TELEMETRY...');
           }
 
           final materials = _sessionStorage.materials;
@@ -134,17 +132,26 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(
-                      'Navigation & Location Status', Icons.navigation),
+                    'Navigation & Location Status',
+                    Icons.navigation,
+                  ),
                   _buildTelemetryItem(
-                      'Star System', currentSystem, Icons.public),
+                    'Star System',
+                    currentSystem,
+                    Icons.public,
+                  ),
                   const Divider(color: Colors.white12, height: 1),
                   _buildTelemetryItem(
-                      'Docking Status',
-                      isDocked ? 'DOCKED' : 'UNDOCKED',
-                      isDocked ? Icons.anchor : Icons.flight_takeoff),
+                    'Docking Status',
+                    isDocked ? 'DOCKED' : 'UNDOCKED',
+                    isDocked ? Icons.anchor : Icons.flight_takeoff,
+                  ),
                   const Divider(color: Colors.white12, height: 1),
                   _buildTelemetryItem(
-                      'Station / Body', currentStation, Icons.business),
+                    'Station / Body',
+                    currentStation,
+                    Icons.business,
+                  ),
                 ],
               ),
 
@@ -152,14 +159,18 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(
-                      'Ship & Backpack Inventory', Icons.inventory_2),
+                    'Ship & Backpack Inventory',
+                    Icons.inventory_2,
+                  ),
                   if (materials == null)
                     const Padding(
                       padding: EdgeInsets.all(16.0),
                       child: Text(
                         'NO BACKPACK OR MATERIAL DATA RECEIVED YET.',
                         style: TextStyle(
-                            color: EdnaTheme.textDisabled, fontSize: 12),
+                          color: EdnaTheme.textDisabled,
+                          fontSize: 12,
+                        ),
                       ),
                     )
                   else ...[

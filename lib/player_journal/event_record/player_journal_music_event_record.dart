@@ -9,7 +9,6 @@ class PlayerJournalMusicEventRecord extends PlayerJournalEventRecord {
   PlayerJournalMusicEventRecord({
     required super.timestamp,
     required final String musicTrack,
-  })
-  : _musicTrack = musicTrack,
-    super(event: PlayerJournalMusicEventRecord.type);
+  }) : _musicTrack = musicTrack,
+       super(event: PlayerJournalMusicEventRecord.type);
 }

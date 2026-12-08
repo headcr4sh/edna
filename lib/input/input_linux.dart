@@ -88,7 +88,7 @@ const Duration _registrationTimeout = Duration(seconds: 2);
 /// An error which occurred while talking to the kernel's uinput interface.
 final class UinputException implements Exception {
   UinputException(final String action, {this.errno, this.path})
-      : message = 'Could not $action';
+    : message = 'Could not $action';
 
   /// What was attempted.
   final String message;
@@ -101,16 +101,18 @@ final class UinputException implements Exception {
 
   /// A hint on how to fix the error, if it has a known cause.
   String? get hint => switch (errno) {
-        _eNoEnt => 'the uinput kernel module is not available, load it with '
-            '`sudo modprobe uinput`',
-        _eAcces => '$uinputDevicePath is not writable, add a udev rule like '
-            '`KERNEL=="uinput", GROUP="input", MODE="0660"` and add the '
-            'user to the `input` group',
-        _eBusy =>
-          'the device is busy, key codes can only be registered before the '
-              'device is created',
-        _ => null,
-      };
+    _eNoEnt =>
+      'the uinput kernel module is not available, load it with '
+          '`sudo modprobe uinput`',
+    _eAcces =>
+      '$uinputDevicePath is not writable, add a udev rule like '
+          '`KERNEL=="uinput", GROUP="input", MODE="0660"` and add the '
+          'user to the `input` group',
+    _eBusy =>
+      'the device is busy, key codes can only be registered before the '
+          'device is created',
+    _ => null,
+  };
 
   @override
   String toString() {
@@ -189,9 +191,9 @@ final class UinputDevice {
     required this.devicePath,
     required final Iterable<int> keyCodes,
     required final Set<String> existingSysfsEntries,
-  })  : _fd = fd,
-        _keyCodes = Set<int>.of(keyCodes),
-        _existingSysfsEntries = existingSysfsEntries;
+  }) : _fd = fd,
+       _keyCodes = Set<int>.of(keyCodes),
+       _existingSysfsEntries = existingSysfsEntries;
 
   /// The name the device is registered under.
   final String name;
@@ -343,19 +345,19 @@ final class UinputDevice {
 ///
 /// The device reports all keyboard key codes known to [LinuxKeyCodes].
 UinputDevice get keyboardDevice => _keyboard ??= UinputDevice.open(
-      name: virtualKeyboardName,
-      keyCodes: LinuxKeyCodes.keyboardCodes,
-    );
+  name: virtualKeyboardName,
+  keyCodes: LinuxKeyCodes.keyboardCodes,
+);
 
 /// Opens the shared virtual mouse, creating it on first access.
 ///
 /// The device reports the mouse buttons known to [LinuxKeyCodes] as well as
 /// the axes needed to move the pointer and to scroll.
 UinputDevice get mouseDevice => _mouse ??= UinputDevice.open(
-      name: virtualMouseName,
-      keyCodes: LinuxKeyCodes.mouseButtonCodes,
-      relativeAxes: LinuxKeyCodes.mouseAxes,
-    );
+  name: virtualMouseName,
+  keyCodes: LinuxKeyCodes.mouseButtonCodes,
+  relativeAxes: LinuxKeyCodes.mouseAxes,
+);
 
 /// Releases all keys held by the shared devices and destroys them.
 ///
@@ -382,8 +384,7 @@ Future<void> pressKey(final String key) =>
 Future<void> pressKeyCode(
   final int keyCode, {
   final Duration holdDuration = defaultKeyHoldDuration,
-}) =>
-    _deviceFor(keyCode).press(keyCode, holdDuration: holdDuration);
+}) => _deviceFor(keyCode).press(keyCode, holdDuration: holdDuration);
 
 /// Holds the key called [key] down until [keyUp] is called.
 Future<void> keyDown(final String key) =>
@@ -540,8 +541,9 @@ void _setup(
     final nativeName = name.toNativeUtf8();
     try {
       const longestName = _setupNameLength - 1; // Leave room for the NUL.
-      final nameLength =
-          nativeName.length < longestName ? nativeName.length : longestName;
+      final nameLength = nativeName.length < longestName
+          ? nativeName.length
+          : longestName;
       bytes.setRange(
         _setupNameOffset,
         _setupNameOffset + nameLength,
@@ -604,9 +606,11 @@ abstract final class _Libc {
   static final ffi.DynamicLibrary _process = ffi.DynamicLibrary.process();
 
   /// `int open(const char *path, int flags)`
-  static final int Function(ffi.Pointer<Utf8> path, int flags) open =
-      _process.lookupFunction<ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32),
-          int Function(ffi.Pointer<Utf8>, int)>('open');
+  static final int Function(ffi.Pointer<Utf8> path, int flags) open = _process
+      .lookupFunction<
+        ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32),
+        int Function(ffi.Pointer<Utf8>, int)
+      >('open');
 
   /// `int ioctl(int fd, unsigned long request, int value)`
   ///
@@ -614,32 +618,39 @@ abstract final class _Libc {
   /// argument.
   static final int Function(int fd, int request, int value) ioctlValue =
       _process.lookupFunction<
-          ffi.Int32 Function(ffi.Int32, ffi.UnsignedLong, ffi.Int32),
-          int Function(int, int, int)>('ioctl');
+        ffi.Int32 Function(ffi.Int32, ffi.UnsignedLong, ffi.Int32),
+        int Function(int, int, int)
+      >('ioctl');
 
   /// `int ioctl(int fd, unsigned long request, void *argument)`
   static final int Function(int fd, int request, ffi.Pointer<ffi.Void> argument)
-      ioctlPointer = _process.lookupFunction<
-          ffi.Int32 Function(
-              ffi.Int32, ffi.UnsignedLong, ffi.Pointer<ffi.Void>),
-          int Function(int, int, ffi.Pointer<ffi.Void>)>('ioctl');
+  ioctlPointer = _process
+      .lookupFunction<
+        ffi.Int32 Function(ffi.Int32, ffi.UnsignedLong, ffi.Pointer<ffi.Void>),
+        int Function(int, int, ffi.Pointer<ffi.Void>)
+      >('ioctl');
 
   /// `ssize_t write(int fd, const void *buffer, size_t count)`
   static final int Function(int fd, ffi.Pointer<ffi.Uint8> buffer, int count)
-      write = _process.lookupFunction<
-          ffi.IntPtr Function(ffi.Int32, ffi.Pointer<ffi.Uint8>, ffi.Size),
-          int Function(int, ffi.Pointer<ffi.Uint8>, int)>('write');
+  write = _process
+      .lookupFunction<
+        ffi.IntPtr Function(ffi.Int32, ffi.Pointer<ffi.Uint8>, ffi.Size),
+        int Function(int, ffi.Pointer<ffi.Uint8>, int)
+      >('write');
 
   /// `int close(int fd)`
-  static final int Function(int fd) close =
-      _process.lookupFunction<ffi.Int32 Function(ffi.Int32), int Function(int)>(
-          'close');
+  static final int Function(int fd) close = _process
+      .lookupFunction<ffi.Int32 Function(ffi.Int32), int Function(int)>(
+        'close',
+      );
 
   /// `int *__errno_location(void)`
   ///
   /// The address of the thread local `errno`, which `dart:ffi` does not
   /// expose.
-  static final ffi.Pointer<ffi.Int32> Function() errnoLocation =
-      _process.lookupFunction<ffi.Pointer<ffi.Int32> Function(),
-          ffi.Pointer<ffi.Int32> Function()>('__errno_location');
+  static final ffi.Pointer<ffi.Int32> Function() errnoLocation = _process
+      .lookupFunction<
+        ffi.Pointer<ffi.Int32> Function(),
+        ffi.Pointer<ffi.Int32> Function()
+      >('__errno_location');
 }

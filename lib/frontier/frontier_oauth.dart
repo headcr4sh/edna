@@ -1,3 +1,4 @@
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:convert' show base64Url, jsonDecode, jsonEncode, utf8;
 import 'dart:math' show Random;
 
@@ -270,8 +271,8 @@ class FrontierOAuth {
     if (account == null) {
       return null;
     }
-    final name =
-        '${account['firstname'] ?? ''} ${account['lastname'] ?? ''}'.trim();
+    final name = '${account['firstname'] ?? ''} ${account['lastname'] ?? ''}'
+        .trim();
     return name.isEmpty ? account['customer_id']?.toString() : name;
   }
 
@@ -287,6 +288,7 @@ class FrontierOAuth {
     final String accessToken, {
     final Duration maxAge = frontierCacheTtl,
   }) async {
+    ExternalAccess.require('Frontier');
     final cached = await cache?.read(url, maxAge: maxAge);
     if (cached != null) {
       return cached;
@@ -318,6 +320,7 @@ class FrontierOAuth {
   /// Requests tokens from Frontier, [parameters] naming the grant and what it
   /// needs.
   Future<FrontierSession> _token(final Map<String, String> parameters) async {
+    ExternalAccess.require('Frontier');
     final response = await _http.post(
       Uri.parse('$frontierAuthBaseUrl/token'),
       headers: const <String, String>{'Accept': 'application/json'},

@@ -2,7 +2,8 @@ import 'dart:async' show StreamSubscription, Timer;
 import 'dart:convert' show JsonEncoder;
 import 'package:flutter/material.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'player_journal.dart' show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
+import 'player_journal.dart'
+    show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 
 class PlayerJournalEventRecordLogWidget extends StatefulWidget {
   /// Event source to be used for displaying events.
@@ -40,21 +41,25 @@ class _PlayerJournalEventRecordLogWidgetState
       }
     });
 
-    _subscription = widget._eventSource.stream().listen((record) {
-      if (!mounted) return;
-      setState(() {
-        _lastMessageTime = DateTime.now();
-        _events.add(record);
-        _eventTypeCounts[record.event] = (_eventTypeCounts[record.event] ?? 0) + 1;
+    _subscription = widget._eventSource.stream().listen(
+      (record) {
+        if (!mounted) return;
+        setState(() {
+          _lastMessageTime = DateTime.now();
+          _events.add(record);
+          _eventTypeCounts[record.event] =
+              (_eventTypeCounts[record.event] ?? 0) + 1;
 
-        if (_events.length > _maxEvents) {
-          int overflow = _events.length - _maxEvents;
-          _events.removeRange(0, overflow);
-        }
-      });
-    }, onError: (error) {
-      debugPrint('Error in PlayerJournal log stream: $error');
-    });
+          if (_events.length > _maxEvents) {
+            int overflow = _events.length - _maxEvents;
+            _events.removeRange(0, overflow);
+          }
+        });
+      },
+      onError: (error) {
+        debugPrint('Error in PlayerJournal log stream: $error');
+      },
+    );
   }
 
   @override
@@ -69,7 +74,8 @@ class _PlayerJournalEventRecordLogWidgetState
     final diff = DateTime.now().difference(time);
     if (diff.inSeconds < 5) return 'Just now';
     if (diff.inSeconds < 60) return '${diff.inSeconds}s ago';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ${diff.inSeconds % 60}s ago';
+    if (diff.inMinutes < 60)
+      return '${diff.inMinutes}m ${diff.inSeconds % 60}s ago';
     return '${diff.inHours}h ${diff.inMinutes % 60}m ago';
   }
 
@@ -81,7 +87,9 @@ class _PlayerJournalEventRecordLogWidgetState
       if (_filterQuery.trim().isNotEmpty) {
         final query = _filterQuery.toLowerCase();
         final eventMatch = record.event.toLowerCase().contains(query);
-        final rawJsonMatch = record.rawJson.toString().toLowerCase().contains(query);
+        final rawJsonMatch = record.rawJson.toString().toLowerCase().contains(
+          query,
+        );
         final timeMatch = record.timestamp.toString().contains(query);
         return eventMatch || rawJsonMatch || timeMatch;
       }
@@ -90,7 +98,8 @@ class _PlayerJournalEventRecordLogWidgetState
   }
 
   Widget _buildTechnicalHUDHeader() {
-    final activeFile = widget._eventSource.activeFile ?? 'Tailing Live File Stream / Memory';
+    final activeFile =
+        widget._eventSource.activeFile ?? 'Tailing Live File Stream / Memory';
     final lastTimeStr = _formatTimeAgo(_lastMessageTime);
     final totalCount = _events.length;
     final eventTypesCount = _eventTypeCounts.keys.length;
@@ -132,12 +141,16 @@ class _PlayerJournalEventRecordLogWidgetState
                 height: 8,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _lastMessageTime == null ? Colors.redAccent : Colors.greenAccent,
+                  color: _lastMessageTime == null
+                      ? Colors.redAccent
+                      : Colors.greenAccent,
                   boxShadow: [
                     BoxShadow(
-                      color: _lastMessageTime == null ? Colors.red : Colors.greenAccent,
+                      color: _lastMessageTime == null
+                          ? Colors.red
+                          : Colors.greenAccent,
                       blurRadius: 6,
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -145,7 +158,9 @@ class _PlayerJournalEventRecordLogWidgetState
               Text(
                 _lastMessageTime == null ? 'IDLE' : 'LIVE',
                 style: TextStyle(
-                  color: _lastMessageTime == null ? Colors.redAccent : Colors.greenAccent,
+                  color: _lastMessageTime == null
+                      ? Colors.redAccent
+                      : Colors.greenAccent,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.0,
@@ -159,10 +174,22 @@ class _PlayerJournalEventRecordLogWidgetState
             spacing: 20,
             runSpacing: 8,
             children: [
-              _buildInfoItem('TAILED FILE', activeFile, Icons.insert_drive_file),
+              _buildInfoItem(
+                'TAILED FILE',
+                activeFile,
+                Icons.insert_drive_file,
+              ),
               _buildInfoItem('LAST RECVD', lastTimeStr, Icons.access_time),
-              _buildInfoItem('TOTAL EVENTS', '$totalCount / $_maxEvents', Icons.receipt_long),
-              _buildInfoItem('EVENT TYPES', '$eventTypesCount Registered', Icons.category),
+              _buildInfoItem(
+                'TOTAL EVENTS',
+                '$totalCount / $_maxEvents',
+                Icons.receipt_long,
+              ),
+              _buildInfoItem(
+                'EVENT TYPES',
+                '$eventTypesCount Registered',
+                Icons.category,
+              ),
             ],
           ),
         ],
@@ -221,10 +248,17 @@ class _PlayerJournalEventRecordLogWidgetState
               decoration: InputDecoration(
                 hintText: 'Search raw payload or event type...',
                 hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
-                prefixIcon: Icon(Icons.search, color: EdnaTheme.orange, size: 18),
+                prefixIcon: Icon(
+                  Icons.search,
+                  color: EdnaTheme.orange,
+                  size: 18,
+                ),
                 filled: true,
                 fillColor: EdnaTheme.panelBg,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(4),
                   borderSide: BorderSide(color: EdnaTheme.panelBorder),
@@ -250,16 +284,25 @@ class _PlayerJournalEventRecordLogWidgetState
               underline: const SizedBox(),
               icon: Icon(Icons.filter_list, color: EdnaTheme.orange, size: 18),
               style: TextStyle(color: EdnaTheme.orange, fontSize: 12),
-              hint: const Text('All Events', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              hint: const Text(
+                'All Events',
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
               items: [
                 const DropdownMenuItem<String?>(
                   value: null,
-                  child: Text('All Types', style: TextStyle(color: Colors.white70)),
+                  child: Text(
+                    'All Types',
+                    style: TextStyle(color: Colors.white70),
+                  ),
                 ),
                 ...types.map(
                   (t) => DropdownMenuItem<String?>(
                     value: t,
-                    child: Text('$t (${_eventTypeCounts[t]})', style: TextStyle(color: EdnaTheme.orange)),
+                    child: Text(
+                      '$t (${_eventTypeCounts[t]})',
+                      style: TextStyle(color: EdnaTheme.orange),
+                    ),
                   ),
                 ),
               ],
@@ -288,7 +331,11 @@ class _PlayerJournalEventRecordLogWidgetState
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.wifi_tethering, color: EdnaTheme.darkOrange, size: 40),
+                        Icon(
+                          Icons.wifi_tethering,
+                          color: EdnaTheme.darkOrange,
+                          size: 40,
+                        ),
                         const SizedBox(height: 12),
                         Text(
                           _events.isEmpty
@@ -308,8 +355,11 @@ class _PlayerJournalEventRecordLogWidgetState
                     separatorBuilder: (_, __) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
                       // Reverse order: newest at the top
-                      final record = filteredEvents[filteredEvents.length - 1 - index];
-                      final prettyJson = const JsonEncoder.withIndent('  ').convert(record.rawJson);
+                      final record =
+                          filteredEvents[filteredEvents.length - 1 - index];
+                      final prettyJson = const JsonEncoder.withIndent(
+                        '  ',
+                      ).convert(record.rawJson);
 
                       return Container(
                         decoration: BoxDecoration(
@@ -318,10 +368,19 @@ class _PlayerJournalEventRecordLogWidgetState
                           border: Border.all(color: EdnaTheme.panelBorder),
                         ),
                         child: Theme(
-                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                          data: Theme.of(
+                            context,
+                          ).copyWith(dividerColor: Colors.transparent),
                           child: ExpansionTile(
-                            tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                            leading: Icon(Icons.code, color: EdnaTheme.orange, size: 18),
+                            tilePadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 0,
+                            ),
+                            leading: Icon(
+                              Icons.code,
+                              color: EdnaTheme.orange,
+                              size: 18,
+                            ),
                             title: Row(
                               children: [
                                 Text(
@@ -335,7 +394,10 @@ class _PlayerJournalEventRecordLogWidgetState
                                 ),
                                 const Spacer(),
                                 Text(
-                                  record.timestamp.toIso8601String().substring(11, 19),
+                                  record.timestamp.toIso8601String().substring(
+                                    11,
+                                    19,
+                                  ),
                                   style: const TextStyle(
                                     color: Colors.white54,
                                     fontSize: 11,
@@ -350,7 +412,11 @@ class _PlayerJournalEventRecordLogWidgetState
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: Colors.black54,
-                                  border: Border(top: BorderSide(color: EdnaTheme.panelBorder)),
+                                  border: Border(
+                                    top: BorderSide(
+                                      color: EdnaTheme.panelBorder,
+                                    ),
+                                  ),
                                 ),
                                 child: SelectableText(
                                   prettyJson,

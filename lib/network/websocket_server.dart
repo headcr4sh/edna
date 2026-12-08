@@ -16,11 +16,15 @@ import 'package:edna/network/web_client.dart';
 import 'package:uuid/uuid.dart' show Uuid;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
+import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/protocol.dart'
     show
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
+        DataRequestMessage,
+        DataResultMessage,
         DeviceNameMessage,
         GameStateMessage,
         KeyPressMessage,
@@ -133,6 +137,10 @@ class WebsocketServer {
   /// client so that it does not start out assuming anything.
   AuthStateMessage? _lastAuthState;
 
+  /// Asks Frontier for the status of the game servers now and then, which
+  /// clients are told about.
+  Timer? _statusTimer;
+
   /// The name of this device last sent to the clients.
   String? _lastDeviceName;
 
@@ -172,6 +180,19 @@ class WebsocketServer {
   List<String> get reachableEndpoints => [
     for (final address in _advertisedAddresses) '$address:${_server?.port}',
   ];
+
+  /// The addresses a browser opens this server's web app at, best first;
+  /// empty while the server is not running.
+  List<String> get webAddresses {
+    final port = _server?.port;
+    if (port == null) {
+      return const [];
+    }
+    return [
+      for (final host in _advertisedAddresses) 'https://$host:$port/',
+      for (final host in _ipv6Addresses) 'https://[$host]:$port/',
+    ];
+  }
 
   /// Starts telling clients about the state of the game - which [SessionStorage]
   /// and [PlayerJournal] of this instance hold - and triggers actions requested
@@ -275,6 +296,12 @@ class WebsocketServer {
 
     SessionStorage().addListener(_broadcastGameState);
     HudColors().addListener(_broadcastGameState);
+    ServerStatus.instance.addListener(_broadcastGameState);
+    _statusTimer = Timer.periodic(
+      const Duration(minutes: 5),
+      (final _) => ServerStatus.instance.refresh(),
+    );
+    ServerStatus.instance.refresh();
     PlayerJournal().addListener(_broadcastGameState);
     _gameStateTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -313,7 +340,7 @@ class WebsocketServer {
 
           socket.listen(
             (final message) =>
-                _handleClientMessage(message, client.fingerprint),
+                _handleClientMessage(message, client.fingerprint, socket),
             onDone: () {
               _untrack(socket);
               debugPrint(
@@ -540,7 +567,7 @@ class WebsocketServer {
         if (message is! String) return;
         final known = fingerprint;
         if (known != null) {
-          _handleClientMessage(message, known);
+          _handleClientMessage(message, known, socket);
           return;
         }
         final auth = WebAuthMessage.tryDecode(message);
@@ -712,8 +739,17 @@ class WebsocketServer {
   /// Handles a message received from a client, which is either a request to
   /// trigger an action, a request about the Frontier login, or - for messages
   /// of other versions of E.D.N.A. - ignored.
-  void _handleClientMessage(final Object? message, final String fingerprint) {
+  void _handleClientMessage(
+    final Object? message,
+    final String fingerprint,
+    final WebSocket socket,
+  ) {
     if (message is! String) {
+      return;
+    }
+    final dataRequest = DataRequestMessage.tryDecode(message);
+    if (dataRequest != null) {
+      unawaited(_answerData(dataRequest, socket));
       return;
     }
     final deviceName = DeviceNameMessage.tryDecode(message);
@@ -755,6 +791,24 @@ class WebsocketServer {
     );
   }
 
+  /// Fetches what a client asked for - the only way a client gets data of the
+  /// internet - and sends it back to that client alone.
+  Future<void> _answerData(
+    final DataRequestMessage request,
+    final WebSocket socket,
+  ) async {
+    DataResultMessage result;
+    try {
+      result = DataResultMessage(
+        request.id,
+        data: await RemoteData.instance.get(request.kind, request.params),
+      );
+    } on Object catch (error) {
+      result = DataResultMessage(request.id, error: '$error');
+    }
+    _sendTo(socket, result.encode());
+  }
+
   void _handleActionRequest(final KeyPressMessage request) {
     final actionRequest = onActionRequest;
     if (actionRequest == null) {
@@ -791,6 +845,9 @@ class WebsocketServer {
       system: session.systemMap?.toJson(),
       galaxy: session.galaxyMap?.toJson(),
       wing: session.wing?.toJson(),
+      chat: [for (final m in session.chat) m.toJson()],
+      edServer: ServerStatus.instance.toJson(),
+      gameVersion: running ? session.gameVersion.value : null,
       hud: HudColors().matrix.isStandard ? null : HudColors().matrix.toJson(),
       journal: {
         for (final record in session.stateRecords) record.event: record.rawJson,
@@ -879,6 +936,9 @@ class WebsocketServer {
     _tlsContext = null;
     SessionStorage().removeListener(_broadcastGameState);
     HudColors().removeListener(_broadcastGameState);
+    ServerStatus.instance.removeListener(_broadcastGameState);
+    _statusTimer?.cancel();
+    _statusTimer = null;
     PlayerJournal().removeListener(_broadcastGameState);
     _gameStateTimer?.cancel();
     _gameStateTimer = null;

@@ -8,7 +8,7 @@
         android:usesPermissionFlags="neverForLocation" />
     <uses-feature android:name="android.hardware.wifi.multicast" android:required="false" />
    <application
-        android:label="edna"
+        android:label="E.D.N.A."
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

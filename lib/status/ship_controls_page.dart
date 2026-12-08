@@ -58,10 +58,12 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
       await _actions.trigger(action);
     } on ActionException catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(error.message),
-          duration: Duration(seconds: 4),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.message),
+            duration: Duration(seconds: 4),
+          ),
+        );
       }
     }
   }
@@ -95,7 +97,8 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     final status = _playerJournal.status;
     // The status file is only readable where the game runs, so instances in
     // client mode judge the game session by the events of the server alone.
-    final isGameRunning = _sessionStorage.isGameRunning &&
+    final isGameRunning =
+        _sessionStorage.isGameRunning &&
         (!_playerJournal.hasLocalStatus || status.online);
 
     final hudMode = status.hudMode;
@@ -141,7 +144,8 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
       if (unavailable != null) {
         details = 'Controls unavailable: $unavailable';
       } else if (!_actions.canTriggerFromUserInterface) {
-        details = 'Live journal stream active. This instance shows the state '
+        details =
+            'Live journal stream active. This instance shows the state '
             'of the ship, key presses are sent by its clients.';
       } else {
         details = 'Live journal stream active. Controls connected.';
@@ -424,10 +428,11 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   Widget _tileGrid(final List<Widget> tiles) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = ((constraints.maxWidth + _tileSpacing) /
-                (_minTileWidth + _tileSpacing))
-            .floor()
-            .clamp(1, 4);
+        final columns =
+            ((constraints.maxWidth + _tileSpacing) /
+                    (_minTileWidth + _tileSpacing))
+                .floor()
+                .clamp(1, 4);
         return GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -459,7 +464,8 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     final blocked = action == null
         ? null
         : shipControlBlockedReason(action, _playerJournal.status);
-    final canTrigger = action != null &&
+    final canTrigger =
+        action != null &&
         isGameRunning &&
         blocked == null &&
         _actions.canTriggerFromUserInterface &&
@@ -482,16 +488,14 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         color: tileBg,
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-            color: borderColor, width: isActive && isGameRunning ? 1.5 : 1.0),
+          color: borderColor,
+          width: isActive && isGameRunning ? 1.5 : 1.0,
+        ),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: Row(
         children: [
-          Icon(
-            icon,
-            color: effectiveColor,
-            size: 22,
-          ),
+          Icon(icon, color: effectiveColor, size: 22),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -571,7 +575,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         shape: BoxShape.circle,
         color: color,
         boxShadow: [
-          BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 6)
+          BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 6),
         ],
       ),
     );
@@ -596,9 +600,11 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     final name = key.startsWith('Key_') ? key.substring('Key_'.length) : key;
     final words = name.split(RegExp('(?<=[a-z0-9])(?=[A-Z])|_'));
     return words
-        .map((word) => word.isEmpty
-            ? word
-            : word[0].toUpperCase() + word.substring(1).toLowerCase())
+        .map(
+          (word) => word.isEmpty
+              ? word
+              : word[0].toUpperCase() + word.substring(1).toLowerCase(),
+        )
         .join(' ');
   }
 }

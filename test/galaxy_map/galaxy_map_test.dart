@@ -22,6 +22,7 @@ final lookup = SystemLookup(
 );
 
 void main() {
+  _unknownLocation();
   test('EDSM placeholder systems at the origin are dropped', () {
     expect(
       GalaxySystem.fromEdsm({
@@ -149,5 +150,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('result-Colonia')), findsWidgets);
+  });
+}
+
+void _unknownLocation() {
+  testWidgets('the map works while the position of the pilot is unknown', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GalaxyMapView(map: const GalaxyMap(), lookup: lookup)),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Position unknown'), findsOneWidget);
   });
 }

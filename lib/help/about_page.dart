@@ -12,10 +12,7 @@ class AboutPageState extends State<AboutPage> {
   @override
   Widget build(final BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('About E.D.N.A.'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('About E.D.N.A.'), centerTitle: true),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16.0, 32.0, 16.0, 16.0),
         children: [
@@ -26,15 +23,9 @@ class AboutPageState extends State<AboutPage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               boxShadow: const [
-                BoxShadow(
-                  color: Colors.black87,
-                  blurRadius: 2.0,
-                ),
+                BoxShadow(color: Colors.black87, blurRadius: 2.0),
               ],
-              border: Border.all(
-                color: Colors.deepOrange,
-                width: 2.0,
-              ),
+              border: Border.all(color: Colors.deepOrange, width: 2.0),
               image: const DecorationImage(
                 image: AssetImage("assets/icons/ed_logo_clean.png"),
                 fit: BoxFit.scaleDown,

@@ -1,3 +1,4 @@
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:convert' show jsonDecode;
 import 'dart:io' show File;
 
@@ -58,6 +59,7 @@ class EdsmApi {
 
   /// The bodies of the system called [systemName].
   Future<EdsmBodies> bodies(final String systemName) async {
+    ExternalAccess.require('EDSM');
     final key = 'bodies:${systemName.toLowerCase()}';
     final fresh = await _cache.read(key);
     if (fresh != null) {
@@ -100,6 +102,7 @@ class EdsmApi {
     final int radius = 100,
     final int limit = 400,
   }) async {
+    ExternalAccess.require('EDSM');
     final key = 'sphere:${systemName.toLowerCase()}:$radius';
     List<GalaxySystem> parse(final Map<String, Object?> body) {
       final list = body['systems'];

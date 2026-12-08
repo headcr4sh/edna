@@ -2,7 +2,8 @@
 // implementations use `dart:io` and `dart:ffi`, which are not available in the
 // browser. `input_native.dart` picks the implementation of the current
 // platform at runtime, see `input_linux.dart` and `input_windows.dart`.
-import './input_unsupported.dart' if (dart.library.io) './input_native.dart'
+import './input_unsupported.dart'
+    if (dart.library.io) './input_native.dart'
     as impl;
 
 /// Emits key presses at the operating system level, so they are received by

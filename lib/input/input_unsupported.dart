@@ -10,7 +10,9 @@ Future<void> pressKey(final String key) async =>
     throw UnsupportedError('Pressing keys is not supported on this platform');
 
 Future<void> keyDown(final String key) async => throw UnsupportedError(
-    'Holding keys down is only supported on Linux at the moment');
+  'Holding keys down is only supported on Linux at the moment',
+);
 
 Future<void> keyUp(final String key) async => throw UnsupportedError(
-    'Releasing keys is only supported on Linux at the moment');
+  'Releasing keys is only supported on Linux at the moment',
+);

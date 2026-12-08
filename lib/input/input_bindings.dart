@@ -17,7 +17,9 @@ const _defaultSyncRetryDelay = Duration(milliseconds: 150);
 const _maxSyncAttempts = 5;
 
 bool _mapEquals<K extends Object, V extends Object>(
-    final Map<K, V> left, final Map<K, V> right) {
+  final Map<K, V> left,
+  final Map<K, V> right,
+) {
   if (identical(left, right)) {
     return true;
   }
@@ -29,15 +31,14 @@ bool _mapEquals<K extends Object, V extends Object>(
 
 int _mapHash<K extends Object, V extends Object>(final Map<K, V> map) =>
     Object.hashAll(
-        map.entries.map((entry) => Object.hash(entry.key, entry.value)));
+      map.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    );
 
 /// A single input of a device (a keyboard key, a mouse button, a joystick
 /// button, ...) an [InputAction] can be bound to.
 class InputBinding {
   /// The binding of a control which is not bound to anything.
-  const InputBinding.unbound()
-      : device = noInputDevice,
-        key = '';
+  const InputBinding.unbound() : device = noInputDevice, key = '';
 
   const InputBinding({this.device = noInputDevice, this.key = ''});
 
@@ -176,9 +177,9 @@ class InputPreset {
     final Map<String, InputAction>? actions,
     final Map<String, String>? settings,
     final List<String>? unsupportedEntries,
-  })  : actions = Map.unmodifiable(actions ?? const {}),
-        settings = Map.unmodifiable(settings ?? const {}),
-        unsupportedEntries = List.unmodifiable(unsupportedEntries ?? const []);
+  }) : actions = Map.unmodifiable(actions ?? const {}),
+       settings = Map.unmodifiable(settings ?? const {}),
+       unsupportedEntries = List.unmodifiable(unsupportedEntries ?? const []);
 
   /// Parses the XML [source] of an Elite Dangerous bindings file.
   ///
@@ -190,7 +191,8 @@ class InputPreset {
       document = XmlDocument.parse(_withoutByteOrderMark(source).trim());
     } on XmlException catch (e) {
       throw FormatException(
-          'Not a valid Elite Dangerous bindings file: ${e.message}');
+        'Not a valid Elite Dangerous bindings file: ${e.message}',
+      );
     }
 
     final XmlElement root;
@@ -198,11 +200,13 @@ class InputPreset {
       root = document.rootElement;
     } on XmlException catch (e) {
       throw FormatException(
-          'Not a valid Elite Dangerous bindings file: ${e.message}');
+        'Not a valid Elite Dangerous bindings file: ${e.message}',
+      );
     }
     if (root.localName != 'Root') {
       throw FormatException(
-          'Unexpected root element <${root.qualifiedName}>, expected <Root>');
+        'Unexpected root element <${root.qualifiedName}>, expected <Root>',
+      );
     }
 
     final actions = <String, InputAction>{};
@@ -218,16 +222,20 @@ class InputPreset {
         actions[name] = InputAction(
           name: name,
           kind: axis ? InputActionKind.axis : InputActionKind.button,
-          primary: InputBinding.fromXmlElement(axis
-              ? element.getElement('Binding')
-              : element.getElement('Primary')),
-          secondary:
-              InputBinding.fromXmlElement(element.getElement('Secondary')),
+          primary: InputBinding.fromXmlElement(
+            axis
+                ? element.getElement('Binding')
+                : element.getElement('Primary'),
+          ),
+          secondary: InputBinding.fromXmlElement(
+            element.getElement('Secondary'),
+          ),
           toggleOn: _parseFlag(element, 'ToggleOn'),
           inverted: _parseFlag(element, 'Inverted') ?? false,
-          deadzone: double.tryParse(
-                  element.getElement('Deadzone')?.getAttribute('Value') ??
-                      '') ??
+          deadzone:
+              double.tryParse(
+                element.getElement('Deadzone')?.getAttribute('Value') ?? '',
+              ) ??
               0.0,
         );
       } else {
@@ -306,7 +314,12 @@ class InputPreset {
 
   @override
   int get hashCode => Object.hash(
-      name, majorVersion, minorVersion, _mapHash(actions), _mapHash(settings));
+    name,
+    majorVersion,
+    minorVersion,
+    _mapHash(actions),
+    _mapHash(settings),
+  );
 
   @override
   String toString() =>
@@ -350,12 +363,14 @@ class InputBindings with ChangeNotifier {
   /// Throws an `Exception` if the location of the custom bindings file cannot
   /// be determined on the current platform, see [inputBindingsCustomFile].
   factory InputBindings.custom({final Duration? syncDebounce}) => InputBindings(
-      file: inputBindingsCustomFile(), syncDebounce: syncDebounce);
+    file: inputBindingsCustomFile(),
+    syncDebounce: syncDebounce,
+  );
 
   /// Tracks the given bindings [file].
   InputBindings({required final File file, final Duration? syncDebounce})
-      : _file = file,
-        _syncDebounce = syncDebounce ?? _defaultSyncDebounce {
+    : _file = file,
+      _syncDebounce = syncDebounce ?? _defaultSyncDebounce {
     _watch();
     _scheduleSync();
   }
@@ -404,11 +419,17 @@ class InputBindings with ChangeNotifier {
   /// malformed), reading is retried a few times before the previously known
   /// state is kept.
   Future<void> reload() {
-    _syncQueue =
-        _syncQueue.then((_) => _sync(), onError: (Object e, StackTrace s) {
-      dev.log('Failed to synchronize input bindings',
-          name: 'InputBindings', error: e, stackTrace: s);
-    });
+    _syncQueue = _syncQueue.then(
+      (_) => _sync(),
+      onError: (Object e, StackTrace s) {
+        dev.log(
+          'Failed to synchronize input bindings',
+          name: 'InputBindings',
+          error: e,
+          stackTrace: s,
+        );
+      },
+    );
     return _syncQueue;
   }
 
@@ -436,8 +457,11 @@ class InputBindings with ChangeNotifier {
   void _watch() {
     final directory = _file.parent;
     if (!directory.existsSync()) {
-      dev.log('Cannot watch input bindings, "${directory.path}" does not exist',
-          name: 'InputBindings', level: 900);
+      dev.log(
+        'Cannot watch input bindings, "${directory.path}" does not exist',
+        name: 'InputBindings',
+        level: 900,
+      );
       return;
     }
     try {
@@ -445,15 +469,29 @@ class InputBindings with ChangeNotifier {
       // the containing directory instead of the file itself.
       _watchSubscription = directory
           .watch(events: FileSystemEvent.all)
-          .listen(_onFileEvent, onError: (Object error, StackTrace stackTrace) {
-        dev.log('Input bindings watcher failed',
-            name: 'InputBindings', error: error, stackTrace: stackTrace);
-      }, cancelOnError: false);
-      dev.log('Watching input bindings: "${_file.path}"',
-          name: 'InputBindings');
+          .listen(
+            _onFileEvent,
+            onError: (Object error, StackTrace stackTrace) {
+              dev.log(
+                'Input bindings watcher failed',
+                name: 'InputBindings',
+                error: error,
+                stackTrace: stackTrace,
+              );
+            },
+            cancelOnError: false,
+          );
+      dev.log(
+        'Watching input bindings: "${_file.path}"',
+        name: 'InputBindings',
+      );
     } on FileSystemException catch (e, s) {
-      dev.log('Cannot watch input bindings',
-          name: 'InputBindings', error: e, stackTrace: s);
+      dev.log(
+        'Cannot watch input bindings',
+        name: 'InputBindings',
+        error: e,
+        stackTrace: s,
+      );
     }
   }
 
@@ -504,12 +542,20 @@ class InputBindings with ChangeNotifier {
         break;
       } on FormatException catch (e, s) {
         lastError = e;
-        dev.log('Input bindings file seems to be incompletely written',
-            name: 'InputBindings', error: e, stackTrace: s);
+        dev.log(
+          'Input bindings file seems to be incompletely written',
+          name: 'InputBindings',
+          error: e,
+          stackTrace: s,
+        );
       } on FileSystemException catch (e, s) {
         lastError = e;
-        dev.log('Could not read the input bindings file',
-            name: 'InputBindings', error: e, stackTrace: s);
+        dev.log(
+          'Could not read the input bindings file',
+          name: 'InputBindings',
+          error: e,
+          stackTrace: s,
+        );
       }
       if (attempt < _maxSyncAttempts) {
         await Future.delayed(_defaultSyncRetryDelay);

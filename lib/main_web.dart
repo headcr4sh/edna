@@ -1,4 +1,5 @@
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
@@ -26,6 +27,7 @@ Future<void> main() async {
     }
   };
   EdnaActions().configure(EdnaAppMode.client, transport: connection);
+  RemoteData.instance.remote = connection.fetchData;
   FrontierAuth().configure(EdnaAppMode.client, transport: connection);
   PlayerJournal().followServer(null);
   runApp(EdnaWebApp(connection: connection));

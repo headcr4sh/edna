@@ -3,6 +3,7 @@ import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' show join;
+import 'package:sqflite/sqflite.dart' as mobile show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show
         ConflictAlgorithm,
@@ -11,11 +12,21 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
         databaseFactoryFfi,
         sqfliteFfiInit;
 
+/// The directory of the app on Android and iOS, which have no home directory
+/// to speak of; set at startup, see `main`.
+String? mobileDataDirectory;
+
+bool get _isMobile => Platform.isAndroid || Platform.isIOS;
+
 /// Where a file E.D.N.A. keeps for itself is looked for.
 ///
 /// The directory belongs to E.D.N.A. alone; the file holds what other services
 /// answered about the player and nothing else, no token and no secret.
 File ednaDataFile(final String name) {
+  final mobile = mobileDataDirectory;
+  if (mobile != null) {
+    return File(join(mobile, name));
+  }
   final home =
       Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
   if (home == null || home.isEmpty) {
@@ -169,8 +180,10 @@ class ResponseCache {
       // shortcut: SQLite through FFI, the way E.D.N.A. reaches it on every
       // desktop; the sqflite plugin of the mobile builds is not used here,
       // mobile instances are clients which never talk to these APIs.
-      sqfliteFfiInit();
-      return _db = await databaseFactoryFfi.openDatabase(
+      // Phones and tablets use the sqflite plugin, which ships SQLite itself.
+      if (!_isMobile) sqfliteFfiInit();
+      final factory = _isMobile ? mobile.databaseFactory : databaseFactoryFfi;
+      return _db = await factory.openDatabase(
         await _path(),
         options: OpenDatabaseOptions(
           version: 2,

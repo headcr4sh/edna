@@ -13,7 +13,10 @@ import 'package:edna/status/system_map_page.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/adaptive_shell.dart';
+import 'package:edna/navigation.dart';
+import 'package:edna/status/chat_page.dart';
+import 'package:edna/status/info_panel.dart' show InfoScreen;
 import 'package:edna/web_client/web_connection.dart';
 import 'package:flutter/material.dart';
 
@@ -97,7 +100,7 @@ class _WebPairingPageState extends State<WebPairingPage> {
     final text = Theme.of(context).textTheme;
     final notice = widget.connection.message;
     return Scaffold(
-      appBar: AppBar(title: const Text('E.D.N.A.')),
+      appBar: AppBar(title: const EdnaAppBarTitle()),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -240,6 +243,7 @@ class _WebShellState extends State<WebShell> {
         Icons.photo_camera,
         () => const CameraSuitePage(),
       ),
+      _Page('chat', 'Chat', Icons.forum_outlined, () => const ChatPage()),
       _Page(
         'pilot_information',
         'Pilot Information',
@@ -288,33 +292,55 @@ class _WebShellState extends State<WebShell> {
       );
       final connected = widget.connection.state == WebLinkState.connected;
       final running = SessionStorage().isGameRunning;
-      return Scaffold(
-        appBar: AppBar(title: Text(widget.connection.serverName ?? 'E.D.N.A.')),
-        drawer: Drawer(
-          child: ListView(
-            children: [
-              DrawerHeader(
-                child: Text(
-                  'E.D.N.A. $ednaVersion\n${widget.connection.deviceName}',
+      return AdaptiveShell(
+        appBar: AppBar(
+          title: const EdnaAppBarTitle(),
+          actions: [
+            IconButton(
+              key: const ValueKey('info-button'),
+              icon: const Icon(Icons.info_outline),
+              tooltip: 'Status & information',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => InfoScreen(
+                    connectionLine: () =>
+                        widget.connection.message ?? 'Connected',
+                  ),
                 ),
               ),
+            ),
+          ],
+        ),
+        navigation: Builder(
+          builder: (final context) => NavigationDrawer(
+            tilePadding: EdgeInsets.zero,
+            children: [
+              const EdnaDrawerHeader(),
               for (final p in pages)
                 ListTile(
                   key: ValueKey('nav-${p.id}'),
                   leading: Icon(p.icon),
                   title: Text(p.title),
+                  subtitle: Text(
+                    p.id == 'system_map'
+                        ? SessionStorage().systemMap?.name ??
+                              navSubtitles['system_map']!
+                        : navSubtitles[p.id] ?? '',
+                  ),
                   selected: p.id == page.id,
                   onTap: () {
                     setState(() => _selected = p.id);
-                    Navigator.pop(context);
+                    Scaffold.maybeOf(context)?.closeDrawer();
                   },
                 ),
               const Divider(),
               ListTile(
                 leading: const Icon(Icons.edit),
                 title: const Text('Rename this browser'),
+                subtitle: Text(widget.connection.deviceName),
                 onTap: () {
-                  Navigator.pop(context);
+                  Scaffold.maybeOf(context)?.closeDrawer();
                   _rename();
                 },
               ),
@@ -322,7 +348,7 @@ class _WebShellState extends State<WebShell> {
                 leading: const Icon(Icons.link_off),
                 title: const Text('Forget this pairing'),
                 onTap: () {
-                  Navigator.pop(context);
+                  Scaffold.maybeOf(context)?.closeDrawer();
                   widget.connection.forget();
                 },
               ),
@@ -339,7 +365,9 @@ class _WebShellState extends State<WebShell> {
                 actions: const [SizedBox.shrink()],
               ),
             Expanded(
-              child: !connected || !running
+              child:
+                  !connected ||
+                      (!running && page.id != 'galaxy_map' && page.id != 'chat')
                   ? _NotRunning(connected: connected)
                   : page.build(),
             ),

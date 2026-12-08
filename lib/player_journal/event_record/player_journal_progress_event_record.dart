@@ -1,7 +1,6 @@
 import 'package:edna/player_journal/player_journal.dart';
 
 class PlayerJournalProgressEventRecord extends PlayerJournalEventRecord {
-
   final int _combat;
   int get combat => _combat;
 
@@ -29,12 +28,11 @@ class PlayerJournalProgressEventRecord extends PlayerJournalEventRecord {
     required int empire,
     required int federation,
     required int cqc,
-  }):
-      _combat = combat,
-      _trade = trade,
-      _explore = explore,
-      _empire = empire,
-      _federation = federation,
-      _cqc = cqc,
-      super(event: PlayerJournalProgressEventRecord.type);
+  }) : _combat = combat,
+       _trade = trade,
+       _explore = explore,
+       _empire = empire,
+       _federation = federation,
+       _cqc = cqc,
+       super(event: PlayerJournalProgressEventRecord.type);
 }

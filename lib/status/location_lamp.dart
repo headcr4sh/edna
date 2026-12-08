@@ -40,7 +40,9 @@ class LocationLamp extends StatelessWidget {
             child: Text(
               label.toUpperCase(),
               style: TextStyle(
-                color: isOn ? EdnaTheme.textHighEmphasis : EdnaTheme.textMediumEmphasis,
+                color: isOn
+                    ? EdnaTheme.textHighEmphasis
+                    : EdnaTheme.textMediumEmphasis,
                 fontSize: 13,
                 letterSpacing: 1.1,
                 fontWeight: FontWeight.w600,
@@ -54,7 +56,8 @@ class LocationLamp extends StatelessWidget {
               shape: BoxShape.circle,
               color: color,
               boxShadow: [
-                if (isOn) BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 6),
+                if (isOn)
+                  BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 6),
               ],
             ),
           ),
@@ -63,7 +66,11 @@ class LocationLamp extends StatelessWidget {
             width: 44,
             child: Text(
               isOn ? onText : offText,
-              style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],

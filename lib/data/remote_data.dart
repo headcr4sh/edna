@@ -1,0 +1,157 @@
+import 'dart:async';
+import 'dart:convert' show jsonDecode, jsonEncode;
+
+import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
+import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/network/response_cache.dart'
+    show ResponseCache, ednaDataFile;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+
+/// Fetches [kind] from the internet, [params] naming what.
+typedef DataFetcher =
+    Future<Object?> Function(DataKind kind, Map<String, Object?> params);
+
+/// How long an answer of [kind] is believed.
+Duration dataTtl(final DataKind kind) => switch (kind) {
+  DataKind.galnet => const Duration(minutes: 15),
+  DataKind.edsmSearch => const Duration(days: 1),
+  DataKind.edsmSystem => const Duration(days: 7),
+  // Commanders change rank now and then; EDSM is asked once an hour at most.
+  DataKind.edsmCommander => const Duration(minutes: 60),
+};
+
+/// Where data of the internet comes from, on servers and clients alike.
+///
+/// A server fetches it itself ([direct]); a client asks its server over the
+/// WebSocket connection ([remote]) and never anybody else. Both keep what they
+/// got in SQLite (see [ResponseCache]), so that an answer is looked up there
+/// first and an outdated one still beats no answer when the source cannot be
+/// reached. Browsers have no SQLite and keep answers for the page's lifetime.
+class RemoteData {
+  RemoteData({this.direct, ResponseCache? cache, bool persist = true})
+    : cache =
+          cache ??
+          (kIsWeb || !persist
+              ? null
+              : ResponseCache(
+                  file: () => ednaDataFile('remote_data.db'),
+                  maxAge: const Duration(days: 7),
+                  table: 'remote_data',
+                ));
+
+  static final RemoteData instance = RemoteData(
+    direct: (kind, params) => _fetchers.fetch(kind, params),
+  );
+  static final DirectFetchers _fetchers = DirectFetchers();
+
+  /// How a server gets data from the internet; set where the fetchers live.
+  DataFetcher? direct;
+
+  /// How a client gets data from its server; `null` while it has none.
+  DataFetcher? remote;
+
+  final ResponseCache? cache;
+  final Map<String, Object?> _memory = <String, Object?>{};
+
+  static const _forever = Duration(days: 36500);
+
+  /// The data of [kind] for [params]: from the cache while that is fresh,
+  /// otherwise from the source - and from an outdated cache entry if the
+  /// source cannot be reached. Throws if there is nothing at all.
+  Future<Object?> get(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) async {
+    final key = '${kind.name}:${jsonEncode(params)}';
+    final fresh = await _read(key, dataTtl(kind));
+    if (fresh != null) {
+      return fresh.value;
+    }
+    try {
+      final fetch = remote ?? (ExternalAccess.allowed ? direct : null);
+      if (fetch == null) {
+        throw StateError(
+          ExternalAccess.allowed
+              ? 'No way to fetch ${kind.name}.'
+              : 'Not connected to the E.D.N.A. server.',
+        );
+      }
+      final data = await fetch(kind, params);
+      await _write(key, data);
+      return data;
+    } on Object catch (error) {
+      final stale = await _read(key, _forever);
+      if (stale != null) {
+        debugPrint('E.D.N.A. data: ${kind.name} is outdated: $error');
+        return stale.value;
+      }
+      rethrow;
+    }
+  }
+
+  Future<({Object? value})?> _read(final String key, final Duration age) async {
+    final db = cache;
+    if (db == null) {
+      return _memory.containsKey(key) ? (value: _memory[key]) : null;
+    }
+    final row = await db.read(key, maxAge: age);
+    return row == null ? null : (value: row['data']);
+  }
+
+  Future<void> _write(final String key, final Object? data) async {
+    final db = cache;
+    if (db == null) {
+      _memory[key] = jsonDecode(jsonEncode(data));
+      return;
+    }
+    await db.write(key, <String, Object?>{'data': data});
+  }
+}
+
+/// The requests a client has sent to its server and waits for the answers of.
+class DataChannel {
+  int _next = 0;
+  final Map<String, Completer<Object?>> _pending = {};
+
+  /// Sends [request] (given its id) and waits for [complete] to be called.
+  Future<Object?> request(
+    final void Function(String id) send, {
+    final Duration timeout = const Duration(seconds: 30),
+  }) {
+    final id = '${_next++}';
+    final completer = Completer<Object?>();
+    _pending[id] = completer;
+    try {
+      send(id);
+    } on Object {
+      _pending.remove(id);
+      rethrow;
+    }
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        _pending.remove(id);
+        throw TimeoutException('The E.D.N.A. server did not answer.');
+      },
+    );
+  }
+
+  void complete(final String id, {final Object? data, final String? error}) {
+    final completer = _pending.remove(id);
+    if (completer == null) return;
+    if (error != null) {
+      completer.completeError(Exception(error));
+    } else {
+      completer.complete(data);
+    }
+  }
+
+  /// Fails everything which waits, e.g. because the connection is gone.
+  void failAll(final String reason) {
+    for (final completer in _pending.values) {
+      completer.completeError(Exception(reason));
+    }
+    _pending.clear();
+  }
+}

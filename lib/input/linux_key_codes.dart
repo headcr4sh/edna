@@ -383,7 +383,10 @@ abstract final class LinuxKeyCodes {
   static int require(final String name) =>
       resolve(name) ??
       (throw ArgumentError.value(
-          name, 'name', 'Unknown key name or key code for this platform'));
+        name,
+        'name',
+        'Unknown key name or key code for this platform',
+      ));
 
   /// The canonical name of the key with the given `EV_KEY` [code], if known.
   static String? nameOf(final int code) => _namesByCode[code];

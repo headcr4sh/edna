@@ -1,0 +1,104 @@
+import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
+import 'package:flutter/material.dart';
+
+/// Where the player logs into and out of Frontier. The login is performed by
+/// the E.D.N.A. server; clients ask it to. The info overlay only shows it.
+class FrontierAccountTile extends StatelessWidget {
+  const FrontierAccountTile({super.key});
+
+  @override
+  Widget build(final BuildContext context) {
+    final auth = FrontierAuth();
+    return ListenableBuilder(
+      listenable: auth,
+      builder: (final context, _) {
+        final state = auth.state;
+        final scheme = Theme.of(context).colorScheme;
+        final (
+          String title,
+          String? detail,
+          List<Widget> actions,
+        ) = switch (state.status) {
+          FrontierAuthStatus.loggedIn => (
+            'Logged in as ${state.user ?? '<unknown>'}',
+            null,
+            [
+              OutlinedButton.icon(
+                key: const ValueKey('frontier-logout'),
+                onPressed: auth.logout,
+                icon: const Icon(Icons.logout),
+                label: const Text('Log out'),
+              ),
+            ],
+          ),
+          FrontierAuthStatus.awaitingLogin => (
+            'Waiting for the login at Frontier',
+            'Open this address in a browser on the machine the E.D.N.A. '
+                'server runs on:\n${state.loginUrl ?? '<none>'}\n'
+                'The login is performed by the server, so this device '
+                'never sees your Frontier password. The browser will warn '
+                'about the self-signed certificate of the server: accept '
+                'it to continue.',
+            [
+              TextButton(
+                onPressed: auth.cancelLogin,
+                child: const Text('Do it later'),
+              ),
+            ],
+          ),
+          FrontierAuthStatus.failed => (
+            'The login at Frontier did not work',
+            state.message,
+            [
+              FilledButton.icon(
+                key: const ValueKey('frontier-login'),
+                onPressed: auth.login,
+                icon: const Icon(Icons.login),
+                label: const Text('Try again'),
+              ),
+            ],
+          ),
+          FrontierAuthStatus.loggedOut => (
+            'Not logged in',
+            'E.D.N.A. needs to know which player it is reading the '
+                'journal of and may ask Frontier for information about the '
+                'galaxy.',
+            [
+              FilledButton.icon(
+                key: const ValueKey('frontier-login'),
+                onPressed: auth.login,
+                icon: const Icon(Icons.login),
+                label: const Text('Log in with Frontier'),
+              ),
+            ],
+          ),
+        };
+        return ListTile(
+          leading: Icon(
+            state.status == FrontierAuthStatus.loggedIn
+                ? Icons.account_circle
+                : Icons.account_circle_outlined,
+          ),
+          title: Text(title),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (detail != null)
+                SelectableText(
+                  detail,
+                  style: TextStyle(
+                    color: state.status == FrontierAuthStatus.failed
+                        ? scheme.error
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: actions),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

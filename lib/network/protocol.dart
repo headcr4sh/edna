@@ -75,6 +75,9 @@ class Protocol {
   /// The field of a [GameStateMessage] carrying the colours of the HUD.
   static const String hudField = 'hud';
 
+  /// The field of a game state with the status of the Elite Dangerous servers.
+  static const String edServerField = 'edServer';
+
   /// The field of a [GameStateMessage] carrying the system map.
   static const String systemField = 'system';
 
@@ -299,7 +302,23 @@ final class GameStateMessage {
     this.hud,
     this.galaxy,
     this.wing,
+    this.edServer,
+    this.gameVersion,
+    this.chat,
   });
+
+  /// The chat of the session, see `ChatMessage.toJson`; `null` for servers
+  /// which do not send it.
+  final List<Object?>? chat;
+
+  /// The version of the running game, `null` while it is not running - and for
+  /// servers which do not send it.
+  final String? gameVersion;
+
+  /// The status of the Elite Dangerous servers as the E.D.N.A. server knows
+  /// it, see `ServerStatus.toJson`; `null` if not known - and for servers which
+  /// do not send it.
+  final Map<String, Object?>? edServer;
 
   /// The wing the player is in, see `Wing.toJson`; `null` if in none - and for
   /// servers which do not send it.
@@ -345,6 +364,9 @@ final class GameStateMessage {
     if (hud != null) Protocol.hudField: hud,
     if (galaxy != null) Protocol.galaxyField: galaxy,
     if (wing != null) Protocol.wingField: wing,
+    if (edServer != null) Protocol.edServerField: edServer,
+    if (gameVersion != null) 'gameVersion': gameVersion,
+    if (chat != null && chat!.isNotEmpty) 'chat': chat,
   });
 
   /// Decodes [text], `null` if it is not a game state - which includes journal
@@ -391,6 +413,13 @@ final class GameStateMessage {
         guiFocus: guiFocus,
       ),
       journal: journal,
+      chat: decoded['chat'] is List ? decoded['chat']! as List<Object?> : null,
+      gameVersion: decoded['gameVersion'] is String
+          ? decoded['gameVersion']! as String
+          : null,
+      edServer: decoded[Protocol.edServerField] is Map<String, Object?>
+          ? decoded[Protocol.edServerField]! as Map<String, Object?>
+          : null,
       wing: decoded[Protocol.wingField] is Map<String, Object?>
           ? decoded[Protocol.wingField]! as Map<String, Object?>
           : null,
@@ -496,4 +525,84 @@ final class AuthStateMessage {
   @override
   String toString() =>
       'AuthStateMessage(${status.name}${user == null ? '' : ', $user'})';
+}
+
+/// What a client asks its server to fetch from the internet for it: clients
+/// never talk to anybody but their server, see `ExternalAccess`.
+enum DataKind {
+  /// Articles of Galnet, params `locale`, `offset`, `limit`.
+  galnet,
+
+  /// Systems at EDSM by the start of a name, param `prefix`.
+  edsmSearch,
+
+  /// What EDSM knows about one system, param `name`.
+  edsmSystem,
+
+  /// The ranks of a commander at EDSM, param `name`.
+  edsmCommander,
+}
+
+/// A client asking its server for data of [kind], answered by the
+/// [DataResultMessage] with the same [id].
+final class DataRequestMessage {
+  const DataRequestMessage(this.id, this.kind, this.params);
+
+  final String id;
+  final DataKind kind;
+  final Map<String, Object?> params;
+
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: 'dataRequest',
+    'id': id,
+    'kind': kind.name,
+    'params': params,
+  });
+
+  static DataRequestMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null || decoded[Protocol.typeField] != 'dataRequest') {
+      return null;
+    }
+    final id = decoded['id'];
+    final kind = DataKind.values.asNameMap()[decoded['kind']];
+    final params = decoded['params'];
+    if (id is! String || kind == null || params is! Map<String, Object?>) {
+      return null;
+    }
+    return DataRequestMessage(id, kind, params);
+  }
+}
+
+/// The answer of a server to a [DataRequestMessage]: [data] (JSON) if it got
+/// some, [error] if it could not.
+final class DataResultMessage {
+  const DataResultMessage(this.id, {this.data, this.error});
+
+  final String id;
+  final Object? data;
+  final String? error;
+
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: 'dataResult',
+    'id': id,
+    if (error != null) 'error': error else 'data': data,
+  });
+
+  static DataResultMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null || decoded[Protocol.typeField] != 'dataResult') {
+      return null;
+    }
+    final id = decoded['id'];
+    if (id is! String) {
+      return null;
+    }
+    final error = decoded['error'];
+    return DataResultMessage(
+      id,
+      data: decoded['data'],
+      error: error is String ? error : null,
+    );
+  }
 }

@@ -13,7 +13,7 @@ Future<void> pressKey(final String key) async {
 
   final kbd = calloc<win32.INPUT>();
   kbd.ref.type = win32.INPUT_KEYBOARD;
-  // In win32 6.x, wVk might be a VIRTUAL_KEY type or int. 
+  // In win32 6.x, wVk might be a VIRTUAL_KEY type or int.
   // We'll try to cast to dynamic to bypass strong typing if it's a wrapper class.
   (kbd.ref.ki as dynamic).wVk = keyCode;
   final result = win32.SendInput(1, kbd, sizeOf<win32.INPUT>());
@@ -21,4 +21,3 @@ Future<void> pressKey(final String key) async {
     throw ('Error: ${win32.GetLastError()}');
   }
 }
-

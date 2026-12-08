@@ -1,3 +1,4 @@
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:async' show Timer, unawaited;
 
 import 'package:flutter/foundation.dart'
@@ -39,7 +40,8 @@ class EdnaActions with ChangeNotifier {
 
   /// Used until the app configures an emitter matching its mode.
   static const ActionEmitter _unconfigured = DisabledActionEmitter(
-      'No action emitter has been configured for this E.D.N.A. instance.');
+    'No action emitter has been configured for this E.D.N.A. instance.',
+  );
 
   ActionEmitter _emitter = _unconfigured;
   Listenable? _changes;
@@ -159,6 +161,8 @@ class EdnaActions with ChangeNotifier {
   /// emitted at all.
   void configure(final EdnaAppMode mode, {final ActionTransport? transport}) {
     final emitter = selectEmitter(mode, transport: transport);
+    // Clients talk to their server alone, see `ExternalAccess`.
+    ExternalAccess.allowed = mode != EdnaAppMode.client;
     _mode = mode;
 
     final previous = _emitter;
@@ -184,18 +188,22 @@ class EdnaActions with ChangeNotifier {
   /// [server] builds the emitter of server mode and can be replaced for
   /// testing.
   @visibleForTesting
-  static ActionEmitter selectEmitter(final EdnaAppMode mode,
-      {final ActionTransport? transport,
-      final ActionEmitter Function()? server}) {
+  static ActionEmitter selectEmitter(
+    final EdnaAppMode mode, {
+    final ActionTransport? transport,
+    final ActionEmitter Function()? server,
+  }) {
     return switch ((mode, transport)) {
       (EdnaAppMode.server, _) => (server ?? _localEmitter)(),
       (EdnaAppMode.client, final ActionTransport transport) =>
         RemoteActionEmitter(transport),
       (EdnaAppMode.client, null) => const DisabledActionEmitter(
-          'This E.D.N.A. instance is in client mode but has no connection to '
-          'a server, which would emit the key presses.'),
+        'This E.D.N.A. instance is in client mode but has no connection to '
+        'a server, which would emit the key presses.',
+      ),
       (EdnaAppMode.dummy, _) => const DisabledActionEmitter(
-          'E.D.N.A. is running in dummy mode, key presses are not emitted.'),
+        'E.D.N.A. is running in dummy mode, key presses are not emitted.',
+      ),
     };
   }
 
@@ -205,11 +213,14 @@ class EdnaActions with ChangeNotifier {
     try {
       return LocalActionEmitter.custom();
     } on Exception catch (error) {
-      debugPrint('E.D.N.A. actions: cannot determine the key bindings file '
-          'of Elite Dangerous: $error');
+      debugPrint(
+        'E.D.N.A. actions: cannot determine the key bindings file '
+        'of Elite Dangerous: $error',
+      );
       return DisabledActionEmitter(
-          'E.D.N.A. does not know where Elite Dangerous keeps its key '
-          'bindings on this platform.');
+        'E.D.N.A. does not know where Elite Dangerous keeps its key '
+        'bindings on this platform.',
+      );
     }
   }
 

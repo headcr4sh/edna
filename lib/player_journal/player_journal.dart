@@ -44,8 +44,12 @@ class PlayerJournal with ChangeNotifier {
       if (userHomePath == null || userHomePath.isEmpty) {
         return null;
       }
-      edJournalPath = path.join(userHomePath, 'Saved Games',
-          'Frontier Developments', 'Elite Dangerous');
+      edJournalPath = path.join(
+        userHomePath,
+        'Saved Games',
+        'Frontier Developments',
+        'Elite Dangerous',
+      );
     } else if (Platform.isLinux) {
       final userHomePath = Platform.environment['HOME'];
       if (userHomePath == null || userHomePath.isEmpty) {
@@ -65,7 +69,7 @@ class PlayerJournal with ChangeNotifier {
         'steamuser',
         'Saved Games',
         'Frontier Developments',
-        'Elite Dangerous'
+        'Elite Dangerous',
       ]);
     } else {
       return null;
@@ -106,9 +110,10 @@ class PlayerJournal with ChangeNotifier {
   }
 
   static final Status _unknownStatus = Status(
-      timestamp: DateTime.fromMillisecondsSinceEpoch(0),
-      event: 'Status',
-      flags: 0);
+    timestamp: DateTime.fromMillisecondsSinceEpoch(0),
+    event: 'Status',
+    flags: 0,
+  );
 
   /// Shows the ship status [state] says the server has, instead of the local
   /// status file. `null` while the server cannot be reached.
@@ -154,8 +159,9 @@ class PlayerJournal with ChangeNotifier {
       return false;
     }
     _status = JsonFile(
-        file: File(path.join(journalPath.absolute.path, 'Status.json')),
-        decoder: Status.fromJson);
+      file: File(path.join(journalPath.absolute.path, 'Status.json')),
+      decoder: Status.fromJson,
+    );
     _status!.addListener(notifyListeners);
     return true;
   }
