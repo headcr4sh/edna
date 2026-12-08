@@ -389,6 +389,8 @@ class _EdnaAppState extends State<EdnaApp> {
       final settings = EdnaAppSettings();
       final mode = settings.mode;
       final journalDir = PlayerJournal.journalDirectory();
+      // Status.json lives next to the journal, wherever that is configured.
+      PlayerJournal().refreshLocation();
       final actions = EdnaActions();
       final frontierAuth = FrontierAuth();
       final inara = Inara();

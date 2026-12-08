@@ -160,19 +160,46 @@ class PlayerJournal with ChangeNotifier {
 
   /// Watches the status file of the journal directory, as soon as that
   /// directory exists. Returns whether this call started watching it.
+  ///
+  /// Follows the journal directory: one configured in the preferences (which
+  /// are read only after this instance exists), or changed there later, moves
+  /// the watch, see [refreshLocation].
   bool _attachStatusFile() {
-    if (_status != null) {
-      return false;
-    }
     final journalPath = PlayerJournal.journalDirectory();
-    if (journalPath == null || !journalPath.existsSync()) {
+    final dir = journalPath == null || !journalPath.existsSync()
+        ? null
+        : journalPath.absolute.path;
+    if (_status != null && dir == _statusDir) {
       return false;
     }
+    if (_status != null) {
+      // The journal moved: what the old directory said is not the status.
+      _status!.removeListener(notifyListeners);
+      _status!.close();
+      _status = null;
+      _statusDir = null;
+      notifyListeners();
+    }
+    if (dir == null) {
+      return false;
+    }
+    logger.i('Status of the ship from: ${path.join(dir, 'Status.json')}');
+    _statusDir = dir;
     _status = JsonFile(
-      file: File(path.join(journalPath.absolute.path, 'Status.json')),
+      file: File(path.join(dir, 'Status.json')),
       decoder: Status.fromJson,
     );
     _status!.addListener(notifyListeners);
     return true;
+  }
+
+  /// The directory `Status.json` is read from, `null` while none is.
+  String? get statusDirectory => _statusDir;
+  String? _statusDir;
+
+  /// Reads the status from the journal directory as it is configured now -
+  /// after the preferences were loaded or the directory was changed there.
+  void refreshLocation() {
+    if (_attachStatusFile()) notifyListeners();
   }
 }
