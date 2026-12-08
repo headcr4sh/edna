@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
+
+import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
@@ -17,6 +20,8 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/camera/gallery.dart'
+    show GalleryEntry, GalleryNotes, picturesDirectory, scanGallery;
 import 'package:edna/news/local_news.dart'
     show LocalNewsState, LocalNewsTracker;
 import 'package:edna/materials/locker_tracker.dart'
@@ -212,6 +217,32 @@ class SessionStorage with ChangeNotifier {
     if (json == _localNewsJson) return;
     _localNewsJson = json;
     localNews = value;
+  }
+
+  /// What the `Screenshot` events told about the photos, see [GalleryNotes].
+  /// Only filled where the journal is read.
+  final GalleryNotes galleryNotes = GalleryNotes();
+
+  /// The photos of the game, the newest first: found in the pictures directory
+  /// of this machine, and from the server on clients - the `gallery` block of
+  /// the game state.
+  List<GalleryEntry> gallery = const [];
+  String? _galleryJson;
+
+  void _setGallery(final List<GalleryEntry> value) {
+    final json = jsonEncode([for (final e in value) e.toJson()]);
+    if (json == _galleryJson) return;
+    _galleryJson = json;
+    gallery = value;
+  }
+
+  /// Looks into the pictures directory again. Clients have none of their own:
+  /// the server tells.
+  Future<void> refreshGallery() async {
+    if (EdnaAppSettings().mode == EdnaAppMode.client) return;
+    final found = await scanGallery(picturesDirectory(), galleryNotes);
+    _setGallery(found);
+    notifyListeners();
   }
 
   /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
@@ -462,6 +493,15 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'gallery',
+        produce: () => gallery.isEmpty
+            ? null
+            : [for (final e in gallery.take(100)) e.toJson()],
+        apply: (json) => _setGallery(GalleryEntry.listFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'edsmUpload',
         produce: () => EdsmJournalUpload.instance.isRunning
             ? EdsmJournalUpload.instance.status.toJson()
@@ -572,6 +612,8 @@ class SessionStorage with ChangeNotifier {
     _setLocker(const LockerState());
     localNewsTracker.clear();
     _setLocalNews(const LocalNewsState());
+    galleryNotes.clear();
+    _setGallery(const []);
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -806,6 +848,10 @@ class SessionStorage with ChangeNotifier {
       _setCmdr(commanderTracker.commander);
       updated = true;
     }
+    if (galleryNotes.apply(event.rawJson)) {
+      // A new photo: it takes the game a moment to write the file.
+      Future<void>.delayed(const Duration(seconds: 3), refreshGallery);
+    }
     if (localNewsTracker.apply(event.rawJson)) {
       _setLocalNews(localNewsTracker.state);
       updated = true;
@@ -931,6 +977,7 @@ class SessionStorage with ChangeNotifier {
     materialTracker.clear();
     lockerTracker.clear();
     localNewsTracker.clear();
+    galleryNotes.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);

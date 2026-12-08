@@ -54,7 +54,10 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('comms', Icons.forum_outlined, 'Messages'),
     NavItem('feed', Icons.notifications_none, 'Feed'),
   ],
-  NavSection.camera: [NavItem('camera_suite', Icons.photo_camera, 'Camera')],
+  NavSection.camera: [
+    NavItem('camera_suite', Icons.photo_camera, 'Suite'),
+    NavItem('gallery', Icons.photo_library_outlined, 'Gallery'),
+  ],
   NavSection.news: [
     NavItem('galnet_news', Icons.newspaper, 'Galnet'),
     NavItem('local_news', Icons.location_city, 'Local'),
@@ -113,7 +116,7 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
       NavSection.activities => tr('Activities'),
       NavSection.nav => tr('Nav'),
       NavSection.comms => tr('Comms'),
-      NavSection.camera => tr('Camera'),
+      NavSection.camera => tr('Camera Suite'),
       NavSection.news => tr('News'),
     };
 

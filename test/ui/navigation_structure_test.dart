@@ -75,13 +75,19 @@ void main() {
     expect(find.text('SRV'), findsOneWidget);
   });
 
-  testWidgets('a section of one page has no bottom bar (and does not crash)', (
+  testWidgets('every section builds its bottom bar without a crash', (
     tester,
   ) async {
-    for (final page in ['camera_suite']) {
-      await tester.pumpWidget(host(page, PlayerLocation.ship, (_) {}));
-      expect(find.byKey(const ValueKey('sub-navigation')), findsNothing);
-      expect(tester.takeException(), isNull);
+    for (final entry in navItems.entries) {
+      for (final item in entry.value) {
+        await tester.pumpWidget(host(item.page, PlayerLocation.ship, (_) {}));
+        expect(tester.takeException(), isNull, reason: item.page);
+        // A bar needs two pages; a section of one has none.
+        expect(
+          find.byKey(const ValueKey('sub-navigation')),
+          entry.value.length < 2 ? findsNothing : findsOneWidget,
+        );
+      }
     }
   });
 
@@ -105,7 +111,7 @@ void main() {
       'ACTIVITIES',
       'NAV',
       'COMMS',
-      'CAMERA',
+      'CAMERA SUITE',
       'NEWS',
     ]) {
       expect(find.text(t), findsOneWidget, reason: t);
@@ -126,6 +132,6 @@ void main() {
       ),
     );
     expect(find.text('SCHIFF'), findsOneWidget);
-    expect(find.text('KAMERA'), findsOneWidget);
+    expect(find.text('KAMERA-SUITE'), findsOneWidget);
   });
 }

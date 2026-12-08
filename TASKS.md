@@ -1195,3 +1195,18 @@ Powerplay ranks from `SessionStorage().cmdr`.
   them, so no database); sent as the `localNews` section. The "Local" page
   is in the News section next to Galnet. Not done: fetching extra data from
   EDSM/Spansh to enrich it. Tests: `test/news/local_news_test.dart`.
+
+## Camera suite and gallery (added on request)
+
+- **Crash:** the Camera and News sections had one page, and a Material
+  `NavigationBar` asserts on fewer than two destinations. The bar is now left
+  out for sections of one page; every section has a build test.
+- **Done:** the section is named "Camera Suite" and has the controls page
+  and a Gallery (`lib/status/gallery_page.dart`, `lib/camera/gallery.dart`).
+  The server lists the photos of `Pictures/Frontier Developments/Elite
+  Dangerous` (next to `Saved Games`; also `ED_Pictures`), newest first, with
+  system and body from `Screenshot` events, and sends the list as the
+  `gallery` section. Where the game runs the images are read from disk;
+  clients ask for 480 px PNG thumbnails (`DataKind.screenshot`; only plain
+  photo names are read). Not done: full-size photos on clients; a setting for
+  another pictures directory.

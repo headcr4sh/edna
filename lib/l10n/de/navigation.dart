@@ -1,5 +1,12 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Suite': 'Suite',
+  'Gallery': 'Galerie',
+  'Screenshots Taken': 'Aufgenommene Screenshots',
+  'No photos found. Screenshots taken in the game show up here.':
+      'Keine Fotos gefunden. Im Spiel aufgenommene Screenshots erscheinen hier.',
+  'reduced size, the original is on the server':
+      'verkleinert, das Original liegt auf dem Server',
   'Local': 'Lokal',
   'Local News': 'Lokale Nachrichten',
   'Galnet & Local News': 'Galnet & lokale Nachrichten',

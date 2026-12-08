@@ -87,6 +87,7 @@ class DirectFetchers {
       DataKind.spanshStations ||
       DataKind.spanshSystems ||
       DataKind.spanshRoute => 'Spansh',
+      DataKind.screenshot => 'photos',
       _ => 'EDSM',
     });
     switch (kind) {
@@ -158,6 +159,9 @@ class DirectFetchers {
         );
       case DataKind.spanshRoute:
         return _spanshRoute(params);
+      case DataKind.screenshot:
+        // Read from disk, see `readThumbnail`; nothing to fetch.
+        throw UnsupportedError('Photos are not fetched from the internet.');
       case DataKind.intraSearch:
         return _postJson(
           Uri.parse(intraApiUrl),

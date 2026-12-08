@@ -617,6 +617,11 @@ enum DataKind {
   /// `carrier`) and `form` (the form fields of that plotter, text to text).
   /// The server starts the job and waits for it; the answer is its `result`.
   spanshRoute,
+
+  /// A thumbnail of a photo of the game, params `file` (a name in the
+  /// pictures directory of the server) and `width`; the answer is
+  /// `{'png': base64}`.
+  screenshot,
 }
 
 /// A client asking its server for data of [kind], answered by the

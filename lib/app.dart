@@ -49,6 +49,7 @@ import 'package:edna/player_journal/journal_format.dart'
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
@@ -92,6 +93,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'mining': () => const MiningPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
+    'gallery': () => const GalleryPage(),
     'comms': () => const ChatPage(),
     'feed': () => const FeedPage(),
     'crime': () => const CrimePage(),
@@ -157,6 +159,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'mining',
     'wing',
     'camera_suite',
+    'gallery',
     'comms',
     'feed',
     'crime',
@@ -270,6 +273,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'route' => tr('Route'),
     'mining' => tr('Mining'),
     'camera_suite' => tr('Camera Suite'),
+    'gallery' => tr('Gallery'),
     'wing' => tr('Wing'),
     'pilot_information' => tr('Pilot Information'),
     'comms' => tr('Comms'),

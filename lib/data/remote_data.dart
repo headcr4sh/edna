@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode;
 
+import 'package:edna/camera/gallery.dart' show readThumbnail;
 import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
@@ -28,6 +29,8 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.spanshSystems => const Duration(days: 1),
   // The same plot is rarely wanted twice; do not keep it for long.
   DataKind.spanshRoute => const Duration(hours: 6),
+  // A photo does not change.
+  DataKind.screenshot => const Duration(days: 30),
 };
 
 /// Where data of the internet comes from, on servers and clients alike.
@@ -50,7 +53,9 @@ class RemoteData {
                 ));
 
   static final RemoteData instance = RemoteData(
-    direct: (kind, params) => _fetchers.fetch(kind, params),
+    direct: (kind, params) => kind == DataKind.screenshot
+        ? readThumbnail(params)
+        : _fetchers.fetch(kind, params),
   );
   static final DirectFetchers _fetchers = DirectFetchers();
 
