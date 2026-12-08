@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -26,12 +28,57 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "edna/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "toggleFullscreen") {
+          result->Success(flutter::EncodableValue(ToggleFullscreen()));
+        } else {
+          result->NotImplemented();
+        }
+      });
   run_loop_->RegisterFlutterInstance(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   return true;
 }
 
+bool FlutterWindow::ToggleFullscreen() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) {
+    return fullscreen_;
+  }
+  if (!fullscreen_) {
+    MONITORINFO monitor = {sizeof(MONITORINFO)};
+    saved_style_ = GetWindowLongPtr(hwnd, GWL_STYLE);
+    if (!GetWindowPlacement(hwnd, &saved_placement_) ||
+        !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                        &monitor)) {
+      return false;
+    }
+    SetWindowLongPtr(hwnd, GWL_STYLE, saved_style_ & ~WS_OVERLAPPEDWINDOW);
+    const RECT& r = monitor.rcMonitor;
+    SetWindowPos(hwnd, HWND_TOP, r.left, r.top, r.right - r.left,
+                 r.bottom - r.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+    fullscreen_ = true;
+  } else {
+    SetWindowLongPtr(hwnd, GWL_STYLE, saved_style_);
+    SetWindowPlacement(hwnd, &saved_placement_);
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                     SWP_FRAMECHANGED);
+    fullscreen_ = false;
+  }
+  return fullscreen_;
+}
+
 void FlutterWindow::OnDestroy() {
+  window_channel_ = nullptr;
   if (flutter_controller_) {
     run_loop_->UnregisterFlutterInstance(flutter_controller_->engine());
     flutter_controller_ = nullptr;

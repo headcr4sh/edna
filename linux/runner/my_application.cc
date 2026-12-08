@@ -14,6 +14,30 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// Handles "edna/window": toggleFullscreen (F11 in the app) switches the
+// window in and out of fullscreen and answers with the new state.
+static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
+                             gpointer user_data) {
+  GtkWindow* window = GTK_WINDOW(user_data);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(call), "toggleFullscreen") == 0) {
+    GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
+    gboolean fullscreen =
+        gdk_window != nullptr &&
+        (gdk_window_get_state(gdk_window) & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+    if (fullscreen) {
+      gtk_window_unfullscreen(window);
+    } else {
+      gtk_window_fullscreen(window);
+    }
+    g_autoptr(FlValue) result = fl_value_new_bool(!fullscreen);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  fl_method_call_respond(call, response, nullptr);
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -74,6 +98,16 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  FlMethodChannel* window_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "edna/window",
+      FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(window_channel, window_method_cb,
+                                            window, nullptr);
+  // The channel lives as long as the window.
+  g_object_set_data_full(G_OBJECT(window), "edna-window-channel",
+                         window_channel, g_object_unref);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

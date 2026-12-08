@@ -38,6 +38,7 @@ import 'package:edna/network/websocket_server.dart';
 import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart' show ServerStatus;
 
@@ -628,6 +629,7 @@ class _EdnaAppState extends State<EdnaApp> {
     PlayerJournal().removeListener(_onLocationChanged);
     _sessionStorage.removeListener(_onLocationChanged);
     serverLinkState.removeListener(_onLocationChanged);
+    FullscreenKey.uninstall();
     super.dispose();
   }
 
@@ -650,6 +652,8 @@ class _EdnaAppState extends State<EdnaApp> {
   void initState() {
     super.initState();
     ServerStatus.instance.refresh();
+    // F11: fullscreen on Linux and Windows.
+    FullscreenKey.install();
     HudColors().addListener(_onSettingsChanged);
     _settingsLoaded.then((final settings) {
       // After the first load the listeners are told once, see `initialize`.
