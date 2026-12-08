@@ -180,6 +180,8 @@ class EdsmJournalUpload with ChangeNotifier {
   }
 
   void stop() {
+    // What is waiting to be saved is kept for the next start.
+    if (_persistTimer != null) _persist();
     _subscription?.cancel();
     _subscription = null;
     _settings.removeListener(_onSettings);
@@ -225,7 +227,7 @@ class EdsmJournalUpload with ChangeNotifier {
     while (_queue.length > maxQueued) {
       _queue.removeAt(0);
     }
-    _persist();
+    _persistSoon();
     notifyListeners();
     if (json['event'] == 'Shutdown' || _queue.length >= batchSize) {
       unawaited(flush());
@@ -306,6 +308,9 @@ class EdsmJournalUpload with ChangeNotifier {
       return;
     }
     _sending = true;
+    // Before sending is tried: what waits survives a restart however that
+    // goes.
+    if (_persistTimer != null) _persist();
     try {
       _discard ??= await _fetchDiscard();
       final discard = _discard;
@@ -431,8 +436,19 @@ class EdsmJournalUpload with ChangeNotifier {
     }
   }
 
-  void _persist() =>
-      _settings.edsmJournalQueue = [for (final e in _queue) jsonEncode(e)];
+  void _persist() {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    _settings.edsmJournalQueue = [for (final e in _queue) jsonEncode(e)];
+  }
+
+  /// Saves the queue a moment later, once for a burst of events: saving it
+  /// for each of them would write up to [maxQueued] events every time.
+  Timer? _persistTimer;
+  void _persistSoon() => _persistTimer ??= Timer(persistDelay, _persist);
+
+  /// How long new events wait to be saved, see [_persistSoon].
+  static const Duration persistDelay = Duration(seconds: 2);
 
   static Map<String, dynamic>? _decode(final String s) {
     try {

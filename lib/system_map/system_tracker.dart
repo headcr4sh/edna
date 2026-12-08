@@ -31,8 +31,12 @@ class SystemTracker {
     final json = event.rawJson;
     switch (event.event) {
       case 'Location' || 'FSDJump' || 'CarrierJump':
-        final name = json['StarSystem'] as String?;
-        final address = json['SystemAddress'] as int?;
+        final name = (json['StarSystem'] is String
+            ? json['StarSystem'] as String
+            : null);
+        final address = (json['SystemAddress'] is int
+            ? json['SystemAddress'] as int
+            : null);
         if (name == null) return false;
         final sameSystem =
             address != null && address == _address ||
@@ -45,7 +49,9 @@ class SystemTracker {
         _bodies.clear();
         return true;
       case 'FSSDiscoveryScan':
-        final count = json['BodyCount'] as int?;
+        final count = (json['BodyCount'] is int
+            ? json['BodyCount'] as int
+            : null);
         if (count == null || count == _bodyCount) return false;
         _bodyCount = count;
         return true;
@@ -59,7 +65,9 @@ class SystemTracker {
           // A scan of a system which is not the current one (the journal
           // names it) is not part of the map.
         };
-        final system = json['StarSystem'] as String?;
+        final system = (json['StarSystem'] is String
+            ? json['StarSystem'] as String
+            : null);
         if (system != null && _name != null && system != _name) return false;
         final body = SystemBody.fromScan(scanned);
         if (body == null) return false;

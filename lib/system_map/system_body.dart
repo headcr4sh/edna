@@ -155,8 +155,8 @@ final class SystemBody {
   /// A body of the journal: `Scan` or `ScanBaryCentre`.
   static SystemBody? fromScan(final Map<String, dynamic> json) {
     final event = json['event'];
-    final name = json['BodyName'] as String?;
-    final id = json['BodyID'] as int?;
+    final name = _asString(json['BodyName']);
+    final id = _asInt(json['BodyID']);
     if (event == 'ScanBaryCentre') {
       return id == null
           ? null
@@ -175,7 +175,7 @@ final class SystemBody {
             );
     }
     if (name == null) return null;
-    final starType = json['StarType'] as String?;
+    final starType = _asString(json['StarType']);
     final isStar = starType != null;
     final radiusMetres = _num(json['Radius']);
     final materials = <String, double>{
@@ -190,7 +190,7 @@ final class SystemBody {
           if (r is Map && r['Name'] is String)
             BodyRing(
               name: r['Name'] as String,
-              type: _ringClass(r['RingClass'] as String?),
+              type: _ringClass(_asString(r['RingClass'])),
             ),
     ];
     final distance = _num(json['DistanceFromArrivalLS']);
@@ -198,12 +198,12 @@ final class SystemBody {
       id: id,
       name: name,
       kind: isStar ? BodyKind.star : BodyKind.planet,
-      subType: isStar ? _starClass(starType) : json['PlanetClass'] as String?,
+      subType: isStar ? _starClass(starType) : _asString(json['PlanetClass']),
       parents: BodyParent.listFrom(json['Parents']),
       distanceLs: distance,
       isMainStar: isStar && distance == 0,
       spectralClass: isStar ? '$starType${json['Subclass'] ?? ''}' : null,
-      luminosity: json['Luminosity'] as String?,
+      luminosity: _asString(json['Luminosity']),
       ageMillionYears: _num(json['Age_MY']),
       solarMasses: _num(json['StellarMass']),
       solarRadii: isStar ? _div(radiusMetres, _solarRadiusMetres) : null,
@@ -212,11 +212,11 @@ final class SystemBody {
       gravityG: _div(_num(json['SurfaceGravity']), _gravityOfEarth),
       temperatureK: _num(json['SurfaceTemperature']),
       pressureAtm: _div(_num(json['SurfacePressure']), _pascalPerAtmosphere),
-      landable: json['Landable'] as bool?,
+      landable: _asBool(json['Landable']),
       atmosphere: _atmosphere(json),
-      volcanism: _emptyToNull(json['Volcanism'] as String?),
-      terraformState: _emptyToNull(json['TerraformState'] as String?),
-      tidallyLocked: json['TidalLock'] as bool?,
+      volcanism: _emptyToNull(_asString(json['Volcanism'])),
+      terraformState: _emptyToNull(_asString(json['TerraformState'])),
+      tidallyLocked: _asBool(json['TidalLock']),
       orbitalPeriodDays: _div(_num(json['OrbitalPeriod']), _secondsPerDay),
       rotationPeriodDays: _div(_num(json['RotationPeriod']), _secondsPerDay),
       semiMajorAxisAu: _div(_num(json['SemiMajorAxis']), _metresPerAu),
@@ -224,10 +224,16 @@ final class SystemBody {
       materials: materials,
       rings: rings,
       scannedByPlayer: true,
-      wasDiscovered: json['WasDiscovered'] as bool?,
-      wasMapped: json['WasMapped'] as bool?,
+      wasDiscovered: _asBool(json['WasDiscovered']),
+      wasMapped: _asBool(json['WasMapped']),
     );
   }
+
+  /// Values of the journal, `null` where a field has another type than the
+  /// one documented: a game update or a garbled line must not break a scan.
+  static String? _asString(final Object? v) => v is String ? v : null;
+  static int? _asInt(final Object? v) => v is int ? v : null;
+  static bool? _asBool(final Object? v) => v is bool ? v : null;
 
   /// A body of an answer of the EDSM `bodies` API.
   static SystemBody? fromEdsm(final Map<String, dynamic> json) {

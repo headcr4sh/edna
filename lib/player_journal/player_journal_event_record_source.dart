@@ -288,14 +288,20 @@ class LocalPlayerJournalEventRecordSource
       await for (final line in lines) {
         final record = PlayerJournalEventRecord.tryParse(line);
         if (record == null) {
+          // Cut short by a crash, or garbled: skipped, and told once a file.
           if (line.trim().isNotEmpty) {
-            debugPrint(
-              'Skipping a malformed line of ${journalFile.path}: '
-              '${line.length > 200 ? '${line.substring(0, 200)}...' : line}',
+            PlayerJournalEventRecord.warnOnce(
+              'malformed:${journalFile.path}',
+              'Skipping malformed lines of ${journalFile.path}, the first: '
+                  '${line.length > 200 ? '${line.substring(0, 200)}...' : line}',
             );
           }
           continue;
         }
+        // An event E.D.N.A. does not know - new with an update of the game -
+        // is dropped: nothing reading the journal has to cope with it. Its
+        // name was reported once when it was parsed.
+        if (!record.isKnown) continue;
         await companionFiles?.attach(record);
         final ends =
             record.event == PlayerJournalContinuedEventRecord.type ||

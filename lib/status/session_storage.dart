@@ -532,7 +532,23 @@ class SessionStorage with ChangeNotifier {
     notifyListeners();
   }
 
-  void _onEvent(PlayerJournalEventRecord event) {
+  /// Takes [event] into the session. A journal event with fields of an
+  /// unexpected shape must not stop the session: whatever it breaks is
+  /// reported once per event name, and the next event is taken as usual.
+  void _onEvent(final PlayerJournalEventRecord event) {
+    try {
+      _applyEvent(event);
+    } on Object catch (error, stack) {
+      PlayerJournalEventRecord.warnOnce(
+        'session:${event.event}',
+        'Journal event "${event.event}" could not be taken into the session: '
+            '$error\n$stack',
+      );
+      notifyListeners();
+    }
+  }
+
+  void _applyEvent(final PlayerJournalEventRecord event) {
     _anyEvent = true;
     // The log is replayed from its start in one burst: the state is known once
     // the burst is over - not with its first events, the game might have

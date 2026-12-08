@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer' as dev;
 
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -795,7 +794,8 @@ abstract class PlayerJournalEventRecord {
       );
     }
     _reportOnce(
-      'Unknown journal event "$event"; it is kept, but not catalogued.',
+      'Unknown journal event "$event": not in the catalogue, its records '
+      'are dropped.',
       event,
     );
     return PlayerJournalUnknownEventRecord(timestamp: timestamp, event: event);
@@ -804,16 +804,22 @@ abstract class PlayerJournalEventRecord {
   static final Set<String> _reported = {};
 
   /// Where unknown events and events that could not be parsed are reported,
-  /// each name once per run: a journal may hold thousands of them.
+  /// each name once per run: a journal may hold thousands of them. A warning
+  /// of the log.
   @visibleForTesting
   static void Function(String message) reportProblem = (final message) =>
-      dev.log(message, name: 'PlayerJournalEventRecord');
+      logger.w(message);
 
   /// Forgets which names were reported, so that tests can observe reports.
   @visibleForTesting
   static void resetReports() => _reported.clear();
 
-  static void _reportOnce(final String message, final String key) {
+  static void _reportOnce(final String message, final String key) =>
+      warnOnce(key, message);
+
+  /// Reports [message] as a warning - the first time for [key] only, so that
+  /// a problem of every line of a journal does not flood the log.
+  static void warnOnce(final String key, final String message) {
     if (_reported.add(key)) {
       reportProblem(message);
     }
