@@ -1,5 +1,14 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Activities': 'Aktivitäten',
+  'Mining & Bounty Hunting': 'Bergbau & Kopfgeldjagd',
+  'Materials': 'Materialien',
+  'Raw': 'Rohstoffe',
+  'Manufactured': 'Gefertigt',
+  'Encoded': 'Kodiert',
+  'Search materials': 'Materialien suchen',
+  'No materials.': 'Keine Materialien.',
+  'Raw, Manufactured & Encoded': 'Roh, gefertigt & kodiert',
   'CMDR': 'CMDR',
   'Ship': 'Schiff',
   'SRV': 'SRV',

@@ -17,6 +17,8 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/materials/material_tracker.dart'
+    show MaterialStack, MaterialTracker;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:edna/ship/ship_tracker.dart' show ShipTracker;
 import 'package:edna/player_journal/game_process.dart'
@@ -158,6 +160,22 @@ class SessionStorage with ChangeNotifier {
     if (json == _shipJson) return;
     _shipJson = json;
     ship = value;
+  }
+
+  /// The raw, manufactured and encoded materials of the ship, see
+  /// [MaterialTracker]. Only filled where the journal is read.
+  final MaterialTracker materialTracker = MaterialTracker();
+
+  /// The materials of [materialTracker], from the server on clients - the
+  /// `shipMaterials` block of the game state.
+  List<MaterialStack> shipMaterials = const [];
+  String? _shipMaterialsJson;
+
+  void _setShipMaterials(final List<MaterialStack> value) {
+    final json = jsonEncode([for (final s in value) s.toJson()]);
+    if (json == _shipMaterialsJson) return;
+    _shipMaterialsJson = json;
+    shipMaterials = value;
   }
 
   /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
@@ -382,6 +400,15 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'shipMaterials',
+        produce: () => shipMaterials.isEmpty
+            ? null
+            : [for (final s in shipMaterials) s.toJson()],
+        apply: (json) => _setShipMaterials(MaterialTracker.listFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'edsmUpload',
         produce: () => EdsmJournalUpload.instance.isRunning
             ? EdsmJournalUpload.instance.status.toJson()
@@ -486,6 +513,8 @@ class SessionStorage with ChangeNotifier {
     _setMissions(const []);
     shipTracker.clear();
     _setShip(null);
+    materialTracker.clear();
+    _setShipMaterials(const []);
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -720,6 +749,10 @@ class SessionStorage with ChangeNotifier {
       _setCmdr(commanderTracker.commander);
       updated = true;
     }
+    if (materialTracker.apply(event.rawJson)) {
+      _setShipMaterials(materialTracker.stacks);
+      updated = true;
+    }
     if (shipTracker.apply(event.rawJson, companion: event.companion)) {
       _setShip(shipTracker.ship);
       updated = true;
@@ -830,6 +863,7 @@ class SessionStorage with ChangeNotifier {
     _setCmdr(null);
     missionTracker.clear();
     shipTracker.clear();
+    materialTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);

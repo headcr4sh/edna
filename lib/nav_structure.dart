@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 ///
 /// Nothing is ever left out: a page which cannot be shown now (the game is
 /// not running, the server is out of reach) says so itself.
-enum NavSection { cmdr, vehicle, nav, comms, camera, news }
+enum NavSection { cmdr, vehicle, activities, nav, comms, camera, news }
 
 /// One page of a [NavSection], an entry of the bottom navigation bar.
 class NavItem {
@@ -38,6 +38,9 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('ship_controls', Icons.tune, 'Controls'),
     NavItem('ship_status', Icons.dashboard_outlined, 'Status'),
     NavItem('cargo', Icons.inventory_2_outlined, 'Cargo'),
+    NavItem('materials', Icons.science_outlined, 'Materials'),
+  ],
+  NavSection.activities: [
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
   ],
@@ -103,6 +106,7 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
     switch (s) {
       NavSection.cmdr => tr('CMDR'),
       NavSection.vehicle => vehicleSectionTitle(location),
+      NavSection.activities => tr('Activities'),
       NavSection.nav => tr('Nav'),
       NavSection.comms => tr('Comms'),
       NavSection.camera => tr('Camera'),
@@ -117,6 +121,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
         PlayerLocation.srv => tr('Surface Vehicle'),
         _ => tr('Systems & Flight Controls'),
       },
+      NavSection.activities => tr('Mining & Bounty Hunting'),
       NavSection.nav => tr('Galaxy Map, System Map, Route'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),
@@ -127,6 +132,7 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
     switch (s) {
       NavSection.cmdr => Icons.person_outline,
       NavSection.vehicle => vehicleSectionIcon(location),
+      NavSection.activities => Icons.work_outline,
       NavSection.nav => Icons.explore_outlined,
       NavSection.comms => Icons.forum_outlined,
       NavSection.camera => Icons.photo_camera,

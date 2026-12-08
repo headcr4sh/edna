@@ -367,7 +367,21 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   panel. German strings.
 - **Depends on:** T01.
 
-### T04: Ship materials monitor (raw, manufactured, encoded)
+### T04: Ship materials monitor (raw, manufactured, encoded) (done)
+
+- **Done:** `MaterialTracker` (`lib/materials/material_tracker.dart`) folds
+  `Materials`, `MaterialCollected`, `MaterialDiscarded`, `MaterialTrade`,
+  `EngineerCraft`, `Synthesis`, `TechnologyBroker`, `MissionCompleted`
+  (`MaterialsReward`), `ScientificResearch` and `EngineerContribution`;
+  the `shipMaterials` section carries the stacks. `MaterialsPage`
+  (`lib/status/materials_page.dart`) has tabs, search and cap bars, in the
+  vehicle section of the navigation. The new navigation section
+  "Activities" now holds Mining and Hunting.
+  **Limits:** the catalogue (`material_catalogue.dart`) has the 25 raw
+  materials with grades and German names, written from memory and not
+  checked against the game. Manufactured and encoded materials have the
+  journal's own name, no grade and so no cap bar. Events without a
+  category (crafting, synthesis) find it from the stacks held.
 
 - **Why:** Engineering is a material grind. Seeing counts against grade caps
   on the phone is EDDI's material monitor without the speech.
@@ -1098,6 +1112,9 @@ Powerplay ranks from `SessionStorage().cmdr`.
 ---
 
 ## Could not verify
+
+- The grades of the raw materials in `lib/materials/material_catalogue.dart`
+  (T04) are from memory; check them against the game or EDCD data.
 
 - Spansh API endpoints and payloads (T10, T12, T15) are unofficial. The paths
   given are what EDDI's `EddiSpanshService` file names and community usage

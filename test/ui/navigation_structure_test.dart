@@ -89,7 +89,15 @@ void main() {
         ),
       ),
     );
-    for (final t in ['CMDR', 'ON FOOT', 'NAV', 'COMMS', 'CAMERA', 'NEWS']) {
+    for (final t in [
+      'CMDR',
+      'ON FOOT',
+      'ACTIVITIES',
+      'NAV',
+      'COMMS',
+      'CAMERA',
+      'NEWS',
+    ]) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
     await tester.tap(find.byKey(const ValueKey('nav-section-comms')));

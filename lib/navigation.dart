@@ -28,7 +28,11 @@ String appBarText(final String page) {
       if ((session.capi?.ships.length ?? 0) > 0)
         tr('{n} ships', {'n': '${session.capi!.ships.length}'}),
     ],
-    'system_map' || 'cargo' || 'bounty_hunting' || 'missions' => [?system],
+    'system_map' ||
+    'cargo' ||
+    'materials' ||
+    'bounty_hunting' ||
+    'missions' => [?system],
     'route' => [
       if (session.navRoute.destination case final d?) d.system,
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
@@ -234,6 +238,7 @@ const Map<String, String> navSubtitles = {
   'route': 'Plotted Jumps & Fuel Stars',
   'mining': 'Prospector & Refinery',
   'cargo': 'Hold & Selling Prices',
+  'materials': 'Raw, Manufactured & Encoded',
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',

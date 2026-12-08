@@ -5,6 +5,7 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
 import 'package:edna/status/crime_page.dart';
@@ -330,6 +331,12 @@ class _WebShellState extends State<WebShell> {
         tr('Cargo'),
         Icons.inventory_2_outlined,
         () => const CargoPage(),
+      ),
+      'materials' => _Page(
+        id,
+        tr('Materials'),
+        Icons.science_outlined,
+        () => const MaterialsPage(),
       ),
       'missions' => _Page(
         id,
