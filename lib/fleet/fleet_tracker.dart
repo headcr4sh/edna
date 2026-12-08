@@ -152,6 +152,7 @@ class FleetTracker {
   void clear() => _state = const FleetState();
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
+  static List<dynamic> _list(final Object? v) => v is List ? v : const [];
   static int? _i(final Object? v) => v is num ? v.toInt() : null;
 
   /// Returns whether the fleet changed.
@@ -183,10 +184,10 @@ class FleetTracker {
           );
         }
 
-        for (final r in json['ShipsHere'] as List? ?? const []) {
+        for (final r in _list(json['ShipsHere'])) {
           add(r, true);
         }
-        for (final r in json['ShipsRemote'] as List? ?? const []) {
+        for (final r in _list(json['ShipsRemote'])) {
           add(r, false);
         }
         _state = FleetState(ships: ships, modules: _state.modules);
@@ -196,10 +197,10 @@ class FleetTracker {
         _state = FleetState(
           ships: _state.ships,
           modules: [
-            for (final m in json['Items'] as List? ?? const [])
+            for (final m in _list(json['Items']))
               if (m is Map && _s(m['Name']) != null)
                 StoredModule(
-                  name: _s(m['Name_Localised']) ?? m['Name'] as String,
+                  name: _s(m['Name_Localised']) ?? '${m['Name']}',
                   system: m['InTransit'] == true
                       ? null
                       : _s(m['StarSystem']) ?? system,
