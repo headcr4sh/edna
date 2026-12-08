@@ -239,6 +239,7 @@ const Map<String, String> navSubtitles = {
   'mining': 'Prospector & Refinery',
   'cargo': 'Hold & Selling Prices',
   'materials': 'Raw, Manufactured & Encoded',
+  'locker': 'Ship Locker & Backpack',
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',

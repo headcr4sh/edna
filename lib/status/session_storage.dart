@@ -17,6 +17,8 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/materials/locker_tracker.dart'
+    show LockerState, LockerTracker;
 import 'package:edna/materials/material_tracker.dart'
     show MaterialStack, MaterialTracker;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
@@ -176,6 +178,22 @@ class SessionStorage with ChangeNotifier {
     if (json == _shipMaterialsJson) return;
     _shipMaterialsJson = json;
     shipMaterials = value;
+  }
+
+  /// The ship locker and the backpack, see [LockerTracker]. Only filled where
+  /// the journal is read.
+  final LockerTracker lockerTracker = LockerTracker();
+
+  /// The state of [lockerTracker], from the server on clients - the `locker`
+  /// block of the game state.
+  LockerState locker = const LockerState();
+  String? _lockerJson;
+
+  void _setLocker(final LockerState value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _lockerJson) return;
+    _lockerJson = json;
+    locker = value;
   }
 
   /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
@@ -409,6 +427,14 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'locker',
+        produce: () => locker.isEmpty ? null : locker.toJson(),
+        apply: (json) =>
+            _setLocker(LockerState.tryFromJson(json) ?? const LockerState()),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'edsmUpload',
         produce: () => EdsmJournalUpload.instance.isRunning
             ? EdsmJournalUpload.instance.status.toJson()
@@ -515,6 +541,8 @@ class SessionStorage with ChangeNotifier {
     _setShip(null);
     materialTracker.clear();
     _setShipMaterials(const []);
+    lockerTracker.clear();
+    _setLocker(const LockerState());
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -749,6 +777,10 @@ class SessionStorage with ChangeNotifier {
       _setCmdr(commanderTracker.commander);
       updated = true;
     }
+    if (lockerTracker.apply(event.rawJson, companion: event.companion)) {
+      _setLocker(lockerTracker.state);
+      updated = true;
+    }
     if (materialTracker.apply(event.rawJson)) {
       _setShipMaterials(materialTracker.stacks);
       updated = true;
@@ -864,6 +896,7 @@ class SessionStorage with ChangeNotifier {
     missionTracker.clear();
     shipTracker.clear();
     materialTracker.clear();
+    lockerTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);

@@ -1,0 +1,5 @@
+{ "timestamp":"2026-03-01T12:00:00Z", "event":"ShipLocker",
+  "Items":[ { "Name":"amm_grenade_emp", "OwnerID":0, "Count":3 }, { "Name":"healthpack", "Name_Localised":"Medkit", "OwnerID":0, "Count":4 } ],
+  "Components":[ { "Name":"circuitboard", "Name_Localised":"Circuit Board", "OwnerID":0, "Count":10 } ],
+  "Consumables":[ { "Name":"bypass", "OwnerID":0, "Count":2 } ],
+  "Data":[ { "Name":"airqualityreports", "Name_Localised":"Air Quality Reports", "OwnerID":0, "Count":1 } ] }

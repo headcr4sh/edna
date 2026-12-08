@@ -1,5 +1,15 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Locker': 'Spind',
+  'Ship Locker & Backpack': 'Schiffsspind & Rucksack',
+  'Ship locker': 'Schiffsspind',
+  'Backpack': 'Rucksack',
+  'Items': 'Gegenstände',
+  'Components': 'Komponenten',
+  'Consumables': 'Verbrauchsgüter',
+  'Data': 'Daten',
+  'Search items': 'Gegenstände suchen',
+  'Nothing here.': 'Nichts vorhanden.',
   'Activities': 'Aktivitäten',
   'Mining & Bounty Hunting': 'Bergbau & Kopfgeldjagd',
   'Materials': 'Materialien',

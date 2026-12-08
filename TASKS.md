@@ -531,7 +531,18 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   widget test. German strings.
 - **Depends on:** T01. T06 is optional for the warnings.
 
-### T08: Odyssey ship locker and backpack detail
+### T08: Odyssey ship locker and backpack detail (done)
+
+- **Done:** `LockerTracker` (`lib/materials/locker_tracker.dart`) takes the
+  content of `ShipLocker.json` / `Backpack.json` (companion of the
+  `ShipLocker` / `Backpack` events) and folds `BackpackChange`,
+  `CollectItems`, `DropItems`, `UseConsumable`, `TransferMicroResources`,
+  `TradeMicroResources`, `BuyMicroResources` and `SellMicroResources`; sent
+  as the `locker` section. `LockerPage` (vehicle section of the navigation)
+  has tabs for locker and backpack, grouped by kind, with search. Not done:
+  `UpgradeSuit`/`UpgradeWeapon` (the next `ShipLocker` event corrects the
+  counts). Item names are the game's `Name_Localised` where given, else the
+  journal name made readable. Tests: `test/materials/locker_test.dart`.
 
 - **Why:** The backpack panel only shows category counts today. On-foot
   players need item-level lists (components, goods, data, consumables) for

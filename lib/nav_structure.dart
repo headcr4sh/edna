@@ -39,6 +39,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('ship_status', Icons.dashboard_outlined, 'Status'),
     NavItem('cargo', Icons.inventory_2_outlined, 'Cargo'),
     NavItem('materials', Icons.science_outlined, 'Materials'),
+    NavItem('locker', Icons.luggage_outlined, 'Locker'),
   ],
   NavSection.activities: [
     NavItem('mining', Icons.diamond_outlined, 'Mining'),

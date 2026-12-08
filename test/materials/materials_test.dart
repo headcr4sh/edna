@@ -234,7 +234,9 @@ void main() {
     TrLocale.language = 'de';
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: MaterialsView(stacks: stacks))),
+      MaterialApp(
+        home: Scaffold(body: MaterialsView(stacks: stacks)),
+      ),
     );
     expect(find.text('Eisen'), findsOneWidget);
     expect(find.text('Rohstoffe'), findsOneWidget);
