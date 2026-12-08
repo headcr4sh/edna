@@ -1,10 +1,13 @@
+import 'package:edna/l10n/tr.dart';
+
 // Fallback implementation of the `input` library for platforms which cannot
 // emit key presses, see `key_event_emitter.dart`.
 
 /// `false` on platforms where key presses cannot be emitted.
 const supported = false;
 
-String? availabilityError() => 'Key presses cannot be emitted on this platform';
+String? availabilityError() =>
+    tr('Key presses cannot be emitted on this platform');
 
 Future<void> pressKey(final String key) async =>
     throw UnsupportedError('Pressing keys is not supported on this platform');

@@ -1,5 +1,6 @@
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/l10n/tr.dart';
 
 /// Why the ship does not react to [action] in the state [status] says, `null`
 /// if it does - or if E.D.N.A. does not know any reason.
@@ -17,12 +18,12 @@ String? shipControlBlockedReason(final GameAction action, final Status status) {
       GameAction.cargoScoop ||
       GameAction.hardpoints ||
       GameAction.flightAssist ||
-      GameAction.nightVision => 'Not available while docked.',
+      GameAction.nightVision => tr('Not available while docked.'),
       _ => null,
     };
   }
   if (status.landed && action == GameAction.supercruise) {
-    return 'Not available while landed.';
+    return tr('Not available while landed.');
   }
   return null;
 }

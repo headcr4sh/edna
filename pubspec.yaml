@@ -55,6 +55,11 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  fonts:
+    - family: Oxanium
+      fonts:
+        - asset: assets/fonts/Oxanium.ttf
+
   assets:
   - assets/icons/
   - assets/icons/1.5x/

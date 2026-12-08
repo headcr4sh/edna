@@ -60,7 +60,7 @@ Widget _screen(final Widget page) => MaterialApp(
   supportedLocales: AppLocalizations.supportedLocales,
   locale: const Locale('en'),
   darkTheme: EdnaTheme.darkTheme,
-  theme: EdnaTheme.lightTheme,
+  theme: EdnaTheme.darkTheme,
   themeMode: ThemeMode.dark,
   home: page,
 );

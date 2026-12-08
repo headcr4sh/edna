@@ -3,6 +3,7 @@ export './status_label.dart';
 import 'dart:convert' show jsonDecode;
 import 'dart:developer' as dev;
 import 'package:flutter/material.dart' show ChangeNotifier;
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:http/http.dart' as http;
 
@@ -110,7 +111,7 @@ class ServerStatus with ChangeNotifier {
 
     ServerStatus newStatus = ServerStatus(
       status: 'Unknown',
-      message: 'Refreshing...',
+      message: tr('Refreshing...'),
     );
     try {
       _refreshResponse = http.get(
@@ -123,8 +124,9 @@ class ServerStatus with ChangeNotifier {
           jsonDecode(response.body) as Map<String, dynamic>,
         );
       } else {
-        newStatus._message =
-            'Server returned status code ${response.statusCode}';
+        newStatus._message = tr('Server returned status code {code}', {
+          'code': response.statusCode,
+        });
       }
     } on Exception catch (e) {
       newStatus._message = e.toString();

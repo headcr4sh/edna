@@ -1,5 +1,6 @@
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +16,7 @@ class ChatPage extends StatelessWidget {
   Widget build(final BuildContext context) {
     final session = SessionStorage();
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
         builder: (final context, _) =>
@@ -36,6 +37,12 @@ const _channelNames = {
   'npc': 'NPC',
   'unknown': 'Other',
 };
+
+/// The name of [channel] in the language of the app.
+String _channelName(final String channel) {
+  final name = _channelNames[channel];
+  return name == null ? channel : tr(name);
+}
 
 IconData _channelIcon(final String channel) => switch (channel) {
   'local' => Icons.forum_outlined,
@@ -99,7 +106,7 @@ class _ChatViewState extends State<ChatView> {
             controller: _search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: 'Search messages and commanders',
+              hintText: tr('Search messages and commanders'),
               prefixIcon: const Icon(Icons.search),
               isDense: true,
               suffixIcon: query.isEmpty
@@ -125,7 +132,7 @@ class _ChatViewState extends State<ChatView> {
                     child: FilterChip(
                       key: ValueKey('channel-$channel'),
                       avatar: Icon(_channelIcon(channel), size: 16),
-                      label: Text(_channelNames[channel] ?? channel),
+                      label: Text(_channelName(channel)),
                       selected: !_hidden.contains(channel),
                       onSelected: (on) => setState(
                         () =>
@@ -138,7 +145,7 @@ class _ChatViewState extends State<ChatView> {
                   child: FilterChip(
                     key: const ValueKey('channel-npcs'),
                     avatar: const Icon(Icons.smart_toy_outlined, size: 16),
-                    label: const Text('NPCs'),
+                    label: Text(tr('NPCs')),
                     selected: _npcs,
                     onSelected: (on) => setState(() => _npcs = on),
                   ),
@@ -151,8 +158,8 @@ class _ChatViewState extends State<ChatView> {
               ? Center(
                   child: Text(
                     widget.messages.isEmpty
-                        ? 'Nothing has been said in this session yet.'
-                        : 'No message matches.',
+                        ? tr('Nothing has been said in this session yet.')
+                        : tr('No message matches.'),
                   ),
                 )
               : ListView.builder(
@@ -206,17 +213,19 @@ class _Bubble extends StatelessWidget {
                     Flexible(
                       child: Text(
                         m.own && m.to != null
-                            ? 'You → CMDR ${m.to}'
-                            : m.npc || m.own
+                            ? tr('You → CMDR {name}', {'name': m.to})
+                            : m.own
+                            ? tr(m.from)
+                            : m.npc
                             ? m.from
-                            : 'CMDR ${m.from}',
+                            : tr('CMDR {name}', {'name': m.from}),
                         style: theme.textTheme.labelLarge,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${_channelNames[m.channel] ?? m.channel} · $time',
+                      '${_channelName(m.channel)} · $time',
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
@@ -244,7 +253,7 @@ class _Bubble extends StatelessWidget {
                                   'Exobiologist',
                                 }.contains(d))
                                   Text(
-                                    '$d: $rank',
+                                    '${tr(d)}: $rank',
                                     key: ValueKey('rank-$name-$d'),
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: scheme.primary,

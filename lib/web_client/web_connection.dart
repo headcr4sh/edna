@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -120,7 +121,7 @@ class WebClientConnection extends ChangeNotifier
       switch (response.statusCode) {
         case 200:
           final token = body?['token'];
-          if (token is! String) return 'The server sent no token.';
+          if (token is! String) return tr('The server sent no token.');
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString(_tokenKey, token);
           await prefs.setString(
@@ -134,22 +135,30 @@ class WebClientConnection extends ChangeNotifier
           unawaited(_connectWhileOpen(++_generation));
           return null;
         case 409:
-          return 'The server is not in pairing mode. Open the preferences of '
-              'E.D.N.A. on the server and choose "Pair new device".';
+          return tr(
+            'The server is not in pairing mode. Open the preferences of '
+            'E.D.N.A. on the server and choose "Pair new device".',
+          );
         case 403:
           return switch (body?['error']) {
             'wrong_code' =>
               body?['attemptsLeft'] == 0
-                  ? 'Wrong code. Pairing mode ended: start it again on the '
-                        'server.'
-                  : 'Wrong code. ${body?['attemptsLeft']} attempts left.',
-            _ => 'The server refused this page.',
+                  ? tr(
+                      'Wrong code. Pairing mode ended: start it again on the '
+                      'server.',
+                    )
+                  : tr('Wrong code. {count} attempts left.', {
+                      'count': body?['attemptsLeft'],
+                    }),
+            _ => tr('The server refused this page.'),
           };
         default:
-          return 'The server answered ${response.statusCode}.';
+          return tr('The server answered {status}.', {
+            'status': response.statusCode,
+          });
       }
     } on Object catch (error) {
-      return 'Could not reach the server: $error';
+      return tr('Could not reach the server: {error}', {'error': error});
     }
   }
 
@@ -173,7 +182,7 @@ class WebClientConnection extends ChangeNotifier
     _channel = null;
     _authState.value = null;
     onGameState?.call(null);
-    _data.failAll('The connection to the server was lost.');
+    _data.failAll(tr('The connection to the server was lost.'));
     _set(WebLinkState.needsPairing);
   }
 
@@ -228,7 +237,7 @@ class WebClientConnection extends ChangeNotifier
       _channel = null;
       _authState.value = null;
       onGameState?.call(null);
-      _data.failAll('The connection to the server was lost.');
+      _data.failAll(tr('The connection to the server was lost.'));
       if (channel?.closeCode == Protocol.unpairedCloseCode) {
         // The server does not know this browser: the token is of no use.
         final prefs = await SharedPreferences.getInstance();
@@ -236,14 +245,16 @@ class WebClientConnection extends ChangeNotifier
         _token = null;
         _set(
           WebLinkState.unpaired,
-          'This browser is not paired with the server (any more). Pair it '
-          'again.',
+          tr(
+            'This browser is not paired with the server (any more). Pair it '
+            'again.',
+          ),
         );
         return;
       }
       _set(
         gotMessage ? WebLinkState.connecting : WebLinkState.failed,
-        gotMessage ? null : 'The server cannot be reached. Trying again…',
+        gotMessage ? null : tr('The server cannot be reached. Trying again…'),
       );
       await Future<void>.delayed(delay);
       if (delay < const Duration(seconds: 15)) delay *= 2;
@@ -300,7 +311,7 @@ class WebClientConnection extends ChangeNotifier
     final DataKind kind,
     final Map<String, Object?> params,
   ) => _data.request((final id) {
-    if (!isConnected) throw Exception('No connection to the server.');
+    if (!isConnected) throw Exception(tr('No connection to the server.'));
     _channel!.sink.add(DataRequestMessage(id, kind, params).encode());
   });
 
@@ -309,25 +320,30 @@ class WebClientConnection extends ChangeNotifier
       _send(KeyPressMessage(action).encode(), action.label);
 
   @override
-  Future<void> requestLogin() =>
-      _send(const AuthRequestMessage(AuthRequest.login).encode(), 'the login');
+  Future<void> requestLogin() => _send(
+    const AuthRequestMessage(AuthRequest.login).encode(),
+    tr('the login'),
+  );
 
   @override
   Future<void> requestLogout() => _send(
     const AuthRequestMessage(AuthRequest.logout).encode(),
-    'the logout',
+    tr('the logout'),
   );
 
   Future<void> _send(final String message, final String what) async {
     final channel = _channel;
     if (channel == null || !isConnected) {
-      throw ActionException('No connection to the E.D.N.A. server.');
+      throw ActionException(tr('No connection to the E.D.N.A. server.'));
     }
     try {
       channel.sink.add(message);
     } on Object catch (error) {
       throw ActionException(
-        'Could not send $what to the E.D.N.A. server: $error',
+        tr('Could not send {what} to the E.D.N.A. server: {error}', {
+          'what': what,
+          'error': error,
+        }),
       );
     }
   }

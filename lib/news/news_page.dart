@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'article.dart';
 import 'news.dart' as galnet;
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 
@@ -31,20 +32,20 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
       future: _newsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const EliteSpinner(
-            message: 'RECEIVING GALNET TRANSMISSION...',
+          return EliteSpinner(
+            message: tr('Receiving Galnet transmission...').toUpperCase(),
           );
         } else if (snapshot.hasError) {
           return Center(
             child: Text(
-              'Galnet Signal Error: ${snapshot.error}',
-              style: const TextStyle(color: Colors.redAccent),
+              tr('Galnet signal error: {error}', {'error': snapshot.error}),
+              style: TextStyle(color: EdnaTheme.danger),
             ),
           );
         } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return Center(
             child: Text(
-              'NO GALNET DISPATCHES FOUND.',
+              tr('No Galnet dispatches found.').toUpperCase(),
               style: TextStyle(color: EdnaTheme.orange),
             ),
           );
@@ -170,7 +171,7 @@ class ArticleDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('GALNET TRANSMISSION'),
+        title: Text(tr('Galnet transmission').toUpperCase()),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
@@ -190,7 +191,9 @@ class ArticleDetailPage extends StatelessWidget {
                   Icon(Icons.satellite_alt, color: EdnaTheme.orange, size: 18),
                   const SizedBox(width: 8),
                   Text(
-                    'STATION DISPATCH • ${article.date}'.toUpperCase(),
+                    tr('Station dispatch • {date}', {
+                      'date': article.date,
+                    }).toUpperCase(),
                     style: TextStyle(
                       color: EdnaTheme.darkOrange,
                       fontSize: 11,

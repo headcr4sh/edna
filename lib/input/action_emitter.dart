@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'package:flutter/foundation.dart' show Listenable;
 
 import './game_action.dart';
@@ -133,15 +134,19 @@ final class LocalActionEmitter implements ActionEmitter {
     }
     final bindingsError = bindings.lastError;
     if (bindingsError != null) {
-      return 'The key bindings in ${bindings.file.path} cannot be read: '
-          '$bindingsError';
+      return tr('The key bindings in {path} cannot be read: {error}', {
+        'path': bindings.file.path,
+        'error': bindingsError,
+      });
     }
     if (!bindings.isAvailable) {
       return bindings.file.existsSync()
-          ? 'The key bindings in ${bindings.file.path} have not been read, '
-                'yet.'
-          : 'The key bindings of Elite Dangerous are not in '
-                '${bindings.file.path}.';
+          ? tr('The key bindings in {path} have not been read, yet.', {
+              'path': bindings.file.path,
+            })
+          : tr('The key bindings of Elite Dangerous are not in {path}.', {
+              'path': bindings.file.path,
+            });
     }
     return null;
   }
@@ -187,8 +192,11 @@ final class LocalActionEmitter implements ActionEmitter {
       await _pressKey(binding.key);
     } on Object catch (error) {
       throw ActionException(
-        'Could not press the key "${binding.key}" of '
-        '${action.label}: $error',
+        tr('Could not press the key "{key}" of {action}: {error}', {
+          'key': binding.key,
+          'action': action.label,
+          'error': error,
+        }),
       );
     }
   }
@@ -200,16 +208,23 @@ final class LocalActionEmitter implements ActionEmitter {
   String _unboundMessage(final GameAction action) {
     final control = bindings.action(action.bindingName);
     if (control == null) {
-      return '${action.label} is not part of the key bindings in '
-          '${bindings.file.path}.';
+      return tr('{action} is not part of the key bindings in {path}.', {
+        'action': action.label,
+        'path': bindings.file.path,
+      });
     }
     if (!control.isBound) {
-      return '${action.label} has no key binding. Bind it in Elite Dangerous '
-          'under Options - Controls.';
+      return tr(
+        '{action} has no key binding. Bind it in Elite Dangerous under '
+        'Options - Controls.',
+        {'action': action.label},
+      );
     }
     final binding = control.bindings.first;
-    return '${action.label} is bound to "${binding.key}" on '
-        '${binding.device}, which E.D.N.A. cannot press.';
+    return tr(
+      '{action} is bound to "{key}" on {device}, which E.D.N.A. cannot press.',
+      {'action': action.label, 'key': binding.key, 'device': binding.device},
+    );
   }
 
   @override
@@ -243,8 +258,11 @@ final class RemoteActionEmitter implements ActionEmitter {
   @override
   String? get unavailableReason => transport.isConnected
       ? null
-      : 'This E.D.N.A. instance is not connected to $serverName, which emits '
-            'the key presses.';
+      : tr(
+          'This E.D.N.A. instance is not connected to {server}, which emits '
+          'the key presses.',
+          {'server': serverName},
+        );
 
   /// Key bindings are only known to the server, so every action is assumed to
   /// be available as long as the connection works.
@@ -269,8 +287,11 @@ final class RemoteActionEmitter implements ActionEmitter {
       rethrow;
     } on Object catch (error) {
       throw ActionException(
-        //
-        'Could not send ${action.label} to $serverName: $error',
+        tr('Could not send {action} to {server}: {error}', {
+          'action': action.label,
+          'server': serverName,
+          'error': error,
+        }),
       );
     }
   }

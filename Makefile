@@ -28,19 +28,19 @@ prepare pubspec.lock: pubspec.yaml
 
 .PHONY: webclient
 webclient:
-	@# The web client E.D.N.A. servers deliver to browsers. Put build/web in a
-	@# directory called `webclient` next to the executable, or point EDNA_WEB_DIR
-	@# to it. All resources are local: servers are usually without internet.
-	@$(FLUTTER) build web -t lib/main_web.dart --release --no-web-resources-cdn --pwa-strategy=none
+	@# The web client E.D.N.A. servers deliver to browsers, built into
+	@# build/webclient when missing or older than its sources. The desktop
+	@# builds put it in a directory called `webclient` next to the executable.
+	@cmake -DPROJECT_DIR=$(CURDIR) -DFLUTTER=$(FLUTTER) -P tool/build_webclient.cmake
 
 .PHONY: web
 web build/web/.last_build_id:
 	@$(FLUTTER) build web $(FLUTTER_OPTS)
 
-build/linux/x64/debug/bundle/$(PROJECT_NAME):
+build/linux/x64/debug/bundle/$(PROJECT_NAME): webclient
 	@$(FLUTTER) build linux $(FLUTTER_OPTS) --target-platform=linux-x64 --debug
 
-build/linux/x64/release/bundle/$(PROJECT_NAME):
+build/linux/x64/release/bundle/$(PROJECT_NAME): webclient
 	@$(FLUTTER) build linux $(FLUTTER_OPTS) --target-platform=linux-x64 --release
 
 .PHONY: linux-x64

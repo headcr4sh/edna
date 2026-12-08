@@ -1,3 +1,5 @@
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show Timer;
 import 'dart:io' show Platform;
 import 'dart:ui' show FontFeature;
@@ -36,11 +38,13 @@ class PairedClientsList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (clients.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
-                'No device is paired yet. Only paired devices can connect to '
-                'this E.D.N.A. server.',
+                tr(
+                  'No device is paired yet. Only paired devices can connect to '
+                  'this E.D.N.A. server.',
+                ),
               ),
             ),
           for (final client in clients)
@@ -48,7 +52,7 @@ class PairedClientsList extends StatelessWidget {
               leading: const Icon(Icons.devices_outlined),
               title: Text(client.name),
               subtitle: Text(
-                '${isWebFingerprint(client.fingerprint) ? 'Web browser · ' : ''}'
+                '${isWebFingerprint(client.fingerprint) ? '${tr('Web browser')} · ' : ''}'
                 '${client.id}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -57,14 +61,14 @@ class PairedClientsList extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!server.isRunning)
-                    const LinkBadge(LinkBadgeState.idle, 'Server stopped')
+                    LinkBadge(LinkBadgeState.idle, tr('Server stopped'))
                   else if (server.isClientConnected(client.fingerprint))
-                    const LinkBadge(LinkBadgeState.up, 'Connected')
+                    LinkBadge(LinkBadgeState.up, tr('Connected'))
                   else
-                    const LinkBadge(LinkBadgeState.idle, 'Not connected'),
+                    LinkBadge(LinkBadgeState.idle, tr('Not connected')),
                   IconButton(
                     icon: const Icon(Icons.link_off),
-                    tooltip: 'Unpair',
+                    tooltip: tr('Unpair'),
                     onPressed: () => EdnaTrust().forgetClient(client.id),
                   ),
                 ],
@@ -75,14 +79,16 @@ class PairedClientsList extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: LinkBadge(
                 LinkBadgeState.pending,
-                '${server.browsersConnecting} browser(s) connecting…',
+                tr('{count} browser(s) connecting…', {
+                  'count': server.browsersConnecting,
+                }),
               ),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: FilledButton.icon(
               icon: const Icon(Icons.qr_code_2),
-              label: const Text('Pair new device'),
+              label: Text(tr('Pair new device')),
               onPressed: () => showPairingModeDialog(context),
             ),
           ),
@@ -101,15 +107,17 @@ Future<void> showPairingModeDialog(final BuildContext context) async {
     await showDialog<void>(
       context: context,
       builder: (final context) => AlertDialog(
-        title: const Text('Server not running'),
-        content: const Text(
-          'Pairing needs the E.D.N.A. server, which only runs while the game '
-          'does and E.D.N.A. is in server mode.',
+        title: Text(tr('Server not running')),
+        content: Text(
+          tr(
+            'Pairing needs the E.D.N.A. server, which only runs while the game '
+            'does and E.D.N.A. is in server mode.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(tr('Close')),
           ),
         ],
       ),
@@ -186,14 +194,16 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
     final seconds = remaining.inSeconds.clamp(0, 1 << 30);
     final code = session.code;
     return AlertDialog(
-      title: const Text('Pair a new device'),
+      title: Text(tr('Pair a new device')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Scan this QR code with E.D.N.A. on the other device, or enter '
-              'the code there.',
+            Text(
+              tr(
+                'Scan this QR code with E.D.N.A. on the other device, or enter '
+                'the code there.',
+              ),
             ),
             const SizedBox(height: 16),
             Container(
@@ -230,12 +240,15 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
             ...[
               const SizedBox(height: 8),
               Text(
-                'Valid for another ${seconds ~/ 60}:'
-                '${(seconds % 60).toString().padLeft(2, '0')} minutes.',
+                tr('Valid for another {time} minutes.', {
+                  'time':
+                      '${seconds ~/ 60}:'
+                      '${(seconds % 60).toString().padLeft(2, '0')}',
+                }),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 8),
-              const Text('Or pair by address:'),
+              Text(tr('Or pair by address:')),
               for (final host in url.hosts)
                 SelectableText(
                   host.contains(':')
@@ -246,7 +259,7 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
               const SizedBox(height: 8),
               // Browsers need no app: the server delivers its web client, which
               // asks for the same code.
-              const Text('Or open in a browser and enter the code:'),
+              Text(tr('Or open in a browser and enter the code:')),
               for (final host in url.hosts)
                 SelectableText(
                   host.contains(':')
@@ -261,7 +274,7 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
       ],
     );
@@ -296,23 +309,23 @@ class PairedServersList extends StatelessWidget {
   }) {
     if (server.id != selectedId) {
       return announced
-          ? const LinkBadge(LinkBadgeState.idle, 'In network')
-          : const LinkBadge(LinkBadgeState.idle, 'Not selected');
+          ? LinkBadge(LinkBadgeState.idle, tr('In network'))
+          : LinkBadge(LinkBadgeState.idle, tr('Not selected'));
     }
     return switch (serverLinkState.value) {
-      ServerLinkState.connected => const LinkBadge(
+      ServerLinkState.connected => LinkBadge(
         LinkBadgeState.up,
-        'Connected',
+        tr('Connected'),
       ),
-      ServerLinkState.connecting => const LinkBadge(
+      ServerLinkState.connecting => LinkBadge(
         LinkBadgeState.pending,
-        'Connecting…',
+        tr('Connecting…'),
       ),
-      ServerLinkState.failed => const LinkBadge(
+      ServerLinkState.failed => LinkBadge(
         LinkBadgeState.down,
-        'Connection failed',
+        tr('Connection failed'),
       ),
-      null => const LinkBadge(LinkBadgeState.idle, 'Not connected'),
+      null => LinkBadge(LinkBadgeState.idle, tr('Not connected')),
     };
   }
 
@@ -343,12 +356,14 @@ class PairedServersList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (servers.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
-                'No server is paired yet. Put the server into pairing mode in '
-                'its preferences, then scan its QR code or enter its address '
-                'and code.',
+                tr(
+                  'No server is paired yet. Put the server into pairing mode '
+                  'in its preferences, then scan its QR code or enter its '
+                  'address and code.',
+                ),
               ),
             ),
           for (final server in servers)
@@ -382,7 +397,7 @@ class PairedServersList extends StatelessWidget {
                   ),
                   IconButton(
                     icon: const Icon(Icons.link_off),
-                    tooltip: 'Forget this server',
+                    tooltip: tr('Forget this server'),
                     onPressed: () async {
                       await EdnaTrust().forgetServer(server.id);
                       if (server.id == selectedId) onSelected(null);
@@ -393,11 +408,13 @@ class PairedServersList extends StatelessWidget {
               onTap: () => onSelected(server),
             ),
           if (discovered.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Text(
-                'Found in your network, not paired yet. Tap one and enter '
-                'the code its server shows:',
+                tr(
+                  'Found in your network, not paired yet. Tap one and enter '
+                  'the code its server shows:',
+                ),
               ),
             ),
             for (final svc in discovered)
@@ -427,13 +444,13 @@ class PairedServersList extends StatelessWidget {
               children: [
                 FilledButton.icon(
                   icon: const Icon(Icons.pin_outlined),
-                  label: const Text('Pair with code…'),
+                  label: Text(tr('Pair with code…')),
                   onPressed: () => _paired(showPairManuallyDialog(context)),
                 ),
                 if (canScanQrCodes)
                   OutlinedButton.icon(
                     icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('Scan QR code'),
+                    label: Text(tr('Scan QR code')),
                     onPressed: () => _paired(showQrScannerPage(context)),
                   ),
               ],
@@ -507,7 +524,7 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
         : _parseAddress(_address.text);
     final code = _code.text.replaceAll(RegExp(r'\s'), '');
     if (host.isEmpty || !RegExp(r'^\d{6}$').hasMatch(code)) {
-      setState(() => _error = 'Enter the address and the six digit code.');
+      setState(() => _error = tr('Enter the address and the six digit code.'));
       return;
     }
     setState(() {
@@ -536,8 +553,8 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
   Widget build(final BuildContext context) => AlertDialog(
     title: Text(
       widget.serverName == null
-          ? 'Pair with a server'
-          : 'Pair with ${widget.serverName}',
+          ? tr('Pair with a server')
+          : tr('Pair with {server}', {'server': widget.serverName}),
     ),
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -546,8 +563,8 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              'Enter the 6-digit code the server shows in its preferences '
-              '(Paired Devices, Pair new device).\n'
+              '${tr('Enter the 6-digit code the server shows in its preferences '
+              '(Paired Devices, Pair new device).')}\n'
               '${widget.host!.contains(':') ? '[${widget.host}]' : widget.host}'
               ':${widget.port ?? ednaPreferredPort}',
             ),
@@ -556,9 +573,9 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
           TextField(
             controller: _address,
             enabled: !_busy,
-            decoration: const InputDecoration(
-              labelText: 'Server address',
-              hintText: 'hostname, ip, hostname:port or [ipv6]:port',
+            decoration: InputDecoration(
+              labelText: tr('Server address'),
+              hintText: tr('hostname, ip, hostname:port or [ipv6]:port'),
             ),
           ),
         TextField(
@@ -569,7 +586,7 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           maxLength: 6,
           onSubmitted: (_) => _busy ? null : _pair(),
-          decoration: const InputDecoration(labelText: 'Pairing code'),
+          decoration: InputDecoration(labelText: tr('Pairing code')),
         ),
         if (_error != null)
           Padding(
@@ -589,9 +606,9 @@ class _PairManuallyDialogState extends State<_PairManuallyDialog> {
     actions: [
       TextButton(
         onPressed: _busy ? null : () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
-      FilledButton(onPressed: _busy ? null : _pair, child: const Text('Pair')),
+      FilledButton(onPressed: _busy ? null : _pair, child: Text(tr('Pair'))),
     ],
   );
 }
@@ -668,7 +685,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
 
   @override
   Widget build(final BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Scan the QR code of the server')),
+    appBar: AppBar(title: Text(tr('Scan the QR code of the server'))),
     body: Stack(
       children: [
         MobileScanner(onDetect: _onDetect),
@@ -700,9 +717,9 @@ class LinkBadge extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final color = switch (state) {
-      LinkBadgeState.up => Colors.greenAccent.shade400,
-      LinkBadgeState.pending => Colors.amber,
-      LinkBadgeState.down => Colors.redAccent,
+      LinkBadgeState.up => EdnaTheme.ok,
+      LinkBadgeState.pending => EdnaTheme.warn,
+      LinkBadgeState.down => EdnaTheme.danger,
       LinkBadgeState.idle => Colors.grey,
     };
     return Row(

@@ -1,3 +1,5 @@
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show unawaited;
 
 import 'package:edna/app_settings.dart';
@@ -49,11 +51,13 @@ class _SettingsPageState extends State<SettingsPage> {
   String _modeDescription(final EdnaAppMode mode) {
     switch (mode) {
       case EdnaAppMode.dummy:
-        return 'Shows example data without Elite Dangerous';
+        return tr('Shows example data without Elite Dangerous');
       case EdnaAppMode.server:
-        return 'Reads the journal and presses keys in Elite Dangerous';
+        return tr('Reads the journal and presses keys in Elite Dangerous');
       case EdnaAppMode.client:
-        return 'Shows the journal of the server and sends key presses to it';
+        return tr(
+          'Shows the journal of the server and sends key presses to it',
+        );
     }
   }
 
@@ -74,7 +78,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Preferences'),
+        title: Text(tr('Preferences')),
         centerTitle: true,
         actions: [
           // Re-reads the journal, which only instances reading it have. A client
@@ -83,32 +87,25 @@ class _SettingsPageState extends State<SettingsPage> {
           if (widget.onReset != null && _settings.mode != EdnaAppMode.client)
             IconButton(
               icon: const Icon(Icons.refresh),
-              tooltip: 'Reset and restart event source',
+              tooltip: tr('Reset and restart event source'),
               onPressed: widget.onReset,
             ),
         ],
       ),
       body: SettingsList(
-        // Give it a more modern, slightly lighter look relying on Material3 defaults.
-        lightTheme: const SettingsThemeData(
-          settingsListBackground: Colors.transparent,
-          settingsSectionBackground: Colors.transparent,
-          dividerColor: Colors.black12,
-        ),
-        darkTheme: const SettingsThemeData(
-          settingsListBackground: Colors.transparent,
-          settingsSectionBackground: Colors.transparent,
-          dividerColor: Colors.white10,
-        ),
+        // Always the cockpit: the list must not pick light or dark colours
+        // of its own from the brightness of the device.
+        lightTheme: _hudSettingsTheme(),
+        darkTheme: _hudSettingsTheme(),
         sections: [
           SettingsSection(
-            title: const Text('Appearance'),
+            title: Text(tr('Appearance')),
             tiles: <CustomSettingsTile>[
               CustomSettingsTile(
                 child: _SettingTile(
                   leading: const Icon(Icons.language_outlined),
-                  title: 'Language',
-                  description: const Text('Choose the app display language'),
+                  title: tr('Language'),
+                  description: Text(tr('Choose the app display language')),
                   trailing: _PreferenceDropdown<Locale>(
                     value:
                         AppLocalizations.supportedLocales.contains(
@@ -132,65 +129,29 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ),
-              CustomSettingsTile(
-                child: _SettingTile(
-                  leading: const Icon(Icons.color_lens_outlined),
-                  title: 'Theme',
-                  description: const Text('Toggle light or dark mode'),
-                  trailing: _PreferenceDropdown<ThemeMode>(
-                    value: _settings.themeMode,
-                    onChanged: (final ThemeMode? newThemeMode) {
-                      if (newThemeMode != null) {
-                        setState(() => _settings.themeMode = newThemeMode);
-                      }
-                    },
-                    items: const <DropdownMenuItem<ThemeMode>>[
-                      DropdownMenuItem<ThemeMode>(
-                        value: ThemeMode.system,
-                        child: Text(
-                          'Device Default',
-                          style: TextStyle(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                      DropdownMenuItem<ThemeMode>(
-                        value: ThemeMode.light,
-                        child: Text(
-                          'Light',
-                          style: TextStyle(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                      DropdownMenuItem<ThemeMode>(
-                        value: ThemeMode.dark,
-                        child: Text(
-                          'Dark',
-                          style: TextStyle(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ],
           ),
           SettingsSection(
-            title: const Text('Behavior'),
+            title: Text(tr('Behavior')),
             tiles: [
               CustomSettingsTile(
                 child: ListenableBuilder(
                   listenable: EdnaTrust(),
                   builder: (final context, _) => _SettingTile(
                     leading: const Icon(Icons.badge_outlined),
-                    title: 'Device Name',
+                    title: tr('Device Name'),
                     value:
                         EdnaTrust().deviceName +
-                        (EdnaTrust().hasChosenName ? '' : ' (default)'),
-                    description: const Text(
-                      'How this device is shown on the devices it is paired '
-                      'with. Leave empty to use the name of the device.',
+                        (EdnaTrust().hasChosenName ? '' : tr(' (default)')),
+                    description: Text(
+                      tr(
+                        'How this device is shown on the devices it is paired '
+                        'with. Leave empty to use the name of the device.',
+                      ),
                     ),
                     onTap: () => _showTextDialog(
-                      title: 'Device Name',
-                      hint: 'Name of this device',
+                      title: tr('Device Name'),
+                      hint: tr('Name of this device'),
                       value: EdnaTrust().hasChosenName
                           ? EdnaTrust().deviceName
                           : '',
@@ -204,7 +165,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.settings_suggest_outlined),
-                    title: 'Operation Mode',
+                    title: tr('Operation Mode'),
                     description: Text(_modeDescription(_settings.mode)),
                     // The name of a mode does not always fit into the dropdown.
                     trailingTooltip: _settings.mode.displayName(context),
@@ -242,11 +203,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     listenable: serverConnectionIssue,
                     builder: (final context, _) => _SettingTile(
                       leading: const Icon(Icons.wifi_find_outlined),
-                      title: 'E.D.N.A Servers',
+                      title: tr('E.D.N.A Servers'),
                       description: Text(
                         serverConnectionIssue.value ??
-                            'Servers are paired once and then trusted by '
-                                'their certificate. Tap a server to use it.',
+                            tr(
+                              'Servers are paired once and then trusted by '
+                              'their certificate. Tap a server to use it.',
+                            ),
                       ),
                     ),
                   ),
@@ -259,12 +222,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               if (_settings.mode == EdnaAppMode.server)
-                const CustomSettingsTile(
+                CustomSettingsTile(
                   child: _SettingTile(
-                    leading: Icon(Icons.devices_outlined),
-                    title: 'Paired Devices',
+                    leading: const Icon(Icons.devices_outlined),
+                    title: tr('Paired Devices'),
                     description: Text(
-                      'Only paired devices can connect to this server.',
+                      tr('Only paired devices can connect to this server.'),
                     ),
                   ),
                 ),
@@ -275,10 +238,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.folder_outlined),
-                    title: 'Player Journal Location',
+                    title: tr('Player Journal Location'),
                     value: _settings.journalDirOverride?.isNotEmpty == true
                         ? _settings.journalDirOverride!
-                        : PlayerJournal.localJournalPath()?.path ?? 'Not found',
+                        : PlayerJournal.localJournalPath()?.path ??
+                              tr('Not found'),
                     description: _journalStatus(context),
                     onTap: () => _showJournalDirectoryDialog(context),
                   ),
@@ -288,31 +252,33 @@ class _SettingsPageState extends State<SettingsPage> {
           // The login is done here; servers perform it, clients ask them to.
           if (_settings.mode != EdnaAppMode.dummy)
             SettingsSection(
-              title: const Text('Frontier Account'),
-              tiles: const [CustomSettingsTile(child: FrontierAccountTile())],
+              title: Text(tr('Frontier Account')),
+              tiles: [CustomSettingsTile(child: FrontierAccountTile())],
             ),
           // Only a server instance talks to Frontier, see `FrontierAuth`. Its
           // settings rarely need a change, so they are only shown to experts.
           if (_settings.mode == EdnaAppMode.server && _settings.expertMode)
             SettingsSection(
-              title: const Text('Frontier Login'),
+              title: Text(tr('Frontier Login')),
               tiles: [
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.verified_user_outlined),
-                    title: 'Client Id',
+                    title: tr('Client Id'),
                     value: _frontierClientId.isEmpty
-                        ? 'Not configured'
+                        ? tr('Not configured')
                         : _frontierClientId,
-                    description: const Text(
-                      'E.D.N.A. logs players into Frontier on this machine: '
-                      'they enter their Frontier account in a browser, this '
-                      'instance receives the answer. Empty uses the client id '
-                      'built into E.D.N.A.',
+                    description: Text(
+                      tr(
+                        'E.D.N.A. logs players into Frontier on this machine: '
+                        'they enter their Frontier account in a browser, this '
+                        'instance receives the answer. Empty uses the client id '
+                        'built into E.D.N.A.',
+                      ),
                     ),
                     onTap: () => _showTextDialog(
-                      title: 'Frontier Client Id',
-                      hint: 'Id issued by the Frontier Auth service',
+                      title: tr('Frontier Client Id'),
+                      hint: tr('Id issued by the Frontier Auth service'),
                       value: _settings.frontierClientId,
                       save: (final String value) =>
                           _settings.frontierClientId = value,
@@ -322,17 +288,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.key_outlined),
-                    title: 'Client Secret',
+                    title: tr('Client Secret'),
                     value: _settings.frontierClientSecret.isEmpty
-                        ? 'None, E.D.N.A. logs in without one'
-                        : 'Configured',
-                    description: const Text(
-                      'Only needed for client ids which require one. It never '
-                      'leaves this machine.',
+                        ? tr('None, E.D.N.A. logs in without one')
+                        : tr('Configured'),
+                    description: Text(
+                      tr(
+                        'Only needed for client ids which require one. It never '
+                        'leaves this machine.',
+                      ),
                     ),
                     onTap: () => _showTextDialog(
-                      title: 'Frontier Client Secret',
-                      hint: 'Leave empty to log in without a secret',
+                      title: tr('Frontier Client Secret'),
+                      hint: tr('Leave empty to log in without a secret'),
                       value: _settings.frontierClientSecret,
                       obscure: true,
                       save: (final String value) =>
@@ -343,20 +311,23 @@ class _SettingsPageState extends State<SettingsPage> {
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.link_outlined),
-                    title: 'Redirect URI',
+                    title: tr('Redirect URI'),
                     value:
                         FrontierAuth().redirectUri ??
-                        'Not reachable until the server runs',
-                    description: const Text(
-                      'Where Frontier sends the player back to: HTTPS with the '
-                      'self-signed certificate of E.D.N.A. Register this '
-                      'address for your client id there. Change it only if you '
-                      'registered another HTTPS address.',
+                        tr('Not reachable until the server runs'),
+                    description: Text(
+                      tr(
+                        'Where Frontier sends the player back to: HTTPS with the '
+                        'self-signed certificate of E.D.N.A. Register this '
+                        'address for your client id there. Change it only if you '
+                        'registered another HTTPS address.',
+                      ),
                     ),
                     onTap: () => _showTextDialog(
-                      title: 'Frontier Redirect URI',
-                      hint:
-                          'Empty to use the address of this server on localhost',
+                      title: tr('Frontier Redirect URI'),
+                      hint: tr(
+                        'Empty to use the address of this server on localhost',
+                      ),
                       value: _settings.frontierRedirectUri,
                       save: (final String value) =>
                           _settings.frontierRedirectUri = value,
@@ -374,19 +345,21 @@ class _SettingsPageState extends State<SettingsPage> {
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.hub_outlined),
-                    title: 'API Key',
+                    title: tr('API Key'),
                     value: _settings.inaraApiKey?.isNotEmpty == true
-                        ? 'Configured'
-                        : 'Not configured',
-                    description: const Text(
-                      'inara.cz hands out an API key on the account page '
-                      'there. E.D.N.A. asks and reports with that key - it has '
-                      'nothing to do with the Frontier login above. Without a '
-                      'key nothing is fetched and nothing is sent.',
+                        ? tr('Configured')
+                        : tr('Not configured'),
+                    description: Text(
+                      tr(
+                        'inara.cz hands out an API key on the account page '
+                        'there. E.D.N.A. asks and reports with that key - it has '
+                        'nothing to do with the Frontier login above. Without a '
+                        'key nothing is fetched and nothing is sent.',
+                      ),
                     ),
                     onTap: () => _showTextDialog(
-                      title: 'Inara API Key',
-                      hint: 'Key from your account page at inara.cz',
+                      title: tr('Inara API Key'),
+                      hint: tr('Key from your account page at inara.cz'),
                       value: _settings.inaraApiKey,
                       obscure: true,
                       save: (final String value) {
@@ -399,11 +372,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.upload_outlined),
-                    title: 'Send Data to Inara',
-                    description: const Text(
-                      'Hands the jumps, dockings, ranks and statistics of the '
-                      'journal over to inara.cz, in batches of at most one '
-                      'request per minute. Off until you say otherwise.',
+                    title: tr('Send Data to Inara'),
+                    description: Text(
+                      tr(
+                        'Hands the jumps, dockings, ranks and statistics of the '
+                        'journal over to inara.cz, in batches of at most one '
+                        'request per minute. Off until you say otherwise.',
+                      ),
                     ),
                     trailing: Switch(
                       value: _settings.inaraSendData,
@@ -419,15 +394,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     builder: (final BuildContext context, final Widget? _) =>
                         _SettingTile(
                           leading: const Icon(Icons.person_search_outlined),
-                          title: 'Inara Profile',
+                          title: tr('Inara Profile'),
                           value:
                               Inara().profile ??
                               Inara().profileError ??
-                              'Not asked yet',
-                          description: const Text(
-                            'What inara.cz knows about the commander of '
-                            'this journal. Tap to ask again - an answer is '
-                            'kept for ten minutes.',
+                              tr('Not asked yet'),
+                          description: Text(
+                            tr(
+                              'What inara.cz knows about the commander of '
+                              'this journal. Tap to ask again - an answer is '
+                              'kept for ten minutes.',
+                            ),
                           ),
                           onTap: () => unawaited(Inara().refreshProfile()),
                         ),
@@ -439,15 +416,17 @@ class _SettingsPageState extends State<SettingsPage> {
           // performs: for clients and dummies the switch would do nothing.
           if (_settings.mode == EdnaAppMode.server)
             SettingsSection(
-              title: const Text('Expert'),
+              title: Text(tr('Expert')),
               tiles: [
                 CustomSettingsTile(
                   child: _SettingTile(
                     leading: const Icon(Icons.engineering_outlined),
-                    title: 'Expert Settings',
-                    description: const Text(
-                      'Shows the settings which rarely need a change, like the '
-                      'Frontier login of a server.',
+                    title: tr('Expert Settings'),
+                    description: Text(
+                      tr(
+                        'Shows the settings which rarely need a change, like the '
+                        'Frontier login of a server.',
+                      ),
                     ),
                     trailing: Switch(
                       value: _settings.expertMode,
@@ -473,7 +452,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _journalStatus(final BuildContext context) {
     final online = _playerJournal.status.online;
-    final color = online ? Colors.green : Colors.grey;
+    final color = online ? EdnaTheme.ok : Colors.grey;
     return Row(
       children: [
         Icon(
@@ -484,7 +463,9 @@ class _SettingsPageState extends State<SettingsPage> {
         const SizedBox(width: 4),
         Expanded(
           child: Text(
-            online ? 'Player Journal is Online' : 'Player Journal is Offline',
+            online
+                ? tr('Player Journal is Online')
+                : tr('Player Journal is Offline'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(
@@ -518,11 +499,11 @@ class _SettingsPageState extends State<SettingsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(textController.text),
-            child: const Text('Save'),
+            child: Text(tr('Save')),
           ),
         ],
       ),
@@ -547,21 +528,19 @@ class _SettingsPageState extends State<SettingsPage> {
     final newPath = await showDialog<String>(
       context: context,
       builder: (final context) => AlertDialog(
-        title: const Text('Override Journal Directory'),
+        title: Text(tr('Override Journal Directory')),
         content: TextField(
           controller: textController,
-          decoration: const InputDecoration(
-            hintText: 'Leave empty for defaults',
-          ),
+          decoration: InputDecoration(hintText: tr('Leave empty for defaults')),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(textController.text),
-            child: const Text('Save'),
+            child: Text(tr('Save')),
           ),
         ],
       ),
@@ -727,3 +706,17 @@ class _SettingTile extends StatelessWidget {
     );
   }
 }
+
+SettingsThemeData _hudSettingsTheme() => SettingsThemeData(
+  settingsListBackground: Colors.transparent,
+  settingsSectionBackground: Colors.transparent,
+  dividerColor: EdnaTheme.panelBorder.withValues(alpha: 0.5),
+  titleTextColor: EdnaTheme.orange,
+  settingsTileTextColor: EdnaTheme.textHighEmphasis,
+  tileDescriptionTextColor: EdnaTheme.label,
+  leadingIconsColor: EdnaTheme.label,
+  trailingTextColor: EdnaTheme.label,
+  inactiveTitleColor: EdnaTheme.textDisabled,
+  inactiveSubtitleColor: EdnaTheme.textDisabled,
+  tileHighlightColor: EdnaTheme.orange.withValues(alpha: 0.12),
+);

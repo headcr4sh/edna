@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'dart:async' show Timer, unawaited;
 
 import 'package:flutter/foundation.dart'
@@ -77,12 +78,13 @@ class FrontierAuth with ChangeNotifier {
   );
 
   /// What no instance can log in with, phrased for players.
-  static const AuthStateMessage _cannotLogIn = AuthStateMessage(
+  static AuthStateMessage get _cannotLogIn => AuthStateMessage(
     FrontierAuthStatus.failed,
-    message:
-        'This E.D.N.A. instance cannot log into Frontier. Start the E.D.N.A. '
-        'server on the machine Elite Dangerous runs on and log in there or '
-        'from a client.',
+    message: tr(
+      'This E.D.N.A. instance cannot log into Frontier. Start the E.D.N.A. '
+      'server on the machine Elite Dangerous runs on and log in there or '
+      'from a client.',
+    ),
   );
 
   /// The OAuth2 client of Frontier, only set in server mode.
@@ -183,10 +185,12 @@ class FrontierAuth with ChangeNotifier {
     }
     try {
       if (oauth.clientId.isEmpty) {
-        throw const FrontierAuthException(
-          'E.D.N.A. has no client id of its own at Frontier yet. Get one at '
-          'the Frontier Auth service and enter it in the preferences of the '
-          'E.D.N.A. server.',
+        throw FrontierAuthException(
+          tr(
+            'E.D.N.A. has no client id of its own at Frontier yet. Get one at '
+            'the Frontier Auth service and enter it in the preferences of the '
+            'E.D.N.A. server.',
+          ),
         );
       }
       _publish(
@@ -236,11 +240,14 @@ class FrontierAuth with ChangeNotifier {
       _publish(
         AuthStateMessage(FrontierAuthStatus.loggedIn, user: session.user),
       );
-      return 'Logged in as ${session.user ?? '<unknown>'} - you can close this '
-          'tab and start using E.D.N.A.';
+      return tr(
+        'Logged in as {user} - you can close this tab and start using '
+        'E.D.N.A.',
+        {'user': session.user ?? tr('<unknown>')},
+      );
     } on Object catch (error) {
       _fail(error);
-      return 'That did not work: ${_messageOf(_state)}';
+      return tr('That did not work: {reason}', {'reason': _messageOf(_state)});
     }
   }
 
@@ -297,9 +304,11 @@ class FrontierAuth with ChangeNotifier {
   String _redirectUri() {
     final uri = redirectUri;
     if (uri == null) {
-      throw const FrontierAuthException(
-        'This E.D.N.A. server cannot be reached by a browser, so it cannot '
-        'receive the login at Frontier.',
+      throw FrontierAuthException(
+        tr(
+          'This E.D.N.A. server cannot be reached by a browser, so it cannot '
+          'receive the login at Frontier.',
+        ),
       );
     }
     return uri;
@@ -483,7 +492,7 @@ class FrontierAuth with ChangeNotifier {
   };
 
   static String _messageOf(final AuthStateMessage state) =>
-      state.message ?? 'The login did not work.';
+      state.message ?? tr('The login did not work.');
 
   @override
   String toString() => 'FrontierAuth(${_state.status.name})';

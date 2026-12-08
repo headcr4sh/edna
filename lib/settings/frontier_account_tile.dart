@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
 import 'package:flutter/material.dart';
@@ -21,55 +22,60 @@ class FrontierAccountTile extends StatelessWidget {
           List<Widget> actions,
         ) = switch (state.status) {
           FrontierAuthStatus.loggedIn => (
-            'Logged in as ${state.user ?? '<unknown>'}',
+            tr('Logged in as {user}', {'user': state.user ?? '<unknown>'}),
             null,
             [
               OutlinedButton.icon(
                 key: const ValueKey('frontier-logout'),
                 onPressed: auth.logout,
                 icon: const Icon(Icons.logout),
-                label: const Text('Log out'),
+                label: Text(tr('Log out')),
               ),
             ],
           ),
           FrontierAuthStatus.awaitingLogin => (
-            'Waiting for the login at Frontier',
-            'Open this address in a browser on the machine the E.D.N.A. '
-                'server runs on:\n${state.loginUrl ?? '<none>'}\n'
-                'The login is performed by the server, so this device '
-                'never sees your Frontier password. The browser will warn '
-                'about the self-signed certificate of the server: accept '
-                'it to continue.',
+            tr('Waiting for the login at Frontier'),
+            tr(
+              'Open this address in a browser on the machine the E.D.N.A. '
+              'server runs on:\n{url}\n'
+              'The login is performed by the server, so this device '
+              'never sees your Frontier password. The browser will warn '
+              'about the self-signed certificate of the server: accept '
+              'it to continue.',
+              {'url': state.loginUrl ?? '<none>'},
+            ),
             [
               TextButton(
                 onPressed: auth.cancelLogin,
-                child: const Text('Do it later'),
+                child: Text(tr('Do it later')),
               ),
             ],
           ),
           FrontierAuthStatus.failed => (
-            'The login at Frontier did not work',
+            tr('The login at Frontier did not work'),
             state.message,
             [
               FilledButton.icon(
                 key: const ValueKey('frontier-login'),
                 onPressed: auth.login,
                 icon: const Icon(Icons.login),
-                label: const Text('Try again'),
+                label: Text(tr('Try again')),
               ),
             ],
           ),
           FrontierAuthStatus.loggedOut => (
-            'Not logged in',
-            'E.D.N.A. needs to know which player it is reading the '
-                'journal of and may ask Frontier for information about the '
-                'galaxy.',
+            tr('Not logged in'),
+            tr(
+              'E.D.N.A. needs to know which player it is reading the '
+              'journal of and may ask Frontier for information about the '
+              'galaxy.',
+            ),
             [
               FilledButton.icon(
                 key: const ValueKey('frontier-login'),
                 onPressed: auth.login,
                 icon: const Icon(Icons.login),
-                label: const Text('Log in with Frontier'),
+                label: Text(tr('Log in with Frontier')),
               ),
             ],
           ),

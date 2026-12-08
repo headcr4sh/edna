@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'dart:io'
@@ -38,16 +39,20 @@ final ValueNotifier<String?> serverConnectionIssue = ValueNotifier<String?>(
 String? pairingIssueOf(final Object error) {
   final text = error.toString();
   if (error is HandshakeException && text.contains('CERTIFICATE_VERIFY')) {
-    return 'The server presented a different certificate than the one this '
-        'device was paired with. Forget the server in the preferences and pair '
-        'again, if you trust it.';
+    return tr(
+      'The server presented a different certificate than the one this '
+      'device was paired with. Forget the server in the preferences and pair '
+      'again, if you trust it.',
+    );
   }
   if (error is WebSocketException ||
       error is HandshakeException ||
       (error is HttpException && text.contains('reset'))) {
-    return 'The server refused this device. It may have unpaired it. Pair '
-        'again: put the server into pairing mode (preferences, Paired '
-        'Devices), then forget the server here and pair with it anew.';
+    return tr(
+      'The server refused this device. It may have unpaired it. Pair '
+      'again: put the server into pairing mode (preferences, Paired '
+      'Devices), then forget the server here and pair with it anew.',
+    );
   }
   return null;
 }
@@ -233,7 +238,7 @@ Future<PairedPeer> pairWithServer({
       // the request above went through.
       final serverFp = serverFingerprintForProof ?? pinned.seenFingerprint;
       if (serverFp == null) {
-        throw PairingException('The server did not present a certificate.');
+        throw PairingException(tr('The server did not present a certificate.'));
       }
       request.write(
         jsonEncode({
@@ -256,24 +261,30 @@ Future<PairedPeer> pairWithServer({
       final body = await utf8.decodeStream(response);
       if (response.statusCode == HttpStatus.forbidden) {
         throw PairingException(
-          'The server refused the pairing code. Is the server in pairing '
-          'mode, and is the code still current?',
+          tr(
+            'The server refused the pairing code. Is the server in pairing '
+            'mode, and is the code still current?',
+          ),
         );
       }
       if (response.statusCode != HttpStatus.ok) {
         throw PairingException(
-          'The server answered ${response.statusCode} to the pairing request.',
+          tr('The server answered {status} to the pairing request.', {
+            'status': response.statusCode,
+          }),
         );
       }
       final decoded = jsonDecode(body);
       if (decoded is! Map<String, Object?>) {
-        throw PairingException('The server sent something unexpected.');
+        throw PairingException(tr('The server sent something unexpected.'));
       }
       answer = decoded;
     } on PairingException {
       rethrow;
     } on Object catch (error) {
-      throw PairingException('Could not reach the server: $error');
+      throw PairingException(
+        tr('Could not reach the server: {error}', {'error': error}),
+      );
     }
 
     final serverFingerprint = pinned.seenFingerprint;
@@ -284,7 +295,7 @@ Future<PairedPeer> pairWithServer({
         serverId is! String ||
         serverName is! String ||
         serverProof is! String) {
-      throw PairingException('The server sent something unexpected.');
+      throw PairingException(tr('The server sent something unexpected.'));
     }
     final expectedProof = pairingProof(
       code: code,
@@ -294,8 +305,10 @@ Future<PairedPeer> pairWithServer({
     );
     if (!constantTimeEquals(serverProof, expectedProof)) {
       throw PairingException(
-        'The server could not prove it knows the pairing code. '
-        'Somebody might be listening in, pairing was cancelled.',
+        tr(
+          'The server could not prove it knows the pairing code. '
+          'Somebody might be listening in, pairing was cancelled.',
+        ),
       );
     }
     final peer = PairedPeer(

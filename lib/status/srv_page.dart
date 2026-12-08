@@ -4,6 +4,7 @@ import 'package:edna/status/location_lamp.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/l10n/tr.dart';
 
 /// The state of the Surface Reconnaissance Vehicle the player is in. Shown
 /// only while the player is in an SRV, see `PlayerLocation`.
@@ -15,7 +16,7 @@ class SrvPage extends StatelessWidget {
     final session = SessionStorage();
     final journal = PlayerJournal();
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: Listenable.merge([session, journal]),
         builder: (final context, _) {
@@ -23,18 +24,18 @@ class SrvPage extends StatelessWidget {
             return const EliteSpinner(size: 80);
           }
           final status = journal.status;
-          final body = session.location?.body ?? 'Unknown';
+          final body = session.location?.body ?? tr('Unknown');
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(
-                    'Surface Vehicle',
+                    tr('Surface Vehicle'),
                     Icons.directions_car,
                   ),
                   LocationLamp(
-                    label: 'Surface',
+                    label: tr('Surface'),
                     isOn: true,
                     icon: Icons.public,
                     onText: '',
@@ -52,34 +53,34 @@ class SrvPage extends StatelessWidget {
               const SizedBox(height: 16),
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Systems', Icons.tune),
+                  EdnaTheme.buildHeader(tr('Systems'), Icons.tune),
                   LocationLamp(
-                    label: 'Lights',
+                    label: tr('Lights'),
                     isOn: status.lightsOn,
                     icon: Icons.light_mode_outlined,
                   ),
                   LocationLamp(
-                    label: 'High beams',
+                    label: tr('High beams'),
                     isOn: status.srvHighBeam,
                     icon: Icons.highlight,
                   ),
                   LocationLamp(
-                    label: 'Handbrake',
+                    label: tr('Handbrake'),
                     isOn: status.srvHandbrake,
                     icon: Icons.local_parking,
                   ),
                   LocationLamp(
-                    label: 'Turret deployed',
+                    label: tr('Turret deployed'),
                     isOn: status.srvTurretDeployed,
                     icon: Icons.gps_fixed,
                   ),
                   LocationLamp(
-                    label: 'Under ship',
+                    label: tr('Under ship'),
                     isOn: status.srvUnderShip,
                     icon: Icons.flight_takeoff,
                   ),
                   LocationLamp(
-                    label: 'Drive assist',
+                    label: tr('Drive assist'),
                     isOn: status.srvDriveAssist,
                     icon: Icons.assistant_outlined,
                   ),

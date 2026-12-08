@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/l10n/tr.dart';
 
 /// A lamp showing one state of the player, e.g. that the landing gear is down.
 ///
@@ -12,8 +13,8 @@ class LocationLamp extends StatelessWidget {
     required this.isOn,
     required this.icon,
     this.alarm = false,
-    this.onText = 'ON',
-    this.offText = 'OFF',
+    this.onText,
+    this.offText,
   });
 
   final String label;
@@ -22,14 +23,16 @@ class LocationLamp extends StatelessWidget {
 
   /// Whether [isOn] is a state to be worried about.
   final bool alarm;
-  final String onText;
-  final String offText;
+
+  /// Texts next to the lamp, `ON` and `OFF` if not given.
+  final String? onText;
+  final String? offText;
 
   @override
   Widget build(final BuildContext context) {
     final color = !isOn
         ? EdnaTheme.textDisabled
-        : (alarm ? Colors.redAccent : EdnaTheme.orange);
+        : (alarm ? EdnaTheme.danger : EdnaTheme.orange);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
@@ -65,7 +68,7 @@ class LocationLamp extends StatelessWidget {
           SizedBox(
             width: 44,
             child: Text(
-              isOn ? onText : offText,
+              isOn ? (onText ?? tr('ON')) : (offText ?? tr('OFF')),
               style: TextStyle(
                 color: color,
                 fontSize: 11,

@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:async' show Timer, unawaited;
 
@@ -197,12 +198,14 @@ class EdnaActions with ChangeNotifier {
       (EdnaAppMode.server, _) => (server ?? _localEmitter)(),
       (EdnaAppMode.client, final ActionTransport transport) =>
         RemoteActionEmitter(transport),
-      (EdnaAppMode.client, null) => const DisabledActionEmitter(
-        'This E.D.N.A. instance is in client mode but has no connection to '
-        'a server, which would emit the key presses.',
+      (EdnaAppMode.client, null) => DisabledActionEmitter(
+        tr(
+          'This E.D.N.A. instance is in client mode but has no connection to '
+          'a server, which would emit the key presses.',
+        ),
       ),
-      (EdnaAppMode.dummy, _) => const DisabledActionEmitter(
-        'E.D.N.A. is running in dummy mode, key presses are not emitted.',
+      (EdnaAppMode.dummy, _) => DisabledActionEmitter(
+        tr('E.D.N.A. is running in dummy mode, key presses are not emitted.'),
       ),
     };
   }
@@ -218,8 +221,10 @@ class EdnaActions with ChangeNotifier {
         'of Elite Dangerous: $error',
       );
       return DisabledActionEmitter(
-        'E.D.N.A. does not know where Elite Dangerous keeps its key '
-        'bindings on this platform.',
+        tr(
+          'E.D.N.A. does not know where Elite Dangerous keeps its key '
+          'bindings on this platform.',
+        ),
       );
     }
   }

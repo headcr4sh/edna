@@ -1,3 +1,5 @@
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
@@ -8,9 +10,17 @@ import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart' show QrPainter, QrVersions, QrEyeStyle, QrEyeShape, QrDataModuleStyle, QrDataModuleShape;
+import 'package:qr_flutter/qr_flutter.dart'
+    show
+        QrPainter,
+        QrVersions,
+        QrEyeStyle,
+        QrEyeShape,
+        QrDataModuleStyle,
+        QrDataModuleShape;
 
 /// [InfoPage] as a screen of its own, opened like the preferences are.
 class InfoScreen extends StatelessWidget {
@@ -21,7 +31,7 @@ class InfoScreen extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Status & Information')),
+    appBar: AppBar(title: Text(tr('Status & Information'))),
     body: InfoPage(connectionLine: connectionLine, webAddresses: webAddresses),
   );
 }
@@ -59,25 +69,29 @@ class InfoPage extends StatelessWidget {
         final scheme = Theme.of(context).colorScheme;
 
         final (Color serverColor, IconData serverIcon) = status.isGood
-            ? (Colors.green, Icons.cloud_done_outlined)
+            ? (EdnaTheme.ok, Icons.cloud_done_outlined)
             : status.isMaintenance
-            ? (Colors.red, Icons.cloud_off_outlined)
-            : (Colors.amber, Icons.cloud_queue_outlined);
+            ? (EdnaTheme.danger, Icons.cloud_off_outlined)
+            : (EdnaTheme.warn, Icons.cloud_queue_outlined);
 
         final (String loginText, Color loginColor) = switch (frontier.status) {
           FrontierAuthStatus.loggedIn => (
-            'Logged in as ${frontier.user ?? '<unknown>'}',
-            Colors.green,
+            tr('Logged in as {user}', {
+              'user': frontier.user ?? tr('<unknown>'),
+            }),
+            EdnaTheme.ok,
           ),
           FrontierAuthStatus.awaitingLogin => (
-            'Waiting for the login',
-            Colors.amber,
+            tr('Waiting for the login'),
+            EdnaTheme.warn,
           ),
           FrontierAuthStatus.failed => (
-            'Failed: ${frontier.message ?? 'unknown reason'}',
+            tr('Failed: {reason}', {
+              'reason': frontier.message ?? tr('unknown reason'),
+            }),
             scheme.error,
           ),
-          FrontierAuthStatus.loggedOut => ('Not logged in', Colors.grey),
+          FrontierAuthStatus.loggedOut => (tr('Not logged in'), Colors.grey),
         };
 
         return Align(
@@ -89,34 +103,37 @@ class InfoPage extends StatelessWidget {
               children: [
                 _InfoCard(
                   icon: serverIcon,
-                  title: 'Elite Dangerous servers',
-                  badge: _Badge(status.status ?? 'Unknown', serverColor),
+                  title: tr('Elite Dangerous servers'),
+                  badge: _Badge(tr(status.status ?? 'Unknown'), serverColor),
                   rows: [
-                    if (status.hasMessage) ('Message', status.message),
+                    if (status.hasMessage) (tr('Message'), status.message),
                     if (status.lastRefreshed != null)
-                      ('Checked', _time(status.lastRefreshed!)),
+                      (tr('Checked'), _time(status.lastRefreshed!)),
                   ],
                 ),
                 _InfoCard(
                   icon: Icons.account_circle_outlined,
-                  title: 'Frontier account',
+                  title: tr('Frontier account'),
                   badge: _Badge(loginText, loginColor),
-                  footnote: 'Log in and out in the preferences.',
+                  footnote: tr('Log in and out in the preferences.'),
                 ),
                 _InfoCard(
                   icon: Icons.sports_esports_outlined,
-                  title: 'Game',
+                  title: tr('Game'),
                   badge: _Badge(
-                    running ? 'Running' : 'Not running',
-                    running ? Colors.green : Colors.grey,
+                    running ? tr('Running') : tr('Not running'),
+                    running ? EdnaTheme.ok : Colors.grey,
                   ),
                   rows: [
                     if (running)
-                      ('Version', session.gameVersion.value ?? 'Unknown'),
+                      (
+                        tr('Version'),
+                        session.gameVersion.value ?? tr('Unknown'),
+                      ),
                     if (session.commander != null)
-                      ('Commander', session.commander!.name),
+                      (tr('Commander'), session.commander!.name),
                     if (running && session.location?.starsystem != null)
-                      ('System', session.location!.starsystem!),
+                      (tr('System'), session.location!.starsystem!),
                   ],
                 ),
                 if (webAddresses?.call() case final addresses?
@@ -126,19 +143,20 @@ class InfoPage extends StatelessWidget {
                   icon: Icons.info_outline,
                   title: 'E.D.N.A.',
                   rows: [
-                    ('Version', ednaVersion),
-                    ('Mode', _modeName(mode)),
+                    (tr('Version'), ednaVersion),
+                    (tr('Mode'), _modeName(mode)),
                     if (connectionLine != null)
-                      ('Server', connectionLine!())
+                      (tr('Server'), connectionLine!())
                     else if (mode == EdnaAppMode.client &&
                         serverLinkState.value != null)
-                      ('Server', describeServerLink()),
+                      (tr('Server'), describeServerLink()),
                     if (mode == EdnaAppMode.client)
-                      ('Journal', 'Read by the server')
+                      (tr('Journal'), tr('Read by the server'))
                     else
                       (
-                        'Journal',
-                        PlayerJournal.localJournalPath()?.path ?? 'Not found',
+                        tr('Journal'),
+                        PlayerJournal.localJournalPath()?.path ??
+                            tr('Not found'),
                       ),
                   ],
                 ),
@@ -151,9 +169,9 @@ class InfoPage extends StatelessWidget {
   }
 
   static String _modeName(final EdnaAppMode mode) => switch (mode) {
-    EdnaAppMode.server => 'Server',
-    EdnaAppMode.client => 'Client',
-    EdnaAppMode.dummy => 'Demo',
+    EdnaAppMode.server => tr('Server'),
+    EdnaAppMode.client => tr('Client'),
+    EdnaAppMode.dummy => tr('Demo'),
   };
 
   static String _time(final DateTime t) =>
@@ -256,7 +274,7 @@ class _WebAppCard extends StatelessWidget {
               children: [
                 Icon(Icons.language, color: theme.colorScheme.primary),
                 const SizedBox(width: 12),
-                Text('Web app', style: theme.textTheme.titleMedium),
+                Text(tr('Web app'), style: theme.textTheme.titleMedium),
               ],
             ),
             const SizedBox(height: 12),
@@ -297,9 +315,11 @@ class _WebAppCard extends StatelessWidget {
                         ),
                       const SizedBox(height: 8),
                       Text(
-                        'Open it in a browser on any device in this network '
-                        'and enter the pairing code. The browser warns about '
-                        'the self-signed certificate: that is expected.',
+                        tr(
+                          'Open it in a browser on any device in this network '
+                          'and enter the pairing code. The browser warns about '
+                          'the self-signed certificate: that is expected.',
+                        ),
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -327,10 +347,12 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(final BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-    decoration: BoxDecoration(
+    decoration: ShapeDecoration(
       color: color.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: color.withValues(alpha: 0.6)),
+      shape: HudCutBorder(
+        cut: 6,
+        side: BorderSide(color: color.withValues(alpha: 0.6)),
+      ),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -347,9 +369,9 @@ class _Badge extends StatelessWidget {
 String describeServerLink() {
   final issue = serverConnectionIssue.value;
   return switch (serverLinkState.value) {
-    ServerLinkState.connected => 'Connected',
-    ServerLinkState.connecting => 'Connecting…',
-    ServerLinkState.failed => issue ?? 'Connection failed',
-    null => 'None selected',
+    ServerLinkState.connected => tr('Connected'),
+    ServerLinkState.connecting => tr('Connecting…'),
+    ServerLinkState.failed => issue ?? tr('Connection failed'),
+    null => tr('None selected'),
   };
 }

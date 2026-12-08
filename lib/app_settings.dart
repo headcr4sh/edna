@@ -1,13 +1,12 @@
 import 'dart:io' show Platform;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
-import 'package:flutter/material.dart' show ChangeNotifier, Locale, ThemeMode;
+import 'package:flutter/material.dart' show ChangeNotifier, Locale;
 import 'package:logger/logger.dart' show Logger;
 import 'package:shared_preferences/shared_preferences.dart';
 
 final logger = Logger();
 
-const _appThemeKey = 'app.theme';
 const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
@@ -97,34 +96,6 @@ class EdnaAppSettings with ChangeNotifier {
         ? Locale(Platform.localeName)
         : Locale.fromSubtags(languageCode: languageCode);
   }
-
-  set themeMode(final ThemeMode? themeMode) {
-    Future<bool> f;
-    if (themeMode == null) {
-      f = _preferences.remove(_appThemeKey);
-    } else {
-      f = _preferences.setString(_appThemeKey, themeMode.name);
-    }
-    f.then(
-      (_) {
-        notifyListeners();
-        return true;
-      },
-      onError: (error, stackTrace) {
-        logger.e(
-          'Error while saving settings.',
-          error: error,
-          stackTrace: stackTrace is StackTrace ? stackTrace : null,
-        );
-        return false;
-      },
-    );
-  }
-
-  ThemeMode get themeMode => _isInitialized
-      ? (ThemeMode.values.asNameMap()[_preferences.getString(_appThemeKey)] ??
-            ThemeMode.system)
-      : ThemeMode.system;
 
   String? get journalDirOverride =>
       _isInitialized ? _preferences.getString(_appJournalDirOverrideKey) : null;

@@ -3,6 +3,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/wing/wing_model.dart';
 import 'package:flutter/material.dart';
+import 'package:edna/l10n/tr.dart';
 
 /// The wing the player is in: who flies with them and what was said. Only
 /// reachable while in a wing, see `_EdnaAppState._effectivePage`.
@@ -13,14 +14,14 @@ class WingPage extends StatelessWidget {
   Widget build(final BuildContext context) {
     final session = SessionStorage();
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
         builder: (final context, _) {
           if (session.isLoading) return const EliteSpinner(size: 80);
           final wing = session.wing;
           if (wing == null) {
-            return const Center(child: Text('You are not in a wing.'));
+            return Center(child: Text(tr('You are not in a wing.')));
           }
           return WingView(wing: wing);
         },
@@ -42,37 +43,37 @@ class WingView extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       children: [
         _Section(
-          title: 'Wing members (${wing.members.length})',
+          title: tr('Wing members ({count})', {'count': wing.members.length}),
           children: [
             if (wing.members.isEmpty)
-              Text('Nobody else in the wing yet.', style: text.bodySmall),
+              Text(tr('Nobody else in the wing yet.'), style: text.bodySmall),
             for (final name in wing.members)
               ListTile(
                 key: ValueKey('member-$name'),
                 dense: true,
                 leading: Icon(Icons.person, color: EdnaTheme.orange),
-                title: Text('CMDR $name'),
+                title: Text(tr('CMDR {name}', {'name': name})),
               ),
           ],
         ),
         if (wing.invited.isNotEmpty)
           _Section(
-            title: 'Invited',
+            title: tr('Invited'),
             children: [
               for (final name in wing.invited)
                 ListTile(
                   key: ValueKey('invited-$name'),
                   dense: true,
                   leading: const Icon(Icons.hourglass_empty),
-                  title: Text('CMDR $name'),
+                  title: Text(tr('CMDR {name}', {'name': name})),
                 ),
             ],
           ),
         _Section(
-          title: 'Wing channel',
+          title: tr('Wing channel'),
           children: [
             if (wing.activity.isEmpty)
-              Text('Nothing happened yet.', style: text.bodySmall),
+              Text(tr('Nothing happened yet.'), style: text.bodySmall),
             for (final e in wing.activity.reversed) _EntryTile(entry: e),
           ],
         ),
@@ -122,9 +123,10 @@ class _EntryTile extends StatelessWidget {
   Widget build(final BuildContext context) {
     final time = entry.at.toLocal().toString().substring(11, 16);
     final line = switch (entry.kind) {
-      'joined' => 'CMDR ${entry.name} joined the wing',
-      'invited' => 'CMDR ${entry.name} was invited',
-      _ => '${entry.name}: ${entry.text ?? ''}',
+      'joined' => tr('CMDR {name} joined the wing', {'name': entry.name}),
+      'invited' => tr('CMDR {name} was invited', {'name': entry.name}),
+      _ =>
+        '${entry.name == 'You' ? tr('You') : entry.name}: ${entry.text ?? ''}',
     };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),

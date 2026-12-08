@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:convert' show base64Url, jsonDecode, jsonEncode, utf8;
 import 'dart:math' show Random;
@@ -204,9 +205,11 @@ class FrontierOAuth {
         query['state'] != state) {
       _state = null;
       _codeVerifier = null;
-      throw const FrontierAuthException(
-        'This login does not match the one this E.D.N.A. instance started. '
-        'Ask the player to start the login again.',
+      throw FrontierAuthException(
+        tr(
+          'This login does not match the one this E.D.N.A. instance started. '
+          'Ask the player to start the login again.',
+        ),
       );
     }
     _state = null;
@@ -215,15 +218,18 @@ class FrontierOAuth {
       _codeVerifier = null;
       final description = query['error_description'];
       throw FrontierAuthException(
-        'Frontier did not log the player in: '
-        '${description == null || description.isEmpty ? error : description}',
+        tr('Frontier did not log the player in: {reason}', {
+          'reason': description == null || description.isEmpty
+              ? error
+              : description,
+        }),
       );
     }
     final code = query['code'];
     if (code == null || code.isEmpty) {
       _codeVerifier = null;
-      throw const FrontierAuthException(
-        'The response from Frontier carries no authorization code.',
+      throw FrontierAuthException(
+        tr('The response from Frontier carries no authorization code.'),
       );
     }
     final session = await _token({
@@ -245,9 +251,11 @@ class FrontierOAuth {
   Future<FrontierSession> refresh(final FrontierSession session) async {
     final refreshToken = session.refreshToken;
     if (refreshToken == null || refreshToken.isEmpty) {
-      throw const FrontierAuthException(
-        'The login at Frontier has expired and cannot be renewed. Ask the '
-        'player to log in again.',
+      throw FrontierAuthException(
+        tr(
+          'The login at Frontier has expired and cannot be renewed. Ask the '
+          'player to log in again.',
+        ),
       );
     }
     final refreshed = await _token({
@@ -338,19 +346,22 @@ class FrontierOAuth {
       json = jsonDecode(response.body);
     } on FormatException {
       throw FrontierAuthException(
-        'Frontier answered the token request with something that is not '
-        'JSON (HTTP ${response.statusCode}).',
+        tr(
+          'Frontier answered the token request with something that is not '
+          'JSON (HTTP {status}).',
+          {'status': response.statusCode},
+        ),
       );
     }
     if (json is! Map<String, Object?>) {
-      throw const FrontierAuthException(
-        'Frontier answered the token request without a JSON object.',
+      throw FrontierAuthException(
+        tr('Frontier answered the token request without a JSON object.'),
       );
     }
     final accessToken = json['access_token'];
     if (accessToken is! String || accessToken.isEmpty) {
-      throw const FrontierAuthException(
-        'Frontier did not hand out an access token.',
+      throw FrontierAuthException(
+        tr('Frontier did not hand out an access token.'),
       );
     }
     return FrontierSession(
@@ -375,7 +386,9 @@ class FrontierOAuth {
     } on Object {
       // Anything which is no error JSON at all ends up below.
     }
-    return 'Frontier answered with HTTP ${response.statusCode}.';
+    return tr('Frontier answered with HTTP {status}.', {
+      'status': response.statusCode,
+    });
   }
 
   /// When the tokens of a response stop being valid.

@@ -4,6 +4,7 @@ import 'package:edna/status/location_lamp.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/l10n/tr.dart';
 
 /// The state of the commander while on foot: suit, surroundings and where
 /// they are. Shown only while the player is on foot, see `PlayerLocation`.
@@ -15,7 +16,7 @@ class OnFootPage extends StatelessWidget {
     final session = SessionStorage();
     final journal = PlayerJournal();
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: Listenable.merge([session, journal]),
         builder: (final context, _) {
@@ -26,15 +27,15 @@ class OnFootPage extends StatelessWidget {
           final location = session.location;
           final where = location?.stationname?.isNotEmpty == true
               ? location!.stationname!
-              : (location?.body ?? location?.starsystem ?? 'Unknown');
+              : (location?.body ?? location?.starsystem ?? tr('Unknown'));
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Commander', Icons.person),
+                  EdnaTheme.buildHeader(tr('Commander'), Icons.person),
                   LocationLamp(
-                    label: session.commander?.name ?? 'CMDR UNKNOWN',
+                    label: session.commander?.name ?? tr('CMDR UNKNOWN'),
                     isOn: true,
                     icon: Icons.badge_outlined,
                     onText: '',
@@ -45,7 +46,7 @@ class OnFootPage extends StatelessWidget {
               const SizedBox(height: 16),
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Location', Icons.place),
+                  EdnaTheme.buildHeader(tr('Location'), Icons.place),
                   LocationLamp(
                     label: where,
                     isOn: true,
@@ -54,27 +55,27 @@ class OnFootPage extends StatelessWidget {
                     offText: '',
                   ),
                   LocationLamp(
-                    label: 'In station',
+                    label: tr('In station'),
                     isOn: status.onFootInStation,
                     icon: Icons.apartment,
                   ),
                   LocationLamp(
-                    label: 'On planet',
+                    label: tr('On planet'),
                     isOn: status.onFootOnPlanet,
                     icon: Icons.landscape,
                   ),
                   LocationLamp(
-                    label: 'Outside',
+                    label: tr('Outside'),
                     isOn: status.onFootExterior,
                     icon: Icons.terrain,
                   ),
                   LocationLamp(
-                    label: 'Hangar',
+                    label: tr('Hangar'),
                     isOn: status.onFootInHangar,
                     icon: Icons.warehouse_outlined,
                   ),
                   LocationLamp(
-                    label: 'Social space',
+                    label: tr('Social space'),
                     isOn: status.onFootSocialSpace,
                     icon: Icons.groups_outlined,
                   ),
@@ -83,47 +84,47 @@ class OnFootPage extends StatelessWidget {
               const SizedBox(height: 16),
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Suit', Icons.checkroom),
+                  EdnaTheme.buildHeader(tr('Suit'), Icons.checkroom),
                   LocationLamp(
-                    label: 'Low health',
+                    label: tr('Low health'),
                     isOn: status.lowHealth,
                     alarm: true,
                     icon: Icons.favorite_border,
-                    onText: 'WARNING',
+                    onText: tr('WARNING'),
                   ),
                   LocationLamp(
-                    label: 'Low oxygen',
+                    label: tr('Low oxygen'),
                     isOn: status.lowOxygen,
                     alarm: true,
                     icon: Icons.air,
-                    onText: 'WARNING',
+                    onText: tr('WARNING'),
                   ),
                   LocationLamp(
-                    label: 'Too cold',
+                    label: tr('Too cold'),
                     isOn: status.cold,
                     alarm: true,
                     icon: Icons.ac_unit,
-                    onText: 'WARNING',
+                    onText: tr('WARNING'),
                   ),
                   LocationLamp(
-                    label: 'Too hot',
+                    label: tr('Too hot'),
                     isOn: status.hot,
                     alarm: true,
                     icon: Icons.whatshot,
-                    onText: 'WARNING',
+                    onText: tr('WARNING'),
                   ),
                   LocationLamp(
-                    label: 'Breathable atmosphere',
+                    label: tr('Breathable atmosphere'),
                     isOn: status.breathableAtmosphere,
                     icon: Icons.eco_outlined,
                   ),
                   LocationLamp(
-                    label: 'Aiming down sight',
+                    label: tr('Aiming down sight'),
                     isOn: status.aimDownSight,
                     icon: Icons.gps_fixed,
                   ),
                   LocationLamp(
-                    label: 'Gliding',
+                    label: tr('Gliding'),
                     isOn: status.glideMode,
                     icon: Icons.paragliding,
                   ),

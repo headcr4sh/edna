@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -54,6 +55,7 @@ class WebClientAssets {
     final candidates = <String>[
       ?Platform.environment['EDNA_WEB_DIR'],
       ..._besideExecutable(),
+      'build/webclient',
       'build/web',
     ];
     for (final path in candidates) {
@@ -153,12 +155,11 @@ void applyWebSecurityHeaders(final HttpResponse response) {
 }
 
 /// What a browser gets while the server has no web client to offer.
-const String webClientMissingPage = '''<!DOCTYPE html>
+String get webClientMissingPage =>
+    '''<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>E.D.N.A.</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body style="background:#000;color:#ff7100;font-family:sans-serif;padding:2em">
-<h1>E.D.N.A. server</h1>
-<p>This server is running, but it has no web client to deliver.</p>
-<p>Build it with <code>make webclient</code> and put the result in the
-<code>webclient</code> directory next to the E.D.N.A. executable (or point
-<code>EDNA_WEB_DIR</code> to it).</p></body></html>''';
+<h1>${tr('E.D.N.A. server')}</h1>
+<p>${tr('This server is running, but it has no web client to deliver.')}</p>
+<p>${tr('Build it with {make} and put the result in the {dir} directory next to the E.D.N.A. executable (or point {env} to it).', {'make': '<code>make webclient</code>', 'dir': '<code>webclient</code>', 'env': '<code>EDNA_WEB_DIR</code>'})}</p></body></html>''';

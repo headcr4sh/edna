@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -19,7 +20,7 @@ class SystemMapPage extends StatelessWidget {
   Widget build(final BuildContext context) {
     final session = SessionStorage();
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
         builder: (final context, _) {
@@ -28,9 +29,11 @@ class SystemMapPage extends StatelessWidget {
           }
           final map = session.systemMap;
           if (map == null) {
-            return const Center(
+            return Center(
               child: Text(
-                'The system is not known yet.\nJump or log in to see it here.',
+                tr(
+                  'The system is not known yet.\nJump or log in to see it here.',
+                ),
                 textAlign: TextAlign.center,
               ),
             );
@@ -71,11 +74,13 @@ class SystemMapView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (bodies.every((final b) => b.kind == BodyKind.barycentre))
-          const Padding(
-            padding: EdgeInsets.all(16),
+          Padding(
+            padding: const EdgeInsets.all(16),
             child: Text(
-              'No body of this system is known yet. Use the discovery scanner, '
-              'or wait for EDSM.',
+              tr(
+                'No body of this system is known yet. Use the discovery '
+                'scanner, or wait for EDSM.',
+              ),
             ),
           ),
         for (final root in tree.roots)
@@ -89,20 +94,27 @@ class SystemMapView extends StatelessWidget {
     final total = map.bodyCount;
     final scanned = map.bodies.where((final b) => b.scannedByPlayer).length;
     return [
-      total == null ? '$known bodies known' : '$known of $total bodies known',
-      if (scanned > 0) '$scanned scanned by you',
-      if (map.allBodiesFound) 'all bodies found',
+      total == null
+          ? tr('{known} bodies known', {'known': known})
+          : tr('{known} of {total} bodies known', {
+              'known': known,
+              'total': total,
+            }),
+      if (scanned > 0) tr('{count} scanned by you', {'count': scanned}),
+      if (map.allBodiesFound) tr('all bodies found'),
     ].join(' · ');
   }
 
   static String? _edsmNote(final EdsmStatus status) => switch (status) {
-    EdsmStatus.unknown => 'Asking EDSM…',
+    EdsmStatus.unknown => tr('Asking EDSM…'),
     EdsmStatus.ok => null,
-    EdsmStatus.stale =>
+    EdsmStatus.stale => tr(
       'EDSM could not be reached, showing what it said before.',
-    EdsmStatus.notKnown => 'EDSM does not know this system.',
-    EdsmStatus.unavailable =>
+    ),
+    EdsmStatus.notKnown => tr('EDSM does not know this system.'),
+    EdsmStatus.unavailable => tr(
       'EDSM could not be reached, showing only what you scanned.',
+    ),
   };
 }
 
@@ -227,23 +239,23 @@ class _BodyTile extends StatelessWidget {
         spacing: 4,
         children: [
           if (body.landable == true)
-            const Tooltip(
-              message: 'Landable',
+            Tooltip(
+              message: tr('Landable'),
               child: Icon(Icons.flight_land, size: 16),
             ),
           if (body.isTerraformable)
-            const Tooltip(
-              message: 'Terraformable',
+            Tooltip(
+              message: tr('Terraformable'),
               child: Icon(Icons.eco_outlined, size: 16),
             ),
           if (body.rings.isNotEmpty)
-            const Tooltip(
-              message: 'Rings',
+            Tooltip(
+              message: tr('Rings'),
               child: Icon(Icons.trip_origin, size: 16),
             ),
           if (body.volcanism != null)
-            const Tooltip(
-              message: 'Volcanism',
+            Tooltip(
+              message: tr('Volcanism'),
               child: Icon(Icons.local_fire_department_outlined, size: 16),
             ),
         ],
@@ -279,7 +291,7 @@ class _BodyTile extends StatelessWidget {
           ),
         if (body.materials.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Text('Materials', style: theme.textTheme.bodySmall),
+          Text(tr('Materials'), style: theme.textTheme.bodySmall),
           Wrap(
             spacing: 6,
             runSpacing: 4,
@@ -301,40 +313,56 @@ class _BodyTile extends StatelessWidget {
 
 /// The facts of [body] a player cares about, as label and value.
 List<(String, String)> _facts(final SystemBody b) => [
-  if (b.spectralClass != null) ('Spectral class', b.spectralClass!),
-  if (b.luminosity != null) ('Luminosity', b.luminosity!),
-  if (b.isScoopable != null) ('Fuel scoop', b.isScoopable! ? 'Yes' : 'No'),
+  if (b.spectralClass != null) (tr('Spectral class'), b.spectralClass!),
+  if (b.luminosity != null) (tr('Luminosity'), b.luminosity!),
+  if (b.isScoopable != null)
+    (tr('Fuel scoop'), b.isScoopable! ? tr('Yes') : tr('No')),
   if (b.ageMillionYears != null)
-    ('Age', '${_n(b.ageMillionYears!, 0)} million years'),
-  if (b.solarMasses != null) ('Mass', '${_n(b.solarMasses!, 3)} solar masses'),
-  if (b.earthMasses != null) ('Mass', '${_n(b.earthMasses!, 4)} Earth masses'),
-  if (b.solarRadii != null) ('Radius', '${_n(b.solarRadii!, 3)} solar radii'),
-  if (b.radiusKm != null) ('Radius', '${_n(b.radiusKm!, 0)} km'),
-  if (b.gravityG != null) ('Gravity', '${_n(b.gravityG!, 2)} g'),
-  if (b.temperatureK != null) ('Temperature', '${_n(b.temperatureK!, 0)} K'),
-  if (b.pressureAtm != null) ('Pressure', '${_n(b.pressureAtm!, 3)} atm'),
-  if (b.atmosphere != null) ('Atmosphere', b.atmosphere!),
-  if (b.volcanism != null) ('Volcanism', b.volcanism!),
-  if (b.terraformState != null) ('Terraforming', b.terraformState!),
-  if (b.landable != null) ('Landable', b.landable! ? 'Yes' : 'No'),
-  if (b.semiMajorAxisAu != null) ('Orbit', '${_n(b.semiMajorAxisAu!, 3)} AU'),
-  if (b.eccentricity != null) ('Eccentricity', _n(b.eccentricity!, 3)),
+    (
+      tr('Age'),
+      tr('{value} million years', {'value': _n(b.ageMillionYears!, 0)}),
+    ),
+  if (b.solarMasses != null)
+    (tr('Mass'), tr('{value} solar masses', {'value': _n(b.solarMasses!, 3)})),
+  if (b.earthMasses != null)
+    (tr('Mass'), tr('{value} Earth masses', {'value': _n(b.earthMasses!, 4)})),
+  if (b.solarRadii != null)
+    (tr('Radius'), tr('{value} solar radii', {'value': _n(b.solarRadii!, 3)})),
+  if (b.radiusKm != null) (tr('Radius'), '${_n(b.radiusKm!, 0)} km'),
+  if (b.gravityG != null) (tr('Gravity'), '${_n(b.gravityG!, 2)} g'),
+  if (b.temperatureK != null)
+    (tr('Temperature'), '${_n(b.temperatureK!, 0)} K'),
+  if (b.pressureAtm != null) (tr('Pressure'), '${_n(b.pressureAtm!, 3)} atm'),
+  if (b.atmosphere != null) (tr('Atmosphere'), b.atmosphere!),
+  if (b.volcanism != null) (tr('Volcanism'), b.volcanism!),
+  if (b.terraformState != null) (tr('Terraforming'), b.terraformState!),
+  if (b.landable != null) (tr('Landable'), b.landable! ? tr('Yes') : tr('No')),
+  if (b.semiMajorAxisAu != null)
+    (tr('Orbit'), '${_n(b.semiMajorAxisAu!, 3)} AU'),
+  if (b.eccentricity != null) (tr('Eccentricity'), _n(b.eccentricity!, 3)),
   if (b.orbitalPeriodDays != null)
-    ('Orbital period', '${_n(b.orbitalPeriodDays!, 2)} days'),
+    (
+      tr('Orbital period'),
+      tr('{value} days', {'value': _n(b.orbitalPeriodDays!, 2)}),
+    ),
   if (b.rotationPeriodDays != null)
     (
-      'Rotation',
-      '${_n(b.rotationPeriodDays!, 2)} days'
-          '${b.tidallyLocked == true ? ' (tidally locked)' : ''}',
+      tr('Rotation'),
+      b.tidallyLocked == true
+          ? tr('{value} days (tidally locked)', {
+              'value': _n(b.rotationPeriodDays!, 2),
+            })
+          : tr('{value} days', {'value': _n(b.rotationPeriodDays!, 2)}),
     ),
   if (b.rings.isNotEmpty)
     (
-      'Rings',
+      tr('Rings'),
       b.rings
           .map((r) => r.type == null ? r.name : '${r.name} (${r.type})')
           .join(', '),
     ),
-  if (b.wasDiscovered == false) ('Discovery', 'First discovered by you'),
+  if (b.wasDiscovered == false)
+    (tr('Discovery'), tr('First discovered by you')),
 ];
 
 String _n(final double v, final int digits) => v.toStringAsFixed(digits);

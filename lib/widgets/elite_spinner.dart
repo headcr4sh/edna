@@ -1,16 +1,13 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 
 class EliteSpinner extends StatefulWidget {
-  final String message;
+  final String? message;
   final double size;
 
-  const EliteSpinner({
-    super.key,
-    this.message = 'INITIALIZING SYSTEM DIAGNOSTICS...',
-    this.size = 90.0,
-  });
+  const EliteSpinner({super.key, this.message, this.size = 90.0});
 
   @override
   State<EliteSpinner> createState() => _EliteSpinnerState();
@@ -52,7 +49,8 @@ class _EliteSpinnerState extends State<EliteSpinner>
           ),
           const SizedBox(height: 24),
           Text(
-            widget.message.toUpperCase(),
+            (widget.message ?? tr('Initializing system diagnostics...'))
+                .toUpperCase(),
             style: TextStyle(
               color: EdnaTheme.orange,
               fontSize: 12,
@@ -62,9 +60,9 @@ class _EliteSpinnerState extends State<EliteSpinner>
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'PLEASE STAND BY',
-            style: TextStyle(
+          Text(
+            tr('Please stand by').toUpperCase(),
+            style: const TextStyle(
               color: EdnaTheme.textDisabled,
               fontSize: 10,
               letterSpacing: 1.5,

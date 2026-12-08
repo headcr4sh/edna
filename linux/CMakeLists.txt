@@ -99,6 +99,27 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
+# === E.D.N.A. web client ===
+# Servers deliver the web client to browsers. It is built (when missing or
+# older than its sources, see tool/build_webclient.cmake) before the app and
+# shipped in the bundle as `webclient`, next to the executable.
+set(EDNA_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_custom_target(edna_webclient ALL
+  COMMAND ${CMAKE_COMMAND} -DPROJECT_DIR=${EDNA_PROJECT_DIR}
+          -P ${EDNA_PROJECT_DIR}/tool/build_webclient.cmake
+  COMMENT "Building the E.D.N.A. web client"
+  VERBATIM)
+add_dependencies(${BINARY_NAME} edna_webclient)
+install(CODE "
+  if(EXISTS \"${EDNA_PROJECT_DIR}/build/webclient/index.html\")
+    file(REMOVE_RECURSE \"${CMAKE_INSTALL_PREFIX}/webclient\")
+    file(INSTALL \"${EDNA_PROJECT_DIR}/build/webclient/\"
+         DESTINATION \"${CMAKE_INSTALL_PREFIX}/webclient\")
+  else()
+    message(WARNING \"No E.D.N.A. web client to install\")
+  endif()
+  " COMPONENT Runtime)
+
 # Install the AOT library on non-Debug builds only.
 if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/system_lookup.dart';
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -83,7 +84,7 @@ class GalaxyMapPage extends StatelessWidget {
   Widget build(final BuildContext context) {
     final session = SessionStorage();
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
         builder: (final context, _) {
@@ -350,7 +351,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
               children: [
                 _MapButton(
                   icon: _searching ? Icons.search_off : Icons.search,
-                  tooltip: 'Search a system',
+                  tooltip: tr('Search a system'),
                   onPressed: () => setState(() {
                     _searching = !_searching;
                     if (!_searching) {
@@ -361,24 +362,24 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
                 ),
                 _MapButton(
                   icon: Icons.add,
-                  tooltip: 'Zoom in',
+                  tooltip: tr('Zoom in'),
                   onPressed: () => _zoomBy(1.6, size),
                 ),
                 _MapButton(
                   icon: Icons.remove,
-                  tooltip: 'Zoom out',
+                  tooltip: tr('Zoom out'),
                   onPressed: () => _zoomBy(1 / 1.6, size),
                 ),
                 _MapButton(
                   icon: Icons.my_location,
-                  tooltip: 'Where I am',
+                  tooltip: tr('Where I am'),
                   onPressed: widget.map.current == null
                       ? null
                       : () => _recenter(size),
                 ),
                 _MapButton(
                   icon: Icons.blur_circular,
-                  tooltip: 'The whole galaxy',
+                  tooltip: tr('The whole galaxy'),
                   onPressed: () => setState(() {
                     _userMoved = true;
                     _view = const GalaxyViewport(
@@ -466,9 +467,9 @@ class _SearchPanel extends StatelessWidget {
           controller: controller,
           autofocus: true,
           onChanged: onChanged,
-          decoration: const InputDecoration(
-            hintText: 'Search a system…',
-            prefixIcon: Icon(Icons.search),
+          decoration: InputDecoration(
+            hintText: tr('Search a system…'),
+            prefixIcon: const Icon(Icons.search),
             border: InputBorder.none,
           ),
         ),
@@ -479,7 +480,11 @@ class _SearchPanel extends StatelessWidget {
             title: Text(s.name),
             subtitle: from == null
                 ? null
-                : Text('${formatLightYears(s.distanceTo(from!))} away'),
+                : Text(
+                    tr('{distance} away', {
+                      'distance': formatLightYears(s.distanceTo(from!)),
+                    }),
+                  ),
             onTap: () => onPick(s),
           ),
       ],
@@ -536,14 +541,14 @@ class _Header extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            current?.name ?? 'Position unknown',
+            current?.name ?? tr('Position unknown'),
             style: TextStyle(
               color: EdnaTheme.orange,
               fontWeight: FontWeight.bold,
             ),
           ),
           Text(
-            '${map.visited.length} systems visited',
+            tr('{count} systems visited', {'count': map.visited.length}),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -624,16 +629,24 @@ class _SystemCard extends StatelessWidget {
                   ),
                   if (from != null && !here)
                     Text(
-                      '${formatLightYears(system.distanceTo(from!))} '
-                      'from ${from!.name}',
+                      tr('{distance} from {name}', {
+                        'distance': formatLightYears(system.distanceTo(from!)),
+                        'name': from!.name,
+                      }),
                       style: theme.bodySmall,
                     ),
-                  if (here) Text('You are here', style: theme.bodySmall),
+                  if (here) Text(tr('You are here'), style: theme.bodySmall),
                   if (system.visits != null)
                     Text(
-                      'Visited ${system.visits}×'
-                      '${system.lastVisit == null ? '' : ', last on '
-                                '${system.lastVisit!.toLocal().toString().substring(0, 10)}'}',
+                      system.lastVisit == null
+                          ? tr('Visited {count}×', {'count': system.visits})
+                          : tr('Visited {count}×, last on {date}', {
+                              'count': system.visits,
+                              'date': system.lastVisit!
+                                  .toLocal()
+                                  .toString()
+                                  .substring(0, 10),
+                            }),
                       style: theme.bodySmall,
                     ),
                   FutureBuilder<SystemDetails?>(
@@ -652,7 +665,7 @@ class _SystemCard extends StatelessWidget {
                       final d = snapshot.data;
                       if (d == null) {
                         return Text(
-                          'Details are not available right now.',
+                          tr('Details are not available right now.'),
                           style: theme.bodySmall,
                         );
                       }
@@ -660,28 +673,33 @@ class _SystemCard extends StatelessWidget {
                       final rows = <(String, String)>[
                         if (d.primaryStarType != null)
                           (
-                            'Star',
-                            '${d.primaryStarType}'
-                                '${d.primaryStarScoopable == true ? ' · scoopable' : ''}',
+                            tr('Star'),
+                            d.primaryStarScoopable == true
+                                ? tr('{type} · scoopable', {
+                                    'type': d.primaryStarType,
+                                  })
+                                : '${d.primaryStarType}',
                           ),
-                        if (d.allegiance != null) ('Allegiance', d.allegiance!),
-                        if (d.government != null) ('Government', d.government!),
+                        if (d.allegiance != null)
+                          (tr('Allegiance'), d.allegiance!),
+                        if (d.government != null)
+                          (tr('Government'), d.government!),
                         if (d.faction != null)
                           (
-                            'Controlling faction',
+                            tr('Controlling faction'),
                             '${d.faction}'
                                 '${d.factionState == null ? '' : ' (${d.factionState})'}',
                           ),
                         if (d.economy != null)
                           (
-                            'Economy',
+                            tr('Economy'),
                             '${d.economy}'
                                 '${d.secondEconomy == null || d.secondEconomy == 'None' ? '' : ' / ${d.secondEconomy}'}',
                           ),
-                        if (d.security != null) ('Security', d.security!),
+                        if (d.security != null) (tr('Security'), d.security!),
                         if (d.population != null)
-                          ('Population', _grouped(d.population!)),
-                        if (d.permit != null) ('Permit', d.permit!),
+                          (tr('Population'), _grouped(d.population!)),
+                        if (d.permit != null) (tr('Permit'), d.permit!),
                       ];
                       return Padding(
                         padding: const EdgeInsets.only(top: 6),

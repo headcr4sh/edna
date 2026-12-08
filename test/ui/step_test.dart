@@ -53,7 +53,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
         darkTheme: EdnaTheme.darkTheme,
-        theme: EdnaTheme.lightTheme,
+        theme: EdnaTheme.darkTheme,
         themeMode: ThemeMode.dark,
         home: const SettingsPage(),
       ),

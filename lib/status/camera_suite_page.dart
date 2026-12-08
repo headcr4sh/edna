@@ -4,6 +4,7 @@ import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:edna/l10n/tr.dart';
 
 /// The controls of the camera suite of Elite Dangerous: opening it, switching
 /// to the free camera, lens, and moving and turning the camera.
@@ -54,10 +55,10 @@ class _CameraSuitePageState extends State<CameraSuitePage> {
   Widget build(final BuildContext context) {
     final running = _session.isGameRunning;
     final reason = !running
-        ? 'No active game session. Controls disabled.'
+        ? tr('No active game session. Controls disabled.')
         : _actions.unavailableReason;
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: ListView(
         key: const PageStorageKey('camera-suite'),
         padding: const EdgeInsets.all(12),
@@ -65,67 +66,84 @@ class _CameraSuitePageState extends State<CameraSuitePage> {
           if (reason != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                reason,
-                style: const TextStyle(color: Colors.redAccent),
-              ),
+              child: Text(reason, style: TextStyle(color: EdnaTheme.danger)),
             ),
-          _panel('Camera', Icons.photo_camera, [
-            _button('Camera suite', Icons.photo_camera, GameAction.cameraSuite),
-            _button('Free camera', Icons.videocam, GameAction.freeCamera),
+          _panel(tr('Camera'), Icons.photo_camera, [
             _button(
-              'Hide / show HUD',
+              tr('Camera suite'),
+              Icons.photo_camera,
+              GameAction.cameraSuite,
+            ),
+            _button(tr('Free camera'), Icons.videocam, GameAction.freeCamera),
+            _button(
+              tr('Hide / show HUD'),
               Icons.hide_image,
               GameAction.freeCameraHud,
             ),
-            _button('Quit camera', Icons.close, GameAction.quitCamera),
+            _button(tr('Quit camera'), Icons.close, GameAction.quitCamera),
             _button(
-              'Previous vanity',
+              tr('Previous vanity'),
               Icons.chevron_left,
               GameAction.vanityPrevious,
             ),
-            _button('Next vanity', Icons.chevron_right, GameAction.vanityNext),
-          ]),
-          _panel('Lens & speed', Icons.camera, [
-            _button('Zoom in', Icons.zoom_in, GameAction.cameraZoomIn),
-            _button('Zoom out', Icons.zoom_out, GameAction.cameraZoomOut),
             _button(
-              'F-stop +',
+              tr('Next vanity'),
+              Icons.chevron_right,
+              GameAction.vanityNext,
+            ),
+          ]),
+          _panel(tr('Lens & speed'), Icons.camera, [
+            _button(tr('Zoom in'), Icons.zoom_in, GameAction.cameraZoomIn),
+            _button(tr('Zoom out'), Icons.zoom_out, GameAction.cameraZoomOut),
+            _button(
+              tr('F-stop +'),
               Icons.add_circle_outline,
               GameAction.cameraFStopUp,
             ),
             _button(
-              'F-stop −',
+              tr('F-stop −'),
               Icons.remove_circle_outline,
               GameAction.cameraFStopDown,
             ),
-            _button('Faster', Icons.fast_forward, GameAction.cameraFaster),
-            _button('Slower', Icons.fast_rewind, GameAction.cameraSlower),
+            _button(tr('Faster'), Icons.fast_forward, GameAction.cameraFaster),
+            _button(tr('Slower'), Icons.fast_rewind, GameAction.cameraSlower),
           ]),
-          _panel('Move (one nudge per tap)', Icons.open_with, [
-            _button('Forward', Icons.arrow_upward, GameAction.cameraForward),
+          _panel(tr('Move (one nudge per tap)'), Icons.open_with, [
             _button(
-              'Backward',
+              tr('Forward'),
+              Icons.arrow_upward,
+              GameAction.cameraForward,
+            ),
+            _button(
+              tr('Backward'),
               Icons.arrow_downward,
               GameAction.cameraBackward,
             ),
-            _button('Left', Icons.arrow_back, GameAction.cameraLeft),
-            _button('Right', Icons.arrow_forward, GameAction.cameraRight),
-            _button('Up', Icons.keyboard_double_arrow_up, GameAction.cameraUp),
+            _button(tr('Left'), Icons.arrow_back, GameAction.cameraLeft),
+            _button(tr('Right'), Icons.arrow_forward, GameAction.cameraRight),
             _button(
-              'Down',
+              tr('Up'),
+              Icons.keyboard_double_arrow_up,
+              GameAction.cameraUp,
+            ),
+            _button(
+              tr('Down'),
               Icons.keyboard_double_arrow_down,
               GameAction.cameraDown,
             ),
           ]),
-          _panel('Turn (one nudge per tap)', Icons.threesixty, [
-            _button('Pitch up', Icons.north, GameAction.cameraPitchUp),
-            _button('Pitch down', Icons.south, GameAction.cameraPitchDown),
-            _button('Yaw left', Icons.west, GameAction.cameraYawLeft),
-            _button('Yaw right', Icons.east, GameAction.cameraYawRight),
-            _button('Roll left', Icons.rotate_left, GameAction.cameraRollLeft),
+          _panel(tr('Turn (one nudge per tap)'), Icons.threesixty, [
+            _button(tr('Pitch up'), Icons.north, GameAction.cameraPitchUp),
+            _button(tr('Pitch down'), Icons.south, GameAction.cameraPitchDown),
+            _button(tr('Yaw left'), Icons.west, GameAction.cameraYawLeft),
+            _button(tr('Yaw right'), Icons.east, GameAction.cameraYawRight),
             _button(
-              'Roll right',
+              tr('Roll left'),
+              Icons.rotate_left,
+              GameAction.cameraRollLeft,
+            ),
+            _button(
+              tr('Roll right'),
               Icons.rotate_right,
               GameAction.cameraRollRight,
             ),

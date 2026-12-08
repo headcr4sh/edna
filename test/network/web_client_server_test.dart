@@ -129,7 +129,7 @@ void main() {
       // The token itself is not stored.
       expect(
         trust.clients.any(
-          (c) => c.toJson().toString().contains(ok.$2['token']),
+          (c) => c.toJson().toString().contains('${ok.$2['token']}'),
         ),
         isFalse,
       );
@@ -278,15 +278,18 @@ void main() {
       final client = RemoteData(
         persist: false,
       )..remote = connection.fetchData;
-      final first = await client.get(DataKind.edsmSystem, {'name': 'Sol'});
-      expect(first, {'kind': 'edsmSystem', 'name': 'Sol'});
-      expect(await client.get(DataKind.edsmSystem, {'name': 'Sol'}), first);
+      // The server keeps answers in SQLite between runs: ask for something it
+      // cannot have been asked before.
+      final name = 'Sol-${DateTime.now().microsecondsSinceEpoch}';
+      final first = await client.get(DataKind.edsmSystem, {'name': name});
+      expect(first, {'kind': 'edsmSystem', 'name': name});
+      expect(await client.get(DataKind.edsmSystem, {'name': name}), first);
       expect(asked, 1, reason: 'the second answer comes from the cache');
 
       RemoteData.instance.direct = (_, _) async => throw Exception('down');
       final other = RemoteData(persist: false)..remote = connection.fetchData;
       await expectLater(
-        other.get(DataKind.galnet, {'language': 'en'}),
+        other.get(DataKind.galnet, {'language': 'xx-$name'}),
         throwsException,
       );
     });

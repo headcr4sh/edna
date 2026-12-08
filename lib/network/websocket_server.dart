@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -897,13 +898,13 @@ class WebsocketServer {
     String message;
     if (handler == null) {
       request.response.statusCode = HttpStatus.serviceUnavailable;
-      message = 'This E.D.N.A. instance does not log into Frontier.';
+      message = tr('This E.D.N.A. instance does not log into Frontier.');
     } else {
       try {
         message = await handler(request.uri.queryParameters);
       } on Object catch (error) {
         request.response.statusCode = HttpStatus.badRequest;
-        message = 'The login did not work: $error';
+        message = tr('The login did not work: {error}', {'error': error});
       }
     }
     debugPrint(

@@ -1,5 +1,6 @@
 import 'dart:async' show StreamSubscription, Timer;
 import 'dart:convert' show JsonEncoder;
+import 'package:edna/l10n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'player_journal.dart'
@@ -70,13 +71,16 @@ class _PlayerJournalEventRecordLogWidgetState
   }
 
   String _formatTimeAgo(DateTime? time) {
-    if (time == null) return 'Never';
+    if (time == null) return tr('Never');
     final diff = DateTime.now().difference(time);
-    if (diff.inSeconds < 5) return 'Just now';
-    if (diff.inSeconds < 60) return '${diff.inSeconds}s ago';
+    if (diff.inSeconds < 5) return tr('Just now');
+    if (diff.inSeconds < 60) return tr('{s}s ago', {'s': diff.inSeconds});
     if (diff.inMinutes < 60)
-      return '${diff.inMinutes}m ${diff.inSeconds % 60}s ago';
-    return '${diff.inHours}h ${diff.inMinutes % 60}m ago';
+      return tr('{m}m {s}s ago', {
+        'm': diff.inMinutes,
+        's': diff.inSeconds % 60,
+      });
+    return tr('{h}h {m}m ago', {'h': diff.inHours, 'm': diff.inMinutes % 60});
   }
 
   List<PlayerJournalEventRecord> _getFilteredEvents() {
@@ -99,7 +103,8 @@ class _PlayerJournalEventRecordLogWidgetState
 
   Widget _buildTechnicalHUDHeader() {
     final activeFile =
-        widget._eventSource.activeFile ?? 'Tailing Live File Stream / Memory';
+        widget._eventSource.activeFile ??
+        tr('Tailing Live File Stream / Memory');
     final lastTimeStr = _formatTimeAgo(_lastMessageTime);
     final totalCount = _events.length;
     final eventTypesCount = _eventTypeCounts.keys.length;
@@ -127,7 +132,7 @@ class _PlayerJournalEventRecordLogWidgetState
               Icon(Icons.terminal, color: EdnaTheme.orange, size: 20),
               const SizedBox(width: 8),
               Text(
-                'DIAGNOSTIC EVENT STREAM MONITOR',
+                tr('DIAGNOSTIC EVENT STREAM MONITOR'),
                 style: TextStyle(
                   color: EdnaTheme.orange,
                   fontSize: 13,
@@ -142,13 +147,13 @@ class _PlayerJournalEventRecordLogWidgetState
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: _lastMessageTime == null
-                      ? Colors.redAccent
-                      : Colors.greenAccent,
+                      ? EdnaTheme.danger
+                      : EdnaTheme.ok,
                   boxShadow: [
                     BoxShadow(
                       color: _lastMessageTime == null
-                          ? Colors.red
-                          : Colors.greenAccent,
+                          ? EdnaTheme.danger
+                          : EdnaTheme.ok,
                       blurRadius: 6,
                     ),
                   ],
@@ -156,11 +161,11 @@ class _PlayerJournalEventRecordLogWidgetState
               ),
               const SizedBox(width: 6),
               Text(
-                _lastMessageTime == null ? 'IDLE' : 'LIVE',
+                _lastMessageTime == null ? tr('IDLE') : tr('LIVE'),
                 style: TextStyle(
                   color: _lastMessageTime == null
-                      ? Colors.redAccent
-                      : Colors.greenAccent,
+                      ? EdnaTheme.danger
+                      : EdnaTheme.ok,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.0,
@@ -175,19 +180,19 @@ class _PlayerJournalEventRecordLogWidgetState
             runSpacing: 8,
             children: [
               _buildInfoItem(
-                'TAILED FILE',
+                tr('TAILED FILE'),
                 activeFile,
                 Icons.insert_drive_file,
               ),
-              _buildInfoItem('LAST RECVD', lastTimeStr, Icons.access_time),
+              _buildInfoItem(tr('LAST RECVD'), lastTimeStr, Icons.access_time),
               _buildInfoItem(
-                'TOTAL EVENTS',
+                tr('TOTAL EVENTS'),
                 '$totalCount / $_maxEvents',
                 Icons.receipt_long,
               ),
               _buildInfoItem(
-                'EVENT TYPES',
-                '$eventTypesCount Registered',
+                tr('EVENT TYPES'),
+                tr('{count} Registered', {'count': eventTypesCount}),
                 Icons.category,
               ),
             ],
@@ -246,7 +251,7 @@ class _PlayerJournalEventRecordLogWidgetState
               onChanged: (val) => setState(() => _filterQuery = val),
               style: const TextStyle(color: Colors.white, fontSize: 13),
               decoration: InputDecoration(
-                hintText: 'Search raw payload or event type...',
+                hintText: tr('Search raw payload or event type...'),
                 hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
                 prefixIcon: Icon(
                   Icons.search,
@@ -284,16 +289,16 @@ class _PlayerJournalEventRecordLogWidgetState
               underline: const SizedBox(),
               icon: Icon(Icons.filter_list, color: EdnaTheme.orange, size: 18),
               style: TextStyle(color: EdnaTheme.orange, fontSize: 12),
-              hint: const Text(
-                'All Events',
-                style: TextStyle(color: Colors.white70, fontSize: 12),
+              hint: Text(
+                tr('All Events'),
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
               items: [
-                const DropdownMenuItem<String?>(
+                DropdownMenuItem<String?>(
                   value: null,
                   child: Text(
-                    'All Types',
-                    style: TextStyle(color: Colors.white70),
+                    tr('All Types'),
+                    style: const TextStyle(color: Colors.white70),
                   ),
                 ),
                 ...types.map(
@@ -339,8 +344,8 @@ class _PlayerJournalEventRecordLogWidgetState
                         const SizedBox(height: 12),
                         Text(
                           _events.isEmpty
-                              ? 'WAITING FOR EVENT STREAM DISPATCH...'
-                              : 'NO EVENTS MATCH FILTER',
+                              ? tr('WAITING FOR EVENT STREAM DISPATCH...')
+                              : tr('NO EVENTS MATCH FILTER'),
                           style: TextStyle(
                             color: EdnaTheme.orange,
                             fontSize: 13,

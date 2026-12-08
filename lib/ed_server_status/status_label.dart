@@ -1,3 +1,5 @@
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/material.dart';
 
 import './ed_server_status.dart';
@@ -15,19 +17,19 @@ class ServerStatusLabel extends StatelessWidget {
 
       decoration: BoxDecoration(
         color: status.isGood
-            ? Colors.green
+            ? EdnaTheme.ok
             : status.isMaintenance
-            ? Colors.red
-            : Colors.yellow,
+            ? EdnaTheme.danger
+            : EdnaTheme.warn,
       ),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         alignment: WrapAlignment.center,
         spacing: 8,
         children: [
-          Text('Server status:', style: TextStyle(color: Colors.white)),
+          Text(tr('Server status:'), style: TextStyle(color: Colors.white)),
           Text(
-            status.status ?? 'Unknown',
+            tr(status.status ?? 'Unknown'),
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),
           Icon(

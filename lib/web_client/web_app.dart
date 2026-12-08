@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -40,8 +41,10 @@ class EdnaWebApp extends StatelessWidget {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         darkTheme: EdnaTheme.darkTheme,
-        theme: EdnaTheme.lightTheme,
+        theme: EdnaTheme.darkTheme,
         themeMode: ThemeMode.dark,
+        builder: (context, child) =>
+            EdnaTheme.backdrop(child ?? const SizedBox.shrink()),
         home: ListenableBuilder(
           listenable: connection,
           builder: (final context, _) => switch (connection.state) {
@@ -108,12 +111,14 @@ class _WebPairingPageState extends State<WebPairingPage> {
             shrinkWrap: true,
             padding: const EdgeInsets.all(24),
             children: [
-              Text('Pair this browser', style: text.titleLarge),
+              Text(tr('Pair this browser'), style: text.titleLarge),
               const SizedBox(height: 8),
-              const Text(
-                'On the computer which runs Elite Dangerous, open the '
-                'preferences of E.D.N.A., choose "Pair new device" and enter '
-                'the six digits it shows.',
+              Text(
+                tr(
+                  'On the computer which runs Elite Dangerous, open the '
+                  'preferences of E.D.N.A., choose "Pair new device" and enter '
+                  'the six digits it shows.',
+                ),
               ),
               if (notice != null)
                 Padding(
@@ -132,14 +137,14 @@ class _WebPairingPageState extends State<WebPairingPage> {
                 autofocus: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Pairing code'),
+                decoration: InputDecoration(labelText: tr('Pairing code')),
                 onSubmitted: (_) => _pair(),
               ),
               TextField(
                 key: const ValueKey('pair-name'),
                 controller: _name,
-                decoration: const InputDecoration(
-                  labelText: 'Name of this browser',
+                decoration: InputDecoration(
+                  labelText: tr('Name of this browser'),
                 ),
               ),
               if (_error != null)
@@ -157,13 +162,15 @@ class _WebPairingPageState extends State<WebPairingPage> {
               FilledButton(
                 key: const ValueKey('pair-button'),
                 onPressed: _busy ? null : _pair,
-                child: Text(_busy ? 'Pairing…' : 'Pair'),
+                child: Text(_busy ? tr('Pairing…') : tr('Pair')),
               ),
               const SizedBox(height: 24),
               Text(
-                'The server uses a certificate it made itself, which is why '
-                'your browser warned you. Only enter the code if this address '
-                'is the one of your own computer.',
+                tr(
+                  'The server uses a certificate it made itself, which is why '
+                  'your browser warned you. Only enter the code if this '
+                  'address is the one of your own computer.',
+                ),
                 style: text.bodySmall,
               ),
             ],
@@ -195,6 +202,68 @@ class _Page {
 class _WebShellState extends State<WebShell> {
   String _selected = 'ship_controls';
 
+  /// The page the visitor was on when it stopped being viewable and which they
+  /// have not left since: it is shown again when it is back, see [_check].
+  bool _unavailableTold = false;
+  bool _seenAvailable = false;
+
+  bool _viewable(final String page) =>
+      widget.connection.state == WebLinkState.connected &&
+      (SessionStorage().isGameRunning ||
+          page == 'galaxy_map' ||
+          page == 'comms');
+
+  /// Tells the visitor when the page they are on is gone and when it is back.
+  /// The page stays selected, so it comes back by itself; going to another
+  /// page is the only thing which moves the visitor.
+  void _check() {
+    if (!mounted) return;
+    final viewable = _viewable(_selected);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (!viewable && _seenAvailable && !_unavailableTold) {
+      _unavailableTold = true;
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.connection.state != WebLinkState.connected
+                  ? tr(
+                      'The connection to the server is lost. The view opens again as soon as it is back.',
+                    )
+                  : tr(
+                      'Elite Dangerous is not running. The view opens again as soon as it is.',
+                    ),
+            ),
+          ),
+        );
+    } else if (viewable) {
+      if (_unavailableTold) {
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(tr('The view is available again.'))),
+          );
+      }
+      _seenAvailable = true;
+      _unavailableTold = false;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.connection.addListener(_check);
+    SessionStorage().addListener(_check);
+  }
+
+  @override
+  void dispose() {
+    widget.connection.removeListener(_check);
+    SessionStorage().removeListener(_check);
+    super.dispose();
+  }
+
   /// The pages which make sense now: where the player is decides which of the
   /// ship, SRV and on foot pages exist, and the wing page only while in a wing.
   List<_Page> _pages() {
@@ -203,50 +272,50 @@ class _WebShellState extends State<WebShell> {
       if (location == PlayerLocation.onFoot)
         _Page(
           'on_foot',
-          'On Foot',
+          tr('On Foot'),
           Icons.directions_walk,
           () => const OnFootPage(),
         )
       else if (location == PlayerLocation.srv)
-        _Page('srv', 'SRV', Icons.directions_car, () => const SrvPage())
+        _Page('srv', tr('SRV'), Icons.directions_car, () => const SrvPage())
       else ...[
         _Page(
           'ship_controls',
-          'Ship Controls',
+          tr('Ship Controls'),
           Icons.tune,
           () => const ShipControlsPage(),
         ),
         _Page(
           'ship_status',
-          'Ship Status',
+          tr('Ship Status'),
           Icons.rocket_launch,
           () => const ShipStatusPage(),
         ),
       ],
       _Page(
         'system_map',
-        'System Map',
+        tr('System Map'),
         Icons.public,
         () => const SystemMapPage(),
       ),
       _Page(
         'galaxy_map',
-        'Galaxy Map',
+        tr('Galaxy Map'),
         Icons.blur_circular,
         () => const GalaxyMapPage(),
       ),
       if (SessionStorage().wing != null)
-        _Page('wing', 'Wing', Icons.groups, () => const WingPage()),
+        _Page('wing', tr('Wing'), Icons.groups, () => const WingPage()),
       _Page(
         'camera_suite',
-        'Camera Suite',
+        tr('Camera Suite'),
         Icons.photo_camera,
         () => const CameraSuitePage(),
       ),
-      _Page('comms', 'Comms', Icons.forum_outlined, () => const ChatPage()),
+      _Page('comms', tr('Comms'), Icons.forum_outlined, () => const ChatPage()),
       _Page(
         'pilot_information',
-        'Pilot Information',
+        tr('Pilot Information'),
         Icons.person_outline,
         () => const PilotInformationPage(),
       ),
@@ -260,16 +329,16 @@ class _WebShellState extends State<WebShell> {
     final name = await showDialog<String>(
       context: context,
       builder: (final context) => AlertDialog(
-        title: const Text('Name of this browser'),
+        title: Text(tr('Name of this browser')),
         content: TextField(controller: controller, autofocus: true),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Rename'),
+            child: Text(tr('Rename')),
           ),
         ],
       ),
@@ -299,13 +368,13 @@ class _WebShellState extends State<WebShell> {
             IconButton(
               key: const ValueKey('info-button'),
               icon: const Icon(Icons.info_outline),
-              tooltip: 'Status & information',
+              tooltip: tr('Status & information'),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => InfoScreen(
                     connectionLine: () =>
-                        widget.connection.message ?? 'Connected',
+                        widget.connection.message ?? tr('Connected'),
                   ),
                 ),
               ),
@@ -317,27 +386,37 @@ class _WebShellState extends State<WebShell> {
             tilePadding: EdgeInsets.zero,
             children: [
               const EdnaDrawerHeader(),
-              for (final p in pages)
+              // Without the server there is nothing to show: no entries.
+              if (!connected)
                 ListTile(
-                  key: ValueKey('nav-${p.id}'),
-                  leading: Icon(p.icon),
-                  title: Text(p.title),
-                  subtitle: Text(
-                    p.id == 'system_map'
-                        ? SessionStorage().systemMap?.name ??
-                              navSubtitles['system_map']!
-                        : navSubtitles[p.id] ?? '',
-                  ),
-                  selected: p.id == page.id,
-                  onTap: () {
-                    setState(() => _selected = p.id);
-                    Scaffold.maybeOf(context)?.closeDrawer();
-                  },
+                  leading: const Icon(Icons.cloud_off),
+                  title: Text(tr('No connection to the server')),
                 ),
+              if (connected)
+                for (final p in pages)
+                  ListTile(
+                    key: ValueKey('nav-${p.id}'),
+                    leading: Icon(p.icon),
+                    title: Text(p.title.toUpperCase()),
+                    subtitle: Text(
+                      p.id == 'system_map'
+                          ? SessionStorage().systemMap?.name ??
+                                navSubtitle('system_map')
+                          : navSubtitle(p.id),
+                    ),
+                    selected: p.id == page.id,
+                    onTap: () {
+                      setState(() {
+                        _selected = p.id;
+                        _unavailableTold = false;
+                      });
+                      Scaffold.maybeOf(context)?.closeDrawer();
+                    },
+                  ),
               const Divider(),
               ListTile(
                 leading: const Icon(Icons.edit),
-                title: const Text('Rename this browser'),
+                title: Text(tr('Rename this browser')),
                 subtitle: Text(widget.connection.deviceName),
                 onTap: () {
                   Scaffold.maybeOf(context)?.closeDrawer();
@@ -346,7 +425,7 @@ class _WebShellState extends State<WebShell> {
               ),
               ListTile(
                 leading: const Icon(Icons.link_off),
-                title: const Text('Forget this pairing'),
+                title: Text(tr('Forget this pairing')),
                 onTap: () {
                   Scaffold.maybeOf(context)?.closeDrawer();
                   widget.connection.forget();
@@ -360,14 +439,16 @@ class _WebShellState extends State<WebShell> {
             if (!connected)
               MaterialBanner(
                 content: Text(
-                  widget.connection.message ?? 'Connecting to the server…',
+                  widget.connection.message ?? tr('Connecting to the server…'),
                 ),
                 actions: const [SizedBox.shrink()],
               ),
             Expanded(
               child:
                   !connected ||
-                      (!running && page.id != 'galaxy_map' && page.id != 'comms')
+                      (!running &&
+                          page.id != 'galaxy_map' &&
+                          page.id != 'comms')
                   ? _NotRunning(connected: connected)
                   : page.build(),
             ),
@@ -396,8 +477,8 @@ class _NotRunning extends StatelessWidget {
         const SizedBox(height: 16),
         Text(
           connected
-              ? 'Elite Dangerous is not running.'
-              : 'Waiting for the server…',
+              ? tr('Elite Dangerous is not running.')
+              : tr('Waiting for the server…'),
         ),
       ],
     ),

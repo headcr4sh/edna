@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
@@ -73,7 +74,7 @@ final class SystemDetails {
           ? s['isScoopable'] as bool
           : null,
       permit: json['requirePermit'] == true
-          ? (text(json['permitName']) ?? 'Permit required')
+          ? (text(json['permitName']) ?? tr('Permit required'))
           : null,
     );
   }

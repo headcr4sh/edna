@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/adaptive_shell.dart';
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart';
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart'
@@ -72,12 +73,41 @@ class _EdnaAppState extends State<EdnaApp> {
       eventSource: _eventRecordSource,
     ),
     _gameNotRunningPage: () => const _GameNotRunningPage(),
+    _connectionLostPage: () => const _ConnectionLostPage(),
   };
 
   String _currentPage = 'ship_controls';
 
   /// The page shown instead of any status page while the game is not running.
   static const _gameNotRunningPage = 'game_not_running';
+
+  /// The page shown instead of the pages which need the server while a client
+  /// has no connection to it.
+  static const _connectionLostPage = 'connection_lost';
+
+  /// The pages which show what the server tells: a client without connection
+  /// to its server has none of them, see [_effectivePage].
+  static const _serverPages = {
+    'ship_controls',
+    'ship_status',
+    'on_foot',
+    'srv',
+    'pilot_information',
+    'system_map',
+    'galaxy_map',
+    'wing',
+    'camera_suite',
+    'comms',
+    'galnet_news',
+  };
+
+  /// Whether this instance gets everything from a server, see [_serverPages].
+  bool get _followsServer =>
+      EdnaAppSettings().mode == EdnaAppMode.client ||
+      serverLinkState.value != null;
+
+  bool get _serverReachable =>
+      serverLinkState.value == ServerLinkState.connected;
 
   /// The pages showing the state of the game: the ship, an SRV, on foot and
   /// the pilot. None of them is shown while the game is not running.
@@ -112,6 +142,9 @@ class _EdnaAppState extends State<EdnaApp> {
   /// those pages, in a ship - or while no game session tells where the player
   /// is - the ship pages.
   String _effectivePage(final String page) {
+    if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
+      return _connectionLostPage;
+    }
     // The camera suite is controlled from clients only.
     if (page == 'camera_suite' &&
         EdnaAppSettings().mode != EdnaAppMode.client) {
@@ -138,12 +171,87 @@ class _EdnaAppState extends State<EdnaApp> {
     };
   }
 
+  /// The page the player was on when it became unavailable - the game stopped
+  /// or the connection to the server was lost - and which they have not left
+  /// since. It is shown again as soon as it is available again; once the player
+  /// goes to another page there is nothing to go back to, see
+  /// [_checkAvailability].
+  String? _rememberedPage;
+
+  /// Whether the player was told that the page is gone, and so is told that it
+  /// is back. A page which never was available (the app has just started and
+  /// is not connected yet) is nothing to report.
+  bool _seenAvailable = false;
+  bool _toldUnavailable = false;
+
+  /// Set by the player going to a page: whatever was remembered is forgotten.
   set currentPage(final String page) {
-    setState(() => _currentPage = page);
+    setState(() {
+      _rememberedPage = null;
+      _currentPage = page;
+    });
   }
 
+  final GlobalKey<ScaffoldMessengerState> _messenger =
+      GlobalKey<ScaffoldMessengerState>();
+
+  /// What the player sees of a page in words.
+  String _pageTitle(final String page) => switch (page) {
+    'ship_controls' => tr('Ship Controls'),
+    'ship_status' => tr('Ship Status'),
+    'srv' => 'SRV',
+    'on_foot' => tr('On Foot'),
+    'system_map' => tr('System Map'),
+    'galaxy_map' => tr('Galaxy Map'),
+    'camera_suite' => tr('Camera Suite'),
+    'wing' => tr('Wing'),
+    'pilot_information' => tr('Pilot Information'),
+    'comms' => tr('Comms'),
+    'galnet_news' => tr('Galnet News'),
+    _ => page,
+  };
+
+  /// Remembers the page of the player when it stops being viewable, tells them
+  /// so, and tells them again when it is back. The page itself comes back
+  /// without any help: [_currentPage] is not touched, only what is shown for it
+  /// changes, see [_effectivePage].
+  void _checkAvailability() {
+    final unavailable = {
+      _gameNotRunningPage,
+      _connectionLostPage,
+    }.contains(_effectivePage(_currentPage));
+    final remembered = _rememberedPage;
+    if (unavailable && remembered == null) {
+      _rememberedPage = _currentPage;
+      if (!_seenAvailable) return;
+      _toldUnavailable = true;
+      final reason = _followsServer && !_serverReachable
+          ? tr('the connection to the server is lost')
+          : tr('Elite Dangerous is not running');
+      _notify(
+        tr(
+          '{page} is not available: {reason}. It opens again as soon as it is.',
+          {'page': _pageTitle(_currentPage), 'reason': reason},
+        ),
+      );
+    } else if (!unavailable) {
+      _seenAvailable = true;
+      _rememberedPage = null;
+      final told = _toldUnavailable;
+      _toldUnavailable = false;
+      if (told && remembered != null && remembered == _currentPage) {
+        _notify(
+          tr('{page} is available again.', {'page': _pageTitle(remembered)}),
+        );
+      }
+    }
+  }
+
+  void _notify(final String message) => _messenger.currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+
   Locale _locale = Locale(Platform.localeName);
-  ThemeMode _themeMode = ThemeMode.system;
 
   final SessionStorage _sessionStorage = SessionStorage();
 
@@ -293,6 +401,7 @@ class _EdnaAppState extends State<EdnaApp> {
 
   void _onLocationChanged() {
     if (mounted) {
+      _checkAvailability();
       setState(() {});
     }
   }
@@ -331,6 +440,7 @@ class _EdnaAppState extends State<EdnaApp> {
     HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
     _sessionStorage.removeListener(_onLocationChanged);
+    serverLinkState.removeListener(_onLocationChanged);
     super.dispose();
   }
 
@@ -346,7 +456,7 @@ class _EdnaAppState extends State<EdnaApp> {
     final settings = EdnaAppSettings();
     setState(() {
       _locale = settings.locale;
-      _themeMode = settings.themeMode;
+      TrLocale.language = _locale.languageCode;
     });
   }
 
@@ -363,6 +473,7 @@ class _EdnaAppState extends State<EdnaApp> {
     // runs at all, see `_effectivePage`.
     PlayerJournal().addListener(_onLocationChanged);
     _sessionStorage.addListener(_onLocationChanged);
+    serverLinkState.addListener(_onLocationChanged);
     MdnsManager.instance.addListener(_followPairedServers);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -384,7 +495,7 @@ class _EdnaAppState extends State<EdnaApp> {
           if (snapshot.hasData) {
             final settings = snapshot.requireData;
             _locale = settings.locale;
-            _themeMode = settings.themeMode;
+            TrLocale.language = _locale.languageCode;
             child = Builder(
               builder: (context) => AdaptiveShell(
                 appBar: AppBar(
@@ -393,7 +504,7 @@ class _EdnaAppState extends State<EdnaApp> {
                     IconButton(
                       key: const ValueKey('info-button'),
                       icon: const Icon(Icons.info_outline),
-                      tooltip: 'Status & information',
+                      tooltip: tr('Status & information'),
                       onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -410,17 +521,37 @@ class _EdnaAppState extends State<EdnaApp> {
                         ),
                       ),
                     ),
+                    IconButton(
+                      key: const ValueKey('preferences-button'),
+                      icon: const Icon(Icons.settings_outlined),
+                      tooltip: tr('Preferences'),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              SettingsPage(onReset: _resetEventSource),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 body: _pages.containsKey(_effectivePage(_currentPage))
                     ? _pages[_effectivePage(_currentPage)]!()
-                    : const Center(child: Text("Page Not Found")),
+                    : Center(child: Text(tr("Page Not Found"))),
                 navigation: Builder(
                   builder: (scaffoldContext) => NavigationDrawer(
                     // Important: Remove any padding from the ListView.
                     tilePadding: EdgeInsets.zero,
                     children: [
                       const EdnaDrawerHeader(),
+                      // Nothing of what the server tells can be shown without
+                      // it: say why the list is short.
+                      if (_followsServer && !_serverReachable)
+                        ListTile(
+                          leading: const Icon(Icons.cloud_off),
+                          title: Text(tr('No connection to the server')),
+                          subtitle: Text(describeServerLink()),
+                        ),
                       // Only the pages of where the player is are listed, see
                       // `_effectivePage`.
                       // Status pages are only listed while the game runs, see
@@ -430,8 +561,8 @@ class _EdnaAppState extends State<EdnaApp> {
                         ListTile(
                           selected:
                               _effectivePage(_currentPage) == 'ship_controls',
-                          title: const Text('Ship Controls'),
-                          subtitle: const Text('Systems & Flight Controls'),
+                          title: Text(tr('Ship Controls').toUpperCase()),
+                          subtitle: Text(tr('Systems & Flight Controls')),
                           leading: const Icon(Icons.tune),
                           onTap: () {
                             currentPage = 'ship_controls';
@@ -441,8 +572,8 @@ class _EdnaAppState extends State<EdnaApp> {
                         ListTile(
                           selected:
                               _effectivePage(_currentPage) == 'ship_status',
-                          title: const Text('Ship Status'),
-                          subtitle: const Text('<Ship_name>'),
+                          title: Text(tr('Ship Status').toUpperCase()),
+                          subtitle: Text(tr('<Ship_name>')),
                           leading: const Icon(Icons.dashboard_outlined),
                           onTap: () {
                             currentPage = 'ship_status';
@@ -454,7 +585,7 @@ class _EdnaAppState extends State<EdnaApp> {
                         ListTile(
                           selected: _effectivePage(_currentPage) == 'srv',
                           title: const Text('SRV'),
-                          subtitle: const Text('Surface Vehicle'),
+                          subtitle: Text(tr('Surface Vehicle')),
                           leading: const Icon(Icons.directions_car),
                           onTap: () {
                             currentPage = 'srv';
@@ -464,8 +595,8 @@ class _EdnaAppState extends State<EdnaApp> {
                       if (_effectivePage('on_foot') == 'on_foot')
                         ListTile(
                           selected: _effectivePage(_currentPage) == 'on_foot',
-                          title: const Text('On Foot'),
-                          subtitle: const Text('Suit & Surroundings'),
+                          title: Text(tr('On Foot').toUpperCase()),
+                          subtitle: Text(tr('Suit & Surroundings')),
                           leading: const Icon(Icons.directions_walk),
                           onTap: () {
                             currentPage = 'on_foot';
@@ -476,9 +607,10 @@ class _EdnaAppState extends State<EdnaApp> {
                         ListTile(
                           selected:
                               _effectivePage(_currentPage) == 'system_map',
-                          title: const Text('System Map'),
+                          title: Text(tr('System Map').toUpperCase()),
                           subtitle: Text(
-                            _sessionStorage.systemMap?.name ?? 'Current System',
+                            _sessionStorage.systemMap?.name ??
+                                tr('Current System'),
                           ),
                           leading: const Icon(Icons.public),
                           onTap: () {
@@ -490,8 +622,8 @@ class _EdnaAppState extends State<EdnaApp> {
                         ListTile(
                           selected:
                               _effectivePage(_currentPage) == 'galaxy_map',
-                          title: const Text('Galaxy Map'),
-                          subtitle: const Text('Where You Are & Have Been'),
+                          title: Text(tr('Galaxy Map').toUpperCase()),
+                          subtitle: Text(tr('Where You Are & Have Been')),
                           leading: const Icon(Icons.blur_circular),
                           onTap: () {
                             currentPage = 'galaxy_map';
@@ -502,8 +634,8 @@ class _EdnaAppState extends State<EdnaApp> {
                         ListTile(
                           selected:
                               _effectivePage(_currentPage) == 'camera_suite',
-                          title: const Text('Camera Suite'),
-                          subtitle: const Text('Photo & Free Camera'),
+                          title: Text(tr('Camera Suite').toUpperCase()),
+                          subtitle: Text(tr('Photo & Free Camera')),
                           leading: const Icon(Icons.photo_camera),
                           onTap: () {
                             currentPage = 'camera_suite';
@@ -513,10 +645,12 @@ class _EdnaAppState extends State<EdnaApp> {
                       if (_effectivePage('wing') == 'wing')
                         ListTile(
                           selected: _effectivePage(_currentPage) == 'wing',
-                          title: const Text('Wing'),
+                          title: Text(tr('Wing').toUpperCase()),
                           subtitle: Text(
-                            '${_sessionStorage.wing?.members.length ?? 0} '
-                            'wing mates',
+                            tr('{count} wing mates', {
+                              'count':
+                                  _sessionStorage.wing?.members.length ?? 0,
+                            }),
                           ),
                           leading: const Icon(Icons.groups),
                           onTap: () {
@@ -530,48 +664,37 @@ class _EdnaAppState extends State<EdnaApp> {
                           selected:
                               _effectivePage(_currentPage) ==
                               'pilot_information',
-                          title: const Text('Pilot Information'),
-                          subtitle: const Text('Ranks & Stats'),
+                          title: Text(tr('Pilot Information').toUpperCase()),
+                          subtitle: Text(tr('Ranks & Stats')),
                           leading: const Icon(Icons.person_outline),
                           onTap: () {
                             currentPage = 'pilot_information';
                             Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
-                      ListTile(
-                        selected: _effectivePage(_currentPage) == 'comms',
-                        title: const Text('Comms'),
-                        subtitle: const Text('Messages & Commanders'),
-                        leading: const Icon(Icons.forum_outlined),
-                        onTap: () {
-                          currentPage = 'comms';
-                          Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                        },
-                      ),
-                      ListTile(
-                        selected: _effectivePage(_currentPage) == 'galnet_news',
-                        title: const Text('Galnet News'),
-                        subtitle: const Text('Latest Galnet Intel'),
-                        leading: const Icon(Icons.newspaper),
-                        onTap: () {
-                          currentPage = 'galnet_news';
-                          Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                        },
-                      ),
-                      ListTile(
-                        title: const Text('Preferences'),
-                        leading: const Icon(Icons.settings_outlined),
-                        onTap: () {
-                          Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  SettingsPage(onReset: _resetEventSource),
-                            ),
-                          );
-                        },
-                      ),
+                      if (_effectivePage('comms') == 'comms')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'comms',
+                          title: Text(tr('Comms').toUpperCase()),
+                          subtitle: Text(tr('Messages & Commanders')),
+                          leading: const Icon(Icons.forum_outlined),
+                          onTap: () {
+                            currentPage = 'comms';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('galnet_news') == 'galnet_news')
+                        ListTile(
+                          selected:
+                              _effectivePage(_currentPage) == 'galnet_news',
+                          title: Text(tr('Galnet News').toUpperCase()),
+                          subtitle: Text(tr('Latest Galnet Intel')),
+                          leading: const Icon(Icons.newspaper),
+                          onTap: () {
+                            currentPage = 'galnet_news';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -581,7 +704,7 @@ class _EdnaAppState extends State<EdnaApp> {
             child = Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                const Icon(Icons.error_outline, color: Colors.red, size: 64),
+                Icon(Icons.error_outline, color: EdnaTheme.danger, size: 64),
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
                   child: Text(snapshot.error.toString()),
@@ -600,13 +723,19 @@ class _EdnaAppState extends State<EdnaApp> {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             locale: _locale,
+            scaffoldMessengerKey: _messenger,
             darkTheme: EdnaTheme.darkTheme,
-            theme: EdnaTheme.lightTheme,
-            themeMode: _themeMode,
+            theme: EdnaTheme.darkTheme,
+            themeMode: ThemeMode.dark,
+            builder: (context, child) =>
+                EdnaTheme.backdrop(child ?? const SizedBox.shrink()),
             // The colours are those of the HUD, see `HudColors`: whatever was
             // built with the old ones is built again.
             home: KeyedSubtree(
-              key: ValueKey(HudColors().accent.toARGB32()),
+              key: ValueKey((
+                HudColors().accent.toARGB32(),
+                _locale.languageCode,
+              )),
               child: child,
             ),
           );
@@ -616,6 +745,46 @@ class _EdnaAppState extends State<EdnaApp> {
 
 /// Shown instead of the status pages while the game is not running. It shows
 /// nothing of the state of the game.
+class _ConnectionLostPage extends StatelessWidget {
+  const _ConnectionLostPage();
+
+  @override
+  Widget build(final BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.cloud_off,
+            size: 48,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            tr('No connection to the E.D.N.A. server.'),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<String?>(
+            valueListenable: serverConnectionIssue,
+            builder: (final context, final issue, _) => Text(
+              issue ?? describeServerLink(),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            tr('The view comes back by itself once the connection is up.'),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _GameNotRunningPage extends StatelessWidget {
   const _GameNotRunningPage();
 
@@ -630,7 +799,7 @@ class _GameNotRunningPage extends StatelessWidget {
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         const SizedBox(height: 16),
-        const Text('Elite Dangerous is not running.'),
+        Text(tr('Elite Dangerous is not running.')),
         // A client which the server does not accept (any more) can not know
         // whether the game runs, and has to be told what to do about it.
         ValueListenableBuilder<String?>(

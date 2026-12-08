@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/l10n/tr.dart';
 
 class ShipStatusPage extends StatefulWidget {
   const ShipStatusPage({super.key});
@@ -104,14 +105,14 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
   Widget build(final BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SHIP TELEMETRY & INVENTORY'),
+        title: Text(tr('SHIP TELEMETRY & INVENTORY')),
         centerTitle: true,
       ),
       body: ListenableBuilder(
         listenable: _sessionStorage,
         builder: (context, _) {
           if (_sessionStorage.isLoading) {
-            return const EliteSpinner(message: 'LOADING SHIP TELEMETRY...');
+            return EliteSpinner(message: tr('LOADING SHIP TELEMETRY...'));
           }
 
           final materials = _sessionStorage.materials;
@@ -120,9 +121,9 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
           final docked = _sessionStorage.docked;
 
           final currentSystem =
-              fsdJump?.starsystem ?? location?.starsystem ?? 'UNKNOWN';
+              fsdJump?.starsystem ?? location?.starsystem ?? tr('UNKNOWN');
           final currentStation =
-              docked?.stationname ?? location?.stationname ?? 'IN SPACE';
+              docked?.stationname ?? location?.stationname ?? tr('IN SPACE');
           final isDocked = docked != null || (location?.docked ?? false);
 
           return ListView(
@@ -132,23 +133,23 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(
-                    'Navigation & Location Status',
+                    tr('Navigation & Location Status'),
                     Icons.navigation,
                   ),
                   _buildTelemetryItem(
-                    'Star System',
+                    tr('Star System'),
                     currentSystem,
                     Icons.public,
                   ),
                   const Divider(color: Colors.white12, height: 1),
                   _buildTelemetryItem(
-                    'Docking Status',
-                    isDocked ? 'DOCKED' : 'UNDOCKED',
+                    tr('Docking Status'),
+                    isDocked ? tr('DOCKED') : tr('UNDOCKED'),
                     isDocked ? Icons.anchor : Icons.flight_takeoff,
                   ),
                   const Divider(color: Colors.white12, height: 1),
                   _buildTelemetryItem(
-                    'Station / Body',
+                    tr('Station / Body'),
                     currentStation,
                     Icons.business,
                   ),
@@ -159,14 +160,14 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(
-                    'Ship & Backpack Inventory',
+                    tr('Ship & Backpack Inventory'),
                     Icons.inventory_2,
                   ),
                   if (materials == null)
-                    const Padding(
-                      padding: EdgeInsets.all(16.0),
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
                       child: Text(
-                        'NO BACKPACK OR MATERIAL DATA RECEIVED YET.',
+                        tr('NO BACKPACK OR MATERIAL DATA RECEIVED YET.'),
                         style: TextStyle(
                           color: EdnaTheme.textDisabled,
                           fontSize: 12,
@@ -175,25 +176,25 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                     )
                   else ...[
                     _buildMaterialRow(
-                      'Items & Assets',
+                      tr('Items & Assets'),
                       materials.items?.length ?? 0,
                       Icons.category,
                     ),
                     const Divider(color: Colors.white12, height: 1),
                     _buildMaterialRow(
-                      'Engineering Components',
+                      tr('Engineering Components'),
                       materials.components?.length ?? 0,
                       Icons.build,
                     ),
                     const Divider(color: Colors.white12, height: 1),
                     _buildMaterialRow(
-                      'Consumables & Cell Packs',
+                      tr('Consumables & Cell Packs'),
                       materials.consumables?.length ?? 0,
                       Icons.battery_charging_full,
                     ),
                     const Divider(color: Colors.white12, height: 1),
                     _buildMaterialRow(
-                      'Encoded Data Logs',
+                      tr('Encoded Data Logs'),
                       materials.data?.length ?? 0,
                       Icons.memory,
                     ),

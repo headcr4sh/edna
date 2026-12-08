@@ -8,6 +8,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/ship_control_availability.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/l10n/tr.dart';
 
 /// Interactive Ship Controls View matching Elite Dangerous cockpit HUD.
 ///
@@ -72,15 +73,15 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   Widget build(BuildContext context) {
     if (_sessionStorage.isLoading) {
       return Scaffold(
-        backgroundColor: EdnaTheme.bgBlack,
+        backgroundColor: Colors.transparent,
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              EliteSpinner(size: 80),
-              SizedBox(height: 24),
+              const EliteSpinner(size: 80),
+              const SizedBox(height: 24),
               Text(
-                'INITIALIZING SHIP SYSTEMS...',
+                tr('INITIALIZING SHIP SYSTEMS...'),
                 style: TextStyle(
                   color: EdnaTheme.orange,
                   letterSpacing: 2.0,
@@ -105,7 +106,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     final isCombatMode = hudMode == HudMode.combat;
 
     return Scaffold(
-      backgroundColor: EdnaTheme.bgBlack,
+      backgroundColor: Colors.transparent,
       body: SingleChildScrollView(
         // Remembered by the route: wherever the page is rebuilt from scratch,
         // it comes back where the player was.
@@ -133,22 +134,24 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   }
 
   Widget _buildSystemStatusBanner(bool isGameRunning, Status status) {
-    final bannerColor = isGameRunning ? EdnaTheme.orange : Colors.redAccent;
+    final bannerColor = isGameRunning ? EdnaTheme.orange : EdnaTheme.danger;
     final String details;
     if (!isGameRunning) {
-      details =
-          'No active game session (Game shut down or offline). Controls disabled.';
+      details = tr(
+        'No active game session (Game shut down or offline). Controls disabled.',
+      );
     } else {
       final unavailable = _actions.unavailableReason;
       // Only clients send key presses, a server instance only shows the ship.
       if (unavailable != null) {
-        details = 'Controls unavailable: $unavailable';
+        details = tr('Controls unavailable: {reason}', {'reason': unavailable});
       } else if (!_actions.canTriggerFromUserInterface) {
-        details =
-            'Live journal stream active. This instance shows the state '
-            'of the ship, key presses are sent by its clients.';
+        details = tr(
+          'Live journal stream active. This instance shows the state '
+          'of the ship, key presses are sent by its clients.',
+        );
       } else {
-        details = 'Live journal stream active. Controls connected.';
+        details = tr('Live journal stream active. Controls connected.');
       }
     }
     return Container(
@@ -172,8 +175,8 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               children: [
                 Text(
                   isGameRunning
-                      ? 'SHIP SYSTEMS ONLINE'
-                      : 'SHIP SYSTEMS OFFLINE',
+                      ? tr('SHIP SYSTEMS ONLINE')
+                      : tr('SHIP SYSTEMS OFFLINE'),
                   style: TextStyle(
                     color: bannerColor,
                     fontWeight: FontWeight.bold,
@@ -234,7 +237,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'HUD COCKPIT MODE',
+                    tr('HUD COCKPIT MODE'),
                     style: TextStyle(
                       color: modeColor.withOpacity(0.7),
                       fontSize: 10,
@@ -244,8 +247,10 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                   ),
                   Text(
                     !isGameRunning
-                        ? 'OFFLINE'
-                        : (isAnalysis ? 'ANALYSIS MODE' : 'COMBAT MODE'),
+                        ? tr('OFFLINE')
+                        : (isAnalysis
+                              ? tr('ANALYSIS MODE')
+                              : tr('COMBAT MODE')),
                     style: TextStyle(
                       color: modeColor,
                       fontSize: 18,
@@ -266,8 +271,10 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             ),
             child: Text(
               !isGameRunning
-                  ? 'STANDBY'
-                  : (isAnalysis ? 'EXPLORATION / DISCOVERY' : 'WEAPONS ACTIVE'),
+                  ? tr('STANDBY')
+                  : (isAnalysis
+                        ? tr('EXPLORATION / DISCOVERY')
+                        : tr('WEAPONS ACTIVE')),
               style: TextStyle(
                 color: modeColor,
                 fontSize: 11,
@@ -284,12 +291,12 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   Widget _buildFlightControlsPanel(bool isGameRunning, Status status) {
     return EdnaTheme.buildPanel(
       children: [
-        EdnaTheme.buildHeader('Flight & Landing Systems', Icons.flight),
+        EdnaTheme.buildHeader(tr('Flight & Landing Systems'), Icons.flight),
         Padding(
           padding: const EdgeInsets.all(12.0),
           child: _tileGrid([
             _buildControlTile(
-              title: 'LANDING GEAR',
+              title: tr('LANDING GEAR'),
               isActive: isGameRunning && status.landingGearDown,
               activeColor: EdnaTheme.orange,
               icon: Icons.flight_land,
@@ -297,17 +304,17 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               action: GameAction.landingGear,
             ),
             _buildControlTile(
-              title: 'FLIGHT ASSIST',
+              title: tr('FLIGHT ASSIST'),
               isActive: isGameRunning && !status.flightAssistOff,
               activeColor: Colors.lightGreenAccent,
               icon: Icons.assistant_navigation,
-              offText: 'OFF',
-              onText: 'ON',
+              offText: tr('OFF'),
+              onText: tr('ON'),
               isGameRunning: isGameRunning,
               action: GameAction.flightAssist,
             ),
             _buildControlTile(
-              title: 'CARGO SCOOP',
+              title: tr('CARGO SCOOP'),
               isActive: isGameRunning && status.cargoScoopDeployed,
               activeColor: EdnaTheme.orange,
               icon: Icons.inventory_2_outlined,
@@ -315,7 +322,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               action: GameAction.cargoScoop,
             ),
             _buildControlTile(
-              title: 'HARDPOINTS',
+              title: tr('HARDPOINTS'),
               isActive: isGameRunning && status.hardpointsDeployed,
               activeColor: Colors.deepOrangeAccent,
               icon: Icons.shield,
@@ -331,36 +338,39 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   Widget _buildDefensiveTacticalPanel(bool isGameRunning, Status status) {
     return EdnaTheme.buildPanel(
       children: [
-        EdnaTheme.buildHeader('Defensive & Tactical Systems', Icons.security),
+        EdnaTheme.buildHeader(
+          tr('Defensive & Tactical Systems'),
+          Icons.security,
+        ),
         Padding(
           padding: const EdgeInsets.all(12.0),
           child: _tileGrid([
             _buildControlTile(
-              title: 'SHIELDS',
+              title: tr('SHIELDS'),
               isActive: isGameRunning && status.shieldsUp,
               activeColor: Colors.cyanAccent,
               icon: Icons.security,
-              onText: 'ONLINE',
-              offText: 'OFFLINE',
+              onText: tr('ONLINE'),
+              offText: tr('OFFLINE'),
               isGameRunning: isGameRunning,
             ),
             _buildControlTile(
-              title: 'SILENT RUNNING',
+              title: tr('SILENT RUNNING'),
               isActive: isGameRunning && status.silentRunning,
               activeColor: Colors.purpleAccent,
               icon: Icons.visibility_off,
               isGameRunning: isGameRunning,
             ),
             _buildControlTile(
-              title: 'NIGHT VISION',
+              title: tr('NIGHT VISION'),
               isActive: isGameRunning && status.nightVision,
-              activeColor: Colors.greenAccent,
+              activeColor: EdnaTheme.ok,
               icon: Icons.remove_red_eye,
               isGameRunning: isGameRunning,
               action: GameAction.nightVision,
             ),
             _buildControlTile(
-              title: 'SHIP LIGHTS',
+              title: tr('SHIP LIGHTS'),
               isActive: isGameRunning && status.lightsOn,
               activeColor: Colors.amberAccent,
               icon: Icons.lightbulb,
@@ -376,12 +386,12 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   Widget _buildFsdPanel(bool isGameRunning, Status status) {
     return EdnaTheme.buildPanel(
       children: [
-        EdnaTheme.buildHeader('Frameshift Drive (FSD) Status', Icons.speed),
+        EdnaTheme.buildHeader(tr('Frameshift Drive (FSD) Status'), Icons.speed),
         Padding(
           padding: const EdgeInsets.all(12.0),
           child: _tileGrid([
             _buildControlTile(
-              title: 'SUPERCRUISE',
+              title: tr('SUPERCRUISE'),
               isActive: isGameRunning && status.supercruise,
               activeColor: Colors.blueAccent,
               icon: Icons.rocket_launch,
@@ -389,26 +399,26 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               action: GameAction.supercruise,
             ),
             _buildControlTile(
-              title: 'FSD CHARGING',
+              title: tr('FSD CHARGING'),
               isActive: isGameRunning && status.fsdCharging,
               activeColor: Colors.amberAccent,
               icon: Icons.bolt,
               isGameRunning: isGameRunning,
             ),
             _buildControlTile(
-              title: 'FSD COOLDOWN',
+              title: tr('FSD COOLDOWN'),
               isActive: isGameRunning && status.fsdCooldown,
-              activeColor: Colors.deepOrange,
+              activeColor: EdnaTheme.orange,
               icon: Icons.ac_unit,
               isGameRunning: isGameRunning,
             ),
             _buildControlTile(
-              title: 'MASS LOCK',
+              title: tr('MASS LOCK'),
               isActive: isGameRunning && status.fsdMassLocked,
-              activeColor: Colors.redAccent,
+              activeColor: EdnaTheme.danger,
               icon: Icons.lock,
-              onText: 'LOCKED',
-              offText: 'CLEAR',
+              onText: tr('LOCKED'),
+              offText: tr('CLEAR'),
               isGameRunning: isGameRunning,
             ),
           ]),
@@ -458,9 +468,11 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     required IconData icon,
     required bool isGameRunning,
     GameAction? action,
-    String onText = 'DEPLOYED',
-    String offText = 'RETRACTED',
+    String? onText,
+    String? offText,
   }) {
+    onText ??= tr('DEPLOYED');
+    offText ??= tr('RETRACTED');
     final blocked = action == null
         ? null
         : shipControlBlockedReason(action, _playerJournal.status);
@@ -515,7 +527,9 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  !isGameRunning ? 'OFFLINE' : (isActive ? onText : offText),
+                  !isGameRunning
+                      ? tr('OFFLINE')
+                      : (isActive ? onText! : offText!),
                   style: TextStyle(
                     color: isActive && isGameRunning
                         ? activeColor
@@ -551,7 +565,10 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             Tooltip(
               message: blocked == null
                   ? _triggerDescription(action)
-                  : '${action.label}: $blocked',
+                  : tr('{action}: {reason}', {
+                      'action': action.label,
+                      'reason': blocked,
+                    }),
               child: Switch(
                 value: isGameRunning && isActive,
                 onChanged: canTrigger ? (_) => _trigger(action) : null,
@@ -587,11 +604,13 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
   String _triggerDescription(final GameAction action) {
     final binding = _actions.bindingOf(action);
     if (binding != null) {
-      return 'Triggers ${action.label} in Elite Dangerous, '
-          'bound to ${_keyLabel(binding.key)}.';
+      return tr('Triggers {action} in Elite Dangerous, bound to {key}.', {
+        'action': action.label,
+        'key': _keyLabel(binding.key),
+      });
     }
     return _actions.unavailableReason ??
-        'Triggers ${action.label} in Elite Dangerous.';
+        tr('Triggers {action} in Elite Dangerous.', {'action': action.label});
   }
 
   /// Turns a key name of a key bindings file into something readable:

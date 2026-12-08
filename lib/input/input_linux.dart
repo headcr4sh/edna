@@ -1,3 +1,4 @@
+import 'package:edna/l10n/tr.dart';
 // Linux implementation of the `input` library.
 //
 // Key presses are emitted at the operating system level through the kernel's
@@ -101,16 +102,20 @@ final class UinputException implements Exception {
 
   /// A hint on how to fix the error, if it has a known cause.
   String? get hint => switch (errno) {
-    _eNoEnt =>
+    _eNoEnt => tr(
       'the uinput kernel module is not available, load it with '
-          '`sudo modprobe uinput`',
-    _eAcces =>
-      '$uinputDevicePath is not writable, add a udev rule like '
-          '`KERNEL=="uinput", GROUP="input", MODE="0660"` and add the '
-          'user to the `input` group',
-    _eBusy =>
+      '`sudo modprobe uinput`',
+    ),
+    _eAcces => tr(
+      '{path} is not writable, add a udev rule like '
+      '`KERNEL=="uinput", GROUP="input", MODE="0660"` and add the '
+      'user to the `input` group',
+      {'path': uinputDevicePath},
+    ),
+    _eBusy => tr(
       'the device is busy, key codes can only be registered before the '
-          'device is created',
+      'device is created',
+    ),
     _ => null,
   };
 

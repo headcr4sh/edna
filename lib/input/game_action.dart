@@ -1,3 +1,5 @@
+import 'package:edna/l10n/tr.dart';
+
 /// An action in Elite Dangerous which E.D.N.A. can trigger for the player.
 ///
 /// Actions are identified by the name Elite Dangerous gives them in its key
@@ -69,13 +71,16 @@ enum GameAction {
   cameraRollLeft('RollCameraLeft', 'Camera roll left'),
   cameraRollRight('RollCameraRight', 'Camera roll right');
 
-  const GameAction(this.bindingName, this.label);
+  const GameAction(this.bindingName, this._label);
 
   /// The name of this action in Elite Dangerous' key bindings file.
   final String bindingName;
 
   /// A short human readable name, for use in messages.
-  final String label;
+  final String _label;
+
+  /// [_label] in the language of the user.
+  String get label => tr(_label);
 
   /// The action whose [bindingName] is [name], `null` if E.D.N.A. does not
   /// know an action of that name.

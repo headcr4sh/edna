@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/l10n/tr.dart';
 
 class PilotInformationPage extends StatefulWidget {
   const PilotInformationPage({super.key});
@@ -31,8 +32,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
       'Elite IV',
       'Elite V',
     ];
-    if (rank >= 0 && rank < ranks.length) return ranks[rank];
-    return 'Rank $rank';
+    if (rank >= 0 && rank < ranks.length) return tr(ranks[rank]);
+    return tr('Rank {rank}', {'rank': rank});
   }
 
   static String _getTradeRankName(int rank) {
@@ -52,8 +53,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
       'Elite IV',
       'Elite V',
     ];
-    if (rank >= 0 && rank < ranks.length) return ranks[rank];
-    return 'Rank $rank';
+    if (rank >= 0 && rank < ranks.length) return tr(ranks[rank]);
+    return tr('Rank {rank}', {'rank': rank});
   }
 
   static String _getExploreRankName(int rank) {
@@ -73,8 +74,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
       'Elite IV',
       'Elite V',
     ];
-    if (rank >= 0 && rank < ranks.length) return ranks[rank];
-    return 'Rank $rank';
+    if (rank >= 0 && rank < ranks.length) return tr(ranks[rank]);
+    return tr('Rank {rank}', {'rank': rank});
   }
 
   static String _getEmpireRankName(int rank) {
@@ -95,8 +96,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
       'Prince',
       'King',
     ];
-    if (rank >= 0 && rank < ranks.length) return ranks[rank];
-    return 'Rank $rank';
+    if (rank >= 0 && rank < ranks.length) return tr(ranks[rank]);
+    return tr('Rank {rank}', {'rank': rank});
   }
 
   static String _getFederationRankName(int rank) {
@@ -117,8 +118,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
       'Vice Admiral',
       'Admiral',
     ];
-    if (rank >= 0 && rank < ranks.length) return ranks[rank];
-    return 'Rank $rank';
+    if (rank >= 0 && rank < ranks.length) return tr(ranks[rank]);
+    return tr('Rank {rank}', {'rank': rank});
   }
 
   static String _getCQCRankName(int rank) {
@@ -138,8 +139,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
       'Elite IV',
       'Elite V',
     ];
-    if (rank >= 0 && rank < ranks.length) return ranks[rank];
-    return 'Rank $rank';
+    if (rank >= 0 && rank < ranks.length) return tr(ranks[rank]);
+    return tr('Rank {rank}', {'rank': rank});
   }
 
   Widget _buildRankRow({
@@ -277,18 +278,18 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
   @override
   Widget build(final BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('PILOT DOSSIER'), centerTitle: true),
+      appBar: AppBar(title: Text(tr('PILOT DOSSIER')), centerTitle: true),
       body: ListenableBuilder(
         listenable: _sessionStorage,
         builder: (context, _) {
           if (_sessionStorage.isLoading) {
-            return const EliteSpinner(
-              message: 'SYNCHRONIZING PILOT JOURNAL STREAM...',
+            return EliteSpinner(
+              message: tr('SYNCHRONIZING PILOT JOURNAL STREAM...'),
             );
           }
 
           final commanderName =
-              _sessionStorage.commander?.name ?? 'CMDR UNKNOWN';
+              _sessionStorage.commander?.name ?? tr('CMDR UNKNOWN');
           final rank = _sessionStorage.rank;
           final progress = _sessionStorage.progress;
           final stats = _sessionStorage.statistics;
@@ -354,7 +355,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'COMMANDER',
+                            tr('COMMANDER'),
                             style: TextStyle(
                               color: EdnaTheme.darkOrange,
                               fontSize: 11,
@@ -375,7 +376,11 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                           if (rank != null) ...[
                             const SizedBox(height: 4),
                             Text(
-                              'STATUS: ACTIVE • COMBAT: ${_getCombatRankName(rank.combat).toUpperCase()}',
+                              tr('STATUS: ACTIVE • COMBAT: {rank}', {
+                                'rank': _getCombatRankName(
+                                  rank.combat,
+                                ).toUpperCase(),
+                              }),
                               style: const TextStyle(
                                 color: EdnaTheme.textMediumEmphasis,
                                 fontSize: 10,
@@ -394,7 +399,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(
-                    'Achievements & Medals',
+                    tr('Achievements & Medals'),
                     Icons.emoji_events,
                   ),
                   Padding(
@@ -405,38 +410,38 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                         scrollDirection: Axis.horizontal,
                         children: [
                           _buildAchievementBadge(
-                            title: 'Triple Elite',
-                            subtitle: 'Elite in 3 fields',
+                            title: tr('Triple Elite'),
+                            subtitle: tr('Elite in 3 fields'),
                             icon: Icons.workspace_premium,
                             isUnlocked: isTripleElite,
                           ),
                           _buildAchievementBadge(
-                            title: 'Combat Elite',
+                            title: tr('Combat Elite'),
                             subtitle: _getCombatRankName(rank?.combat ?? 0),
                             icon: Icons.shield,
                             isUnlocked: isEliteCombat,
                           ),
                           _buildAchievementBadge(
-                            title: 'Trade Elite',
+                            title: tr('Trade Elite'),
                             subtitle: _getTradeRankName(rank?.trade ?? 0),
                             icon: Icons.storefront,
                             isUnlocked: isEliteTrade,
                           ),
                           _buildAchievementBadge(
-                            title: 'Explore Elite',
+                            title: tr('Explore Elite'),
                             subtitle: _getExploreRankName(rank?.explore ?? 0),
                             icon: Icons.explore,
                             isUnlocked: isEliteExplore,
                           ),
                           _buildAchievementBadge(
-                            title: 'Pathfinder',
-                            subtitle: 'Deep Space',
+                            title: tr('Pathfinder'),
+                            subtitle: tr('Deep Space'),
                             icon: Icons.public,
                             isUnlocked: isExplorer,
                           ),
                           _buildAchievementBadge(
-                            title: 'Bounty Hunter',
-                            subtitle: 'Combat Ready',
+                            title: tr('Bounty Hunter'),
+                            subtitle: tr('Combat Ready'),
                             icon: Icons.gps_fixed,
                             isUnlocked: isBountyHunter,
                           ),
@@ -452,7 +457,7 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                 EdnaTheme.buildPanel(
                   children: [
                     EdnaTheme.buildHeader(
-                      'Passengers',
+                      tr('Passengers'),
                       Icons.airline_seat_recline_normal,
                     ),
                     for (final entry in passengers.entries)
@@ -461,10 +466,18 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                         dense: true,
                         title: Text(entry.key),
                         subtitle: Text(
-                          'VIP ${entry.value.vipDelivered} delivered, '
-                          '${entry.value.vipEjected} lost · '
-                          'Bulk ${entry.value.bulkDelivered} delivered, '
-                          '${entry.value.bulkEjected} lost',
+                          tr(
+                            'VIP {vipDelivered} delivered, '
+                            '{vipEjected} lost · '
+                            'Bulk {bulkDelivered} delivered, '
+                            '{bulkEjected} lost',
+                            {
+                              'vipDelivered': entry.value.vipDelivered,
+                              'vipEjected': entry.value.vipEjected,
+                              'bulkDelivered': entry.value.bulkDelivered,
+                              'bulkEjected': entry.value.bulkEjected,
+                            },
+                          ),
                         ),
                       ),
                   ],
@@ -473,12 +486,12 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
               // Combat, Trade & Exploration Ranks
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Pilot Ranks', Icons.military_tech),
+                  EdnaTheme.buildHeader(tr('Pilot Ranks'), Icons.military_tech),
                   if (rank == null)
-                    const Padding(
-                      padding: EdgeInsets.all(16.0),
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
                       child: Text(
-                        'NO RANK DATA RECEIVED YET.',
+                        tr('NO RANK DATA RECEIVED YET.'),
                         style: TextStyle(
                           color: EdnaTheme.textDisabled,
                           fontSize: 12,
@@ -487,28 +500,28 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                     )
                   else ...[
                     _buildRankRow(
-                      title: 'Combat',
+                      title: tr('Combat'),
                       rankName: _getCombatRankName(rank.combat),
                       progressPercent: progress?.combat ?? 0,
                       icon: Icons.shield,
                     ),
                     const Divider(color: Colors.white12, height: 1),
                     _buildRankRow(
-                      title: 'Trade',
+                      title: tr('Trade'),
                       rankName: _getTradeRankName(rank.trade),
                       progressPercent: progress?.trade ?? 0,
                       icon: Icons.swap_horiz,
                     ),
                     const Divider(color: Colors.white12, height: 1),
                     _buildRankRow(
-                      title: 'Exploration',
+                      title: tr('Exploration'),
                       rankName: _getExploreRankName(rank.explore),
                       progressPercent: progress?.explore ?? 0,
                       icon: Icons.explore,
                     ),
                     const Divider(color: Colors.white12, height: 1),
                     _buildRankRow(
-                      title: 'CQC / Arena',
+                      title: tr('CQC / Arena'),
                       rankName: _getCQCRankName(rank.cqc),
                       progressPercent: progress?.cqc ?? 0,
                       icon: Icons.sports_esports,
@@ -520,12 +533,12 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
               // Galactic Federation & Empire Naval Ranks
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Naval Ranks', Icons.flag),
+                  EdnaTheme.buildHeader(tr('Naval Ranks'), Icons.flag),
                   if (rank == null)
-                    const Padding(
-                      padding: EdgeInsets.all(16.0),
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
                       child: Text(
-                        'NO NAVAL DATA RECEIVED YET.',
+                        tr('NO NAVAL DATA RECEIVED YET.'),
                         style: TextStyle(
                           color: EdnaTheme.textDisabled,
                           fontSize: 12,
@@ -534,14 +547,14 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                     )
                   else ...[
                     _buildRankRow(
-                      title: 'Federation Navy',
+                      title: tr('Federation Navy'),
                       rankName: _getFederationRankName(rank.federation),
                       progressPercent: progress?.federation ?? 0,
                       icon: Icons.account_balance,
                     ),
                     const Divider(color: Colors.white12, height: 1),
                     _buildRankRow(
-                      title: 'Empire Navy',
+                      title: tr('Empire Navy'),
                       rankName: _getEmpireRankName(rank.empire),
                       progressPercent: progress?.empire ?? 0,
                       icon: Icons.castle,
@@ -553,12 +566,15 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
               // Statistics Summary
               EdnaTheme.buildPanel(
                 children: [
-                  EdnaTheme.buildHeader('Flight Statistics', Icons.bar_chart),
+                  EdnaTheme.buildHeader(
+                    tr('Flight Statistics'),
+                    Icons.bar_chart,
+                  ),
                   Padding(
                     padding: const EdgeInsets.all(16.0),
                     child: stats == null
-                        ? const Text(
-                            'NO STATISTICS DATA RECEIVED YET.',
+                        ? Text(
+                            tr('NO STATISTICS DATA RECEIVED YET.'),
                             style: TextStyle(
                               color: EdnaTheme.textDisabled,
                               fontSize: 12,
@@ -570,8 +586,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Bounties Claimed',
+                                  Text(
+                                    tr('Bounties Claimed'),
                                     style: TextStyle(
                                       color: EdnaTheme.textHighEmphasis,
                                     ),
@@ -590,8 +606,8 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Systems Visited',
+                                  Text(
+                                    tr('Systems Visited'),
                                     style: TextStyle(
                                       color: EdnaTheme.textHighEmphasis,
                                     ),
@@ -610,14 +626,14 @@ class _PilotInformationPageState extends State<PilotInformationPage> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Current Wealth',
+                                  Text(
+                                    tr('Current Wealth'),
                                     style: TextStyle(
                                       color: EdnaTheme.textHighEmphasis,
                                     ),
                                   ),
                                   Text(
-                                    '$totalProfit CR',
+                                    tr('{amount} CR', {'amount': totalProfit}),
                                     style: TextStyle(
                                       color: EdnaTheme.orange,
                                       fontWeight: FontWeight.bold,

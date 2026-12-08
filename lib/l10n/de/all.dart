@@ -1,0 +1,20 @@
+import 'package:edna/l10n/de/app.dart' show deApp;
+import 'package:edna/l10n/de/network.dart' show deNetwork;
+import 'package:edna/l10n/de/settings.dart' show deSettings;
+import 'package:edna/l10n/de/status.dart' show deStatus;
+
+/// The German texts of `tr`, keyed by their English original. Every part of the
+/// app has a file of its own in this directory.
+// Not const: the parts may share a text, the later one wins.
+final Map<String, String> germanStrings = {
+  ...deCommon,
+  ...deApp,
+  ...deNetwork,
+  ...deSettings,
+  ...deStatus,
+};
+
+const Map<String, String> deCommon = {
+  'Cancel': 'Abbrechen',
+  'OK': 'OK',
+};
