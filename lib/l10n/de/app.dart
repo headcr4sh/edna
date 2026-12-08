@@ -172,6 +172,38 @@ const Map<String, String> deApp = {
   'Galnet transmission': 'Galnet-Übertragung',
   'Station dispatch • {date}': 'Stationsmeldung • {date}',
   'About E.D.N.A.': 'Über E.D.N.A.',
+  'Third Party': 'Drittanbieter',
+  'The journal is from game version {version}, older than E.D.N.A. '
+          'supports. It is read anyway; some events may be missing or shown '
+          'wrongly.':
+      'Das Journal stammt von Spielversion {version}, älter als E.D.N.A. '
+      'unterstützt. Es wird trotzdem gelesen; manche Ereignisse fehlen '
+      'vielleicht oder werden falsch angezeigt.',
+  'The journal is from game version {version}, newer than E.D.N.A. '
+          'knows. It is read anyway; some events may be missing or shown '
+          'wrongly until E.D.N.A. is updated.':
+      'Das Journal stammt von Spielversion {version}, neuer als E.D.N.A. '
+      'kennt. Es wird trotzdem gelesen; manche Ereignisse fehlen vielleicht '
+      'oder werden falsch angezeigt, bis E.D.N.A. aktualisiert ist.',
+  'Journal format': 'Journal-Format',
+  'Game {version}, supported': 'Spiel {version}, unterstützt',
+  'Game {version}, older than supported':
+      'Spiel {version}, älter als unterstützt',
+  'Game {version}, newer than tested': 'Spiel {version}, neuer als getestet',
+  'Status': 'Status',
+  'E.D.N.A. is built on the work of others. Thank you! '
+          'Elite Dangerous is a trademark of Frontier Developments '
+          'plc; E.D.N.A. is not made or endorsed by Frontier.':
+      'E.D.N.A. baut auf der Arbeit anderer auf. Danke! Elite Dangerous ist '
+      'eine Marke von Frontier Developments plc; E.D.N.A. stammt nicht von '
+      'Frontier und wird von Frontier nicht unterstützt.',
+  'Fonts and artwork': 'Schriften und Grafiken',
+  'Data services': 'Datendienste',
+  'Libraries': 'Bibliotheken',
+  'Libraries ({n})': 'Bibliotheken ({n})',
+  'Filter libraries': 'Bibliotheken filtern',
+  '1 licence': '1 Lizenz',
+  '{n} licences': '{n} Lizenzen',
   'Version {version}': 'Version {version}',
   'Initializing system diagnostics...': 'Systemdiagnose wird initialisiert...',
   'Please stand by': 'Bitte warten',
@@ -208,6 +240,19 @@ const Map<String, String> deApp = {
   'Friends': 'Freunde',
   'Direct': 'Direkt',
   'NPC': 'NPC',
+  'Station': 'Station',
+  'Authorities': 'Behörden',
+  'Pirate': 'Pirat',
+  'Trader': 'Händler',
+  'Smuggler': 'Schmuggler',
+  'Commuter': 'Pendler',
+  'Passenger ship': 'Passagierschiff',
+  'Miner': 'Bergbauschiff',
+  'Explorer': 'Forscher',
+  'Escort': 'Eskorte',
+  'Bounty hunter': 'Kopfgeldjäger',
+  'Assassin': 'Auftragsmörder',
+  'Protester': 'Demonstrant',
   'Other': 'Sonstige',
   'Good': 'Gut',
   'Maintenance': 'Wartung',

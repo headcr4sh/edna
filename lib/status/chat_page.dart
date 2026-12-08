@@ -4,6 +4,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show commsFilter;
 import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/material.dart';
 
 /// The chat of the session as the journal recorded it, with what EDSM knows
@@ -71,9 +72,7 @@ class _ChatViewState extends State<ChatView> {
   late final CommanderDirectory _directory =
       widget.directory ?? CommanderDirectory();
   final Map<String, Future<CommanderInfo>> _commanders = {};
-  final Set<String> _hidden = {};
   final _search = TextEditingController();
-  bool _npcs = true;
 
   @override
   void initState() {
@@ -101,7 +100,6 @@ class _ChatViewState extends State<ChatView> {
     if (name == null) return false;
     commsFilter.value = null;
     _search.text = name;
-    _hidden.clear();
     return true;
   }
 
@@ -117,10 +115,7 @@ class _ChatViewState extends State<ChatView> {
       directory: _directory,
     );
     if (back == null || !mounted) return;
-    setState(() {
-      _search.text = back.name;
-      _hidden.clear();
-    });
+    setState(() => _search.text = back.name);
   }
 
   /// Asks for the name of a commander and opens what EDSM knows about them.
@@ -136,16 +131,12 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   Widget build(final BuildContext context) {
-    final channels = {for (final m in widget.messages) m.channel}.toList()
-      ..sort();
     final query = _search.text.trim().toLowerCase();
     final shown = [
       for (final m in widget.messages.reversed)
-        if (!_hidden.contains(m.channel) &&
-            (_npcs || !m.npc) &&
-            (query.isEmpty ||
-                m.text.toLowerCase().contains(query) ||
-                m.from.toLowerCase().contains(query)))
+        if (query.isEmpty ||
+            m.text.toLowerCase().contains(query) ||
+            m.from.toLowerCase().contains(query))
           m,
     ];
     return Column(
@@ -182,40 +173,6 @@ class _ChatViewState extends State<ChatView> {
             ],
           ),
         ),
-        if (channels.isNotEmpty)
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              children: [
-                for (final channel in channels)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: FilterChip(
-                      key: ValueKey('channel-$channel'),
-                      avatar: Icon(_channelIcon(channel), size: 16),
-                      label: Text(_channelName(channel)),
-                      selected: !_hidden.contains(channel),
-                      onSelected: (on) => setState(
-                        () =>
-                            on ? _hidden.remove(channel) : _hidden.add(channel),
-                      ),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: FilterChip(
-                    key: const ValueKey('channel-npcs'),
-                    avatar: const Icon(Icons.smart_toy_outlined, size: 16),
-                    label: Text(tr('NPCs')),
-                    selected: _npcs,
-                    onSelected: (on) => setState(() => _npcs = on),
-                  ),
-                ),
-              ],
-            ),
-          ),
         Expanded(
           child: shown.isEmpty
               ? Center(
@@ -230,11 +187,104 @@ class _ChatViewState extends State<ChatView> {
                   reverse: true,
                   padding: const EdgeInsets.all(12),
                   itemCount: shown.length,
-                  itemBuilder: (context, i) =>
-                      _Bubble(message: shown[i], info: _info, open: _open),
+                  itemBuilder: (context, i) => shown[i].isEvent
+                      ? _EventLine(message: shown[i])
+                      : _Bubble(message: shown[i], info: _info, open: _open),
                 ),
         ),
       ],
+    );
+  }
+}
+
+String _time(final DateTime at) =>
+    '${at.toLocal().hour.toString().padLeft(2, '0')}:'
+    '${at.toLocal().minute.toString().padLeft(2, '0')}';
+
+/// What an NPC ship is, in the language of the app.
+const _roleNames = {
+  'Pirate': 'Pirate',
+  'Trader': 'Trader',
+  'Smuggler': 'Smuggler',
+  'Commuter': 'Commuter',
+  'Passenger': 'Passenger ship',
+  'CruiseLiner': 'Passenger ship',
+  'Miner': 'Miner',
+  'Explorer': 'Explorer',
+  'Escort': 'Escort',
+  'BountyHunter': 'Bounty hunter',
+  'Hitman': 'Assassin',
+  'Assassin': 'Assassin',
+  'Protester': 'Protester',
+};
+
+/// Who wrote an NPC message: a station, the authorities, a ship (and what
+/// kind), or someone else.
+String _kindName(final ChatMessage m) => switch (m.kind) {
+  ChatKind.station => tr('Station'),
+  ChatKind.authority => tr('Authorities'),
+  ChatKind.ship when _roleNames[m.role] != null => tr(_roleNames[m.role]!),
+  ChatKind.ship => tr('Ship'),
+  _ => tr('NPC'),
+};
+
+IconData _kindIcon(final ChatMessage m) => switch (m.kind) {
+  ChatKind.station => Icons.apartment,
+  ChatKind.authority => Icons.local_police_outlined,
+  ChatKind.ship when m.role == 'Pirate' => Icons.dangerous_outlined,
+  ChatKind.ship => Icons.rocket_launch_outlined,
+  ChatKind.event => Icons.info_outline,
+  _ => Icons.smart_toy_outlined,
+};
+
+/// What the game tells, not what somebody said: one quiet line across the
+/// chat, no bubble.
+class _EventLine extends StatelessWidget {
+  const _EventLine({required this.message});
+
+  final ChatMessage message;
+
+  @override
+  Widget build(final BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: EdnaTheme.label);
+    // The text in the middle, as wide as it needs (at most 70 % of the
+    // row); the two rules share the rest equally, so that they reach the
+    // edges at both sides alike.
+    return Padding(
+      key: ValueKey('chat-event-${message.at.toIso8601String()}'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: LayoutBuilder(
+        builder: (final context, final constraints) => Row(
+          children: [
+            const Expanded(child: Divider(key: ValueKey('chat-event-rule'))),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * 0.7,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.info_outline, size: 14, color: EdnaTheme.label),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '${message.text} · ${_time(message.at)}',
+                        textAlign: TextAlign.center,
+                        style: style,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Expanded(child: Divider(key: ValueKey('chat-event-rule'))),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -257,9 +307,7 @@ class _Bubble extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final m = message;
-    final time =
-        '${m.at.toLocal().hour.toString().padLeft(2, '0')}:'
-        '${m.at.toLocal().minute.toString().padLeft(2, '0')}';
+    final time = _time(m.at);
     return Align(
       alignment: m.own ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
@@ -281,7 +329,11 @@ class _Bubble extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(_channelIcon(m.channel), size: 14),
+                      Icon(
+                        m.npc ? _kindIcon(m) : _channelIcon(m.channel),
+                        size: 14,
+                        color: m.role == 'Pirate' ? EdnaTheme.warn : null,
+                      ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -298,8 +350,14 @@ class _Bubble extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${_channelName(m.channel)} · $time',
-                        style: theme.textTheme.bodySmall,
+                        [
+                          if (m.npc) _kindName(m) else _channelName(m.channel),
+                          time,
+                        ].join(' · '),
+                        key: ValueKey('chat-kind-${m.kind.name}'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: m.role == 'Pirate' ? EdnaTheme.warn : null,
+                        ),
                       ),
                     ],
                   ),

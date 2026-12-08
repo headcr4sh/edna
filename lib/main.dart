@@ -1,3 +1,4 @@
+import 'package:edna/help/third_party.dart' show registerBundledLicenses;
 import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'dart:io' show Platform;
 
@@ -35,5 +36,6 @@ Future<void> main(final List<String> args) async {
   }
   dev.log('Starting E.D.N.A. app', name: 'main');
   await initializeDateFormatting();
+  registerBundledLicenses();
   runApp(EdnaApp());
 }

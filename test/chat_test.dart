@@ -73,7 +73,7 @@ void main() {
     },
   );
 
-  testWidgets('the chat page filters by channel and search', (tester) async {
+  testWidgets('the chat page filters by search', (tester) async {
     final data = RemoteData(
       persist: false,
       direct: (kind, params) async => {
@@ -107,9 +107,12 @@ void main() {
     expect(find.text('o7 hello'), findsOneWidget);
     expect(find.text('fly safe'), findsOneWidget);
     expect(find.byKey(const ValueKey('rank-Erimus-Explore')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('channel-wing')));
+    // No pre-defined filters any more: the search is the filter.
+    expect(find.byType(FilterChip), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('chat-search')), 'hades');
     await tester.pumpAndSettle();
-    expect(find.text('fly safe'), findsNothing);
+    expect(find.text('fly safe'), findsOneWidget);
+    expect(find.text('o7 hello'), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('chat-search')), 'zzz');
     await tester.pumpAndSettle();
     expect(find.text('No message matches.'), findsOneWidget);
@@ -195,5 +198,146 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('lookup-go')));
     await tester.pumpAndSettle();
     expect(find.text('CMDR Hades'), findsWidgets);
+  });
+
+  test('NPCs are told apart: stations, authorities, ships and events', () {
+    final log = ChatLog();
+    void receive(final Map<String, dynamic> fields) =>
+        log.apply(ev('ReceiveText', {'Channel': 'npc', ...fields}));
+    // As the game writes them (seen in real journals).
+    receive({
+      'From': '',
+      'Message': r'$COMMS_entered:#name=Lyncis Sector KM-W c1-10;',
+      'Message_Localised': 'Entered Channel: Lyncis Sector KM-W c1-10',
+    });
+    receive({
+      'From': r'$npc_name_decorate:#name=Christopher Pollard;',
+      'From_Localised': 'Christopher Pollard',
+      'Message': r'$Commuter_AuthorityScan04;',
+      'Message_Localised': 'Is this really necessary?',
+    });
+    receive({
+      'From': 'Kayahr Enterprise',
+      'Message': r'$STATION_NoFireZone_entered;',
+      'Message_Localised': 'No fire zone entered.',
+    });
+    receive({
+      'From': r'$CHAT_System;',
+      'From_Localised': 'System',
+      'Message': r'$HumanoidEmote_DefaultMessage:#player=x;',
+      'Message_Localised': 'CMDR Jameson pointed',
+    });
+    receive({
+      'From': r'$ShipName_Police_Federation;',
+      'From_Localised': 'System Authority Vessel',
+      'Message': r'$Police_StartPatrol03;',
+      'Message_Localised': 'Patrolling.',
+    });
+    receive({
+      'From': r'$npc_name_decorate:#name=Eleanor Read;',
+      'From_Localised': 'Eleanor Read',
+      'Message': r'$Pirate_OnStartScanCargo07;',
+      'Message_Localised': 'Hand over the cargo.',
+    });
+    log.apply(
+      ev('ReceiveText', {
+        'From': r'$cmdr_decorate:#name=Jameson;',
+        'Message': 'o7',
+        'Channel': 'local',
+      }),
+    );
+    final m = log.messages;
+    expect(m.map((e) => e.kind), [
+      ChatKind.event,
+      ChatKind.ship,
+      ChatKind.station,
+      ChatKind.event,
+      ChatKind.authority,
+      ChatKind.ship,
+      ChatKind.commander,
+    ]);
+    expect(m[1].role, 'Commuter');
+    expect(m[1].from, 'Christopher Pollard');
+    expect(m[1].commander, isNull, reason: 'NPCs are not looked up at EDSM');
+    expect(m[5].role, 'Pirate');
+    expect(m[6].commander, 'Jameson');
+    // Kinds and roles reach clients.
+    final back = ChatLog.messagesFromJson(log.toJson());
+    expect(back.map((e) => e.kind), m.map((e) => e.kind));
+    expect(back[5].role, 'Pirate');
+    // Servers before kinds: an NPC stays an NPC.
+    expect(
+      ChatMessage.tryFromJson({
+        'at': '2026-01-01T10:00:00Z',
+        'channel': 'npc',
+        'from': 'x',
+        'text': 'y',
+        'npc': true,
+      })!.kind,
+      ChatKind.npc,
+    );
+  });
+
+  testWidgets('events are lines, not bubbles; NPCs say what they are', (
+    tester,
+  ) async {
+    final at = DateTime.utc(2026, 1, 1, 10);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatView(
+            directory: CommanderDirectory(
+              data: RemoteData(persist: false, direct: (_, _) async => {}),
+            ),
+            messages: [
+              ChatMessage(
+                at: at,
+                channel: 'npc',
+                from: '',
+                text: 'Entered Channel: Sol',
+                kind: ChatKind.event,
+              ),
+              ChatMessage(
+                at: at.add(const Duration(minutes: 1)),
+                channel: 'npc',
+                from: 'Eleanor Read',
+                text: 'Hand over the cargo.',
+                kind: ChatKind.ship,
+                role: 'Pirate',
+              ),
+              ChatMessage(
+                at: at.add(const Duration(minutes: 2)),
+                channel: 'npc',
+                from: 'Abraham Lincoln',
+                text: 'No fire zone entered.',
+                kind: ChatKind.station,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final event = find.textContaining('Entered Channel: Sol');
+    expect(event, findsOneWidget);
+    expect(find.ancestor(of: event, matching: find.byType(Card)), findsNothing);
+    // The rules reach both edges alike.
+    final rules = find.byKey(const ValueKey('chat-event-rule'));
+    expect(rules, findsNWidgets(2));
+    final list = tester.getRect(find.byType(ListView));
+    final left = tester.getRect(rules.first),
+        right = tester.getRect(rules.last);
+    expect(left.left - list.left, closeTo(list.right - right.right, 0.5));
+    expect(left.width, closeTo(right.width, 0.5));
+    expect(left.width, greaterThan(20));
+    expect(find.textContaining('Pirate'), findsOneWidget);
+    expect(find.textContaining('Station'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('Hand over the cargo.'),
+        matching: find.byType(Card),
+      ),
+      findsOneWidget,
+    );
   });
 }

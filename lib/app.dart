@@ -43,6 +43,8 @@ import 'package:edna/status/system_map_page.dart';
 import 'package:edna/cargo/cargo_service.dart';
 import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
+import 'package:edna/player_journal/journal_format.dart'
+    show journalFormatNotice;
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
@@ -355,6 +357,18 @@ class _EdnaAppState extends State<EdnaApp> {
     check('EDSM', edsm.state, edsm.commander, null);
   }
 
+  /// The game versions the player was told about, see [_onGameVersion].
+  final Set<String> _toldFormats = {};
+
+  /// Tells the player - once per game version and run, in a snackbar - that
+  /// the journal is of a version E.D.N.A. does not know. It is read anyway.
+  void _onGameVersion() {
+    final version = _sessionStorage.gameVersion.value;
+    final notice = journalFormatNotice(version);
+    if (notice == null || !_toldFormats.add(version!) || !mounted) return;
+    _notify(notice);
+  }
+
   void _notify(final String message) => _messenger.currentState
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
@@ -573,6 +587,7 @@ class _EdnaAppState extends State<EdnaApp> {
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);
     pageRequest.removeListener(_onPageRequest);
+    _sessionStorage.gameVersion.removeListener(_onGameVersion);
     EdnaAppSettings().removeListener(_onSettingsChanged);
     HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
@@ -615,6 +630,8 @@ class _EdnaAppState extends State<EdnaApp> {
     Inara().addListener(_onCommanderMatch);
     EdsmAccount.instance.addListener(_onCommanderMatch);
     pageRequest.addListener(_onPageRequest);
+    // A journal of a game version E.D.N.A. does not know: told once, quietly.
+    _sessionStorage.gameVersion.addListener(_onGameVersion);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {

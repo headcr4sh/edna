@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:edna/player_journal/journal_format.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
@@ -142,10 +143,15 @@ abstract class PlayerJournalEventRecord {
           part: part,
         );
       case PlayerJournalFileheaderEventRecord.type:
-        final part = json['part'] as int;
-        final String language = json['language'] as String;
-        final String gameVersion = json['gameversion'] as String;
-        final String build = json['build'].trim() as String;
+        // Every journal starts with it: it must not fail on an odd field.
+        final f = JournalFields(json);
+        final part = f.integer('part') ?? 1;
+        final language = f.string('language') ?? '';
+        final gameVersion = f.string('gameversion') ?? '';
+        final build = (f.string('build') ?? '').trim();
+        // Judged here, as it is read: the lines after it are parsed before
+        // anything takes the record, and their warnings depend on it.
+        judgeFormat(gameVersion);
         return PlayerJournalFileheaderEventRecord(
           timestamp: timestamp,
           part: part,
@@ -258,30 +264,37 @@ abstract class PlayerJournalEventRecord {
         );
 
       case PlayerJournalDockedEventRecord.type:
-        final stationname = json['StationName'] as String?;
-        final stationtype = json['StationType'] as String?;
-        final starsystem = json['StarSystem'] as String?;
-        final faction = json['Faction'] as String?;
-        final factionstate = json['FactionState'] as String?;
-        final allegiance = json['Allegiance'] as String?;
-        final economy = json['Economy'] as String?;
-        final economyLocalised = json['Economy_Localised'] as String?;
-        final government = json['Government'] as String?;
-        final governmentLocalised = json['Government_Localised'] as String?;
-        final security = json['Security'] as String?;
-        final securityLocalised = json['Security_Localised'] as String?;
-        final systemAddress = json['SystemAddress'] as int?;
-        final marketid = json['MarketID'] as int?;
-        final stationfaction = json['StationFaction'] as String?;
-        final stationgovernment = json['StationGovernment'] as String?;
-        final stationgovernmentLocalised =
-            json['StationGovernment_Localised'] as String?;
-        final stationservices = json['StationServices'] as List<dynamic>?;
-        final stationeconomy = json['StationEconomy'] as String?;
-        final stationeconomyLocalised =
-            json['StationEconomy_Localised'] as String?;
-        final stationeconomies = json['StationEconomies'] as List<dynamic>?;
-        final distfromstarls = (json['DistFromStarLS'] as num?)?.toDouble();
+        final f = JournalFields(json);
+        final stationname = f.string('StationName');
+        final stationtype = f.string('StationType');
+        final starsystem = f.string('StarSystem');
+        final faction =
+            f.string('Faction') ??
+            _factionName(json['StationFaction']) ??
+            _factionName(json['SystemFaction']);
+        final factionstate =
+            f.string('FactionState') ??
+            _factionState(json['StationFaction']) ??
+            _factionState(json['SystemFaction']);
+        final allegiance = f.string('Allegiance');
+        final economy = f.string('Economy');
+        final economyLocalised = f.string('Economy_Localised');
+        final government = f.string('Government');
+        final governmentLocalised = f.string('Government_Localised');
+        final security = f.string('Security');
+        final securityLocalised = f.string('Security_Localised');
+        final systemAddress = f.integer('SystemAddress');
+        final marketid = f.integer('MarketID');
+        final stationfaction = _factionName(json['StationFaction']);
+        final stationgovernment = f.string('StationGovernment');
+        final stationgovernmentLocalised = f.string(
+          'StationGovernment_Localised',
+        );
+        final stationservices = f.list('StationServices');
+        final stationeconomy = f.string('StationEconomy');
+        final stationeconomyLocalised = f.string('StationEconomy_Localised');
+        final stationeconomies = f.list('StationEconomies');
+        final distfromstarls = f.decimal('DistFromStarLS');
         return PlayerJournalDockedEventRecord(
           timestamp: timestamp,
           stationname: stationname,
@@ -337,37 +350,44 @@ abstract class PlayerJournalEventRecord {
         );
 
       case PlayerJournalFSDJumpEventRecord.type:
-        final starsystem = json['StarSystem'] as String?;
-        final starpos = json['StarPos'] as List<dynamic>?;
-        final allegiance = json['Allegiance'] as String?;
-        final economy = json['Economy'] as String?;
-        final economyLocalised = json['Economy_Localised'] as String?;
-        final government = json['Government'] as String?;
-        final governmentLocalised = json['Government_Localised'] as String?;
-        final security = json['Security'] as String?;
-        final securityLocalised = json['Security_Localised'] as String?;
-        final jumpdist = (json['JumpDist'] as num?)?.toDouble();
-        final fuelused = (json['FuelUsed'] as num?)?.toDouble();
-        final fuellevel = (json['FuelLevel'] as num?)?.toDouble();
-        final faction = json['Faction'] as String?;
-        final factionstate = json['FactionState'] as String?;
-        final systemAddress = json['SystemAddress'] as int?;
-        final systemallegiance = json['SystemAllegiance'] as String?;
-        final systemeconomy = json['SystemEconomy'] as String?;
-        final systemeconomyLocalised =
-            json['SystemEconomy_Localised'] as String?;
-        final systemsecondeconomy = json['SystemSecondEconomy'] as String?;
-        final systemsecondeconomyLocalised =
-            json['SystemSecondEconomy_Localised'] as String?;
-        final systemgovernment = json['SystemGovernment'] as String?;
-        final systemgovernmentLocalised =
-            json['SystemGovernment_Localised'] as String?;
-        final systemsecurity = json['SystemSecurity'] as String?;
-        final systemsecurityLocalised =
-            json['SystemSecurity_Localised'] as String?;
-        final population = json['Population'] as int?;
-        final factions = json['Factions'] as List<dynamic>?;
-        final systemfaction = json['SystemFaction'] as String?;
+        final f = JournalFields(json);
+        final starsystem = f.string('StarSystem');
+        final starpos = f.list('StarPos');
+        final allegiance = f.string('Allegiance');
+        final economy = f.string('Economy');
+        final economyLocalised = f.string('Economy_Localised');
+        final government = f.string('Government');
+        final governmentLocalised = f.string('Government_Localised');
+        final security = f.string('Security');
+        final securityLocalised = f.string('Security_Localised');
+        final jumpdist = f.decimal('JumpDist');
+        final fuelused = f.decimal('FuelUsed');
+        final fuellevel = f.decimal('FuelLevel');
+        final faction =
+            f.string('Faction') ??
+            _factionName(json['StationFaction']) ??
+            _factionName(json['SystemFaction']);
+        final factionstate =
+            f.string('FactionState') ??
+            _factionState(json['StationFaction']) ??
+            _factionState(json['SystemFaction']);
+        final systemAddress = f.integer('SystemAddress');
+        final systemallegiance = f.string('SystemAllegiance');
+        final systemeconomy = f.string('SystemEconomy');
+        final systemeconomyLocalised = f.string('SystemEconomy_Localised');
+        final systemsecondeconomy = f.string('SystemSecondEconomy');
+        final systemsecondeconomyLocalised = f.string(
+          'SystemSecondEconomy_Localised',
+        );
+        final systemgovernment = f.string('SystemGovernment');
+        final systemgovernmentLocalised = f.string(
+          'SystemGovernment_Localised',
+        );
+        final systemsecurity = f.string('SystemSecurity');
+        final systemsecurityLocalised = f.string('SystemSecurity_Localised');
+        final population = f.integer('Population');
+        final factions = f.list('Factions');
+        final systemfaction = _factionName(json['SystemFaction']);
         return PlayerJournalFSDJumpEventRecord(
           timestamp: timestamp,
           starsystem: starsystem,
@@ -400,50 +420,57 @@ abstract class PlayerJournalEventRecord {
         );
 
       case PlayerJournalLocationEventRecord.type:
-        final docked = json['Docked'] as bool?;
-        final stationname = json['StationName'] as String?;
-        final stationtype = json['StationType'] as String?;
-        final starsystem = json['StarSystem'] as String?;
-        final starpos = json['StarPos'] as List<dynamic>?;
-        final allegiance = json['Allegiance'] as String?;
-        final economy = json['Economy'] as String?;
-        final economyLocalised = json['Economy_Localised'] as String?;
-        final government = json['Government'] as String?;
-        final governmentLocalised = json['Government_Localised'] as String?;
-        final security = json['Security'] as String?;
-        final securityLocalised = json['Security_Localised'] as String?;
-        final body = json['Body'] as String?;
-        final bodytype = json['BodyType'] as String?;
-        final faction = json['Faction'] as String?;
-        final factionstate = json['FactionState'] as String?;
-        final marketid = json['MarketID'] as int?;
-        final stationfaction = json['StationFaction'] as String?;
-        final stationgovernment = json['StationGovernment'] as String?;
-        final stationgovernmentLocalised =
-            json['StationGovernment_Localised'] as String?;
-        final stationservices = json['StationServices'] as List<dynamic>?;
-        final stationeconomy = json['StationEconomy'] as String?;
-        final stationeconomyLocalised =
-            json['StationEconomy_Localised'] as String?;
-        final stationeconomies = json['StationEconomies'] as List<dynamic>?;
-        final systemAddress = json['SystemAddress'] as int?;
-        final systemallegiance = json['SystemAllegiance'] as String?;
-        final systemeconomy = json['SystemEconomy'] as String?;
-        final systemeconomyLocalised =
-            json['SystemEconomy_Localised'] as String?;
-        final systemsecondeconomy = json['SystemSecondEconomy'] as String?;
-        final systemsecondeconomyLocalised =
-            json['SystemSecondEconomy_Localised'] as String?;
-        final systemgovernment = json['SystemGovernment'] as String?;
-        final systemgovernmentLocalised =
-            json['SystemGovernment_Localised'] as String?;
-        final systemsecurity = json['SystemSecurity'] as String?;
-        final systemsecurityLocalised =
-            json['SystemSecurity_Localised'] as String?;
-        final population = json['Population'] as int?;
-        final bodyId = json['BodyID'] as int?;
-        final factions = json['Factions'] as List<dynamic>?;
-        final systemfaction = json['SystemFaction'] as String?;
+        final f = JournalFields(json);
+        final docked = f.boolean('Docked');
+        final stationname = f.string('StationName');
+        final stationtype = f.string('StationType');
+        final starsystem = f.string('StarSystem');
+        final starpos = f.list('StarPos');
+        final allegiance = f.string('Allegiance');
+        final economy = f.string('Economy');
+        final economyLocalised = f.string('Economy_Localised');
+        final government = f.string('Government');
+        final governmentLocalised = f.string('Government_Localised');
+        final security = f.string('Security');
+        final securityLocalised = f.string('Security_Localised');
+        final body = f.string('Body');
+        final bodytype = f.string('BodyType');
+        final faction =
+            f.string('Faction') ??
+            _factionName(json['StationFaction']) ??
+            _factionName(json['SystemFaction']);
+        final factionstate =
+            f.string('FactionState') ??
+            _factionState(json['StationFaction']) ??
+            _factionState(json['SystemFaction']);
+        final marketid = f.integer('MarketID');
+        final stationfaction = _factionName(json['StationFaction']);
+        final stationgovernment = f.string('StationGovernment');
+        final stationgovernmentLocalised = f.string(
+          'StationGovernment_Localised',
+        );
+        final stationservices = f.list('StationServices');
+        final stationeconomy = f.string('StationEconomy');
+        final stationeconomyLocalised = f.string('StationEconomy_Localised');
+        final stationeconomies = f.list('StationEconomies');
+        final systemAddress = f.integer('SystemAddress');
+        final systemallegiance = f.string('SystemAllegiance');
+        final systemeconomy = f.string('SystemEconomy');
+        final systemeconomyLocalised = f.string('SystemEconomy_Localised');
+        final systemsecondeconomy = f.string('SystemSecondEconomy');
+        final systemsecondeconomyLocalised = f.string(
+          'SystemSecondEconomy_Localised',
+        );
+        final systemgovernment = f.string('SystemGovernment');
+        final systemgovernmentLocalised = f.string(
+          'SystemGovernment_Localised',
+        );
+        final systemsecurity = f.string('SystemSecurity');
+        final systemsecurityLocalised = f.string('SystemSecurity_Localised');
+        final population = f.integer('Population');
+        final bodyId = f.integer('BodyID');
+        final factions = f.list('Factions');
+        final systemfaction = _factionName(json['SystemFaction']);
         return PlayerJournalLocationEventRecord(
           timestamp: timestamp,
           docked: docked,
@@ -819,9 +846,36 @@ abstract class PlayerJournalEventRecord {
 
   /// Reports [message] as a warning - the first time for [key] only, so that
   /// a problem of every line of a journal does not flood the log.
+  ///
+  /// With a journal of a game version E.D.N.A. does not know (see
+  /// [currentJournalFormat]) such problems are expected; the warning says so.
   static void warnOnce(final String key, final String message) {
     if (_reported.add(key)) {
-      reportProblem(message);
+      reportProblem(switch (currentJournalFormat) {
+        JournalFormat.outdated =>
+          '$message (expected: the journal is of game version '
+              '$currentJournalGameVersion, older than E.D.N.A. supports)',
+        JournalFormat.newer =>
+          '$message (expected: the journal is of game version '
+              '$currentJournalGameVersion, newer than E.D.N.A. knows)',
+        _ => message,
+      });
+    }
+  }
+
+  /// Sets [currentJournalFormat] from the `gameversion` of a `Fileheader`.
+  /// A version E.D.N.A. does not know is told once in the log; the journal is
+  /// read on regardless, and problems of its lines are then expected.
+  static void judgeFormat(final String gameVersion) {
+    final format = journalFormatOf(gameVersion);
+    currentJournalFormat = format;
+    currentJournalGameVersion = gameVersion;
+    if (format.expectsProblems && _reported.add('format:$gameVersion')) {
+      reportProblem(
+        'Journal of game version $gameVersion: '
+        '${format == JournalFormat.newer ? 'newer than E.D.N.A. knows' : 'older than E.D.N.A. supports'}'
+        '. It is read anyway; lines which cannot be read are expected.',
+      );
     }
   }
 
@@ -877,3 +931,17 @@ abstract class PlayerJournalEventRecord {
     return '[$timestamp] $event';
   }
 }
+
+/// The name of a faction field: a plain string in old journals, an object
+/// (`{"Name": ..., "FactionState": ...}`) in current ones.
+String? _factionName(final Object? value) => switch (value) {
+  final String name => name,
+  {'Name': final String name} => name,
+  _ => null,
+};
+
+/// The state of a faction field written as an object, see [_factionName].
+String? _factionState(final Object? value) => switch (value) {
+  {'FactionState': final String state} => state,
+  _ => null,
+};

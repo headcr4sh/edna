@@ -1,3 +1,4 @@
+import 'package:edna/help/third_party.dart' show registerBundledLicenses;
 import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -35,6 +36,7 @@ Future<void> main() async {
   await initializeDateFormatting();
   // What this browser shows: the toasts and the feed, see `FeedSettings`.
   await EdnaAppSettings().initialize();
+  registerBundledLicenses();
   runApp(EdnaWebApp(connection: connection));
   await connection.start();
 }

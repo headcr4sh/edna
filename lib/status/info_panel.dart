@@ -1,3 +1,4 @@
+import 'package:edna/help/third_party.dart' show ThirdPartyView;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/app_mode.dart' show EdnaAppMode;
@@ -7,6 +8,7 @@ import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverConnectionIssue, serverLinkState;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
+import 'package:edna/player_journal/journal_format.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersionDisplay;
@@ -25,16 +27,62 @@ import 'package:qr_flutter/qr_flutter.dart'
         QrDataModuleShape;
 
 /// [InfoPage] as a screen of its own, opened like the preferences are.
-class InfoScreen extends StatelessWidget {
-  const InfoScreen({super.key, this.connectionLine, this.webAddresses});
+///
+/// A bottom navigation bar switches between the status (the default) and the
+/// third-party parts E.D.N.A. is built from, see [ThirdPartyView].
+class InfoScreen extends StatefulWidget {
+  const InfoScreen({
+    super.key,
+    this.connectionLine,
+    this.webAddresses,
+    this.initialTab = 0,
+  });
 
   final String Function()? connectionLine;
   final List<String> Function()? webAddresses;
 
+  /// 0 for the status, 1 for the third-party parts.
+  final int initialTab;
+
+  @override
+  State<InfoScreen> createState() => _InfoScreenState();
+}
+
+class _InfoScreenState extends State<InfoScreen> {
+  late int _tab = widget.initialTab;
+
   @override
   Widget build(final BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Status & Information'))),
-    body: InfoPage(connectionLine: connectionLine, webAddresses: webAddresses),
+    appBar: AppBar(
+      title: Text(_tab == 0 ? tr('Status & Information') : tr('Third Party')),
+    ),
+    body: IndexedStack(
+      index: _tab,
+      children: [
+        InfoPage(
+          connectionLine: widget.connectionLine,
+          webAddresses: widget.webAddresses,
+        ),
+        const ThirdPartyView(),
+      ],
+    ),
+    bottomNavigationBar: NavigationBar(
+      key: const ValueKey('info-nav'),
+      selectedIndex: _tab,
+      onDestinationSelected: (final i) => setState(() => _tab = i),
+      destinations: [
+        NavigationDestination(
+          icon: const Icon(Icons.info_outline),
+          selectedIcon: const Icon(Icons.info),
+          label: tr('Status'),
+        ),
+        NavigationDestination(
+          icon: const Icon(Icons.extension_outlined),
+          selectedIcon: const Icon(Icons.extension),
+          label: tr('Third Party'),
+        ),
+      ],
+    ),
   );
 }
 
@@ -201,6 +249,8 @@ class InfoPage extends StatelessWidget {
                     else if (mode == EdnaAppMode.client &&
                         serverLinkState.value != null)
                       (tr('Server'), describeServerLink()),
+                    if (_formatLine(session.gameVersion.value) case final line?)
+                      (tr('Journal format'), line),
                     if (mode == EdnaAppMode.client)
                       (tr('Journal'), tr('Read by the server'))
                     else
@@ -218,6 +268,22 @@ class InfoPage extends StatelessWidget {
       },
     );
   }
+
+  /// How the format of the journal compares with what E.D.N.A. knows, see
+  /// [journalFormatOf]; `null` while no game version is known.
+  static String? _formatLine(final String? gameVersion) =>
+      switch (journalFormatOf(gameVersion)) {
+        JournalFormat.supported => tr('Game {version}, supported', {
+          'version': gameVersion!.trim(),
+        }),
+        JournalFormat.outdated => tr('Game {version}, older than supported', {
+          'version': gameVersion!.trim(),
+        }),
+        JournalFormat.newer => tr('Game {version}, newer than tested', {
+          'version': gameVersion!.trim(),
+        }),
+        JournalFormat.unknown => null,
+      };
 
   static String _modeName(final EdnaAppMode mode) => switch (mode) {
     EdnaAppMode.server => tr('Server'),

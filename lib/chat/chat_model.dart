@@ -1,6 +1,61 @@
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord;
 
+/// Who - or what - a line of chat is from.
+enum ChatKind {
+  /// Another commander.
+  commander,
+
+  /// The player.
+  own,
+
+  /// Not said by anyone: the game tells what happened, e.g. "Entered
+  /// Channel: Sol" (`From` empty) or an emote (`From` `$CHAT_System;`).
+  event,
+
+  /// A station: its name in `From`, `$STATION_...` messages.
+  station,
+
+  /// Police and military ships (`$ShipName_Police_...`, `$Police_...`).
+  authority,
+
+  /// Another ship of the game (`$npc_name_decorate:#name=...;`), see
+  /// [ChatMessage.role].
+  ship,
+
+  /// Any other character of the game.
+  npc;
+
+  static ChatKind? tryParse(final Object? name) =>
+      ChatKind.values.asNameMap()[name];
+}
+
+/// What NPC ships are, by the first part of the key of their messages
+/// (`$Pirate_OnStartScanCargo07;`).
+const Set<String> npcShipRoles = {
+  'Pirate',
+  'Trader',
+  'Smuggler',
+  'Commuter',
+  'Passenger',
+  'CruiseLiner',
+  'Miner',
+  'Explorer',
+  'Escort',
+  'BountyHunter',
+  'Hitman',
+  'Assassin',
+  'Protester',
+};
+
+const Set<String> _authorityRoles = {
+  'Police',
+  'Military',
+  'AXMilitary',
+  'ATR',
+  'Authority',
+};
+
 /// One line of chat as the journal records it: `ReceiveText` for what others
 /// said and what the game told, `SendText` for what the player wrote.
 final class ChatMessage {
@@ -11,8 +66,16 @@ final class ChatMessage {
     required this.text,
     this.own = false,
     this.to,
-    this.npc = false,
-  });
+    final ChatKind? kind,
+    this.role,
+  }) : kind = kind ?? (own ? ChatKind.own : ChatKind.commander);
+
+  /// Who or what wrote it.
+  final ChatKind kind;
+
+  /// What an NPC ship ([ChatKind.ship]) is, one of [npcShipRoles]; `null`
+  /// if its messages do not tell.
+  final String? role;
 
   final DateTime at;
 
@@ -30,9 +93,12 @@ final class ChatMessage {
   /// For messages of the player: the commander it was sent to directly.
   final String? to;
 
-  /// Whether a game character wrote it (police, traders, the system) rather
+  /// Whether the game wrote it (stations, ships, police, events) rather
   /// than a commander.
-  final bool npc;
+  bool get npc => kind != ChatKind.commander && kind != ChatKind.own;
+
+  /// Whether it tells what happened rather than what somebody said.
+  bool get isEvent => kind == ChatKind.event;
 
   /// The commander [from] is, or `null` for NPCs and the player themself:
   /// what EDSM can be asked about.
@@ -46,6 +112,8 @@ final class ChatMessage {
     if (own) 'own': true,
     if (to != null) 'to': to,
     if (npc) 'npc': true,
+    'kind': kind.name,
+    if (role != null) 'role': role,
   };
 
   static ChatMessage? tryFromJson(final Object? json) {
@@ -64,8 +132,12 @@ final class ChatMessage {
       from: from,
       text: text,
       own: json['own'] == true,
-      to: json['to'] as String?,
-      npc: json['npc'] == true,
+      to: json['to'] is String ? json['to'] as String : null,
+      // Servers before kinds tell NPCs only.
+      kind:
+          ChatKind.tryParse(json['kind']) ??
+          (json['npc'] == true ? ChatKind.npc : null),
+      role: json['role'] is String ? json['role'] as String : null,
     );
   }
 }
@@ -79,6 +151,37 @@ String cleanCommanderName(final String raw) {
   if (decorated != null) name = decorated.group(1)!;
   if (name.toUpperCase().startsWith('CMDR ')) name = name.substring(5);
   return name.trim();
+}
+
+/// Who wrote a `ReceiveText`, by its raw [from] and [message] (the keys, not
+/// the localised texts) and [channel]; and for NPC ships what they are.
+(ChatKind, String?) classifyChat({
+  required final String from,
+  required final String message,
+  required final String channel,
+}) {
+  // `$Pirate_OnStartScanCargo07;` -> Pirate
+  final key = RegExp(r'^\$([A-Za-z]+)_').firstMatch(message)?.group(1);
+  final npcChannel = channel == 'npc';
+  if (from.isEmpty || from == r'$CHAT_System;') return (ChatKind.event, null);
+  if (from.startsWith(r'$cmdr_decorate')) return (ChatKind.commander, null);
+  if (key == 'STATION' || key == 'DockingChatter') {
+    return (ChatKind.station, null);
+  }
+  if (from.startsWith(r'$ShipName_Police') ||
+      from.startsWith(r'$ShipName_Military') ||
+      _authorityRoles.contains(key)) {
+    return (ChatKind.authority, null);
+  }
+  if (from.startsWith(r'$npc_name_decorate') ||
+      from.startsWith(r'$ShipName_')) {
+    return (ChatKind.ship, npcShipRoles.contains(key) ? key : null);
+  }
+  if (from.startsWith(r'$')) return (ChatKind.npc, null);
+  // A plain name on the NPC channel: what talks there without a key for its
+  // name is a station.
+  if (npcChannel) return (ChatKind.station, null);
+  return (ChatKind.commander, null);
 }
 
 /// Folds the chat events of the journal into the chat of the session.
@@ -103,16 +206,20 @@ class ChatLog {
         final channel = json['Channel'] is String
             ? json['Channel'] as String
             : 'unknown';
-        final npc =
-            channel == 'npc' ||
-            '${json['From']}'.startsWith(r'$') &&
-                !'${json['From']}'.contains('#name=');
+        final (kind, role) = classifyChat(
+          from: '${json['From'] ?? ''}',
+          message: '${json['Message'] ?? ''}',
+          channel: channel,
+        );
         message = ChatMessage(
           at: event.timestamp,
           channel: channel,
-          from: npc ? rawFrom : cleanCommanderName(rawFrom),
+          from: kind == ChatKind.commander
+              ? cleanCommanderName(rawFrom)
+              : rawFrom,
           text: text,
-          npc: npc,
+          kind: kind,
+          role: role,
         );
       case 'SendText':
         final text = json['Message'];
