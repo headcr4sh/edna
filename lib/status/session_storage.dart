@@ -24,6 +24,7 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/galaxy_map/planned_route.dart';
@@ -250,6 +251,22 @@ class SessionStorage with ChangeNotifier {
     final found = await scanGallery(picturesDirectory(), galleryNotes);
     _setGallery(found);
     notifyListeners();
+  }
+
+  /// The fleet carrier of the player, see [CarrierTracker]. Only filled where
+  /// the journal is read.
+  final CarrierTracker carrierTracker = CarrierTracker();
+
+  /// The carrier of [carrierTracker], from the server on clients - the
+  /// `carrier` block of the game state.
+  CarrierState carrier = const CarrierState();
+  String? _carrierJson;
+
+  void _setCarrier(final CarrierState value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _carrierJson) return;
+    _carrierJson = json;
+    carrier = value;
   }
 
   /// The bookmarks of the player. Kept in a file where the journal is read
@@ -663,6 +680,14 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'carrier',
+        produce: () => carrier.isKnown ? carrier.toJson() : null,
+        apply: (json) =>
+            _setCarrier(CarrierState.tryFromJson(json) ?? const CarrierState()),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'bookmarks',
         produce: () =>
             bookmarks.isEmpty ? null : [for (final b in bookmarks) b.toJson()],
@@ -806,6 +831,8 @@ class SessionStorage with ChangeNotifier {
     _setGallery(const []);
     plannedTracker.clear();
     _setPlanned(const PlannedRoute());
+    carrierTracker.clear();
+    _setCarrier(const CarrierState());
     // The bookmarks are not in the journal: they are read from their file.
     unawaited(loadBookmarks());
     feedTracker.clear();
@@ -1042,6 +1069,10 @@ class SessionStorage with ChangeNotifier {
       _setCmdr(commanderTracker.commander);
       updated = true;
     }
+    if (carrierTracker.apply(event.rawJson)) {
+      _setCarrier(carrierTracker.state);
+      updated = true;
+    }
     if (plannedTracker.apply(event.rawJson)) {
       _setPlanned(plannedTracker.route, error: plannerError);
       updated = true;
@@ -1177,6 +1208,7 @@ class SessionStorage with ChangeNotifier {
     localNewsTracker.clear();
     galleryNotes.clear();
     plannedTracker.clear();
+    carrierTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);

@@ -245,6 +245,7 @@ const Map<String, String> navSubtitles = {
   'camera_suite': 'Photo & Free Camera',
   'gallery': 'Screenshots Taken',
   'bookmarks': 'Places to Find Again',
+  'carrier': 'Jumps, Tritium & Services',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',
   'feed': 'Notable Events',

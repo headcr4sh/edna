@@ -959,7 +959,7 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   editor. German strings.
 - **Depends on:** T06.
 
-### T22: Fleet carrier monitor
+### T22: Fleet carrier monitor (done)
 
 - **Why:** Carrier owners want jump countdowns, tritium, balance, crew
   services and docking access at a glance.
@@ -977,6 +977,11 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
 - **Acceptance:** fold tests (request, then cancel or jump). A countdown test.
   A widget test. German strings.
 - **Depends on:** T01. T10 for routing, T20 optional.
+- **Done:** `lib/carrier/carrier_tracker.dart`, `carrier` section, Carrier
+  page in Activities (name, system, tritium, jump range, free space, jump
+  countdown, decommission warning, finance, docking access, crew services).
+  Tests: `test/carrier/carrier_test.dart`. Not done: trade orders,
+  `FCMaterials.json`, CAPI refresh, carrier marker on the galaxy map.
 
 ### T23: Mining assistant (done)
 

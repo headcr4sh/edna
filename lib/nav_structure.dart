@@ -44,6 +44,7 @@ const Map<NavSection, List<NavItem>> navItems = {
   NavSection.activities: [
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
+    NavItem('carrier', Icons.directions_boat_outlined, 'Carrier'),
   ],
   NavSection.nav: [
     NavItem('galaxy_map', Icons.blur_circular, 'Galaxy'),
@@ -129,7 +130,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
         PlayerLocation.srv => tr('Surface Vehicle'),
         _ => tr('Systems & Flight Controls'),
       },
-      NavSection.activities => tr('Mining & Bounty Hunting'),
+      NavSection.activities => tr('Mining, Hunting & Carrier'),
       NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),

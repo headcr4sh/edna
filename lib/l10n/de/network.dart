@@ -118,6 +118,8 @@ const Map<String, String> deNetwork = {
   'The server cannot be reached. Trying again…':
       'Der Server ist nicht erreichbar. Neuer Versuch…',
   'No connection to the server.': 'Keine Verbindung zum Server.',
+  'the route request': 'die Routenanfrage',
+  'the bookmark request': 'die Lesezeichenanfrage',
   'the login': 'die Anmeldung',
   'the logout': 'die Abmeldung',
   'No connection to the E.D.N.A. server.':

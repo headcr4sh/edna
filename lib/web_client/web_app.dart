@@ -6,6 +6,7 @@ import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
+import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
@@ -365,6 +366,12 @@ class _WebShellState extends State<WebShell> {
         tr('Bookmarks'),
         Icons.bookmarks_outlined,
         () => const BookmarksPage(),
+      ),
+      'carrier' => _Page(
+        id,
+        tr('Fleet Carrier'),
+        Icons.directions_boat_outlined,
+        () => const CarrierPage(),
       ),
       'missions' => _Page(
         id,

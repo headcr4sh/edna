@@ -1,0 +1,392 @@
+/// A crew service of the carrier.
+class CarrierService {
+  const CarrierService({
+    required this.role,
+    this.activated = false,
+    this.enabled,
+    this.crewName,
+  });
+
+  /// `Captain`, `Refuel`, `Repair`, `Commodities`, ... as the journal names it.
+  final String role;
+  final bool activated;
+
+  /// `false` while the service is paused.
+  final bool? enabled;
+  final String? crewName;
+
+  Map<String, Object?> toJson() => {
+    'role': role,
+    if (activated) 'on': true,
+    'en': ?enabled,
+    'crew': ?crewName,
+  };
+
+  static CarrierService? tryFromJson(final Object? json) {
+    if (json is! Map || json['role'] is! String) return null;
+    return CarrierService(
+      role: json['role'] as String,
+      activated: json['on'] == true,
+      enabled: json['en'] as bool?,
+      crewName: json['crew'] as String?,
+    );
+  }
+}
+
+/// A jump of the carrier somebody asked for.
+class CarrierJumpPlan {
+  const CarrierJumpPlan({
+    required this.system,
+    required this.departure,
+    this.body,
+  });
+
+  final String system;
+  final String? body;
+  final DateTime departure;
+
+  Map<String, Object?> toJson() => {
+    'system': system,
+    'body': ?body,
+    'departure': departure.toUtc().toIso8601String(),
+  };
+
+  static CarrierJumpPlan? tryFromJson(final Object? json) {
+    if (json is! Map || json['system'] is! String) return null;
+    final departure = DateTime.tryParse('${json['departure']}');
+    if (departure == null) return null;
+    return CarrierJumpPlan(
+      system: json['system'] as String,
+      body: json['body'] as String?,
+      departure: departure,
+    );
+  }
+}
+
+/// The fleet carrier of the player as the journal tells it.
+class CarrierState {
+  const CarrierState({
+    this.id,
+    this.callsign,
+    this.name,
+    this.system,
+    this.tritium,
+    this.jumpRange,
+    this.jumpRangeMax,
+    this.dockingAccess,
+    this.allowNotorious,
+    this.balance,
+    this.reserve,
+    this.available,
+    this.taxRate,
+    this.spaceTotal,
+    this.spaceFree,
+    this.services = const [],
+    this.decommission,
+    this.pendingDecommission = false,
+    this.jump,
+    this.jumpedAt,
+  });
+
+  final int? id;
+  final String? callsign;
+  final String? name;
+
+  /// Where the carrier is, as far as the journal tells: after a jump the
+  /// player was aboard of, or a completed requested jump.
+  final String? system;
+
+  /// Tons of tritium in the tank.
+  final int? tritium;
+  final double? jumpRange;
+  final double? jumpRangeMax;
+  final String? dockingAccess;
+  final bool? allowNotorious;
+  final int? balance;
+  final int? reserve;
+  final int? available;
+  final int? taxRate;
+  final int? spaceTotal;
+  final int? spaceFree;
+  final List<CarrierService> services;
+
+  /// When the carrier is scrapped, if it is being decommissioned.
+  final DateTime? decommission;
+  final bool pendingDecommission;
+  final CarrierJumpPlan? jump;
+
+  /// When the carrier last jumped (as the journal told).
+  final DateTime? jumpedAt;
+
+  bool get isKnown => id != null || callsign != null || name != null;
+
+  /// The jump as of [now]: `null` once it has been made.
+  CarrierJumpPlan? pendingJump(final DateTime now) =>
+      jump != null && jump!.departure.isAfter(now) ? jump : null;
+
+  /// Time until the carrier leaves, `null` if no jump is pending at [now].
+  Duration? countdown(final DateTime now) =>
+      pendingJump(now)?.departure.difference(now);
+
+  /// Where the carrier is at [now]: the destination once the jump departed.
+  String? systemAt(final DateTime now) =>
+      jump != null && !jump!.departure.isAfter(now) ? jump!.system : system;
+
+  CarrierState copyWith({
+    final int? id,
+    final String? callsign,
+    final String? name,
+    final String? system,
+    final int? tritium,
+    final double? jumpRange,
+    final double? jumpRangeMax,
+    final String? dockingAccess,
+    final bool? allowNotorious,
+    final int? balance,
+    final int? reserve,
+    final int? available,
+    final int? taxRate,
+    final int? spaceTotal,
+    final int? spaceFree,
+    final List<CarrierService>? services,
+    final DateTime? decommission,
+    final bool? pendingDecommission,
+    final CarrierJumpPlan? jump,
+    final bool clearJump = false,
+    final bool clearDecommission = false,
+    final DateTime? jumpedAt,
+  }) => CarrierState(
+    id: id ?? this.id,
+    callsign: callsign ?? this.callsign,
+    name: name ?? this.name,
+    system: system ?? this.system,
+    tritium: tritium ?? this.tritium,
+    jumpRange: jumpRange ?? this.jumpRange,
+    jumpRangeMax: jumpRangeMax ?? this.jumpRangeMax,
+    dockingAccess: dockingAccess ?? this.dockingAccess,
+    allowNotorious: allowNotorious ?? this.allowNotorious,
+    balance: balance ?? this.balance,
+    reserve: reserve ?? this.reserve,
+    available: available ?? this.available,
+    taxRate: taxRate ?? this.taxRate,
+    spaceTotal: spaceTotal ?? this.spaceTotal,
+    spaceFree: spaceFree ?? this.spaceFree,
+    services: services ?? this.services,
+    decommission: clearDecommission ? null : decommission ?? this.decommission,
+    pendingDecommission: pendingDecommission ?? this.pendingDecommission,
+    jump: clearJump ? null : jump ?? this.jump,
+    jumpedAt: jumpedAt ?? this.jumpedAt,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': ?id,
+    'callsign': ?callsign,
+    'name': ?name,
+    'system': ?system,
+    'tritium': ?tritium,
+    'range': ?jumpRange,
+    'rangeMax': ?jumpRangeMax,
+    'docking': ?dockingAccess,
+    'notorious': ?allowNotorious,
+    'balance': ?balance,
+    'reserve': ?reserve,
+    'available': ?available,
+    'tax': ?taxRate,
+    'space': ?spaceTotal,
+    'free': ?spaceFree,
+    if (services.isNotEmpty) 'services': [for (final s in services) s.toJson()],
+    if (decommission != null)
+      'decommission': decommission!.toUtc().toIso8601String(),
+    if (pendingDecommission) 'pending': true,
+    if (jump != null) 'jump': jump!.toJson(),
+    if (jumpedAt != null) 'jumpedAt': jumpedAt!.toUtc().toIso8601String(),
+  };
+
+  static CarrierState? tryFromJson(final Object? json) {
+    if (json is! Map) return null;
+    int? i(final String k) => json[k] is num ? (json[k] as num).toInt() : null;
+    double? d(final String k) =>
+        json[k] is num ? (json[k] as num).toDouble() : null;
+    String? s(final String k) => json[k] is String ? json[k] as String : null;
+    return CarrierState(
+      id: i('id'),
+      callsign: s('callsign'),
+      name: s('name'),
+      system: s('system'),
+      tritium: i('tritium'),
+      jumpRange: d('range'),
+      jumpRangeMax: d('rangeMax'),
+      dockingAccess: s('docking'),
+      allowNotorious: json['notorious'] as bool?,
+      balance: i('balance'),
+      reserve: i('reserve'),
+      available: i('available'),
+      taxRate: i('tax'),
+      spaceTotal: i('space'),
+      spaceFree: i('free'),
+      services: [
+        if (json['services'] is List)
+          for (final x in json['services'] as List)
+            if (CarrierService.tryFromJson(x) case final v?) v,
+      ],
+      decommission: DateTime.tryParse('${json['decommission']}'),
+      pendingDecommission: json['pending'] == true,
+      jump: CarrierJumpPlan.tryFromJson(json['jump']),
+      jumpedAt: DateTime.tryParse('${json['jumpedAt']}'),
+    );
+  }
+}
+
+/// Folds the carrier events of the journal into a [CarrierState].
+class CarrierTracker {
+  CarrierState _state = const CarrierState();
+  CarrierState get state => _state;
+
+  void clear() => _state = const CarrierState();
+
+  static int? _int(final Object? v) => v is num ? v.toInt() : null;
+  static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
+  static DateTime? _time(final Object? v) =>
+      v is String ? DateTime.tryParse(v) : null;
+
+  /// Takes the journal event [json] into account, returns whether the carrier
+  /// changed.
+  bool apply(final Map<String, dynamic> json) {
+    final before = _state.toJson().toString();
+    final at = _time(json['timestamp']);
+    switch (json['event']) {
+      case 'CarrierStats':
+        final fin = json['Finance'];
+        final space = json['SpaceUsage'];
+        _state = _state.copyWith(
+          id: _int(json['CarrierID']),
+          callsign: _s(json['Callsign']),
+          name: _s(json['Name']),
+          tritium: _int(json['FuelLevel']),
+          jumpRange: (json['JumpRangeCurr'] as num?)?.toDouble(),
+          jumpRangeMax: (json['JumpRangeMax'] as num?)?.toDouble(),
+          dockingAccess: _s(json['DockingAccess']),
+          allowNotorious: json['AllowNotorious'] as bool?,
+          pendingDecommission: json['PendingDecommission'] == true,
+          clearDecommission: json['PendingDecommission'] != true,
+          balance: fin is Map ? _int(fin['CarrierBalance']) : null,
+          reserve: fin is Map ? _int(fin['ReserveBalance']) : null,
+          available: fin is Map ? _int(fin['AvailableBalance']) : null,
+          taxRate: fin is Map ? _int(fin['TaxRate']) : null,
+          spaceTotal: space is Map ? _int(space['TotalCapacity']) : null,
+          spaceFree: space is Map ? _int(space['FreeSpace']) : null,
+          services: [
+            if (json['Crew'] is List)
+              for (final c in json['Crew'] as List)
+                if (c is Map && _s(c['CrewRole']) != null)
+                  CarrierService(
+                    role: c['CrewRole'] as String,
+                    activated: c['Activated'] == true,
+                    enabled: c['Enabled'] as bool?,
+                    crewName: _s(c['CrewName']),
+                  ),
+          ],
+        );
+      case 'CarrierFinance':
+        _state = _state.copyWith(
+          balance: _int(json['CarrierBalance']),
+          reserve: _int(json['ReserveBalance']),
+          available: _int(json['AvailableBalance']),
+          taxRate: _int(json['TaxRate']),
+        );
+      case 'CarrierBankTransfer':
+        _state = _state.copyWith(balance: _int(json['CarrierBalance']));
+      case 'CarrierDepositFuel':
+        _state = _state.copyWith(tritium: _int(json['Total']));
+      case 'CarrierDockingPermission':
+        _state = _state.copyWith(
+          dockingAccess: _s(json['DockingAccess']),
+          allowNotorious: json['AllowNotorious'] as bool?,
+        );
+      case 'CarrierNameChange':
+        _state = _state.copyWith(
+          name: _s(json['Name']),
+          callsign: _s(json['Callsign']),
+        );
+      case 'CarrierCrewServices':
+        final role = _s(json['CrewRole']);
+        if (role == null) break;
+        final op = '${json['Operation']}'.toLowerCase();
+        final list = [..._state.services];
+        final i = list.indexWhere((s) => s.role == role);
+        final old = i >= 0 ? list[i] : CarrierService(role: role);
+        final next = switch (op) {
+          'activate' => CarrierService(
+            role: role,
+            activated: true,
+            enabled: true,
+            crewName: _s(json['CrewName']) ?? old.crewName,
+          ),
+          'deactivate' => CarrierService(role: role),
+          'pause' => CarrierService(
+            role: role,
+            activated: true,
+            enabled: false,
+            crewName: old.crewName,
+          ),
+          'resume' => CarrierService(
+            role: role,
+            activated: true,
+            enabled: true,
+            crewName: old.crewName,
+          ),
+          'replace' => CarrierService(
+            role: role,
+            activated: old.activated,
+            enabled: old.enabled,
+            crewName: _s(json['CrewName']) ?? old.crewName,
+          ),
+          _ => old,
+        };
+        if (i >= 0) {
+          list[i] = next;
+        } else {
+          list.add(next);
+        }
+        _state = _state.copyWith(services: list);
+      case 'CarrierJumpRequest':
+        final system = _s(json['SystemName']);
+        final departure = _time(json['DepartureTime']);
+        if (system != null && departure != null) {
+          _state = _state.copyWith(
+            jump: CarrierJumpPlan(
+              system: system,
+              body: _s(json['Body']),
+              departure: departure,
+            ),
+          );
+        }
+      case 'CarrierJumpCancelled':
+        _state = _state.copyWith(clearJump: true);
+      case 'CarrierJump':
+        // The player was aboard: this is where the carrier is now.
+        _state = _state.copyWith(
+          system: _s(json['StarSystem']),
+          clearJump: true,
+          jumpedAt: at,
+        );
+      case 'CarrierDecommission':
+        final scrap = json['ScrapTime'];
+        _state = _state.copyWith(
+          pendingDecommission: true,
+          decommission: scrap is num
+              ? DateTime.fromMillisecondsSinceEpoch(
+                  scrap.toInt() * 1000,
+                  isUtc: true,
+                )
+              : null,
+        );
+      case 'CarrierCancelDecommission':
+        _state = _state.copyWith(
+          pendingDecommission: false,
+          clearDecommission: true,
+        );
+    }
+    return before != _state.toJson().toString();
+  }
+}
