@@ -713,7 +713,7 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   A protocol test for the new message. Widget test. German strings.
 - **Depends on:** T10, T03. T05 is useful for showing both routes.
 
-### T13: Fleet, stored ships and stored modules
+### T13: Fleet, stored ships and stored modules (done)
 
 - **Why:** "Where did I leave my Anaconda, and what's stored where?" EDDI's
   ship monitor lists the whole fleet.
@@ -729,6 +729,15 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
 - **Server/client:** `fleet` section.
 - **Acceptance:** fold tests. A widget test. German strings.
 - **Depends on:** T03.
+- **Done:** `lib/fleet/fleet_tracker.dart` (`StoredShips`, `StoredModules`,
+  `ShipyardSell`, `SellShipOnRebuy`, `ShipyardTransfer`), `fleet` section,
+  "Stored ships" and "Stored modules" panels on the Fleet page, transfer
+  time shown. Tests: `test/fleet/fleet_test.dart`. Not done: distance from
+  the current system, transfer ETA countdown, `FetchRemoteModule` and
+  `ModuleStore`/`ModuleRetrieve` single-module updates (the next
+  `StoredModules` replaces the list). Tracker state is empty after a restart
+  until the journal holds a `StoredShips` event again. The journal field
+  names are from memory of the journal manual; no sample was available.
 
 ### T14: Station outfitting and shipyard view
 

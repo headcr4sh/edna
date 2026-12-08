@@ -92,6 +92,11 @@ const Map<String, String> deCommander = {
   'CQC': 'CQC',
   'Exobiology': 'Exobiologie',
   'Fleet carrier': 'Flottenträger',
+  'Stored ships': 'Eingelagerte Schiffe',
+  'Stored modules': 'Eingelagerte Module',
+  '(hot)': '(heiß)',
+  'in transit': 'unterwegs',
+  'transfer {time}': 'Transfer {time}',
 
   // Statistics
   'Current wealth': 'Aktuelles Vermögen',

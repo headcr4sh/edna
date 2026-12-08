@@ -1,3 +1,4 @@
+import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -23,6 +24,7 @@ class FleetPage extends StatelessWidget {
         listenable: session,
         builder: (final context, _) => FleetView(
           state: session.capi ?? const CapiState(),
+          fleet: session.fleet,
           onShowSystem: showSystemOnGalaxyMap,
         ),
       ),
@@ -31,9 +33,17 @@ class FleetPage extends StatelessWidget {
 }
 
 class FleetView extends StatelessWidget {
-  const FleetView({super.key, required this.state, this.onShowSystem});
+  const FleetView({
+    super.key,
+    required this.state,
+    this.fleet = const FleetState(),
+    this.onShowSystem,
+  });
 
   final CapiState state;
+
+  /// What the journal knows about stored ships and modules.
+  final FleetState fleet;
   final void Function(String system)? onShowSystem;
 
   @override
@@ -63,6 +73,7 @@ class FleetView extends StatelessWidget {
               'what is shown may be out of date.',
             ),
           ),
+        if (!fleet.isEmpty) _Stored(fleet: fleet, onShowSystem: onShowSystem),
         if (s.status != CapiStatus.notLoggedIn) ...[
           _Ships(state: s, onShowSystem: onShowSystem),
           _Carrier(carrier: s.carrier, onShowSystem: onShowSystem),
@@ -253,4 +264,98 @@ class _Goals extends StatelessWidget {
         ),
     ],
   );
+}
+
+String _transferTime(final int seconds) {
+  final m = (seconds / 60).ceil();
+  return m >= 60 ? '${m ~/ 60} h ${m % 60} min' : '$m min';
+}
+
+/// Ships and modules in storage, as the journal tells.
+class _Stored extends StatelessWidget {
+  const _Stored({required this.fleet, this.onShowSystem});
+
+  final FleetState fleet;
+  final void Function(String system)? onShowSystem;
+
+  @override
+  Widget build(final BuildContext context) {
+    final ships = [...fleet.ships]
+      ..sort((a, b) => (a.system ?? '').compareTo(b.system ?? ''));
+    final modules = [...fleet.modules]
+      ..sort((a, b) => (a.system ?? '').compareTo(b.system ?? ''));
+    return Column(
+      children: [
+        if (ships.isNotEmpty)
+          EdnaPanel(
+            key: const ValueKey('stored-ships'),
+            title: tr('Stored ships'),
+            children: [
+              for (final s in ships)
+                ListTile(
+                  key: ValueKey('stored-ship-${s.id}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    s.inTransit ? Icons.local_shipping : Icons.rocket_outlined,
+                  ),
+                  title: Text(
+                    [
+                      shipTypeName(s.type),
+                      if (s.name != null) '"${s.name}"',
+                      if (s.hot) tr('(hot)'),
+                    ].join(' '),
+                  ),
+                  subtitle: Text(
+                    s.inTransit
+                        ? tr('in transit')
+                        : [
+                            ?s.station,
+                            ?s.system,
+                            if (s.transferSeconds != null)
+                              tr('transfer {time}', {
+                                'time': _transferTime(s.transferSeconds!),
+                              }),
+                          ].join(' · '),
+                  ),
+                  trailing: s.value == null
+                      ? null
+                      : Text(formatCredits(s.value!)),
+                  onTap: s.system == null || onShowSystem == null
+                      ? null
+                      : () => onShowSystem!(s.system!),
+                ),
+            ],
+          ),
+        if (modules.isNotEmpty)
+          EdnaPanel(
+            key: const ValueKey('stored-modules'),
+            title: tr('Stored modules'),
+            children: [
+              for (final m in modules)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    m.engineered ? Icons.build : Icons.memory,
+                    color: m.engineered ? EdnaTheme.orange : null,
+                  ),
+                  title: Text(m.hot ? '${m.name} ${tr('(hot)')}' : m.name),
+                  subtitle: Text(
+                    m.inTransit
+                        ? tr('in transit')
+                        : [?m.station, ?m.system].join(' · '),
+                  ),
+                  trailing: m.value == null
+                      ? null
+                      : Text(formatCredits(m.value!)),
+                  onTap: m.system == null || onShowSystem == null
+                      ? null
+                      : () => onShowSystem!(m.system!),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
 }
