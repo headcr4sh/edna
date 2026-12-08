@@ -49,6 +49,7 @@ import 'package:edna/player_journal/journal_format.dart'
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
@@ -96,6 +97,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'crime': () => const CrimePage(),
     'fleet': () => const FleetPage(),
     'galnet_news': () => const GalnetNewsPage(),
+    'local_news': () => const LocalNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
     'raw_log': () => PlayerJournalEventRecordLogWidget(
@@ -160,6 +162,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'crime',
     'fleet',
     'galnet_news',
+    'local_news',
   };
 
   /// Whether this instance gets everything from a server, see [_serverPages].
@@ -274,6 +277,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'crime' => tr('Vouchers & Legal'),
     'fleet' => tr('Fleet & Carrier'),
     'galnet_news' => tr('Galnet News'),
+    'local_news' => tr('Local News'),
     _ => page,
   };
 

@@ -78,7 +78,7 @@ void main() {
   testWidgets('a section of one page has no bottom bar (and does not crash)', (
     tester,
   ) async {
-    for (final page in ['galnet_news', 'camera_suite']) {
+    for (final page in ['camera_suite']) {
       await tester.pumpWidget(host(page, PlayerLocation.ship, (_) {}));
       expect(find.byKey(const ValueKey('sub-navigation')), findsNothing);
       expect(tester.takeException(), isNull);

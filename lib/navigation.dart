@@ -46,6 +46,7 @@ String appBarText(final String page) {
       session.galaxyMap?.current?.name ?? tr('Position unknown'),
     ],
     'galnet_news' => [ingameDate()],
+    'local_news' => [?system],
     _ => <String>[],
   };
   return parts.join('  ·  ');
@@ -240,6 +241,7 @@ const Map<String, String> navSubtitles = {
   'cargo': 'Hold & Selling Prices',
   'materials': 'Raw, Manufactured & Encoded',
   'locker': 'Ship Locker & Backpack',
+  'local_news': 'System & Station Bulletin',
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',

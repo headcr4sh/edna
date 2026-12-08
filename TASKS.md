@@ -1179,3 +1179,19 @@ Powerplay ranks from `SessionStorage().cmdr`.
 - The full feature descriptions of EDDI's Mission, Cargo, Crime and
   Navigation monitors: the wiki has no pages for them. Their scope here comes
   from the README summary and the event list.
+
+---
+
+## Local news (added on request)
+
+- **Finding:** the game's own "local news" texts are not in the journal and
+  no API E.D.N.A. uses serves them. What can be told is the bulletin of the
+  place: system factions with influence and active/pending/recovering
+  states, conflicts, security, power, and - while docked - the station's
+  faction, state, economy and services, all from `FSDJump`, `CarrierJump`,
+  `Location`, `Docked` and `Undocked`.
+- **Done:** `LocalNewsTracker` (`lib/news/local_news.dart`) keeps the current
+  bulletin and the last 30 places (replaying the journal on start restores
+  them, so no database); sent as the `localNews` section. The "Local" page
+  is in the News section next to Galnet. Not done: fetching extra data from
+  EDSM/Spansh to enrich it. Tests: `test/news/local_news_test.dart`.

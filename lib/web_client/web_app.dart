@@ -5,6 +5,7 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
@@ -344,6 +345,12 @@ class _WebShellState extends State<WebShell> {
         tr('Locker'),
         Icons.luggage_outlined,
         () => const LockerPage(),
+      ),
+      'local_news' => _Page(
+        id,
+        tr('Local News'),
+        Icons.location_city,
+        () => const LocalNewsPage(),
       ),
       'missions' => _Page(
         id,

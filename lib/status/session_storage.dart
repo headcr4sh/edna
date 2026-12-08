@@ -17,6 +17,8 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/news/local_news.dart'
+    show LocalNewsState, LocalNewsTracker;
 import 'package:edna/materials/locker_tracker.dart'
     show LockerState, LockerTracker;
 import 'package:edna/materials/material_tracker.dart'
@@ -194,6 +196,22 @@ class SessionStorage with ChangeNotifier {
     if (json == _lockerJson) return;
     _lockerJson = json;
     locker = value;
+  }
+
+  /// What the journal tells about the place the player is at, see
+  /// [LocalNewsTracker]. Only filled where the journal is read.
+  final LocalNewsTracker localNewsTracker = LocalNewsTracker();
+
+  /// The state of [localNewsTracker], from the server on clients - the
+  /// `localNews` block of the game state.
+  LocalNewsState localNews = const LocalNewsState();
+  String? _localNewsJson;
+
+  void _setLocalNews(final LocalNewsState value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _localNewsJson) return;
+    _localNewsJson = json;
+    localNews = value;
   }
 
   /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
@@ -435,6 +453,15 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'localNews',
+        produce: () => localNews.isEmpty ? null : localNews.toJson(),
+        apply: (json) => _setLocalNews(
+          LocalNewsState.tryFromJson(json) ?? const LocalNewsState(),
+        ),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'edsmUpload',
         produce: () => EdsmJournalUpload.instance.isRunning
             ? EdsmJournalUpload.instance.status.toJson()
@@ -543,6 +570,8 @@ class SessionStorage with ChangeNotifier {
     _setShipMaterials(const []);
     lockerTracker.clear();
     _setLocker(const LockerState());
+    localNewsTracker.clear();
+    _setLocalNews(const LocalNewsState());
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -777,6 +806,10 @@ class SessionStorage with ChangeNotifier {
       _setCmdr(commanderTracker.commander);
       updated = true;
     }
+    if (localNewsTracker.apply(event.rawJson)) {
+      _setLocalNews(localNewsTracker.state);
+      updated = true;
+    }
     if (lockerTracker.apply(event.rawJson, companion: event.companion)) {
       _setLocker(lockerTracker.state);
       updated = true;
@@ -897,6 +930,7 @@ class SessionStorage with ChangeNotifier {
     shipTracker.clear();
     materialTracker.clear();
     lockerTracker.clear();
+    localNewsTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);

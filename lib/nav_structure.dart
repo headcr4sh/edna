@@ -55,7 +55,10 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('feed', Icons.notifications_none, 'Feed'),
   ],
   NavSection.camera: [NavItem('camera_suite', Icons.photo_camera, 'Camera')],
-  NavSection.news: [NavItem('galnet_news', Icons.newspaper, 'Galnet')],
+  NavSection.news: [
+    NavItem('galnet_news', Icons.newspaper, 'Galnet'),
+    NavItem('local_news', Icons.location_city, 'Local'),
+  ],
 };
 
 /// The section [page] belongs to; `null` for pages outside of the navigation
@@ -126,7 +129,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
       NavSection.nav => tr('Galaxy Map, System Map, Route'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),
-      NavSection.news => tr('Latest Galnet Intel'),
+      NavSection.news => tr('Galnet & Local News'),
     };
 
 IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
