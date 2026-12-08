@@ -20,6 +20,44 @@ String ingameDate([DateTime? now]) {
   return DateFormat.yMMMMd(TrLocale.language).format(date);
 }
 
+/// The day an article was published, as real date: Galnet dates articles with
+/// the date of the game ("08 DEC 3312"), or with a timestamp.
+DateTime? articleDay(final String date) {
+  final iso = DateTime.tryParse(date);
+  if (iso != null) return DateTime.utc(iso.year, iso.month, iso.day);
+  final m = RegExp(
+    r'^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})$',
+  ).firstMatch(date.trim());
+  if (m == null) return null;
+  const months = [
+    'jan', 'feb', 'mar', 'apr', 'may', 'jun',
+    'jul', 'aug', 'sep', 'oct', 'nov', 'dec', //
+  ];
+  final month = months.indexOf(m.group(2)!.toLowerCase());
+  if (month < 0) return null;
+  return DateTime.utc(
+    int.parse(m.group(3)!) - 1286,
+    month + 1,
+    int.parse(m.group(1)!),
+  );
+}
+
+/// Days since the newest of [articles] was published, if that is known.
+int? daysSinceLatest(final List<Article> articles, [final DateTime? now]) {
+  DateTime? latest;
+  for (final a in articles) {
+    final day = articleDay(a.date);
+    if (day != null && (latest == null || day.isAfter(latest))) latest = day;
+  }
+  if (latest == null) return null;
+  final t = (now ?? DateTime.now()).toUtc();
+  final days = DateTime.utc(t.year, t.month, t.day).difference(latest).inDays;
+  return days < 0 ? 0 : days;
+}
+
+/// Days since the last article, for the app bar; set when the news arrive.
+final ValueNotifier<int?> daysSinceLastArticle = ValueNotifier<int?>(null);
+
 class _GalnetNewsPageState extends State<GalnetNewsPage> {
   late Future<List<Article>> _newsFuture;
 
@@ -27,7 +65,10 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
   void initState() {
     super.initState();
     final locale = Locale(TrLocale.language);
-    _newsFuture = galnet.fetchGalnetNews(locale);
+    _newsFuture = galnet.fetchGalnetNews(locale).then((articles) {
+      daysSinceLastArticle.value = daysSinceLatest(articles);
+      return articles;
+    });
   }
 
   @override

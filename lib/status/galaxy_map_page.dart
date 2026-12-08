@@ -123,7 +123,6 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
   Offset? _lastFocal;
   double _lastScale = 1;
 
-  bool _searching = false;
   final _searchController = TextEditingController();
   List<GalaxySystem> _results = const [];
   Timer? _searchTimer;
@@ -203,7 +202,6 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
   void _goTo(final GalaxySystem system) => setState(() {
     _userMoved = true;
     _selected = system;
-    _searching = false;
     _searchController.clear();
     _results = const [];
     _view = GalaxyViewport(
@@ -350,17 +348,6 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
             child: Column(
               children: [
                 _MapButton(
-                  icon: _searching ? Icons.search_off : Icons.search,
-                  tooltip: tr('Search a system'),
-                  onPressed: () => setState(() {
-                    _searching = !_searching;
-                    if (!_searching) {
-                      _searchController.clear();
-                      _results = const [];
-                    }
-                  }),
-                ),
-                _MapButton(
                   icon: Icons.add,
                   tooltip: tr('Zoom in'),
                   onPressed: () => _zoomBy(1.6, size),
@@ -392,21 +379,18 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
               ],
             ),
           ),
-          if (_searching)
-            Positioned(
-              left: 12,
-              right: 64,
-              top: 8,
-              child: _SearchPanel(
-                controller: _searchController,
-                results: _results,
-                from: widget.map.current,
-                onChanged: _onQueryChanged,
-                onPick: _goTo,
-              ),
-            )
-          else
-            Positioned(left: 12, top: 8, child: _Header(map: widget.map)),
+          Positioned(
+            left: 12,
+            right: 64,
+            top: 8,
+            child: _SearchPanel(
+              controller: _searchController,
+              results: _results,
+              from: widget.map.current,
+              onChanged: _onQueryChanged,
+              onPick: _goTo,
+            ),
+          ),
           Positioned(
             left: 12,
             bottom: 12,
@@ -453,42 +437,61 @@ class _SearchPanel extends StatelessWidget {
   final ValueChanged<GalaxySystem> onPick;
 
   @override
-  Widget build(final BuildContext context) => Material(
-    color: EdnaTheme.panelBg.withValues(alpha: 0.95),
-    shape: RoundedRectangleBorder(
-      side: BorderSide(color: EdnaTheme.panelBorder),
-      borderRadius: BorderRadius.circular(4),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextField(
+  Widget build(final BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      // The same field as the search of the comms page.
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (final context, final value, _) => TextField(
           key: const ValueKey('galaxy-search'),
           controller: controller,
-          autofocus: true,
           onChanged: onChanged,
           decoration: InputDecoration(
             hintText: tr('Search a system…'),
             prefixIcon: const Icon(Icons.search),
-            border: InputBorder.none,
+            isDense: true,
+            suffixIcon: value.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      controller.clear();
+                      onChanged('');
+                    },
+                  ),
+            border: const OutlineInputBorder(),
           ),
         ),
-        for (final s in results)
-          ListTile(
-            key: ValueKey('result-${s.name}'),
-            dense: true,
-            title: Text(s.name),
-            subtitle: from == null
-                ? null
-                : Text(
-                    tr('{distance} away', {
-                      'distance': formatLightYears(s.distanceTo(from!)),
-                    }),
-                  ),
-            onTap: () => onPick(s),
+      ),
+      if (results.isNotEmpty)
+        Material(
+          color: EdnaTheme.panelBg.withValues(alpha: 0.95),
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: EdnaTheme.panelBorder),
+            borderRadius: BorderRadius.circular(4),
           ),
-      ],
-    ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final s in results)
+                ListTile(
+                  key: ValueKey('result-${s.name}'),
+                  dense: true,
+                  title: Text(s.name),
+                  subtitle: from == null
+                      ? null
+                      : Text(
+                          tr('{distance} away', {
+                            'distance': formatLightYears(s.distanceTo(from!)),
+                          }),
+                        ),
+                  onTap: () => onPick(s),
+                ),
+            ],
+          ),
+        ),
+    ],
   );
 }
 
@@ -519,42 +522,6 @@ class _MapButton extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.map});
-
-  final GalaxyMap map;
-
-  @override
-  Widget build(final BuildContext context) {
-    final current = map.current;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: EdnaTheme.panelBg.withValues(alpha: 0.85),
-        border: Border.all(color: EdnaTheme.panelBorder),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            current?.name ?? tr('Position unknown'),
-            style: TextStyle(
-              color: EdnaTheme.orange,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Text(
-            tr('{count} systems visited', {'count': map.visited.length}),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _ScaleBar extends StatelessWidget {

@@ -1,3 +1,5 @@
+import 'package:edna/navigation.dart' show appBarText, appBarSubtext;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +25,7 @@ final lookup = SystemLookup(
 
 void main() {
   _unknownLocation();
+  _appBarInfo();
   test('EDSM placeholder systems at the origin are dropped', () {
     expect(
       GalaxySystem.fromEdsm({
@@ -86,8 +89,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Sol'), findsOneWidget);
-    expect(find.text('1 systems visited'), findsOneWidget);
+    expect(find.byKey(const ValueKey('galaxy-search')), findsOneWidget);
     // Centred on Sol: the centre of the widget is the player.
     await tester.tapAt(tester.getCenter(find.byType(GalaxyMapView)));
     await tester.pump();
@@ -131,8 +133,6 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byTooltip('Search a system'));
-    await tester.pump();
     await tester.enterText(
       find.byKey(const ValueKey('galaxy-search')),
       'alpha',
@@ -144,8 +144,6 @@ void main() {
     expect(find.text('Population: 1,234,567'), findsOneWidget);
 
     // Remote matches follow once typing stopped.
-    await tester.tap(find.byTooltip('Search a system'));
-    await tester.pump();
     await tester.enterText(find.byKey(const ValueKey('galaxy-search')), 'colo');
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -159,11 +157,28 @@ void _unknownLocation() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: GalaxyMapView(map: const GalaxyMap(), lookup: lookup)),
+        home: Scaffold(
+          body: GalaxyMapView(map: const GalaxyMap(), lookup: lookup),
+        ),
       ),
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(find.text('Position unknown'), findsOneWidget);
+    expect(find.byKey(const ValueKey('galaxy-search')), findsOneWidget);
+  });
+}
+
+void _appBarInfo() {
+  test('the app bar names the system and counts the visited of its sector', () {
+    SessionStorage().galaxyMap = GalaxyMap(
+      current: GalaxySystem(name: 'Eorld Byoi AB-C d1-2', x: 0, y: 0, z: 0),
+      visited: [
+        GalaxySystem(name: 'Eorld Byoi AB-C d1-2', x: 0, y: 0, z: 0),
+        GalaxySystem(name: 'Eorld Byoi XY-Z a3-1', x: 1, y: 0, z: 0),
+        GalaxySystem(name: 'Sol', x: 2, y: 0, z: 0),
+      ],
+    );
+    expect(appBarText('galaxy_map'), 'Eorld Byoi AB-C d1-2');
+    expect(appBarSubtext('galaxy_map'), '2 systems visited in Eorld Byoi');
   });
 }

@@ -1,5 +1,5 @@
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/news/news_page.dart' show ingameDate;
+import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/l10n/tr.dart';
 import 'package:flutter/material.dart';
@@ -21,11 +21,58 @@ String appBarText(final String page) {
     'pilot_information' ||
     'wing' ||
     'comms' => [if (cmdr != null) 'CMDR $cmdr', ?system],
-    'system_map' || 'galaxy_map' => [?system],
+    'system_map' => [?system],
+    'galaxy_map' => [
+      session.galaxyMap?.current?.name ?? tr('Position unknown'),
+    ],
     'galnet_news' => [ingameDate()],
     _ => <String>[],
   };
   return parts.join('  ·  ');
+}
+
+/// What the app bar says below [appBarText], in small letters: on the galaxy
+/// map how many systems of the sector of the player were visited.
+String appBarSubtext(final String page) {
+  if (page == 'galnet_news') {
+    final days = daysSinceLastArticle.value;
+    if (days == null) return '';
+    return days == 0
+        ? tr('Last article today')
+        : tr('Last article {count} days ago', {'count': days});
+  }
+  if (page == 'comms') {
+    final received = SessionStorage().chat.where((m) => !m.own);
+    if (received.isEmpty) return '';
+    final latest = received
+        .map((m) => m.at)
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final age = DateTime.now().difference(latest);
+    if (age.inMinutes < 1) return tr('Last message just now');
+    if (age.inHours < 1) {
+      return tr('Last message {count} min ago', {'count': age.inMinutes});
+    }
+    if (age.inDays < 1) {
+      return tr('Last message {count} h ago', {'count': age.inHours});
+    }
+    return tr('Last message {count} d ago', {'count': age.inDays});
+  }
+  if (page != 'galaxy_map') return '';
+  final map = SessionStorage().galaxyMap;
+  final name = map?.current?.name;
+  if (map == null || name == null) return '';
+  // Systems of the sector are named after it: "Eorld Byoi AB-C d1-2".
+  final sector = RegExp(
+    r'^(.+?) [A-Z]{2}-[A-Z] [a-h]\d+(?:-\d+)?$',
+  ).firstMatch(name)?.group(1);
+  if (sector == null) {
+    return tr('{count} systems visited', {'count': map.visited.length});
+  }
+  final count = map.visited.where((s) => s.name.startsWith('$sector ')).length;
+  return tr('{count} systems visited in {sector}', {
+    'count': count,
+    'sector': sector,
+  });
 }
 
 /// The title of the app bar: what [appBarText] says for [page], nothing if
@@ -36,17 +83,38 @@ class EdnaAppBarTitle extends StatelessWidget {
   final String page;
 
   @override
-  Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: SessionStorage(),
-    builder: (final context, _) {
-      final text = appBarText(page);
-      if (text.isEmpty) return const SizedBox.shrink();
-      return Text(
-        text.toUpperCase(),
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(letterSpacing: 2.5, color: EdnaTheme.orange),
-      );
-    },
+  Widget build(final BuildContext context) => StreamBuilder<int>(
+    // The age of the last message goes on while nothing else happens.
+    stream: Stream.periodic(const Duration(seconds: 30), (i) => i),
+    builder: (final context, _) => ListenableBuilder(
+      listenable: Listenable.merge([SessionStorage(), daysSinceLastArticle]),
+      builder: (final context, _) {
+        final text = appBarText(page);
+        if (text.isEmpty) return const SizedBox.shrink();
+        final sub = appBarSubtext(page);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text.toUpperCase(),
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(letterSpacing: 2.5, color: EdnaTheme.orange),
+            ),
+            if (sub.isNotEmpty)
+              Text(
+                sub.toUpperCase(),
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  letterSpacing: 2.5,
+                  color: EdnaTheme.orange.withValues(alpha: 0.65),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
   );
 }
 
