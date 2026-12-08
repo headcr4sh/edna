@@ -1,4 +1,5 @@
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/ship/module_catalogue.dart';
 
 /// Where a module sits on the ship, see [slotClassOf].
 enum SlotClass { hardpoint, utility, core, optional, other }
@@ -139,6 +140,30 @@ String _capitalised(final String s) =>
 /// table fall back to the symbol itself.
 String moduleName(final String item) {
   final lower = item.toLowerCase();
+  // Known modules by EDCD's table; the patterns below are for the rest.
+  if (fdevModules[lower] case (
+    final cls,
+    final rating,
+    final name,
+    final mount,
+  )) {
+    if (lower.startsWith('int_')) return '$cls$rating ${tr(name)}';
+    if (lower.startsWith('hpt_')) {
+      final size = switch (cls) {
+        1 => 'Small',
+        2 => 'Medium',
+        3 => 'Large',
+        4 => 'Huge',
+        _ => null,
+      };
+      final parts = [
+        ?mount == null ? null : tr(mount),
+        ?size == null ? null : tr(size),
+      ];
+      return parts.isEmpty ? tr(name) : '${tr(name)} (${parts.join(', ')})';
+    }
+    return tr(name);
+  }
   final internal = RegExp(
     r'^int_(.+?)_size(\d+)(?:_class(\d+))?(?:_.*)?$',
   ).firstMatch(lower);

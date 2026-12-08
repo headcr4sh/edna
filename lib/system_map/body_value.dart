@@ -21,7 +21,10 @@ double? _baseValue(final SystemBody b) {
   }
   if (b.kind != BodyKind.planet) return null;
   final terra = b.isTerraformable;
-  if (t.contains('earth-like')) return 64831 + 116295;
+  // The journal says `Earthlike body`, EDSM `Earth-like world`.
+  if (t.contains('earth-like') || t.contains('earthlike')) {
+    return 64831 + 116295;
+  }
   if (t.contains('water world')) return 64831 + (terra ? 116295 : 0);
   if (t.contains('ammonia')) return 96932;
   if (t.contains('metal-rich') || t.contains('metal rich')) return 21790;

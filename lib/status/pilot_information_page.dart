@@ -107,17 +107,6 @@ class PilotDossierView extends StatelessWidget {
     final ranks = cmdr.ranks;
     int rankOf(final RankKind kind) => ranks[kind]?.rank ?? 0;
 
-    final combatStats = stats?['Combat'];
-    final explorationStats = stats?['Exploration'];
-    final bounties =
-        combatStats is Map && combatStats['Bounties_Claimed'] is num
-        ? (combatStats['Bounties_Claimed'] as num).toInt()
-        : 0;
-    final systemsVisited =
-        explorationStats is Map && explorationStats['Systems_Visited'] is num
-        ? (explorationStats['Systems_Visited'] as num).toInt()
-        : 0;
-
     final isEliteCombat = rankOf(RankKind.combat) >= 8;
     final isEliteTrade = rankOf(RankKind.trade) >= 8;
     final isEliteExplore = rankOf(RankKind.exploration) >= 8;

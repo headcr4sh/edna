@@ -408,9 +408,13 @@ String shipTypeName(final String type) {
       .trim();
 }
 
+/// The names of the ship types, by journal symbol (lower case). Checked
+/// against EDCD's FDevIDs `shipyard.csv` (https://github.com/EDCD/FDevIDs) on
+/// 2026-12-08: all 49 ships; written `Mk III` as the game shows it.
 const Map<String, String> _shipNames = {
   'adder': 'Adder',
   'anaconda': 'Anaconda',
+  'anacondamkii': 'Anaconda Mk II',
   'asp': 'Asp Explorer',
   'asp_scout': 'Asp Scout',
   'belugaliner': 'Beluga Liner',
@@ -436,13 +440,16 @@ const Map<String, String> _shipNames = {
   'independant_trader': 'Keelback',
   'krait_light': 'Krait Phantom',
   'krait_mkii': 'Krait Mk II',
+  'lakonminer': 'Type-11 Prospector',
   'mamba': 'Mamba',
+  'mediumtransport01': 'Lynx Highliner',
   'mandalay': 'Mandalay',
   'orca': 'Orca',
   'panthermkii': 'Panther Clipper Mk II',
   'python': 'Python',
   'python_nx': 'Python Mk II',
   'sidewinder': 'Sidewinder',
+  'smallcombat01_nx': 'Kestrel Mk II',
   'type6': 'Type-6 Transporter',
   'type7': 'Type-7 Transporter',
   'type8': 'Type-8 Transporter',

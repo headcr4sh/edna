@@ -148,6 +148,25 @@ void main() {
       moduleName('int_unknownthing_size2_class2'),
       'int_unknownthing_size2_class2',
     );
+    // From EDCD's table: ratings the class does not tell, variant names.
+    expect(
+      moduleName('Int_BuggyBay_Size2_Class1'),
+      '2H Planetary Vehicle Hangar',
+    );
+    expect(
+      moduleName('int_shieldgenerator_size3_class3_fast'),
+      '3C Bi-Weave Shield Generator',
+    );
+    expect(
+      moduleName('int_passengercabin_size4_class2'),
+      '4D Business Class Passenger Cabin',
+    );
+    expect(moduleName('sidewinder_armour_grade1'), 'Lightweight Alloy');
+    expect(
+      moduleName('hpt_chafflauncher_tiny'),
+      'Chaff Launcher',
+      reason: 'utilities have no size class',
+    );
     expect(slotClassOf('MediumHardpoint2'), SlotClass.hardpoint);
     expect(slotClassOf('TinyHardpoint1'), SlotClass.utility);
     expect(slotClassOf('Slot03_Size4'), SlotClass.optional);

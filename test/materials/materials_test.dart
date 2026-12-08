@@ -220,7 +220,7 @@ void main() {
     );
     expect(find.text('Iron'), findsOneWidget);
     expect(find.text('290 / 300'), findsOneWidget);
-    expect(find.text('G5'), findsOneWidget);
+    expect(find.text('G4'), findsOneWidget); // polonium
     expect(find.byKey(const ValueKey('material-bar-iron')), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('materials-search')),
@@ -246,21 +246,22 @@ void main() {
     expect(find.text('Rohstoffe'), findsOneWidget);
   });
 
-  test('every category has its five grades in the catalogue', () {
+  test('the catalogue has every grade of every category', () {
     int count(final MaterialCategory c, final int g) => materialCatalogue.values
         .where((i) => i.category == c && i.grade == g)
         .length;
-    for (var g = 1; g <= 5; g++) {
-      // Six families of encoded, ten of manufactured, plus Guardian and
-      // Thargoid ones.
-      expect(count(MaterialCategory.encoded, g), 6, reason: 'encoded G$g');
-      expect(
-        count(MaterialCategory.manufactured, g),
-        greaterThanOrEqualTo(10),
-        reason: 'manufactured G$g',
-      );
-      expect(count(MaterialCategory.raw, g), greaterThanOrEqualTo(4));
+    // As EDCD's FDevIDs list them: raw materials have four grades of seven,
+    // encoded six families of five grades plus Guardian and Thargoid data,
+    // manufactured ten families plus Guardian and Thargoid parts.
+    for (var g = 1; g <= 4; g++) {
+      expect(count(MaterialCategory.raw, g), 7, reason: 'raw G$g');
     }
+    expect(count(MaterialCategory.raw, 5), 0);
+    for (var g = 1; g <= 5; g++) {
+      expect(count(MaterialCategory.encoded, g), greaterThanOrEqualTo(6));
+      expect(count(MaterialCategory.manufactured, g), greaterThanOrEqualTo(10));
+    }
+    expect(materialCatalogue.length, 137);
     for (final e in materialCatalogue.entries) {
       expect(e.key, e.key.toLowerCase(), reason: 'journal names, lower case');
     }
@@ -354,14 +355,14 @@ void main() {
     );
     double top(final String name) =>
         tester.getTopLeft(find.byKey(ValueKey('material-$name'))).dy;
-    // By grade: polonium (G5) before carbon and iron (G1).
+    // By grade: polonium (G4) before carbon and iron (G1).
     expect(top('polonium'), lessThan(top('carbon')));
     await tester.tap(find.byKey(const ValueKey('materials-sort')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('materials-sort-fill')));
     await tester.pumpAndSettle();
     expect(kept, MaterialSort.fill);
-    // By fill level: iron (290 of 300) first, polonium (3 of 100) last.
+    // By fill level: iron (290 of 300) first, polonium (3 of 150) last.
     expect(top('iron'), lessThan(top('carbon')));
     expect(top('carbon'), lessThan(top('polonium')));
   });

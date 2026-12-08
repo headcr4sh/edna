@@ -55,6 +55,7 @@ import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
+import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
@@ -98,6 +99,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'route': () => const RoutePage(),
     'mining': () => const MiningPage(),
     'earnings': () => const EarningsPage(),
+    'survey': () => const SurveyPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
     'gallery': () => const GalleryPage(),
@@ -168,6 +170,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'route',
     'mining',
     'earnings',
+    'survey',
     'wing',
     'camera_suite',
     'gallery',
@@ -287,6 +290,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'route' => tr('Route'),
     'mining' => tr('Mining'),
     'earnings' => tr('Earnings'),
+    'survey' => tr('Exploration'),
     'camera_suite' => tr('Camera Suite'),
     'gallery' => tr('Gallery'),
     'bookmarks' => tr('Bookmarks'),

@@ -32,6 +32,12 @@ Map<String, dynamic> scan(
 });
 
 void main() {
+  test('the journal names Earth-like worlds differently from EDSM', () {
+    final journal = SystemBody.fromScan(scan(3, 'Earthlike body'))!;
+    final edsm = SystemBody.fromScan(scan(3, 'Earth-like world'))!;
+    expect(estimateScanValue(journal), estimateScanValue(edsm));
+  });
+
   test('value of a one-earth-mass earth-like world is in the known range', () {
     final b = SystemBody.fromScan(scan(3, 'Earth-like world'))!;
     final v = estimateScanValue(b)!;

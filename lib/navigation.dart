@@ -43,6 +43,14 @@ String appBarText(final String page) {
       if (session.mining.totalRefined > 0) '${session.mining.totalRefined} t',
       ?system,
     ],
+    'survey' => [
+      ?session.survey.system,
+      if (session.survey.bodyCount case final n?)
+        tr('{scanned} of {total} bodies', {
+          'scanned': session.survey.scanned,
+          'total': n,
+        }),
+    ],
     'earnings' => [
       if (!session.earnings.isEmpty) formatCredits(session.earnings.net),
     ],
@@ -243,6 +251,7 @@ const Map<String, String> navSubtitles = {
   'route': 'Plotted Jumps & Fuel Stars',
   'mining': 'Prospector & Refinery',
   'earnings': 'Credits of This Session',
+  'survey': 'Honk, Scan, Map & Sample',
   'cargo': 'Hold & Selling Prices',
   'materials': 'Raw, Manufactured & Encoded',
   'locker': 'Ship Locker & Backpack',

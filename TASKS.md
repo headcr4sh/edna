@@ -378,11 +378,9 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   (`lib/status/materials_page.dart`) has tabs, search and cap bars, in the
   vehicle section of the navigation. The new navigation section
   "Activities" now holds Mining and Hunting.
-  **Limits:** the catalogue (`material_catalogue.dart`) has the 25 raw
-  materials with grades and German names, the ten manufactured and six
-  encoded families (grade 1 to 5 each) plus Guardian and Thargoid materials
-  of certain grade with English names, all written from memory and not
-  checked against the game. Without a German name the journal's own
+  **Limits:** the catalogue (`material_catalogue.dart`) has all 137 ship
+  materials with grade and English name from EDCD's FDevIDs (checked
+  2026-12-08); only the 28 raw ones have German names. Without a German name the journal's own
   (`Name_Localised`, in the language of the game) is shown; materials the
   catalogue does not know show no grade and no cap bar. The list sorts by
   grade, name or fill level, kept per device (`materials.sort`). Events
@@ -1236,6 +1234,32 @@ Powerplay ranks from `SessionStorage().cmdr`.
   of exobiology over the last week); a feed entry for large sales. The rate
   runs from the start of the session to the last payment, not to now.
 
+### T32: Exploration helper (survey of the current system) (done)
+
+- **Why:** Requested by a player: guide through a system step by step -
+  honk, find the bodies in the FSS, map the bodies worth it, land and
+  sample the organisms - and show the progress graphically.
+- **Data source:** `FSDJump`/`CarrierJump`/`Location` (new system),
+  `FSSDiscoveryScan` (`BodyCount`, `NonBodyCount`), `Scan` (stars and
+  planets; belt clusters are not counted), `FSSAllBodiesFound`,
+  `FSSBodySignals` and `SAASignalsFound` (biological and geological
+  signals, `Genuses`), `SAAScanComplete` (mapped), `ScanOrganic` (Log,
+  Sample, Analyse per genus and body). Worth mapping: Earth-like, water and
+  ammonia worlds, terraformable planets, and every body with biological
+  signals (mapping tells their genera).
+- **Done:** `lib/exploration/survey_tracker.dart`, `survey` section, the
+  Explore page in the Activities section (`lib/status/survey_page.dart`):
+  step bar, honk prompt with a scanner pulse, FSS progress ring with a tick
+  per body, mapping targets and organisms with drawn body glyphs and sample
+  dots, and a strip of all bodies. German strings in
+  `lib/l10n/de/survey.dart`. Tests: `test/exploration/survey_test.dart`.
+  Found on the way: the journal calls Earth-like worlds `Earthlike body`
+  (EDSM: `Earth-like world`); the value estimate knew only the EDSM name.
+- **Could not verify:** no journal in the test data has the FSS, DSS or
+  organic events; their field names are from the journal documentation as
+  remembered. Values are the T16 estimates. No species values: there is no
+  checked source for them, so valuable organisms are not ranked by credits.
+
 ---
 
 ## Not planned (with reason)
@@ -1261,8 +1285,13 @@ Powerplay ranks from `SessionStorage().cmdr`.
 
 ## Could not verify
 
-- The grades of the raw materials in `lib/materials/material_catalogue.dart`
-  (T04) are from memory; check them against the game or EDCD data.
+- *Checked 2026-12-08 against EDCD's FDevIDs* (https://github.com/EDCD/FDevIDs):
+  all 137 ship materials with grade and name (14 raw grades were wrong, raw
+  goes to grade 4 only; boron, lead and rhenium were missing), all 49 ship
+  names (four were missing), and the names and ratings of all ship modules,
+  now generated into `lib/ship/module_catalogue.dart` by
+  `tool/update_fdevids.py` (the class did not tell the rating of hangars,
+  cabins and Guardian modules). Rerun the script when new modules appear.
 
 - Spansh API: search and neutron/carrier jobs were checked on 2026-12-08 (T10); the galaxy plotter form and the market/outfitting payloads (T12, T15) were not. The API is unofficial. The paths
   given are what EDDI's `EddiSpanshService` file names and community usage
