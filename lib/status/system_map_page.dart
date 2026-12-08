@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/status/telemetry_widgets.dart';
+import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/material.dart';
@@ -22,7 +24,7 @@ class SystemMapPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListenableBuilder(
-        listenable: session,
+        listenable: Listenable.merge([session, PlayerJournal()]),
         builder: (final context, _) {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
@@ -38,7 +40,10 @@ class SystemMapPage extends StatelessWidget {
               ),
             );
           }
-          return SystemMapView(map: map);
+          return SystemMapView(
+            map: map,
+            destination: destinationText(PlayerJournal().status),
+          );
         },
       ),
     );
@@ -47,7 +52,10 @@ class SystemMapPage extends StatelessWidget {
 
 /// A [SystemMap] as header and tree of bodies.
 class SystemMapView extends StatelessWidget {
-  const SystemMapView({super.key, required this.map});
+  const SystemMapView({super.key, required this.map, this.destination});
+
+  /// The selected destination of the game, shown above the bodies.
+  final String? destination;
 
   final SystemMap map;
 
@@ -64,6 +72,14 @@ class SystemMapView extends StatelessWidget {
         EdnaTheme.buildPanel(
           children: [
             EdnaTheme.buildHeader(map.name, Icons.public),
+            if (destination != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Text(
+                  tr('Destination: {name}', {'name': destination!}),
+                  key: const ValueKey('system-map-destination'),
+                ),
+              ),
             Text(_summary(map)),
             if (_edsmNote(map.edsm) case final note?)
               Padding(

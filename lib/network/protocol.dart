@@ -104,6 +104,7 @@ class Protocol {
   static const String flagsField = 'flags';
   static const String flags2Field = 'flags2';
   static const String guiFocusField = 'guiFocus';
+  static const String statusExtraField = 'extra';
 
   /// The field carrying the address a player has to open to log in.
   static const String loginUrlField = 'loginUrl';
@@ -395,6 +396,7 @@ final class GameStateMessage {
       Protocol.flagsField: status.flags,
       Protocol.flags2Field: status.flags2,
       Protocol.guiFocusField: status.guiFocusValue,
+      if (status.extra.isNotEmpty) Protocol.statusExtraField: status.extra,
     },
     Protocol.journalField: journal,
     if (system != null) Protocol.systemField: system,
@@ -451,6 +453,10 @@ final class GameStateMessage {
         flags: flags,
         flags2: flags2,
         guiFocus: guiFocus,
+        // Older servers send none.
+        extra: statusFields[Protocol.statusExtraField] is Map<String, Object?>
+            ? statusFields[Protocol.statusExtraField]! as Map<String, Object?>
+            : const {},
       ),
       journal: journal,
       chat: decoded['chat'] is List ? decoded['chat']! as List<Object?> : null,

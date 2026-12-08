@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/location_lamp.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/l10n/tr.dart';
@@ -81,10 +82,43 @@ class OnFootPage extends StatelessWidget {
                   ),
                 ],
               ),
+              if (status.latitude != null) ...[
+                const SizedBox(height: 16),
+                EdnaTheme.buildPanel(
+                  children: [
+                    EdnaTheme.buildHeader(tr('Position'), Icons.my_location),
+                    ...positionRows(status),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(tr('Suit'), Icons.checkroom),
+                  if (status.health != null)
+                    TelemetryRow(
+                      icon: Icons.favorite,
+                      label: tr('Health'),
+                      value: '${(status.health! * 100).round()} %',
+                    ),
+                  if (status.oxygen != null)
+                    TelemetryRow(
+                      icon: Icons.air,
+                      label: tr('Oxygen'),
+                      value: '${(status.oxygen! * 100).round()} %',
+                    ),
+                  if (status.temperature != null)
+                    TelemetryRow(
+                      icon: Icons.thermostat,
+                      label: tr('Temperature'),
+                      value: '${status.temperature!.toStringAsFixed(0)} K',
+                    ),
+                  if (status.selectedWeapon != null)
+                    TelemetryRow(
+                      icon: Icons.gps_fixed,
+                      label: tr('Selected weapon'),
+                      value: status.selectedWeapon!,
+                    ),
                   LocationLamp(
                     label: tr('Low health'),
                     isOn: status.lowHealth,

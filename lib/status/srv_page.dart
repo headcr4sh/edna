@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/location_lamp.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/l10n/tr.dart';
@@ -50,6 +51,17 @@ class SrvPage extends StatelessWidget {
                   ),
                 ],
               ),
+              if (status.latitude != null) ...[
+                const SizedBox(height: 16),
+                EdnaTheme.buildPanel(
+                  children: [
+                    EdnaTheme.buildHeader(tr('Position'), Icons.my_location),
+                    ...positionRows(status),
+                    if (status.destination?.name != null)
+                      DestinationLine(status),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               EdnaTheme.buildPanel(
                 children: [

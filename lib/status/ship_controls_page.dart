@@ -5,8 +5,10 @@ import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/ship_control_availability.dart';
+import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 
 /// Interactive Ship Controls View matching Elite Dangerous cockpit HUD.
@@ -120,6 +122,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             const SizedBox(height: 16),
 
             // Grid of Controls
+            if (isGameRunning) _buildTelemetryPanel(status),
             _buildFlightControlsPanel(isGameRunning, status),
             _buildDefensiveTacticalPanel(isGameRunning, status),
             _buildFsdPanel(isGameRunning, status),
@@ -281,6 +284,51 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Power distribution, fuel, legal state and the like, as far as the game
+  /// wrote them to its status file.
+  Widget _buildTelemetryPanel(Status status) {
+    final pips = status.pips;
+    final legal = status.legalState;
+    if (pips == null &&
+        status.fuelMain == null &&
+        legal == null &&
+        status.balance == null &&
+        status.destination?.name == null) {
+      return const SizedBox.shrink();
+    }
+    return EdnaTheme.buildPanel(
+      children: [
+        EdnaTheme.buildHeader(tr('Telemetry'), Icons.monitor_heart),
+        if (pips != null) PipsBar(pips),
+        if (status.fireGroup != null)
+          TelemetryRow(
+            icon: Icons.local_fire_department,
+            label: tr('Fire group'),
+            value: String.fromCharCode(65 + status.fireGroup! % 26),
+          ),
+        FuelGauge(
+          status,
+          capacity: _sessionStorage.cmdr?.ship?.fuelCapacity,
+        ),
+        if (legal != null) LegalBadge(legal),
+        if (status.balance != null)
+          TelemetryRow(
+            icon: Icons.account_balance_wallet,
+            label: tr('Credits'),
+            value: formatCredits(status.balance!),
+          ),
+        if (status.cargoTons != null)
+          TelemetryRow(
+            icon: Icons.inventory_2_outlined,
+            label: tr('Cargo'),
+            value: '${formatNumber(status.cargoTons!.round())} t',
+          ),
+        if (status.destination?.name != null) DestinationLine(status),
+        ...positionRows(status),
+      ],
     );
   }
 

@@ -179,6 +179,44 @@ enum GuiFocus {
 
 enum HudMode { combat, analysis }
 
+/// The power distribution of the ship in half pips: 0 to 8 each.
+class Pips {
+  const Pips({
+    required this.system,
+    required this.engines,
+    required this.weapons,
+  });
+
+  /// Half pips to the systems (shields), 0 to 8.
+  final int system;
+
+  /// Half pips to the engines, 0 to 8.
+  final int engines;
+
+  /// Half pips to the weapons, 0 to 8.
+  final int weapons;
+}
+
+/// The legal state of the commander, as `Status.json` names it.
+enum LegalState {
+  clean,
+  illegalCargo,
+  speeding,
+  wanted,
+  hostile,
+  passengerWanted,
+  warrant,
+  other,
+}
+
+/// The target of the route: system, body and name, as `Status.json` has it.
+class StatusDestination {
+  const StatusDestination({this.system, this.body, this.name});
+  final int? system;
+  final int? body;
+  final String? name;
+}
+
 /// See: https://elite-journal.readthedocs.io/en/latest/Status%20File/
 class Status with ChangeNotifier {
   final DateTime _timestamp;
@@ -190,6 +228,136 @@ class Status with ChangeNotifier {
   /// Set for statuses a server told us about: the server decides whether its
   /// status file is current, see [Status.fromServer].
   final bool? _online;
+
+  /// The telemetry beyond flags: `Pips`, `FireGroup`, `Fuel`, `Cargo`,
+  /// `LegalState`, `Balance`, `Destination`, `Latitude`, `Longitude`,
+  /// `Altitude`, `Heading`, `BodyName`, `PlanetRadius`, `Oxygen`, `Health`,
+  /// `Temperature`, `SelectedWeapon` and `Gravity`, with the names and shapes
+  /// of `Status.json`. Travels to clients as is; empty if the game wrote none.
+  final Map<String, Object?> extra;
+
+  /// The keys of `Status.json` which [extra] keeps.
+  static const List<String> extraKeys = [
+    'Pips',
+    'FireGroup',
+    'Fuel',
+    'Cargo',
+    'LegalState',
+    'Balance',
+    'Destination',
+    'Latitude',
+    'Longitude',
+    'Altitude',
+    'Heading',
+    'BodyName',
+    'PlanetRadius',
+    'Oxygen',
+    'Health',
+    'Temperature',
+    'SelectedWeapon',
+    'Gravity',
+  ];
+
+  double? _num(final String key) {
+    final v = extra[key];
+    return v is num ? v.toDouble() : null;
+  }
+
+  /// Power distribution, `null` if the game did not write it.
+  Pips? get pips {
+    final v = extra['Pips'];
+    if (v is List && v.length == 3 && v.every((e) => e is int)) {
+      return Pips(
+        system: (v[0] as int).clamp(0, 8),
+        engines: (v[1] as int).clamp(0, 8),
+        weapons: (v[2] as int).clamp(0, 8),
+      );
+    }
+    return null;
+  }
+
+  /// The selected fire group, counted from 0.
+  int? get fireGroup =>
+      extra['FireGroup'] is int ? extra['FireGroup'] as int : null;
+
+  Map<String, Object?>? get _fuel => extra['Fuel'] is Map
+      ? (extra['Fuel']! as Map).cast<String, Object?>()
+      : null;
+
+  /// Tons of fuel in the main tank.
+  double? get fuelMain {
+    final v = _fuel?['FuelMain'];
+    return v is num ? v.toDouble() : null;
+  }
+
+  /// Tons of fuel in the reservoir.
+  double? get fuelReservoir {
+    final v = _fuel?['FuelReservoir'];
+    return v is num ? v.toDouble() : null;
+  }
+
+  /// Tons of cargo in the hold.
+  double? get cargoTons => _num('Cargo');
+
+  /// The legal state, `null` if not written.
+  LegalState? get legalState {
+    final v = extra['LegalState'];
+    if (v is! String) return null;
+    return switch (v) {
+      'Clean' => LegalState.clean,
+      'IllegalCargo' => LegalState.illegalCargo,
+      'Speeding' => LegalState.speeding,
+      'Wanted' => LegalState.wanted,
+      'Hostile' => LegalState.hostile,
+      'PassengerWanted' => LegalState.passengerWanted,
+      'Warrant' => LegalState.warrant,
+      _ => LegalState.other,
+    };
+  }
+
+  /// Credits of the commander.
+  int? get balance =>
+      extra['Balance'] is num ? (extra['Balance']! as num).toInt() : null;
+
+  StatusDestination? get destination {
+    final v = extra['Destination'];
+    if (v is! Map) return null;
+    final name = v['Name'];
+    final system = v['System'];
+    final body = v['Body'];
+    return StatusDestination(
+      system: system is int ? system : null,
+      body: body is int ? body : null,
+      name: name is String && name.isNotEmpty ? name : null,
+    );
+  }
+
+  double? get latitude => _num('Latitude');
+  double? get longitude => _num('Longitude');
+  double? get altitude => _num('Altitude');
+
+  /// Heading in degrees.
+  int? get heading => _num('Heading')?.round();
+  String? get bodyName =>
+      extra['BodyName'] is String ? extra['BodyName'] as String : null;
+  double? get planetRadius => _num('PlanetRadius');
+
+  /// On foot: oxygen, 0 to 1.
+  double? get oxygen => _num('Oxygen');
+
+  /// On foot: health, 0 to 1.
+  double? get health => _num('Health');
+
+  /// On foot: temperature in Kelvin.
+  double? get temperature => _num('Temperature');
+  String? get selectedWeapon =>
+      extra['SelectedWeapon'] is String &&
+          (extra['SelectedWeapon']! as String).isNotEmpty
+      ? extra['SelectedWeapon'] as String
+      : null;
+
+  /// Gravity in g.
+  double? get gravity => _num('Gravity');
 
   /// How long the status file may go unwritten before the game counts as
   /// offline. Long: the game writes it only when something changes, and a
@@ -294,6 +462,7 @@ class Status with ChangeNotifier {
     this._guiFocus = 0,
     this._flags2 = 0,
     this._online,
+    this.extra = const {},
   });
 
   /// The status as a server instance reported it, see `GameStateMessage`. The
@@ -304,6 +473,7 @@ class Status with ChangeNotifier {
     required int flags,
     required int flags2,
     required int guiFocus,
+    Map<String, Object?> extra = const {},
   }) => Status(
     timestamp: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
     event: 'Status',
@@ -311,6 +481,7 @@ class Status with ChangeNotifier {
     flags2: flags2,
     guiFocus: guiFocus,
     online: online,
+    extra: extra,
   );
 
   factory Status.fromJson(Map<String, dynamic> json) {
@@ -327,6 +498,10 @@ class Status with ChangeNotifier {
       flags: flagsVal,
       flags2: flags2Val,
       guiFocus: guiFocusVal,
+      extra: {
+        for (final key in extraKeys)
+          if (json[key] != null) key: json[key],
+      },
     );
   }
 }

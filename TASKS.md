@@ -300,7 +300,15 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   covers a registered section. An old-format message still decodes.
 - **Depends on:** Cargo (done) has landed.
 
-### T02: Full Status.json telemetry
+### T02: Full Status.json telemetry (done)
+
+- **Done:** `Status.extra` keeps the telemetry fields of `Status.json`
+  (typed getters: `pips`, `fuelMain`, `legalState`, `destination`,
+  `latitude`, `oxygen`, ...) and travels in the `status.extra` map of
+  `GameStateMessage`; old servers/clients ignore or omit it. Widgets in
+  `lib/status/telemetry_widgets.dart` are used on the ship controls page
+  (telemetry panel), SRV page, on-foot page and as a destination line on the
+  system map. Tests: `test/player_journal/status_telemetry_test.dart`.
 
 - **Why:** The live numbers players glance at on a second screen: fuel,
   power distribution, legal state, cash, the current target, and on-foot

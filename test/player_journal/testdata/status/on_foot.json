@@ -1,0 +1,1 @@
+{ "timestamp":"2026-03-01T12:00:00Z", "event":"Status", "Flags":0, "Flags2":65553, "Oxygen":0.9, "Health":0.75, "Temperature":293.0, "SelectedWeapon":"$humanoid_fists_name;", "Gravity":0.5, "Latitude":10.5, "Longitude":-20.25, "Heading":90, "BodyName":"Foo 1", "LegalState":"Clean", "Balance":42 }

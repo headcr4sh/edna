@@ -20,5 +20,6 @@ const String? ednaCommit = bool.hasEnvironment('EDNA_COMMIT')
     : null;
 
 /// The version for display, with the commit if known: `1.0.0 (abc1234)`.
-const String ednaVersionDisplay =
-    ednaCommit == null ? ednaVersion : '$ednaVersion ($ednaCommit)';
+const String ednaVersionDisplay = ednaCommit == null
+    ? ednaVersion
+    : '$ednaVersion ($ednaCommit)';

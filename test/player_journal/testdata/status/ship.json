@@ -1,0 +1,1 @@
+{ "timestamp":"2026-03-01T12:00:00Z", "event":"Status", "Flags":16842765, "Flags2":0, "Pips":[4,8,4], "FireGroup":1, "GuiFocus":0, "Fuel":{"FuelMain":12.5, "FuelReservoir":0.63}, "Cargo":24.0, "LegalState":"Clean", "Balance":1234567, "Destination":{"System":3932277478106,"Body":4,"Name":"Hutton Orbital"} }

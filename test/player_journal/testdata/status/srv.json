@@ -1,0 +1,1 @@
+{ "timestamp":"2026-03-01T12:00:00Z", "event":"Status", "Flags":69206024, "Flags2":0, "Pips":[4,4,4], "FireGroup":0, "GuiFocus":0, "Fuel":{"FuelMain":8.0, "FuelReservoir":0.4}, "Cargo":0.0, "LegalState":"Clean", "Balance":500, "Latitude":-12.3456, "Longitude":78.9012, "Heading":270, "BodyName":"Alpha Centauri A 1 a", "PlanetRadius":2439000.0, "Gravity":0.12 }
