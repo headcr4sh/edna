@@ -1,4 +1,8 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 
 import 'dart:developer' as dev;
 
@@ -12,6 +16,11 @@ Future<void> main(final List<String> args) async {
   await EdnaTrust().initialize();
   dev.log('Performing platform-specific pre-launch configuration', name: 'main');
   configureApp();
+  // Phones and tablets: hide status and navigation bars. Swiping from the
+  // screen edge reveals them temporarily.
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
   dev.log('Starting E.D.N.A. app', name: 'main');
   runApp(EdnaApp());
 }
