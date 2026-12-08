@@ -244,6 +244,7 @@ const Map<String, String> navSubtitles = {
   'local_news': 'System & Station Bulletin',
   'camera_suite': 'Photo & Free Camera',
   'gallery': 'Screenshots Taken',
+  'bookmarks': 'Places to Find Again',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',
   'feed': 'Notable Events',

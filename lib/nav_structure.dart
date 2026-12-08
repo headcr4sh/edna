@@ -49,6 +49,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('galaxy_map', Icons.blur_circular, 'Galaxy'),
     NavItem('system_map', Icons.public, 'System'),
     NavItem('route', Icons.route, 'Route'),
+    NavItem('bookmarks', Icons.bookmarks_outlined, 'Bookmarks'),
   ],
   NavSection.comms: [
     NavItem('comms', Icons.forum_outlined, 'Messages'),
@@ -129,7 +130,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
         _ => tr('Systems & Flight Controls'),
       },
       NavSection.activities => tr('Mining & Bounty Hunting'),
-      NavSection.nav => tr('Galaxy Map, System Map, Route'),
+      NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),
       NavSection.news => tr('Galnet & Local News'),

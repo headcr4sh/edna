@@ -5,6 +5,7 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
@@ -358,6 +359,12 @@ class _WebShellState extends State<WebShell> {
         tr('Gallery'),
         Icons.photo_library_outlined,
         () => const GalleryPage(),
+      ),
+      'bookmarks' => _Page(
+        id,
+        tr('Bookmarks'),
+        Icons.bookmarks_outlined,
+        () => const BookmarksPage(),
       ),
       'missions' => _Page(
         id,

@@ -18,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/adaptive_shell.dart';
+import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart';
@@ -50,6 +51,7 @@ import 'package:edna/player_journal/journal_format.dart'
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
+import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
@@ -95,6 +97,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
     'gallery': () => const GalleryPage(),
+    'bookmarks': () => const BookmarksPage(),
     'comms': () => const ChatPage(),
     'feed': () => const FeedPage(),
     'crime': () => const CrimePage(),
@@ -161,6 +164,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'wing',
     'camera_suite',
     'gallery',
+    'bookmarks',
     'comms',
     'feed',
     'crime',
@@ -275,6 +279,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'mining' => tr('Mining'),
     'camera_suite' => tr('Camera Suite'),
     'gallery' => tr('Gallery'),
+    'bookmarks' => tr('Bookmarks'),
     'wing' => tr('Wing'),
     'pilot_information' => tr('Pilot Information'),
     'comms' => tr('Comms'),
@@ -420,6 +425,7 @@ class _EdnaAppState extends State<EdnaApp> {
       final inara = Inara();
       RemoteData.instance.remote = null;
       PlannerCommands.instance.remote = null;
+      BookmarkCommands.instance.remote = null;
       var followsServer = false;
 
       if (mode == EdnaAppMode.dummy) {
@@ -457,6 +463,7 @@ class _EdnaAppState extends State<EdnaApp> {
           // Data of the internet - Galnet, EDSM - comes from the server too.
           RemoteData.instance.remote = source.fetchData;
           PlannerCommands.instance.remote = source.sendPlanner;
+          BookmarkCommands.instance.remote = source.sendBookmark;
           _eventRecordSource = source;
           // Actions are not triggered here but sent to the server, which has the
           // key bindings of the player and presses the keys on the machine the

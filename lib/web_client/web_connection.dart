@@ -323,6 +323,10 @@ class WebClientConnection extends ChangeNotifier
   Future<void> sendPlanner(final PlannerRequestMessage request) =>
       _send(request.encode(), tr('the route request'));
 
+  /// Asks the server about the bookmarks, see `BookmarkCommands`.
+  Future<void> sendBookmark(final BookmarkRequestMessage request) =>
+      _send(request.encode(), tr('the bookmark request'));
+
   @override
   Future<void> requestLogin() => _send(
     const AuthRequestMessage(AuthRequest.login).encode(),

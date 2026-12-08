@@ -31,6 +31,7 @@ import 'package:edna/network/protocol.dart'
         DataResultMessage,
         DeviceNameMessage,
         GameStateMessage,
+        BookmarkRequestMessage,
         KeyPressMessage,
         PlannerRequestMessage,
         Protocol,
@@ -787,6 +788,18 @@ class WebsocketServer {
             .catchError(
               (final Object error) =>
                   debugPrint('E.D.N.A. WS: planner request failed: $error'),
+            ),
+      );
+      return;
+    }
+    final bookmark = BookmarkRequestMessage.tryDecode(message);
+    if (bookmark != null) {
+      unawaited(
+        SessionStorage()
+            .handleBookmark(bookmark)
+            .catchError(
+              (final Object error) =>
+                  debugPrint('E.D.N.A. WS: bookmark request failed: $error'),
             ),
       );
       return;

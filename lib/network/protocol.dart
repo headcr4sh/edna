@@ -1,6 +1,7 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/input/game_action.dart' show GameAction;
+import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkOp;
 import 'package:edna/galaxy_map/planned_route.dart' show PlannerOp;
 import 'package:edna/player_journal/status.dart' show Status;
 
@@ -606,6 +607,31 @@ final class PlannerRequestMessage {
     final params = decoded['params'];
     if (op == null || params is! Map<String, Object?>) return null;
     return PlannerRequestMessage(op, params);
+  }
+}
+
+/// A client asking its server to add or remove a bookmark, see `BookmarkOp`.
+final class BookmarkRequestMessage {
+  const BookmarkRequestMessage(this.op, [this.params = const {}]);
+
+  final BookmarkOp op;
+  final Map<String, Object?> params;
+
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: 'bookmark',
+    'op': op.name,
+    'params': params,
+  });
+
+  static BookmarkRequestMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null || decoded[Protocol.typeField] != 'bookmark') {
+      return null;
+    }
+    final op = BookmarkOp.values.asNameMap()[decoded['op']];
+    final params = decoded['params'];
+    if (op == null || params is! Map<String, Object?>) return null;
+    return BookmarkRequestMessage(op, params);
   }
 }
 

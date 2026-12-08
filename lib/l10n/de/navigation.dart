@@ -1,5 +1,13 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Bookmarks': 'Lesezeichen',
+  'Places to Find Again': 'Orte zum Wiederfinden',
+  'Near bookmark: {name}': 'In der Nähe des Lesezeichens: {name}',
+  '{distance} m away': '{distance} m entfernt',
+  'Name of the bookmark': 'Name des Lesezeichens',
+  'Bookmark where I am': 'Lesezeichen für meinen Standort',
+  'No bookmarks yet.': 'Noch keine Lesezeichen.',
+  'Remove': 'Entfernen',
   'Route plotter (neutron)': 'Routenplaner (Neutronensterne)',
   'Destination system': 'Zielsystem',
   'Jump range (ly)': 'Sprungreichweite (Lj)',
@@ -95,7 +103,7 @@ const Map<String, String> deNavigation = {
   'Nav': 'Nav',
   'News': 'Nachrichten',
   'Pilot, Missions, Legal, Fleet': 'Pilot, Missionen, Recht, Flotte',
-  'Galaxy Map, System Map, Route': 'Galaxiekarte, Systemkarte, Route',
+  'Galaxy, System, Route & Bookmarks': 'Galaxie, System, Route & Lesezeichen',
   'Messages & Feed': 'Nachrichten & Feed',
   'Pilot': 'Pilot',
   'Legal': 'Recht',

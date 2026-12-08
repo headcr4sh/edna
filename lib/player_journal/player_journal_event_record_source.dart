@@ -20,6 +20,7 @@ import 'package:edna/network/protocol.dart'
         DeviceNameMessage,
         GameStateMessage,
         KeyPressMessage,
+        BookmarkRequestMessage,
         PlannerRequestMessage;
 import 'package:edna/network/pairing.dart'
     show
@@ -66,6 +67,13 @@ abstract class PlayerJournalEventRecordSource {
   /// Sources connected to a remote E.D.N.A. instance can ask it to do
   /// something about the planned route, see `PlannerCommands`.
   Future<void> sendPlanner(final PlannerRequestMessage request) =>
+      Future<void>.error(
+        Exception('This source is not connected to an E.D.N.A. server.'),
+      );
+
+  /// Sources connected to a remote E.D.N.A. instance can ask it to change the
+  /// bookmarks, see `BookmarkCommands`.
+  Future<void> sendBookmark(final BookmarkRequestMessage request) =>
       Future<void>.error(
         Exception('This source is not connected to an E.D.N.A. server.'),
       );
@@ -425,6 +433,10 @@ class WebsocketPlayerJournalEventRecordSource
   @override
   Future<void> sendPlanner(final PlannerRequestMessage request) =>
       _send(request.encode(), 'the route request');
+
+  @override
+  Future<void> sendBookmark(final BookmarkRequestMessage request) =>
+      _send(request.encode(), 'the bookmark request');
 
   /// Asks the server to log the player into Frontier, see [authState].
   @override

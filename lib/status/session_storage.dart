@@ -4,7 +4,7 @@ import 'dart:convert' show jsonEncode;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/protocol.dart'
-    show DataKind, PlannerRequestMessage;
+    show BookmarkRequestMessage, DataKind, PlannerRequestMessage;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
@@ -24,6 +24,8 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/galaxy_map/bookmarks.dart';
+import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/camera/gallery.dart'
     show GalleryEntry, GalleryNotes, picturesDirectory, scanGallery;
@@ -247,6 +249,72 @@ class SessionStorage with ChangeNotifier {
     if (EdnaAppSettings().mode == EdnaAppMode.client) return;
     final found = await scanGallery(picturesDirectory(), galleryNotes);
     _setGallery(found);
+    notifyListeners();
+  }
+
+  /// The bookmarks of the player. Kept in a file where the journal is read
+  /// (see [BookmarkStore]); from the server on clients - the `bookmarks`
+  /// block of the game state.
+  List<Bookmark> bookmarks = const [];
+  String? _bookmarksJson;
+
+  /// Where the bookmarks are kept; replaced by tests.
+  @visibleForTesting
+  BookmarkStore? bookmarkStore;
+
+  void _setBookmarks(final List<Bookmark> value) {
+    final json = jsonEncode([for (final b in value) b.toJson()]);
+    if (json == _bookmarksJson) return;
+    _bookmarksJson = json;
+    bookmarks = value;
+  }
+
+  /// Reads the bookmark file; clients have none, the server tells.
+  Future<void> loadBookmarks() async {
+    if (EdnaAppSettings().mode == EdnaAppMode.client) return;
+    final store = bookmarkStore ??= BookmarkStore(
+      kIsWeb ? null : ednaDataFile('bookmarks.json'),
+    );
+    await store.load();
+    _setBookmarks(store.bookmarks);
+    notifyListeners();
+  }
+
+  /// Does what a request about the bookmarks asks, see `BookmarkCommands`.
+  Future<void> handleBookmark(final BookmarkRequestMessage request) async {
+    final store = bookmarkStore ??= BookmarkStore(
+      kIsWeb ? null : ednaDataFile('bookmarks.json'),
+    );
+    final p = request.params;
+    switch (request.op) {
+      case BookmarkOp.remove:
+        await store.remove('${p['id']}');
+      case BookmarkOp.add:
+        final name = '${p['name'] ?? ''}'.trim();
+        final status = PlayerJournal().status;
+        final here = p['here'] == true;
+        final system = here
+            ? (fsdJump?.starsystem ?? location?.starsystem)
+            : '${p['system'] ?? ''}'.trim();
+        if (name.isEmpty || system == null || system.isEmpty) return;
+        final surface = here && status.hasLatLong && status.latitude != null;
+        await store.add(
+          Bookmark(
+            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            name: name,
+            system: system,
+            station: here
+                ? (docked?.stationname ?? location?.stationname)
+                : (p['station'] as String?),
+            body: surface ? status.bodyName : null,
+            latitude: surface ? status.latitude : null,
+            longitude: surface ? status.longitude : null,
+            planetRadius: surface ? status.planetRadius : null,
+            note: p['note'] as String?,
+          ),
+        );
+    }
+    _setBookmarks(store.bookmarks);
     notifyListeners();
   }
 
@@ -595,6 +663,14 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'bookmarks',
+        produce: () =>
+            bookmarks.isEmpty ? null : [for (final b in bookmarks) b.toJson()],
+        apply: (json) => _setBookmarks(Bookmark.listFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'plannedRoute',
         produce: () =>
             plannedRoute.isEmpty && !plannerBusy && plannerError == null
@@ -730,6 +806,8 @@ class SessionStorage with ChangeNotifier {
     _setGallery(const []);
     plannedTracker.clear();
     _setPlanned(const PlannedRoute());
+    // The bookmarks are not in the journal: they are read from their file.
+    unawaited(loadBookmarks());
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();

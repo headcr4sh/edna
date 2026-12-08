@@ -1058,7 +1058,19 @@ Powerplay ranks from `SessionStorage().cmdr`.
   `test/inara/inara_test.dart`).
 - **Depends on:** T03, T04, T07, T24, Cargo (done).
 
-### T26: Bookmarks and points of interest
+### T26: Bookmarks and points of interest (done)
+
+- **Done:** `lib/galaxy_map/bookmarks.dart`: `Bookmark` (system, station or
+  surface point with body, latitude/longitude and planet radius),
+  `BookmarkStore` (JSON file `bookmarks.json` in the E.D.N.A. data
+  directory, written aside and moved), great-circle distance and
+  `nearBookmarks` (same body, within 5 km). The server keeps the bookmarks
+  and sends them as the `bookmarks` section; clients add and remove through
+  `BookmarkRequestMessage` (`BookmarkCommands`). "Bookmark where I am" takes
+  system, station and, with a position in `Status.json`, the surface
+  coordinates. The Bookmarks page is in the Nav section; it shows "Near
+  bookmark" cards. Not done: bookmark buttons on the galaxy and system map
+  pages, galactic POIs (EDAstro). Tests: `test/spansh/bookmarks_test.dart`.
 
 - **Why:** Remember systems, stations and surface coordinates, and find them
   again on the map. Show a "near bookmark" hint when approaching surface
