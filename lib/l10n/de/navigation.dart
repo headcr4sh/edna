@@ -1,0 +1,26 @@
+/// German texts, see `tr`: the sections and pages of the navigation.
+const Map<String, String> deNavigation = {
+  'CMDR': 'CMDR',
+  'Ship': 'Schiff',
+  'SRV': 'SRV',
+  'Nav': 'Nav',
+  'More': 'Mehr',
+  'Pilot, Missions, Legal, Fleet': 'Pilot, Missionen, Recht, Flotte',
+  'Galaxy Map, System Map, Route': 'Galaxiekarte, Systemkarte, Route',
+  'Messages & Feed': 'Nachrichten & Feed',
+  'Galnet News & Camera': 'Galnet-Nachrichten & Kamera',
+  'Pilot': 'Pilot',
+  'Legal': 'Recht',
+  'Fleet': 'Flotte',
+  'Controls': 'Steuerung',
+  'Status': 'Status',
+  'Hunting': 'Jagd',
+  'Galaxy': 'Galaxie',
+  'System': 'System',
+  'Messages': 'Nachrichten',
+  'Galnet': 'Galnet',
+  'Camera': 'Kamera',
+  'Suit': 'Anzug',
+  'You are on foot: the ship controls are disabled until you are back in a ship.':
+      'Du bist zu Fuß unterwegs: Die Schiffssteuerung ist deaktiviert, bis du wieder in einem Schiff sitzt.',
+};

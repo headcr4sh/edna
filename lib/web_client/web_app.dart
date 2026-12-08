@@ -23,6 +23,7 @@ import 'package:edna/status/wing_page.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/adaptive_shell.dart';
+import 'package:edna/nav_structure.dart';
 import 'package:edna/navigation.dart';
 import 'package:edna/news/news_page.dart' show GalnetNewsPage;
 import 'package:edna/status/chat_page.dart';
@@ -292,118 +293,123 @@ class _WebShellState extends State<WebShell> {
     super.dispose();
   }
 
-  /// The pages which make sense now: where the player is decides which of the
-  /// ship, SRV and on foot pages exist, and the wing page only while in a wing.
-  List<_Page> _pages() {
-    final location = PlayerJournal().status.location;
-    final running = SessionStorage().isGameRunning;
-    // The same pages in the same order as the app lists them, see `EdnaApp`:
-    // while the game does not run only the pages which do not need it remain.
-    return [
-      if (running) ...[
-        if (location == PlayerLocation.onFoot)
-          _Page(
-            'on_foot',
-            tr('On Foot'),
-            Icons.directions_walk,
-            () => const OnFootPage(),
-          )
-        else if (location == PlayerLocation.srv)
-          _Page('srv', 'SRV', Icons.directions_car, () => const SrvPage())
-        else ...[
-          _Page(
-            'ship_controls',
-            tr('Ship Controls'),
-            Icons.tune,
-            () => const ShipControlsPage(),
-          ),
-          _Page(
-            'ship_status',
-            tr('Ship Status'),
-            Icons.dashboard_outlined,
-            () => const ShipStatusPage(),
-          ),
-        ],
-        _Page(
-          'system_map',
-          tr('System Map'),
-          Icons.public,
-          () => const SystemMapPage(),
-        ),
-        _Page(
-          'cargo',
-          tr('Cargo'),
-          Icons.inventory_2_outlined,
-          () => const CargoPage(),
-        ),
-      ],
-      _Page(
-        'missions',
+  /// The page for [id]: where the player is decides what the controls page
+  /// of the vehicle section shows.
+  _Page _page(final String id) {
+    final effective = id == 'ship_controls'
+        ? vehiclePageFor(PlayerJournal().status.location)
+        : id;
+    return switch (effective) {
+      'on_foot' => _Page(
+        id,
+        tr('On Foot'),
+        Icons.directions_walk,
+        () => const OnFootPage(),
+      ),
+      'srv' => _Page(id, 'SRV', Icons.directions_car, () => const SrvPage()),
+      'ship_controls' => _Page(
+        id,
+        tr('Ship Controls'),
+        Icons.tune,
+        () => const ShipControlsPage(),
+      ),
+      'ship_status' => _Page(
+        id,
+        tr('Ship Status'),
+        Icons.dashboard_outlined,
+        () => const ShipStatusPage(),
+      ),
+      'system_map' => _Page(
+        id,
+        tr('System Map'),
+        Icons.public,
+        () => const SystemMapPage(),
+      ),
+      'cargo' => _Page(
+        id,
+        tr('Cargo'),
+        Icons.inventory_2_outlined,
+        () => const CargoPage(),
+      ),
+      'missions' => _Page(
+        id,
         tr('Missions'),
         Icons.assignment_outlined,
         () => const MissionsPage(),
       ),
-      _Page('route', tr('Route'), Icons.route, () => const RoutePage()),
-      _Page(
-        'mining',
+      'route' => _Page(id, tr('Route'), Icons.route, () => const RoutePage()),
+      'mining' => _Page(
+        id,
         tr('Mining'),
         Icons.diamond_outlined,
         () => const MiningPage(),
       ),
-      _Page(
-        'galaxy_map',
+      'galaxy_map' => _Page(
+        id,
         tr('Galaxy Map'),
         Icons.blur_circular,
         () => const GalaxyMapPage(),
       ),
-      _Page(
-        'bounty_hunting',
+      'bounty_hunting' => _Page(
+        id,
         tr('Bounty Hunting'),
         Icons.gps_fixed,
         () => const BountyHuntingPage(),
       ),
-      if (running)
-        _Page(
-          'camera_suite',
-          tr('Camera Suite'),
-          Icons.photo_camera,
-          () => const CameraSuitePage(),
-        ),
-      if (running && SessionStorage().wing != null)
-        _Page('wing', tr('Wing'), Icons.groups, () => const WingPage()),
-      if (running)
-        _Page(
-          'pilot_information',
-          tr('Pilot Information'),
-          Icons.person_outline,
-          () => const PilotInformationPage(),
-        ),
-      _Page('comms', tr('Comms'), Icons.forum_outlined, () => const ChatPage()),
-      _Page(
-        'crime',
+      'camera_suite' => _Page(
+        id,
+        tr('Camera Suite'),
+        Icons.photo_camera,
+        () => const CameraSuitePage(),
+      ),
+      'wing' => _Page(id, tr('Wing'), Icons.groups, () => const WingPage()),
+      'pilot_information' => _Page(
+        id,
+        tr('Pilot Information'),
+        Icons.person_outline,
+        () => const PilotInformationPage(),
+      ),
+      'comms' => _Page(
+        id,
+        tr('Comms'),
+        Icons.forum_outlined,
+        () => const ChatPage(),
+      ),
+      'crime' => _Page(
+        id,
         tr('Vouchers & Legal'),
         Icons.gavel,
         () => const CrimePage(),
       ),
-      _Page(
-        'fleet',
+      'fleet' => _Page(
+        id,
         tr('Fleet & Carrier'),
         Icons.directions_boat_outlined,
         () => const FleetPage(),
       ),
-      _Page(
-        'feed',
+      'feed' => _Page(
+        id,
         tr('Feed'),
         Icons.notifications_none,
         () => const FeedPage(),
       ),
-      _Page(
-        'galnet_news',
+      _ => _Page(
+        id,
         tr('Galnet News'),
         Icons.newspaper,
         () => const GalnetNewsPage(),
       ),
-    ];
+    };
+  }
+
+  final SectionMemory _sectionMemory = SectionMemory();
+
+  void _select(final String page) {
+    setState(() {
+      _selected = navPageId(page);
+      _sectionMemory.remember(_selected);
+      _unavailableTold = false;
+    });
   }
 
   Future<void> _rename() async {
@@ -438,11 +444,10 @@ class _WebShellState extends State<WebShell> {
       PlayerJournal(),
     ]),
     builder: (final context, _) {
-      final pages = _pages();
-      final page = pages.firstWhere(
-        (final p) => p.id == _selected,
-        orElse: () => pages.first,
-      );
+      final page = _page(_selected);
+      final location = SessionStorage().isGameRunning
+          ? PlayerJournal().status.location
+          : PlayerLocation.unknown;
       final connected = widget.connection.state == WebLinkState.connected;
       final running = SessionStorage().isGameRunning;
       // The page of the visitor needs the game, and the game does not run: say
@@ -468,41 +473,25 @@ class _WebShellState extends State<WebShell> {
             ),
           ],
         ),
+        bottomNavigationBar: subNavigationBar(
+          currentPage: _selected,
+          location: location,
+          onPage: _select,
+        ),
         navigation: Builder(
-          builder: (final context) => NavigationDrawer(
-            tilePadding: EdgeInsets.zero,
-            children: [
-              const EdnaDrawerHeader(),
-              // Without the server there is nothing to show: no entries.
+          builder: (final context) => EdnaSectionNavigation(
+            currentPage: _selected,
+            location: location,
+            header: const EdnaDrawerHeader(),
+            onSection: (section) => _select(_sectionMemory.pageFor(section)),
+            leading: [
               if (!connected)
                 ListTile(
                   leading: const Icon(Icons.cloud_off),
                   title: Text(tr('No connection to the server')),
                 ),
-              if (connected)
-                for (final p in pages)
-                  ListTile(
-                    key: ValueKey('nav-${p.id}'),
-                    leading: Icon(p.icon),
-                    title: Text(p.title.toUpperCase()),
-                    subtitle: Text(switch (p.id) {
-                      'system_map' =>
-                        SessionStorage().systemMap?.name ??
-                            navSubtitle('system_map'),
-                      'wing' => tr('{count} wing mates', {
-                        'count': SessionStorage().wing?.members.length ?? 0,
-                      }),
-                      _ => navSubtitle(p.id),
-                    }),
-                    selected: p.id == page.id,
-                    onTap: () {
-                      setState(() {
-                        _selected = p.id;
-                        _unavailableTold = false;
-                      });
-                      Scaffold.maybeOf(context)?.closeDrawer();
-                    },
-                  ),
+            ],
+            trailing: [
               const Divider(),
               ListTile(
                 leading: const Icon(Icons.edit),

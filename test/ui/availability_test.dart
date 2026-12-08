@@ -11,7 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => PlayerJournal());
 
-  testWidgets('a client without connection hides what needs the server', (
+  testWidgets('a client without connection keeps the navigation and says why', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({
@@ -29,14 +29,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     expect(find.text('No connection to the server'), findsOneWidget);
-    expect(find.text('GALNET NEWS'), findsNothing);
-    expect(find.text('COMMS'), findsNothing);
+    // Nothing is hidden: every section is listed, the page tells.
+    for (final section in ['CMDR', 'SHIP', 'NAV', 'COMMS', 'MORE']) {
+      expect(find.text(section), findsOneWidget, reason: section);
+    }
+    expect(find.byKey(const ValueKey('sub-navigation')), findsOneWidget);
     expect(find.text('No connection to the E.D.N.A. server.'), findsOneWidget);
 
     serverLinkState.value = ServerLinkState.connected;
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('GALNET NEWS'), findsOneWidget);
     expect(find.text('COMMS'), findsOneWidget);
+    expect(find.text('MORE'), findsOneWidget);
     serverLinkState.value = null;
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 5));

@@ -20,6 +20,7 @@ import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/adaptive_shell.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart';
+import 'package:edna/nav_structure.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart'
@@ -104,6 +105,15 @@ class _EdnaAppState extends State<EdnaApp> {
 
   String _currentPage = 'ship_controls';
 
+  /// The last page of each section of the navigation, see [SectionMemory].
+  final SectionMemory _sectionMemory = SectionMemory();
+
+  /// Where the player is: it names the vehicle section of the navigation.
+  /// Unknown while no game runs.
+  PlayerLocation get _location => _sessionStorage.isGameRunning
+      ? PlayerJournal().status.location
+      : PlayerLocation.unknown;
+
   /// The page shown instead of any status page while the game is not running.
   static const _gameNotRunningPage = 'game_not_running';
 
@@ -171,16 +181,10 @@ class _EdnaAppState extends State<EdnaApp> {
   // The galaxy map is not among them: it shows what is known of the galaxy
   // with or without a running game, see `GalaxyMapView`.
 
-  /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
-  /// only the pages of the location the player is at are shown, see
+  /// The control pages of the ship, of an SRV and on foot. They are mutually
+  /// exclusive: only the one of the location the player is at is shown, see
   /// [_effectivePage].
-  static const _shipPages = {'ship_controls', 'ship_status'};
-  static const _locationPages = {
-    'ship_controls',
-    'ship_status',
-    'on_foot',
-    'srv',
-  };
+  static const _locationPages = {'ship_controls', 'on_foot', 'srv'};
 
   /// The page to show for [page]. While the game is not running no status page
   /// is shown at all, see [_gameNotRunningPage]. Otherwise where the player is
@@ -190,15 +194,6 @@ class _EdnaAppState extends State<EdnaApp> {
   String _effectivePage(final String page) {
     if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
       return _linkSettled ? _connectionLostPage : _startingPage;
-    }
-    // The camera suite is controlled from clients only.
-    if (page == 'camera_suite' &&
-        EdnaAppSettings().mode != EdnaAppMode.client) {
-      return _effectivePage('ship_controls');
-    }
-    // The wing page exists while the player is in a wing only.
-    if (page == 'wing' && _sessionStorage.wing == null) {
-      return _effectivePage('ship_controls');
     }
     if (!_statusPages.contains(page)) {
       return page;
@@ -212,12 +207,7 @@ class _EdnaAppState extends State<EdnaApp> {
     if (!_locationPages.contains(page)) {
       return page;
     }
-    return switch (PlayerJournal().status.location) {
-      PlayerLocation.onFoot => 'on_foot',
-      PlayerLocation.srv => 'srv',
-      PlayerLocation.ship || PlayerLocation.unknown =>
-        _shipPages.contains(page) ? page : 'ship_controls',
-    };
+    return vehiclePageFor(PlayerJournal().status.location);
   }
 
   /// The page the player was on when it became unavailable - the game stopped
@@ -237,7 +227,8 @@ class _EdnaAppState extends State<EdnaApp> {
   set currentPage(final String page) {
     setState(() {
       _rememberedPage = null;
-      _currentPage = page;
+      _currentPage = navPageId(page);
+      _sectionMemory.remember(_currentPage);
     });
   }
 
@@ -695,254 +686,27 @@ class _EdnaAppState extends State<EdnaApp> {
                 body: _pages.containsKey(_effectivePage(_currentPage))
                     ? _pages[_effectivePage(_currentPage)]!()
                     : Center(child: Text(tr("Page Not Found"))),
-                navigation: Builder(
-                  builder: (scaffoldContext) => NavigationDrawer(
-                    // Important: Remove any padding from the ListView.
-                    tilePadding: EdgeInsets.zero,
-                    children: [
-                      const EdnaDrawerHeader(),
-                      // Nothing of what the server tells can be shown without
-                      // it: say why the list is short.
-                      if (_followsServer && !_serverReachable)
-                        ListTile(
-                          leading: const Icon(Icons.cloud_off),
-                          title: Text(tr('No connection to the server')),
-                          subtitle: Text(describeServerLink()),
-                        ),
-                      // Only the pages of where the player is are listed, see
-                      // `_effectivePage`.
-                      // Status pages are only listed while the game runs, see
-                      // `_effectivePage`.
-                      if (_effectivePage('ship_controls') ==
-                          'ship_controls') ...[
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) == 'ship_controls',
-                          title: Text(tr('Ship Controls').toUpperCase()),
-                          subtitle: Text(tr('Systems & Flight Controls')),
-                          leading: const Icon(Icons.tune),
-                          onTap: () {
-                            currentPage = 'ship_controls';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) == 'ship_status',
-                          title: Text(tr('Ship Status').toUpperCase()),
-                          subtitle: Text(tr('<Ship_name>')),
-                          leading: const Icon(Icons.dashboard_outlined),
-                          onTap: () {
-                            currentPage = 'ship_status';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      ],
-                      if (_effectivePage('srv') == 'srv')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'srv',
-                          title: const Text('SRV'),
-                          subtitle: Text(tr('Surface Vehicle')),
-                          leading: const Icon(Icons.directions_car),
-                          onTap: () {
-                            currentPage = 'srv';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('on_foot') == 'on_foot')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'on_foot',
-                          title: Text(tr('On Foot').toUpperCase()),
-                          subtitle: Text(tr('Suit & Surroundings')),
-                          leading: const Icon(Icons.directions_walk),
-                          onTap: () {
-                            currentPage = 'on_foot';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('system_map') == 'system_map')
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) == 'system_map',
-                          title: Text(tr('System Map').toUpperCase()),
-                          subtitle: Text(
-                            _sessionStorage.systemMap?.name ??
-                                tr('Current System'),
-                          ),
-                          leading: const Icon(Icons.public),
-                          onTap: () {
-                            currentPage = 'system_map';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('cargo') == 'cargo')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'cargo',
-                          title: Text(tr('Cargo').toUpperCase()),
-                          subtitle: Text(navSubtitle('cargo')),
-                          leading: const Icon(Icons.inventory_2_outlined),
-                          onTap: () {
-                            currentPage = 'cargo';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('missions') == 'missions')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'missions',
-                          title: Text(tr('Missions').toUpperCase()),
-                          subtitle: Text(navSubtitle('missions')),
-                          leading: const Icon(Icons.assignment_outlined),
-                          onTap: () {
-                            currentPage = 'missions';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('route') == 'route')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'route',
-                          title: Text(tr('Route').toUpperCase()),
-                          subtitle: Text(navSubtitle('route')),
-                          leading: const Icon(Icons.route),
-                          onTap: () {
-                            currentPage = 'route';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('mining') == 'mining')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'mining',
-                          title: Text(tr('Mining').toUpperCase()),
-                          subtitle: Text(navSubtitle('mining')),
-                          leading: const Icon(Icons.diamond_outlined),
-                          onTap: () {
-                            currentPage = 'mining';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('galaxy_map') == 'galaxy_map')
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) == 'galaxy_map',
-                          title: Text(tr('Galaxy Map').toUpperCase()),
-                          subtitle: Text(tr('Where You Are & Have Been')),
-                          leading: const Icon(Icons.blur_circular),
-                          onTap: () {
-                            currentPage = 'galaxy_map';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('bounty_hunting') == 'bounty_hunting')
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) == 'bounty_hunting',
-                          title: Text(tr('Bounty Hunting').toUpperCase()),
-                          subtitle: Text(navSubtitle('bounty_hunting')),
-                          leading: const Icon(Icons.gps_fixed),
-                          onTap: () {
-                            currentPage = 'bounty_hunting';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('camera_suite') == 'camera_suite')
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) == 'camera_suite',
-                          title: Text(tr('Camera Suite').toUpperCase()),
-                          subtitle: Text(tr('Photo & Free Camera')),
-                          leading: const Icon(Icons.photo_camera),
-                          onTap: () {
-                            currentPage = 'camera_suite';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('wing') == 'wing')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'wing',
-                          title: Text(tr('Wing').toUpperCase()),
-                          subtitle: Text(
-                            tr('{count} wing mates', {
-                              'count':
-                                  _sessionStorage.wing?.members.length ?? 0,
-                            }),
-                          ),
-                          leading: const Icon(Icons.groups),
-                          onTap: () {
-                            currentPage = 'wing';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('pilot_information') ==
-                          'pilot_information')
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) ==
-                              'pilot_information',
-                          title: Text(tr('Pilot Information').toUpperCase()),
-                          subtitle: Text(tr('Ranks & Stats')),
-                          leading: const Icon(Icons.person_outline),
-                          onTap: () {
-                            currentPage = 'pilot_information';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('comms') == 'comms')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'comms',
-                          title: Text(tr('Comms').toUpperCase()),
-                          subtitle: Text(tr('Messages & Commanders')),
-                          leading: const Icon(Icons.forum_outlined),
-                          onTap: () {
-                            currentPage = 'comms';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('crime') == 'crime')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'crime',
-                          title: Text(tr('Vouchers & Legal').toUpperCase()),
-                          subtitle: Text(navSubtitle('crime')),
-                          leading: const Icon(Icons.gavel),
-                          onTap: () {
-                            currentPage = 'crime';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('fleet') == 'fleet')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'fleet',
-                          title: Text(tr('Fleet & Carrier').toUpperCase()),
-                          subtitle: Text(navSubtitle('fleet')),
-                          leading: const Icon(Icons.directions_boat_outlined),
-                          onTap: () {
-                            currentPage = 'fleet';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('feed') == 'feed')
-                        ListTile(
-                          selected: _effectivePage(_currentPage) == 'feed',
-                          title: Text(tr('Feed').toUpperCase()),
-                          subtitle: Text(navSubtitle('feed')),
-                          leading: const Icon(Icons.notifications_none),
-                          onTap: () {
-                            currentPage = 'feed';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                      if (_effectivePage('galnet_news') == 'galnet_news')
-                        ListTile(
-                          selected:
-                              _effectivePage(_currentPage) == 'galnet_news',
-                          title: Text(tr('Galnet News').toUpperCase()),
-                          subtitle: Text(tr('Latest Galnet Intel')),
-                          leading: const Icon(Icons.newspaper),
-                          onTap: () {
-                            currentPage = 'galnet_news';
-                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
-                          },
-                        ),
-                    ],
-                  ),
+                bottomNavigationBar: subNavigationBar(
+                  currentPage: _currentPage,
+                  location: _location,
+                  onPage: (page) => currentPage = page,
+                ),
+                navigation: EdnaSectionNavigation(
+                  currentPage: _currentPage,
+                  location: _location,
+                  header: const EdnaDrawerHeader(),
+                  onSection: (section) =>
+                      currentPage = _sectionMemory.pageFor(section),
+                  // Nothing of what the server tells can be shown without
+                  // it: say why the pages are empty.
+                  leading: [
+                    if (_followsServer && !_serverReachable)
+                      ListTile(
+                        leading: const Icon(Icons.cloud_off),
+                        title: Text(tr('No connection to the server')),
+                        subtitle: Text(describeServerLink()),
+                      ),
+                  ],
                 ),
               ),
             );

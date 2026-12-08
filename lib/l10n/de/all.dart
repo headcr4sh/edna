@@ -8,6 +8,7 @@ import 'package:edna/l10n/de/eddn.dart' show deEddn;
 import 'package:edna/l10n/de/edsm.dart' show deEdsm;
 import 'package:edna/l10n/de/fleet.dart' show deFleet;
 import 'package:edna/l10n/de/route_mining.dart' show deRouteMining;
+import 'package:edna/l10n/de/navigation.dart' show deNavigation;
 import 'package:edna/l10n/de/network.dart' show deNetwork;
 import 'package:edna/l10n/de/settings.dart' show deSettings;
 import 'package:edna/l10n/de/status.dart' show deStatus;
@@ -17,6 +18,7 @@ import 'package:edna/l10n/de/status.dart' show deStatus;
 // Not const: the parts may share a text, the later one wins.
 final Map<String, String> germanStrings = {
   ...deCommon,
+  ...deNavigation,
   ...deCommander,
   ...deApp,
   ...deNetwork,

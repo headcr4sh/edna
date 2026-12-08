@@ -18,6 +18,7 @@ class AdaptiveShell extends StatelessWidget {
     required this.body,
     required this.navigation,
     this.navigationWidth = 320,
+    this.bottomNavigationBar,
   });
 
   final PreferredSizeWidget appBar;
@@ -25,13 +26,21 @@ class AdaptiveShell extends StatelessWidget {
   final Widget navigation;
   final double navigationWidth;
 
+  /// The navigation inside of a section, below the page.
+  final Widget? bottomNavigationBar;
+
   @override
   Widget build(final BuildContext context) {
     // The news of the feed shows over every page, see `FeedToasts`.
     final body = FeedToasts(child: this.body);
     final wide = MediaQuery.sizeOf(context).width >= permanentNavigationWidth;
     if (!wide) {
-      return Scaffold(appBar: appBar, body: body, drawer: navigation);
+      return Scaffold(
+        appBar: appBar,
+        body: body,
+        drawer: navigation,
+        bottomNavigationBar: bottomNavigationBar,
+      );
     }
     return Row(
       children: [
@@ -54,7 +63,11 @@ class AdaptiveShell extends StatelessWidget {
         ),
         const VerticalDivider(width: 1),
         Expanded(
-          child: Scaffold(appBar: appBar, body: body),
+          child: Scaffold(
+            appBar: appBar,
+            body: body,
+            bottomNavigationBar: bottomNavigationBar,
+          ),
         ),
       ],
     );

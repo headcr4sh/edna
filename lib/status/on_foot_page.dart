@@ -32,6 +32,28 @@ class OnFootPage extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // The ship is out of reach: its controls are switched off.
+              Container(
+                key: const ValueKey('on-foot-controls-notice'),
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  border: Border.all(color: EdnaTheme.textDisabled),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.block, color: EdnaTheme.textDisabled),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        tr(
+                          'You are on foot: the ship controls are disabled until you are back in a ship.',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               EdnaTheme.buildPanel(
                 children: [
                   EdnaTheme.buildHeader(tr('Commander'), Icons.person),
