@@ -10,6 +10,8 @@ import 'package:edna/feed/feed_tracker.dart' show FeedTracker;
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/crime/crime_tracker.dart' show CrimeSheet, CrimeTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/player_journal/game_process.dart'
+    show isGameProcessRunning;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
     show CargoHold, CargoTracker, OpenedMarket;
@@ -276,6 +278,26 @@ class SessionStorage with ChangeNotifier {
   /// How long the journal has to be quiet for its replay to count as over.
   static const Duration _settleDelay = Duration(milliseconds: 500);
 
+  /// A game which crashed or was killed writes no `Shutdown`: its log just
+  /// ends. While the journal says the game runs, this looks every
+  /// [processCheckInterval] whether it really does - see [_checkGameAlive].
+  Timer? _processCheck;
+  bool _checkingProcess = false;
+
+  /// Whether the game process runs, see `isGameProcessRunning`; replaced by
+  /// tests.
+  @visibleForTesting
+  static Future<bool?> Function() gameProcessCheck = isGameProcessRunning;
+
+  /// Whether the status file of the game is old, see `Status.online`;
+  /// replaced by tests.
+  @visibleForTesting
+  static bool Function() statusStale = () =>
+      !PlayerJournal().hasLocalStatus || PlayerJournal().status.offline;
+
+  @visibleForTesting
+  static Duration processCheckInterval = const Duration(seconds: 15);
+
   SessionStorage._internal() {
     StateSections.instance.register(
       StateSection(
@@ -366,6 +388,8 @@ class SessionStorage with ChangeNotifier {
     _isGameRunning = true;
     _anyEvent = false;
     _settleTimer?.cancel();
+    _processCheck?.cancel();
+    _processCheck = null;
     notifyListeners();
     trackerChanges.value++;
 
@@ -380,6 +404,8 @@ class SessionStorage with ChangeNotifier {
       },
       onDone: () {
         _settleTimer?.cancel();
+        _processCheck?.cancel();
+        _processCheck = null;
         _isLoading = false;
         _isGameRunning = false;
         gameVersion.value = null;
@@ -395,6 +421,53 @@ class SessionStorage with ChangeNotifier {
         notifyListeners();
       }
     });
+  }
+
+  /// The session of the game is over: by `Shutdown`, or because the game is
+  /// gone, see [_checkGameAlive].
+  void _endSession() {
+    _processCheck?.cancel();
+    _processCheck = null;
+    _isGameRunning = false;
+    gameVersion.value = null;
+    wingTracker.clear();
+    _setWing(null);
+    notifyListeners();
+  }
+
+  /// Looks after the game process while the journal says the game runs, see
+  /// [_checkGameAlive]. Only where the journal is read.
+  void _watchGameProcess() {
+    if (_processCheck != null || _subscription == null || !_isGameRunning) {
+      return;
+    }
+    _processCheck = Timer.periodic(
+      processCheckInterval,
+      (_) => unawaited(_checkGameAlive()),
+    );
+  }
+
+  /// Ends the session if the game is gone without `Shutdown` - crashed or
+  /// killed: its process does not run, and its status file is old. Both, so
+  /// that neither a journal read from another machine (no process here) nor
+  /// a game idling in a station (no new status) is taken for gone.
+  Future<void> _checkGameAlive() async {
+    if (_checkingProcess || !_isGameRunning || _isLoading) return;
+    if (_subscription == null) return;
+    _checkingProcess = true;
+    try {
+      final running = await gameProcessCheck();
+      if (running == false &&
+          statusStale() &&
+          _isGameRunning &&
+          !_isLoading &&
+          _subscription != null) {
+        debugPrint('E.D.N.A.: the game is gone without Shutdown.');
+        _endSession();
+      }
+    } finally {
+      _checkingProcess = false;
+    }
   }
 
   /// Lets the live Status.json correct the wing, see
@@ -428,6 +501,8 @@ class SessionStorage with ChangeNotifier {
     PlayerJournal().removeListener(_onStatus);
     _missionCheck?.cancel();
     _settleTimer?.cancel();
+    _processCheck?.cancel();
+    _processCheck = null;
     _subscription?.cancel();
     _subscription = null;
     if (state == null) {
@@ -470,21 +545,24 @@ class SessionStorage with ChangeNotifier {
         _onStatus();
         _checkMissions();
         notifyListeners();
+        // The replayed log may be the one of a game which crashed.
+        _watchGameProcess();
+        unawaited(_checkGameAlive());
       });
     }
     // Shutdown event indicates session end; disable controls & reset session
     if (event is PlayerJournalShutdownEventRecord) {
       _settleTimer?.cancel();
-      _isGameRunning = false;
-      gameVersion.value = null;
       _isLoading = false;
-      wingTracker.clear();
-      _setWing(null);
-      notifyListeners();
+      _endSession();
       return;
     }
 
+    // A new session - or the first event of one after E.D.N.A. took the game
+    // for gone - is news, whatever the event.
+    var updated = !_isGameRunning && !_isLoading;
     _isGameRunning = true;
+    if (!_isLoading) _watchGameProcess();
     if (event is PlayerJournalFileheaderEventRecord) {
       gameVersion.value = event.gameVersion;
     }
@@ -498,7 +576,7 @@ class SessionStorage with ChangeNotifier {
     if (cargoTracker.apply(event.rawJson, companion: event.companion)) {
       cargoChanges.value++;
     }
-    var updated = _store(event);
+    if (_store(event)) updated = true;
     if (commanderTracker.apply(event.rawJson)) {
       _setCmdr(commanderTracker.commander);
       updated = true;
@@ -582,6 +660,8 @@ class SessionStorage with ChangeNotifier {
     feedTracker.clear();
     crimeTracker.clear();
     _settleTimer?.cancel();
+    _processCheck?.cancel();
+    _processCheck = null;
     _clearRecords();
     tracker.clear();
     jumpLog.clear();
@@ -611,6 +691,7 @@ class SessionStorage with ChangeNotifier {
   void dispose() {
     _missionCheck?.cancel();
     _settleTimer?.cancel();
+    _processCheck?.cancel();
     _subscription?.cancel();
     super.dispose();
   }

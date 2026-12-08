@@ -80,6 +80,12 @@ visual (see T06 and T21).
   `Commander` event; no journal at all means no game. Until then the app shows
   a spinner (`_startingPage`); a client shows it until its server answered or
   failed, instead of "connection lost".
+- **Crashed games:** a session ending without `Shutdown` (crash, kill) is
+  over once the game process is gone (`/proc` on Linux, `tasklist` on
+  Windows, `lib/player_journal/game_process.dart`) and Status.json is stale -
+  checked when the replay settles and every 15 s while the game runs.
+  `test/status/game_start_stop_test.dart` plays app-first, game-first,
+  restart, crash and missing-directory orders with real log files.
 - **Steam journal on Linux** (`lib/player_journal/steam_journal.dart`):
   without an override (setting or `EDNA_JOURNAL_DIR`/`ED_JOURNAL_DIR`), the
   journal is looked for in the Proton prefix of the Steam library that holds
