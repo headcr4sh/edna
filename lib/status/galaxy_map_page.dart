@@ -125,6 +125,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
 
   final _searchController = TextEditingController();
   List<GalaxySystem> _results = const [];
+
+  /// What became of asking EDSM for the query, shown below the results.
+  _RemoteSearch _remote = _RemoteSearch.idle;
   Timer? _searchTimer;
   int _searchRound = 0;
   final Map<String, Future<SystemDetails?>> _details = {};
@@ -204,6 +207,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
     _selected = system;
     _searchController.clear();
     _results = const [];
+    _remote = _RemoteSearch.idle;
     _view = GalaxyViewport(
       centerX: system.x,
       centerZ: system.z,
@@ -237,10 +241,14 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
   }
 
   void _onQueryChanged(final String query) {
-    setState(() => _results = _localMatches(query));
+    final enough = query.trim().length >= 3;
+    setState(() {
+      _results = _localMatches(query);
+      _remote = enough ? _RemoteSearch.searching : _RemoteSearch.idle;
+    });
     _searchTimer?.cancel();
     final round = ++_searchRound;
-    if (query.trim().length < 3) return;
+    if (!enough) return;
     // EDSM knows far more systems than the map shows; ask it once the player
     // stopped typing.
     _searchTimer = Timer(const Duration(milliseconds: 400), () async {
@@ -248,9 +256,12 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
       if (!mounted || round != _searchRound) return;
       final names = {for (final s in _results) s.name.toLowerCase()};
       setState(() {
+        _remote = remote == null
+            ? _RemoteSearch.unavailable
+            : _RemoteSearch.done;
         _results = [
           ..._results,
-          for (final s in remote)
+          for (final s in remote ?? const <GalaxySystem>[])
             if (names.add(s.name.toLowerCase())) s,
         ].take(12).toList();
       });
@@ -386,6 +397,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
             child: _SearchPanel(
               controller: _searchController,
               results: _results,
+              remote: _remote,
               from: widget.map.current,
               onChanged: _onQueryChanged,
               onPick: _goTo,
@@ -420,11 +432,15 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
   );
 }
 
+/// Where asking EDSM for the query of the search stands.
+enum _RemoteSearch { idle, searching, done, unavailable }
+
 /// The field to search a system by name and the matches below it.
 class _SearchPanel extends StatelessWidget {
   const _SearchPanel({
     required this.controller,
     required this.results,
+    required this.remote,
     required this.from,
     required this.onChanged,
     required this.onPick,
@@ -432,6 +448,7 @@ class _SearchPanel extends StatelessWidget {
 
   final TextEditingController controller;
   final List<GalaxySystem> results;
+  final _RemoteSearch remote;
   final GalaxySystem? from;
   final ValueChanged<String> onChanged;
   final ValueChanged<GalaxySystem> onPick;
@@ -464,7 +481,7 @@ class _SearchPanel extends StatelessWidget {
           ),
         ),
       ),
-      if (results.isNotEmpty)
+      if (results.isNotEmpty || remote != _RemoteSearch.idle)
         Material(
           color: EdnaTheme.panelBg.withValues(alpha: 0.95),
           shape: RoundedRectangleBorder(
@@ -487,6 +504,25 @@ class _SearchPanel extends StatelessWidget {
                           }),
                         ),
                   onTap: () => onPick(s),
+                ),
+              if (switch (remote) {
+                    _RemoteSearch.searching => tr('Asking EDSM…'),
+                    _RemoteSearch.unavailable => tr(
+                      'EDSM cannot be reached right now.',
+                    ),
+                    _RemoteSearch.done when results.isEmpty => tr(
+                      'No system of this name is known.',
+                    ),
+                    _ => null,
+                  }
+                  case final note?)
+                Padding(
+                  key: const ValueKey('search-note'),
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    note,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
             ],
           ),

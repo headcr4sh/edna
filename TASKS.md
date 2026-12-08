@@ -1,0 +1,832 @@
+# E.D.N.A. work plan: closing the gap to EDDI
+
+This plan lists what E.D.N.A. lacks compared to
+[EDDI](https://github.com/EDCD/EDDI), the Elite Dangerous companion for
+Windows, and breaks that into tasks. Each task should fit one coding agent in
+one session.
+
+**Out of scope, at the user's request:** VoiceAttack and all speech output
+(TTS, voice personalities, spoken responses, lexicons, Amazon Polly or Azure
+voices). Where an EDDI feature exists mainly to feed speech, it is either
+dropped with a one-line reason (see "Not planned") or replaced by something
+visual (see T06 and T21).
+
+**Done since this plan was written:**
+
+- **Cargo** (`lib/cargo/`, `lib/status/cargo_page.dart`): the hold from
+  `Cargo`/`Loadout` events and `Cargo.json`, plus selling prices in the
+  current system from `Market.json` (live) and EDSM station markets (cached,
+  at most 10 markets per system, fleet carriers skipped). The hold reaches
+  clients as the `cargo` field of `GameStateMessage`. Tasks marked "depends on:
+  Cargo (done)" can start.
+- **API key checks** (`lib/commander_match.dart`, `lib/edsm/edsm_account.dart`,
+  `lib/inara/inara.dart`): an EDSM API key setting (`edsm.apiKey`). Both the
+  EDSM key and the Inara key are checked against the commander of the journal
+  before anything is shared: EDSM via `api-commander-v1/get-credits`
+  (`msgnum` 100 = match), Inara via an anonymous `getCommanderProfile` (the
+  account's `commanderName`). A mismatch, or an Inara account without a
+  commander name, holds all data back and warns the player in a snackbar and
+  in the preferences. An Inara account without a commander name gets its own
+  warning, asking the player to set the name at inara.cz. The check runs as
+  soon as the journal names the commander, even with uploads switched off.
+  Any new upload (T17, T18, T25) must check `EdsmAccount.mayShare` /
+  `Inara.commanderMatch` first.
+- **I.N.T.R.A. bounty hunting** (`lib/intra/`,
+  `lib/status/bounty_hunting_page.dart`): a "Bounty Hunting" page asking the
+  I.N.T.R.A. API (`POST https://iniv.space/intra/api/`, version 1) for Shops
+  (mission-giving factions) and Arenas (pirates at Compromised Nav Beacons and
+  RES sites) around the player's position. Modes Shop & Arena / Shops /
+  Arenas, a range of 25 to 200 ly or anywhere, and an optional "Compromised Nav
+  Beacon" filter. The server fetches (`DataKind.intraSearch`, cached for an
+  hour); clients ask the server. Not yet used: the Shop faction minima by
+  allegiance, the Powerplay/owner/present-faction/population filters and the
+  `cnb3` (Elite 3.8) data; a follow-up could expose them, and could hand the
+  chosen Shop/Arena to the galaxy map or a route plotter (T12).
+
+Sources: the EDDI README, the wiki (Monitors, Ship Monitor, Material Monitor,
+Routing functions, events list) and the repository layout on the `develop`
+branch (`*Monitor`, `*Responder`, `EddiSpanshService`, `NavigationService/QueryType.cs`,
+`EDDNResponder/Schemas`). The E.D.N.A. inventory comes from reading `lib/`
+as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
+
+---
+
+## Summary: EDDI vs. E.D.N.A.
+
+| Feature area | EDDI | E.D.N.A. today | Status |
+|---|---|---|---|
+| Journal tailing and event parsing | ~300 typed events | Robust tailing (crash recovery, malformed lines, both file-name formats); catalogue of 277 events (`journal_event_catalogue.dart`), about 55 dedicated records, the rest generic typed records; unknown names flagged | done (see T00) |
+| Status.json monitor | All fields (fuel, pips, legal state, destination, lat/long, on-foot vitals) | Only `Flags`, `Flags2`, `GuiFocus` (`lib/player_journal/status.dart`) | partial |
+| Commander (ranks, progress, statistics) | Yes, plus home system/station and reputation | All eight ranks with EDDI's names and progress, superpower reputation, credits/loan/wealth, ship, game mode, Powerplay, squadron, engineers, statistics by category (`lib/commander/`, `pilot_information_page.dart`) | present (no home system/station, female Empire titles, Frontier-API squadron details) |
+| Ship monitor (loadout, modules, fleet, stored modules) | Yes, plus Coriolis export | None | missing |
+| Cargo monitor | Owned, stolen and mission cargo | Cargo page: hold, mission/stolen cargo, sell prices in the current system | present |
+| Material monitor (ship materials, thresholds) | Yes, with min/desired/max levels | Only Odyssey backpack counts (`BackpackMaterials`) | partial |
+| Odyssey ShipLocker and suits | Ship locker events | Backpack summary only | partial |
+| Mission monitor | Missions, destinations, expiry | None | missing |
+| Crime and bounty monitor | Fines, bounties, factors search | None | missing |
+| Plotted route (NavRoute) | Route inspection | None (galaxy map shows flown jumps only) | missing |
+| Route planning (neutron, carrier, galaxy plotter) | Via Spansh | None | missing |
+| Nearest services (factors, material trader, tech broker, scoopable star) | Query types `nearest`, `facilitator`, `scoop`, `encoded`/`raw`/`manufactured`, `guardian`, `human` | EDSM sphere lookup of nearby systems only | missing |
+| Bookmarks and points of interest | Yes (Navigation monitor, EDAstro) | None | missing |
+| Star system and body data | EDSM plus Spansh | EDSM system, bodies, nearby systems; journal scans merged (`system_map/`, `galaxy_map/`) | present |
+| Exploration value and exobiology | Body scanned/mapped events, organic scans | Bodies shown; no value, mapping or organic tracking | partial |
+| Commodity market data | Market events, EDDN | Cargo sell prices from Market.json and EDSM markets; no full market view | partial |
+| Fleet carrier monitor | Carrier state and events | `CarrierJump`, `CarrierStats`, `CarrierNameChange` parsed, not shown | partial |
+| Galnet | News monitor | Galnet page (`news/`) | present |
+| Chat and comms | Message received/sent events | Chat page with EDSM commander lookup | present |
+| Wing | Wing events | Wing page | present |
+| Ship controls from another device | No (VoiceAttack instead) | Key bindings sent from clients (`input/`) | E.D.N.A. only |
+| EDSM travel log upload | EDSM responder | None (EDSM read only) | missing |
+| Inara sync | Many events | Ranks, statistics, FSD jump, dock, location (`inara/inara.dart`) | partial |
+| EDDN uploads | ~17 schemas | None | missing |
+| Frontier Companion API | Profile, market, shipyard, fleet carrier | OAuth login only (`frontier/`), no API data used | partial |
+| Event feed and notifications | Via speech responder | Raw log page only (server) | missing, visual replacement planned |
+| Scripting responder (Cottle) | Yes | n/a | replaced by visual rules (T21) |
+| Mining (prospector, refined) | Events | None | missing |
+| Community goals | Events | None | missing |
+| Powerplay and factions (BGS) | Events | Controlling faction from EDSM only | partial |
+| Colonisation | Events | None | missing |
+| VoiceAttack, TTS, personalities | Yes | Excluded | excluded |
+
+---
+
+## Conventions every task follows
+
+- **Server is the only reader and the only one online.** Journal events and
+  companion files are read only where the journal lives (server or standalone).
+  Clients get state through `GameStateMessage` (`lib/network/protocol.dart`),
+  which `WebsocketServer._currentGameState()` (`lib/network/websocket_server.dart`)
+  builds and `SessionStorage.applyServerState()` applies. External APIs are
+  called only via `ExternalAccess.require()`. Clients ask with
+  `DataRequestMessage` / `DataKind` and the server answers through
+  `RemoteData` (`lib/data/remote_data.dart`, `lib/data/direct_fetchers.dart`).
+- **Two ways to carry state:**
+  1. *Latest event wins* (e.g. `Loadout`, `Missions`): add the record to
+     `SessionStorage._store` / `stateRecords`. It then reaches clients through
+     the `journal` map automatically.
+  2. *Folded state* (counts changed by many events, e.g. materials): write a
+     tracker class like `WingTracker` or `SystemTracker` with `apply(event)`,
+     `toJson()` and `tryFromJson()`, and add it as its own section to
+     `GameStateMessage` (as `wing`, `system` and `galaxy` are). Keep it
+     optional so older servers and clients still interoperate.
+- **New journal events** get a record in `lib/player_journal/event_record/`
+  and a `case` in `PlayerJournalEventRecord._createFromJson`. Add a test log
+  under `test/player_journal/testdata/events/<Event>/` and a parse test.
+- **New pages** must be registered in `_pages`, `_serverPages` and (if they
+  need a running game) `_statusPages` in `lib/app.dart`, in the drawer of
+  `lib/app.dart`, in `lib/web_client/web_app.dart`, and in `appBarText` /
+  page titles in `lib/navigation.dart`.
+- **Strings** go through `tr()` (`lib/l10n/tr.dart`). Every new string gets a
+  German entry in the matching `lib/l10n/de/*.dart` map (add a new map to
+  `de/all.dart` for a new area). Extend `test/l10n_german_test.dart` or add an
+  equivalent check for the new page.
+- **Tests** live under `test/` and mirror `lib/` (`test/<area>/..._test.dart`),
+  plus widget tests under `test/ui/`. Every task needs parser tests,
+  tracker/fold tests, a `GameStateMessage` encode/decode round-trip test for
+  new sections (see `test/network/game_state_message_test.dart`), and at least
+  one widget test.
+- **Privacy:** nothing leaves the machine unless the player opts in. Every
+  upload (Inara, EDSM, EDDN) has its own off-by-default setting in
+  `EdnaAppSettings`, like `inara.sendData`. API keys never reach clients.
+
+---
+
+## Tasks
+
+Ordered by value and dependency. "Depends on" lists hard prerequisites only.
+
+### T00: Journal tailing and event parsing (done)
+
+- **Done:** `LocalPlayerJournalEventRecordSource` replays the newest log,
+  follows it, and moves on after `Shutdown`/`Continued` or when a newer log
+  appears without them (crash). Malformed lines and non-UTF-8 bytes are
+  skipped; partial lines wait for their newline. Both file-name formats are
+  ordered by parsed time (`JournalLogFileName`). `FileTailer` polls, supports
+  `lines`/`bytes` positioning, and no longer touches the file before
+  streaming. `journalEventCatalogue` lists 277 events in 12 categories (EDDI
+  `JournalMonitor` plus Frontier docs, legacy ones flagged). Catalogued events
+  without a class become `PlayerJournalGenericEventRecord`; unknown names
+  become `PlayerJournalUnknownEventRecord` (`isKnown == false`), logged once
+  per name. Every record has safe getters (`string`, `integer`, `decimal`,
+  `boolean`, `list`, `map`, `localised`). Dedicated records were added for
+  LoadGame, Reputation, Promotion, Powerplay, SquadronStartup, Loadout,
+  ShipyardSwap, Missions, Mission{Accepted,Completed,Failed,Abandoned},
+  Bounty, CommitCrime, NavRoute, MarketBuy/Sell, MaterialCollected,
+  Materials, FSDTarget, StartJump, SupercruiseEntry/Exit, ApproachBody,
+  Touchdown, Liftoff, Died, Resurrect, Interdicted, HullDamage, ShieldState,
+  FuelScoop, RefuelAll and Repair; Rank/Progress gained Soldier/Exobiologist.
+- **Follow-up:** dedicated records for further events as features need them
+  (Scan signals, Cargo, ShipLocker, Backpack, CarrierJumpRequest, PowerplayMerits,
+  Colonisation*). Recheck the catalogue against each new game update.
+
+### T01: Companion-file watcher and state-section plumbing
+
+- **Status:** watcher part done. `CompanionFiles`
+  (`lib/player_journal/companion_files.dart`) reads the announced file when
+  `Market`, `NavRoute`, `ModuleInfo`, `Outfitting`, `Shipyard`, `Backpack`,
+  `ShipLocker`, `FCMaterials` or `Cargo` (without `Inventory`) arrives,
+  retries while the file is older or half written (event-before-file race),
+  never attaches a newer file to a replayed event, attaches the content as
+  `record.companion` (`rawJson` unchanged) and exposes the latest content per
+  file as a `ValueListenable`. The local source owns one
+  (`LocalPlayerJournalEventRecordSource.companionFiles`). `Status.json` is
+  still watched by `JsonFile`. **Still open:** the `GameStateMessage`
+  `sections` plumbing below; `companion` data does not reach clients yet
+  (only `rawJson` is sent), and `CargoService` still reads `Cargo.json` and
+  `Market.json` itself and could use `CompanionFiles.latest` instead.
+
+- **Why:** Most monitors below read a companion file and push a new block of
+  state to clients. Doing this once avoids copy-paste and a growing,
+  hand-edited `GameStateMessage`.
+- **Data source:** `NavRoute.json`, `ModulesInfo.json`, `Market.json`,
+  `Outfitting.json`, `Shipyard.json`, `ShipLocker.json`, `Backpack.json`,
+  `FCMaterials.json` in the journal directory. Each one is rewritten when
+  its matching journal event (`NavRoute`, `ModuleInfo`, `Market`, ...)
+  appears.
+- **Where:** generalize `JsonFile` (`lib/player_journal/json_file.dart`) and
+  how `PlayerJournal._attachStatusFile` attaches it into a
+  `CompanionFiles` registry, keyed by file name and exposed as
+  `ValueListenable`s. Reuse whatever the cargo work added for `Cargo.json` and
+  `Market.json`; read that code first and fold it in rather than duplicating it.
+  In `GameStateMessage`, add a generic `sections: Map<String, Object?>` that
+  monitors register into (name, then a `toJson` producer and a client-side
+  `applyJson`). Keep the existing named fields for compatibility.
+- **Server/client:** files are only read where the journal is. Sections are
+  broadcast with the game state. `_broadcastGameState` already skips unchanged
+  messages. Measure message size with a large NavRoute (about 300 jumps) and
+  a full Materials list. If a message exceeds ~256 KB, document the limit
+  instead of adding deltas now.
+- **Acceptance:** a test writes a companion file to a temp dir and observes the
+  update. The event-before-file race is handled (the journal event can arrive
+  before the file is flushed, so re-read on the event). A round-trip test
+  covers a registered section. An old-format message still decodes.
+- **Depends on:** Cargo (done) has landed.
+
+### T02: Full Status.json telemetry
+
+- **Why:** The live numbers players glance at on a second screen: fuel,
+  power distribution, legal state, cash, the current target, and on-foot
+  vitals. They are cheap to add because Status.json is already watched.
+- **Data source:** `Status.json` fields `Pips`, `FireGroup`, `Fuel.FuelMain`,
+  `Fuel.FuelReservoir`, `Cargo`, `LegalState`, `Balance`, `Destination`
+  (`System`, `Body`, `Name`), `Latitude`, `Longitude`, `Altitude`, `Heading`,
+  `BodyName`, `PlanetRadius`, `Oxygen`, `Health`, `Temperature`,
+  `SelectedWeapon`, `Gravity`.
+- **Where:** `Status.fromJson` / `Status.fromServer` in
+  `lib/player_journal/status.dart`. Extend the `status` block of
+  `GameStateMessage` with an optional `extra` map, so older clients ignore it.
+  Show it on `ship_controls_page.dart` (pips bar, fuel gauge, legal state
+  badge), `srv_page.dart` and `on_foot_page.dart` (lat/long/heading,
+  oxygen/health/temperature), and in a destination line on the system map.
+- **Server/client:** all of it travels in the status block. No external access.
+- **Acceptance:** parser tests with real Status.json samples for ship, SRV and
+  on foot (add them to `test/player_journal/testdata/`). A protocol round-trip
+  test. Widget tests check the pips and fuel display. German strings are added.
+- **Depends on:** none.
+
+### T03: Ship monitor: current ship and loadout
+
+- **Why:** EDDI's most-used monitor. It shows what ship you fly, its modules,
+  module health (EDDI's "damage report"), rebuy cost, jump range and cargo and
+  fuel capacity.
+- **Data source:** journal `Loadout` (Ship, ShipID, ShipName, ShipIdent,
+  HullValue, ModulesValue, HullHealth, Rebuy, MaxJumpRange, FuelCapacity,
+  CargoCapacity, `Modules[]` with Slot, Item, Health, Power, Priority,
+  Engineering), `LoadGame` (Ship, ShipName, Credits), `ShipyardSwap`,
+  `ShipyardNew`, `SetUserShipName`, `ModuleInfo` with `ModulesInfo.json`
+  (power draw/priority), `HullDamage`, `RepairAll`, `Repair`, `AfmuRepairs`,
+  `RefuelAll`, `Resupply`.
+- **Where:** new `lib/ship/ship_model.dart` (`ShipLoadout`, `ShipModule`) and
+  `ShipTracker`. Add a `ship` section (T01). Replace or extend
+  `lib/status/ship_status_page.dart`. It currently shows only location and
+  backpack, so add a "Loadout" panel grouped by slot class (hardpoints,
+  utility, core, optional) with a health bar per module. Translate symbols
+  like `int_hyperdrive_size5_class5` into readable names with a small static
+  table in `lib/ship/module_names.dart` (core modules first; unknown names fall
+  back to the symbol). Add German names for the table.
+- **Server/client:** loadout state is folded on the server and sent as a
+  section.
+- **Acceptance:** parse tests for `Loadout` including engineering blocks.
+  Tracker tests for swap, rename and repair. A widget test of the loadout
+  panel. German strings.
+- **Depends on:** T01.
+
+### T04: Ship materials monitor (raw, manufactured, encoded)
+
+- **Why:** Engineering is a material grind. Seeing counts against grade caps
+  on the phone is EDDI's material monitor without the speech.
+- **Data source:** `Materials` (Raw/Manufactured/Encoded at login),
+  `MaterialCollected`, `MaterialDiscarded`, `MaterialTrade`,
+  `EngineerCraft` (Ingredients), `Synthesis` (Materials), `TechnologyBroker`
+  (Materials), `MissionCompleted` (`MaterialsReward`), `ScientificResearch`,
+  `EngineerContribution`. Grade caps: raw/manufactured/encoded G1 to G5 =
+  300/250/200/150/100. Grade per material comes from a static table.
+- **Where:** new `lib/materials/material_tracker.dart` (fold, like
+  `WingTracker`) and `lib/materials/material_catalogue.dart` (symbol to
+  category, grade, English name, German name). Add a page
+  `lib/status/materials_page.dart` with tabs Raw/Manufactured/Encoded, sorted
+  by grade, a cap bar per material, and a search field.
+  `PlayerJournalEngineerCraftEventRecord` and `...SynthesisEventRecord`
+  already exist; extend them to expose ingredients.
+- **Server/client:** `materials` section (T01).
+- **Acceptance:** fold tests replaying a journal with Materials, then
+  collects, crafts and trades, checking the final counts. Cap clamping. A widget
+  test. German names for the categories and the page.
+- **Depends on:** T01.
+
+### T05: Plotted route (NavRoute)
+
+- **Why:** Show the plotted route on the phone: jumps left, star classes,
+  scoopable stars, and stretches without a scoopable star. EDDI calls this
+  "route inspection".
+- **Data source:** `NavRoute.json` (`Route[]` with StarSystem, SystemAddress,
+  StarPos, StarClass), journal `NavRoute`, `NavRouteClear`, `FSDTarget`
+  (`RemainingJumpsInRoute`), `StartJump` (StarClass), `FSDJump` (to advance).
+- **Where:** new `lib/galaxy_map/nav_route.dart` (`NavRoute`, `NavRouteTracker`).
+  Draw the remaining route as a polyline in `lib/status/galaxy_map_page.dart`
+  (the uncommitted galaxy-map work is in this file, so coordinate). Add a
+  "Route" list panel with each jump, star class, scoopable badge (KGBFOAM),
+  distance, and a warning when the next N jumps have no scoopable star. Use
+  T02 fuel data when present.
+- **Server/client:** `route` section.
+- **Acceptance:** tracker tests: plot, jump along, clear, re-plot. Scoopable
+  classification tests. A widget test of the list. German strings.
+- **Depends on:** T01. Fuel warning is better with T02, but not required.
+
+### T06: Event feed and on-screen notifications (visual replacement for speech)
+
+- **Why:** EDDI's main output is spoken reactions to events. The visual
+  equivalent is a readable feed of notable events plus a toast on every
+  client. This also replaces the raw log for normal players.
+- **Data source:** the journal stream on the server. First catalogue:
+  `Interdicted`, `UnderAttack`, `HullDamage`, `ShieldState`, `HeatWarning`,
+  `HeatDamage`, `CockpitBreached`, `Died`, `FuelScoop` (full),
+  `Status.json` `IsInDanger`/`BeingInterdicted`/`LowFuel`, `DockingGranted`,
+  `DockingDenied`, `DockingTimeout`, `MissionAccepted`/`Completed`/`Failed`,
+  `Bounty`, `CommitCrime`, `Promotion`, `EngineerProgress`,
+  `FSSAllBodiesFound`, `SAAScanComplete`, `ReceiveText` (direct only),
+  `CarrierJumpRequest`, `CommunityGoal`. Each maps to a category, severity
+  and a `tr()` text with arguments.
+- **Where:** new `lib/feed/feed_model.dart` (`FeedEntry`: time, category,
+  severity, text key and args, so clients translate in their own language),
+  `lib/feed/feed_tracker.dart` (ring buffer of ~200 entries), and
+  `lib/status/feed_page.dart`. Toast overlay in `lib/adaptive_shell.dart`.
+  Settings per category ("show toast", "show in feed") in
+  `settings_page.dart` / `EdnaAppSettings`. Settings are per device, since a
+  phone and a desktop may want different toasts.
+- **Server/client:** `feed` section carrying the latest entries. The client
+  shows a toast for entries newer than the last one it saw. Severity
+  "danger" uses `HudColors` red.
+- **Acceptance:** mapping tests for every catalogue event. Ring-buffer tests.
+  A test that a client in German renders German text from the same entry. A
+  widget test for the toast. German strings.
+- **Depends on:** T01. Later monitors add their own entries.
+
+### T07: Mission monitor
+
+- **Why:** Players juggle up to 20 missions. Seeing destinations, rewards
+  and time left on a second screen is a big win, and EDDI shows exactly this.
+- **Data source:** `Missions` (Active/Failed/Complete at login),
+  `MissionAccepted` (Name, LocalisedName, Faction, DestinationSystem,
+  DestinationStation, Expiry, Reward, Commodity, Count, Passenger*, Wing,
+  Influence, Reputation), `MissionCompleted`, `MissionFailed`,
+  `MissionAbandoned`, `MissionRedirected`, `CargoDepot`, `Passengers`.
+  Expiry is computed against the journal timestamp.
+- **Where:** new `lib/missions/mission_model.dart` and `mission_tracker.dart`.
+  Add `lib/status/missions_page.dart` with a list grouped by destination
+  system, countdown, reward, and cargo/passenger requirement. Tapping a
+  destination opens it on the galaxy map (`SystemLookup` /
+  `galaxy_map_page.dart`). Feed entries (T06) for "expires in < 1 h" and
+  redirects.
+- **Server/client:** `missions` section. The countdown is computed on the
+  client from the expiry timestamp.
+- **Acceptance:** fold tests: accept, redirect, complete, fail, abandon, and
+  re-login with `Missions` pruning stale ones. Countdown formatting tests. A
+  widget test. German strings.
+- **Depends on:** T01. T06 is optional for the warnings.
+
+### T08: Odyssey ship locker and backpack detail
+
+- **Why:** The backpack panel only shows category counts today. On-foot
+  players need item-level lists (components, goods, data, consumables) for
+  engineering suits and weapons.
+- **Data source:** `ShipLocker.json` and journal `ShipLocker`
+  (Items/Components/Consumables/Data), `Backpack.json` and journal `Backpack`,
+  `BackpackChange` (Added/Removed), `CollectItems`, `DropItems`,
+  `UseConsumable`, `TransferMicroResources`, `TradeMicroResources`,
+  `BuyMicroResources`, `SellMicroResources`, `UpgradeSuit`, `UpgradeWeapon`.
+- **Where:** extend the existing `PlayerJournalBackpack*EventRecord`s.
+  New `lib/materials/locker_tracker.dart`. Add a tab to the materials page
+  (T04), or extend `ship_status_page.dart`'s "Ship & Backpack Inventory"
+  panel.
+- **Server/client:** `locker` section.
+- **Acceptance:** fold tests with `BackpackChange` sequences. Parse tests on a
+  sample `ShipLocker.json`. A widget test. German strings.
+- **Depends on:** T01. T04 if it shares the page.
+
+### T09: Crime and bounty monitor
+
+- **Why:** Players need to know which bounty vouchers are unredeemed (and
+  worth how much, per faction) and which fines or bounties they carry before
+  docking. EDDI's crime monitor does this.
+- **Data source:** `Bounty` (Rewards[] per faction, TotalReward),
+  `FactionKillBond`, `RedeemVoucher` (Type, Factions), `CapShipBond`,
+  `CommitCrime` (CrimeType, Faction, Fine, Bounty), `PayFines`,
+  `PayBounties`, `PayLegacyFines`, `Died` (vouchers lost), `Resurrect`,
+  Status.json `LegalState` (T02).
+- **Where:** new `lib/crime/crime_tracker.dart` (per faction: unredeemed
+  bounties, combat bonds, fines, bounties on you). Add a "Vouchers & Legal"
+  panel on `pilot_information_page.dart`, or a new page. Feed entries (T06)
+  for crimes committed.
+- **Server/client:** `crime` section.
+- **Acceptance:** fold tests including death wiping unredeemed vouchers and
+  partial redemption per faction. A widget test. German strings.
+- **Depends on:** T01. T02 for the legal state badge.
+
+### T10: Spansh data provider on the server
+
+- **Why:** EDSM lacks station services, market and route plotting at the
+  level players expect. EDDI uses Spansh for station and system queries and
+  route plotting (`EddiSpanshService`: `GalaxyPlotter`, `CarrierRouter`,
+  `SpanshQuickStation`, `SpanshTypeAhead`). This task adds the plumbing only.
+- **Data source:** Spansh API (unofficial and undocumented; verify each before
+  use): station search `POST https://spansh.co.uk/api/stations/search`,
+  system search `POST https://spansh.co.uk/api/systems/search`, route jobs
+  `POST https://spansh.co.uk/api/route` (neutron), `.../api/generic/route`
+  (galaxy plotter), `.../api/fleetcarrier/route`, polled via
+  `GET https://spansh.co.uk/api/results/{job}`.
+- **Where:** add `DataKind.spanshStations`, `spanshSystems`, `spanshRoute`
+  to `lib/network/protocol.dart`. Add fetchers in `DirectFetchers` (POST
+  support, a `User-Agent` without personal data, polling with timeout).
+  TTL in `dataTtl`. Cache via `ResponseCache` (new table) like `EdsmCache`.
+- **Server/client:** only the server talks to Spansh (`ExternalAccess.require
+  ('Spansh')`). Clients use `DataRequestMessage`.
+- **Acceptance:** fetcher tests with a fake `http.Client` (see how
+  `test/frontier/fake_frontier.dart` fakes HTTP). A test that a client
+  instance throws `ExternalAccessDenied`. A protocol test for the new kinds.
+- **Depends on:** none.
+
+### T11: Nearest services finder
+
+- **Why:** "Where is the nearest Interstellar Factors / material trader /
+  technology broker / scoopable star / station with a large pad?" comes up
+  constantly. EDDI's query types cover `nearest`, `facilitator`, `encoded`,
+  `manufactured`, `raw`, `guardian`, `human`, `scoop`.
+- **Data source:** T10 station search, filtered by service (Interstellar
+  Factors Contact, Material Trader + type, Technology Broker + type, pad size,
+  distance to arrival < 10,000 Ls as EDDI does), with the reference system
+  taken from `SessionStorage` location. Scoopable star from EDSM
+  `sphere-systems` (already in `edsm_api.dart`) plus `showPrimaryStar`.
+- **Where:** new `lib/galaxy_map/service_search.dart` and a "Find nearest…"
+  sheet on `galaxy_map_page.dart` that lists results and highlights them on
+  the map. A crime monitor shortcut (T09): "nearest factors" when fines or
+  bounties are carried.
+- **Server/client:** works the same on clients via data requests.
+- **Acceptance:** filter and sort tests on recorded Spansh responses (store
+  them as test data). A widget test. German service names.
+- **Depends on:** T10.
+
+### T12: Route plotter (neutron and galaxy plotter) with waypoint copy
+
+- **Why:** Long trips need a Spansh neutron or galaxy-plotter route, and the
+  next waypoint needs to get into the game. EDDI plots and copies the next
+  system to the clipboard.
+- **Data source:** T10 route kinds, jump range from `Loadout.MaxJumpRange`
+  (T03), current system. `FSDJump` advances the route.
+- **Where:** new `lib/galaxy_map/planned_route.dart` (route plus progress
+  tracker). UI on `galaxy_map_page.dart`: destination search (reuse
+  `system_lookup.dart`), efficiency and range fields, and a list of waypoints.
+  "Copy next waypoint" copies it on the server desktop: add a new client
+  request message (like `KeyPressMessage`) so a phone can put the name on the
+  game PC's clipboard (`Clipboard.setData` on the server). Copying on the phone
+  itself is useless.
+- **Server/client:** the plan is kept on the server, which advances it on
+  jumps. A `plannedRoute` section goes to clients. The clipboard action is
+  executed only on the server.
+- **Acceptance:** progress tests (jump to waypoint, skip a waypoint, deviate).
+  A protocol test for the new message. Widget test. German strings.
+- **Depends on:** T10, T03. T05 is useful for showing both routes.
+
+### T13: Fleet, stored ships and stored modules
+
+- **Why:** "Where did I leave my Anaconda, and what's stored where?" EDDI's
+  ship monitor lists the whole fleet.
+- **Data source:** `StoredShips` (ShipsHere/ShipsRemote with StarSystem,
+  Value, Hot, InTransit), `StoredModules`, `ShipyardTransfer`,
+  `ShipyardSell`, `ShipyardBuy`, `SellShipOnRebuy`, `FetchRemoteModule`,
+  `ModuleStore`, `ModuleRetrieve`, `ModuleSellRemote`, `MassModuleStore`.
+  Optionally Frontier CAPI `/profile` (T20) for ships the journal has not
+  described.
+- **Where:** `lib/ship/fleet_tracker.dart`, plus a "Fleet" tab on the ship
+  page (T03) with distance from the current system (coordinates via EDSM
+  search cache) and transfer ETA.
+- **Server/client:** `fleet` section.
+- **Acceptance:** fold tests. A widget test. German strings.
+- **Depends on:** T03.
+
+### T14: Station outfitting and shipyard view
+
+- **Why:** At a station, check whether it sells the module or ship you want
+  and what it costs, from the phone. EDDI also reports cheaper module swaps.
+- **Data source:** `Outfitting.json` / `Outfitting` event,
+  `Shipyard.json` / `Shipyard` event.
+- **Where:** `lib/station/outfitting.dart`, `lib/station/shipyard.dart`. Add
+  a "Station" page (or a tab next to the market of the cargo work) visible
+  while docked, with search and a marker for modules matching the current
+  loadout's slots (T03). Reuse the module-name table from T03.
+- **Server/client:** `station` section (only while docked; clear on
+  `Undocked`).
+- **Acceptance:** parse tests with samples. A widget test. German strings.
+- **Depends on:** T01, T03.
+
+### T15: Full market view and best nearby sell price
+
+- **Why:** This builds on the cargo display. It shows the whole market of the
+  docked station, and for cargo on board, where nearby it sells best.
+- **Data source:** `Market.json` (Items[] with BuyPrice, SellPrice,
+  MeanPrice, Stock, Demand, Category), Spansh station search with a market
+  filter (T10), or EDSM `GET https://www.edsm.net/api-system-v1/stations/market?marketId=`.
+- **Where:** extend whatever page and model the cargo work adds. Add a
+  "Nearby" column per cargo line.
+- **Server/client:** market data goes via the section the cargo work defines.
+  Nearby prices go via data requests.
+- **Acceptance:** sorting and filtering tests. Tests on recorded responses.
+  A widget test. German category names.
+- **Depends on:** Cargo (done), T10.
+
+### T16: Exploration tracker: scan values, mapping, signals, exobiology
+
+- **Why:** Explorers want to know what a system is worth, which bodies are
+  worth mapping, and how much unsold data they carry. Exobiologists want
+  sample progress and the required colony distance. EDDI has body
+  scanned/mapped, surface signals and organic scan events.
+- **Data source:** `Scan` (already parsed), `SAAScanComplete` (mapped,
+  efficiency target), `FSSBodySignals` and `SAASignalsFound` (Biological,
+  Geological counts, Genuses), `ScanOrganic` (ScanType Log/Sample/Analyse,
+  Genus, Species), `SellExplorationData`, `MultiSellExplorationData`,
+  `SellOrganicData`, `Died`. Values from the community formula
+  (base k-values per body type, terraformable bonus, first-discovered and
+  first-mapped multipliers). Genus minimum distances and Vista Genomics values
+  come from static tables.
+- **Where:** extend `SystemTracker` / `SystemBody` (`lib/system_map/`) with
+  `mapped`, `signals`, and an `estimatedValue` in
+  `lib/system_map/body_value.dart`. Show them on `system_map_page.dart`
+  (value badge, "worth mapping" marker, signal icons). Add
+  `lib/exploration/carto_tracker.dart` for unsold data since the last sale
+  (shown on the system map header) and an organic-scan progress panel.
+- **Server/client:** extends the existing `system` section and adds an
+  `exploration` section.
+- **Acceptance:** value formula tests against known published values (with
+  a tolerance). Fold tests for selling and death. A widget test. German
+  strings.
+- **Depends on:** T01. T02 lat/long for organic sample distance.
+
+### T17: EDSM journal upload (opt-in)
+
+- **Why:** Keep the EDSM travel log and flight history current without
+  another tool running. EDDI's EDSM responder does this.
+- **Data source:** `POST https://www.edsm.net/api-journal-v1` (commanderName,
+  apiKey, fromSoftware, fromSoftwareVersion, fromGameVersion, fromGameBuild,
+  message). The event discard list comes from
+  `GET https://www.edsm.net/api-journal-v1/discard`. EDSM also wants
+  transient state (`_systemAddress`, `_systemName`, `_systemCoordinates`,
+  `_marketId`, `_stationName`, `_shipId`) added to each event.
+- **Where:** new `lib/edsm/edsm_journal_upload.dart`, modelled on
+  `lib/inara/inara.dart` (batching, a persistent queue that survives restart,
+  backoff, status `ChangeNotifier`). The key setting (`edsm.apiKey`) and the
+  check that it belongs to the commander of the journal exist already
+  (`EdsmAccount`): send only while `EdsmAccount.instance.mayShare`, with
+  `apiKeyFor(commander)`. Add `edsm.sendData` (default off) in
+  `EdnaAppSettings` and `settings_page.dart`. Show status in `info_panel.dart`.
+- **Server/client:** server only. The key never goes into `GameStateMessage`.
+  Clients can see "uploading: on/off, last result".
+- **Privacy:** off by default. The settings text says what is sent. Skip
+  events from before opt-in, and skip when the game is in a beta (gameversion
+  contains "beta").
+- **Acceptance:** tests with a fake client: discard list honoured, batching,
+  transient state added, nothing sent while disabled. German strings.
+- **Depends on:** none.
+
+### T18: EDDN upload core plus journal schema (opt-in)
+
+- **Why:** Feeding EDDN keeps the community databases (Spansh, EDSM, Inara,
+  INARA markets) current, and E.D.N.A. reads from those databases. EDDI's EDDN
+  responder supports about 17 schemas.
+- **Data source:** `POST https://eddn.edcd.io:4430/upload/` with
+  `$schemaRef`, `header` (uploaderID, softwareName, softwareVersion,
+  gameversion, gamebuild) and `message`. This task covers
+  `https://eddn.edcd.io/schemas/journal/1` (FSDJump, Location, Docked,
+  CarrierJump, Scan, SAASignalsFound) only.
+- **Where:** new `lib/eddn/` (`eddn_sender.dart` with a queue and retry,
+  `eddn_journal_schema.dart`, `eddn_sanitize.dart`). Settings `eddn.sendData`
+  (default off).
+- **Rules (from the EDDN schema docs; verify against the current README of
+  each schema):** remove all `*_Localised` keys. Remove the personal fields
+  listed per schema (for journal: `ActiveFine`, `CockpitBreach`, `BoostUsed`,
+  `FuelLevel`, `FuelUsed`, `JumpDist`, `Latitude`, `Longitude`, `Wanted`, and
+  `Factions[].HappiestSystem/HomeSystem/MyReputation/SquadronFaction`). Add
+  `StarPos`, `StarSystem` and `SystemAddress` from the tracked location where
+  an event lacks them. Add `horizons` and `odyssey` from `LoadGame`. Never send
+  data from beta or legacy (gameversion < 4) to the live schemas.
+- **Privacy:** opt-in. uploaderID is a hash of the commander name, not the
+  plain name, unless the player opts into the plain name.
+- **Acceptance:** sanitizer tests per event (golden JSON). Tests for
+  augmentation and beta suppression. A fake-HTTP sender test. German strings.
+- **Depends on:** none (T01 helps).
+
+### T19: EDDN commodity, outfitting, shipyard and navroute schemas
+
+- **Why:** Market data is the most valuable EDDN contribution.
+- **Data source:** `Market.json` to `commodity/3`, `Outfitting.json` to
+  `outfitting/2`, `Shipyard.json` to `shipyard/2`, `NavRoute.json` to
+  `navroute/1`. Optionally `fssdiscoveryscan/1`, `fssallbodiesfound/1`,
+  `fssbodysignals/1`, `scanbarycentre/1`, `navbeaconscan/1`, `codexentry/1`,
+  `approachsettlement/1`, `fsssignaldiscovered/1`, `dockinggranted/1`,
+  `dockingdenied/1`, `fcmaterials_journal/1`, `scanorganic` (EDDI file
+  names; confirm the exact schema names in the EDDN repo).
+- **Where:** `lib/eddn/` schema classes reusing T18's sender and sanitizer.
+- **Acceptance:** golden tests per schema. Commodity filtering (drop
+  non-marketable and zero-stock/zero-demand rules per schema doc).
+- **Depends on:** T18, T01, Cargo (done) for Market.json reading.
+
+### T20: Frontier Companion API data
+
+- **Why:** The OAuth login exists but its data is unused. CAPI gives the full
+  fleet with loadouts, fleet-carrier details, and market/shipyard data
+  without docking in-game. EDDI uses it for ship and fleet data.
+- **Data source:** `https://companion.orerve.net/profile`, `/market`,
+  `/shipyard`, `/fleetcarrier`, `/communitygoals` (bearer token from
+  `FrontierAuth`). `FrontierCache` already exists for responses.
+- **Where:** new `lib/frontier/capi.dart` using `FrontierOAuth` tokens,
+  respecting rate limits (one request per endpoint per few minutes, cached via
+  `FrontierCache`). Feed results into T13 (fleet) and T22 (carrier).
+- **Server/client:** server only. Clients see derived state.
+- **Acceptance:** fake-server tests (extend `test/frontier/fake_frontier.dart`).
+  Token refresh on 401, and the "not logged in" path.
+- **Depends on:** T13 (to have a consumer). T22 optional.
+
+### T21: Notification rules (visual replacement for the Cottle responder)
+
+- **Why:** EDDI's scripting lets players react to any event. Without speech,
+  the useful core is "when event X (optionally with field Y = Z) happens, show
+  a toast, flash the screen, or vibrate the phone".
+- **Data source:** the journal stream on the server. Rules match event name
+  and simple field conditions.
+- **Where:** `lib/feed/feed_rules.dart` (rule model, matcher, JSON
+  persistence in `EdnaAppSettings`) and a rule editor in `settings_page.dart`
+  (event-name dropdown from the known record types, field/value text,
+  severity). Matching entries become T06 feed entries with a user text.
+- **Server/client:** rules live on and are evaluated by the server. Vibration
+  is decided per client.
+- **Acceptance:** matcher tests. Persistence round-trip. A widget test of the
+  editor. German strings.
+- **Depends on:** T06.
+
+### T22: Fleet carrier monitor
+
+- **Why:** Carrier owners want jump countdowns, tritium, balance, crew
+  services and docking access at a glance.
+- **Data source:** `CarrierStats` (parsed already), `CarrierJumpRequest`
+  (DepartureTime), `CarrierJumpCancelled`, `CarrierJump` (parsed already),
+  `CarrierFinance`, `CarrierBankTransfer`, `CarrierDepositFuel`,
+  `CarrierCrewServices`, `CarrierDockingPermission`, `CarrierTradeOrder`,
+  `CarrierDecommission`, `CarrierNameChange` (parsed already),
+  `FCMaterials.json`. Optionally CAPI `/fleetcarrier` (T20). Route via Spansh
+  fleet-carrier router (T10).
+- **Where:** `lib/carrier/carrier_tracker.dart` and
+  `lib/status/carrier_page.dart`. Jump countdown and cooldown use the event
+  times. Mark the carrier on the galaxy map.
+- **Server/client:** `carrier` section.
+- **Acceptance:** fold tests (request, then cancel or jump). A countdown test.
+  A widget test. German strings.
+- **Depends on:** T01. T10 for routing, T20 optional.
+
+### T23: Mining assistant
+
+- **Why:** Prospector results on a second screen are a classic phone use:
+  content, materials and percentages, remaining, plus a refined tally per
+  session.
+- **Data source:** `ProspectedAsteroid` (Materials[] Name/Proportion,
+  Content, Remaining, MotherlodeMaterial), `AsteroidCracked`, `MiningRefined`,
+  `LaunchDrone`, `EjectCargo`. Ring hotspots: `SAASignalsFound` on rings.
+- **Where:** `lib/mining/mining_tracker.dart` and
+  `lib/status/mining_page.dart` showing the last prospector (large type), a
+  highlight filter for chosen materials (setting), and tons refined per
+  commodity and per hour.
+- **Server/client:** `mining` section. Feed entry for motherlodes or
+  above-threshold hits (T06).
+- **Acceptance:** fold tests. A tons/hour calculation test. A widget test.
+  German strings.
+- **Depends on:** T01.
+
+### T24: Commander details: credits, reputation, engineers, powerplay, squadron
+
+**Done.** `CommanderTracker` (`lib/commander/commander.dart`) folds the
+`rawJson` of `Commander`, `LoadGame`, `Rank`, `Progress`, `Promotion`,
+`Reputation`, the Powerplay and squadron events, `EngineerProgress` and about
+50 events that change credits (an estimate between `LoadGame`s, which set the
+true value). Unlike the plan below, the commander does not travel in
+`stateRecords` but as its own `cmdr` field of `GameStateMessage`: it is built
+up from many events, which the latest record per type cannot represent. The
+pilot page shows a header (name, credits, loan, wealth, ship, fuel, mode),
+ranks with progress, reputation, Powerplay, squadron, engineers and the
+statistics grouped by journal category. Not covered: home system/station (a
+setting), female Empire titles (no gender setting), squadron allegiance and
+ratings (Frontier API). T25 can take credits, ship, reputation, engineer and
+Powerplay ranks from `SessionStorage().cmdr`.
+
+- **Why:** Completes the pilot dossier. `EngineerProgress` is already parsed
+  but not shown.
+- **Data source:** `LoadGame` (Credits, Loan), Status.json `Balance` (T02),
+  `Reputation`, `EngineerProgress` (parsed), `Powerplay` (Power, Rank,
+  Merits), `PowerplayRank`, `PowerplayMerits`, `SquadronStartup`,
+  `SquadronPromotion`/`Demotion`, `Promotion`. Home system and station is a
+  user setting, as in EDDI.
+- **Where:** extend `pilot_information_page.dart` with panels for Credits,
+  Superpower reputation, Engineers (name, stage, rank progress), Powerplay
+  and Squadron. Records go through `SessionStorage._store` (latest wins).
+- **Server/client:** via the `journal` map (`stateRecords`).
+- **Acceptance:** parse tests. A widget test. German strings.
+- **Depends on:** none.
+
+### T25: Inara upload: more events
+
+- **Why:** Inara today gets ranks, statistics, jumps, docks and location.
+  EDDI keeps the whole profile current: ship, loadout, cargo, materials,
+  credits, missions, reputation, engineers.
+- **Data source:** Inara API (`https://inara.cz/inapi/v1/`) events
+  `setCommanderCredits`, `setCommanderShip`, `setCommanderShipLoadout`,
+  `setCommanderInventoryCargo`, `setCommanderInventoryMaterials`,
+  `addCommanderMission`, `setCommanderMissionCompleted`,
+  `setCommanderMissionFailed`, `setCommanderMissionAbandoned`,
+  `setCommanderReputationMajorFaction`, `setCommanderRankEngineer`,
+  `setCommanderRankPower`, `addCommanderCombatInterdiction`, ... (check the
+  current Inara API docs for exact names and fields).
+- **Where:** extend `inaraEventOf` in `lib/inara/inara.dart`. Take state from
+  the trackers of T03/T04/T07/T24 and the cargo work.
+- **Privacy:** still behind `inara.sendData`. Settings text updated to list
+  what is sent.
+- **Acceptance:** one mapping test per Inara event (see
+  `test/inara/inara_test.dart`).
+- **Depends on:** T03, T04, T07, T24, Cargo (done).
+
+### T26: Bookmarks and points of interest
+
+- **Why:** Remember systems, stations and surface coordinates, and find them
+  again on the map. Show a "near bookmark" hint when approaching surface
+  bookmarks. EDDI's navigation monitor has bookmarks and "Near bookmark".
+- **Data source:** user input. Current position from `SessionStorage`, plus
+  `Latitude`/`Longitude` from Status.json (T02). EDDI also shows galactic
+  POIs from EDAstro; the exact API was not verified, so leave it out or add it
+  as a follow-up.
+- **Where:** `lib/galaxy_map/bookmarks.dart` (persisted on the server),
+  plus a bookmark button on `galaxy_map_page.dart` and `system_map_page.dart`.
+  Use great-circle distance on the body for surface bookmarks.
+- **Server/client:** bookmarks live on the server. Clients add and remove them
+  with a new request message and see them in a `bookmarks` section.
+- **Acceptance:** persistence and distance tests. Protocol test. Widget test.
+  German strings.
+- **Depends on:** T02 for surface bookmarks.
+
+### T27: Community goals
+
+- **Why:** Show progress, tier and time left of joined CGs.
+- **Data source:** `CommunityGoal` (CurrentGoals[] with Title, SystemName,
+  MarketName, Expiry, CurrentTotal, PlayerContribution, TierReached,
+  PlayerPercentileBand, TopRankSize), `CommunityGoalJoin`,
+  `CommunityGoalReward`, `CommunityGoalDiscard`. Optionally CAPI
+  `/communitygoals` (T20).
+- **Where:** `lib/community/community_goals.dart`, with a panel on the Galnet
+  page (it fits with the news).
+- **Server/client:** latest `CommunityGoal` record via `stateRecords`.
+- **Acceptance:** parse test, countdown test, widget test, German strings.
+- **Depends on:** none.
+
+### T28: System factions and powerplay state (BGS)
+
+- **Why:** BGS and Powerplay players want to see faction influence, states and
+  the controlling power of the current system. EDDI reports system state
+  changes.
+- **Data source:** `FSDJump` / `Location` / `CarrierJump` fields `Factions[]`
+  (Name, Influence, FactionState, ActiveStates, PendingStates,
+  RecoveringStates, Happiness, MyReputation), `SystemFaction`, `Conflicts[]`,
+  `ControllingPower`, `Powers`, `PowerplayState`,
+  `PowerplayStateControlProgress`.
+- **Where:** extend `PlayerJournalFSDJumpEventRecord` /
+  `PlayerJournalLocationEventRecord` getters, and add a "Factions" panel on
+  `system_map_page.dart` (influence bars, states, conflicts). Feed entry
+  (T06) when a faction's state changes between visits.
+- **Server/client:** already carried by the `journal` map (FSDJump/Location
+  raw JSON). Getters only.
+- **Acceptance:** parse tests on recent (4.x) journals, widget test, German
+  state names.
+- **Depends on:** none.
+
+### T29: Colonisation construction tracker
+
+- **Why:** Colonisation runs need tons of specific commodities. Seeing what a
+  depot still needs next to what's in the hold (cargo work) is high value for
+  that playstyle.
+- **Data source:** `ColonisationConstructionDepot` (ConstructionProgress,
+  ResourcesRequired[] with Name, RequiredAmount, ProvidedAmount, Payment),
+  `ColonisationContribution`, `ColonisationSystemClaim`,
+  `ColonisationBeaconDeployed`.
+- **Where:** `lib/colonisation/depot_tracker.dart` with a page or panel
+  listing remaining amounts, highlighting those in cargo, and cheapest current
+  market buy price from Market.json.
+- **Server/client:** `colonisation` section.
+- **Acceptance:** fold tests, widget test, German strings.
+- **Depends on:** T01, Cargo (done).
+
+### T30: Loadout export to Coriolis / EDSY
+
+- **Why:** One tap from the ship page to a full outfitting analysis. EDDI's
+  "Display this ship in Coriolis".
+- **Data source:** the raw `Loadout` event from T03. Coriolis import URL
+  `https://coriolis.io/import?data=<base64(gzip(loadout json))>` and EDSY
+  `https://edsy.org/#/I=<...>`. Verify both formats before implementing.
+- **Where:** `lib/ship/loadout_export.dart` and buttons on the ship page that
+  open the URL with `url_launcher` on the device the player is using. This is
+  a link, not an upload by E.D.N.A., so it is allowed on clients; note it in
+  the `ExternalAccess` doc.
+- **Acceptance:** encoder test with a golden URL, widget test.
+- **Depends on:** T03.
+
+---
+
+## Not planned (with reason)
+
+- **VoiceAttack responder, plugin and variables:** excluded by the user.
+- **Speech responder, TTS voices, personalities, lexicons, Amazon Polly and
+  Azure Speech:** excluded by the user. The useful part (reacting to events)
+  is covered visually by T06 and T21.
+- **Cottle script language and script editor:** exists to produce spoken
+  text. T21 rules replace it, without a scripting language.
+- **Ship roles and phonetic ship names:** EDDI uses them only to tailor
+  speech or VoiceAttack output.
+- **"Report on ship discounts":** a speech report. T14 can show prices instead,
+  so no separate task.
+- **EDDP monitor:** legacy, disabled in EDDI itself.
+- **EDDI's plugin DLL architecture:** E.D.N.A. extends through its own code
+  and the client/server protocol. A plugin ABI for Dart and Flutter would be a
+  big project with little player value now.
+- **Crew and multicrew events (CrewHire, CrewAssign, ...):** low value without
+  speech. Add to the T06 catalogue later if wanted.
+
+---
+
+## Could not verify
+
+- Spansh API endpoints and payloads (T10, T12, T15) are unofficial. The paths
+  given are what EDDI's `EddiSpanshService` file names and community usage
+  suggest; confirm them with recorded requests before relying on them.
+- EDAstro POI API used by EDDI's `NavigationService/EDAstro.cs`: its endpoint
+  was not checked.
+- Exact EDDN schema list beyond the 17 schema files visible in
+  `EDDNResponder/Schemas` (the GitHub listing was truncated). The personal
+  field removal list in T18 comes from EDDN docs as remembered; recheck each
+  schema README.
+- The Inara event names in T25 and the Coriolis/EDSY URL formats in T30.
+- The full feature descriptions of EDDI's Mission, Cargo, Crime and
+  Navigation monitors: the wiki has no pages for them. Their scope here comes
+  from the README summary and the event list.

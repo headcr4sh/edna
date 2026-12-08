@@ -845,6 +845,8 @@ class WebsocketServer {
       status: status,
       system: session.systemMap?.toJson(),
       galaxy: session.galaxyMap?.toJson(),
+      cargo: session.cargo?.toJson(),
+      cmdr: session.cmdr?.toJson(),
       wing: session.wing?.toJson(),
       chat: [for (final m in session.chat) m.toJson()],
       edServer: ServerStatus.instance.toJson(),

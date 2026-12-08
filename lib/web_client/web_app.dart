@@ -3,6 +3,8 @@ import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/camera_suite_page.dart';
+import 'package:edna/status/bounty_hunting_page.dart';
+import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/on_foot_page.dart';
 import 'package:edna/status/pilot_information_page.dart';
@@ -312,12 +314,24 @@ class _WebShellState extends State<WebShell> {
           Icons.public,
           () => const SystemMapPage(),
         ),
+        _Page(
+          'cargo',
+          tr('Cargo'),
+          Icons.inventory_2_outlined,
+          () => const CargoPage(),
+        ),
       ],
       _Page(
         'galaxy_map',
         tr('Galaxy Map'),
         Icons.blur_circular,
         () => const GalaxyMapPage(),
+      ),
+      _Page(
+        'bounty_hunting',
+        tr('Bounty Hunting'),
+        Icons.gps_fixed,
+        () => const BountyHuntingPage(),
       ),
       if (running)
         _Page(

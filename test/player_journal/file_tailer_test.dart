@@ -3,7 +3,7 @@ import 'dart:io' show Directory, File, FileMode, IOSink;
 
 import 'package:path/path.dart' as path;
 import 'package:file/memory.dart' show FileSystemStyle, MemoryFileSystem;
-import 'package:test/test.dart' show group, setUp, tearDown, test, expect;
+import 'package:test/test.dart';
 import 'package:edna/player_journal/file_tailer.dart';
 
 late Directory tmpDir;
@@ -13,7 +13,7 @@ List<String> movies = [
   'Star Wars Episode IV - A New Hope',
   'Star Wars Episode V - The Empire Strikes Back',
   'Star Wars Episode VI - Return of the Jedi',
-  'Star Wars Episode VII - The Force Awakens'
+  'Star Wars Episode VII - The Force Awakens',
 ];
 
 typedef AsyncCallback = Future<void> Function();
@@ -22,18 +22,18 @@ class FileContentsTester {
   final File _file;
   final List<String> _lines;
   final AsyncCallback? _onClose;
-  IOSink? _ioSink;
+  final IOSink _ioSink;
   int _linesWritten = 0;
-  FileContentsTester(final File file, final List<String> lines, {final AsyncCallback? onClose})
-      : _file = file,
-        _lines = lines,
-        _onClose = onClose {
-      _ioSink = _file.openWrite(mode: FileMode.writeOnlyAppend);
-  }
+  FileContentsTester(
+    final File file,
+    final List<String> lines, {
+    final AsyncCallback? onClose,
+  }) : _file = file,
+       _lines = lines,
+       _onClose = onClose,
+       _ioSink = file.openWrite(mode: FileMode.writeOnlyAppend);
 
-  IOSink get ioSink {
-    return _ioSink!;
-  }
+  File get file => _file;
 
   bool get hasNext {
     return _linesWritten < _lines.length;
@@ -41,8 +41,8 @@ class FileContentsTester {
 
   Future<void> writeNext() async {
     if (hasNext) {
-      ioSink.writeln(_lines[_linesWritten]);
-      await ioSink.flush();
+      _ioSink.writeln(_lines[_linesWritten]);
+      await _ioSink.flush();
       _linesWritten++;
     } else {
       throw StateError('Cannot write data past last line.');
@@ -50,20 +50,24 @@ class FileContentsTester {
   }
 
   Future<void> writeAll() async {
-
-    while(hasNext) {
+    while (hasNext) {
       await writeNext();
     }
 
-    await ioSink.flush();
-    await ioSink.close();
+    await _ioSink.flush();
+    await _ioSink.close();
     if (_onClose != null) {
-      await _onClose!();
+      await _onClose();
     }
-
   }
-
 }
+
+/// Everything [tailer] reads, as lines, until it ends.
+Future<List<String>> _lines(final FileTailer tailer) => tailer
+    .stream()
+    .transform(utf8.decoder)
+    .transform(const LineSplitter())
+    .toList();
 
 void main() {
   setUp(() async {
@@ -76,28 +80,141 @@ void main() {
   });
   group('FileTailer', () {
     final fs = MemoryFileSystem(style: FileSystemStyle.posix);
+
     test('Default constructor / factory', () {
+      // The file is not touched before it is streamed, so it need not exist.
       final file = fs.file('/tmp/does-not-exist.txt');
       final tailer = FileTailer(file);
       expect(tailer.file, file);
     });
-    test('tail()', () async {
 
+    test('a missing file which is not followed yields nothing', () async {
+      final tailer = FileTailer(fs.file('/tmp/does-not-exist.txt'));
+      expect(await _lines(tailer), isEmpty);
+    });
+
+    test('rejects malformed positions', () {
+      final file = fs.file('/x.txt');
+      expect(() => FileTailer(file, lines: 'ten'), throwsArgumentError);
+      expect(() => FileTailer(file, bytes: '-3'), throwsArgumentError);
+      expect(
+        () => FileTailer(file, lines: '1', bytes: '1'),
+        throwsArgumentError,
+      );
+    });
+
+    test('tail()', () async {
       final file = await File(path.join(tmpDir.path, 'movies.txt')).create();
-      final tailer = FileTailer(file);
-      final tester = FileContentsTester(file, movies, onClose: () async => await tailer.cancel(pos: await file.length()));
+      final tailer = FileTailer(file, follow: true);
+      final tester = FileContentsTester(
+        file,
+        movies,
+        onClose: () async => await tailer.cancel(pos: await file.length()),
+      );
 
       var idx = 0;
 
       await Future.wait([
         tester.writeAll(),
-        tailer.stream().transform(utf8.decoder).transform(LineSplitter()).forEach((line) async {
-          expect(line, movies[idx]);
-          idx++;
-        })
+        tailer
+            .stream()
+            .transform(utf8.decoder)
+            .transform(LineSplitter())
+            .forEach((line) async {
+              expect(line, movies[idx]);
+              idx++;
+            }),
       ]);
 
       expect(movies.length, idx);
+    });
+
+    test('cancel() before streaming completes right away', () async {
+      final tailer = FileTailer.fromStart(fs.file('/nothing.txt'));
+      await tailer.cancel().timeout(const Duration(seconds: 1));
+    });
+  });
+
+  group('FileTailer lines mode', () {
+    final fs = MemoryFileSystem(style: FileSystemStyle.posix);
+    final numbered = [for (var i = 1; i <= 25; i++) 'line $i'];
+
+    File write(final String name, final String content) =>
+        fs.file('/$name')..writeAsStringSync(content);
+
+    test('reads the last ten lines by default', () async {
+      final file = write('a.txt', '${numbered.join('\n')}\n');
+      expect(await _lines(FileTailer(file)), numbered.sublist(15));
+    });
+
+    test(
+      'NUM reads the last NUM lines, with or without final newline',
+      () async {
+        final withNewline = write('b.txt', '${numbered.join('\n')}\n');
+        final without = write('c.txt', numbered.join('\n'));
+        for (final file in [withNewline, without]) {
+          expect(await _lines(FileTailer(file, lines: '3')), [
+            'line 23',
+            'line 24',
+            'line 25',
+          ]);
+          expect(await _lines(FileTailer(file, lines: '0')), isEmpty);
+          expect(await _lines(FileTailer(file, lines: '100')), numbered);
+        }
+      },
+    );
+
+    test('+NUM starts at line NUM', () async {
+      final file = write('d.txt', '${numbered.join('\n')}\n');
+      expect(await _lines(FileTailer(file, lines: '+24')), [
+        'line 24',
+        'line 25',
+      ]);
+      expect(await _lines(FileTailer(file, lines: '+1')), numbered);
+      expect(await _lines(FileTailer(file, lines: '+0')), numbered);
+      expect(await _lines(FileTailer(file, lines: '+26')), isEmpty);
+    });
+
+    test('counts lines across buffer boundaries', () async {
+      final long = [for (var i = 0; i < 2000; i++) 'entry number $i'];
+      final file = write('e.txt', '${long.join('\n')}\n');
+      expect(
+        await _lines(FileTailer(file, lines: '1500', bufferSize: 64)),
+        long.sublist(500),
+      );
+      expect(
+        await _lines(FileTailer(file, lines: '+1999', bufferSize: 64)),
+        long.sublist(1998),
+      );
+    });
+
+    test('bytes mode', () async {
+      final file = write('f.txt', 'abcdef\nghij\n');
+      expect(await _lines(FileTailer(file, bytes: '5')), ['ghij']);
+      expect(await _lines(FileTailer(file, bytes: '+7')), ['ghij']);
+      expect(await _lines(FileTailer(file, bytes: '+100')), isEmpty);
+    });
+
+    test('follows what is appended after the last lines', () async {
+      final file = File(path.join(tmpDir.path, 'follow.txt'))
+        ..writeAsStringSync('${numbered.join('\n')}\n');
+      final tailer = FileTailer(
+        file,
+        lines: '2',
+        follow: true,
+        readTimeout: const Duration(milliseconds: 10),
+      );
+      final received = <String>[];
+      final done = tailer
+          .stream()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .forEach(received.add);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      file.writeAsStringSync('appended\n', mode: FileMode.append);
+      await tailer.cancel(pos: file.lengthSync());
+      await done;
+      expect(received, ['line 24', 'line 25', 'appended']);
     });
   });
 }

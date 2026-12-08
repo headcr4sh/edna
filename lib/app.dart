@@ -36,7 +36,12 @@ import 'ed_server_status/ed_server_status.dart' show ServerStatus;
 
 import 'package:edna/status/ship_controls_page.dart';
 import 'package:edna/status/system_map_page.dart';
+import 'package:edna/cargo/cargo_service.dart';
+import 'package:edna/commander_match.dart' show CommanderMatch;
+import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/galaxy_map/galaxy_service.dart';
+import 'package:edna/status/bounty_hunting_page.dart';
+import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
 import 'package:edna/status/camera_suite_page.dart';
@@ -62,6 +67,8 @@ class _EdnaAppState extends State<EdnaApp> {
     'pilot_information': () => const PilotInformationPage(),
     'system_map': () => const SystemMapPage(),
     'galaxy_map': () => const GalaxyMapPage(),
+    'bounty_hunting': () => const BountyHuntingPage(),
+    'cargo': () => const CargoPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
     'comms': () => const ChatPage(),
@@ -95,6 +102,8 @@ class _EdnaAppState extends State<EdnaApp> {
     'pilot_information',
     'system_map',
     'galaxy_map',
+    'bounty_hunting',
+    'cargo',
     'wing',
     'camera_suite',
     'comms',
@@ -118,6 +127,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'srv',
     'pilot_information',
     'system_map',
+    'cargo',
     'wing',
     'camera_suite',
   };
@@ -203,6 +213,8 @@ class _EdnaAppState extends State<EdnaApp> {
     'on_foot' => tr('On Foot'),
     'system_map' => tr('System Map'),
     'galaxy_map' => tr('Galaxy Map'),
+    'bounty_hunting' => tr('Bounty Hunting'),
+    'cargo' => tr('Cargo'),
     'camera_suite' => tr('Camera Suite'),
     'wing' => tr('Wing'),
     'pilot_information' => tr('Pilot Information'),
@@ -245,6 +257,45 @@ class _EdnaAppState extends State<EdnaApp> {
         );
       }
     }
+  }
+
+  /// What the player was last warned about, per service: each warning once.
+  final Map<String, CommanderMatch> _warnedMatch = {};
+
+  /// Warns when a key turns out to be another commander's (or cannot be
+  /// checked), see `CommanderMatch`.
+  void _onCommanderMatch() {
+    void check(
+      final String service,
+      final CommanderMatch match,
+      final String? journal,
+      final String? account,
+    ) {
+      final warn =
+          match == CommanderMatch.mismatch ||
+          match == CommanderMatch.unverifiable;
+      if (!warn) {
+        if (match == CommanderMatch.match ||
+            match == CommanderMatch.notConfigured) {
+          _warnedMatch.remove(service);
+        }
+        return;
+      }
+      if (_warnedMatch[service] == match) return;
+      _warnedMatch[service] = match;
+      _notify(match.describe(service, journal: journal, account: account));
+    }
+
+    if (!mounted) return;
+    final inara = Inara();
+    check(
+      'Inara',
+      inara.commanderMatch,
+      inara.commanderName,
+      inara.accountCommander,
+    );
+    final edsm = EdsmAccount.instance;
+    check('EDSM', edsm.state, edsm.commander, null);
   }
 
   void _notify(final String message) => _messenger.currentState
@@ -292,6 +343,8 @@ class _EdnaAppState extends State<EdnaApp> {
         WebsocketServer().stop();
         SystemMapService.instance.stop();
         GalaxyService.instance.stop();
+        CargoService.instance.stop();
+        EdsmAccount.instance.stop();
         HudColors().stopWatching();
         HudColors().matrix = null;
         actions.configure(EdnaAppMode.dummy);
@@ -343,6 +396,8 @@ class _EdnaAppState extends State<EdnaApp> {
         WebsocketServer().stop();
         SystemMapService.instance.stop();
         GalaxyService.instance.stop();
+        CargoService.instance.stop();
+        EdsmAccount.instance.stop();
         HudColors().stopWatching();
         inara.stop();
       } else {
@@ -368,6 +423,10 @@ class _EdnaAppState extends State<EdnaApp> {
         // journal and from EDSM, and tells the clients.
         SystemMapService.instance.start();
         GalaxyService.instance.start();
+        CargoService.instance.start();
+        // The EDSM key is checked against the commander of the journal before
+        // it is used for anything.
+        EdsmAccount.instance.start();
         // The colours of the HUD of the game are the colours of the app, and of
         // its clients.
         HudColors().watch();
@@ -436,6 +495,8 @@ class _EdnaAppState extends State<EdnaApp> {
   @override
   void dispose() {
     MdnsManager.instance.removeListener(_followPairedServers);
+    Inara().removeListener(_onCommanderMatch);
+    EdsmAccount.instance.removeListener(_onCommanderMatch);
     EdnaAppSettings().removeListener(_onSettingsChanged);
     HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
@@ -475,6 +536,9 @@ class _EdnaAppState extends State<EdnaApp> {
     _sessionStorage.addListener(_onLocationChanged);
     serverLinkState.addListener(_onLocationChanged);
     MdnsManager.instance.addListener(_followPairedServers);
+    // A key of another commander holds data back: the player is told at once.
+    Inara().addListener(_onCommanderMatch);
+    EdsmAccount.instance.addListener(_onCommanderMatch);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -618,6 +682,17 @@ class _EdnaAppState extends State<EdnaApp> {
                             Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),
+                      if (_effectivePage('cargo') == 'cargo')
+                        ListTile(
+                          selected: _effectivePage(_currentPage) == 'cargo',
+                          title: Text(tr('Cargo').toUpperCase()),
+                          subtitle: Text(navSubtitle('cargo')),
+                          leading: const Icon(Icons.inventory_2_outlined),
+                          onTap: () {
+                            currentPage = 'cargo';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
                       if (_effectivePage('galaxy_map') == 'galaxy_map')
                         ListTile(
                           selected:
@@ -627,6 +702,18 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.blur_circular),
                           onTap: () {
                             currentPage = 'galaxy_map';
+                            Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('bounty_hunting') == 'bounty_hunting')
+                        ListTile(
+                          selected:
+                              _effectivePage(_currentPage) == 'bounty_hunting',
+                          title: Text(tr('Bounty Hunting').toUpperCase()),
+                          subtitle: Text(navSubtitle('bounty_hunting')),
+                          leading: const Icon(Icons.gps_fixed),
+                          onTap: () {
+                            currentPage = 'bounty_hunting';
                             Scaffold.maybeOf(scaffoldContext)?.closeDrawer();
                           },
                         ),

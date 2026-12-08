@@ -174,15 +174,34 @@ class InaraApi {
   /// `null` if Inara says nothing or refuses the question - an answer which
   /// brought nothing is not kept, so that it is asked again on the next
   /// occasion instead of being believed for ten minutes.
-  Future<InaraReply?> query(final String eventName, final Object? data) async {
-    final key = '$eventName:${jsonEncode(data)}';
+  ///
+  /// [anonymous] questions carry no commander in the header: Inara then
+  /// answers about the account the key belongs to.
+  Future<InaraReply?> query(
+    final String eventName,
+    final Object? data, {
+    final bool anonymous = false,
+  }) async {
+    final key =
+        '${anonymous ? 'anonymous:' : ''}$eventName:${jsonEncode(data)}';
     final cached = await cache?.read(key);
     if (cached != null) {
       return InaraReply.fromJson(cached);
     }
-    final reply = (await send(<InaraEvent>[
-      InaraEvent(eventName, data),
-    ])).firstOrNull;
+    final name = commanderName;
+    final id = commanderFrontierId;
+    if (anonymous) {
+      commanderName = null;
+      commanderFrontierId = null;
+    }
+    final List<InaraReply> replies;
+    try {
+      replies = await send(<InaraEvent>[InaraEvent(eventName, data)]);
+    } finally {
+      commanderName = name;
+      commanderFrontierId = id;
+    }
+    final reply = replies.firstOrNull;
     if (reply == null || !reply.isOk) {
       return null;
     }

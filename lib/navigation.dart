@@ -21,7 +21,7 @@ String appBarText(final String page) {
     'pilot_information' ||
     'wing' ||
     'comms' => [if (cmdr != null) 'CMDR $cmdr', ?system],
-    'system_map' => [?system],
+    'system_map' || 'cargo' || 'bounty_hunting' => [?system],
     'galaxy_map' => [
       session.galaxyMap?.current?.name ?? tr('Position unknown'),
     ],
@@ -178,6 +178,8 @@ const Map<String, String> navSubtitles = {
   'on_foot': 'Suit & Surroundings',
   'system_map': 'Current System',
   'galaxy_map': 'Where You Are & Have Been',
+  'bounty_hunting': 'Missions & Pirates (I.N.T.R.A.)',
+  'cargo': 'Hold & Selling Prices',
   'camera_suite': 'Photo & Free Camera',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',

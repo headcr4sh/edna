@@ -69,6 +69,29 @@ const Map<String, String> deSettings = {
   'inara.cz hands out an API key on the account page there. E.D.N.A. asks and reports with that key - it has nothing to do with the Frontier login above. Without a key nothing is fetched and nothing is sent.':
       'inara.cz stellt auf der dortigen Kontoseite einen API-Schlüssel aus. E.D.N.A. fragt und meldet mit diesem Schlüssel - er hat nichts mit der Frontier-Anmeldung oben zu tun. Ohne Schlüssel wird nichts abgerufen und nichts gesendet.',
   'Inara API Key': 'Inara-API-Schlüssel',
+  'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Tap to ask again - an answer is kept for ten minutes.':
+      'Das Konto, zu dem der Schlüssel gehört. Sein Commander muss der des Journals sein, sonst wird nichts gesendet. Tippen, um erneut zu fragen - eine Antwort gilt zehn Minuten.',
+  'edsm.net hands out an API key on its settings page. E.D.N.A. uses it only once EDSM confirmed it belongs to the commander of the journal. System data of EDSM is shown without a key, too.':
+      'edsm.net vergibt einen API-Schlüssel auf seiner Einstellungsseite. E.D.N.A. verwendet ihn erst, wenn EDSM bestätigt hat, dass er zum Commander des Journals gehört. Systemdaten von EDSM werden auch ohne Schlüssel angezeigt.',
+  'EDSM API Key': 'EDSM-API-Schlüssel',
+  'Key from www.edsm.net/en/settings/api':
+      'Schlüssel von www.edsm.net/en/settings/api',
+  'EDSM Commander': 'EDSM-Commander',
+  'Whether the key belongs to the commander of the journal. Tap to ask EDSM again.':
+      'Ob der Schlüssel zum Commander des Journals gehört. Tippen, um EDSM erneut zu fragen.',
+  'No API key configured.': 'Kein API-Schlüssel eingerichtet.',
+  'Waiting for the journal to name the commander.':
+      'Warte darauf, dass das Journal den Commander nennt.',
+  'Checking the API key…': 'Prüfe den API-Schlüssel…',
+  'The key belongs to CMDR {name}.': 'Der Schlüssel gehört CMDR {name}.',
+  'The key does not belong to CMDR {name}. Nothing is shared with {service}.':
+      'Der Schlüssel gehört nicht CMDR {name}. Mit {service} wird nichts geteilt.',
+  'The key belongs to CMDR {account}, the journal to CMDR {name}. Nothing is shared with {service}.':
+      'Der Schlüssel gehört CMDR {account}, das Journal CMDR {name}. Mit {service} wird nichts geteilt.',
+  'No commander name is set in your {service} account, so E.D.N.A. cannot tell whether the key is yours. Set the name of your commander in the settings of your account at {service}. Until then nothing is shared with {service}.':
+      'In deinem {service}-Konto ist kein Commander-Name eingetragen, daher kann E.D.N.A. nicht prüfen, ob der Schlüssel dir gehört. Trage den Namen deines Commanders in den Einstellungen deines Kontos bei {service} ein. Bis dahin wird nichts mit {service} geteilt.',
+  '{service} cannot be reached to check the key. Nothing is shared until it can.':
+      '{service} ist zum Prüfen des Schlüssels nicht erreichbar. Bis dahin wird nichts geteilt.',
   'Key from your account page at inara.cz':
       'Schlüssel von der eigenen Kontoseite bei inara.cz',
   'Send Data to Inara': 'Daten an Inara senden',

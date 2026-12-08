@@ -3,6 +3,7 @@ import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 
 import '../app_settings.dart' show EdnaAppSettings;
+import '../commander_match.dart';
 import '../player_journal/player_journal.dart'
     show
         PlayerJournalCommanderEventRecord,
@@ -145,6 +146,23 @@ class Inara with ChangeNotifier {
   /// Why there is no [profile], phrased for players.
   String? profileError;
 
+  /// Whether the key belongs to the commander of the journal. Nothing is sent
+  /// to Inara unless it does, see [_flush].
+  CommanderMatch commanderMatch = CommanderMatch.notConfigured;
+
+  /// The commander of the journal, as far as known.
+  String? get commanderName => _commanderName;
+
+  /// The commander the account of the key names at Inara, if it names one.
+  String? accountCommander;
+
+  /// The key and commander [commanderMatch] was found for.
+  ({String key, String name})? _checked;
+
+  /// The check running for [_checked], which whoever needs its result waits
+  /// for instead of asking again - or taking "checking" for an answer.
+  Future<CommanderMatch>? _checking;
+
   /// Whether the key of Inara is configured on this instance.
   bool get isConfigured => EdnaAppSettings().inaraApiKey?.isNotEmpty == true;
 
@@ -174,45 +192,100 @@ class Inara with ChangeNotifier {
     _pending.clear();
     _commanderName = null;
     _commanderFrontierId = null;
+    _checked = null;
   }
 
-  /// Asks Inara about the commander of this journal, the answer being believed
-  /// for `inaraCacheTtl`, see `InaraApi.query`.
+  /// Asks Inara whom the key belongs to, the answer being believed for
+  /// `inaraCacheTtl`, see `InaraApi.query`, and whether that is the commander
+  /// of the journal, see [commanderMatch].
   ///
   /// This is what the key of a player is checked with, so it is also what tells
-  /// them when the key is missing or wrong.
+  /// them when the key is missing, wrong or another commander's.
   Future<void> refreshProfile() async {
+    _checked = null;
     final api = await _apiFromSettings();
     if (api == null) {
+      _setMatch(CommanderMatch.notConfigured);
       return _profileFailed(
         'E.D.N.A. has no API key of Inara yet. Get one at inara.cz and enter '
         'it in the preferences of this instance.',
       );
     }
-    api
-      ..commanderName = _commanderName
-      ..commanderFrontierId = _commanderFrontierId;
-    // Without a commander from the journal Inara answers with the profile the
-    // key of the player belongs to.
+    await _verifyCommander(api);
+  }
+
+  /// Finds out whether the key of [api] belongs to the commander of the
+  /// journal - once per key and commander, see [_checked].
+  Future<CommanderMatch> _verifyCommander(final InaraApi api) {
+    final name = _commanderName;
+    final checked = _checked;
+    if (checked != null &&
+        checked.key == api.apiKey &&
+        checked.name == (name ?? '')) {
+      return _checking ?? Future.value(commanderMatch);
+    }
+    _checked = (key: api.apiKey, name: name ?? '');
+    final checking = _askWhoseKey(api, name);
+    _checking = checking;
+    return checking.whenComplete(() {
+      if (identical(_checking, checking)) _checking = null;
+    });
+  }
+
+  Future<CommanderMatch> _askWhoseKey(
+    final InaraApi api,
+    final String? name,
+  ) async {
+    _setMatch(
+      name == null ? CommanderMatch.noCommander : CommanderMatch.checking,
+    );
+    // Without a commander in the header and without a name to search for,
+    // Inara answers with the profile of the account the key belongs to.
     final reply = await api.query(
       'getCommanderProfile',
-      _commanderName == null
-          ? const <String, Object?>{}
-          : <String, Object?>{'searchName': _commanderName},
+      const <String, Object?>{},
+      anonymous: true,
     );
+    if (_checked?.key != api.apiKey || _checked?.name != (name ?? '')) {
+      return commanderMatch;
+    }
     final Object? data = reply?.data;
     if (data is! Map<String, Object?>) {
-      return _profileFailed(
+      _checked = null;
+      _profileFailed(
         reply == null
             ? 'Inara did not answer. Check the API key and the connection.'
             : (reply.statusText ?? 'Inara has no profile to show.'),
       );
+      return _setMatch(
+        name == null ? CommanderMatch.noCommander : CommanderMatch.unavailable,
+      );
     }
+    final account = data['commanderName'];
+    accountCommander = account is String && account.isNotEmpty ? account : null;
     profile =
-        '${data['userName'] ?? data['commanderName'] ?? '<unknown>'} - '
+        '${data['userName'] ?? accountCommander ?? '<unknown>'}'
+        '${accountCommander == null ? '' : ' (CMDR $accountCommander)'} - '
         '${data['inaraURL'] ?? 'no page at Inara'}';
     profileError = null;
     notifyListeners();
+    return _setMatch(
+      name == null
+          ? CommanderMatch.noCommander
+          : accountCommander == null
+          ? CommanderMatch.unverifiable
+          : sameCommander(accountCommander, name)
+          ? CommanderMatch.match
+          : CommanderMatch.mismatch,
+    );
+  }
+
+  CommanderMatch _setMatch(final CommanderMatch match) {
+    if (match != commanderMatch) {
+      commanderMatch = match;
+      notifyListeners();
+    }
+    return match;
   }
 
   void _profileFailed(final String reason) {
@@ -223,9 +296,28 @@ class Inara with ChangeNotifier {
 
   void _onEvent(final PlayerJournalEventRecord record) {
     if (record is PlayerJournalCommanderEventRecord) {
+      if (record.name != _commanderName) {
+        // Another commander: what was collected and checked was the other's.
+        _pending.clear();
+        _checked = null;
+        if (isConfigured) {
+          _setMatch(CommanderMatch.checking);
+        }
+      }
+      final changed = record.name != _commanderName || _checked == null;
       _commanderName = record.name;
       // Frontier ids come as `F123456`, Inara takes that or the digits alone.
       _commanderFrontierId = record.fid;
+      // The player hears about a key of another commander - or an account
+      // without a commander name - as soon as the journal names its
+      // commander, not only when something is to be sent.
+      if (changed && isConfigured) {
+        unawaited(
+          _apiFromSettings().then(
+            (final api) => api == null ? null : _verifyCommander(api),
+          ),
+        );
+      }
     }
     if (!uploadsEnabled) {
       return;
@@ -255,6 +347,27 @@ class Inara with ChangeNotifier {
     final api = await _apiFromSettings();
     if (api == null) {
       // The key is gone, so nothing of these events will ever be sent.
+      _pending.clear();
+      _setMatch(CommanderMatch.notConfigured);
+      return;
+    }
+    // Events go to the account of the key: only if that is the commander of
+    // the journal, or Inara would mix two commanders up.
+    if (_commanderName == null) {
+      // The journal names its commander first thing; wait for it.
+      _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
+      return;
+    }
+    final match = await _verifyCommander(api);
+    if (match == CommanderMatch.unavailable) {
+      _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
+      return;
+    }
+    if (!match.allowsSharing) {
+      debugPrint(
+        'E.D.N.A. Inara: the key is not the one of CMDR $_commanderName '
+        '(${match.name}), ${_pending.length} events are not sent.',
+      );
       _pending.clear();
       return;
     }

@@ -8,6 +8,7 @@ import 'package:http/testing.dart' show MockClient;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/inara/inara.dart' show Inara, inaraEventOf;
 import 'package:edna/inara/inara_api.dart'
     show InaraApi, InaraEvent, inaraApiUrl, inaraHttpClient;
@@ -109,6 +110,13 @@ void main() {
 
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 30));
+
+  /// Waits for [done], at most two seconds: the cache is SQLite, real I/O.
+  Future<void> until(final bool Function() done) async {
+    for (var i = 0; i < 200 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
 
   group('what Inara is asked', () {
     test('every batch carries the key and the commander', () async {
@@ -290,34 +298,56 @@ void main() {
   group('what the journal hands over', () {
     test('nothing leaves the machine until the player allows it', () async {
       final journal = _FakeJournal();
+      // The account of the key is the commander of the journal.
       answers = <Map<String, Object?>>[
-        <String, Object?>{'eventStatus': 200},
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+        },
       ];
       Inara().listenTo(journal);
 
       journal.emit(_commander);
       journal.emit(_jump);
-      await settle();
+      await until(() => Inara().commanderMatch == CommanderMatch.match);
+      // The key is checked as soon as the journal names its commander, so
+      // that a wrong key is reported early - but nothing of the journal goes.
       expect(
-        sent,
-        isEmpty,
+        [
+          for (final batch in sent)
+            for (final event in batch['events']! as List)
+              (event as Map)['eventName'],
+        ],
+        ['getCommanderProfile'],
         reason: 'uploads are off until the player says otherwise',
       );
 
       EdnaAppSettings().inaraSendData = true;
       journal.emit(_secondJump);
       journal.emit(_shutdown);
-      await settle();
+      await until(() => sent.length >= 2);
 
+      // First Inara is asked whom the key belongs to - without a commander
+      // in the header, so that it answers about the account of the key.
+      expect(sent, hasLength(2));
+      final question = sent.first;
+      expect(
+        (question['header']! as Map<String, Object?>)['commanderName'],
+        isNull,
+      );
+      expect(
+        ((question['events']! as List).single as Map)['eventName'],
+        'getCommanderProfile',
+      );
+      expect(Inara().commanderMatch, CommanderMatch.match);
       // What happened before the player said yes stays at home; what happens
       // after is sent in one batch, carrying the commander of the journal.
-      final batch = sent.single;
+      final batch = sent.last;
       expect(
         (batch['header']! as Map<String, Object?>)['commanderName'],
         'Telemund Ac',
       );
-      expect(askedAddresses.single, Uri.parse(inaraApiUrl));
-      expect(askedAddresses.single, Uri.parse(inaraApiUrl));
+      expect(askedAddresses.toSet(), {Uri.parse(inaraApiUrl)});
       expect(
         (batch['events']! as List)
             .map((final event) => (event as Map)['eventData'])
@@ -332,6 +362,40 @@ void main() {
       );
       journal.dispose();
     });
+
+    for (final (what, account, expected) in [
+      ('of another commander', 'Hull Serena', CommanderMatch.mismatch),
+      ('of an account without commander', null, CommanderMatch.unverifiable),
+    ]) {
+      test('nothing is sent with a key $what', () async {
+        final journal = _FakeJournal();
+        answers = <Map<String, Object?>>[
+          <String, Object?>{
+            'eventStatus': 200,
+            'eventData': <String, Object?>{
+              'userName': 'someone',
+              'commanderName': ?account,
+            },
+          },
+        ];
+        EdnaAppSettings().inaraSendData = true;
+        Inara().listenTo(journal);
+        journal.emit(_commander);
+        journal.emit(_jump);
+        journal.emit(_shutdown);
+        await until(() => Inara().commanderMatch == expected);
+        await settle();
+
+        expect(Inara().commanderMatch, expected);
+        // Only the question whose key it is went out, none of the journal.
+        expect(sent, hasLength(1));
+        expect(
+          ((sent.single['events']! as List).single as Map)['eventName'],
+          'getCommanderProfile',
+        );
+        journal.dispose();
+      });
+    }
 
     test('without a key the player is told and nothing is asked', () async {
       EdnaAppSettings().inaraApiKey = '';

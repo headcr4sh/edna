@@ -95,8 +95,8 @@ class SystemLookup {
   final RemoteData _data;
 
   /// Systems whose name starts with [prefix], at most [limit]; empty if there
-  /// are none or EDSM cannot be reached.
-  Future<List<GalaxySystem>> search(
+  /// are none, `null` if EDSM cannot be reached.
+  Future<List<GalaxySystem>?> search(
     final String prefix, {
     final int limit = 8,
   }) async {
@@ -114,7 +114,7 @@ class SystemLookup {
       ].take(limit).toList();
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDSM: search for $name: $error');
-      return const [];
+      return null;
     }
   }
 

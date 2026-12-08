@@ -42,6 +42,19 @@ final class EdsmBodies {
   final int? bodyCount;
 }
 
+/// A station of a system, as EDSM lists it.
+final class EdsmStation {
+  const EdsmStation({required this.name, this.type, this.distanceLs});
+
+  final String name;
+
+  /// E.g. `Coriolis Starport`, `Fleet Carrier`, `Odyssey Settlement`.
+  final String? type;
+
+  /// How far from the arrival star, in light seconds.
+  final double? distanceLs;
+}
+
 /// The public EDSM API, <https://www.edsm.net/en/api-system-v1>.
 ///
 /// Bodies are asked for once per system and kept in [EdsmCache]: a fresh
@@ -94,9 +107,9 @@ class EdsmApi {
     }
   }
 
-  /// The systems EDSM knows within [radius] light years (at most 100) of the
-  /// system called [systemName], nearest first; kept in [EdsmCache] like the
-  /// bodies. Empty if EDSM does not know the system or cannot be reached.
+  /// The [limit] systems nearest to the system called [systemName] which EDSM
+  /// knows within [radius] light years (at most 100) of it, nearest first;
+  /// kept in [EdsmCache] like the bodies. Empty if EDSM does not know the system or cannot be reached.
   Future<List<GalaxySystem>> nearby(
     final String systemName, {
     final int radius = 100,
@@ -104,15 +117,22 @@ class EdsmApi {
   }) async {
     ExternalAccess.require('EDSM');
     final key = 'sphere:${systemName.toLowerCase()}:$radius';
-    List<GalaxySystem> parse(final Map<String, Object?> body) {
-      final list = body['systems'];
-      return [
+    // EDSM sorts the systems of a sphere by their x coordinate, not by their
+    // distance: the first few hundred are not the nearest but a slice at one
+    // side of the sphere. Thousands of systems lie within 100 ly.
+    List<Map<String, dynamic>> nearest(final Object? list) {
+      final systems = [
         if (list is List)
           for (final s in list)
-            if (s is Map<String, dynamic>)
-              if (GalaxySystem.fromEdsm(s) case final system?) system,
-      ].take(limit).toList();
+            if (s is Map<String, dynamic> && s['distance'] is num) s,
+      ]..sort((a, b) => (a['distance'] as num).compareTo(b['distance'] as num));
+      return systems.take(limit).toList();
     }
+
+    List<GalaxySystem> parse(final Map<String, Object?> body) => [
+      for (final s in nearest(body['systems']))
+        if (GalaxySystem.fromEdsm(s) case final system?) system,
+    ];
 
     final fresh = await _cache.read(key);
     if (fresh != null) return parse(fresh);
@@ -132,14 +152,94 @@ class EdsmApi {
       }
       final decoded = jsonDecode(response.body);
       // The answer is a list, and `{}` for unknown systems; the cache keeps
-      // objects.
-      final body = <String, Object?>{'systems': decoded is List ? decoded : []};
+      // objects - and only the systems which are shown.
+      final body = <String, Object?>{'systems': nearest(decoded)};
       await _cache.write(key, body);
       return parse(body);
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDSM: systems near $systemName: $error');
       final stale = await _cache.read(key, maxAge: const Duration(days: 3650));
       return stale == null ? const [] : parse(stale);
+    }
+  }
+
+  /// The stations of the system called [systemName] which have a market, as
+  /// EDSM lists them (`api-system-v1/stations`); kept for a day. Empty if EDSM
+  /// knows none, `null` if it cannot be reached.
+  Future<List<EdsmStation>?> marketStations(final String systemName) async {
+    final body = await _cached(
+      'stations:${systemName.toLowerCase()}',
+      const Duration(days: 1),
+      Uri.https(_host, '/api-system-v1/stations', {'systemName': systemName}),
+      (final decoded) => decoded is Map<String, Object?> ? decoded : null,
+    );
+    if (body == null) return null;
+    final list = body['stations'];
+    return [
+      if (list is List)
+        for (final s in list)
+          if (s is Map<String, dynamic> &&
+              s['haveMarket'] == true &&
+              s['name'] is String)
+            EdsmStation(
+              name: s['name'] as String,
+              type: s['type'] is String ? s['type'] as String : null,
+              distanceLs: s['distanceToArrival'] is num
+                  ? (s['distanceToArrival'] as num).toDouble()
+                  : null,
+            ),
+    ];
+  }
+
+  /// What the market of [stationName] in [systemName] trades, as EDSM last
+  /// heard (`api-system-v1/stations/market`); kept for an hour - prices
+  /// change. `null` if EDSM knows nothing or cannot be reached.
+  Future<List<Map<String, dynamic>>?> market(
+    final String systemName,
+    final String stationName,
+  ) async {
+    final body = await _cached(
+      'market:${systemName.toLowerCase()}:${stationName.toLowerCase()}',
+      const Duration(hours: 1),
+      Uri.https(_host, '/api-system-v1/stations/market', {
+        'systemName': systemName,
+        'stationName': stationName,
+      }),
+      (final decoded) => decoded is Map<String, Object?> ? decoded : null,
+    );
+    final list = body?['commodities'];
+    if (list is! List) return null;
+    return [
+      for (final c in list)
+        if (c is Map<String, dynamic>) c,
+    ];
+  }
+
+  /// The answer of [uri], kept under [key] for [maxAge]; an outdated answer
+  /// when EDSM cannot be reached, `null` without any. [accept] turns the
+  /// decoded answer into what is kept, `null` for answers not worth keeping.
+  Future<Map<String, Object?>?> _cached(
+    final String key,
+    final Duration maxAge,
+    final Uri uri,
+    final Map<String, Object?>? Function(Object? decoded) accept,
+  ) async {
+    ExternalAccess.require('EDSM');
+    final fresh = await _cache.read(key, maxAge: maxAge);
+    if (fresh != null) return fresh;
+    try {
+      final response = await _client
+          .get(uri, headers: {'User-Agent': 'E.D.N.A./$ednaVersion'})
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw http.ClientException('EDSM answered ${response.statusCode}');
+      }
+      final body = accept(jsonDecode(response.body)) ?? <String, Object?>{};
+      await _cache.write(key, body);
+      return body;
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. EDSM: ${uri.path} $key: $error');
+      return _cache.read(key, maxAge: const Duration(days: 3650));
     }
   }
 

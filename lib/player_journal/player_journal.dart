@@ -1,6 +1,9 @@
 // No library name needed
 
 export './event_record/player_journal_event_record.dart';
+export './companion_file.dart';
+export './companion_files.dart';
+export './journal_event_catalogue.dart';
 export './player_journal_event_record_codec.dart';
 export './player_journal_event_record_log_widget.dart';
 export './player_journal_event_record_source.dart';

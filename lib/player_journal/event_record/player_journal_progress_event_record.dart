@@ -19,6 +19,14 @@ class PlayerJournalProgressEventRecord extends PlayerJournalEventRecord {
   final int _cqc;
   int get cqc => _cqc;
 
+  /// The Mercenary rank, only written since Odyssey (update 4.0).
+  final int? _soldier;
+  int? get soldier => _soldier;
+
+  /// The Exobiologist rank, only written since Odyssey (update 4.0).
+  final int? _exobiologist;
+  int? get exobiologist => _exobiologist;
+
   static const type = 'Progress';
   PlayerJournalProgressEventRecord({
     required super.timestamp,
@@ -28,11 +36,15 @@ class PlayerJournalProgressEventRecord extends PlayerJournalEventRecord {
     required int empire,
     required int federation,
     required int cqc,
+    final int? soldier,
+    final int? exobiologist,
   }) : _combat = combat,
        _trade = trade,
        _explore = explore,
        _empire = empire,
        _federation = federation,
        _cqc = cqc,
+       _soldier = soldier,
+       _exobiologist = exobiologist,
        super(event: PlayerJournalProgressEventRecord.type);
 }

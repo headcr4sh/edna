@@ -6,6 +6,8 @@ import 'package:edna/app_settings.dart';
 import 'package:edna/app_mode.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/frontier/frontier_oauth.dart' show frontierBuiltInClientId;
+import 'package:edna/commander_match.dart' show CommanderMatch;
+import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart' show serverConnectionIssue;
@@ -394,21 +396,85 @@ class _SettingsPageState extends State<SettingsPage> {
                     listenable: Inara(),
                     builder: (final BuildContext context, final Widget? _) =>
                         _SettingTile(
-                          leading: const Icon(Icons.person_search_outlined),
+                          leading: _matchIcon(Inara().commanderMatch),
                           title: tr('Inara Profile'),
                           value:
                               Inara().profile ??
                               Inara().profileError ??
                               tr('Not asked yet'),
-                          description: Text(
-                            tr(
-                              'What inara.cz knows about the commander of '
-                              'this journal. Tap to ask again - an answer is '
-                              'kept for ten minutes.',
+                          description: _MatchNote(
+                            match: Inara().commanderMatch,
+                            text: Inara().commanderMatch.describe(
+                              'Inara',
+                              journal: Inara().commanderName,
+                              account: Inara().accountCommander,
+                            ),
+                            hint: tr(
+                              'The account the key belongs to. Its commander '
+                              'has to be the one of the journal, or nothing '
+                              'is sent. Tap to ask again - an answer is kept '
+                              'for ten minutes.',
                             ),
                           ),
                           onTap: () => unawaited(Inara().refreshProfile()),
                         ),
+                  ),
+                ),
+              ],
+            ),
+          // Only a server instance reads the journal and knows its commander,
+          // the one an EDSM key has to belong to, see `EdsmAccount`.
+          if (_settings.mode == EdnaAppMode.server)
+            SettingsSection(
+              title: const Text('EDSM'),
+              tiles: [
+                CustomSettingsTile(
+                  child: _SettingTile(
+                    leading: const Icon(Icons.key_outlined),
+                    title: tr('API Key'),
+                    value: _settings.edsmApiKey?.isNotEmpty == true
+                        ? tr('Configured')
+                        : tr('Not configured'),
+                    description: Text(
+                      tr(
+                        'edsm.net hands out an API key on its settings page. '
+                        'E.D.N.A. uses it only once EDSM confirmed it belongs '
+                        'to the commander of the journal. System data of EDSM '
+                        'is shown without a key, too.',
+                      ),
+                    ),
+                    onTap: () => _showTextDialog(
+                      title: tr('EDSM API Key'),
+                      hint: tr('Key from www.edsm.net/en/settings/api'),
+                      value: _settings.edsmApiKey,
+                      obscure: true,
+                      save: (final String value) =>
+                          _settings.edsmApiKey = value,
+                    ),
+                  ),
+                ),
+                CustomSettingsTile(
+                  child: ListenableBuilder(
+                    listenable: EdsmAccount.instance,
+                    builder: (final BuildContext context, final Widget? _) {
+                      final account = EdsmAccount.instance;
+                      return _SettingTile(
+                        leading: _matchIcon(account.state),
+                        title: tr('EDSM Commander'),
+                        description: _MatchNote(
+                          match: account.state,
+                          text: account.state.describe(
+                            'EDSM',
+                            journal: account.commander,
+                          ),
+                          hint: tr(
+                            'Whether the key belongs to the commander of the '
+                            'journal. Tap to ask EDSM again.',
+                          ),
+                        ),
+                        onTap: () => unawaited(account.recheck()),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -586,6 +652,54 @@ class _PreferenceDropdown<T> extends StatelessWidget {
 /// The control sits to the right of the text as long as that leaves the text
 /// wide enough. On a phone, where it does not, the control gets a line of its
 /// own below the text.
+/// The icon of a commander check: a warning while data is held back.
+Widget _matchIcon(final CommanderMatch match) => switch (match) {
+  CommanderMatch.match => const Icon(Icons.verified_user_outlined),
+  CommanderMatch.mismatch || CommanderMatch.unverifiable => const Icon(
+    Icons.warning_amber_rounded,
+    color: Colors.amber,
+  ),
+  _ => const Icon(Icons.person_search_outlined),
+};
+
+/// What a commander check found, in the colour of a warning if it holds data
+/// back, above what the setting is about.
+class _MatchNote extends StatelessWidget {
+  const _MatchNote({
+    required this.match,
+    required this.text,
+    required this.hint,
+  });
+
+  final CommanderMatch match;
+  final String text;
+  final String hint;
+
+  @override
+  Widget build(final BuildContext context) {
+    final warn =
+        match == CommanderMatch.mismatch ||
+        match == CommanderMatch.unverifiable;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          text,
+          key: const ValueKey('commander-match'),
+          style: warn
+              ? const TextStyle(
+                  color: Colors.amber,
+                  fontWeight: FontWeight.bold,
+                )
+              : null,
+        ),
+        const SizedBox(height: 2),
+        Text(hint),
+      ],
+    );
+  }
+}
+
 class _SettingTile extends StatelessWidget {
   const _SettingTile({
     this.leading,

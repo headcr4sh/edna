@@ -1,7 +1,7 @@
-import 'dart:async' show Completer, Stream, StreamController, unawaited;
-import 'dart:io' show Directory, File, WebSocket;
+import 'dart:async' show Completer, Stream, Timer, unawaited;
+import 'dart:io' show Directory, File, FileSystemException, WebSocket;
 import 'dart:math' show Random;
-import 'dart:convert' show jsonDecode, utf8, LineSplitter;
+import 'dart:convert' show jsonDecode, LineSplitter, Utf8Decoder;
 
 import 'package:edna/input/action_emitter.dart'
     show ActionException, ActionTransport;
@@ -33,8 +33,7 @@ import 'package:flutter/foundation.dart';
 import './file_tailer.dart' show FileTailer;
 import './player_journal.dart' show PlayerJournal;
 import './event_record/player_journal_event_record.dart';
-import './player_journal_event_record_codec.dart'
-    show PlayerJournalEventRecordDecoder;
+import './companion_files.dart' show CompanionFiles;
 import 'journal_log_file.dart' as journal_log_file;
 
 abstract class PlayerJournalEventRecordSource {
@@ -152,27 +151,57 @@ class DummyPlayerJournalEventRecordSource
   }
 }
 
-/// How long a local source waits before it looks for the journal again, while
-/// the game has not written one yet.
-const Duration _journalRetryInterval = Duration(seconds: 5);
-
 /// Reads the player journal of a local Elite Dangerous installation.
 ///
 /// The journal does not have to exist when E.D.N.A. starts: the game may be
 /// started later. Until a journal log file appears the source keeps looking for
-/// one, without blocking the app. Each game session writes a new log file; once
-/// the game shuts down, the source waits for the next one, see [stream].
+/// one, without blocking the app. Each game session writes a new log file.
+///
+/// Like EDDI's journal monitor, the source
+///
+/// * replays the newest log file from its start, then follows it;
+/// * moves on to the next log file after `Shutdown` or `Continued`, and also
+///   when a newer log file appears without either - the game crashed or was
+///   killed, and a new session started;
+/// * skips lines which are not JSON (cut short by a crash, or garbled) instead
+///   of giving up on the journal;
+/// * reads the companion file an event announces (`Market.json` for `Market`,
+///   ...) and attaches it to the record, see [companionFiles].
 class LocalPlayerJournalEventRecordSource
     extends PlayerJournalEventRecordSource {
   final Directory _playerJournalPath;
   File? _currentJournalFile;
   Stream<PlayerJournalEventRecord>? _cachedStream;
 
+  /// How long to wait before looking for a journal log file again, while the
+  /// game has not written one yet or the session has ended.
+  final Duration retryInterval;
+
+  /// How long to wait at the end of the log file before reading again.
+  final Duration pollInterval;
+
+  /// How often to look for a newer log file while following one, which is
+  /// how a crashed session is noticed.
+  final Duration newFileCheckInterval;
+
+  /// The companion files of the journal directory, read when their event
+  /// arrives; `null` if the source does not read them.
+  final CompanionFiles? companionFiles;
+
   @override
   String? get activeFile => _currentJournalFile?.path;
 
-  LocalPlayerJournalEventRecordSource(final Directory journalPath)
-    : _playerJournalPath = journalPath;
+  LocalPlayerJournalEventRecordSource(
+    final Directory journalPath, {
+    this.retryInterval = const Duration(seconds: 5),
+    this.pollInterval = const Duration(milliseconds: 250),
+    this.newFileCheckInterval = const Duration(seconds: 5),
+    final bool readCompanionFiles = true,
+    final CompanionFiles? companionFiles,
+  }) : _playerJournalPath = journalPath,
+       companionFiles =
+           companionFiles ??
+           (readCompanionFiles ? CompanionFiles(journalPath) : null);
 
   /// The journal log file currently read, waiting for one to appear if there is
   /// none. With [forceRefresh] the newest log file is looked up again.
@@ -183,63 +212,115 @@ class LocalPlayerJournalEventRecordSource
     return _currentJournalFile!;
   }
 
-  /// Waits until a journal log file exists and returns the newest one, which
-  /// is not [after] - the file of the session which just ended, if any.
-  Future<File> _waitForJournalLogFile({final String? after}) async {
+  /// Waits until a journal log file exists and returns the newest one - one
+  /// newer than [after], the file of the session which just ended, if given.
+  Future<File> _waitForJournalLogFile({final File? after}) async {
     while (true) {
-      final file = await journal_log_file.currentJournalLogFile(
-        playerJournalPath: _playerJournalPath,
-      );
-      if (file != null && file.path != after) {
+      final file = after == null
+          ? await journal_log_file.currentJournalLogFile(
+              playerJournalPath: _playerJournalPath,
+            )
+          : await journal_log_file.nextJournalLogFile(
+              playerJournalPath: _playerJournalPath,
+              currentJournalFile: after,
+            );
+      if (file != null) {
         return file;
       }
-      await Future<void>.delayed(_journalRetryInterval);
+      await Future<void>.delayed(retryInterval);
     }
   }
 
   /// Emits the events of every game session, starting with the newest log
-  /// file. A session ends with a shutdown event or the continuation of the log
-  /// in another file, after which the next log file is read - as soon as the
-  /// game writes one.
+  /// file. A session ends with a shutdown event, the continuation of the log
+  /// in another file, or a newer log file appearing; then the next log file is
+  /// read - as soon as the game writes one.
   Stream<PlayerJournalEventRecord> _buildStream() async* {
-    String? finishedPath;
+    File? finished;
     while (true) {
-      final journalFile = await _waitForJournalLogFile(after: finishedPath);
+      final journalFile = await _waitForJournalLogFile(after: finished);
       _currentJournalFile = journalFile;
-      yield* _stream(journalFile);
-      finishedPath = journalFile.path;
+      yield* _followFile(journalFile);
+      finished = journalFile;
       _currentJournalFile = null;
     }
   }
 
-  Stream<PlayerJournalEventRecord> _stream(final File journalFile) {
-    final ctrl = StreamController<PlayerJournalEventRecord>();
+  /// The events of [journalFile], from its start until the session ends.
+  Stream<PlayerJournalEventRecord> _followFile(final File journalFile) async* {
     final tailer = FileTailer.fromStart(
       journalFile,
       follow: true,
       bufferSize: 8192,
+      readTimeout: pollInterval,
     );
-    tailer
+    // A crashed or killed game writes no `Shutdown`: the next session just
+    // starts a new log file. Once one shows up the rest of this file is read,
+    // up to its current end, and the source moves on.
+    var switching = false;
+    final newFileCheck = Timer.periodic(newFileCheckInterval, (timer) async {
+      if (switching) return;
+      final newer = await journal_log_file.nextJournalLogFile(
+        playerJournalPath: _playerJournalPath,
+        currentJournalFile: journalFile,
+      );
+      if (newer == null || switching) return;
+      switching = true;
+      timer.cancel();
+      debugPrint(
+        'Journal ${journalFile.path} ended without Shutdown; '
+        'continuing with ${newer.path}',
+      );
+      int end;
+      try {
+        end = await journalFile.length();
+      } on FileSystemException {
+        end = -1;
+      }
+      unawaited(tailer.cancel(pos: end));
+    });
+    final lines = tailer
         .stream()
-        .transform(utf8.decoder)
-        .transform(LineSplitter())
-        .transform(PlayerJournalEventRecordDecoder())
-        .forEach((record) async {
-          ctrl.add(record);
-          if (record.event == PlayerJournalContinuedEventRecord.type ||
-              record.event == PlayerJournalShutdownEventRecord.type) {
-            await ctrl.close();
-            tailer.cancel();
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter());
+    try {
+      await for (final line in lines) {
+        final record = PlayerJournalEventRecord.tryParse(line);
+        if (record == null) {
+          if (line.trim().isNotEmpty) {
+            debugPrint(
+              'Skipping a malformed line of ${journalFile.path}: '
+              '${line.length > 200 ? '${line.substring(0, 200)}...' : line}',
+            );
           }
-        })
-        .asStream();
-    return ctrl.stream;
+          continue;
+        }
+        await companionFiles?.attach(record);
+        final ends =
+            record.event == PlayerJournalContinuedEventRecord.type ||
+            record.event == PlayerJournalShutdownEventRecord.type;
+        if (ends) {
+          // Stop the tailer first: leaving the loop waits for it to stop.
+          unawaited(tailer.cancel());
+        }
+        yield record;
+        if (ends) break;
+      }
+    } finally {
+      newFileCheck.cancel();
+      unawaited(tailer.cancel());
+    }
   }
 
   @override
   Stream<PlayerJournalEventRecord> stream() {
     _cachedStream ??= _buildStream().asBroadcastStream();
     return _cachedStream!;
+  }
+
+  @override
+  void close() {
+    companionFiles?.dispose();
   }
 }
 

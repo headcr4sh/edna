@@ -1,15 +1,18 @@
 /// German texts, see `tr`.
 const Map<String, String> deApp = {
-  'the connection to the server is lost': 'die Verbindung zum Server ist unterbrochen',
+  'the connection to the server is lost':
+      'die Verbindung zum Server ist unterbrochen',
   'Elite Dangerous is not running': 'Elite Dangerous läuft nicht',
   '{page} is not available: {reason}. It opens again as soon as it is.':
       '{page} ist nicht verfügbar: {reason}. Die Ansicht öffnet sich wieder, sobald sie verfügbar ist.',
   '{page} is available again.': '{page} ist wieder verfügbar.',
   'No connection to the server': 'Keine Verbindung zum Server',
-  'No connection to the E.D.N.A. server.': 'Keine Verbindung zum E.D.N.A.-Server.',
+  'No connection to the E.D.N.A. server.':
+      'Keine Verbindung zum E.D.N.A.-Server.',
   'The view comes back by itself once the connection is up.':
       'Die Ansicht kehrt von selbst zurück, sobald die Verbindung steht.',
-  'Elite Dangerous Navigation Assistant': 'Elite Dangerous Navigations-Assistent',
+  'Elite Dangerous Navigation Assistant':
+      'Elite Dangerous Navigations-Assistent',
   'Status & information': 'Status & Informationen',
   'Page Not Found': 'Seite nicht gefunden',
   'Ship Controls': 'Schiffssteuerung',
@@ -21,6 +24,25 @@ const Map<String, String> deApp = {
   'System Map': 'Systemkarte',
   'Current System': 'Aktuelles System',
   'Galaxy Map': 'Galaxiekarte',
+  'Cargo': 'Fracht',
+  'Hold & Selling Prices': 'Frachtraum & Verkaufspreise',
+  'Hold': 'Frachtraum',
+  '{used} t': '{used} t',
+  '{used} of {capacity} t': '{used} von {capacity} t',
+  'Worth {credits} in {system}': '{credits} wert in {system}',
+  'Asking EDSM for the markets of {system}…':
+      'Frage EDSM nach den Märkten von {system}…',
+  'Prices follow once the system is known.':
+      'Preise folgen, sobald das System bekannt ist.',
+  'The hold is empty.': 'Der Frachtraum ist leer.',
+  'mission': 'Mission',
+  '{count} stolen': '{count} gestohlen',
+  'Delivered for the mission, not sold.':
+      'Wird für die Mission abgeliefert, nicht verkauft.',
+  '{price}/t at {station}': '{price}/t bei {station}',
+  'No market of the system buys it.': 'Kein Markt im System kauft das an.',
+  'demand {count}': 'Nachfrage {count}',
+  'live': 'aktuell',
   'Where You Are & Have Been': 'Wo du bist & warst',
   'Camera Suite': 'Kamera-Suite',
   'Photo & Free Camera': 'Foto & freie Kamera',
@@ -72,6 +94,8 @@ const Map<String, String> deApp = {
   'Where I am': 'Mein Standort',
   'The whole galaxy': 'Die ganze Galaxie',
   'Search a system…': 'System suchen…',
+  'EDSM cannot be reached right now.': 'EDSM ist derzeit nicht erreichbar.',
+  'No system of this name is known.': 'Kein System dieses Namens bekannt.',
   '{distance} away': '{distance} entfernt',
   'Position unknown': 'Position unbekannt',
   'Last message just now': 'Letzte Nachricht gerade eben',
@@ -81,8 +105,7 @@ const Map<String, String> deApp = {
   'Last article today': 'Letzter Artikel heute',
   'Last article {count} days ago': 'Letzter Artikel vor {count} Tagen',
   '{count} systems visited': '{count} Systeme besucht',
-  '{count} systems visited in {sector}':
-      '{count} Systeme in {sector} besucht',
+  '{count} systems visited in {sector}': '{count} Systeme in {sector} besucht',
   '{distance} from {name}': '{distance} von {name}',
   'You are here': 'Du bist hier',
   'Visited {count}×': '{count}× besucht',

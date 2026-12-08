@@ -1,0 +1,165 @@
+import 'package:edna/commander/commander.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/status/pilot_information_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _cmdr = Commander(
+  name: 'Jameson',
+  fid: 'F1',
+  gameMode: 'Group',
+  group: 'Mobius',
+  credits: 1234567,
+  loan: 0,
+  wealth: 52000000,
+  ship: CommanderShip(
+    type: 'CobraMkIII',
+    typeName: 'Cobra Mk III',
+    name: 'Lucky',
+    ident: 'HE-17C',
+    fuelLevel: 12.5,
+    fuelCapacity: 16,
+  ),
+  ranks: {
+    RankKind.combat: CommanderRank(
+      kind: RankKind.combat,
+      rank: 3,
+      progress: 54,
+    ),
+    RankKind.trade: CommanderRank(kind: RankKind.trade, rank: 8, progress: 5),
+    RankKind.exobiologist: CommanderRank(
+      kind: RankKind.exobiologist,
+      rank: 1,
+      progress: 81,
+    ),
+    RankKind.federation: CommanderRank(
+      kind: RankKind.federation,
+      rank: 7,
+      progress: 87,
+    ),
+  },
+  reputation: {Superpower.federation: 96.5, Superpower.alliance: -40},
+  powerplay: PowerplayPledge(
+    power: 'Aisling Duval',
+    rank: 3,
+    merits: 120,
+    timePledged: Duration(days: 2, hours: 3),
+  ),
+  squadron: Squadron(name: 'Mobius Guard', rank: 2, rankName: 'Officer'),
+  engineers: [
+    EngineerStanding(
+      name: 'Felicity Farseer',
+      stage: EngineerStage.unlocked,
+      rank: 3,
+      rankProgress: 40,
+    ),
+    EngineerStanding(name: 'Tiana Fortune', stage: EngineerStage.invited),
+  ],
+);
+
+const _stats = <String, dynamic>{
+  'timestamp': '2026-02-12T09:39:20Z',
+  'event': 'Statistics',
+  'Bank_Account': {'Current_Wealth': 52000000},
+  'Combat': {'Bounties_Claimed': 12, 'Bounty_Hunting_Profit': 3400000},
+  'Exploration': {'Time_Played': 90061, 'Systems_Visited': 80},
+};
+
+Future<void> _pump(
+  final WidgetTester tester, {
+  final Commander? commander,
+  final Map<String, dynamic>? statistics,
+}) async {
+  tester.view.physicalSize = const Size(800, 4000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: PilotDossierView(commander: commander, statistics: statistics),
+      ),
+    ),
+  );
+}
+
+void main() {
+  setUp(() => TrLocale.language = 'en');
+  tearDown(() => TrLocale.language = null);
+
+  testWidgets('the dossier shows who the commander is and where they stand', (
+    tester,
+  ) async {
+    await _pump(tester, commander: _cmdr, statistics: _stats);
+
+    expect(find.text('JAMESON'), findsOneWidget);
+    expect(find.text('1,234,567 CR'), findsOneWidget);
+    expect(find.text('Cobra Mk III "Lucky" HE-17C'), findsOneWidget);
+    expect(find.text('Private group Mobius'), findsOneWidget);
+    expect(find.text('12.5 of 16 t'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cmdr-loan')), findsNothing);
+
+    // Ranks with EDDI's names and their progress.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rank-combat')),
+        matching: find.text('Competent'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('54%'), findsOneWidget);
+    expect(find.text('Mostly Directionless'), findsOneWidget);
+    expect(find.text('Ensign'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rank-cqc')), findsNothing);
+
+    // Reputation with the superpowers.
+    expect(find.text('Allied'), findsOneWidget);
+    expect(find.text('Unfriendly'), findsOneWidget);
+    expect(find.text('+96.5'), findsOneWidget);
+
+    expect(find.text('Aisling Duval'), findsOneWidget);
+    expect(find.text('2d 3h 0m'), findsOneWidget);
+    expect(find.text('Mobius Guard'), findsOneWidget);
+    expect(find.text('Officer'), findsOneWidget);
+
+    // Engineers: a summary which opens to the list.
+    expect(find.text('1 unlocked, 1 invited, 2 known'), findsOneWidget);
+    expect(find.text('Felicity Farseer'), findsNothing);
+    await tester.tap(find.text('1 unlocked, 1 invited, 2 known'));
+    await tester.pumpAndSettle();
+    expect(find.text('Felicity Farseer'), findsOneWidget);
+    expect(find.text('Unlocked, grade 3'), findsOneWidget);
+    expect(find.text('40%'), findsOneWidget);
+
+    // Statistics, grouped and readable.
+    expect(find.text('Bank account'), findsOneWidget);
+    await tester.tap(find.text('Exploration').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Time played'), findsOneWidget);
+    expect(find.text('1d 1h 1m'), findsOneWidget);
+    await tester.tap(find.text('Combat').last);
+    await tester.pumpAndSettle();
+    expect(find.text('3,400,000 CR'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sections the journal did not tell about stay away', (
+    tester,
+  ) async {
+    await _pump(tester, commander: const Commander(name: 'Jameson'));
+    expect(find.text('NO RANK DATA RECEIVED YET.'), findsOneWidget);
+    expect(find.text('NO STATISTICS DATA RECEIVED YET.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('powerplay')), findsNothing);
+    expect(find.byKey(const ValueKey('squadron')), findsNothing);
+    expect(find.byKey(const ValueKey('engineers')), findsNothing);
+    expect(find.byKey(const ValueKey('cmdr-credits')), findsNothing);
+  });
+
+  testWidgets('the dossier reads in German', (tester) async {
+    TrLocale.language = 'de';
+    await _pump(tester, commander: _cmdr, statistics: _stats);
+    expect(find.text('Verbündet'), findsOneWidget);
+    expect(find.text('1.234.567 CR'), findsOneWidget);
+    expect(find.text('Größtenteils orientierungslos'), findsOneWidget);
+    expect(find.text('Bankkonto'), findsOneWidget);
+  });
+}

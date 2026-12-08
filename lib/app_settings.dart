@@ -18,6 +18,7 @@ const _frontierRedirectUriKey = 'frontier.redirectUri';
 const _frontierSessionKey = 'frontier.session';
 const _inaraApiKey = 'inara.apiKey';
 const _inaraSendDataKey = 'inara.sendData';
+const _edsmApiKey = 'edsm.apiKey';
 
 class EdnaAppSettings with ChangeNotifier {
   static final EdnaAppSettings _instance = EdnaAppSettings._internal();
@@ -266,6 +267,37 @@ class EdnaAppSettings with ChangeNotifier {
     } else {
       f = _preferences.setString(_frontierSessionKey, session);
     }
+    f.then(
+      (_) {
+        notifyListeners();
+        return true;
+      },
+      onError: (error, stackTrace) {
+        logger.e(
+          'Error while saving settings.',
+          error: error,
+          stackTrace: stackTrace is StackTrace ? stackTrace : null,
+        );
+        return false;
+      },
+    );
+  }
+
+  /// The API key EDSM knows the commander by, `null` as long as the player
+  /// configured none.
+  ///
+  /// EDSM hands it out on the API key page of an account, see
+  /// <https://www.edsm.net/en/settings/api>. It belongs to one commander: it is
+  /// only used once `EdsmAccount` confirmed that this is the commander of the
+  /// journal.
+  String? get edsmApiKey =>
+      _isInitialized ? _preferences.getString(_edsmApiKey) : null;
+
+  set edsmApiKey(final String? apiKey) {
+    final value = apiKey?.trim();
+    final Future<bool> f = value == null || value.isEmpty
+        ? _preferences.remove(_edsmApiKey)
+        : _preferences.setString(_edsmApiKey, value);
     f.then(
       (_) {
         notifyListeners();

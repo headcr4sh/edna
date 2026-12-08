@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/cargo/cargo_model.dart' show CargoHold, CargoTracker;
+import 'package:edna/commander/commander.dart' show Commander, CommanderTracker;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, JumpLog;
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
@@ -46,6 +48,43 @@ class SessionStorage with ChangeNotifier {
 
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
+
+  /// What the journal says about the hold of the ship, see [CargoTracker].
+  /// Only filled where the journal is read.
+  final CargoTracker cargoTracker = CargoTracker();
+
+  /// Notifies when [cargoTracker] changed - the input of `CargoService`.
+  final ValueNotifier<int> cargoChanges = ValueNotifier<int>(0);
+
+  /// The hold of the ship and what its cargo fetches nearby: made by
+  /// `CargoService` where the journal is read, taken over from the server on
+  /// clients.
+  CargoHold? cargo;
+  String? _cargoJson;
+
+  void setCargo(final CargoHold? value) {
+    final json = value == null ? null : jsonEncode(value.toJson());
+    if (json == _cargoJson) return;
+    _cargoJson = json;
+    cargo = value;
+    notifyListeners();
+  }
+
+  /// What the journal says about the commander, see [CommanderTracker].
+  /// Only filled where the journal is read.
+  final CommanderTracker commanderTracker = CommanderTracker();
+
+  /// The commander - ranks, credits, ship, reputation, Powerplay, squadron,
+  /// engineers: taken from [commanderTracker], and from the server on clients.
+  Commander? cmdr;
+  String? _cmdrJson;
+
+  void _setCmdr(final Commander? value) {
+    final json = value == null ? null : jsonEncode(value.toJson());
+    if (json == _cmdrJson) return;
+    _cmdrJson = json;
+    cmdr = value;
+  }
 
   /// What the journal says about the wing of the player, see [WingTracker].
   /// Only filled where the journal is read.
@@ -136,6 +175,9 @@ class SessionStorage with ChangeNotifier {
     _subscription?.cancel();
     tracker.clear();
     jumpLog.clear();
+    cargoTracker.clear();
+    commanderTracker.clear();
+    _setCmdr(null);
     wingTracker.clear();
     chatLog.clear();
     _setChat(const []);
@@ -187,7 +229,10 @@ class SessionStorage with ChangeNotifier {
     _isGameRunning = state.running;
     systemMap = SystemMap.tryFromJson(state.system);
     galaxyMap = GalaxyMap.tryFromJson(state.galaxy);
+    cargo = CargoHold.tryFromJson(state.cargo);
+    _cargoJson = null;
     _setWing(Wing.tryFromJson(state.wing));
+    _setCmdr(Commander.tryFromJson(state.cmdr));
     _setChat(ChatLog.messagesFromJson(state.chat));
     ServerStatus.instance.applyFromServer(state.edServer);
     gameVersion.value = state.gameVersion;
@@ -221,7 +266,14 @@ class SessionStorage with ChangeNotifier {
     if (jumpLog.apply(event)) {
       jumpLogChanges.value++;
     }
+    if (cargoTracker.apply(event.rawJson)) {
+      cargoChanges.value++;
+    }
     var updated = _store(event);
+    if (commanderTracker.apply(event.rawJson)) {
+      _setCmdr(commanderTracker.commander);
+      updated = true;
+    }
     final said = chatLog.apply(event);
     if (said != null) {
       _setChat(chatLog.messages);
@@ -299,6 +351,11 @@ class SessionStorage with ChangeNotifier {
     _clearRecords();
     tracker.clear();
     jumpLog.clear();
+    cargoTracker.clear();
+    cargo = null;
+    _cargoJson = null;
+    commanderTracker.clear();
+    _setCmdr(null);
     wingTracker.clear();
     _setWing(null);
     chatLog.clear();

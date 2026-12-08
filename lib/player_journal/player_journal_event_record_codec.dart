@@ -23,9 +23,14 @@ class PlayerJournalEventRecordConversionSink extends StringConversionSinkBase {
     final int end,
     final bool isLast,
   ) {
-    _output.add(
-      PlayerJournalEventRecord.fromString(chunk.substring(start, end)),
+    // One bad line (e.g. cut short by a crash of the game) must not end the
+    // conversion of a whole journal: it is skipped.
+    final record = PlayerJournalEventRecord.tryParse(
+      chunk.substring(start, end),
     );
+    if (record != null) {
+      _output.add(record);
+    }
   }
 
   @override

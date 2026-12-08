@@ -1,6 +1,8 @@
-import 'dart:convert' show jsonDecode;
+import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:ui' show Locale;
 
+import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
+import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/version.dart' show ednaVersion;
@@ -39,7 +41,7 @@ String galnetUrlFor(
       '?&sort=-published_at&page[offset]=$offset&page[limit]=$limit';
 }
 
-/// Fetches data from Galnet and EDSM. Only servers do this, see
+/// Fetches data from Galnet, EDSM and I.N.T.R.A. Only servers do this, see
 /// [ExternalAccess]; clients ask their server for it.
 class DirectFetchers {
   DirectFetchers({final http.Client? client, this.edsmHost = 'www.edsm.net'})
@@ -54,7 +56,11 @@ class DirectFetchers {
     final DataKind kind,
     final Map<String, Object?> params,
   ) async {
-    ExternalAccess.require(kind == DataKind.galnet ? 'Galnet' : 'EDSM');
+    ExternalAccess.require(switch (kind) {
+      DataKind.galnet => 'Galnet',
+      DataKind.intraSearch => 'I.N.T.R.A.',
+      _ => 'EDSM',
+    });
     switch (kind) {
       case DataKind.galnet:
         return _get(
@@ -77,9 +83,14 @@ class DirectFetchers {
           const Duration(seconds: 15),
         );
       case DataKind.edsmCommander:
+        // The key of the player is only sent along about the player
+        // themselves, and only once EDSM confirmed it is theirs: it opens
+        // profiles which are not public.
+        final apiKey = EdsmAccount.instance.apiKeyFor('${params['name']}');
         return _get(
           Uri.https(edsmHost, '/api-commander-v1/get-ranks', {
             'commanderName': '${params['name']}',
+            'apiKey': ?apiKey,
           }),
           const Duration(seconds: 15),
         );
@@ -93,7 +104,32 @@ class DirectFetchers {
           }),
           const Duration(seconds: 15),
         );
+      case DataKind.intraSearch:
+        return _postJson(
+          Uri.parse(intraApiUrl),
+          params,
+          const Duration(seconds: 30),
+        );
     }
+  }
+
+  /// The I.N.T.R.A. API is asked with a JSON object in a POST request.
+  Future<Object?> _postJson(
+    final Uri uri,
+    final Object? body,
+    final Duration timeout,
+  ) async {
+    final response = await _client
+        .post(
+          uri,
+          headers: {..._headers, 'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        )
+        .timeout(timeout);
+    if (response.statusCode != 200) {
+      throw http.ClientException('${uri.host} answered ${response.statusCode}');
+    }
+    return jsonDecode(response.body);
   }
 
   Future<Object?> _get(final Uri uri, final Duration timeout) async {

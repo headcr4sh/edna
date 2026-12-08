@@ -1,7 +1,49 @@
 import 'dart:convert';
+import 'dart:developer' as dev;
 
+import 'package:edna/player_journal/journal_event_catalogue.dart';
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import './journal_fields.dart';
+
+export './journal_fields.dart';
+export './journal_values.dart';
+export './player_journal_generic_event_record.dart';
+export './player_journal_load_game_event_record.dart';
+export './player_journal_reputation_event_record.dart';
+export './player_journal_promotion_event_record.dart';
+export './player_journal_powerplay_event_record.dart';
+export './player_journal_squadron_startup_event_record.dart';
+export './player_journal_loadout_event_record.dart';
+export './player_journal_shipyard_swap_event_record.dart';
+export './player_journal_missions_event_record.dart';
+export './player_journal_mission_accepted_event_record.dart';
+export './player_journal_mission_completed_event_record.dart';
+export './player_journal_mission_failed_event_record.dart';
+export './player_journal_mission_abandoned_event_record.dart';
+export './player_journal_bounty_event_record.dart';
+export './player_journal_commit_crime_event_record.dart';
+export './player_journal_nav_route_event_record.dart';
+export './player_journal_market_buy_event_record.dart';
+export './player_journal_market_sell_event_record.dart';
+export './player_journal_material_collected_event_record.dart';
+export './player_journal_materials_event_record.dart';
+export './player_journal_f_s_d_target_event_record.dart';
+export './player_journal_start_jump_event_record.dart';
+export './player_journal_supercruise_entry_event_record.dart';
+export './player_journal_supercruise_exit_event_record.dart';
+export './player_journal_approach_body_event_record.dart';
+export './player_journal_touchdown_event_record.dart';
+export './player_journal_liftoff_event_record.dart';
+export './player_journal_died_event_record.dart';
+export './player_journal_resurrect_event_record.dart';
+export './player_journal_interdicted_event_record.dart';
+export './player_journal_hull_damage_event_record.dart';
+export './player_journal_shield_state_event_record.dart';
+export './player_journal_fuel_scoop_event_record.dart';
+export './player_journal_refuel_all_event_record.dart';
+export './player_journal_repair_event_record.dart';
 export './player_journal_backpack_event_record.dart';
 export './player_journal_backpack_materials_event_record.dart';
 export './player_journal_carrier_name_change_event_record.dart';
@@ -38,7 +80,59 @@ abstract class PlayerJournalEventRecord {
   }) : _timestamp = timestamp,
        _event = event;
   Map<String, dynamic> _rawJson = const {};
+
+  /// The journal line this record was read from, unchanged. Most consumers
+  /// read it rather than the typed getters, and it is what is sent to clients.
   Map<String, dynamic> get rawJson => _rawJson;
+
+  /// The catalogue entry of this event, `null` for an event E.D.N.A. does not
+  /// know, see [isKnown].
+  JournalEventDefinition? get definition => journalEventDefinition(_event);
+
+  /// Whether the event is in the `journalEventCatalogue`. Records of unknown
+  /// events are [PlayerJournalUnknownEventRecord]s.
+  bool get isKnown => definition != null;
+
+  /// The area of the game the event belongs to, `null` for unknown events.
+  JournalEventCategory? get eventCategory => definition?.category;
+
+  Map<String, dynamic>? _companion;
+
+  /// The content of the companion file this event announces (e.g.
+  /// `Market.json` for `Market`), read when the event arrived; `null` for
+  /// events which announce no file and whenever the file did not belong to this
+  /// event, e.g. because it was replayed from an old journal. See
+  /// `CompanionFiles`. Kept apart from [rawJson], which stays the journal line.
+  Map<String, dynamic>? get companion => _companion;
+
+  /// Attaches the content of the companion file announced by this event, see
+  /// [companion]. Only meant for the source reading the journal.
+  set companion(final Map<String, dynamic>? value) => _companion = value;
+
+  /// Safe typed access to the fields of [rawJson], see [JournalFields].
+  JournalFields get fields => JournalFields(_rawJson);
+
+  /// The text in field [key], `null` if missing or not text.
+  String? string(final String key) => fields.string(key);
+
+  /// The whole number in field [key], `null` if missing or not a number.
+  int? integer(final String key) => fields.integer(key);
+
+  /// The number in field [key], `null` if missing or not a number.
+  double? decimal(final String key) => fields.decimal(key);
+
+  /// The truth value in field [key], `null` if missing or not a truth value.
+  bool? boolean(final String key) => fields.boolean(key);
+
+  /// The list in field [key], `null` if missing or not a list.
+  List<dynamic>? list(final String key) => fields.list(key);
+
+  /// The JSON object in field [key], `null` if missing or not an object.
+  Map<String, dynamic>? map(final String key) => fields.map(key);
+
+  /// Field [key] as the player sees it: `[key]_Localised` if the game wrote
+  /// one, the raw value otherwise.
+  String? localised(final String key) => fields.localised(key);
 
   static PlayerJournalEventRecord _createFromJson(
     final Map<String, dynamic> json,
@@ -93,6 +187,8 @@ abstract class PlayerJournalEventRecord {
           empire: empire,
           federation: federation,
           cqc: cqc,
+          soldier: JournalFields(json).integer('Soldier'),
+          exobiologist: JournalFields(json).integer('Exobiologist'),
         );
       case PlayerJournalProgressEventRecord.type:
         final combat = json['Combat'] as int;
@@ -109,6 +205,8 @@ abstract class PlayerJournalEventRecord {
           empire: empire,
           federation: federation,
           cqc: cqc,
+          soldier: JournalFields(json).integer('Soldier'),
+          exobiologist: JournalFields(json).integer('Exobiologist'),
         );
       case PlayerJournalShutdownEventRecord.type:
         return PlayerJournalShutdownEventRecord(timestamp: timestamp);
@@ -600,11 +698,136 @@ abstract class PlayerJournalEventRecord {
           systemfaction: systemfaction,
         );
 
-      default:
-        return PlayerJournalUnknownEventRecord(
-          timestamp: timestamp,
-          event: event,
+      case PlayerJournalLoadGameEventRecord.type:
+        return PlayerJournalLoadGameEventRecord.fromJson(timestamp, json);
+      case PlayerJournalReputationEventRecord.type:
+        return PlayerJournalReputationEventRecord.fromJson(timestamp, json);
+      case PlayerJournalPromotionEventRecord.type:
+        return PlayerJournalPromotionEventRecord.fromJson(timestamp, json);
+      case PlayerJournalPowerplayEventRecord.type:
+        return PlayerJournalPowerplayEventRecord.fromJson(timestamp, json);
+      case PlayerJournalSquadronStartupEventRecord.type:
+        return PlayerJournalSquadronStartupEventRecord.fromJson(
+          timestamp,
+          json,
         );
+      case PlayerJournalLoadoutEventRecord.type:
+        return PlayerJournalLoadoutEventRecord.fromJson(timestamp, json);
+      case PlayerJournalShipyardSwapEventRecord.type:
+        return PlayerJournalShipyardSwapEventRecord.fromJson(timestamp, json);
+      case PlayerJournalMissionsEventRecord.type:
+        return PlayerJournalMissionsEventRecord.fromJson(timestamp, json);
+      case PlayerJournalMissionAcceptedEventRecord.type:
+        return PlayerJournalMissionAcceptedEventRecord.fromJson(
+          timestamp,
+          json,
+        );
+      case PlayerJournalMissionCompletedEventRecord.type:
+        return PlayerJournalMissionCompletedEventRecord.fromJson(
+          timestamp,
+          json,
+        );
+      case PlayerJournalMissionFailedEventRecord.type:
+        return PlayerJournalMissionFailedEventRecord.fromJson(timestamp, json);
+      case PlayerJournalMissionAbandonedEventRecord.type:
+        return PlayerJournalMissionAbandonedEventRecord.fromJson(
+          timestamp,
+          json,
+        );
+      case PlayerJournalBountyEventRecord.type:
+        return PlayerJournalBountyEventRecord.fromJson(timestamp, json);
+      case PlayerJournalCommitCrimeEventRecord.type:
+        return PlayerJournalCommitCrimeEventRecord.fromJson(timestamp, json);
+      case PlayerJournalNavRouteEventRecord.type:
+        return PlayerJournalNavRouteEventRecord.fromJson(timestamp, json);
+      case PlayerJournalMarketBuyEventRecord.type:
+        return PlayerJournalMarketBuyEventRecord.fromJson(timestamp, json);
+      case PlayerJournalMarketSellEventRecord.type:
+        return PlayerJournalMarketSellEventRecord.fromJson(timestamp, json);
+      case PlayerJournalMaterialCollectedEventRecord.type:
+        return PlayerJournalMaterialCollectedEventRecord.fromJson(
+          timestamp,
+          json,
+        );
+      case PlayerJournalMaterialsEventRecord.type:
+        return PlayerJournalMaterialsEventRecord.fromJson(timestamp, json);
+      case PlayerJournalFSDTargetEventRecord.type:
+        return PlayerJournalFSDTargetEventRecord.fromJson(timestamp, json);
+      case PlayerJournalStartJumpEventRecord.type:
+        return PlayerJournalStartJumpEventRecord.fromJson(timestamp, json);
+      case PlayerJournalSupercruiseEntryEventRecord.type:
+        return PlayerJournalSupercruiseEntryEventRecord.fromJson(
+          timestamp,
+          json,
+        );
+      case PlayerJournalSupercruiseExitEventRecord.type:
+        return PlayerJournalSupercruiseExitEventRecord.fromJson(
+          timestamp,
+          json,
+        );
+      case PlayerJournalApproachBodyEventRecord.type:
+        return PlayerJournalApproachBodyEventRecord.fromJson(timestamp, json);
+      case PlayerJournalTouchdownEventRecord.type:
+        return PlayerJournalTouchdownEventRecord.fromJson(timestamp, json);
+      case PlayerJournalLiftoffEventRecord.type:
+        return PlayerJournalLiftoffEventRecord.fromJson(timestamp, json);
+      case PlayerJournalDiedEventRecord.type:
+        return PlayerJournalDiedEventRecord.fromJson(timestamp, json);
+      case PlayerJournalResurrectEventRecord.type:
+        return PlayerJournalResurrectEventRecord.fromJson(timestamp, json);
+      case PlayerJournalInterdictedEventRecord.type:
+        return PlayerJournalInterdictedEventRecord.fromJson(timestamp, json);
+      case PlayerJournalHullDamageEventRecord.type:
+        return PlayerJournalHullDamageEventRecord.fromJson(timestamp, json);
+      case PlayerJournalShieldStateEventRecord.type:
+        return PlayerJournalShieldStateEventRecord.fromJson(timestamp, json);
+      case PlayerJournalFuelScoopEventRecord.type:
+        return PlayerJournalFuelScoopEventRecord.fromJson(timestamp, json);
+      case PlayerJournalRefuelAllEventRecord.type:
+        return PlayerJournalRefuelAllEventRecord.fromJson(timestamp, json);
+      case PlayerJournalRepairEventRecord.type:
+        return PlayerJournalRepairEventRecord.fromJson(timestamp, json);
+
+      default:
+        return _createGenericOrUnknown(timestamp, event);
+    }
+  }
+
+  /// A [PlayerJournalGenericEventRecord] for an event of the catalogue, a
+  /// [PlayerJournalUnknownEventRecord] - logged once per name - for any other.
+  static PlayerJournalEventRecord _createGenericOrUnknown(
+    final DateTime timestamp,
+    final String event,
+  ) {
+    final definition = journalEventDefinition(event);
+    if (definition != null) {
+      return PlayerJournalGenericEventRecord(
+        timestamp: timestamp,
+        definition: definition,
+      );
+    }
+    _reportOnce(
+      'Unknown journal event "$event"; it is kept, but not catalogued.',
+      event,
+    );
+    return PlayerJournalUnknownEventRecord(timestamp: timestamp, event: event);
+  }
+
+  static final Set<String> _reported = {};
+
+  /// Where unknown events and events that could not be parsed are reported,
+  /// each name once per run: a journal may hold thousands of them.
+  @visibleForTesting
+  static void Function(String message) reportProblem = (final message) =>
+      dev.log(message, name: 'PlayerJournalEventRecord');
+
+  /// Forgets which names were reported, so that tests can observe reports.
+  @visibleForTesting
+  static void resetReports() => _reported.clear();
+
+  static void _reportOnce(final String message, final String key) {
+    if (_reported.add(key)) {
+      reportProblem(message);
     }
   }
 
@@ -614,6 +837,9 @@ abstract class PlayerJournalEventRecord {
       record._rawJson = json;
       return record;
     } catch (e) {
+      // A dedicated record could not be built, e.g. because a field it
+      // requires is missing or of another type. The event is still kept, with
+      // its catalogue entry if it has one, so that one odd line loses nothing.
       final timestamp = json['timestamp'] != null
           ? (DateTime.tryParse(json['timestamp'].toString()) ??
                 DateTime.now().toUtc())
@@ -621,19 +847,37 @@ abstract class PlayerJournalEventRecord {
       final event = json['event'] != null
           ? json['event'].toString()
           : 'Unknown';
-      final record = PlayerJournalUnknownEventRecord(
-        timestamp: timestamp,
-        event: event,
-      );
+      if (journalEventDefinition(event) != null) {
+        _reportOnce('Could not parse journal event "$event": $e', '!$event');
+      }
+      final record = _createGenericOrUnknown(timestamp, event);
       record._rawJson = json;
       return record;
     }
   }
 
-  factory PlayerJournalEventRecord.fromString(final String jsonString) =>
-      PlayerJournalEventRecord.fromJson(
-        jsonDecode(jsonString) as Map<String, dynamic>,
-      );
+  /// Parses one journal line; throws a [FormatException] if it is not a JSON
+  /// object, see [tryParse].
+  factory PlayerJournalEventRecord.fromString(final String jsonString) {
+    final json = jsonDecode(jsonString);
+    if (json is! Map<String, dynamic>) {
+      throw FormatException('A journal line must be a JSON object', jsonString);
+    }
+    return PlayerJournalEventRecord.fromJson(json);
+  }
+
+  /// Parses one journal line, `null` if it is not a JSON object - e.g. cut
+  /// short because the game crashed while writing it. Never throws, so that a
+  /// bad line cannot end the reading of a journal.
+  static PlayerJournalEventRecord? tryParse(final String line) {
+    if (line.trim().isEmpty) return null;
+    try {
+      return PlayerJournalEventRecord.fromString(line);
+    } on FormatException {
+      return null;
+    }
+  }
+
   @override
   String toString() {
     return '[$timestamp] $event';

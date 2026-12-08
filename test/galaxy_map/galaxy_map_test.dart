@@ -1,4 +1,9 @@
+import 'dart:convert' show jsonEncode;
+import 'dart:io' show Directory, File;
+
+import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/navigation.dart' show appBarText, appBarSubtext;
+import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/status/galaxy_map_page.dart';
@@ -26,6 +31,8 @@ final lookup = SystemLookup(
 void main() {
   _unknownLocation();
   _appBarInfo();
+  _remoteSearch();
+  _nearby();
   test('EDSM placeholder systems at the origin are dropped', () {
     expect(
       GalaxySystem.fromEdsm({
@@ -181,4 +188,104 @@ void _appBarInfo() {
     expect(appBarText('galaxy_map'), 'Eorld Byoi AB-C d1-2');
     expect(appBarSubtext('galaxy_map'), '2 systems visited in Eorld Byoi');
   });
+}
+
+Future<void> _pumpMap(final WidgetTester tester, final SystemLookup lookup) =>
+    tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalaxyMapView(
+            map: const GalaxyMap(
+              current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
+            ),
+            lookup: lookup,
+          ),
+        ),
+      ),
+    );
+
+void _remoteSearch() {
+  testWidgets('systems the map does not know are found at EDSM', (
+    tester,
+  ) async {
+    final asked = <String?>[];
+    await _pumpMap(
+      tester,
+      SystemLookup(
+        client: MockClient((request) async {
+          asked.add(request.url.queryParameters['systemName']);
+          return http.Response(
+            '[{"name":"Shinrarta Dezhra",'
+            '"coords":{"x":55.7,"y":17.6,"z":27.2}}]',
+            200,
+          );
+        }),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('galaxy-search')),
+      'Shinr',
+    );
+    await tester.pump();
+    expect(find.text('Asking EDSM…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(asked, ['shinr']);
+    expect(find.byKey(const ValueKey('result-Shinrarta Dezhra')), findsOne);
+    expect(find.byKey(const ValueKey('search-note')), findsNothing);
+  });
+
+  testWidgets('the search says when EDSM cannot be reached', (tester) async {
+    await _pumpMap(
+      tester,
+      SystemLookup(
+        client: MockClient((request) async => http.Response('', 503)),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('galaxy-search')),
+      'Shinr',
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(find.text('EDSM cannot be reached right now.'), findsOneWidget);
+  });
+}
+
+void _nearby() {
+  test(
+    'the systems around are the nearest, not the first EDSM lists',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('edna_sphere');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final cache = ResponseCache(
+        file: () => File('${dir.path}/edsm.db'),
+        maxAge: const Duration(days: 1),
+      );
+      addTearDown(cache.close);
+      // EDSM sorts a sphere by x: the far left comes first.
+      final systems = [
+        for (var i = 0; i < 10; i++)
+          {
+            'name': 'S$i',
+            'distance': (10 - i) * 10.0,
+            'coords': {'x': -100.0 + i * 10, 'y': 0, 'z': 0},
+          },
+      ];
+      final api = EdsmApi(
+        client: MockClient(
+          (_) async => http.Response(jsonEncode(systems), 200),
+        ),
+        cache: cache,
+      );
+      final near = await api.nearby('Here', limit: 3);
+      expect(near.map((s) => s.name), ['S9', 'S8', 'S7']);
+      // Only what is shown is kept, and read back the same.
+      final again = await EdsmApi(
+        client: MockClient((_) async => throw StateError('cached')),
+        cache: cache,
+      ).nearby('Here', limit: 3);
+      expect(again.map((s) => s.name), ['S9', 'S8', 'S7']);
+    },
+  );
 }

@@ -69,6 +69,14 @@ class Protocol {
   /// The field of a [GameStateMessage] carrying the galaxy map.
   static const String galaxyField = 'galaxy';
 
+  /// The field of a [GameStateMessage] carrying the hold of the ship.
+  static const String cargoField = 'cargo';
+
+  /// The field of a [GameStateMessage] carrying the commander (ranks, credits,
+  /// reputation, ...). Not `commander`: the journal's `Commander` event is
+  /// something else.
+  static const String cmdrField = 'cmdr';
+
   /// The field of a [GameStateMessage] carrying the wing of the player.
   static const String wingField = 'wing';
 
@@ -301,6 +309,8 @@ final class GameStateMessage {
     this.system,
     this.hud,
     this.galaxy,
+    this.cargo,
+    this.cmdr,
     this.wing,
     this.edServer,
     this.gameVersion,
@@ -320,6 +330,10 @@ final class GameStateMessage {
   /// do not send it.
   final Map<String, Object?>? edServer;
 
+  /// The commander, see `Commander.toJson`; `null` if not known - and for
+  /// servers which do not send it.
+  final Map<String, Object?>? cmdr;
+
   /// The wing the player is in, see `Wing.toJson`; `null` if in none - and for
   /// servers which do not send it.
   final Map<String, Object?>? wing;
@@ -327,6 +341,11 @@ final class GameStateMessage {
   /// Where the player is and has been, see `GalaxyMap.toJson`; `null` if not
   /// known - and for servers which do not send it.
   final Map<String, Object?>? galaxy;
+
+  /// The hold of the ship and what its cargo fetches nearby, see
+  /// `CargoHold.toJson`; `null` if not known - and for servers which do not
+  /// send it.
+  final Map<String, Object?>? cargo;
 
   /// The colour matrix of the HUD of the game, see `HudColorMatrix.toJson`;
   /// `null` for the default HUD - and for servers which do not send it.
@@ -363,6 +382,8 @@ final class GameStateMessage {
     if (system != null) Protocol.systemField: system,
     if (hud != null) Protocol.hudField: hud,
     if (galaxy != null) Protocol.galaxyField: galaxy,
+    if (cargo != null) Protocol.cargoField: cargo,
+    if (cmdr != null) Protocol.cmdrField: cmdr,
     if (wing != null) Protocol.wingField: wing,
     if (edServer != null) Protocol.edServerField: edServer,
     if (gameVersion != null) 'gameVersion': gameVersion,
@@ -425,6 +446,12 @@ final class GameStateMessage {
           : null,
       galaxy: decoded[Protocol.galaxyField] is Map<String, Object?>
           ? decoded[Protocol.galaxyField]! as Map<String, Object?>
+          : null,
+      cargo: decoded[Protocol.cargoField] is Map<String, Object?>
+          ? decoded[Protocol.cargoField]! as Map<String, Object?>
+          : null,
+      cmdr: decoded[Protocol.cmdrField] is Map<String, Object?>
+          ? decoded[Protocol.cmdrField]! as Map<String, Object?>
           : null,
       hud: decoded[Protocol.hudField] is Map<String, Object?>
           ? decoded[Protocol.hudField]! as Map<String, Object?>
@@ -541,6 +568,10 @@ enum DataKind {
 
   /// The ranks of a commander at EDSM, param `name`.
   edsmCommander,
+
+  /// Places for bounty hunting at I.N.T.R.A.: the params are the request
+  /// object of its API, see `IntraQuery.toJson`.
+  intraSearch,
 }
 
 /// A client asking its server for data of [kind], answered by the
