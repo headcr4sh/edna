@@ -2,6 +2,16 @@
 const Map<String, String> deNavigation = {
   'Carrier': 'Carrier',
   'Station': 'Station',
+  'Market': 'Markt',
+  'Sells for': 'Zahlt',
+  'Costs': 'Kostet',
+  'vs. mean': 'zum Mittel',
+  'stock {n}': 'Bestand {n}',
+  'Best price nearby': 'Bester Preis in der Nähe',
+  'Spansh cannot be reached right now.': 'Spansh ist gerade nicht erreichbar.',
+  'No station nearby is known to buy it.':
+      'Keine Station in der Nähe kauft es bekanntermaßen.',
+  '{ly} ly': '{ly} Lj',
   'Outfitting & Shipyard': 'Ausrüster & Werft',
   'Outfitting': 'Ausrüster',
   'Shipyard': 'Werft',

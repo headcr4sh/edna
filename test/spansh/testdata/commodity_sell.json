@@ -1,0 +1,301 @@
+{
+ "results": [
+  {
+   "name": "X0H-3VV",
+   "system_name": "Crucis Sector HH-V b2-7",
+   "distance": 64.3589634151685,
+   "distance_to_arrival": 259.035392,
+   "type": "Drake-Class Carrier",
+   "market": [
+    {
+     "buy_price": 0,
+     "category": "Metals",
+     "commodity": "Gold",
+     "demand": 255,
+     "sell_price": 4760900,
+     "supply": 0
+    }
+   ],
+   "market_updated_at": "2024-09-06T17:22:29Z",
+   "has_large_pad": true
+  },
+  {
+   "name": "G6H-6KF",
+   "system_name": "Synuefai ND-M c10-9",
+   "distance": 661.004645673207,
+   "distance_to_arrival": 1415.632284,
+   "type": "Drake-Class Carrier",
+   "market": [
+    {
+     "buy_price": 7203,
+     "category": "Medicines",
+     "commodity": "Agri-Medicines",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 2101,
+     "category": "Waste",
+     "commodity": "Biowaste",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 1525,
+     "category": "Minerals",
+     "commodity": "Bromellite",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 2224,
+     "category": "Machinery",
+     "commodity": "Building Fabricators",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 177
+    },
+    {
+     "buy_price": 402,
+     "category": "Industrial Materials",
+     "commodity": "Ceramic Composites",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 708,
+     "category": "Technology",
+     "commodity": "Computer Components",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 631,
+     "category": "Metals",
+     "commodity": "Copper",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 15103,
+     "category": "Machinery",
+     "commodity": "Crop Harvesters",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 2308,
+     "category": "Machinery",
+     "commodity": "Emergency Power Cells",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 60
+    },
+    {
+     "buy_price": 252,
+     "category": "Foods",
+     "commodity": "Food Cartridges",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 483,
+     "category": "Foods",
+     "commodity": "Fruit and Vegetables",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 0,
+     "category": "Metals",
+     "commodity": "Gold",
+     "demand": 424,
+     "sell_price": 4711300,
+     "supply": 0
+    },
+    {
+     "buy_price": 1917,
+     "category": "Foods",
+     "commodity": "Grain",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 518,
+     "category": "Technology",
+     "commodity": "H.E. Suits",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 45
+    },
+    {
+     "buy_price": 10605,
+     "category": "Industrial Materials",
+     "commodity": "Insulating Membrane",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 4693,
+     "category": "Technology",
+     "commodity": "Land Enrichment Systems",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 1375,
+     "category": "Chemicals",
+     "commodity": "Liquid oxygen",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 17038,
+     "category": "Technology",
+     "commodity": "Medical Diagnostic Equipment",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 271,
+     "category": "Technology",
+     "commodity": "Micro Controllers",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 118
+    },
+    {
+     "buy_price": 418,
+     "category": "Machinery",
+     "commodity": "Microbial Furnaces",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 791,
+     "category": "Machinery",
+     "commodity": "Mineral Extractors",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 2097,
+     "category": "Chemicals",
+     "commodity": "Pesticides",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 306,
+     "category": "Industrial Materials",
+     "commodity": "Polymers",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 2388,
+     "category": "Machinery",
+     "commodity": "Power Generators",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 1084,
+     "category": "Industrial Materials",
+     "commodity": "Semiconductors",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 5823,
+     "category": "Technology",
+     "commodity": "Structural Regulators",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 222
+    },
+    {
+     "buy_price": 6551,
+     "category": "Industrial Materials",
+     "commodity": "Superconductors",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 666,
+     "category": "Consumer Items",
+     "commodity": "Survival Equipment",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 45
+    },
+    {
+     "buy_price": 3700,
+     "category": "Machinery",
+     "commodity": "Thermal Cooling Units",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    },
+    {
+     "buy_price": 2565,
+     "category": "Chemicals",
+     "commodity": "Tritium",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 899
+    },
+    {
+     "buy_price": 4177,
+     "category": "Machinery",
+     "commodity": "Water Purifiers",
+     "demand": 0,
+     "sell_price": 0,
+     "supply": 0
+    }
+   ],
+   "market_updated_at": "2026-12-06T13:51:11Z",
+   "has_large_pad": true
+  },
+  {
+   "name": "W4K-72Z",
+   "system_name": "Delkar",
+   "distance": 83.1115414386745,
+   "distance_to_arrival": 0.0,
+   "type": "Drake-Class Carrier",
+   "market": [
+    {
+     "buy_price": 0,
+     "category": "Metals",
+     "commodity": "Gold",
+     "demand": 4200,
+     "sell_price": 476100,
+     "supply": 0
+    }
+   ],
+   "market_updated_at": "2021-06-10T14:33:26Z",
+   "has_large_pad": true
+  }
+ ]
+}

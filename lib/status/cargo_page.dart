@@ -1,4 +1,5 @@
 import 'package:edna/cargo/cargo_model.dart';
+import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
@@ -29,9 +30,14 @@ class CargoPage extends StatelessWidget {
 }
 
 class CargoView extends StatelessWidget {
-  const CargoView({super.key, required this.hold});
+  const CargoView({super.key, required this.hold, this.nearby});
 
   final CargoHold hold;
+
+  /// Looks up where [commodity] sells best around [system]; Spansh if not
+  /// given.
+  final Future<List<NearbySell>> Function(String commodity, String system)?
+  nearby;
 
   @override
   Widget build(final BuildContext context) {
@@ -100,6 +106,8 @@ class CargoView extends StatelessWidget {
                 item: item,
                 offers: hold.offers[item.symbol] ?? const [],
                 pricesKnown: hold.prices == CargoPrices.known,
+                system: hold.system,
+                nearby: nearby,
               ),
           ],
         ),
@@ -113,7 +121,13 @@ class _ItemTile extends StatelessWidget {
     required this.item,
     required this.offers,
     required this.pricesKnown,
+    this.system,
+    this.nearby,
   });
+
+  final String? system;
+  final Future<List<NearbySell>> Function(String commodity, String system)?
+  nearby;
 
   final CargoItem item;
   final List<CargoOffer> offers;
@@ -137,7 +151,7 @@ class _ItemTile extends StatelessWidget {
         : pricesKnown
         ? tr('No market of the system buys it.')
         : null;
-    return ExpansionTile(
+    final tile = ExpansionTile(
       key: ValueKey('cargo-${item.symbol}'),
       dense: true,
       tilePadding: EdgeInsets.zero,
@@ -166,6 +180,111 @@ class _ItemTile extends StatelessWidget {
             ),
           ),
       ],
+    );
+    if (!item.forSale || system == null) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        tile,
+        _NearbyBest(
+          key: ValueKey('nearby-${item.symbol}'),
+          commodity: item.name,
+          system: system!,
+          lookup: nearby,
+        ),
+      ],
+    );
+  }
+}
+
+/// A button which asks where the commodity sells best around the system and
+/// lists the answer.
+class _NearbyBest extends StatefulWidget {
+  const _NearbyBest({
+    super.key,
+    required this.commodity,
+    required this.system,
+    this.lookup,
+  });
+
+  final String commodity;
+  final String system;
+  final Future<List<NearbySell>> Function(String commodity, String system)?
+  lookup;
+
+  @override
+  State<_NearbyBest> createState() => _NearbyBestState();
+}
+
+class _NearbyBestState extends State<_NearbyBest> {
+  Future<List<NearbySell>>? _answer;
+
+  void _ask() => setState(() {
+    final lookup = widget.lookup;
+    _answer = lookup != null
+        ? lookup(widget.commodity, widget.system)
+        : NearbyQuery(widget.commodity, widget.system).fetch();
+  });
+
+  @override
+  Widget build(final BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final answer = _answer;
+    if (answer == null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('nearby-ask'),
+          onPressed: _ask,
+          icon: const Icon(Icons.travel_explore, size: 18),
+          label: Text(tr('Best price nearby')),
+        ),
+      );
+    }
+    return FutureBuilder<List<NearbySell>>(
+      future: answer,
+      builder: (final context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.all(8),
+            child: LinearProgressIndicator(),
+          );
+        }
+        if (snap.hasError) {
+          return Text(
+            tr('Spansh cannot be reached right now.'),
+            style: text.bodySmall,
+          );
+        }
+        final best = snap.data ?? const [];
+        if (best.isEmpty) {
+          return Text(
+            tr('No station nearby is known to buy it.'),
+            key: const ValueKey('nearby-none'),
+            style: text.bodySmall,
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.only(left: 16, bottom: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final b in best)
+                Text(
+                  [
+                    '${formatCredits(b.price)}/t',
+                    b.station,
+                    b.system,
+                    tr('{ly} ly', {'ly': b.distanceLy.round()}),
+                    if (b.arrivalLs != null) '${b.arrivalLs!.round()} ls',
+                  ].join('  ·  '),
+                  key: ValueKey('nearby-${b.station}'),
+                  style: text.bodySmall,
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

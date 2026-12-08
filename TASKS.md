@@ -761,7 +761,7 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   field names of `Outfitting.json` and `Shipyard.json` are from memory of the
   journal manual; no sample was at hand.
 
-### T15: Full market view and best nearby sell price
+### T15: Full market view and best nearby sell price (done)
 
 - **Why:** This builds on the cargo display. It shows the whole market of the
   docked station, and for cargo on board, where nearby it sells best.
@@ -775,6 +775,17 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
 - **Acceptance:** sorting and filtering tests. Tests on recorded responses.
   A widget test. German category names.
 - **Depends on:** Cargo (done), T10.
+- **Done:** the `Market` event (with `Market.json`) fills `StationServices.market`
+  (`lib/station/station_services.dart`); the Station page shows it with
+  search (name or category) and sorting (name, sells for, costs, versus the
+  mean price). `lib/cargo/nearby_prices.dart` asks Spansh's station search
+  with a market filter where a commodity sells best; the Cargo page has a
+  "Best price nearby" button per commodity (on demand, cached 30 min by the
+  server). Fleet carriers are left out. Tests: `test/station/market_test.dart`,
+  recorded answer `test/spansh/testdata/commodity_sell.json`. Not done:
+  buy-side "cheapest nearby", EDSM as a second source. Limitation: the
+  commodity name is sent as the game localises it, so a game in another
+  language than English may find nothing.
 
 ### T16: Exploration tracker: scan values, mapping, signals, exobiology
 

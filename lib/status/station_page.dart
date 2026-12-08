@@ -25,6 +25,9 @@ class StationPage extends StatelessWidget {
   }
 }
 
+/// How the market is ordered.
+enum MarketSort { name, sell, buy, mean }
+
 class StationView extends StatefulWidget {
   const StationView({super.key, required this.services});
 
@@ -36,6 +39,7 @@ class StationView extends StatefulWidget {
 
 class _StationViewState extends State<StationView> {
   String _query = '';
+  MarketSort _sort = MarketSort.name;
 
   @override
   Widget build(final BuildContext context) {
@@ -66,6 +70,13 @@ class _StationViewState extends State<StationView> {
             .where((m) => q.isEmpty || m.name.toLowerCase().contains(q))
             .toList()
           ..sort((a, b) => a.name.compareTo(b.name));
+    final market = [
+      for (final m in s.market)
+        if (q.isEmpty ||
+            m.name.toLowerCase().contains(q) ||
+            (m.category ?? '').toLowerCase().contains(q))
+          m,
+    ]..sort(sortMarket(_sort));
     return ListView(
       key: const PageStorageKey('station'),
       padding: const EdgeInsets.all(12),
@@ -87,6 +98,71 @@ class _StationViewState extends State<StationView> {
           onChanged: (v) => setState(() => _query = v),
         ),
         const SizedBox(height: 8),
+        if (s.market.isNotEmpty)
+          EdnaPanel(
+            key: const ValueKey('station-market'),
+            title: tr('Market'),
+            children: [
+              SegmentedButton<MarketSort>(
+                key: const ValueKey('market-sort'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: MarketSort.name,
+                    label: Text(tr('Name')),
+                  ),
+                  ButtonSegment(
+                    value: MarketSort.sell,
+                    label: Text(tr('Sells for')),
+                  ),
+                  ButtonSegment(
+                    value: MarketSort.buy,
+                    label: Text(tr('Costs')),
+                  ),
+                  ButtonSegment(
+                    value: MarketSort.mean,
+                    label: Text(tr('vs. mean')),
+                  ),
+                ],
+                selected: {_sort},
+                onSelectionChanged: (v) => setState(() => _sort = v.first),
+              ),
+              for (final m in market)
+                ListTile(
+                  key: ValueKey('market-${m.symbol}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(m.name),
+                  subtitle: Text(
+                    [
+                      ?m.category,
+                      if (m.forSale)
+                        tr('stock {n}', {'n': formatNumber(m.stock)}),
+                      if (m.wanted)
+                        tr('demand {count}', {'count': formatNumber(m.demand)}),
+                    ].join(' · '),
+                  ),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (m.forSale)
+                        Text('${tr('Costs')} ${formatCredits(m.buyPrice)}'),
+                      if (m.wanted)
+                        Text(
+                          '${tr('Sells for')} ${formatCredits(m.sellPrice)}'
+                          '${m.sellVsMean == null ? '' : ' (${m.sellVsMean! > 0 ? '+' : ''}${m.sellVsMean} %)'}',
+                          style: TextStyle(
+                            color: (m.sellVsMean ?? 0) > 0
+                                ? EdnaTheme.ok
+                                : null,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         if (ships.isNotEmpty)
           EdnaPanel(
             key: const ValueKey('station-ships'),
@@ -120,3 +196,22 @@ class _StationViewState extends State<StationView> {
     ),
   );
 }
+
+/// The order of [sort]: names A to Z, prices and the position to the mean
+/// price highest first.
+int Function(MarketItem, MarketItem) sortMarket(final MarketSort sort) =>
+    switch (sort) {
+      MarketSort.name => (a, b) => a.name.compareTo(b.name),
+      MarketSort.sell =>
+        (a, b) => b.sellPrice != a.sellPrice
+            ? b.sellPrice.compareTo(a.sellPrice)
+            : a.name.compareTo(b.name),
+      MarketSort.buy =>
+        (a, b) => b.buyPrice != a.buyPrice
+            ? b.buyPrice.compareTo(a.buyPrice)
+            : a.name.compareTo(b.name),
+      MarketSort.mean => (a, b) {
+        final c = (b.sellVsMean ?? -1000).compareTo(a.sellVsMean ?? -1000);
+        return c != 0 ? c : a.name.compareTo(b.name);
+      },
+    };
