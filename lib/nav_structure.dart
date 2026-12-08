@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 ///
 /// Nothing is ever left out: a page which cannot be shown now (the game is
 /// not running, the server is out of reach) says so itself.
-enum NavSection { cmdr, vehicle, nav, comms, more }
+enum NavSection { cmdr, vehicle, nav, comms, camera, news }
 
 /// One page of a [NavSection], an entry of the bottom navigation bar.
 class NavItem {
@@ -50,10 +50,8 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('comms', Icons.forum_outlined, 'Messages'),
     NavItem('feed', Icons.notifications_none, 'Feed'),
   ],
-  NavSection.more: [
-    NavItem('galnet_news', Icons.newspaper, 'Galnet'),
-    NavItem('camera_suite', Icons.photo_camera, 'Camera'),
-  ],
+  NavSection.camera: [NavItem('camera_suite', Icons.photo_camera, 'Camera')],
+  NavSection.news: [NavItem('galnet_news', Icons.newspaper, 'Galnet')],
 };
 
 /// The section [page] belongs to; `null` for pages outside of the navigation
@@ -107,7 +105,8 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
       NavSection.vehicle => vehicleSectionTitle(location),
       NavSection.nav => tr('Nav'),
       NavSection.comms => tr('Comms'),
-      NavSection.more => tr('More'),
+      NavSection.camera => tr('Camera'),
+      NavSection.news => tr('News'),
     };
 
 String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
@@ -120,7 +119,8 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
       },
       NavSection.nav => tr('Galaxy Map, System Map, Route'),
       NavSection.comms => tr('Messages & Feed'),
-      NavSection.more => tr('Galnet News & Camera'),
+      NavSection.camera => tr('Photo & Free Camera'),
+      NavSection.news => tr('Latest Galnet Intel'),
     };
 
 IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
@@ -129,7 +129,8 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
       NavSection.vehicle => vehicleSectionIcon(location),
       NavSection.nav => Icons.explore_outlined,
       NavSection.comms => Icons.forum_outlined,
-      NavSection.more => Icons.more_horiz,
+      NavSection.camera => Icons.photo_camera,
+      NavSection.news => Icons.newspaper,
     };
 
 /// The side navigation: the sections, always all of them, the one of

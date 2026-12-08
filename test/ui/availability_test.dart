@@ -30,7 +30,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('No connection to the server'), findsOneWidget);
     // Nothing is hidden: every section is listed, the page tells.
-    for (final section in ['CMDR', 'SHIP', 'NAV', 'COMMS', 'MORE']) {
+    for (final section in ['CMDR', 'SHIP', 'NAV', 'COMMS', 'CAMERA', 'NEWS']) {
       expect(find.text(section), findsOneWidget, reason: section);
     }
     expect(find.byKey(const ValueKey('sub-navigation')), findsOneWidget);
@@ -39,7 +39,7 @@ void main() {
     serverLinkState.value = ServerLinkState.connected;
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('COMMS'), findsOneWidget);
-    expect(find.text('MORE'), findsOneWidget);
+    expect(find.text('NEWS'), findsOneWidget);
     serverLinkState.value = null;
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 5));
