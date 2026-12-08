@@ -23,6 +23,9 @@ const _edsmApiKey = 'edsm.apiKey';
 const _edsmSendDataKey = 'edsm.sendData';
 const _edsmSendDataSinceKey = 'edsm.sendDataSince';
 const _edsmQueueKey = 'edsm.journalQueue';
+const _eddnSendDataKey = 'eddn.sendData';
+const _eddnSendDataSinceKey = 'eddn.sendDataSince';
+const _eddnQueueKey = 'eddn.queue';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
 const _miningHighlightsKey = 'mining.highlights';
@@ -382,8 +385,13 @@ class EdnaAppSettings with ChangeNotifier {
   ///
   /// What is handed over is what `inaraEventOf` picks out of the journal, and
   /// only by the instance which reads that journal, see `Inara`.
+  ///
+  /// Never on without an Inara API key: nothing goes to Inara without one,
+  /// whatever was switched on before the key was removed.
   bool get inaraSendData =>
-      _isInitialized ? _preferences.getBool(_inaraSendDataKey) ?? false : false;
+      _isInitialized &&
+      (inaraApiKey?.isNotEmpty ?? false) &&
+      (_preferences.getBool(_inaraSendDataKey) ?? false);
 
   set inaraSendData(final bool enabled) {
     _preferences
@@ -406,8 +414,16 @@ class EdnaAppSettings with ChangeNotifier {
 
   /// Whether the player lets E.D.N.A. send their journal to their EDSM
   /// travel log, off until they say otherwise; see `EdsmJournalUpload`.
+  ///
+  /// Never on without an EDSM API key: nothing goes to EDSM without one,
+  /// whatever was switched on before the key was removed.
   bool get edsmSendData =>
-      _isInitialized ? _preferences.getBool(_edsmSendDataKey) ?? false : false;
+      _isInitialized &&
+      (edsmApiKey?.isNotEmpty ?? false) &&
+      _edsmSendDataStored;
+
+  bool get _edsmSendDataStored =>
+      _preferences.getBool(_edsmSendDataKey) ?? false;
 
   /// Since when [edsmSendData] is on: older events are not sent.
   DateTime? get edsmSendDataSince => _isInitialized
@@ -417,7 +433,7 @@ class EdnaAppSettings with ChangeNotifier {
   set edsmSendData(final bool enabled) {
     if (!_isInitialized) return;
     // Switched on just now: from now on. Already on: since then.
-    final since = enabled && !edsmSendData
+    final since = enabled && !_edsmSendDataStored
         ? DateTime.now().toUtc().toIso8601String()
         : null;
     Future.wait([
@@ -451,6 +467,53 @@ class EdnaAppSettings with ChangeNotifier {
     if (!_isInitialized) return;
     // No listeners: nothing shown depends on it, and it changes often.
     unawaited(_preferences.setStringList(_edsmQueueKey, events));
+  }
+
+  /// Whether the player lets E.D.N.A. send what they find to EDDN, off until
+  /// they say otherwise; see `EddnUpload`.
+  bool get eddnSendData =>
+      _isInitialized ? _preferences.getBool(_eddnSendDataKey) ?? false : false;
+
+  /// Since when [eddnSendData] is on: older events are not sent.
+  DateTime? get eddnSendDataSince => _isInitialized
+      ? DateTime.tryParse(_preferences.getString(_eddnSendDataSinceKey) ?? '')
+      : null;
+
+  set eddnSendData(final bool enabled) {
+    if (!_isInitialized) return;
+    final since = enabled && !eddnSendData
+        ? DateTime.now().toUtc().toIso8601String()
+        : null;
+    Future.wait([
+      _preferences.setBool(_eddnSendDataKey, enabled),
+      if (since != null)
+        _preferences.setString(_eddnSendDataSinceKey, since)
+      else if (!enabled)
+        _preferences.remove(_eddnSendDataSinceKey),
+    ]).then(
+      (_) {
+        notifyListeners();
+        return true;
+      },
+      onError: (error, stackTrace) {
+        logger.e(
+          'Error while saving settings.',
+          error: error,
+          stackTrace: stackTrace is StackTrace ? stackTrace : null,
+        );
+        return false;
+      },
+    );
+  }
+
+  /// The messages waiting for EDDN, as JSON: kept over a restart.
+  List<String> get eddnQueue => _isInitialized
+      ? _preferences.getStringList(_eddnQueueKey) ?? const []
+      : const [];
+
+  set eddnQueue(final List<String> messages) {
+    if (!_isInitialized) return;
+    unawaited(_preferences.setStringList(_eddnQueueKey, messages));
   }
 
   /// The feed categories (`FeedCategory.name`) which show no toast on this

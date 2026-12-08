@@ -78,7 +78,8 @@ class GalaxyService {
       _recorded = jumps.length;
       await _visited.record(fresh);
     }
-    if (_nearbyOf != current.name) {
+    // Not for every system the start replays of the journal passes.
+    if (_nearbyOf != current.name && !session.isLoading) {
       _nearbyOf = current.name;
       _nearby = const [];
       // Show what is known right away; EDSM follows.

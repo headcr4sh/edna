@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:convert' show jsonDecode;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -7,6 +7,7 @@ import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
+import 'package:edna/edsm/edsm_throttle.dart';
 import 'package:http/http.dart' as http;
 
 /// The account of the player at EDSM, as far as E.D.N.A. uses it: the API key
@@ -25,7 +26,7 @@ class EdsmAccount with ChangeNotifier {
   EdsmAccount({
     final http.Client Function()? client,
     this._host = 'www.edsm.net',
-  }) : _client = client ?? http.Client.new;
+  }) : _client = (() => EdsmClient((client ?? http.Client.new)()));
 
   static final EdsmAccount instance = EdsmAccount();
 
@@ -48,6 +49,12 @@ class EdsmAccount with ChangeNotifier {
   /// checked again.
   ({String key, String name})? _checked;
 
+  /// After EDSM could not be asked: not again before this, however often
+  /// the session changes - every journal event would ask again otherwise.
+  static const Duration retryAfter = Duration(minutes: 5);
+  DateTime? _retryAt;
+  Timer? _retryTimer;
+
   /// Follows the commander of [session] and the key of [settings].
   void start([final SessionStorage? session, final EdnaAppSettings? settings]) {
     stop();
@@ -65,6 +72,9 @@ class EdsmAccount with ChangeNotifier {
     _settings = null;
     _checked = null;
     _commander = null;
+    _retryAt = null;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _set(CommanderMatch.notConfigured);
   }
 
@@ -85,6 +95,7 @@ class EdsmAccount with ChangeNotifier {
   /// Checks the key again, e.g. after EDSM could not be reached.
   Future<void> recheck() async {
     _checked = null;
+    _retryAt = null;
     await _verify();
   }
 
@@ -107,12 +118,23 @@ class EdsmAccount with ChangeNotifier {
       return;
     }
     if (!ExternalAccess.allowed) return;
+    final retryAt = _retryAt;
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) return;
+    _retryAt = null;
     _checked = (key: key, name: name);
     _set(CommanderMatch.checking);
     final result = await _ask(key, name);
     // The key or the commander changed meanwhile: that answer is stale.
     if (_checked?.key != key || _checked?.name != name) return;
-    if (result == CommanderMatch.unavailable) _checked = null;
+    if (result == CommanderMatch.unavailable) {
+      _checked = null;
+      final blocked = EdsmThrottle.instance.blockedUntil;
+      var at = DateTime.now().add(retryAfter);
+      if (blocked != null && blocked.isAfter(at)) at = blocked;
+      _retryAt = at;
+      _retryTimer?.cancel();
+      _retryTimer = Timer(at.difference(DateTime.now()), _update);
+    }
     _set(result);
   }
 

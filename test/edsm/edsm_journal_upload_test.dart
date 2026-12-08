@@ -170,8 +170,13 @@ void main() {
       for (var i = 0; i < 120; i++) {
         upload.onEvent(ev('Scan', {'BodyName': 'B $i'}));
       }
-      // Full batches go at once, the rest with the next round.
-      await until(() => posted.length == 2);
+      // A full batch goes at once; the next not before a pause, the rest
+      // with the next round.
+      await until(() => posted.length == 1);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(posted, hasLength(1));
+      expect(upload.queue.length, 71);
+      await upload.flush();
       expect(upload.queue.length, 21);
       await upload.flush();
       expect(posted.map((b) => b.length), [50, 50, 21]);

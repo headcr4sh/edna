@@ -1,0 +1,339 @@
+import 'dart:async' show StreamSubscription, Timer, unawaited;
+import 'dart:convert' show jsonDecode, jsonEncode, utf8;
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/eddn/eddn_messages.dart';
+import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/player_journal/player_journal.dart'
+    show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
+import 'package:edna/version.dart' show ednaVersion;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, ValueNotifier, debugPrint, kDebugMode;
+import 'package:http/http.dart' as http;
+
+/// What became of the last attempt to send to EDDN.
+enum EddnUploadResult {
+  /// Nothing tried yet.
+  none,
+
+  /// EDDN took the message.
+  ok,
+
+  /// EDDN could not be reached; the messages are tried again.
+  failed,
+
+  /// EDDN refused a message (an outdated or invalid one): it was dropped.
+  refused,
+}
+
+/// The state of the EDDN upload, for the preferences, the info panel and -
+/// as the `eddnUpload` state section - for clients.
+final class EddnUploadStatus {
+  const EddnUploadStatus({
+    this.enabled = false,
+    this.queued = 0,
+    this.sent = 0,
+    this.refused = 0,
+    this.result = EddnUploadResult.none,
+    this.at,
+  });
+
+  final bool enabled;
+  final int queued;
+
+  /// Messages EDDN took, and refused, since E.D.N.A. started.
+  final int sent;
+  final int refused;
+  final EddnUploadResult result;
+  final DateTime? at;
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'queued': queued,
+    'sent': sent,
+    'refused': refused,
+    'result': result.name,
+    'at': ?at?.toUtc().toIso8601String(),
+  };
+
+  static EddnUploadStatus? tryFromJson(final Object? json) {
+    if (json is! Map) return null;
+    int count(final String key) => json[key] is int ? json[key] as int : 0;
+    return EddnUploadStatus(
+      enabled: json['enabled'] == true,
+      queued: count('queued'),
+      sent: count('sent'),
+      refused: count('refused'),
+      result:
+          EddnUploadResult.values.asNameMap()[json['result']] ??
+          EddnUploadResult.none,
+      at: DateTime.tryParse('${json['at']}'),
+    );
+  }
+}
+
+/// The upload status of the server, on clients: from the `eddnUpload` state
+/// section; `null` while the server does not tell.
+final ValueNotifier<EddnUploadStatus?> serverEddnUploadStatus =
+    ValueNotifier<EddnUploadStatus?>(null);
+
+/// Sends what the player finds to EDDN, if they opted in
+/// (`EdnaAppSettings.eddnSendData`): systems, bodies, signals and stations
+/// of the journal, markets, outfitting, shipyards and plotted routes of its
+/// companion files, see [EddnMessageBuilder].
+///
+/// * Only events from after the opt-in and of the last [maxAge] - what the
+///   start replays of the journal is old news - and none of a beta or of the
+///   legacy game.
+/// * EDDN needs no key: the uploader is told by a hash of the commander name,
+///   never the name itself.
+/// * One message per request, in order. What could not be sent is tried
+///   again, with a growing pause, and is kept over a restart; what EDDN
+///   refuses is dropped.
+/// * Debug builds send to the test schemas (`.../test`), as EDDN asks of
+///   software under development.
+///
+/// Runs where the journal is read only.
+class EddnUpload with ChangeNotifier {
+  EddnUpload({
+    final http.Client Function()? client,
+    this.url = 'https://eddn.edcd.io:4430/upload/',
+    final EdnaAppSettings? settings,
+    this.interval = const Duration(seconds: 10),
+    final bool? testSchemas,
+  }) : _client = client ?? http.Client.new,
+       _settingsOverride = settings,
+       testSchemas = testSchemas ?? kDebugMode;
+
+  static final EddnUpload instance = EddnUpload();
+
+  /// At most this many messages wait; the oldest go first.
+  static const int maxQueued = 500;
+
+  /// Events older than this are not sent: EDDN is for what is current.
+  static const Duration maxAge = Duration(minutes: 5);
+
+  final http.Client Function() _client;
+  final String url;
+  final Duration interval;
+  final EdnaAppSettings? _settingsOverride;
+
+  /// Whether the test schemas are used instead of the live ones.
+  final bool testSchemas;
+
+  EdnaAppSettings get _settings => _settingsOverride ?? EdnaAppSettings();
+
+  final EddnMessageBuilder _builder = EddnMessageBuilder();
+  StreamSubscription<PlayerJournalEventRecord>? _subscription;
+  Timer? _timer;
+  bool _sending = false;
+  Duration _backoff = Duration.zero;
+
+  /// Complete EDDN messages (with `$schemaRef` and `header`).
+  final List<Map<String, dynamic>> _queue = [];
+
+  int _sent = 0;
+  int _refused = 0;
+  EddnUploadResult _result = EddnUploadResult.none;
+  DateTime? _at;
+
+  /// Schemas EDDN refused, each told once in the log.
+  final Set<String> _refusedSchemas = {};
+
+  EddnUploadStatus get status => EddnUploadStatus(
+    enabled: _settings.eddnSendData,
+    queued: _queue.length,
+    sent: _sent,
+    refused: _refused,
+    result: _result,
+    at: _at,
+  );
+
+  bool get isRunning => _subscription != null;
+
+  /// The messages waiting, for tests.
+  List<Map<String, dynamic>> get queue => List.unmodifiable(_queue);
+
+  void listenTo(final PlayerJournalEventRecordSource source) {
+    stop();
+    _queue.addAll([for (final s in _settings.eddnQueue) ?_decode(s)]);
+    _settings.addListener(_onSettings);
+    if (_queue.isNotEmpty) {
+      _timer = Timer(interval, () => unawaited(flush()));
+    }
+    _subscription = source.stream().listen(
+      onEvent,
+      onDone: () => unawaited(flush()),
+      onError: (final Object error) =>
+          debugPrint('E.D.N.A. EDDN: the journal cannot be followed: $error'),
+    );
+  }
+
+  void stop() {
+    if (_persistTimer != null) _persist();
+    _subscription?.cancel();
+    _subscription = null;
+    _settings.removeListener(_onSettings);
+    _timer?.cancel();
+    _timer = null;
+    _queue.clear();
+    _builder.clear();
+  }
+
+  void _onSettings() {
+    if (!_settings.eddnSendData && _queue.isNotEmpty) {
+      _queue.clear();
+      _persist();
+    }
+    notifyListeners();
+  }
+
+  /// Takes one event of the journal; public for tests.
+  void onEvent(final PlayerJournalEventRecord record) {
+    final messages = _builder.apply(
+      record.rawJson,
+      companion: record.companion,
+    );
+    if (messages.isEmpty || !_settings.eddnSendData) return;
+    final since = _settings.eddnSendDataSince;
+    if (since != null && record.timestamp.isBefore(since)) return;
+    if (DateTime.now().difference(record.timestamp) > maxAge) return;
+    if (_builder.isBeta || _builder.isLegacy) return;
+    final version = _builder.gameVersion;
+    final commander = _builder.commander;
+    // EDDN wants to know the game and the uploader.
+    if (version == null || commander == null) return;
+    for (final m in messages) {
+      _queue.add({
+        r'$schemaRef': testSchemas ? '${m.schema}/test' : m.schema,
+        'header': {
+          'uploaderID': uploaderId(commander),
+          'softwareName': 'E.D.N.A.',
+          'softwareVersion': ednaVersion,
+          'gameversion': version,
+          'gamebuild': _builder.gameBuild ?? '',
+        },
+        'message': m.message,
+      });
+    }
+    while (_queue.length > maxQueued) {
+      _queue.removeAt(0);
+    }
+    _persistSoon();
+    notifyListeners();
+    _timer ??= Timer(_backoff, () => unawaited(flush()));
+  }
+
+  /// The uploader id of [commander]: a hash, the same for the same commander,
+  /// which does not give the name away.
+  static String uploaderId(final String commander) => sha256
+      .convert(utf8.encode('edna:${commander.trim().toLowerCase()}'))
+      .toString()
+      .substring(0, 32);
+
+  /// Sends what is queued, one message after the other.
+  Future<void> flush() async {
+    _timer?.cancel();
+    _timer = null;
+    if (_sending || _queue.isEmpty || !_settings.eddnSendData) return;
+    if (!ExternalAccess.allowed) return;
+    _sending = true;
+    if (_persistTimer != null) _persist();
+    try {
+      while (_queue.isNotEmpty && _settings.eddnSendData) {
+        final message = _queue.first;
+        final outcome = await _post(message);
+        if (outcome == null) {
+          _retryLater();
+          return;
+        }
+        _queue.removeAt(0);
+        if (outcome) {
+          _sent++;
+          _backoff = Duration.zero;
+          _setResult(EddnUploadResult.ok);
+        } else {
+          _refused++;
+          _setResult(EddnUploadResult.refused);
+        }
+      }
+      _persist();
+    } finally {
+      _sending = false;
+    }
+  }
+
+  void _retryLater() {
+    _persist();
+    _backoff = _backoff == Duration.zero
+        ? const Duration(seconds: 30)
+        : _backoff * 2 > const Duration(minutes: 15)
+        ? const Duration(minutes: 15)
+        : _backoff * 2;
+    _setResult(EddnUploadResult.failed);
+    _timer = Timer(_backoff, () => unawaited(flush()));
+  }
+
+  void _setResult(final EddnUploadResult result) {
+    _result = result;
+    _at = DateTime.now();
+    notifyListeners();
+  }
+
+  /// `true` if EDDN took [message], `false` if it refused it (not worth
+  /// sending again), `null` if it should be tried again.
+  Future<bool?> _post(final Map<String, dynamic> message) async {
+    final client = _client();
+    try {
+      final response = await client
+          .post(
+            Uri.parse(url),
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': 'E.D.N.A./$ednaVersion',
+            },
+            body: jsonEncode(message),
+          )
+          .timeout(const Duration(seconds: 30));
+      final status = response.statusCode;
+      if (status == 200) return true;
+      if (status == 429 || status >= 500) return null;
+      // 400 (invalid), 413 (too large), 426 (outdated schema): this message
+      // will not do, however often it is sent. Told once per schema.
+      final schema = '${message[r'$schemaRef']}';
+      if (_refusedSchemas.add('$schema $status')) {
+        debugPrint(
+          'E.D.N.A. EDDN: $schema refused ($status): '
+          '${response.body.length > 300 ? response.body.substring(0, 300) : response.body}',
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. EDDN: upload failed: $error');
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
+  void _persist() {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    _settings.eddnQueue = [for (final m in _queue) jsonEncode(m)];
+  }
+
+  Timer? _persistTimer;
+  void _persistSoon() => _persistTimer ??= Timer(persistDelay, _persist);
+
+  static const Duration persistDelay = Duration(seconds: 2);
+
+  static Map<String, dynamic>? _decode(final String s) {
+    try {
+      final d = jsonDecode(s);
+      return d is Map<String, dynamic> ? d : null;
+    } on FormatException {
+      return null;
+    }
+  }
+}

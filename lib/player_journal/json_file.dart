@@ -1,21 +1,21 @@
-import 'dart:async' show StreamSubscription;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode;
 import 'dart:developer' as dev;
-import 'dart:io' show File, FileSystemModifyEvent, FileSystemEvent;
+import 'dart:io' show File, FileSystemEvent, FileSystemModifyEvent;
+
 import 'package:async/async.dart' show StreamGroup;
-import 'package:flutter/material.dart' show ChangeNotifier;
+import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
 
+/// A JSON file the game rewrites now and then - `Status.json` - and what it
+/// last said, as [model].
+///
+/// The game rewrites the file in place: whoever reads at the wrong moment
+/// finds it empty or half written. Such a read is no news - [model] keeps
+/// what the file said before, and the file is read again a moment later.
+/// Only a file which is gone takes the model away. Listeners hear of
+/// changes of the content only.
 class JsonFile<M> with ChangeNotifier {
-  final File _file;
-  M? _model;
-  late StreamSubscription<FileSystemEvent> _subscription;
-
-  M? get model => _model;
-
-  JsonFile({
-    required this._file,
-    required M Function(Map<String, dynamic>) decoder,
-  }) {
+  JsonFile({required this._file, required this._decoder}) {
     // Initial event, because the file might already contain data which
     // we want to consume before the file is being replaced.
     final initialEvent = FileSystemModifyEvent(_file.path, false, true);
@@ -26,46 +26,95 @@ class JsonFile<M> with ChangeNotifier {
       _file.parent.watch(events: FileSystemEvent.all),
     ]);
     dev.log('Watching file: "${_file.path}"', name: 'JsonFile');
-    _subscription = events.listen(
-      (data) {
-        if (data.path != _file.path) {
-          return;
-        }
-        if ([
-          FileSystemEvent.create,
-          FileSystemEvent.modify,
-        ].contains(data.type)) {
-          try {
-            if (_file.existsSync()) {
-              final content = _file.readAsStringSync().trim();
-              if (content.isNotEmpty) {
-                _model = decoder(jsonDecode(content) as Map<String, dynamic>);
-              } else {
-                _model = null;
-              }
-            } else {
-              _model = null;
-            }
-          } catch (e) {
-            _model = null;
-            // File might be empty, deleted, or mid-write. Only rethrow if it wasn't initial read and not a format/file issue.
-            if (data != initialEvent && e is! FormatException) {
-              rethrow;
-            }
-          } finally {
-            notifyListeners();
-          }
-        }
-      },
-      // TODO implement error handling by implementing onError
-      cancelOnError: true,
-    );
-    _subscription.resume();
+    _subscription = events.listen((final data) {
+      // Whatever happened to the file - written, created, deleted, moved -
+      // what it says now is read.
+      if (data.path == _file.path) _read();
+    }, onError: (final Object error) => dev.log('$error', name: 'JsonFile'));
+  }
+
+  /// How long after a read of a half written file it is read again.
+  @visibleForTesting
+  static Duration retryDelay = const Duration(milliseconds: 50);
+
+  /// How often in a row a half written file is read again.
+  static const int maxRetries = 5;
+
+  final File _file;
+  final M Function(Map<String, dynamic>) _decoder;
+  late final StreamSubscription<FileSystemEvent> _subscription;
+
+  M? _model;
+  String? _content;
+  Timer? _retry;
+  int _retries = 0;
+
+  M? get model => _model;
+
+  void _read() {
+    _retry?.cancel();
+    _retry = null;
+    final String content;
+    try {
+      if (!_file.existsSync()) {
+        _retries = 0;
+        _set(null, null);
+        return;
+      }
+      content = _file.readAsStringSync().trim();
+    } on Object catch (error) {
+      // Held open by the game (Windows), or gone meanwhile: try again.
+      dev.log('Cannot read ${_file.path}: $error', name: 'JsonFile');
+      _again();
+      return;
+    }
+    if (content == _content) {
+      _retries = 0;
+      return;
+    }
+    if (content.isEmpty) {
+      _again();
+      return;
+    }
+    try {
+      final decoded = jsonDecode(content);
+      if (decoded is! Map<String, dynamic>) {
+        _again();
+        return;
+      }
+      _retries = 0;
+      _set(_decoder(decoded), content);
+    } on FormatException {
+      // Half written.
+      _again();
+    } on Object catch (error) {
+      // Complete JSON of an unexpected shape: keep what was known.
+      _retries = 0;
+      dev.log('Cannot decode ${_file.path}: $error', name: 'JsonFile');
+    }
+  }
+
+  void _again() {
+    if (_retries >= maxRetries) {
+      _retries = 0;
+      return;
+    }
+    _retries++;
+    _retry = Timer(retryDelay, _read);
+  }
+
+  void _set(final M? model, final String? content) {
+    if (content == _content && (model == null) == (_model == null)) return;
+    _model = model;
+    _content = content;
+    notifyListeners();
   }
 
   void close() {
-    _subscription.cancel();
+    _retry?.cancel();
+    unawaited(_subscription.cancel());
     _model = null;
+    _content = null;
   }
 
   @override

@@ -8,6 +8,8 @@ import 'package:edna/missions/mission_model.dart' show Mission;
 import 'package:edna/feed/feed_model.dart' show FeedEntry;
 import 'package:edna/feed/feed_tracker.dart' show FeedTracker;
 import 'package:edna/edsm/edsm_journal_upload.dart';
+import 'package:edna/eddn/eddn_upload.dart'
+    show EddnUpload, EddnUploadStatus, serverEddnUploadStatus;
 import 'package:edna/crime/crime_tracker.dart' show CrimeSheet, CrimeTracker;
 import 'package:edna/community/community_goals.dart'
     show CommunityGoal, CommunityGoalTracker;
@@ -376,6 +378,16 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'eddnUpload',
+        produce: () => EddnUpload.instance.isRunning
+            ? EddnUpload.instance.status.toJson()
+            : null,
+        apply: (json) =>
+            serverEddnUploadStatus.value = EddnUploadStatus.tryFromJson(json),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'route',
         produce: () => navRoute.isEmpty ? null : navRoute.toJson(),
         apply: (json) =>
@@ -639,6 +651,11 @@ class SessionStorage with ChangeNotifier {
         _isLoading = false;
         _onStatus();
         _checkMissions();
+        // What waited for the replay to end - the EDSM look-ups of the
+        // system, galaxy and cargo services - goes now.
+        trackerChanges.value++;
+        jumpLogChanges.value++;
+        cargoChanges.value++;
         notifyListeners();
         // The replayed log may be the one of a game which crashed.
         _watchGameProcess();

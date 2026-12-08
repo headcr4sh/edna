@@ -68,7 +68,15 @@ void main() {
   test('no user visible text is left untranslated', () {
     // Text('…'), title: '…', tooltip: '…' and the like with a literal which
     // is not wrapped in tr(). Names which are no words are fine.
-    final allowed = <String>{'E.D.N.A.', 'Galnet', 'EDSM', 'Inara', 'Frontier', 'SRV'};
+    final allowed = <String>{
+      'E.D.N.A.',
+      'Galnet',
+      'EDSM',
+      'EDDN',
+      'Inara',
+      'Frontier',
+      'SRV',
+    };
     final literal = RegExp(
       r'''(?:\bText\(|\bSelectableText\(|\b(?:title|subtitle|label|labelText|hintText|helperText|tooltip|semanticLabel)\s*:\s*(?:const\s+)?(?:Text\()?)\s*(?:const\s+)?(['"])((?:\\.|(?!\1).)*)\1''',
       dotAll: true,

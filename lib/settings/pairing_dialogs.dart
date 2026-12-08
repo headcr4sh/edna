@@ -446,7 +446,8 @@ class PairedServersList extends StatelessWidget {
             for (final svc in discovered)
               ListTile(
                 leading: const Icon(Icons.dns_outlined),
-                title: Text(svc.name),
+                key: ValueKey('discovered-${svc.serverId ?? svc.name}'),
+                title: Text(svc.displayName),
                 subtitle: Text(
                   [
                     svc.endpoint,
@@ -459,7 +460,7 @@ class PairedServersList extends StatelessWidget {
                     context,
                     host: svc.host,
                     port: svc.port,
-                    serverName: svc.name,
+                    serverName: svc.displayName,
                   ),
                 ),
               ),

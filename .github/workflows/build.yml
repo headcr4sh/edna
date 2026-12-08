@@ -131,13 +131,18 @@ jobs:
         run: |
           mkdir -p dist
           case "${{ matrix.artifact }}" in
-            edna-linux-x64)   cp -R build/linux/x64/release/bundle/. dist/ ;;
+            # A tarball keeps the executable bit of `edna`, which the zip of
+            # upload-artifact (and a zip of the release) would lose.
+            edna-linux-x64)
+              tar -czf "dist/edna-linux-x64-${{ steps.version.outputs.full }}.tar.gz" \
+                -C build/linux/x64/release --transform 's,^bundle,edna,' bundle ;;
             edna-windows-x64) cp -R build/windows/x64/runner/Release/. dist/ ;;
             edna-macos-arm64) ditto -c -k --keepParent build/macos/Build/Products/Release/EDNA.app dist/EDNA.app.zip ;;
             edna-android)
               for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
                 abi=$(basename "$apk" -release.apk); abi=${abi#app-}
-                cp "$apk" "dist/edna-${{ steps.version.outputs.full }}-$abi.apk"
+                # Named like the other downloads: edna-<os>-<arch>-<version>.
+                cp "$apk" "dist/edna-android-$abi-${{ steps.version.outputs.full }}.apk"
               done ;;
           esac
 
@@ -171,6 +176,9 @@ jobs:
             name=$(basename "$dir")
             if compgen -G "$dir*.apk" >/dev/null; then
               cp "$dir"*.apk release/
+            elif compgen -G "$dir*.tar.gz" >/dev/null; then
+              # Linux: already packed, with its executable bit.
+              cp "$dir"*.tar.gz release/
             elif [ -f "$dir/EDNA.app.zip" ]; then
               cp "$dir/EDNA.app.zip" "release/$name.zip"
             else

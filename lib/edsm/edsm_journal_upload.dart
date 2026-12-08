@@ -10,6 +10,7 @@ import 'package:edna/player_journal/player_journal.dart'
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueNotifier, debugPrint;
+import 'package:edna/edsm/edsm_throttle.dart';
 import 'package:http/http.dart' as http;
 
 /// What became of the last attempt to send to EDSM.
@@ -103,13 +104,22 @@ class EdsmJournalUpload with ChangeNotifier {
     final EdnaAppSettings? settings,
     final EdsmAccount? account,
     this.interval = const Duration(seconds: 30),
-  }) : _client = client ?? http.Client.new,
+  }) : _client = (() => EdsmClient((client ?? http.Client.new)())),
        _settingsOverride = settings,
        _accountOverride = account;
 
   static final EdsmJournalUpload instance = EdsmJournalUpload();
 
   static const int batchSize = 50;
+
+  /// The least time between two batches, when many wait.
+  static const Duration batchGap = Duration(seconds: 10);
+
+  DateTime? _lastSent;
+  bool get _recentlySent {
+    final last = _lastSent;
+    return last != null && DateTime.now().difference(last) < batchGap;
+  }
 
   /// At most this many events wait; the oldest go first.
   static const int maxQueued = 2000;
@@ -229,10 +239,21 @@ class EdsmJournalUpload with ChangeNotifier {
     }
     _persistSoon();
     notifyListeners();
-    if (json['event'] == 'Shutdown' || _queue.length >= batchSize) {
+    // A full batch goes soon, the rest with the next round - and while
+    // EDSM is not answering, nothing goes before the pause is over.
+    if (_backoff == Duration.zero &&
+        (json['event'] == 'Shutdown' ||
+            (_queue.length >= batchSize && !_recentlySent))) {
       unawaited(flush());
     } else {
-      _timer ??= Timer(interval + _backoff, () => unawaited(flush()));
+      _timer ??= Timer(
+        _backoff > Duration.zero
+            ? _backoff
+            : _queue.length >= batchSize
+            ? batchGap
+            : interval,
+        () => unawaited(flush()),
+      );
     }
   }
 
@@ -329,6 +350,7 @@ class EdsmJournalUpload with ChangeNotifier {
         _persist();
       } else {
         final ok = await _post(commander!, key, wanted);
+        _lastSent = DateTime.now();
         if (ok == null) {
           _retryLater();
           return;
@@ -352,7 +374,7 @@ class EdsmJournalUpload with ChangeNotifier {
     }
     if (_queue.isNotEmpty) {
       _timer ??= Timer(
-        _queue.length >= batchSize ? Duration.zero : interval,
+        _queue.length >= batchSize ? batchGap : interval,
         () => unawaited(flush()),
       );
     }
@@ -365,7 +387,13 @@ class EdsmJournalUpload with ChangeNotifier {
         ? const Duration(minutes: 15)
         : _backoff * 2;
     _setResult(EdsmUploadResult.failed);
-    _timer = Timer(_backoff, () => unawaited(flush()));
+    // After a 429 EDSM says when it is fine again.
+    final blocked = EdsmThrottle.instance.blockedUntil;
+    final wait = blocked == null
+        ? Duration.zero
+        : blocked.difference(DateTime.now());
+    _timer?.cancel();
+    _timer = Timer(wait > _backoff ? wait : _backoff, () => unawaited(flush()));
   }
 
   void _setResult(final EdsmUploadResult result) {

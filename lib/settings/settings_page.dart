@@ -15,6 +15,7 @@ import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
+import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:flutter/material.dart';
 import 'package:settings_ui/settings_ui.dart'
     show CustomSettingsTile, SettingsList, SettingsSection, SettingsThemeData;
@@ -137,33 +138,6 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection(
             title: Text(tr('Behavior')),
             tiles: [
-              CustomSettingsTile(
-                child: ListenableBuilder(
-                  listenable: EdnaTrust(),
-                  builder: (final context, _) => _SettingTile(
-                    leading: const Icon(Icons.badge_outlined),
-                    title: tr('Device Name'),
-                    value:
-                        EdnaTrust().deviceName +
-                        (EdnaTrust().hasChosenName ? '' : tr(' (default)')),
-                    description: Text(
-                      tr(
-                        'How this device is shown on the devices it is paired '
-                        'with. Leave empty to use the name of the device.',
-                      ),
-                    ),
-                    onTap: () => _showTextDialog(
-                      title: tr('Device Name'),
-                      hint: tr('Name of this device'),
-                      value: EdnaTrust().hasChosenName
-                          ? EdnaTrust().deviceName
-                          : '',
-                      save: (final name) =>
-                          unawaited(EdnaTrust().renameDevice(name)),
-                    ),
-                  ),
-                ),
-              ),
               if (selectableModes.length > 1)
                 CustomSettingsTile(
                   child: _SettingTile(
@@ -200,42 +174,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-              if (_settings.mode == EdnaAppMode.client)
-                CustomSettingsTile(
-                  child: ListenableBuilder(
-                    listenable: serverConnectionIssue,
-                    builder: (final context, _) => _SettingTile(
-                      leading: const Icon(Icons.wifi_find_outlined),
-                      title: tr('E.D.N.A Servers'),
-                      description: Text(
-                        serverConnectionIssue.value ??
-                            tr(
-                              'Servers are paired once and then trusted by '
-                              'their certificate. Tap a server to use it.',
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (_settings.mode == EdnaAppMode.client)
-                CustomSettingsTile(
-                  child: PairedServersList(
-                    selectedId: _settings.serverId,
-                    onSelected: _selectServer,
-                  ),
-                ),
-              if (_settings.mode == EdnaAppMode.server)
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.devices_outlined),
-                    title: tr('Paired Devices'),
-                    description: Text(
-                      tr('Only paired devices can connect to this server.'),
-                    ),
-                  ),
-                ),
-              if (_settings.mode == EdnaAppMode.server)
-                const CustomSettingsTile(child: PairedClientsList()),
               // A client reads the journal of the server, not of this machine.
               if (_settings.mode != EdnaAppMode.client)
                 CustomSettingsTile(
@@ -252,6 +190,77 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
+          // Pairing: what this device is called to the others, and the
+          // servers (in client mode) or clients (in server mode) it trusts.
+          if (_settings.mode != EdnaAppMode.dummy)
+            SettingsSection(
+              title: Text(tr('Paired Devices')),
+              tiles: [
+                CustomSettingsTile(
+                  child: ListenableBuilder(
+                    listenable: EdnaTrust(),
+                    builder: (final context, _) => _SettingTile(
+                      leading: const Icon(Icons.badge_outlined),
+                      title: tr('Device Name'),
+                      value:
+                          EdnaTrust().deviceName +
+                          (EdnaTrust().hasChosenName ? '' : tr(' (default)')),
+                      description: Text(
+                        tr(
+                          'How this device is shown on the devices it is paired '
+                          'with. Leave empty to use the name of the device.',
+                        ),
+                      ),
+                      onTap: () => _showTextDialog(
+                        title: tr('Device Name'),
+                        hint: tr('Name of this device'),
+                        value: EdnaTrust().hasChosenName
+                            ? EdnaTrust().deviceName
+                            : '',
+                        save: (final name) =>
+                            unawaited(EdnaTrust().renameDevice(name)),
+                      ),
+                    ),
+                  ),
+                ),
+                if (_settings.mode == EdnaAppMode.client)
+                  CustomSettingsTile(
+                    child: ListenableBuilder(
+                      listenable: serverConnectionIssue,
+                      builder: (final context, _) => _SettingTile(
+                        leading: const Icon(Icons.wifi_find_outlined),
+                        title: tr('E.D.N.A Servers'),
+                        description: Text(
+                          serverConnectionIssue.value ??
+                              tr(
+                                'Servers are paired once and then trusted by '
+                                'their certificate. Tap a server to use it.',
+                              ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_settings.mode == EdnaAppMode.client)
+                  CustomSettingsTile(
+                    child: PairedServersList(
+                      selectedId: _settings.serverId,
+                      onSelected: _selectServer,
+                    ),
+                  ),
+                if (_settings.mode == EdnaAppMode.server)
+                  CustomSettingsTile(
+                    child: _SettingTile(
+                      leading: const Icon(Icons.devices_outlined),
+                      title: tr('Clients'),
+                      description: Text(
+                        tr('Only paired devices can connect to this server.'),
+                      ),
+                    ),
+                  ),
+                if (_settings.mode == EdnaAppMode.server)
+                  const CustomSettingsTile(child: PairedClientsList()),
+              ],
+            ),
           // Only a server instance logs in and out of Frontier; other instances
           // just show how it went in the status and information dialog.
           if (_settings.mode == EdnaAppMode.server)
@@ -384,11 +393,16 @@ class _SettingsPageState extends State<SettingsPage> {
                         'request per minute. Off until you say otherwise.',
                       ),
                     ),
+                    // Without a key nothing may go to Inara: the switch
+                    // stays off and cannot be turned on.
                     trailing: Switch(
+                      key: const ValueKey('inara-send'),
                       value: _settings.inaraSendData,
-                      onChanged: (final bool enabled) => setState(() {
-                        _settings.inaraSendData = enabled;
-                      }),
+                      onChanged: _settings.inaraApiKey?.isNotEmpty == true
+                          ? (final bool enabled) => setState(() {
+                              _settings.inaraSendData = enabled;
+                            })
+                          : null,
                     ),
                   ),
                 ),
@@ -483,9 +497,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         trailing: Switch(
                           key: const ValueKey('edsm-send'),
                           value: _settings.edsmSendData,
-                          onChanged: (final bool enabled) => setState(() {
-                            _settings.edsmSendData = enabled;
-                          }),
+                          // Without a key nothing may go to EDSM.
+                          onChanged: _settings.edsmApiKey?.isNotEmpty == true
+                              ? (final bool enabled) => setState(() {
+                                  _settings.edsmSendData = enabled;
+                                })
+                              : null,
                         ),
                       );
                     },
@@ -511,6 +528,52 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         onTap: () => unawaited(account.recheck()),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          // Only a server instance reads the journal: it is the one which
+          // sends to EDDN, see `EddnUpload`.
+          if (_settings.mode == EdnaAppMode.server)
+            SettingsSection(
+              title: const Text('EDDN'),
+              tiles: [
+                CustomSettingsTile(
+                  child: ListenableBuilder(
+                    listenable: EddnUpload.instance,
+                    builder: (final BuildContext context, final Widget? _) {
+                      final upload = EddnUpload.instance.status;
+                      return _SettingTile(
+                        leading: const Icon(Icons.hub_outlined),
+                        title: tr('Send data to EDDN'),
+                        value: upload.enabled
+                            ? tr('{queued} waiting, {sent} sent', {
+                                'queued': upload.queued,
+                                'sent': upload.sent,
+                              })
+                            : null,
+                        description: Text(
+                          tr(
+                            'Shares what you find with the Elite Dangerous '
+                            'Data Network, which feeds Spansh, EDSM, Inara '
+                            'and the rest: systems, bodies, signals, markets, '
+                            'outfitting, shipyards and plotted routes - '
+                            'without anything personal. You are known to it '
+                            'by a hash of your commander name, not the name. '
+                            'Only what happens after you switch this on, '
+                            'nothing of a beta or the legacy game. Off until '
+                            'you say otherwise.',
+                          ),
+                        ),
+                        trailing: Switch(
+                          key: const ValueKey('eddn-send'),
+                          value: _settings.eddnSendData,
+                          onChanged: (final bool enabled) => setState(() {
+                            _settings.eddnSendData = enabled;
+                          }),
+                        ),
                       );
                     },
                   ),

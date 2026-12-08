@@ -13,6 +13,7 @@ import 'package:edna/version.dart' show ednaVersionDisplay;
 import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/edsm/edsm_journal_upload.dart';
+import 'package:edna/eddn/eddn_upload.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart'
     show
@@ -63,6 +64,8 @@ class InfoPage extends StatelessWidget {
         serverConnectionIssue,
         EdsmJournalUpload.instance,
         serverEdsmUploadStatus,
+        EddnUpload.instance,
+        serverEddnUploadStatus,
       ]),
       builder: (final context, _) {
         final status = ServerStatus.instance;
@@ -155,6 +158,28 @@ class InfoPage extends StatelessWidget {
                     rows: [
                       if (upload.enabled) (tr('Waiting'), '${upload.queued}'),
                       if (upload.enabled) (tr('Sent'), '${upload.sent}'),
+                      if (upload.at != null)
+                        (tr('Last try'), _time(upload.at!)),
+                    ],
+                    footnote: tr(
+                      'Switch it on and off in the preferences of the server.',
+                    ),
+                  ),
+                if (_eddnStatus() case final upload?)
+                  _InfoCard(
+                    icon: Icons.hub_outlined,
+                    title: 'EDDN',
+                    badge: upload.enabled
+                        ? _Badge(
+                            _eddnResultText(upload.result),
+                            _eddnResultColor(upload.result),
+                          )
+                        : _Badge(tr('Off'), Colors.grey),
+                    rows: [
+                      if (upload.enabled) (tr('Waiting'), '${upload.queued}'),
+                      if (upload.enabled) (tr('Sent'), '${upload.sent}'),
+                      if (upload.refused > 0)
+                        (tr('Refused'), '${upload.refused}'),
                       if (upload.at != null)
                         (tr('Last try'), _time(upload.at!)),
                     ],
@@ -413,6 +438,24 @@ String _edsmResultText(final EdsmUploadResult result) => switch (result) {
   EdsmUploadResult.ok => tr('Sending'),
   EdsmUploadResult.failed => tr('EDSM not reachable'),
   EdsmUploadResult.notYours => tr('Key not yours'),
+};
+
+/// The status of the EDDN upload: this instance's when it reads the journal,
+/// the server's on clients; `null` where nobody uploads.
+EddnUploadStatus? _eddnStatus() => EddnUpload.instance.isRunning
+    ? EddnUpload.instance.status
+    : serverEddnUploadStatus.value;
+
+String _eddnResultText(final EddnUploadResult result) => switch (result) {
+  EddnUploadResult.none => tr('On'),
+  EddnUploadResult.ok => tr('Sending'),
+  EddnUploadResult.failed => tr('EDDN not reachable'),
+  EddnUploadResult.refused => tr('Refused a message'),
+};
+
+Color _eddnResultColor(final EddnUploadResult result) => switch (result) {
+  EddnUploadResult.none || EddnUploadResult.ok => EdnaTheme.ok,
+  EddnUploadResult.failed || EddnUploadResult.refused => EdnaTheme.warn,
 };
 
 Color _edsmResultColor(final EdsmUploadResult result) => switch (result) {

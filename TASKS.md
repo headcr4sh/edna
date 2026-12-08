@@ -16,7 +16,7 @@ visual (see T06 and T21).
 - **Cargo** (`lib/cargo/`, `lib/status/cargo_page.dart`): the hold from
   `Cargo`/`Loadout` events and `Cargo.json`, plus selling prices in the
   current system from `Market.json` (live) and EDSM station markets (cached,
-  at most 10 markets per system, fleet carriers skipped). The hold reaches
+  at most 4 markets per system, fleet carriers skipped). The hold reaches
   clients as the `cargo` field of `GameStateMessage`. Tasks marked "depends on:
   Cargo (done)" can start.
 - **API key checks** (`lib/commander_match.dart`, `lib/edsm/edsm_account.dart`,
@@ -31,6 +31,27 @@ visual (see T06 and T21).
   soon as the journal names the commander, even with uploads switched off.
   Any new upload (T17, T18, T25) must check `EdsmAccount.mayShare` /
   `Inara.commanderMatch` first.
+- **No key, no upload:** `EdnaAppSettings.edsmSendData` and `inaraSendData`
+  read `false` while the matching API key is empty, and their switches in the
+  preferences cannot be turned on without one. EDDN takes no key.
+- **EDSM rate limits** (`lib/edsm/edsm_throttle.dart`): every request to
+  edsm.net (system and galaxy maps, cargo prices, search, commander look-ups,
+  key check, journal upload) goes through one `EdsmThrottle`:
+  - at least 1 s between requests;
+  - spread out once `X-Rate-Limit-Remaining` falls to 20;
+  - after a 429, no requests at all until `Retry-After` or the reset; without
+    either, a pause that doubles from 1 min up to 30 min;
+  - a request that would have to wait longer than 15 s fails at once, and the
+    caller falls back to its cache.
+
+  Further cuts:
+  - a failed key check is retried after 5 min at the earliest; before, it was
+    retried on every journal event;
+  - upload batches are at least 10 s apart, and nothing is sent during the
+    backoff;
+  - no look-ups for the systems the start replays of the journal passes.
+
+  New EDSM code has to use `EdsmClient`.
 - **I.N.T.R.A. bounty hunting** (`lib/intra/`,
   `lib/status/bounty_hunting_page.dart`): a "Bounty Hunting" page asking the
   I.N.T.R.A. API (`POST https://iniv.space/intra/api/`, version 1) for Shops
@@ -136,7 +157,7 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Ship controls from another device | No (VoiceAttack instead) | Key bindings sent from clients (`input/`) | E.D.N.A. only |
 | EDSM travel log upload | EDSM responder | Opt-in journal upload to the EDSM travel log, key checked first (`lib/edsm/edsm_journal_upload.dart`) | present |
 | Inara sync | Many events | Ranks, statistics, FSD jump, dock, location (`inara/inara.dart`) | partial |
-| EDDN uploads | ~17 schemas | None | missing |
+| EDDN uploads | ~17 schemas | Opt-in upload of 14 schemas: journal, commodity, outfitting, shipyard, navroute, FSS/codex/settlement/docking schemas (`lib/eddn/`) | present (no fsssignaldiscovered, fcmaterials, scanorganic) |
 | Frontier Companion API | Profile, market, shipyard, fleet carrier | Profile (fleet, credits), market of the docked station, fleet carrier, community goals (`lib/frontier/capi*.dart`); no shipyard | present |
 | Event feed and notifications | Via speech responder | Feed page and toasts on every device, per-device category settings (`lib/feed/`) | present (visual replacement) |
 | Scripting responder (Cottle) | Yes | n/a | replaced by visual rules (T21) |
@@ -722,7 +743,24 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   transient state added, nothing sent while disabled. German strings.
 - **Depends on:** none.
 
-### T18: EDDN upload core plus journal schema (opt-in)
+### T18: EDDN upload core plus journal schema (opt-in) (done)
+
+- **Done:** `lib/eddn/eddn_messages.dart` (`EddnMessageBuilder`: tracks system
+  name/address/position, `horizons`/`odyssey` from `LoadGame`, game version
+  and build; journal/1 for FSDJump, Location, CarrierJump, Docked, Scan,
+  SAASignalsFound without `*_Localised` keys at any depth, the personal
+  fields and the personal faction fields; events lacking system data are
+  completed, events of another system than the tracked one are left out),
+  `lib/eddn/eddn_upload.dart` (`EddnUpload`, modelled on the EDSM upload:
+  opt-in `EdnaAppSettings.eddnSendData` with "since", only events younger
+  than 5 min - no replayed history - none of a beta or of legacy (< 4.0)
+  games, one message per POST, retry with backoff on network errors/429/5xx,
+  drop on 400/413/426 (logged once per schema), queue of at most 500 kept
+  over a restart). The uploaderID is a SHA-256 hash of the commander name;
+  the opt-in for the plain name was left out. Debug builds send to the
+  `/test` schemas. State section `eddnUpload`, settings switch (key
+  `eddn-send`, server only), "EDDN" card on the info panel. Tests:
+  `test/eddn/eddn_test.dart`.
 
 - **Why:** Feeding EDDN keeps the community databases (Spansh, EDSM, Inara,
   INARA markets) current, and E.D.N.A. reads from those databases. EDDI's EDDN
@@ -749,7 +787,20 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   augmentation and beta suppression. A fake-HTTP sender test. German strings.
 - **Depends on:** none (T01 helps).
 
-### T19: EDDN commodity, outfitting, shipyard and navroute schemas
+### T19: EDDN commodity, outfitting, shipyard and navroute schemas (done)
+
+- **Done:** commodity/3 from `Market.json` (non-marketable dropped, names
+  canonicalised `$gold_name;` → `gold`, `stationType` and
+  `carrierDockingAccess` passed on), outfitting/2 from `Outfitting.json`
+  (`hpt_`, `int_`, `*_armour_*`, no planetary approach suite), shipyard/2
+  from `Shipyard.json` (with `allowCobraMkIV`), navroute/1 from
+  `NavRoute.json`; each companion file only if its `MarketID` is the
+  event's. Also fssdiscoveryscan/1 (without `Progress`), fssallbodiesfound/1,
+  fssbodysignals/1, scanbarycentre/1, navbeaconscan/1, codexentry/1 (without
+  `IsNewEntry`/`NewTraitsDiscovered`), approachsettlement/1 (only with
+  latitude/longitude), dockinggranted/1, dockingdenied/1. **Not done:**
+  fsssignaldiscovered/1 (needs batching of signals), fcmaterials_journal/1,
+  scanorganic; commodity `economies`/`prohibited` (only in CAPI data).
 
 - **Why:** Market data is the most valuable EDDN contribution.
 - **Data source:** `Market.json` to `commodity/3`, `Outfitting.json` to
@@ -1038,6 +1089,12 @@ Powerplay ranks from `SessionStorage().cmdr`.
 - The layout of CAPI `/communitygoals`: `CapiGoal.listFromCapi` guesses it
   (a list, or a map of goals, with `title`, `starsystem_name`, `market_name`,
   `expiry`, `tier`, ...) and was not checked against a live answer.
+- EDDN field rules were written from memory of the schema READMEs, not
+  checked against the live repository: which fields each schema removes,
+  the commodity filtering, the outfitting module filter, and whether the
+  small schemas want `horizons`/`odyssey`. Before relying on the live
+  schemas, run against `/test` (debug builds do) and read what EDDN refuses
+  in the log.
 - Exact EDDN schema list beyond the 17 schema files visible in
   `EDDNResponder/Schemas` (the GitHub listing was truncated). The personal
   field removal list in T18 comes from EDDN docs as remembered; recheck each

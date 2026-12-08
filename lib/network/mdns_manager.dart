@@ -139,6 +139,13 @@ class MdnsService {
   /// `null` for servers which do not announce one.
   final String? os;
 
+  /// The name the player gave the server (`name` in the TXT record), `null`
+  /// for servers which do not announce one.
+  final String? deviceName;
+
+  /// How the server is shown: by its device name, else its instance name.
+  String get displayName => deviceName ?? name;
+
   const MdnsService({
     required this.name,
     required this.host,
@@ -149,6 +156,7 @@ class MdnsService {
     this.version,
     this.serverId,
     this.os,
+    this.deviceName,
   });
 
   /// Whether [host] can actually be used to open a connection.
@@ -171,6 +179,7 @@ class MdnsService {
     final String? version,
     final String? serverId,
     final String? os,
+    final String? deviceName,
   }) => MdnsService(
     name: name,
     host: host ?? this.host,
@@ -181,6 +190,7 @@ class MdnsService {
     version: version ?? this.version,
     serverId: serverId ?? this.serverId,
     os: os ?? this.os,
+    deviceName: deviceName ?? this.deviceName,
   );
 
   @override
@@ -195,7 +205,8 @@ class MdnsService {
           resolved == other.resolved &&
           version == other.version &&
           serverId == other.serverId &&
-          os == other.os;
+          os == other.os &&
+          deviceName == other.deviceName;
 
   @override
   int get hashCode =>
@@ -478,17 +489,48 @@ class _BonsoirMdnsManager extends MdnsManager {
     }());
   }
 
+  /// Whether [service] is this instance's own announcement: by its id, which
+  /// survives the responder renaming it (`... #2`) when another server on the
+  /// network announces under the same name; by name for announcements
+  /// without id.
+  bool _isOwn(final BonsoirService service) {
+    if (service.port != _announcedPort) return false;
+    final own = EdnaTrust().isInitialized ? EdnaTrust().identity.id : null;
+    final id = _idOf(service);
+    if (own != null && id != null) return id == own;
+    return service.name == ednaAdvertisedServiceName();
+  }
+
+  static String? _nameOf(final BonsoirService service) {
+    final name = service.attributes['name']?.trim();
+    return name == null || name.isEmpty ? null : name;
+  }
+
+  /// The device name for the TXT record: a TXT entry holds 255 bytes at most.
+  static String _announcedName() {
+    if (!EdnaTrust().isInitialized) return '';
+    final name = EdnaTrust().deviceName;
+    return name.length > 60 ? name.substring(0, 60) : name;
+  }
+
   static String? _idOf(final BonsoirService service) {
     final id = service.attributes['id'];
     return id == null || id.isEmpty ? null : id;
   }
 
   bool _register(final BonsoirService service, {required final bool resolved}) {
-    if (service.name == ednaAdvertisedServiceName() &&
-        service.port == _announcedPort) {
-      _lastSeenOwnAnnouncement = DateTime.now();
+    if (_isOwn(service)) _lastSeenOwnAnnouncement = DateTime.now();
+    var existing = _entries[service.name];
+    // Another server under a name one had before - it went without saying
+    // goodbye - is another server: nothing of the old one carries over.
+    final id = _idOf(service);
+    if (existing != null &&
+        id != null &&
+        existing.serverId != null &&
+        existing.serverId != id) {
+      _entries.remove(service.name);
+      existing = null;
     }
-    final existing = _entries[service.name];
     // The responder reports one instance of a service per interface, and `lo`
     // is an interface: the same server is also seen with 127.0.0.1 only. Keep
     // every address ever seen for a name and advertise the best of them, or a
@@ -511,6 +553,7 @@ class _BonsoirMdnsManager extends MdnsManager {
         version: service.attributes['version'],
         serverId: _idOf(service),
         os: normalizeOperatingSystem(service.attributes['os']),
+        deviceName: _nameOf(service),
       );
       _notify();
       return true;
@@ -525,6 +568,7 @@ class _BonsoirMdnsManager extends MdnsManager {
       version: service.attributes['version'],
       serverId: _idOf(service),
       os: normalizeOperatingSystem(service.attributes['os']),
+      deviceName: _nameOf(service),
     );
     if (updated == existing) {
       return false;
@@ -566,6 +610,9 @@ class _BonsoirMdnsManager extends MdnsManager {
         'id': EdnaTrust().isInitialized ? EdnaTrust().identity.id : '',
         // The operating system of this server, see `ednaOperatingSystem`.
         'os': ednaOperatingSystem(),
+        // What the player calls this device: all servers announce the same
+        // instance name, and this is how clients tell them apart.
+        'name': _announcedName(),
         // The version of Elite Dangerous, only while the game is running.
         if (SessionStorage().gameVersion.value case final String game
             when game.isNotEmpty)
@@ -593,23 +640,30 @@ class _BonsoirMdnsManager extends MdnsManager {
   String? _announcedGame;
 
   /// The TXT record is fixed once announced, so announce again when the game
-  /// starts, stops or changes its version.
+  /// starts, stops or changes its version, and when the device is renamed.
   void _watchGameVersion(final int port) {
     final notifier = SessionStorage().gameVersion;
+    final trust = EdnaTrust();
     _announcedGame = notifier.value;
+    final announcedName = _announcedName();
     void onChange() {
       if (_broadcast == null || _announcedPort != port) {
         notifier.removeListener(onChange);
+        trust.removeListener(onChange);
         return;
       }
-      if (notifier.value == _announcedGame) {
+      if (notifier.value == _announcedGame &&
+          _announcedName() == announcedName) {
         return;
       }
       notifier.removeListener(onChange);
+      trust.removeListener(onChange);
       unawaited(startAnnouncing(port, force: true));
     }
 
     notifier.addListener(onChange);
+    // And when the player renames this device.
+    trust.addListener(onChange);
   }
 
   /// How long our own browser may stop seeing our own announcement before the
@@ -625,9 +679,9 @@ class _BonsoirMdnsManager extends MdnsManager {
   /// alive, so use it as a canary and rebuild both halves once the canary has
   /// been quiet for [announcementGracePeriod].
   ///
-  /// shortcut: a second E.D.N.A. announcing under this instance name on the
-  /// same machine gets renamed by the responder, so its canary never matches
-  /// and it re-announces every [announcementGracePeriod].
+  /// The canary is recognized by the id in its TXT record, so a server the
+  /// responder renamed (`... #2`, because another one on the network
+  /// announces under the same name) still finds its own.
   void _watchOwnAnnouncement() {
     _announcementWatchdog?.cancel();
     _lastSeenOwnAnnouncement = DateTime.now();

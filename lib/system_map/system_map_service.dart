@@ -46,8 +46,9 @@ class SystemMapService {
       session.setSystemMap(null);
       return;
     }
-    // EDSM is asked once for every system the player enters.
-    if (_requestedSystem != tracked.name) {
+    // EDSM is asked once for every system the player enters - not for
+    // those the start replays of the journal passes on the way.
+    if (_requestedSystem != tracked.name && !session.isLoading) {
       _requestedSystem = tracked.name;
       _edsm = null;
       _edsmSystem = null;

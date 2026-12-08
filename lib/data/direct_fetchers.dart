@@ -6,6 +6,7 @@ import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/edsm/edsm_throttle.dart' show EdsmClient;
 import 'package:http/http.dart' as http;
 
 const _galnet =
@@ -45,7 +46,8 @@ String galnetUrlFor(
 /// [ExternalAccess]; clients ask their server for it.
 class DirectFetchers {
   DirectFetchers({final http.Client? client, this.edsmHost = 'www.edsm.net'})
-    : _client = client ?? http.Client();
+    // EDSM is asked through its throttle, see `EdsmThrottle`.
+    : _client = EdsmClient(client);
 
   final http.Client _client;
   final String edsmHost;

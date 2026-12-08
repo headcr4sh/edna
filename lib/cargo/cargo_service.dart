@@ -18,8 +18,9 @@ class CargoService {
 
   static final CargoService instance = CargoService();
 
-  /// How many markets of a system EDSM is asked about at most.
-  static const int maxStations = 10;
+  /// How many markets of a system EDSM is asked about at most - one request
+  /// each, on every jump with cargo to sell: EDSM limits requests.
+  static const int maxStations = 4;
 
   /// How many offers per commodity are kept.
   static const int offersPerItem = 3;
@@ -60,7 +61,11 @@ class CargoService {
       _prices = CargoPrices.none;
       _pricedSystem = null;
     }
-    if (system != null && forSale && _pricedSystem == null) {
+    // Not for every system the start replays of the journal passes.
+    if (system != null &&
+        forSale &&
+        _pricedSystem == null &&
+        !session.isLoading) {
       _pricedSystem = system;
       _prices = CargoPrices.loading;
       unawaited(_fetch(system));

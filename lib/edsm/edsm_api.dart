@@ -4,6 +4,7 @@ import 'dart:io' show File;
 
 import 'package:edna/network/response_cache.dart'
     show ResponseCache, ednaDataFile;
+import 'package:edna/edsm/edsm_throttle.dart' show EdsmClient;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/version.dart' show ednaVersion;
@@ -62,7 +63,7 @@ final class EdsmStation {
 /// outdated one is better than none (reported as [EdsmStatus.stale]).
 class EdsmApi {
   EdsmApi({final http.Client? client, final ResponseCache? cache})
-    : _client = client ?? http.Client(),
+    : _client = EdsmClient(client),
       _cache = cache ?? EdsmCache();
 
   final http.Client _client;

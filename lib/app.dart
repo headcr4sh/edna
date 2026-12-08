@@ -4,6 +4,7 @@ import 'package:edna/help/about_page.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
+import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/player_journal/player_journal.dart';
@@ -403,6 +404,7 @@ class _EdnaAppState extends State<EdnaApp> {
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
         EdsmJournalUpload.instance.stop();
+        EddnUpload.instance.stop();
         CapiService.instance.stop();
         HudColors().stopWatching();
         HudColors().matrix = null;
@@ -460,6 +462,7 @@ class _EdnaAppState extends State<EdnaApp> {
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
         EdsmJournalUpload.instance.stop();
+        EddnUpload.instance.stop();
         CapiService.instance.stop();
         HudColors().stopWatching();
         inara.stop();
@@ -493,6 +496,8 @@ class _EdnaAppState extends State<EdnaApp> {
         // With the key confirmed, and if the player opted in, the journal goes
         // to their EDSM travel log.
         EdsmJournalUpload.instance.listenTo(_eventRecordSource);
+        // And, if the player opted in, what they find to EDDN.
+        EddnUpload.instance.listenTo(_eventRecordSource);
         // And with the Frontier login, what the Companion API knows.
         CapiService.instance.listenTo(_eventRecordSource);
         // The colours of the HUD of the game are the colours of the app, and of
