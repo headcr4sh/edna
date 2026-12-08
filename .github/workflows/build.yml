@@ -67,13 +67,19 @@ jobs:
             artifact: edna-android
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The whole history, to count the commits for the build number.
+          fetch-depth: 0
 
       - name: Determine version
         id: version
         run: |
           VERSION=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
           echo "full=${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          echo "name=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          # The build number is the number of commits up to this one, so it
+          # grows with every commit as long as the history is not rewritten.
+          echo "number=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v6
         if: matrix.artifact == 'edna-android'
@@ -116,7 +122,10 @@ jobs:
       - run: flutter pub get
 
       - name: Build
-        run: ${{ matrix.command }} --build-name=${{ steps.version.outputs.name }} --build-number=${{ github.run_number }}
+        run: >-
+          ${{ matrix.command }}
+          --build-number=${{ steps.version.outputs.number }}
+          --dart-define=EDNA_COMMIT=${{ steps.version.outputs.commit }}
 
       - name: Collect output
         run: |
@@ -142,6 +151,8 @@ jobs:
   release:
     name: Publish release
     needs: [check, build]
+    # Manual runs on other branches only build; releases come from main alone.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -102,9 +102,6 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         _sessionStorage.isGameRunning &&
         (!_playerJournal.hasLocalStatus || status.online);
 
-    final hudMode = status.hudMode;
-    final isCombatMode = hudMode == HudMode.combat;
-
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SingleChildScrollView(
@@ -529,7 +526,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                 Text(
                   !isGameRunning
                       ? tr('OFFLINE')
-                      : (isActive ? onText! : offText!),
+                      : (isActive ? onText : offText),
                   style: TextStyle(
                     color: isActive && isGameRunning
                         ? activeColor

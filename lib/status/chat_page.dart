@@ -2,7 +2,6 @@ import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
-import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/material.dart';
 
 /// The chat of the session as the journal recorded it, with what EDSM knows

@@ -249,8 +249,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
             ],
           ),
-          // The login is done here; servers perform it, clients ask them to.
-          if (_settings.mode != EdnaAppMode.dummy)
+          // Only a server instance logs in and out of Frontier; other instances
+          // just show how it went in the status and information dialog.
+          if (_settings.mode == EdnaAppMode.server)
             SettingsSection(
               title: Text(tr('Frontier Account')),
               tiles: [CustomSettingsTile(child: FrontierAccountTile())],

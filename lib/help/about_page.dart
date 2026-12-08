@@ -1,6 +1,6 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaVersionDisplay;
 import 'package:flutter/material.dart';
 
 class AboutPage extends StatefulWidget {
@@ -42,7 +42,7 @@ class AboutPageState extends State<AboutPage> {
           ),
           const SizedBox(height: 4.0),
           Text(
-            tr('Version {version}', {'version': ednaVersion}),
+            tr('Version {version}', {'version': ednaVersionDisplay}),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),

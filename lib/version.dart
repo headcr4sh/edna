@@ -1,5 +1,24 @@
+import 'package:flutter/services.dart' show appBuildName, appBuildNumber;
+
 /// The version of E.D.N.A., following [Semantic Versioning](https://semver.org).
 ///
-/// Has to be the same as `version` in `pubspec.yaml` (without the build number
-/// after the `+`), which `test/version_test.dart` makes sure of.
-const String ednaVersion = '0.1.0-beta.1';
+/// Flutter passes the `version` of `pubspec.yaml` (without the build number
+/// after the `+`) to every `flutter run`, `flutter build` and `flutter test`,
+/// unless `--build-name` overrides it.
+const String ednaVersion = appBuildName ?? 'undefined';
+
+/// The build number: the part of `version` in `pubspec.yaml` after the `+`,
+/// unless `--build-number` overrides it, as the build pipeline
+/// (`.github/workflows/build.yml`) does with the number of commits.
+const String? ednaBuildNumber = appBuildNumber;
+
+/// The shortened hash of the git commit E.D.N.A. was built from, if known.
+///
+/// Only set by the build pipeline, with `--dart-define=EDNA_COMMIT=<hash>`.
+const String? ednaCommit = bool.hasEnvironment('EDNA_COMMIT')
+    ? String.fromEnvironment('EDNA_COMMIT')
+    : null;
+
+/// The version for display, with the commit if known: `1.0.0 (abc1234)`.
+const String ednaVersionDisplay =
+    ednaCommit == null ? ednaVersion : '$ednaVersion ($ednaCommit)';

@@ -9,7 +9,7 @@ import 'package:edna/network/pairing.dart'
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaVersionDisplay;
 import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -115,7 +115,10 @@ class InfoPage extends StatelessWidget {
                   icon: Icons.account_circle_outlined,
                   title: tr('Frontier account'),
                   badge: _Badge(loginText, loginColor),
-                  footnote: tr('Log in and out in the preferences.'),
+                  // Only a server instance logs in and out, see the preferences.
+                  footnote: mode == EdnaAppMode.server
+                      ? tr('Log in and out in the preferences.')
+                      : null,
                 ),
                 _InfoCard(
                   icon: Icons.sports_esports_outlined,
@@ -143,7 +146,7 @@ class InfoPage extends StatelessWidget {
                   icon: Icons.info_outline,
                   title: 'E.D.N.A.',
                   rows: [
-                    (tr('Version'), ednaVersion),
+                    (tr('Version'), ednaVersionDisplay),
                     (tr('Mode'), _modeName(mode)),
                     if (connectionLine != null)
                       (tr('Server'), connectionLine!())

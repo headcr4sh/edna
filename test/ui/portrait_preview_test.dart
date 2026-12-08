@@ -1,4 +1,7 @@
-import 'dart:io' show File;
+@Tags(['preview'])
+library;
+
+import 'dart:io' show File, Platform;
 import 'dart:typed_data' show ByteData;
 
 import 'package:edna/app.dart' show EdnaApp;
@@ -23,15 +26,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// layout problems on small screens become visible.
 ///
 /// This is a scratch harness, not part of the test suite: it touches the file
-/// system and the real settings of the machine it runs on.
+/// system and the real settings of the machine it runs on. The `preview` tag
+/// is skipped by default (see `dart_test.yaml`), so run it with
+/// `flutter test --run-skipped --update-goldens test/ui/portrait_preview_test.dart`.
 
-const _fontPath =
-    '/home/ben/.local/opt/flutter/bin/cache/artifacts/material_fonts';
+final _fontPath =
+    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
 
 Future<ByteData> _readFont(final String name) async =>
     (await File('$_fontPath/$name').readAsBytes()).buffer.asByteData();
 
-Future<void> _loadRealFonts() async {
+/// Real file I/O never completes in the fake async zone of a widget test, so
+/// the fonts are loaded in [WidgetTester.runAsync].
+Future<void> _loadRealFonts(final WidgetTester tester) =>
+    tester.runAsync(_loadFonts);
+
+Future<void> _loadFonts() async {
   final roboto = FontLoader('Roboto');
   for (final file in [
     'Roboto-Regular.ttf',
@@ -97,44 +107,44 @@ void main() {
     final tag = '${size.width.round()}x${size.height.round()}';
 
     testWidgets('preferences $tag', (final tester) async {
-      await _loadRealFonts();
+      await _loadRealFonts(tester);
       await tester.pumpWidget(_screen(const SettingsPage()));
       await _preview(tester, size, 'settings_$tag');
     });
 
     testWidgets('ship controls $tag', (final tester) async {
-      await _loadRealFonts();
+      await _loadRealFonts(tester);
       await tester.pumpWidget(_screen(const ShipControlsPage()));
       await _preview(tester, size, 'ship_controls_$tag');
     });
 
     testWidgets('ship status $tag', (final tester) async {
-      await _loadRealFonts();
+      await _loadRealFonts(tester);
       await tester.pumpWidget(_screen(const ShipStatusPage()));
       await _preview(tester, size, 'ship_status_$tag');
     });
 
     testWidgets('pilot information $tag', (final tester) async {
-      await _loadRealFonts();
+      await _loadRealFonts(tester);
       await tester.pumpWidget(_screen(const PilotInformationPage()));
       await _preview(tester, size, 'pilot_$tag');
     });
 
     testWidgets('galnet $tag', (final tester) async {
-      await _loadRealFonts();
+      await _loadRealFonts(tester);
       await tester.pumpWidget(_screen(const GalnetNewsPage()));
       await _preview(tester, size, 'galnet_$tag');
     });
 
     testWidgets('about $tag', (final tester) async {
-      await _loadRealFonts();
+      await _loadRealFonts(tester);
       await tester.pumpWidget(_screen(const AboutPage()));
       await _preview(tester, size, 'about_$tag');
     });
   }
 
   testWidgets('app shell 390x844', (final tester) async {
-    await _loadRealFonts();
+    await _loadRealFonts(tester);
     await tester.pumpWidget(EdnaApp());
     await _preview(tester, const Size(390, 844), 'app_shell_390x844');
   });

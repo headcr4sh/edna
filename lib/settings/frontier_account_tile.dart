@@ -3,8 +3,9 @@ import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
 import 'package:flutter/material.dart';
 
-/// Where the player logs into and out of Frontier. The login is performed by
-/// the E.D.N.A. server; clients ask it to. The info overlay only shows it.
+/// Where the player logs into and out of Frontier. Only shown by the E.D.N.A.
+/// server, which performs the login; other instances just show its state in
+/// the status and information dialog.
 class FrontierAccountTile extends StatelessWidget {
   const FrontierAccountTile({super.key});
 
