@@ -57,6 +57,23 @@ visual (see T06 and T21).
   the player's own commander, and only once it is confirmed theirs. Older
   servers do not know the position request; clients then show "does not
   share their position".
+- **Wing** (`lib/wing/wing_model.dart`, `lib/status/wing_page.dart`):
+  `WingJoin`/`WingAdd`/`WingInvite`/`WingLeave` and the wing channel are
+  folded as before; names from the wing channel are now cleaned
+  (`$cmdr_decorate:#name=...;`, `CMDR ...`). The `InWing` flag of the live
+  Status.json corrects the journal: a wing joined before the log began shows
+  up (marked "members unknown"), and a wing which ended without `WingLeave`
+  goes away. The flag is ignored for 10 s after a wing event, because the two
+  files are written separately. Each wing mate shows their EDSM combat, trade
+  and exploration ranks, where they were last seen and how far that is, and
+  when they last wrote in the wing channel. Tapping a mate, an invitee or a
+  line of the wing channel opens the commander details. "Show in comms"
+  there goes to the comms page filtered to them (`showMessagesInComms`). The
+  ship status page has a wing line that leads to the wing page, and the app
+  bar shows the number of wing mates and since when.
+  **Limits:** the journal does not tell when another commander leaves, so
+  they stay listed until the player leaves. EDSM only knows commanders who
+  share their profile.
 - **Clean start:** pages of the game are no longer shown before their state is
   known. `SessionStorage.isLoading` now lasts until the journal replay has
   been quiet for 500 ms (or ended in `Shutdown`), not until its first
@@ -95,7 +112,7 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Fleet carrier monitor | Carrier state and events | `CarrierJump`, `CarrierStats`, `CarrierNameChange` parsed, not shown | partial |
 | Galnet | News monitor | Galnet page (`news/`) | present |
 | Chat and comms | Message received/sent events | Chat page; commander details (EDSM ranks with progress, last known position, session messages) from any message or by name | present |
-| Wing | Wing events | Wing page | present |
+| Wing | Wing events | Wing page: members linked to EDSM ranks/position and commander details; Status.json `InWing` corrects the journal | present |
 | Ship controls from another device | No (VoiceAttack instead) | Key bindings sent from clients (`input/`) | E.D.N.A. only |
 | EDSM travel log upload | EDSM responder | None (EDSM read only) | missing |
 | Inara sync | Many events | Ranks, statistics, FSD jump, dock, location (`inara/inara.dart`) | partial |

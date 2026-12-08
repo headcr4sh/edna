@@ -1,3 +1,4 @@
+import 'package:edna/navigation.dart' show pageRequest;
 import 'package:flutter/material.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -152,6 +153,27 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                     tr('Station / Body'),
                     currentStation,
                     Icons.business,
+                  ),
+                  const Divider(color: Colors.white12, height: 1),
+                  InkWell(
+                    key: const ValueKey('status-wing'),
+                    // The wing page exists while in a wing only.
+                    onTap: _sessionStorage.wing == null
+                        ? null
+                        : () => pageRequest.value = 'wing',
+                    child: _buildTelemetryItem(
+                      tr('Wing'),
+                      switch (_sessionStorage.wing) {
+                        null => tr('NOT IN A WING'),
+                        final w when !w.membersKnown && w.members.isEmpty => tr(
+                          'IN A WING',
+                        ),
+                        final w => tr('{count} wing mates', {
+                          'count': w.members.length,
+                        }),
+                      },
+                      Icons.groups,
+                    ),
                   ),
                 ],
               ),

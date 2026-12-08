@@ -21,4 +21,6 @@ const Map<String, String> deComms = {
       'Du bist diesem Wing beigetreten, bevor E.D.N.A. das Journal las: nur Commander, die seitdem beigetreten sind, werden gezeigt.',
   'Last heard {time}': 'Zuletzt gehört {time}',
   '{count} wing mates': '{count} Wingmitglieder',
+  'NOT IN A WING': 'IN KEINEM WING',
+  'IN A WING': 'IM WING',
 };
