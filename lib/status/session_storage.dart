@@ -25,6 +25,7 @@ import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
+import 'package:edna/exploration/exploration_tracker.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
@@ -179,6 +180,21 @@ class SessionStorage with ChangeNotifier {
     if (json == _shipJson) return;
     _shipJson = json;
     ship = value;
+  }
+
+  /// Unsold exploration data and organic samples, see [ExplorationTracker].
+  /// Only filled where the journal is read.
+  final ExplorationTracker explorationTracker = ExplorationTracker();
+
+  /// The state of [explorationTracker], from the server on clients.
+  ExplorationState exploration = const ExplorationState();
+  String? _explorationJson;
+
+  void _setExploration(final ExplorationState value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _explorationJson) return;
+    _explorationJson = json;
+    exploration = value;
   }
 
   /// What the docked station sells, see [StationServicesTracker]. Only
@@ -685,6 +701,13 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'exploration',
+        produce: () => exploration.isEmpty ? null : exploration.toJson(),
+        apply: (json) => _setExploration(ExplorationState.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'station',
         produce: () => station.isEmpty ? null : station.toJson(),
         apply: (json) => _setStation(
@@ -873,6 +896,8 @@ class SessionStorage with ChangeNotifier {
     _setFleet(const FleetState());
     stationTracker.clear();
     _setStation(const StationServices());
+    explorationTracker.clear();
+    _setExploration(const ExplorationState());
     _setShip(null);
     materialTracker.clear();
     _setShipMaterials(const []);
@@ -1146,6 +1171,10 @@ class SessionStorage with ChangeNotifier {
       _setShipMaterials(materialTracker.stacks);
       updated = true;
     }
+    if (explorationTracker.apply(event.rawJson)) {
+      _setExploration(explorationTracker.state);
+      updated = true;
+    }
     if (stationTracker.apply(event.rawJson, companion: event.companion)) {
       _setStation(stationTracker.state);
       updated = true;
@@ -1268,6 +1297,8 @@ class SessionStorage with ChangeNotifier {
     _setFleet(const FleetState());
     stationTracker.clear();
     _setStation(const StationServices());
+    explorationTracker.clear();
+    _setExploration(const ExplorationState());
     materialTracker.clear();
     lockerTracker.clear();
     localNewsTracker.clear();

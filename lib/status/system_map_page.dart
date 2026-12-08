@@ -1,5 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:edna/exploration/exploration_tracker.dart'
+    show ExplorationState;
+import 'package:edna/l10n/numbers.dart';
+import 'package:edna/system_map/body_value.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -42,6 +46,7 @@ class SystemMapPage extends StatelessWidget {
           }
           return SystemMapView(
             map: map,
+            exploration: session.exploration,
             destination: destinationText(PlayerJournal().status),
           );
         },
@@ -52,7 +57,15 @@ class SystemMapPage extends StatelessWidget {
 
 /// A [SystemMap] as header and tree of bodies.
 class SystemMapView extends StatelessWidget {
-  const SystemMapView({super.key, required this.map, this.destination});
+  const SystemMapView({
+    super.key,
+    required this.map,
+    this.destination,
+    this.exploration = const ExplorationState(),
+  });
+
+  /// Unsold data and organic samples, shown in the header.
+  final ExplorationState exploration;
 
   /// The selected destination of the game, shown above the bodies.
   final String? destination;
@@ -81,6 +94,44 @@ class SystemMapView extends StatelessWidget {
                 ),
               ),
             Text(_summary(map)),
+            if (_worth(map) case final worth?)
+              Text(
+                tr('Worth about {credits} when scanned', {
+                  'credits': formatCredits(worth),
+                }),
+                key: const ValueKey('system-worth'),
+              ),
+            if (exploration.unsoldBodies > 0 || exploration.unsoldOrganisms > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  [
+                    if (exploration.unsoldBodies > 0)
+                      tr('Unsold: {bodies} bodies, about {credits}', {
+                        'bodies': exploration.unsoldBodies,
+                        'credits': formatCredits(exploration.unsoldScans),
+                      }),
+                    if (exploration.unsoldOrganisms > 0)
+                      tr('{count} organisms analysed', {
+                        'count': exploration.unsoldOrganisms,
+                      }),
+                  ].join(' · '),
+                  key: const ValueKey('exploration-unsold'),
+                ),
+              ),
+            if (exploration.organic case final o?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  [
+                    '${o.genus}${o.species == null ? '' : ' · ${o.species}'}',
+                    tr('sample {n} of 3', {'n': o.samples}),
+                    if (o.minDistance != null)
+                      tr('{m} m between samples', {'m': o.minDistance}),
+                  ].join(' · '),
+                  key: const ValueKey('exploration-organic'),
+                ),
+              ),
             if (_edsmNote(map.edsm) case final note?)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -103,6 +154,15 @@ class SystemMapView extends StatelessWidget {
           _BodyNode(node: root, depth: 0, maxDistance: maxDistance),
       ],
     );
+  }
+
+  /// What the scans of all known bodies are worth, `null` if nothing is.
+  static int? _worth(final SystemMap map) {
+    var sum = 0;
+    for (final b in map.bodies) {
+      sum += estimateScanValue(b) ?? 0;
+    }
+    return sum == 0 ? null : sum;
   }
 
   static String _summary(final SystemMap map) {
@@ -245,6 +305,11 @@ class _BodyTile extends StatelessWidget {
       subtitle: Text(
         [
           if (body.subType != null) body.subType!,
+          if (estimateScanValue(body) case final v?) '≈ ${formatCredits(v)}',
+          if (estimateMappingValue(body) case final v?)
+            tr('mapped ≈ {credits}', {
+              'credits': formatCredits(v + (estimateScanValue(body) ?? 0)),
+            }),
           if (distance != null && body.kind == BodyKind.star ||
               distance != null && distance > 0)
             _ls(distance),

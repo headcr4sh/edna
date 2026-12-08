@@ -2,6 +2,13 @@
 const Map<String, String> deNavigation = {
   'Carrier': 'Carrier',
   'Station': 'Station',
+  'Worth about {credits} when scanned': 'Etwa {credits} wert, wenn gescannt',
+  'Unsold: {bodies} bodies, about {credits}':
+      'Unverkauft: {bodies} Körper, etwa {credits}',
+  '{count} organisms analysed': '{count} Organismen analysiert',
+  'sample {n} of 3': 'Probe {n} von 3',
+  '{m} m between samples': '{m} m zwischen den Proben',
+  'mapped ≈ {credits}': 'kartiert ≈ {credits}',
   'Market': 'Markt',
   'Sells for': 'Zahlt',
   'Costs': 'Kostet',

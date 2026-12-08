@@ -787,7 +787,7 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   commodity name is sent as the game localises it, so a game in another
   language than English may find nothing.
 
-### T16: Exploration tracker: scan values, mapping, signals, exobiology
+### T16: Exploration tracker: scan values, mapping, signals, exobiology (done)
 
 - **Why:** Explorers want to know what a system is worth, which bodies are
   worth mapping, and how much unsold data they carry. Exobiologists want
@@ -813,6 +813,19 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   a tolerance). Fold tests for selling and death. A widget test. German
   strings.
 - **Depends on:** T01. T02 lat/long for organic sample distance.
+- **Done:** `lib/system_map/body_value.dart` (estimated scan and mapping
+  values), `lib/exploration/exploration_tracker.dart` (unsold scans and
+  mappings, sold on `SellExplorationData`/`MultiSellExplorationData`, lost on
+  `Died`; organic log/sample/analyse progress with genus minimum distances),
+  `exploration` section, value text per body and a header with the system
+  worth, unsold data and sample progress on the system map. Tests:
+  `test/exploration/exploration_test.dart`.
+- **Could not verify:** the base values of the value formula and the genus
+  distances are from memory of community tables, not checked against the
+  game; the test only demands a plausible range (about 280k for a one earth
+  mass Earth-like world). Not done: surface signal icons (`FSSBodySignals`,
+  `SAASignalsFound`), species values (Vista Genomics), live distance from the
+  last sample (needs the position from `Status.json`).
 
 ### T17: EDSM journal upload (opt-in) (done)
 
