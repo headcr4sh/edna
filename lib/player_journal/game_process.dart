@@ -9,7 +9,12 @@ const String eliteExecutable = 'EliteDangerous64.exe';
 /// the look failed.
 Future<bool?> isGameProcessRunning() async {
   try {
-    if (Platform.isLinux) return await _linux(Directory('/proc'));
+    if (Platform.isLinux) {
+      // A Flatpak sandbox sees its own processes only: the game is never
+      // among them, which says nothing about whether it runs.
+      if (inFlatpak()) return null;
+      return await _linux(Directory('/proc'));
+    }
     if (Platform.isWindows) {
       final result = await Process.run('tasklist', [
         '/FI',
@@ -26,6 +31,11 @@ Future<bool?> isGameProcessRunning() async {
   }
   return null;
 }
+
+/// Whether this process runs in a Flatpak sandbox, which marks itself with
+/// [info]; public for tests.
+bool inFlatpak([final String info = '/.flatpak-info']) =>
+    File(info).existsSync();
 
 /// Looks through the command lines of the processes in [proc]; public for
 /// tests, which give a directory of their own.

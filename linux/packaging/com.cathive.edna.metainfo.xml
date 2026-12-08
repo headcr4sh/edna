@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.cathive.edna</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>E.D.N.A.</name>
+  <summary>Second-screen companion for Elite Dangerous</summary>
+  <developer id="com.cathive">
+    <name>Benjamin P. Jung</name>
+  </developer>
+  <description>
+    <p>
+      The Elite Dangerous Navigation Assistant reads the journal of the game
+      and shows ship, cargo, missions, exploration, mining and earnings on a
+      second screen. Phones and browsers on the same network can follow a
+      running instance.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.cathive.edna.desktop</launchable>
+  <url type="homepage">https://github.com/headcr4sh/edna</url>
+  <url type="bugtracker">https://github.com/headcr4sh/edna/issues</url>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

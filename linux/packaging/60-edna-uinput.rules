@@ -1,0 +1,4 @@
+# E.D.N.A. sends key presses to the game through uinput (ship controls from a
+# phone or browser). Gives the user at the local seat access to /dev/uinput,
+# as the steam-devices rules do.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

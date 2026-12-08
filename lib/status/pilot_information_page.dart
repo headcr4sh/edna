@@ -134,13 +134,11 @@ class PilotDossierView extends StatelessWidget {
       children: [
         _Header(commander: cmdr),
 
-        // Achievements
+        // Elite ranks reached. The game has no achievements of its own in the
+        // journal or the Frontier API: these follow from the ranks alone.
         EdnaTheme.buildPanel(
           children: [
-            EdnaTheme.buildHeader(
-              tr('Achievements & Medals'),
-              Icons.emoji_events,
-            ),
+            EdnaTheme.buildHeader(tr('Elite Status'), Icons.emoji_events),
             Padding(
               padding: const EdgeInsets.all(12.0),
               child: SizedBox(
@@ -184,20 +182,6 @@ class PilotDossierView extends StatelessWidget {
                       ),
                       icon: Icons.explore,
                       isUnlocked: isEliteExplore,
-                    ),
-                    _AchievementBadge(
-                      title: tr('Pathfinder'),
-                      subtitle: tr('Deep Space'),
-                      icon: Icons.public,
-                      isUnlocked:
-                          rankOf(RankKind.exploration) >= 3 ||
-                          systemsVisited > 50,
-                    ),
-                    _AchievementBadge(
-                      title: tr('Bounty Hunter'),
-                      subtitle: tr('Combat Ready'),
-                      icon: Icons.gps_fixed,
-                      isUnlocked: bounties > 0,
                     ),
                   ],
                 ),

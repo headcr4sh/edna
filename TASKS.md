@@ -379,10 +379,14 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   vehicle section of the navigation. The new navigation section
   "Activities" now holds Mining and Hunting.
   **Limits:** the catalogue (`material_catalogue.dart`) has the 25 raw
-  materials with grades and German names, written from memory and not
-  checked against the game. Manufactured and encoded materials have the
-  journal's own name, no grade and so no cap bar. Events without a
-  category (crafting, synthesis) find it from the stacks held.
+  materials with grades and German names, the ten manufactured and six
+  encoded families (grade 1 to 5 each) plus Guardian and Thargoid materials
+  of certain grade with English names, all written from memory and not
+  checked against the game. Without a German name the journal's own
+  (`Name_Localised`, in the language of the game) is shown; materials the
+  catalogue does not know show no grade and no cap bar. The list sorts by
+  grade, name or fill level, kept per device (`materials.sort`). Events
+  without a category (crafting, synthesis) find it from the stacks held.
 
 - **Why:** Engineering is a material grind. Seeing counts against grade caps
   on the phone is EDDI's material monitor without the speech.

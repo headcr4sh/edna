@@ -29,6 +29,7 @@ const _eddnQueueKey = 'eddn.queue';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
 const _miningHighlightsKey = 'mining.highlights';
+const _materialsSortKey = 'materials.sort';
 
 class EdnaAppSettings with ChangeNotifier {
   static final EdnaAppSettings _instance = EdnaAppSettings._internal();
@@ -542,6 +543,28 @@ class EdnaAppSettings with ChangeNotifier {
 
   set miningHighlights(final Set<String> materials) =>
       _saveList(_miningHighlightsKey, materials);
+
+  /// How this device orders the materials list, the name of a
+  /// `MaterialSort`; `null` for the default.
+  String? get materialsSort =>
+      _isInitialized ? _preferences.getString(_materialsSortKey) : null;
+
+  set materialsSort(final String? value) {
+    if (!_isInitialized || value == null) return;
+    _preferences
+        .setString(_materialsSortKey, value)
+        .then(
+          (_) => notifyListeners(),
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
+  }
 
   void _saveList(final String key, final Set<String> values) {
     if (!_isInitialized) return;

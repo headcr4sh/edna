@@ -1,0 +1,35 @@
+# Flatpak of the prebuilt Linux bundle. tool/package_linux.sh stages the
+# bundle into build/packaging/stage and builds this manifest from there.
+id: com.cathive.edna
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: edna
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # /dev/uinput: key presses for the ship controls. The host still needs a
+  # udev rule granting access (the steam-devices package has one).
+  - --device=all
+  # The journal of the game, wherever Steam keeps it below the home directory
+  # (native Steam or the Steam Flatpak). Read only: E.D.N.A. keeps its own
+  # files in ~/.var/app/com.cathive.edna.
+  - --filesystem=home:ro
+  # Finding other instances on the network (mDNS through Avahi).
+  - --system-talk-name=org.freedesktop.Avahi
+modules:
+  - name: edna
+    buildsystem: simple
+    build-commands:
+      - cp -a opt/edna /app/edna
+      - install -d /app/bin
+      - ln -s ../edna/edna /app/bin/edna
+      - install -Dm644 usr/share/applications/com.cathive.edna.desktop -t /app/share/applications
+      - install -Dm644 usr/share/metainfo/com.cathive.edna.metainfo.xml -t /app/share/metainfo
+      - cp -a usr/share/icons /app/share/icons
+    sources:
+      - type: dir
+        path: stage

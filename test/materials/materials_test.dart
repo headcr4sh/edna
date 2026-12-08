@@ -58,8 +58,12 @@ void main() {
       expect(iron.grade, 1);
       expect(iron.cap, 300);
       final mfg = t.of(MaterialCategory.manufactured).single;
-      expect(mfg.grade, isNull);
+      expect(mfg.grade, 1);
+      expect(mfg.cap, 300);
       expect(mfg.title, 'Basic Conductors');
+      final enc = t.of(MaterialCategory.encoded).single;
+      expect(enc.grade, 1);
+      expect(enc.cap, 300);
     });
 
     test('collect, discard, clamping at zero', () {
@@ -240,5 +244,150 @@ void main() {
     );
     expect(find.text('Eisen'), findsOneWidget);
     expect(find.text('Rohstoffe'), findsOneWidget);
+  });
+
+  test('every category has its five grades in the catalogue', () {
+    int count(final MaterialCategory c, final int g) => materialCatalogue.values
+        .where((i) => i.category == c && i.grade == g)
+        .length;
+    for (var g = 1; g <= 5; g++) {
+      // Six families of encoded, ten of manufactured, plus Guardian and
+      // Thargoid ones.
+      expect(count(MaterialCategory.encoded, g), 6, reason: 'encoded G$g');
+      expect(
+        count(MaterialCategory.manufactured, g),
+        greaterThanOrEqualTo(10),
+        reason: 'manufactured G$g',
+      );
+      expect(count(MaterialCategory.raw, g), greaterThanOrEqualTo(4));
+    }
+    for (final e in materialCatalogue.entries) {
+      expect(e.key, e.key.toLowerCase(), reason: 'journal names, lower case');
+    }
+  });
+
+  group('sorting', () {
+    MaterialStack stack(
+      final String name,
+      final int count, [
+      final MaterialCategory c = MaterialCategory.manufactured,
+    ]) => MaterialStack(name: name, category: c, count: count);
+    final stacks = [
+      stack('basicconductors', 150), // G1, 50 %
+      stack('biotechconductors', 90), // G5, 90 %
+      stack('heatexchangers', 20), // G3, 10 %
+      stack('mysterygoo', 999, MaterialCategory.manufactured), // unknown
+    ];
+    List<String> names(final MaterialSort sort) => [
+      for (final s in sortMaterials(stacks, sort)) s.name,
+    ];
+
+    test('by grade, highest first; unknown last', () {
+      expect(names(MaterialSort.grade), [
+        'biotechconductors',
+        'heatexchangers',
+        'basicconductors',
+        'mysterygoo',
+      ]);
+    });
+
+    test('by name', () {
+      expect(names(MaterialSort.name), [
+        'basicconductors',
+        'biotechconductors',
+        'heatexchangers',
+        'mysterygoo',
+      ]);
+    });
+
+    test('by fill level, fullest first; without a cap last', () {
+      expect(names(MaterialSort.fill), [
+        'biotechconductors',
+        'basicconductors',
+        'heatexchangers',
+        'mysterygoo',
+      ]);
+    });
+
+    test('an unknown stored order is the default', () {
+      expect(MaterialSort.byName(null), MaterialSort.grade);
+      expect(MaterialSort.byName('nonsense'), MaterialSort.grade);
+      expect(MaterialSort.byName('fill'), MaterialSort.fill);
+    });
+  });
+
+  testWidgets('manufactured and encoded show grade, cap and bar too', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MaterialsView(stacks: started().stacks)),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('materials-tab-manufactured')));
+    await tester.pumpAndSettle();
+    expect(find.text('12 / 300'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('material-bar-basicconductors')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('materials-tab-encoded')));
+    await tester.pumpAndSettle();
+    expect(find.text('7 / 300'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('material-bar-bulkscandata')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the order is picked from a menu and kept', (tester) async {
+    MaterialSort? kept;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MaterialsView(
+            stacks: started().stacks,
+            onSort: (s) => kept = s,
+          ),
+        ),
+      ),
+    );
+    double top(final String name) =>
+        tester.getTopLeft(find.byKey(ValueKey('material-$name'))).dy;
+    // By grade: polonium (G5) before carbon and iron (G1).
+    expect(top('polonium'), lessThan(top('carbon')));
+    await tester.tap(find.byKey(const ValueKey('materials-sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('materials-sort-fill')));
+    await tester.pumpAndSettle();
+    expect(kept, MaterialSort.fill);
+    // By fill level: iron (290 of 300) first, polonium (3 of 100) last.
+    expect(top('iron'), lessThan(top('carbon')));
+    expect(top('carbon'), lessThan(top('polonium')));
+  });
+
+  testWidgets('in German, names the catalogue has no German for come from '
+      'the journal', (tester) async {
+    TrLocale.language = 'de';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MaterialsView(
+            stacks: const [
+              MaterialStack(
+                name: 'basicconductors',
+                category: MaterialCategory.manufactured,
+                count: 1,
+                localised: 'Einfache Leiter',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('materials-tab-manufactured')));
+    await tester.pumpAndSettle();
+    expect(find.text('Einfache Leiter'), findsOneWidget);
+    expect(find.text('Grad'), findsOneWidget);
   });
 }

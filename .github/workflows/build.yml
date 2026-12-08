@@ -153,9 +153,76 @@ jobs:
           path: dist
           if-no-files-found: error
 
+  # The Linux bundle of the build job, packed for distributions: .deb, .rpm
+  # and a Flatpak bundle, one artifact each. See tool/package_linux.sh.
+  linux-packages:
+    name: Linux package (${{ matrix.format }})
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [deb, rpm, flatpak]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history, for the same build number as the build job.
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        run: |
+          VERSION=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "full=${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "number=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: edna-linux-x64-${{ steps.version.outputs.full }}
+          path: linux-build
+
+      - name: Unpack the bundle
+        run: |
+          mkdir -p build/linux-bundle
+          tar -xzf linux-build/*.tar.gz -C build/linux-bundle
+
+      - name: Install nfpm
+        if: matrix.format != 'flatpak'
+        # Built from source: the Go checksum database verifies the module.
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Install flatpak-builder and the runtime
+        if: matrix.format == 'flatpak'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+
+      - name: Package
+        env:
+          BUNDLE: build/linux-bundle/edna
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE: ${{ steps.version.outputs.number }}
+          NAME: edna-linux-x64-${{ steps.version.outputs.full }}
+          OUT: dist
+        run: tool/package_linux.sh ${{ matrix.format }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: edna-linux-x64-${{ matrix.format }}-${{ steps.version.outputs.full }}
+          path: dist
+          if-no-files-found: error
+
   release:
     name: Publish release
-    needs: [check, build]
+    needs: [check, build, linux-packages]
     # Manual runs on other branches only build; releases come from main alone.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -176,6 +243,13 @@ jobs:
             name=$(basename "$dir")
             if compgen -G "$dir*.apk" >/dev/null; then
               cp "$dir"*.apk release/
+            elif compgen -G "$dir*.deb" >/dev/null ||
+                 compgen -G "$dir*.rpm" >/dev/null ||
+                 compgen -G "$dir*.flatpak" >/dev/null; then
+              # Linux packages: released as they are.
+              find "$dir" -maxdepth 1 -type f \
+                \( -name '*.deb' -o -name '*.rpm' -o -name '*.flatpak' \) \
+                -exec cp {} release/ \;
             elif compgen -G "$dir*.tar.gz" >/dev/null; then
               # Linux: already packed, with its executable bit.
               cp "$dir"*.tar.gz release/

@@ -29,4 +29,10 @@ void main() {
   test('nothing to look at: unknown', () async {
     expect(await gameProcessIn(Directory('${proc.path}/missing')), isNull);
   });
+
+  test('a Flatpak sandbox is recognised by its marker file', () {
+    expect(inFlatpak('${proc.path}/.flatpak-info'), isFalse);
+    File('${proc.path}/.flatpak-info').writeAsStringSync('[Application]\n');
+    expect(inFlatpak('${proc.path}/.flatpak-info'), isTrue);
+  });
 }

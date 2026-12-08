@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=E.D.N.A.
+GenericName=Elite Dangerous Navigation Assistant
+Comment=Second-screen companion for Elite Dangerous
+Exec=edna
+Icon=com.cathive.edna
+Terminal=false
+Categories=Game;
+Keywords=Elite;Dangerous;Journal;Companion;Navigation;
+StartupWMClass=com.cathive.edna
