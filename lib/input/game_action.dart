@@ -27,7 +27,47 @@ enum GameAction {
   shipLights('ShipSpotLightToggle', 'Ship lights'),
 
   /// Enters or leaves supercruise.
-  supercruise('Supercruise', 'Supercruise');
+  supercruise('Supercruise', 'Supercruise'),
+
+  // The camera suite. Movement and rotation are single key presses here: a
+  // short nudge of the camera each.
+
+  /// Opens or closes the camera suite.
+  cameraSuite('PhotoCameraToggle', 'Camera suite'),
+
+  /// Switches the free camera on or off.
+  freeCamera('ToggleFreeCam', 'Free camera'),
+
+  /// Shows or hides the HUD while the free camera is on.
+  freeCameraHud('FreeCamToggleHUD', 'Camera HUD'),
+
+  /// Leaves the camera.
+  quitCamera('QuitCamera', 'Quit camera'),
+
+  /// Selects the previous / next vanity camera.
+  vanityPrevious('VanityCameraScrollLeft', 'Previous vanity camera'),
+  vanityNext('VanityCameraScrollRight', 'Next vanity camera'),
+
+  cameraZoomIn('FreeCamZoomIn', 'Camera zoom in'),
+  cameraZoomOut('FreeCamZoomOut', 'Camera zoom out'),
+  cameraFStopUp('FStopInc', 'Camera f-stop up'),
+  cameraFStopDown('FStopDec', 'Camera f-stop down'),
+  cameraFaster('FreeCamSpeedInc', 'Camera faster'),
+  cameraSlower('FreeCamSpeedDec', 'Camera slower'),
+
+  cameraForward('MoveFreeCamForward', 'Camera forward'),
+  cameraBackward('MoveFreeCamBackwards', 'Camera backward'),
+  cameraLeft('MoveFreeCamLeft', 'Camera left'),
+  cameraRight('MoveFreeCamRight', 'Camera right'),
+  cameraUp('MoveFreeCamUp', 'Camera up'),
+  cameraDown('MoveFreeCamDown', 'Camera down'),
+
+  cameraPitchUp('PitchCameraUp', 'Camera pitch up'),
+  cameraPitchDown('PitchCameraDown', 'Camera pitch down'),
+  cameraYawLeft('YawCameraLeft', 'Camera yaw left'),
+  cameraYawRight('YawCameraRight', 'Camera yaw right'),
+  cameraRollLeft('RollCameraLeft', 'Camera roll left'),
+  cameraRollRight('RollCameraRight', 'Camera roll right');
 
   const GameAction(this.bindingName, this.label);
 

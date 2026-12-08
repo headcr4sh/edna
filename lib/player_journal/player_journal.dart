@@ -8,6 +8,7 @@ export './player_journal_event_type.dart';
 export './status.dart';
 
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
@@ -25,6 +26,8 @@ class PlayerJournal with ChangeNotifier {
   /// The directory the journal of the player is in, whether it exists yet or
   /// not; `null` where no such directory can be determined.
   static Directory? journalDirectory() {
+    // A browser has no files: the web client follows a server.
+    if (kIsWeb) return null;
     final String edJournalPath;
     final ednaJournalDirEnv = Platform.environment['EDNA_JOURNAL_DIR'];
     final edJournalDirEnv = Platform.environment['ED_JOURNAL_DIR'];

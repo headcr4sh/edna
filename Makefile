@@ -14,6 +14,7 @@ help:
 	@echo "  init     - Re-creates portions of the project structure"
 	@echo "  clean    - Clean flutter build output"
 	@echo ""
+	@echo "  webclient - Build the web client servers deliver to browsers"
 	@echo "  web      - Build the progressive web app"
 	@echo "  linux    - Build the Linux/Desktop app"
 
@@ -24,6 +25,13 @@ init:
 .PHONY: prepare
 prepare pubspec.lock: pubspec.yaml
 	@$(FLUTTER) pub get
+
+.PHONY: webclient
+webclient:
+	@# The web client E.D.N.A. servers deliver to browsers. Put build/web in a
+	@# directory called `webclient` next to the executable, or point EDNA_WEB_DIR
+	@# to it. All resources are local: servers are usually without internet.
+	@$(FLUTTER) build web -t lib/main_web.dart --release --no-web-resources-cdn --pwa-strategy=none
 
 .PHONY: web
 web build/web/.last_build_id:

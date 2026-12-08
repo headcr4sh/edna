@@ -9,8 +9,11 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/identity.dart'
     show fingerprintOfDer, fingerprintOfPem;
+import 'package:edna/network/device_name.dart' show normalizeDeviceName;
 import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
+import 'package:edna/network/web_client.dart';
+import 'package:uuid/uuid.dart' show Uuid;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:edna/network/protocol.dart'
@@ -21,7 +24,8 @@ import 'package:edna/network/protocol.dart'
         DeviceNameMessage,
         GameStateMessage,
         KeyPressMessage,
-        Protocol;
+        Protocol,
+        WebAuthMessage;
 
 /// Triggers an action for the player, e.g. on behalf of a connected E.D.N.A.
 /// client instance, see [WebsocketServer.onActionRequest].
@@ -76,6 +80,29 @@ class WebsocketServer {
   /// that clients which got unpaired can be disconnected.
   final Map<WebSocket, String> _clientFingerprints = {};
 
+  /// Notifies when a client connected or went away, see [isClientConnected].
+  final ValueNotifier<int> connectionChanges = ValueNotifier<int>(0);
+
+  /// Whether the client with the certificate - or, for browsers, the token -
+  /// [fingerprint] is connected right now.
+  bool isClientConnected(final String fingerprint) =>
+      _clientFingerprints.containsValue(fingerprint);
+
+  /// How many browsers are connected but have not said who they are yet.
+  int get browsersConnecting => _unauthenticatedBrowsers;
+
+  void _track(final WebSocket socket, final String fingerprint) {
+    _clients.add(socket);
+    _clientFingerprints[socket] = fingerprint;
+    connectionChanges.value++;
+  }
+
+  void _untrack(final WebSocket socket) {
+    final known = _clients.remove(socket);
+    final named = _clientFingerprints.remove(socket) != null;
+    if (known || named) connectionChanges.value++;
+  }
+
   /// The pairing mode of this server, `null` while no client can be paired.
   final ValueNotifier<PairingSession?> pairing = ValueNotifier<PairingSession?>(
     null,
@@ -121,6 +148,16 @@ class WebsocketServer {
   /// plain HTTP request at [Protocol.authCallbackPath], `null` while this
   /// instance does not log anyone in.
   AuthCallback? onAuthCallback;
+
+  /// The web client delivered to browsers, `null` if this installation has
+  /// none, see [WebClientAssets.locate].
+  WebClientAssets? webClient;
+
+  /// How many WebSocket connections of browsers wait for their [WebAuthMessage]
+  /// and for how long, see [_acceptBrowser].
+  int _unauthenticatedBrowsers = 0;
+  static const int maxUnauthenticatedBrowsers = 8;
+  static const Duration webAuthTimeout = Duration(seconds: 5);
 
   WebsocketServer._internal();
 
@@ -215,6 +252,12 @@ class WebsocketServer {
     }
 
     _server = server;
+    connectionChanges.value++;
+    webClient = WebClientAssets.locate();
+    debugPrint(
+      'E.D.N.A. WS: web client: '
+      '${webClient?.root.path ?? '<not installed, see EDNA_WEB_DIR>'}',
+    );
     _advertisedAddresses = await MdnsManager.localHostAddresses();
     _ipv6Addresses = await MdnsManager.localHostIpv6Addresses();
     debugPrint(
@@ -245,6 +288,12 @@ class WebsocketServer {
       if (WebSocketTransformer.isUpgradeRequest(request)) {
         final client = _pairedClientOf(request);
         if (client == null) {
+          // No certificate: apps present one, browsers cannot. A page of this
+          // server's own web client may still identify itself by its token.
+          if (isSameOrigin(request)) {
+            await _acceptBrowser(request);
+            return;
+          }
           debugPrint(
             'E.D.N.A. WS: refused an unpaired client: '
             '${request.connectionInfo?.remoteAddress.address}',
@@ -255,36 +304,25 @@ class WebsocketServer {
         }
         try {
           final socket = await WebSocketTransformer.upgrade(request);
-          _clients.add(socket);
-          _clientFingerprints[socket] = client.fingerprint;
+          _track(socket, client.fingerprint);
           debugPrint(
             'E.D.N.A. WS: client connected: ${request.connectionInfo?.remoteAddress.address}',
           );
 
-          // A client has to know the state of the game and the login of the
-          // player from the start on, and not only from the next change of it.
-          _lastDeviceName = EdnaTrust().deviceName;
-          _sendTo(socket, DeviceNameMessage(_lastDeviceName!).encode());
-          _sendTo(socket, _currentGameState().encode());
-          final authState = _lastAuthState;
-          if (authState != null) {
-            _sendTo(socket, authState.encode());
-          }
+          _greet(socket);
 
           socket.listen(
             (final message) =>
                 _handleClientMessage(message, client.fingerprint),
             onDone: () {
-              _clients.remove(socket);
-              _clientFingerprints.remove(socket);
+              _untrack(socket);
               debugPrint(
                 'E.D.N.A. WS: client disconnected: '
                 '${request.connectionInfo?.remoteAddress.address}',
               );
             },
             onError: (final error) {
-              _clients.remove(socket);
-              _clientFingerprints.remove(socket);
+              _untrack(socket);
               debugPrint('E.D.N.A. WS: client error: $error');
             },
           );
@@ -296,6 +334,12 @@ class WebsocketServer {
         await _handleAuthCallback(request);
       } else if (request.method == 'POST' && request.uri.path == pairingPath) {
         await _handlePairing(request);
+      } else if (request.method == 'POST' &&
+          request.uri.path == Protocol.webPairPath) {
+        await _handleWebPairing(request);
+      } else if ((request.method == 'GET' || request.method == 'HEAD') &&
+          await _serveWebClient(request)) {
+        return;
       } else {
         // Plain HTTP requests are used as a cheap reachability probe by the
         // "Connect manually…" dialog.
@@ -315,6 +359,211 @@ class WebsocketServer {
         await request.response.close();
       }
     });
+  }
+
+  /// A client has to know the state of the game and the login of the player
+  /// from the start on, and not only from the next change of it.
+  void _greet(final WebSocket socket) {
+    _lastDeviceName = EdnaTrust().deviceName;
+    _sendTo(socket, DeviceNameMessage(_lastDeviceName!).encode());
+    _sendTo(socket, _currentGameState().encode());
+    final authState = _lastAuthState;
+    if (authState != null) {
+      _sendTo(socket, authState.encode());
+    }
+  }
+
+  /// Delivers the web client to a browser: `/` (for requests which want a
+  /// page - apps probing the server get the JSON below) and the files the page
+  /// loads. Returns whether [request] was answered.
+  Future<bool> _serveWebClient(final HttpRequest request) async {
+    final path = request.uri.path;
+    final wantsPage =
+        request.headers.value('accept')?.contains('text/html') ?? false;
+    if (path == '/' || path == '/index.html') {
+      if (!wantsPage && path == '/') {
+        return false;
+      }
+      final assets = webClient;
+      final index = assets?.resolve('/');
+      if (assets == null || index == null) {
+        applyWebSecurityHeaders(request.response);
+        request.response
+          ..statusCode = HttpStatus.serviceUnavailable
+          ..headers.contentType = ContentType.html
+          ..write(webClientMissingPage);
+        await request.response.close();
+        return true;
+      }
+      await assets.serve(request, index);
+      return true;
+    }
+    final assets = webClient;
+    final file = assets?.resolve(path);
+    if (assets == null || file == null) {
+      return false;
+    }
+    await assets.serve(request, file);
+    return true;
+  }
+
+  /// Reads the body of [request], at most [limit] bytes.
+  Future<String> _readBody(
+    final HttpRequest request, {
+    final int limit = 4096,
+  }) async {
+    final bytes = <int>[];
+    await for (final chunk in request) {
+      bytes.addAll(chunk);
+      if (bytes.length > limit) {
+        throw const FormatException('request too large');
+      }
+    }
+    return utf8.decode(bytes);
+  }
+
+  /// Pairs a browser: it sends `{code, name}` from a page of this server and
+  /// gets a token which it has to present from then on, see [WebAuthMessage].
+  ///
+  /// Browsers cannot present a certificate, which is what proves apps, so the
+  /// code is the only proof; it is not bound to anything the browser could
+  /// check about this server. The page therefore only ever sends it to the
+  /// address it was loaded from. The attempts count against the same limit as
+  /// those of apps, and the pairing mode ends with the first success.
+  Future<void> _handleWebPairing(final HttpRequest request) async {
+    var status = HttpStatus.forbidden;
+    Object answer = const {'error': 'forbidden'};
+    try {
+      if (!isSameOrigin(request)) {
+        // Another site's page tries to pair the browser of the player.
+      } else {
+        final session = pairing.value;
+        if (session == null || !DateTime.now().isBefore(session.expiresAt)) {
+          status = HttpStatus.conflict;
+          answer = const {'error': 'not_pairing'};
+        } else {
+          final body = jsonDecode(await _readBody(request));
+          final code = body is Map ? body['code'] : null;
+          final name = body is Map ? body['name'] : null;
+          if (code is! String) {
+            status = HttpStatus.badRequest;
+            answer = const {'error': 'bad_request'};
+          } else if (constantTimeEquals(code.trim(), session.code)) {
+            final token = generateWebToken();
+            final peerName =
+                normalizeDeviceName(name is String ? name : null) ??
+                'Web browser';
+            await EdnaTrust().rememberClient(
+              PairedPeer(
+                id: const Uuid().v4(),
+                name: peerName,
+                fingerprint: webTokenFingerprint(token),
+              ),
+            );
+            stopPairing();
+            debugPrint('E.D.N.A. WS: paired with web browser "$peerName"');
+            status = HttpStatus.ok;
+            answer = {
+              'token': token,
+              'name': peerName,
+              'serverName': EdnaTrust().deviceName,
+              'serverId': EdnaTrust().identity.id,
+            };
+          } else {
+            final left = maxPairingAttempts - ++session.failures;
+            if (left <= 0) {
+              debugPrint(
+                'E.D.N.A. WS: too many wrong pairing codes, stopping.',
+              );
+              stopPairing();
+            }
+            answer = {
+              'error': 'wrong_code',
+              'attemptsLeft': left < 0 ? 0 : left,
+            };
+          }
+        }
+      }
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. WS: web pairing request failed: $error');
+      status = HttpStatus.badRequest;
+      answer = const {'error': 'bad_request'};
+    }
+    applyWebSecurityHeaders(request.response);
+    request.response
+      ..statusCode = status
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode(answer));
+    await request.response.close();
+  }
+
+  /// Takes the WebSocket connection of a browser: it is upgraded, but nothing
+  /// is sent and nothing is believed until the browser proves in its first
+  /// message that it was paired - and does so within [webAuthTimeout]. Only a
+  /// few such connections are waited for at a time.
+  Future<void> _acceptBrowser(final HttpRequest request) async {
+    if (_unauthenticatedBrowsers >= maxUnauthenticatedBrowsers) {
+      request.response.statusCode = HttpStatus.serviceUnavailable;
+      await request.response.close();
+      return;
+    }
+    final WebSocket socket;
+    try {
+      socket = await WebSocketTransformer.upgrade(request);
+    } catch (e) {
+      debugPrint('E.D.N.A. WS: WebSocket upgrade failed: $e');
+      return;
+    }
+    _unauthenticatedBrowsers++;
+    String? fingerprint;
+    var waiting = true;
+    void stopWaiting() {
+      if (waiting) {
+        waiting = false;
+        _unauthenticatedBrowsers--;
+      }
+    }
+
+    final timer = Timer(webAuthTimeout, () {
+      if (fingerprint == null) {
+        unawaited(socket.close(Protocol.unpairedCloseCode, 'unauthenticated'));
+      }
+    });
+    void forget() {
+      timer.cancel();
+      stopWaiting();
+      _untrack(socket);
+    }
+
+    socket.listen(
+      (final message) {
+        if (message is! String) return;
+        final known = fingerprint;
+        if (known != null) {
+          _handleClientMessage(message, known);
+          return;
+        }
+        final auth = WebAuthMessage.tryDecode(message);
+        final candidate = auth == null ? null : webTokenFingerprint(auth.token);
+        if (candidate == null ||
+            EdnaTrust().clientByFingerprint(candidate) == null) {
+          timer.cancel();
+          unawaited(socket.close(Protocol.unpairedCloseCode, 'unpaired'));
+          return;
+        }
+        fingerprint = candidate;
+        timer.cancel();
+        stopWaiting();
+        _track(socket, candidate);
+        debugPrint('E.D.N.A. WS: web browser connected');
+        _greet(socket);
+      },
+      onDone: forget,
+      onError: (final Object error) {
+        forget();
+        debugPrint('E.D.N.A. WS: browser error: $error');
+      },
+    );
   }
 
   /// The paired client which sent [request], `null` if the request did not
@@ -454,8 +703,7 @@ class WebsocketServer {
   void _dropUnpairedClients() {
     for (final entry in _clientFingerprints.entries.toList()) {
       if (EdnaTrust().clientByFingerprint(entry.value) == null) {
-        _clientFingerprints.remove(entry.key);
-        _clients.remove(entry.key);
+        _untrack(entry.key);
         unawaited(entry.key.close(WebSocketStatus.policyViolation));
       }
     }
@@ -581,7 +829,7 @@ class WebsocketServer {
       client.add(message);
     } catch (e) {
       debugPrint('E.D.N.A. WS: error sending to client: $e');
-      _clients.remove(client);
+      _untrack(client);
     }
   }
 
@@ -627,6 +875,7 @@ class WebsocketServer {
     EdnaTrust().removeListener(_onTrustChanged);
     stopPairing();
     _clientFingerprints.clear();
+    connectionChanges.value++;
     _tlsContext = null;
     SessionStorage().removeListener(_broadcastGameState);
     HudColors().removeListener(_broadcastGameState);

@@ -1,7 +1,9 @@
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/system_lookup.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -94,9 +96,13 @@ class GalaxyMapPage extends StatelessWidget {
 }
 
 class GalaxyMapView extends StatefulWidget {
-  const GalaxyMapView({super.key, required this.map});
+  GalaxyMapView({super.key, required this.map, final SystemLookup? lookup})
+    : lookup = lookup ?? SystemLookup();
 
   final GalaxyMap map;
+
+  /// Where the details of systems and the search come from beyond the map.
+  final SystemLookup lookup;
 
   @override
   State<GalaxyMapView> createState() => _GalaxyMapViewState();
@@ -107,51 +113,83 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
   GalaxySystem? _selected;
   String? _centeredOn;
 
+  /// Whether the player moved or zoomed the map: it then stays where it is when
+  /// the ship jumps on.
+  bool _userMoved = false;
+
+  // The state of the gesture in progress. These live here and not in `build`,
+  // which runs again after every update of the gesture.
+  Offset? _lastFocal;
+  double _lastScale = 1;
+
+  bool _searching = false;
+  final _searchController = TextEditingController();
+  List<GalaxySystem> _results = const [];
+  Timer? _searchTimer;
+  int _searchRound = 0;
+  final Map<String, Future<SystemDetails?>> _details = {};
+
   GalaxyViewport get _viewport =>
       _view ??
       const GalaxyViewport(centerX: 0, centerZ: 12000, pixelsPerLy: 0.006);
 
-  /// Centres the map on the player the first time a system is known, and again
-  /// whenever the player left for another one while the map was following.
   @override
-  void didUpdateWidget(final GalaxyMapView old) {
-    super.didUpdateWidget(old);
-    _followIfNeeded();
+  void dispose() {
+    _searchTimer?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _followIfNeeded();
+  /// The view which shows the player and the way they came: the last jumps
+  /// fit the screen, and a handful of systems around are in view at least.
+  GalaxyViewport _initialView(final Size size) {
+    final current = widget.map.current!;
+    final trail = widget.map.trail;
+    final recent = trail.length > 25 ? trail.sublist(trail.length - 25) : trail;
+    var minX = current.x, maxX = current.x, minZ = current.z, maxZ = current.z;
+    for (final s in recent) {
+      minX = math.min(minX, s.x);
+      maxX = math.max(maxX, s.x);
+      minZ = math.min(minZ, s.z);
+      maxZ = math.max(maxZ, s.z);
+    }
+    final width = math.max(maxX - minX, 40);
+    final height = math.max(maxZ - minZ, 40);
+    final scale = math
+        .min((size.width * 0.7) / width, (size.height * 0.7) / height)
+        .clamp(0.05, 4.0)
+        .toDouble();
+    return GalaxyViewport(
+      centerX: (minX + maxX) / 2,
+      centerZ: (minZ + maxZ) / 2,
+      pixelsPerLy: scale,
+    );
   }
 
-  void _followIfNeeded() {
+  /// Centres the map on the player when the first system is known, and again
+  /// when the ship jumped while the map was not moved by hand.
+  void _follow(final Size size) {
     final current = widget.map.current;
     if (current == null || _centeredOn == current.name) return;
-    // Do not pull the map away from where the player looks: only the first
-    // system and a jump while the player has not moved the map.
-    if (_view == null || _centeredOn != null && !_userMoved) {
+    if (_view == null) {
+      _view = _initialView(size);
+    } else if (!_userMoved) {
       _view = GalaxyViewport(
         centerX: current.x,
         centerZ: current.z,
-        pixelsPerLy: _view?.pixelsPerLy ?? 1.5,
+        pixelsPerLy: _view!.pixelsPerLy,
       );
     }
     _centeredOn = current.name;
   }
 
-  bool _userMoved = false;
-
-  void _recenter({final double? scale}) {
-    final current = widget.map.current;
-    if (current == null) return;
+  void _recenter(final Size size) {
+    if (widget.map.current == null) return;
     setState(() {
       _userMoved = false;
-      _view = GalaxyViewport(
-        centerX: current.x,
-        centerZ: current.z,
-        pixelsPerLy: scale ?? _viewport.pixelsPerLy,
-      );
+      _centeredOn = null;
+      _view = null;
+      _follow(size);
     });
   }
 
@@ -159,6 +197,66 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
     _userMoved = true;
     _view = _viewport.zoomed(factor, size.center(Offset.zero), size);
   });
+
+  /// Shows [system] in the middle of the map, selected.
+  void _goTo(final GalaxySystem system) => setState(() {
+    _userMoved = true;
+    _selected = system;
+    _searching = false;
+    _searchController.clear();
+    _results = const [];
+    _view = GalaxyViewport(
+      centerX: system.x,
+      centerZ: system.z,
+      pixelsPerLy: _viewport.pixelsPerLy < 0.2 ? 1.5 : _viewport.pixelsPerLy,
+    );
+  });
+
+  /// What is known of the galaxy without asking anybody: where the query is
+  /// part of the name, the names that start with it first.
+  List<GalaxySystem> _localMatches(final String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final seen = <String>{};
+    final found = <GalaxySystem>[];
+    for (final s in [
+      ...galaxyLandmarks,
+      if (widget.map.current != null) widget.map.current!,
+      ...widget.map.visited,
+      ...widget.map.nearby,
+    ]) {
+      if (s.name.toLowerCase().contains(q) && seen.add(s.name.toLowerCase())) {
+        found.add(s);
+      }
+    }
+    found.sort((a, b) {
+      final sa = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+      final sb = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+      return sa != sb ? sa - sb : a.name.compareTo(b.name);
+    });
+    return found.take(8).toList();
+  }
+
+  void _onQueryChanged(final String query) {
+    setState(() => _results = _localMatches(query));
+    _searchTimer?.cancel();
+    final round = ++_searchRound;
+    if (query.trim().length < 3) return;
+    // EDSM knows far more systems than the map shows; ask it once the player
+    // stopped typing.
+    _searchTimer = Timer(const Duration(milliseconds: 400), () async {
+      final remote = await widget.lookup.search(query);
+      if (!mounted || round != _searchRound) return;
+      final names = {for (final s in _results) s.name.toLowerCase()};
+      setState(() {
+        _results = [
+          ..._results,
+          for (final s in remote)
+            if (names.add(s.name.toLowerCase())) s,
+        ].take(12).toList();
+      });
+    });
+  }
 
   /// The system nearest to [position] within a finger's width, if any.
   GalaxySystem? _hit(final Offset position, final Size size) {
@@ -189,9 +287,8 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
   Widget build(final BuildContext context) => LayoutBuilder(
     builder: (final context, final constraints) {
       final size = constraints.biggest;
+      _follow(size);
       final view = _viewport;
-      Offset? lastFocal;
-      double lastScale = 1;
       return Stack(
         children: [
           Positioned.fill(
@@ -210,24 +307,25 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
               },
               child: GestureDetector(
                 onScaleStart: (final d) {
-                  lastFocal = d.localFocalPoint;
-                  lastScale = 1;
+                  _lastFocal = d.localFocalPoint;
+                  _lastScale = 1;
                 },
                 onScaleUpdate: (final d) => setState(() {
                   _userMoved = true;
                   var next = _viewport;
-                  if (lastFocal != null) {
-                    next = next.movedByPixels(d.localFocalPoint - lastFocal!);
+                  final last = _lastFocal;
+                  if (last != null) {
+                    next = next.movedByPixels(d.localFocalPoint - last);
                   }
-                  lastFocal = d.localFocalPoint;
-                  if (d.scale != lastScale && lastScale != 0) {
+                  _lastFocal = d.localFocalPoint;
+                  if (d.scale != _lastScale && _lastScale > 0) {
                     next = next.zoomed(
-                      d.scale / lastScale,
+                      d.scale / _lastScale,
                       d.localFocalPoint,
                       size,
                     );
                   }
-                  lastScale = d.scale;
+                  _lastScale = d.scale;
                   _view = next;
                 }),
                 onTapUp: (final d) =>
@@ -251,6 +349,17 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
             child: Column(
               children: [
                 _MapButton(
+                  icon: _searching ? Icons.search_off : Icons.search,
+                  tooltip: 'Search a system',
+                  onPressed: () => setState(() {
+                    _searching = !_searching;
+                    if (!_searching) {
+                      _searchController.clear();
+                      _results = const [];
+                    }
+                  }),
+                ),
+                _MapButton(
                   icon: Icons.add,
                   tooltip: 'Zoom in',
                   onPressed: () => _zoomBy(1.6, size),
@@ -265,7 +374,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
                   tooltip: 'Where I am',
                   onPressed: widget.map.current == null
                       ? null
-                      : () => _recenter(scale: 1.5),
+                      : () => _recenter(size),
                 ),
                 _MapButton(
                   icon: Icons.blur_circular,
@@ -282,7 +391,21 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
               ],
             ),
           ),
-          Positioned(left: 12, top: 8, child: _Header(map: widget.map)),
+          if (_searching)
+            Positioned(
+              left: 12,
+              right: 64,
+              top: 8,
+              child: _SearchPanel(
+                controller: _searchController,
+                results: _results,
+                from: widget.map.current,
+                onChanged: _onQueryChanged,
+                onPick: _goTo,
+              ),
+            )
+          else
+            Positioned(left: 12, top: 8, child: _Header(map: widget.map)),
           Positioned(
             left: 12,
             bottom: 12,
@@ -294,14 +417,73 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
               right: 12,
               bottom: 40,
               child: _SystemCard(
+                key: ValueKey('card-${_selected!.name}'),
                 system: _selected!,
                 from: widget.map.current,
+                details: _details.putIfAbsent(
+                  _selected!.name,
+                  () => galaxyLandmarks.any((l) => l.name == _selected!.name)
+                      ? Future.value(const SystemDetails())
+                      : widget.lookup.details(_selected!.name),
+                ),
                 onClose: () => setState(() => _selected = null),
               ),
             ),
         ],
       );
     },
+  );
+}
+
+/// The field to search a system by name and the matches below it.
+class _SearchPanel extends StatelessWidget {
+  const _SearchPanel({
+    required this.controller,
+    required this.results,
+    required this.from,
+    required this.onChanged,
+    required this.onPick,
+  });
+
+  final TextEditingController controller;
+  final List<GalaxySystem> results;
+  final GalaxySystem? from;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<GalaxySystem> onPick;
+
+  @override
+  Widget build(final BuildContext context) => Material(
+    color: EdnaTheme.panelBg.withValues(alpha: 0.95),
+    shape: RoundedRectangleBorder(
+      side: BorderSide(color: EdnaTheme.panelBorder),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          key: const ValueKey('galaxy-search'),
+          controller: controller,
+          autofocus: true,
+          onChanged: onChanged,
+          decoration: const InputDecoration(
+            hintText: 'Search a system…',
+            prefixIcon: Icon(Icons.search),
+            border: InputBorder.none,
+          ),
+        ),
+        for (final s in results)
+          ListTile(
+            key: ValueKey('result-${s.name}'),
+            dense: true,
+            title: Text(s.name),
+            subtitle: from == null
+                ? null
+                : Text('${formatLightYears(s.distanceTo(from!))} away'),
+            onTap: () => onPick(s),
+          ),
+      ],
+    ),
   );
 }
 
@@ -393,13 +575,16 @@ class _ScaleBar extends StatelessWidget {
 
 class _SystemCard extends StatelessWidget {
   const _SystemCard({
+    super.key,
     required this.system,
     required this.from,
+    required this.details,
     required this.onClose,
   });
 
   final GalaxySystem system;
   final GalaxySystem? from;
+  final Future<SystemDetails?> details;
   final VoidCallback onClose;
 
   @override
@@ -407,6 +592,9 @@ class _SystemCard extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final here = from != null && from!.name == system.name;
     return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+      ),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
         color: EdnaTheme.panelBg,
@@ -414,39 +602,101 @@ class _SystemCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  system.name,
-                  style: TextStyle(
-                    color: EdnaTheme.orange,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  '${system.x.toStringAsFixed(1)} / '
-                  '${system.y.toStringAsFixed(1)} / '
-                  '${system.z.toStringAsFixed(1)} ly',
-                  style: theme.bodySmall,
-                ),
-                if (from != null && !here)
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    '${formatLightYears(system.distanceTo(from!))} '
-                    'from ${from!.name}',
+                    system.name,
+                    style: TextStyle(
+                      color: EdnaTheme.orange,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    '${system.x.toStringAsFixed(1)} / '
+                    '${system.y.toStringAsFixed(1)} / '
+                    '${system.z.toStringAsFixed(1)} ly',
                     style: theme.bodySmall,
                   ),
-                if (here) Text('You are here', style: theme.bodySmall),
-                if (system.visits != null)
-                  Text(
-                    'Visited ${system.visits}×'
-                    '${system.lastVisit == null ? '' : ', last on '
-                              '${system.lastVisit!.toLocal().toString().substring(0, 10)}'}',
-                    style: theme.bodySmall,
+                  if (from != null && !here)
+                    Text(
+                      '${formatLightYears(system.distanceTo(from!))} '
+                      'from ${from!.name}',
+                      style: theme.bodySmall,
+                    ),
+                  if (here) Text('You are here', style: theme.bodySmall),
+                  if (system.visits != null)
+                    Text(
+                      'Visited ${system.visits}×'
+                      '${system.lastVisit == null ? '' : ', last on '
+                                '${system.lastVisit!.toLocal().toString().substring(0, 10)}'}',
+                      style: theme.bodySmall,
+                    ),
+                  FutureBuilder<SystemDetails?>(
+                    future: details,
+                    builder: (final context, final snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Padding(
+                          padding: EdgeInsets.only(top: 6),
+                          child: SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        );
+                      }
+                      final d = snapshot.data;
+                      if (d == null) {
+                        return Text(
+                          'Details are not available right now.',
+                          style: theme.bodySmall,
+                        );
+                      }
+                      if (d.isEmpty) return const SizedBox.shrink();
+                      final rows = <(String, String)>[
+                        if (d.primaryStarType != null)
+                          (
+                            'Star',
+                            '${d.primaryStarType}'
+                                '${d.primaryStarScoopable == true ? ' · scoopable' : ''}',
+                          ),
+                        if (d.allegiance != null) ('Allegiance', d.allegiance!),
+                        if (d.government != null) ('Government', d.government!),
+                        if (d.faction != null)
+                          (
+                            'Controlling faction',
+                            '${d.faction}'
+                                '${d.factionState == null ? '' : ' (${d.factionState})'}',
+                          ),
+                        if (d.economy != null)
+                          (
+                            'Economy',
+                            '${d.economy}'
+                                '${d.secondEconomy == null || d.secondEconomy == 'None' ? '' : ' / ${d.secondEconomy}'}',
+                          ),
+                        if (d.security != null) ('Security', d.security!),
+                        if (d.population != null)
+                          ('Population', _grouped(d.population!)),
+                        if (d.permit != null) ('Permit', d.permit!),
+                      ];
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final (label, value) in rows)
+                              Text('$label: $value', style: theme.bodySmall),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-              ],
+                ],
+              ),
             ),
           ),
           IconButton(icon: const Icon(Icons.close), onPressed: onClose),
@@ -455,6 +705,12 @@ class _SystemCard extends StatelessWidget {
     );
   }
 }
+
+/// 1234567 as `1,234,567`.
+String _grouped(final int n) => n.toString().replaceAllMapped(
+  RegExp(r'\B(?=(\d{3})+(?!\d))'),
+  (final m) => ',',
+);
 
 /// [ly] rounded down to 1, 2 or 5 times a power of ten: a length for a scale
 /// bar.
@@ -509,6 +765,7 @@ class GalaxyPainter extends CustomPainter {
     final s = selected;
     if (s != null) {
       final p = view.toScreen(s.x, s.z, size);
+      canvas.drawCircle(p, 2.5, Paint()..color = Colors.white);
       canvas.drawCircle(
         p,
         10,

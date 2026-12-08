@@ -1,0 +1,33 @@
+import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/input/edna_actions.dart' show EdnaActions;
+import 'package:edna/network/protocol.dart' show GameStateMessage;
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/status/session_storage.dart';
+import 'package:edna/web_client/web_app.dart';
+import 'package:edna/web_client/web_connection.dart';
+import 'package:flutter/material.dart';
+
+/// Entry point of the web client, which E.D.N.A. servers deliver to browsers:
+/// build it with `make webclient`. It is the app in client mode, tied to the
+/// server the page came from.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final connection = WebClientConnection(
+    origin: Uri.base.replace(path: '', query: null, fragment: null),
+  );
+  connection.onGameState = (final GameStateMessage? state) {
+    PlayerJournal().followServer(state);
+    SessionStorage().applyServerState(state);
+    if (state != null) {
+      EdnaActions().observeStatus(state.status);
+    } else {
+      EdnaActions().clearPending();
+    }
+  };
+  EdnaActions().configure(EdnaAppMode.client, transport: connection);
+  FrontierAuth().configure(EdnaAppMode.client, transport: connection);
+  PlayerJournal().followServer(null);
+  runApp(EdnaWebApp(connection: connection));
+  await connection.start();
+}

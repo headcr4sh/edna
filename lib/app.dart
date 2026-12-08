@@ -16,7 +16,9 @@ import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/news/news_page.dart';
 import 'package:edna/network/protocol.dart'
     show AuthStateMessage, FrontierAuthStatus, GameStateMessage;
-import 'package:edna/network/pairing.dart' show serverConnectionIssue;
+import 'package:edna/network/mdns_manager.dart' show MdnsManager;
+import 'package:edna/network/pairing.dart'
+    show ServerLinkState, serverConnectionIssue, serverLinkState;
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/network/websocket_server.dart';
 
@@ -33,6 +35,7 @@ import 'package:edna/status/system_map_page.dart';
 import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
+import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/system_map/system_map_service.dart';
 
 const String title = 'E.D.N.A.';
@@ -56,6 +59,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'system_map': () => const SystemMapPage(),
     'galaxy_map': () => const GalaxyMapPage(),
     'wing': () => const WingPage(),
+    'camera_suite': () => const CameraSuitePage(),
     'galnet_news': () => const GalnetNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -82,6 +86,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'system_map',
     'galaxy_map',
     'wing',
+    'camera_suite',
   };
 
   /// The pages of the ship, of an SRV and on foot. They are mutually exclusive:
@@ -101,6 +106,10 @@ class _EdnaAppState extends State<EdnaApp> {
   /// those pages, in a ship - or while no game session tells where the player
   /// is - the ship pages.
   String _effectivePage(final String page) {
+    // The camera suite is controlled from clients only.
+    if (page == 'camera_suite' && EdnaAppSettings().mode != EdnaAppMode.client) {
+      return _effectivePage('ship_controls');
+    }
     // The wing page exists while the player is in a wing only.
     if (page == 'wing' && _sessionStorage.wing == null) {
       return _effectivePage('ship_controls');
@@ -279,8 +288,36 @@ class _EdnaAppState extends State<EdnaApp> {
     }
   }
 
+  /// Paired servers move: their address changes (DHCP) and they fall back to
+  /// another port while the preferred one is taken. The servers announce
+  /// themselves with their id, so the address a paired server was last reached
+  /// at is corrected from what is announced - unless it is reached right now.
+  void _followPairedServers() {
+    final settings = EdnaAppSettings();
+    if (settings.mode != EdnaAppMode.client) return;
+    for (final service in MdnsManager.instance.services) {
+      final id = service.serverId;
+      final paired = id == null ? null : EdnaTrust().serverById(id);
+      if (id == null ||
+          paired == null ||
+          (paired.host == service.host && paired.port == service.port)) {
+        continue;
+      }
+      final selected = settings.serverId == id;
+      if (selected && serverLinkState.value == ServerLinkState.connected) {
+        continue;
+      }
+      EdnaTrust().updateServerEndpoint(id, service.host, service.port).then((
+        final changed,
+      ) {
+        if (changed && selected && mounted) _resetEventSource();
+      });
+    }
+  }
+
   @override
   void dispose() {
+    MdnsManager.instance.removeListener(_followPairedServers);
     EdnaAppSettings().removeListener(_onSettingsChanged);
     HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
@@ -316,6 +353,7 @@ class _EdnaAppState extends State<EdnaApp> {
     // runs at all, see `_effectivePage`.
     PlayerJournal().addListener(_onLocationChanged);
     _sessionStorage.addListener(_onLocationChanged);
+    MdnsManager.instance.addListener(_followPairedServers);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -453,6 +491,16 @@ class _EdnaAppState extends State<EdnaApp> {
                           leading: const Icon(Icons.blur_circular),
                           onTap: () {
                             currentPage = 'galaxy_map';
+                            Scaffold.of(scaffoldContext).closeDrawer();
+                          },
+                        ),
+                      if (_effectivePage('camera_suite') == 'camera_suite')
+                        ListTile(
+                          title: const Text('Camera Suite'),
+                          subtitle: const Text('Photo & Free Camera'),
+                          leading: const Icon(Icons.photo_camera),
+                          onTap: () {
+                            currentPage = 'camera_suite';
                             Scaffold.of(scaffoldContext).closeDrawer();
                           },
                         ),

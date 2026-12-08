@@ -102,6 +102,52 @@ class Protocol {
   /// This has to be registered as the redirect URI of the OAuth2 client at
   /// Frontier, see `FrontierAuth`.
   static const String authCallbackPath = '/oauth/callback';
+
+  /// The path a browser pairs at: it POSTs `{code, name}` and gets
+  /// `{token, id, name, serverName}` back, see `WebClientPairing`.
+  static const String webPairPath = '/web/pair';
+
+  /// The value of [typeField] for [WebAuthMessage]s.
+  static const String webAuthType = 'webAuth';
+
+  /// The field carrying the token a browser proves it was paired with.
+  static const String tokenField = 'token';
+
+  /// The WebSocket close code with which a server ends the connection of a
+  /// client it does not know (any more): the client has to be paired again.
+  static const int unpairedCloseCode = 1008;
+
+  /// The fingerprint a paired browser is known by: the SHA-256 of its token,
+  /// prefixed so that it can never be mistaken for the fingerprint of a
+  /// certificate. See [WebAuthMessage].
+  static const String webFingerprintPrefix = 'web-';
+}
+
+/// The first message of a browser on a WebSocket connection: browsers cannot
+/// present a client certificate (and cannot set headers on a WebSocket), so the
+/// token they got when they were paired is what they identify with. The server
+/// ignores everything else a browser sends until this message was accepted.
+final class WebAuthMessage {
+  const WebAuthMessage(this.token);
+
+  final String token;
+
+  String encode() => jsonEncode(<String, String>{
+    Protocol.typeField: Protocol.webAuthType,
+    Protocol.tokenField: token,
+  });
+
+  static WebAuthMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null ||
+        decoded[Protocol.typeField] != Protocol.webAuthType) {
+      return null;
+    }
+    final token = decoded[Protocol.tokenField];
+    return token is String && token.isNotEmpty && token.length <= 256
+        ? WebAuthMessage(token)
+        : null;
+  }
 }
 
 /// Decodes a message of the protocol: the JSON object behind [text], `null` if
@@ -324,7 +370,10 @@ final class GameStateMessage {
     // Older servers do not send the second set of flags, see `Status.flags2`.
     final flags2 = statusFields[Protocol.flags2Field] ?? 0;
     final guiFocus = statusFields[Protocol.guiFocusField];
-    if (online is! bool || flags is! int || flags2 is! int || guiFocus is! int) {
+    if (online is! bool ||
+        flags is! int ||
+        flags2 is! int ||
+        guiFocus is! int) {
       return null;
     }
     final journal = <String, Map<String, dynamic>>{

@@ -5,6 +5,7 @@ import 'dart:ui' show FontFeature;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
+import 'package:edna/network/web_client.dart' show isWebFingerprint;
 import 'package:edna/network/websocket_server.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
@@ -24,8 +25,12 @@ class PairedClientsList extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: EdnaTrust(),
+    listenable: Listenable.merge([
+      EdnaTrust(),
+      WebsocketServer().connectionChanges,
+    ]),
     builder: (final context, _) {
+      final server = WebsocketServer();
       final clients = EdnaTrust().clients;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,14 +48,34 @@ class PairedClientsList extends StatelessWidget {
               leading: const Icon(Icons.devices_outlined),
               title: Text(client.name),
               subtitle: Text(
-                client.id,
+                '${isWebFingerprint(client.fingerprint) ? 'Web browser · ' : ''}'
+                '${client.id}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: IconButton(
-                icon: const Icon(Icons.link_off),
-                tooltip: 'Unpair',
-                onPressed: () => EdnaTrust().forgetClient(client.id),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!server.isRunning)
+                    const LinkBadge(LinkBadgeState.idle, 'Server stopped')
+                  else if (server.isClientConnected(client.fingerprint))
+                    const LinkBadge(LinkBadgeState.up, 'Connected')
+                  else
+                    const LinkBadge(LinkBadgeState.idle, 'Not connected'),
+                  IconButton(
+                    icon: const Icon(Icons.link_off),
+                    tooltip: 'Unpair',
+                    onPressed: () => EdnaTrust().forgetClient(client.id),
+                  ),
+                ],
+              ),
+            ),
+          if (server.browsersConnecting > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: LinkBadge(
+                LinkBadgeState.pending,
+                '${server.browsersConnecting} browser(s) connecting…',
               ),
             ),
           Padding(
@@ -218,6 +243,17 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
                       : '$host:${url.port}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+              const SizedBox(height: 8),
+              // Browsers need no app: the server delivers its web client, which
+              // asks for the same code.
+              const Text('Or open in a browser and enter the code:'),
+              for (final host in url.hosts)
+                SelectableText(
+                  host.contains(':')
+                      ? 'https://[$host]:${url.port}/'
+                      : 'https://$host:${url.port}/',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
           ],
         ),
@@ -252,9 +288,42 @@ class PairedServersList extends StatelessWidget {
     if (paired != null) onSelected(paired);
   }
 
+  /// What the connection to [server] is doing: only the server this device
+  /// follows has one.
+  Widget _serverBadge(
+    final PairedPeer server, {
+    required final bool announced,
+  }) {
+    if (server.id != selectedId) {
+      return announced
+          ? const LinkBadge(LinkBadgeState.idle, 'In network')
+          : const LinkBadge(LinkBadgeState.idle, 'Not selected');
+    }
+    return switch (serverLinkState.value) {
+      ServerLinkState.connected => const LinkBadge(
+        LinkBadgeState.up,
+        'Connected',
+      ),
+      ServerLinkState.connecting => const LinkBadge(
+        LinkBadgeState.pending,
+        'Connecting…',
+      ),
+      ServerLinkState.failed => const LinkBadge(
+        LinkBadgeState.down,
+        'Connection failed',
+      ),
+      null => const LinkBadge(LinkBadgeState.idle, 'Not connected'),
+    };
+  }
+
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([EdnaTrust(), MdnsManager.instance]),
+    listenable: Listenable.merge([
+      EdnaTrust(),
+      MdnsManager.instance,
+      serverLinkState,
+      serverConnectionIssue,
+    ]),
     builder: (final context, _) {
       final servers = EdnaTrust().servers;
       // Servers of the network this device is not paired with: recognized by
@@ -290,14 +359,36 @@ class PairedServersList extends StatelessWidget {
                     : Icons.radio_button_unchecked,
               ),
               title: Text(server.name),
-              subtitle: Text('${server.host}:${server.port}'),
-              trailing: IconButton(
-                icon: const Icon(Icons.link_off),
-                tooltip: 'Forget this server',
-                onPressed: () async {
-                  await EdnaTrust().forgetServer(server.id);
-                  if (server.id == selectedId) onSelected(null);
-                },
+              subtitle: Text(
+                server.id == selectedId &&
+                        serverLinkState.value == ServerLinkState.failed &&
+                        serverConnectionIssue.value != null
+                    ? '${server.host}:${server.port}\n'
+                          '${serverConnectionIssue.value}'
+                    : '${server.host}:${server.port}',
+              ),
+              isThreeLine:
+                  server.id == selectedId &&
+                  serverLinkState.value == ServerLinkState.failed &&
+                  serverConnectionIssue.value != null,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _serverBadge(
+                    server,
+                    announced: MdnsManager.instance.services.any(
+                      (s) => s.serverId == server.id,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.link_off),
+                    tooltip: 'Forget this server',
+                    onPressed: () async {
+                      await EdnaTrust().forgetServer(server.id);
+                      if (server.id == selectedId) onSelected(null);
+                    },
+                  ),
+                ],
               ),
               onTap: () => onSelected(server),
             ),
@@ -595,4 +686,39 @@ class _QrScannerPageState extends State<_QrScannerPage> {
       ],
     ),
   );
+}
+
+enum LinkBadgeState { up, pending, down, idle }
+
+/// A small coloured label telling how a connection to a counterpart is doing.
+class LinkBadge extends StatelessWidget {
+  const LinkBadge(this.state, this.label, {super.key});
+
+  final LinkBadgeState state;
+  final String label;
+
+  @override
+  Widget build(final BuildContext context) {
+    final color = switch (state) {
+      LinkBadgeState.up => Colors.greenAccent.shade400,
+      LinkBadgeState.pending => Colors.amber,
+      LinkBadgeState.down => Colors.redAccent,
+      LinkBadgeState.idle => Colors.grey,
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (state == LinkBadgeState.pending)
+          SizedBox(
+            width: 10,
+            height: 10,
+            child: CircularProgressIndicator(strokeWidth: 2, color: color),
+          )
+        else
+          Icon(Icons.circle, size: 10, color: color),
+        const SizedBox(width: 6),
+        Text(label, style: TextStyle(color: color, fontSize: 12)),
+      ],
+    );
+  }
 }

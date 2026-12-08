@@ -1,0 +1,377 @@
+import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
+import 'package:edna/player_journal/status.dart' show PlayerLocation;
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/status/camera_suite_page.dart';
+import 'package:edna/status/galaxy_map_page.dart';
+import 'package:edna/status/on_foot_page.dart';
+import 'package:edna/status/pilot_information_page.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:edna/status/ship_controls_page.dart';
+import 'package:edna/status/ship_status_page.dart';
+import 'package:edna/status/srv_page.dart';
+import 'package:edna/status/system_map_page.dart';
+import 'package:edna/status/wing_page.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/web_client/web_connection.dart';
+import 'package:flutter/material.dart';
+
+/// The E.D.N.A. app as a web page: the client of the server which delivered
+/// the page, and only of that one. Until the browser is paired it asks for the
+/// code; afterwards it shows the same pages as an app in client mode.
+class EdnaWebApp extends StatelessWidget {
+  const EdnaWebApp({super.key, required this.connection});
+
+  final WebClientConnection connection;
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    // The colours of the HUD of the game are the colours of the page.
+    listenable: HudColors(),
+    builder: (final context, _) => KeyedSubtree(
+      key: ValueKey(EdnaTheme.orange),
+      child: MaterialApp(
+        title: 'E.D.N.A.',
+        debugShowCheckedModeBanner: false,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        darkTheme: EdnaTheme.darkTheme,
+        theme: EdnaTheme.lightTheme,
+        themeMode: ThemeMode.dark,
+        home: ListenableBuilder(
+          listenable: connection,
+          builder: (final context, _) => switch (connection.state) {
+            WebLinkState.needsPairing ||
+            WebLinkState.unpaired => WebPairingPage(connection: connection),
+            _ => WebShell(connection: connection),
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+/// Asks for the code the server shows while it is in pairing mode.
+class WebPairingPage extends StatefulWidget {
+  const WebPairingPage({super.key, required this.connection, this.code});
+
+  final WebClientConnection connection;
+
+  /// A code to start with, e.g. from the address of the page.
+  final String? code;
+
+  @override
+  State<WebPairingPage> createState() => _WebPairingPageState();
+}
+
+class _WebPairingPageState extends State<WebPairingPage> {
+  late final _code = TextEditingController(text: widget.code);
+  late final _name = TextEditingController(text: widget.connection.deviceName);
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pair() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await widget.connection.pair(_code.text, _name.text);
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(final BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final notice = widget.connection.message;
+    return Scaffold(
+      appBar: AppBar(title: const Text('E.D.N.A.')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(24),
+            children: [
+              Text('Pair this browser', style: text.titleLarge),
+              const SizedBox(height: 8),
+              const Text(
+                'On the computer which runs Elite Dangerous, open the '
+                'preferences of E.D.N.A., choose "Pair new device" and enter '
+                'the six digits it shows.',
+              ),
+              if (notice != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    notice,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('pair-code'),
+                controller: _code,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: 'Pairing code'),
+                onSubmitted: (_) => _pair(),
+              ),
+              TextField(
+                key: const ValueKey('pair-name'),
+                controller: _name,
+                decoration: const InputDecoration(
+                  labelText: 'Name of this browser',
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('pair-error'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const ValueKey('pair-button'),
+                onPressed: _busy ? null : _pair,
+                child: Text(_busy ? 'Pairing…' : 'Pair'),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'The server uses a certificate it made itself, which is why '
+                'your browser warned you. Only enter the code if this address '
+                'is the one of your own computer.',
+                style: text.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The pages of the connected web client with their drawer.
+class WebShell extends StatefulWidget {
+  const WebShell({super.key, required this.connection});
+
+  final WebClientConnection connection;
+
+  @override
+  State<WebShell> createState() => _WebShellState();
+}
+
+class _Page {
+  const _Page(this.id, this.title, this.icon, this.build);
+  final String id;
+  final String title;
+  final IconData icon;
+  final Widget Function() build;
+}
+
+class _WebShellState extends State<WebShell> {
+  String _selected = 'ship_controls';
+
+  /// The pages which make sense now: where the player is decides which of the
+  /// ship, SRV and on foot pages exist, and the wing page only while in a wing.
+  List<_Page> _pages() {
+    final location = PlayerJournal().status.location;
+    return [
+      if (location == PlayerLocation.onFoot)
+        _Page(
+          'on_foot',
+          'On Foot',
+          Icons.directions_walk,
+          () => const OnFootPage(),
+        )
+      else if (location == PlayerLocation.srv)
+        _Page('srv', 'SRV', Icons.directions_car, () => const SrvPage())
+      else ...[
+        _Page(
+          'ship_controls',
+          'Ship Controls',
+          Icons.tune,
+          () => const ShipControlsPage(),
+        ),
+        _Page(
+          'ship_status',
+          'Ship Status',
+          Icons.rocket_launch,
+          () => const ShipStatusPage(),
+        ),
+      ],
+      _Page(
+        'system_map',
+        'System Map',
+        Icons.public,
+        () => const SystemMapPage(),
+      ),
+      _Page(
+        'galaxy_map',
+        'Galaxy Map',
+        Icons.blur_circular,
+        () => const GalaxyMapPage(),
+      ),
+      if (SessionStorage().wing != null)
+        _Page('wing', 'Wing', Icons.groups, () => const WingPage()),
+      _Page(
+        'camera_suite',
+        'Camera Suite',
+        Icons.photo_camera,
+        () => const CameraSuitePage(),
+      ),
+      _Page(
+        'pilot_information',
+        'Pilot Information',
+        Icons.person_outline,
+        () => const PilotInformationPage(),
+      ),
+    ];
+  }
+
+  Future<void> _rename() async {
+    final controller = TextEditingController(
+      text: widget.connection.deviceName,
+    );
+    final name = await showDialog<String>(
+      context: context,
+      builder: (final context) => AlertDialog(
+        title: const Text('Name of this browser'),
+        content: TextField(controller: controller, autofocus: true),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    if (name != null) await widget.connection.rename(name);
+  }
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      widget.connection,
+      SessionStorage(),
+      PlayerJournal(),
+    ]),
+    builder: (final context, _) {
+      final pages = _pages();
+      final page = pages.firstWhere(
+        (final p) => p.id == _selected,
+        orElse: () => pages.first,
+      );
+      final connected = widget.connection.state == WebLinkState.connected;
+      final running = SessionStorage().isGameRunning;
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.connection.serverName ?? 'E.D.N.A.')),
+        drawer: Drawer(
+          child: ListView(
+            children: [
+              DrawerHeader(
+                child: Text(
+                  'E.D.N.A. $ednaVersion\n${widget.connection.deviceName}',
+                ),
+              ),
+              for (final p in pages)
+                ListTile(
+                  key: ValueKey('nav-${p.id}'),
+                  leading: Icon(p.icon),
+                  title: Text(p.title),
+                  selected: p.id == page.id,
+                  onTap: () {
+                    setState(() => _selected = p.id);
+                    Navigator.pop(context);
+                  },
+                ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.edit),
+                title: const Text('Rename this browser'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _rename();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.link_off),
+                title: const Text('Forget this pairing'),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.connection.forget();
+                },
+              ),
+            ],
+          ),
+        ),
+        body: Column(
+          children: [
+            if (!connected)
+              MaterialBanner(
+                content: Text(
+                  widget.connection.message ?? 'Connecting to the server…',
+                ),
+                actions: const [SizedBox.shrink()],
+              ),
+            Expanded(
+              child: !connected || !running
+                  ? _NotRunning(connected: connected)
+                  : page.build(),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _NotRunning extends StatelessWidget {
+  const _NotRunning({required this.connected});
+
+  final bool connected;
+
+  @override
+  Widget build(final BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          connected ? Icons.power_settings_new : Icons.sync,
+          size: 48,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(height: 16),
+        Text(
+          connected
+              ? 'Elite Dangerous is not running.'
+              : 'Waiting for the server…',
+        ),
+      ],
+    ),
+  );
+}

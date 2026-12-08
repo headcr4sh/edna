@@ -19,6 +19,14 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 /// for the player; `null` while all is well. Set by the connection of the
 /// client, shown where the state of the server would be, see
 /// `WebsocketPlayerJournalEventRecordSource`.
+/// How far the connection of this client to its server has come.
+enum ServerLinkState { connecting, connected, failed }
+
+/// The state of the connection to the server this instance follows, `null`
+/// while it follows none.
+final ValueNotifier<ServerLinkState?> serverLinkState =
+    ValueNotifier<ServerLinkState?>(null);
+
 final ValueNotifier<String?> serverConnectionIssue = ValueNotifier<String?>(
   null,
 );

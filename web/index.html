@@ -30,16 +30,9 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <!-- This script installs service_worker.js to provide PWA functionality to
-       application. For more information, see:
-       https://developers.google.com/web/fundamentals/primers/service-workers -->
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('flutter-first-frame', function () {
-        navigator.serviceWorker.register('flutter_service_worker.js');
-      });
-    }
-  </script>
-  <script src="main.dart.js" type="application/javascript"></script>
+  <!-- No service worker: browsers do not allow one on the self-signed
+       certificate of an E.D.N.A. server, and the web client has to match the
+       version of the server it came from anyway. -->
+  <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

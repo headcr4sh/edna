@@ -16,7 +16,12 @@ import 'package:edna/network/protocol.dart'
         GameStateMessage,
         KeyPressMessage;
 import 'package:edna/network/pairing.dart'
-    show PinnedClient, pairingIssueOf, serverConnectionIssue;
+    show
+        PinnedClient,
+        ServerLinkState,
+        pairingIssueOf,
+        serverConnectionIssue,
+        serverLinkState;
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart';
@@ -349,6 +354,7 @@ class WebsocketPlayerJournalEventRecordSource
     _closed = true;
     _trust.removeListener(_sendDeviceName);
     serverConnectionIssue.value = null;
+    serverLinkState.value = null;
     _socket?.close();
     _socket = null;
     _pinned?.client.close(force: true);
@@ -359,6 +365,10 @@ class WebsocketPlayerJournalEventRecordSource
   /// reconnects after it went down.
   Future<void> _connectWhileOpen() async {
     while (!_closed) {
+      // A failed attempt stays shown as failed while the next one is made.
+      if (serverLinkState.value != ServerLinkState.failed) {
+        serverLinkState.value = ServerLinkState.connecting;
+      }
       try {
         // E.D.N.A. servers only speak TLS, and only with paired clients.
         final socket = await WebSocket.connect(
@@ -374,6 +384,7 @@ class WebsocketPlayerJournalEventRecordSource
         }
         _socket = socket;
         _connected.value = true;
+        serverLinkState.value = ServerLinkState.connected;
         _trust.addListener(_sendDeviceName);
         _lastSentName = null;
         _sendDeviceName();
@@ -397,13 +408,20 @@ class WebsocketPlayerJournalEventRecordSource
         await done.future;
       } catch (e) {
         debugPrint('Websocket client connection error: $e. Retrying in 5s...');
-        if (!_closed) serverConnectionIssue.value = pairingIssueOf(e);
+        if (!_closed) {
+          serverConnectionIssue.value = pairingIssueOf(e);
+          serverLinkState.value = ServerLinkState.failed;
+        }
       } finally {
         _trust.removeListener(_sendDeviceName);
         _socket?.close();
         _socket = null;
         _connected.value = false;
         if (!_closed) {
+          // A connection which went down is made again right away.
+          if (serverLinkState.value == ServerLinkState.connected) {
+            serverLinkState.value = ServerLinkState.connecting;
+          }
           // Without a connection the login state of the server is not known any
           // more, and neither is the state of the game.
           _authState.value = null;

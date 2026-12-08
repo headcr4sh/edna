@@ -118,8 +118,8 @@ class EdnaTrust extends ChangeNotifier {
   /// Loads what was saved and creates the identity of this instance if this is
   /// the first launch. Safe to call again: the identity is never replaced.
   Future<EdnaTrust> initialize({final SharedPreferences? preferences}) async {
-    final prefs = _preferences = preferences ??
-        await SharedPreferences.getInstance();
+    final prefs = _preferences =
+        preferences ?? await SharedPreferences.getInstance();
     _clients = _readPeers(prefs.getString(_pairedClientsKey));
     _servers = _readPeers(prefs.getString(_pairedServersKey));
     _chosenName = normalizeDeviceName(prefs.getString(_deviceNameKey));
@@ -239,6 +239,28 @@ class EdnaTrust extends ChangeNotifier {
     await _save();
   }
 
+  /// Remembers that the paired server [id] is now reached at [host]:[port];
+  /// returns whether that changed anything.
+  Future<bool> updateServerEndpoint(
+    final String id,
+    final String host,
+    final int port,
+  ) async {
+    var changed = false;
+    _servers = [
+      for (final s in _servers)
+        if (s.id == id && (s.host != host || s.port != port))
+          () {
+            changed = true;
+            return s.withEndpoint(host, port);
+          }()
+        else
+          s,
+    ];
+    if (changed) await _save();
+    return changed;
+  }
+
   Future<void> forgetServer(final String id) async {
     _servers = [
       for (final s in _servers)
@@ -285,7 +307,10 @@ class EdnaTrust extends ChangeNotifier {
       final name = decoded['name'];
       final cert = decoded['certificate'];
       final key = decoded['privateKey'];
-      if (id is! String || name is! String || cert is! String || key is! String) {
+      if (id is! String ||
+          name is! String ||
+          cert is! String ||
+          key is! String) {
         return null;
       }
       return EdnaIdentity(

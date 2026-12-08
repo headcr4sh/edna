@@ -2,6 +2,24 @@ import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:edna/galaxy_map/system_lookup.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+final lookup = SystemLookup(
+  client: MockClient((request) async {
+    if (request.url.path == '/api-v1/systems') {
+      return http.Response(
+        '[{"name":"Colonia","coords":{"x":-9530.5,"y":-910.28,"z":19808.1}}]',
+        200,
+      );
+    }
+    return http.Response(
+      '{"name":"Alpha Centauri","information":{"allegiance":"Federation","population":1234567},"primaryStar":{"type":"G","isScoopable":true}}',
+      200,
+    );
+  }),
+);
 
 void main() {
   test('EDSM placeholder systems at the origin are dropped', () {
@@ -61,7 +79,11 @@ void main() {
       visited: [GalaxySystem(name: 'Alpha Centauri', x: 3, y: 0, z: 3)],
     );
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: GalaxyMapView(map: map))),
+      MaterialApp(
+        home: Scaffold(
+          body: GalaxyMapView(map: map, lookup: lookup),
+        ),
+      ),
     );
     expect(find.text('Sol'), findsOneWidget);
     expect(find.text('1 systems visited'), findsOneWidget);
@@ -69,5 +91,63 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byType(GalaxyMapView)));
     await tester.pump();
     expect(find.text('You are here'), findsOneWidget);
+  });
+
+  testWidgets('dragging pans the map', (tester) async {
+    const map = GalaxyMap(current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalaxyMapView(map: map, lookup: lookup),
+        ),
+      ),
+    );
+    GalaxyViewport viewOf() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((c) => c.painter)
+        .whereType<GalaxyPainter>()
+        .single
+        .view;
+    final before = viewOf();
+    await tester.drag(find.byType(GalaxyMapView), const Offset(-100, 0));
+    await tester.pump();
+    final after = viewOf();
+    expect(after.centerX, greaterThan(before.centerX));
+    expect(after.pixelsPerLy, closeTo(before.pixelsPerLy, 1e-9));
+  });
+
+  testWidgets('search finds systems and selecting shows their details', (
+    tester,
+  ) async {
+    const map = GalaxyMap(
+      current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
+      visited: [GalaxySystem(name: 'Alpha Centauri', x: 3, y: 0, z: 3)],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalaxyMapView(map: map, lookup: lookup),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Search a system'));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey('galaxy-search')),
+      'alpha',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('result-Alpha Centauri')));
+    await tester.pumpAndSettle();
+    expect(find.text('Allegiance: Federation'), findsOneWidget);
+    expect(find.text('Population: 1,234,567'), findsOneWidget);
+
+    // Remote matches follow once typing stopped.
+    await tester.tap(find.byTooltip('Search a system'));
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('galaxy-search')), 'colo');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('result-Colonia')), findsWidgets);
   });
 }
