@@ -189,7 +189,8 @@ class EdnaSectionNavigation extends StatelessWidget {
 }
 
 /// The bottom navigation bar of the section of [currentPage]: its pages, the
-/// current one marked. Nothing for a page outside of the sections.
+/// current one marked. Nothing for a page outside of the sections, or in a
+/// section of a single page.
 NavigationBar? subNavigationBar({
   required final String currentPage,
   required final PlayerLocation location,
@@ -198,6 +199,8 @@ NavigationBar? subNavigationBar({
   final section = navSectionOf(currentPage);
   if (section == null) return null;
   final items = navItems[section]!;
+  // A bar needs two destinations; a section of one page has nothing to choose.
+  if (items.length < 2) return null;
   final page = navPageId(currentPage);
   final selected = items.indexWhere((final i) => i.page == page);
   return NavigationBar(
