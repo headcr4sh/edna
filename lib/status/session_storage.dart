@@ -26,6 +26,7 @@ import 'package:edna/mining/mining_tracker.dart'
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
+import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/galaxy_map/planned_route.dart';
@@ -178,6 +179,21 @@ class SessionStorage with ChangeNotifier {
     if (json == _shipJson) return;
     _shipJson = json;
     ship = value;
+  }
+
+  /// What the docked station sells, see [StationServicesTracker]. Only
+  /// filled where the journal is read.
+  final StationServicesTracker stationTracker = StationServicesTracker();
+
+  /// The services of [stationTracker], from the server on clients.
+  StationServices station = const StationServices();
+  String? _stationJson;
+
+  void _setStation(final StationServices value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _stationJson) return;
+    _stationJson = json;
+    station = value;
   }
 
   /// Stored ships and modules, see [FleetTracker]. Only filled where the
@@ -669,6 +685,15 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'station',
+        produce: () => station.isEmpty ? null : station.toJson(),
+        apply: (json) => _setStation(
+          StationServices.tryFromJson(json) ?? const StationServices(),
+        ),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'shipMaterials',
         produce: () => shipMaterials.isEmpty
             ? null
@@ -846,6 +871,8 @@ class SessionStorage with ChangeNotifier {
     shipTracker.clear();
     fleetTracker.clear();
     _setFleet(const FleetState());
+    stationTracker.clear();
+    _setStation(const StationServices());
     _setShip(null);
     materialTracker.clear();
     _setShipMaterials(const []);
@@ -1119,6 +1146,10 @@ class SessionStorage with ChangeNotifier {
       _setShipMaterials(materialTracker.stacks);
       updated = true;
     }
+    if (stationTracker.apply(event.rawJson, companion: event.companion)) {
+      _setStation(stationTracker.state);
+      updated = true;
+    }
     if (fleetTracker.apply(event.rawJson)) {
       _setFleet(fleetTracker.state);
       updated = true;
@@ -1235,6 +1266,8 @@ class SessionStorage with ChangeNotifier {
     shipTracker.clear();
     fleetTracker.clear();
     _setFleet(const FleetState());
+    stationTracker.clear();
+    _setStation(const StationServices());
     materialTracker.clear();
     lockerTracker.clear();
     localNewsTracker.clear();

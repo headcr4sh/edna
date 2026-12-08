@@ -1,6 +1,13 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
   'Carrier': 'Carrier',
+  'Station': 'Station',
+  'Outfitting & Shipyard': 'Ausrüster & Werft',
+  'Outfitting': 'Ausrüster',
+  'Shipyard': 'Werft',
+  'Search': 'Suche',
+  'Dock at a station and open the outfitting or the shipyard to see what it sells.':
+      'Docke an einer Station und öffne den Ausrüster oder die Werft, um zu sehen, was sie verkauft.',
   'Finance': 'Finanzen',
   'Jump': 'Sprung',
   'Fleet Carrier': 'Flottenträger',

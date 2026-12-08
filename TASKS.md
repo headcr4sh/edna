@@ -739,7 +739,7 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   until the journal holds a `StoredShips` event again. The journal field
   names are from memory of the journal manual; no sample was available.
 
-### T14: Station outfitting and shipyard view
+### T14: Station outfitting and shipyard view (done)
 
 - **Why:** At a station, check whether it sells the module or ship you want
   and what it costs, from the phone. EDDI also reports cheaper module swaps.
@@ -753,6 +753,13 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   `Undocked`).
 - **Acceptance:** parse tests with samples. A widget test. German strings.
 - **Depends on:** T01, T03.
+- **Done:** `lib/station/station_services.dart` (`Outfitting`/`Shipyard` with
+  the companion files, cleared on `Undocked`, `FSDJump`, `Location` while
+  not docked), `station` section, Station page in the Nav section with
+  search. Tests: `test/station/station_test.dart`. Not done: marking modules
+  that fit the current loadout, cheaper-swap hints. Could not verify: the
+  field names of `Outfitting.json` and `Shipyard.json` are from memory of the
+  journal manual; no sample was at hand.
 
 ### T15: Full market view and best nearby sell price
 

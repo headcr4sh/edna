@@ -246,6 +246,7 @@ const Map<String, String> navSubtitles = {
   'gallery': 'Screenshots Taken',
   'bookmarks': 'Places to Find Again',
   'carrier': 'Jumps, Tritium & Services',
+  'station': 'Outfitting & Shipyard',
   'wing': 'Wing Mates',
   'comms': 'Messages & Commanders',
   'feed': 'Notable Events',

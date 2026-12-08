@@ -53,6 +53,7 @@ import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
+import 'package:edna/status/station_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
@@ -100,6 +101,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'gallery': () => const GalleryPage(),
     'bookmarks': () => const BookmarksPage(),
     'carrier': () => const CarrierPage(),
+    'station': () => const StationPage(),
     'comms': () => const ChatPage(),
     'feed': () => const FeedPage(),
     'crime': () => const CrimePage(),
@@ -168,6 +170,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'gallery',
     'bookmarks',
     'carrier',
+    'station',
     'comms',
     'feed',
     'crime',
@@ -284,6 +287,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'gallery' => tr('Gallery'),
     'bookmarks' => tr('Bookmarks'),
     'carrier' => tr('Fleet Carrier'),
+    'station' => tr('Station'),
     'wing' => tr('Wing'),
     'pilot_information' => tr('Pilot Information'),
     'comms' => tr('Comms'),
