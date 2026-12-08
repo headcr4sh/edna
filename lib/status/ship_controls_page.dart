@@ -309,10 +309,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             label: tr('Fire group'),
             value: String.fromCharCode(65 + status.fireGroup! % 26),
           ),
-        FuelGauge(
-          status,
-          capacity: _sessionStorage.cmdr?.ship?.fuelCapacity,
-        ),
+        FuelGauge(status, capacity: _sessionStorage.cmdr?.ship?.fuelCapacity),
         if (legal != null) LegalBadge(legal),
         if (status.balance != null)
           TelemetryRow(

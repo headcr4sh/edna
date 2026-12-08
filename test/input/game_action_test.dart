@@ -32,8 +32,10 @@ void main() {
       // key of an action would be wrong: only the server knows its player's
       // key bindings.
       expect(GameAction.supercruise.name, isNot(contains('Key')));
-      expect(GameAction.values.map((action) => action.label),
-          everyElement(isNotEmpty));
+      expect(
+        GameAction.values.map((action) => action.label),
+        everyElement(isNotEmpty),
+      );
     });
   });
 }

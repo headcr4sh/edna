@@ -1,5 +1,6 @@
 import 'package:edna/navigation.dart' show pageRequest;
 import 'package:flutter/material.dart';
+import 'package:edna/ship/loadout_panel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -130,6 +131,8 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
           return ListView(
             padding: const EdgeInsets.all(16.0),
             children: [
+              LoadoutPanel(_sessionStorage.ship),
+
               // Navigation Status HUD Panel
               EdnaTheme.buildPanel(
                 children: [

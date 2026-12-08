@@ -1,0 +1,221 @@
+import 'dart:convert';
+
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/network/protocol.dart';
+import 'package:edna/network/state_sections.dart';
+import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/ship/loadout_panel.dart';
+import 'package:edna/ship/module_names.dart';
+import 'package:edna/ship/ship_model.dart';
+import 'package:edna/ship/ship_tracker.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> ev(final String event, [final Map<String, dynamic>? f]) =>
+    {'timestamp': '2026-12-08T12:00:00Z', 'event': event, ...?f};
+
+final loadout = ev('Loadout', {
+  'Ship': 'cobramkv',
+  'ShipID': 7,
+  'ShipName': 'Nimbus',
+  'ShipIdent': 'NB-01',
+  'HullValue': 1000,
+  'ModulesValue': 500,
+  'HullHealth': 0.8,
+  'Rebuy': 75,
+  'MaxJumpRange': 32.5,
+  'UnladenMass': 200.0,
+  'CargoCapacity': 16,
+  'FuelCapacity': {'Main': 16.0, 'Reserve': 0.77},
+  'Modules': [
+    {
+      'Slot': 'FrameShiftDrive',
+      'Item': 'int_hyperdrive_size5_class5',
+      'On': true,
+      'Priority': 0,
+      'Health': 0.5,
+      'Engineering': {
+        'BlueprintName': 'FSD_LongRange',
+        'Level': 5,
+        'Quality': 1.0,
+      },
+    },
+    {
+      'Slot': 'MediumHardpoint1',
+      'Item': 'hpt_pulselaser_gimbal_medium',
+      'Health': 1.0,
+    },
+    {'Slot': 'PaintJob', 'Item': 'paintjob_cobramkv_default'},
+    {
+      'Slot': 'Slot01_Size4',
+      'Item': 'int_cargorack_size4_class1',
+      'Health': 1.0,
+    },
+  ],
+});
+
+void main() {
+  group('ShipTracker', () {
+    late ShipTracker tracker;
+    setUp(() => tracker = ShipTracker()..apply(loadout));
+
+    test('Loadout, with engineering', () {
+      final ship = tracker.ship!;
+      expect(ship.ship, 'cobramkv');
+      expect(ship.name, 'Nimbus');
+      expect(ship.fuelMain, 16.0);
+      expect(ship.modules, hasLength(4));
+      expect(ship.modules.first.blueprint, 'FSD_LongRange');
+      expect(ship.modules.first.grade, 5);
+    });
+
+    test('swap, rename', () {
+      tracker.apply(
+        ev('SetUserShipName', {'UserShipName': 'Gale', 'UserShipId': 'GL-02'}),
+      );
+      expect(tracker.ship!.name, 'Gale');
+      expect(tracker.ship!.ident, 'GL-02');
+      expect(tracker.ship!.modules, hasLength(4));
+      tracker.apply(ev('ShipyardSwap', {'ShipType': 'python', 'ShipID': 9}));
+      expect(tracker.ship!.ship, 'python');
+      expect(tracker.ship!.modules, isEmpty);
+    });
+
+    test('damage and repair', () {
+      tracker.apply(
+        ev('HullDamage', {
+          'Health': 0.4,
+          'PlayerPilot': true,
+          'Fighter': false,
+        }),
+      );
+      expect(tracker.ship!.hullHealth, 0.4);
+      tracker.apply(ev('HullDamage', {'Health': 0.1, 'PlayerPilot': false}));
+      expect(tracker.ship!.hullHealth, 0.4);
+      tracker.apply(
+        ev('Repair', {'Item': 'int_hyperdrive_size5_class5', 'Cost': 5}),
+      );
+      expect(tracker.ship!.modules.first.health, 1);
+      expect(tracker.ship!.hullHealth, 0.4);
+      tracker.apply(
+        ev('Repair', {
+          'Items': ['Hull'],
+        }),
+      );
+      expect(tracker.ship!.hullHealth, 1);
+      tracker.apply(
+        ev('AfmuRepairs', {
+          'Module': 'int_cargorack_size4_class1',
+          'Health': 0.7,
+        }),
+      );
+      expect(tracker.ship!.modules.last.health, 0.7);
+      tracker.apply(ev('RepairAll', {'Cost': 10}));
+      expect(tracker.ship!.modules.last.health, 1);
+    });
+
+    test('ModulesInfo adds power draw', () {
+      expect(
+        tracker.apply(
+          ev('ModuleInfo'),
+          companion: {
+            'Modules': [
+              {
+                'Slot': 'FrameShiftDrive',
+                'Item': 'x',
+                'Power': 0.6,
+                'Priority': 2,
+              },
+            ],
+          },
+        ),
+        isTrue,
+      );
+      expect(tracker.ship!.modules.first.power, 0.6);
+      expect(tracker.ship!.modules.first.priority, 2);
+    });
+  });
+
+  test('module names', () {
+    expect(moduleName('int_hyperdrive_size5_class5'), '5A Frame Shift Drive');
+    expect(moduleName('int_cargorack_size4_class1'), '4E Cargo Rack');
+    expect(
+      moduleName('hpt_pulselaser_gimbal_medium'),
+      'Pulse Laser (Gimballed, Medium)',
+    );
+    expect(
+      moduleName('int_unknownthing_size2_class2'),
+      'int_unknownthing_size2_class2',
+    );
+    expect(slotClassOf('MediumHardpoint2'), SlotClass.hardpoint);
+    expect(slotClassOf('TinyHardpoint1'), SlotClass.utility);
+    expect(slotClassOf('Slot03_Size4'), SlotClass.optional);
+    expect(slotClassOf('PowerPlant'), SlotClass.core);
+  });
+
+  test('ship section round trip, old messages decode', () {
+    final ship = (ShipTracker()..apply(loadout)).ship!;
+    expect(
+      ShipLoadout.tryFromJson(
+        jsonDecode(jsonEncode(ship.toJson())),
+      )!.modules.first.blueprint,
+      'FSD_LongRange',
+    );
+    final storage = SessionStorage()..shipTracker.clear();
+    final section = StateSections.instance.produceAll();
+    storage.shipTracker.apply(loadout);
+    storage.ship = null;
+    StateSections.instance.applyAll({'ship': ship.toJson()});
+    final decoded = GameStateMessage.tryDecode(
+      GameStateMessage(
+        loading: false,
+        running: true,
+        status: Status.fromServer(
+          online: true,
+          flags: 0,
+          flags2: 0,
+          guiFocus: 0,
+        ),
+        journal: const {},
+        sections: {'ship': ship.toJson()},
+      ).encode(),
+    )!;
+    StateSections.instance.applyAll(decoded.sections);
+    expect(storage.ship!.name, 'Nimbus');
+    expect(section, isA<Map<String, Object?>>());
+    StateSections.instance.applyAll(null);
+    expect(storage.ship, isNull);
+  });
+
+  testWidgets('loadout panel groups modules with health bars', (tester) async {
+    final ship = (ShipTracker()..apply(loadout)).ship!;
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: LoadoutPanel(ship))),
+      ),
+    );
+    expect(find.text('Cobramkv'), findsOneWidget);
+    expect(find.text('Nimbus [NB-01]'), findsOneWidget);
+    expect(find.text('5A Frame Shift Drive'), findsOneWidget);
+    expect(find.text('HARDPOINTS'), findsOneWidget);
+    expect(find.text('CORE INTERNALS'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('module-health-FrameShiftDrive')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('paintjob'), findsNothing);
+    TrLocale.language = 'de';
+    addTearDown(() => TrLocale.language = null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: LoadoutPanel(ship))),
+      ),
+    );
+    expect(find.text('5A Frameshift-Antrieb'), findsOneWidget);
+    expect(find.text('WAFFENSTÄNDE'), findsOneWidget);
+  });
+}

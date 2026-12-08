@@ -34,6 +34,9 @@ void main() {
     final status = ServerStatus()..refresh(url: 'https://invalid.invalid/');
     expect(status.isRefreshing, isFalse);
     expect(status.isUnknown, isTrue);
-    expect(() => ExternalAccess.require('EDSM'), throwsA(isA<ExternalAccessDenied>()));
+    expect(
+      () => ExternalAccess.require('EDSM'),
+      throwsA(isA<ExternalAccessDenied>()),
+    );
   });
 }

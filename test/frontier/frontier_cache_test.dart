@@ -4,7 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' show join;
 
 import 'package:edna/frontier/frontier_cache.dart'
-    show FrontierCache, ednaFrontierCacheFile, frontierCacheFile, frontierCacheTtl;
+    show
+        FrontierCache,
+        ednaFrontierCacheFile,
+        frontierCacheFile,
+        frontierCacheTtl;
 
 void main() {
   const String url = 'https://auth.frontierstore.net/me';
@@ -30,8 +34,10 @@ void main() {
       'firstname': 'Hull',
     });
     expect(await FrontierCache().urls(), <String>[url]);
-    expect(await FrontierCache().read('https://api.frontierstore.net/other'),
-        isNull);
+    expect(
+      await FrontierCache().read('https://api.frontierstore.net/other'),
+      isNull,
+    );
 
     // The same file after the app was closed and opened again.
     await FrontierCache().close();
@@ -65,13 +71,15 @@ void main() {
     expect(await FrontierCache().urls(), isEmpty);
   });
 
-  test('a cache which cannot be opened stays empty without complaining',
-      () async {
-    // A directory where the file of the cache belongs, nothing can be opened.
-    frontierCacheFile = () => File(dir.path);
+  test(
+    'a cache which cannot be opened stays empty without complaining',
+    () async {
+      // A directory where the file of the cache belongs, nothing can be opened.
+      frontierCacheFile = () => File(dir.path);
 
-    expect(await FrontierCache().read(url), isNull);
-    expect(await FrontierCache().urls(), isEmpty);
-    await FrontierCache().write(url, <String, Object?>{'firstname': 'Hull'});
-  });
+      expect(await FrontierCache().read(url), isNull);
+      expect(await FrontierCache().urls(), isEmpty);
+      await FrontierCache().write(url, <String, Object?>{'firstname': 'Hull'});
+    },
+  );
 }

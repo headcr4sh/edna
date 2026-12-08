@@ -17,6 +17,8 @@ import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
+import 'package:edna/ship/ship_model.dart' show ShipLoadout;
+import 'package:edna/ship/ship_tracker.dart' show ShipTracker;
 import 'package:edna/player_journal/game_process.dart'
     show isGameProcessRunning;
 import 'package:edna/player_journal/player_journal.dart';
@@ -140,6 +142,22 @@ class SessionStorage with ChangeNotifier {
     if (json == _missionsJson) return;
     _missionsJson = json;
     missions = value;
+  }
+
+  /// The ship the commander flies, see [ShipTracker]. Only filled where the
+  /// journal is read.
+  final ShipTracker shipTracker = ShipTracker();
+
+  /// The ship of [shipTracker], from the server on clients - the `ship` block
+  /// of the game state.
+  ShipLoadout? ship;
+  String? _shipJson;
+
+  void _setShip(final ShipLoadout? value) {
+    final json = value == null ? null : jsonEncode(value.toJson());
+    if (json == _shipJson) return;
+    _shipJson = json;
+    ship = value;
   }
 
   /// Vouchers to redeem and fines and bounties to pay, see [CrimeTracker].
@@ -357,6 +375,13 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'ship',
+        produce: () => ship?.toJson(),
+        apply: (json) => _setShip(ShipLoadout.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'edsmUpload',
         produce: () => EdsmJournalUpload.instance.isRunning
             ? EdsmJournalUpload.instance.status.toJson()
@@ -459,6 +484,8 @@ class SessionStorage with ChangeNotifier {
     _setCmdr(null);
     missionTracker.clear();
     _setMissions(const []);
+    shipTracker.clear();
+    _setShip(null);
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -693,6 +720,10 @@ class SessionStorage with ChangeNotifier {
       _setCmdr(commanderTracker.commander);
       updated = true;
     }
+    if (shipTracker.apply(event.rawJson, companion: event.companion)) {
+      _setShip(shipTracker.ship);
+      updated = true;
+    }
     if (missionTracker.apply(event.rawJson)) {
       _setMissions(missionTracker.missions);
       _watchMissions();
@@ -798,6 +829,7 @@ class SessionStorage with ChangeNotifier {
     commanderTracker.clear();
     _setCmdr(null);
     missionTracker.clear();
+    shipTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
     _setWing(null);

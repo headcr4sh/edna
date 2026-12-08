@@ -1,0 +1,172 @@
+import 'package:edna/ship/ship_model.dart';
+
+/// What the journal says about the ship the commander flies.
+///
+/// `Loadout` tells the ship and every module; `LoadGame`, `ShipyardSwap` and
+/// `SetUserShipName` change which ship it is and what it is called, until the
+/// next `Loadout` arrives. `HullDamage`, `Repair`, `RepairAll` and
+/// `AfmuRepairs` change health. `ModuleInfo` (with `ModulesInfo.json` as the
+/// companion) adds the power draw per module.
+class ShipTracker {
+  ShipLoadout? _ship;
+
+  ShipLoadout? get ship => _ship;
+
+  void clear() => _ship = null;
+
+  /// Takes the journal event [json] into account, returns whether the ship
+  /// changed. [companion] is the content of the file a `ModuleInfo` event
+  /// announces.
+  bool apply(final Map<String, dynamic> json, {final Object? companion}) {
+    final before = _ship;
+    _apply(json, companion);
+    return !identical(before, _ship);
+  }
+
+  void _apply(final Map<String, dynamic> json, final Object? companion) {
+    final ship = _ship;
+    switch (json['event']) {
+      case 'Loadout':
+        final type = _string(json['Ship']);
+        if (type == null) return;
+        final fuel = json['FuelCapacity'];
+        _ship = ShipLoadout(
+          ship: type,
+          shipId: _int(json['ShipID']),
+          name: _string(json['ShipName']),
+          ident: _string(json['ShipIdent']),
+          hullValue: _int(json['HullValue']),
+          modulesValue: _int(json['ModulesValue']),
+          hullHealth: _double(json['HullHealth']),
+          rebuy: _int(json['Rebuy']),
+          maxJumpRange: _double(json['MaxJumpRange']),
+          unladenMass: _double(json['UnladenMass']),
+          fuelMain: fuel is Map ? _double(fuel['Main']) : null,
+          fuelReserve: fuel is Map ? _double(fuel['Reserve']) : null,
+          cargoCapacity: _int(json['CargoCapacity']),
+          modules: [
+            if (json['Modules'] is List)
+              for (final m in json['Modules'] as List)
+                if (_module(m) case final module?) module,
+          ],
+        );
+      case 'LoadGame':
+        final type = _string(json['Ship']);
+        if (type == null) return;
+        if (ship != null && ship.shipId == _int(json['ShipID'])) {
+          _ship = ship.copyWith(
+            name: _string(json['ShipName']),
+            ident: _string(json['ShipIdent']),
+          );
+        } else {
+          _ship = ShipLoadout(
+            ship: type,
+            shipId: _int(json['ShipID']),
+            name: _string(json['ShipName']),
+            ident: _string(json['ShipIdent']),
+            fuelMain: _double(json['FuelCapacity']),
+          );
+        }
+      case 'ShipyardSwap':
+        final type = _string(json['ShipType']);
+        if (type == null) return;
+        _ship = ShipLoadout(ship: type, shipId: _int(json['ShipID']));
+      case 'SetUserShipName':
+        if (ship == null) return;
+        _ship = ship.copyWith(
+          name: _string(json['UserShipName']),
+          ident: _string(json['UserShipId']),
+        );
+      case 'HullDamage':
+        if (ship == null || json['PlayerPilot'] == false) return;
+        final health = _double(json['Health']);
+        if (health == null || json['Fighter'] == true) return;
+        _ship = ship.copyWith(hullHealth: health);
+      case 'RepairAll':
+        if (ship == null) return;
+        _ship = ship.copyWith(
+          hullHealth: 1,
+          modules: [for (final m in ship.modules) m.copyWith(health: 1)],
+        );
+      case 'Repair':
+        if (ship == null) return;
+        final items = <String>[
+          if (_string(json['Item']) case final i?) i,
+          if (json['Items'] is List)
+            for (final i in json['Items'] as List)
+              if (i is String) i,
+        ].map((final i) => i.toLowerCase()).toSet();
+        if (items.isEmpty) return;
+        final all = items.contains('all');
+        _ship = ship.copyWith(
+          hullHealth: all || items.contains('hull') ? 1 : null,
+          modules: [
+            for (final m in ship.modules)
+              all || items.contains(m.item.toLowerCase())
+                  ? m.copyWith(health: 1)
+                  : m,
+          ],
+        );
+      case 'AfmuRepairs':
+        if (ship == null) return;
+        final name = _string(json['Module'])?.toLowerCase();
+        final health =
+            _double(json['Health']) ??
+            (json['FullyRepaired'] == true ? 1.0 : null);
+        if (name == null || health == null) return;
+        _ship = ship.copyWith(
+          modules: [
+            for (final m in ship.modules)
+              m.item.toLowerCase() == name ? m.copyWith(health: health) : m,
+          ],
+        );
+      case 'ModuleInfo':
+        if (ship == null ||
+            companion is! Map ||
+            companion['Modules'] is! List) {
+          return;
+        }
+        final info = <String, Map<dynamic, dynamic>>{
+          for (final m in companion['Modules'] as List)
+            if (m is Map && m['Slot'] is String) m['Slot'] as String: m,
+        };
+        var changed = false;
+        final modules = [
+          for (final m in ship.modules)
+            if (info[m.slot] case final i?)
+              () {
+                final power = _double(i['Power']);
+                final priority = _int(i['Priority']);
+                if (power == m.power && priority == m.priority) return m;
+                changed = true;
+                return m.copyWith(power: power, priority: priority);
+              }()
+            else
+              m,
+        ];
+        if (changed) _ship = ship.copyWith(modules: modules);
+    }
+  }
+
+  static ShipModule? _module(final Object? m) {
+    if (m is! Map) return null;
+    final slot = _string(m['Slot']);
+    final item = _string(m['Item']);
+    if (slot == null || item == null) return null;
+    final eng = m['Engineering'];
+    return ShipModule(
+      slot: slot,
+      item: item,
+      health: _double(m['Health']),
+      on: m['On'] is bool ? m['On'] as bool : null,
+      priority: _int(m['Priority']),
+      blueprint: eng is Map ? _string(eng['BlueprintName']) : null,
+      grade: eng is Map ? _int(eng['Level']) : null,
+    );
+  }
+
+  static String? _string(final Object? v) =>
+      v is String && v.isNotEmpty ? v : null;
+  static int? _int(final Object? v) => v is num ? v.toInt() : null;
+  static double? _double(final Object? v) => v is num ? v.toDouble() : null;
+}

@@ -1,0 +1,187 @@
+/// A module fitted to a ship.
+class ShipModule {
+  const ShipModule({
+    required this.slot,
+    required this.item,
+    this.health,
+    this.on,
+    this.priority,
+    this.power,
+    this.blueprint,
+    this.grade,
+  });
+
+  /// The slot, e.g. `FrameShiftDrive` or `MediumHardpoint2`.
+  final String slot;
+
+  /// The internal name, e.g. `int_hyperdrive_size5_class5`.
+  final String item;
+
+  /// 0 to 1.
+  final double? health;
+  final bool? on;
+  final int? priority;
+
+  /// Power draw in MW, from `ModulesInfo.json`.
+  final double? power;
+
+  /// The engineering blueprint, e.g. `FSD_LongRange`, if engineered.
+  final String? blueprint;
+  final int? grade;
+
+  ShipModule copyWith({
+    final double? health,
+    final int? priority,
+    final double? power,
+  }) => ShipModule(
+    slot: slot,
+    item: item,
+    health: health ?? this.health,
+    on: on,
+    priority: priority ?? this.priority,
+    power: power ?? this.power,
+    blueprint: blueprint,
+    grade: grade,
+  );
+
+  Map<String, Object?> toJson() => {
+    'slot': slot,
+    'item': item,
+    'health': ?health,
+    'on': ?on,
+    'priority': ?priority,
+    'power': ?power,
+    'blueprint': ?blueprint,
+    'grade': ?grade,
+  };
+
+  static ShipModule? tryFromJson(final Object? json) {
+    if (json is! Map || json['slot'] is! String || json['item'] is! String) {
+      return null;
+    }
+    return ShipModule(
+      slot: json['slot'] as String,
+      item: json['item'] as String,
+      health: json['health'] is num ? (json['health'] as num).toDouble() : null,
+      on: json['on'] is bool ? json['on'] as bool : null,
+      priority: json['priority'] is int ? json['priority'] as int : null,
+      power: json['power'] is num ? (json['power'] as num).toDouble() : null,
+      blueprint: json['blueprint'] is String
+          ? json['blueprint'] as String
+          : null,
+      grade: json['grade'] is int ? json['grade'] as int : null,
+    );
+  }
+}
+
+/// The ship the commander flies, with everything fitted to it.
+class ShipLoadout {
+  const ShipLoadout({
+    required this.ship,
+    this.shipId,
+    this.name,
+    this.ident,
+    this.hullValue,
+    this.modulesValue,
+    this.hullHealth,
+    this.rebuy,
+    this.maxJumpRange,
+    this.unladenMass,
+    this.fuelMain,
+    this.fuelReserve,
+    this.cargoCapacity,
+    this.modules = const [],
+  });
+
+  /// The internal ship type, e.g. `typex_3`.
+  final String ship;
+  final int? shipId;
+  final String? name;
+  final String? ident;
+  final int? hullValue;
+  final int? modulesValue;
+
+  /// 0 to 1.
+  final double? hullHealth;
+  final int? rebuy;
+
+  /// In light years.
+  final double? maxJumpRange;
+  final double? unladenMass;
+
+  /// Tank sizes in tons.
+  final double? fuelMain;
+  final double? fuelReserve;
+  final int? cargoCapacity;
+  final List<ShipModule> modules;
+
+  ShipLoadout copyWith({
+    final String? ship,
+    final int? shipId,
+    final String? name,
+    final String? ident,
+    final double? hullHealth,
+    final List<ShipModule>? modules,
+    final bool clearModules = false,
+  }) => ShipLoadout(
+    ship: ship ?? this.ship,
+    shipId: shipId ?? this.shipId,
+    name: name ?? this.name,
+    ident: ident ?? this.ident,
+    hullValue: clearModules ? null : hullValue,
+    modulesValue: clearModules ? null : modulesValue,
+    hullHealth: hullHealth ?? this.hullHealth,
+    rebuy: clearModules ? null : rebuy,
+    maxJumpRange: clearModules ? null : maxJumpRange,
+    unladenMass: clearModules ? null : unladenMass,
+    fuelMain: fuelMain,
+    fuelReserve: fuelReserve,
+    cargoCapacity: clearModules ? null : cargoCapacity,
+    modules: clearModules ? const [] : (modules ?? this.modules),
+  );
+
+  Map<String, Object?> toJson() => {
+    'ship': ship,
+    'shipId': ?shipId,
+    'name': ?name,
+    'ident': ?ident,
+    'hullValue': ?hullValue,
+    'modulesValue': ?modulesValue,
+    'hullHealth': ?hullHealth,
+    'rebuy': ?rebuy,
+    'maxJumpRange': ?maxJumpRange,
+    'unladenMass': ?unladenMass,
+    'fuelMain': ?fuelMain,
+    'fuelReserve': ?fuelReserve,
+    'cargoCapacity': ?cargoCapacity,
+    'modules': [for (final m in modules) m.toJson()],
+  };
+
+  static ShipLoadout? tryFromJson(final Object? json) {
+    if (json is! Map || json['ship'] is! String) return null;
+    double? d(final String k) =>
+        json[k] is num ? (json[k] as num).toDouble() : null;
+    int? i(final String k) => json[k] is num ? (json[k] as num).toInt() : null;
+    String? s(final String k) => json[k] is String ? json[k] as String : null;
+    return ShipLoadout(
+      ship: json['ship'] as String,
+      shipId: i('shipId'),
+      name: s('name'),
+      ident: s('ident'),
+      hullValue: i('hullValue'),
+      modulesValue: i('modulesValue'),
+      hullHealth: d('hullHealth'),
+      rebuy: i('rebuy'),
+      maxJumpRange: d('maxJumpRange'),
+      unladenMass: d('unladenMass'),
+      fuelMain: d('fuelMain'),
+      fuelReserve: d('fuelReserve'),
+      cargoCapacity: i('cargoCapacity'),
+      modules: [
+        if (json['modules'] is List)
+          for (final m in json['modules'] as List)
+            if (ShipModule.tryFromJson(m) case final module?) module,
+      ],
+    );
+  }
+}

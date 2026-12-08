@@ -330,7 +330,17 @@ Ordered by value and dependency. "Depends on" lists hard prerequisites only.
   test. Widget tests check the pips and fuel display. German strings are added.
 - **Depends on:** none.
 
-### T03: Ship monitor: current ship and loadout
+### T03: Ship monitor: current ship and loadout (done)
+
+- **Done:** `ShipTracker` (`lib/ship/ship_tracker.dart`) folds `Loadout`,
+  `LoadGame`, `ShipyardSwap`, `SetUserShipName`, `HullDamage`, `Repair`,
+  `RepairAll`, `AfmuRepairs` and `ModuleInfo` (power draw from the
+  companion file) into a `ShipLoadout`; sent as the `ship` section.
+  `LoadoutPanel` is the top block of the ship status page, grouped by slot
+  class with health bars. Names: `lib/ship/module_names.dart` (core, common
+  optional and weapon tables, fallback to the symbol; German via `tr`).
+  Not done: `RefuelAll`/`Resupply` (fuel level is in Status.json, T02).
+  Tests: `test/ship/ship_test.dart`.
 
 - **Why:** EDDI's most-used monitor. It shows what ship you fly, its modules,
   module health (EDDI's "damage report"), rebuy cost, jump range and cargo and
