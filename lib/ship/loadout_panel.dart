@@ -1,3 +1,5 @@
+import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/ship/shipyard_links.dart' show Shipyard;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/ship/module_names.dart';
@@ -81,6 +83,28 @@ class LoadoutPanel extends StatelessWidget {
               _fact(tr('Fuel capacity'), '${ship.fuelMain} t'),
             if (ship.cargoCapacity != null)
               _fact(tr('Cargo capacity'), '${ship.cargoCapacity} t'),
+            // The whole build, with every figure of it, at the ship builders
+            // of the community: opened in the browser, see `Shipyard`.
+            if (ship.buildCode != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final yard in Shipyard.values)
+                      if (yard.url(ship.buildCode) case final url?)
+                        OutlinedButton.icon(
+                          key: ValueKey('shipyard-${yard.name}'),
+                          onPressed: () => openLink(url),
+                          icon: const Icon(Icons.open_in_new, size: 16),
+                          label: Text(
+                            tr('Open in {shipyard}', {'shipyard': yard.title}),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
           ],
         ),
         for (final (kind, label) in order)

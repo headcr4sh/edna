@@ -1,5 +1,6 @@
 /// German texts, see `tr`.
 const Map<String, String> deStatus = {
+  'Open in {shipyard}': 'In {shipyard} öffnen',
   // Ship & loadout
   'Ship & Loadout': 'Schiff & Ausstattung',
   'NO SHIP DATA RECEIVED YET.': 'NOCH KEINE SCHIFFSDATEN EMPFANGEN.',

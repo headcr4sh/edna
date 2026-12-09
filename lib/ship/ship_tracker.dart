@@ -1,3 +1,4 @@
+import 'package:edna/ship/shipyard_links.dart' show encodeShipBuild;
 import 'package:edna/ship/ship_model.dart';
 
 /// What the journal says about the ship the commander flies.
@@ -48,6 +49,7 @@ class ShipTracker {
             if (json['Modules'] is List)
               for (final m in json['Modules'] as List) ?_module(m),
           ],
+          buildCode: encodeShipBuild(json),
         );
       case 'LoadGame':
         final type = _string(json['Ship']);

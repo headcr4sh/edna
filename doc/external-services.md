@@ -14,6 +14,8 @@ the gaps known.
 | I.N.T.R.A. | [intra.md](intra.md) |
 | Fuel Rats, Hull Seals | [rescue-groups.md](rescue-groups.md) |
 | gankers.org (link only) | [gankers-org.md](gankers-org.md) |
+| EDSY (link only) | [edsy.md](edsy.md) |
+| Coriolis (link only) | [coriolis.md](coriolis.md) |
 
 Only the instance in server mode talks to them (`ExternalAccess`); clients ask
 their server. The links shown in the app are in `lib/help/links.dart`.

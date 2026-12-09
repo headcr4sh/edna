@@ -108,6 +108,19 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://iniv.space',
   ),
+  // The ship of the player, opened from the loadout, see Shipyard.
+  ThirdPartyCredit(
+    name: 'EDSY (loadout: link)',
+    author: 'taleden',
+    license: 'Website',
+    url: 'https://edsy.org',
+  ),
+  ThirdPartyCredit(
+    name: 'Coriolis (loadout: link)',
+    author: 'EDCD',
+    license: 'Website',
+    url: 'https://coriolis.io',
+  ),
   // Linked from the details of a commander, see gankersOrgUrl. Only a link:
   // gankers.org asks programs not to read its pages.
   ThirdPartyCredit(

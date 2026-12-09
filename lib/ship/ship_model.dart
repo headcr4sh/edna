@@ -91,6 +91,7 @@ class ShipLoadout {
     this.fuelReserve,
     this.cargoCapacity,
     this.modules = const [],
+    this.buildCode,
   });
 
   /// The internal ship type, e.g. `typex_3`.
@@ -115,6 +116,10 @@ class ShipLoadout {
   final int? cargoCapacity;
   final List<ShipModule> modules;
 
+  /// The last `Loadout` of the ship as EDSY and Coriolis read it, see
+  /// `Shipyard`; `null` until the game wrote one for this ship.
+  final String? buildCode;
+
   ShipLoadout copyWith({
     final String? ship,
     final int? shipId,
@@ -138,6 +143,7 @@ class ShipLoadout {
     fuelReserve: fuelReserve,
     cargoCapacity: clearModules ? null : cargoCapacity,
     modules: clearModules ? const [] : (modules ?? this.modules),
+    buildCode: clearModules ? null : buildCode,
   );
 
   Map<String, Object?> toJson() => {
@@ -155,6 +161,7 @@ class ShipLoadout {
     'fuelReserve': ?fuelReserve,
     'cargoCapacity': ?cargoCapacity,
     'modules': [for (final m in modules) m.toJson()],
+    'buildCode': ?buildCode,
   };
 
   static ShipLoadout? tryFromJson(final Object? json) {
@@ -181,6 +188,7 @@ class ShipLoadout {
         if (json['modules'] is List)
           for (final m in json['modules'] as List) ?ShipModule.tryFromJson(m),
       ],
+      buildCode: s('buildCode'),
     );
   }
 }
