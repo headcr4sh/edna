@@ -322,6 +322,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   'your own. Your other devices show the same.',
                 ),
               ),
+              // "As in the game", with its colour and the arrow, needs
+              // about 270 px in the font of the HUD.
+              trailingWidth: 280,
               trailing: _PreferenceDropdown<HudScheme>(
                 key: const ValueKey('prefs-hud-scheme'),
                 value: _settings.hudScheme,
@@ -353,6 +356,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           Flexible(
                             child: Text(
                               hudSchemeName(scheme),
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -1305,7 +1309,12 @@ class _SettingTile extends StatelessWidget {
     this.trailing,
     this.trailingTooltip,
     this.onTap,
+    this.trailingWidth = _maxTrailingWidth,
   });
+
+  /// How wide [trailing] may be beside the text: more than the default for
+  /// controls whose values need it.
+  final double trailingWidth;
 
   final Widget? leading;
   final String title;
@@ -1369,7 +1378,9 @@ class _SettingTile extends StatelessWidget {
     return LayoutBuilder(
       builder: (final context, final constraints) {
         final sideBySide =
-            control != null && constraints.maxWidth >= _minWidthSideBySide;
+            control != null &&
+            constraints.maxWidth >=
+                _minWidthSideBySide + trailingWidth - _maxTrailingWidth;
 
         final body = Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1396,9 +1407,7 @@ class _SettingTile extends StatelessWidget {
                   if (sideBySide) ...[
                     const SizedBox(width: 12),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: _maxTrailingWidth,
-                      ),
+                      constraints: BoxConstraints(maxWidth: trailingWidth),
                       child: control,
                     ),
                   ],
