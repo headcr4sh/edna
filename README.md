@@ -27,9 +27,14 @@ same data.
   clear the list at any time; it is never uploaded.
 - **News:** Galnet, local news and community goals.
 - **Codex:** ships, modules, engineering, engineers, materials, on-foot
-  items, commodities and ranks. Ship and module stats and blueprints (with
-  the materials you have) come from EDCD's coriolis-data, the lists from
-  EDCD's FDevIDs; every entry links to the
+  items, commodities, the entries of the in-game codex, the terms of the
+  galaxy and ranks. Ship and module stats and blueprints (with the materials
+  you have) come from EDCD's coriolis-data, the lists from EDCD's FDevIDs;
+  on-foot engineering, technology brokers, where things are found and German
+  names from [EDEngineer](https://github.com/msarilar/EDEngineer); the
+  codex entries from the [Canonn](https://canonn.science) codex reference,
+  marked where your journal says you logged them, with what Vista Genomics
+  paid. Every entry links to the
   [Elite Dangerous Wiki](https://elite-dangerous.fandom.com) for the latest,
   as do your ship, system and Powerplay power right now.
 - **Emergencies:** one tap to reach the Fuel Rats or the Hull Seals, with your

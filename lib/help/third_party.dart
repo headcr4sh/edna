@@ -64,9 +64,6 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://github.com/notofonts',
     licenseAsset: 'assets/fonts/WebFallbackFonts-OFL.txt',
   ),
-  // The ship modules, materials and commodities (lib/ship/module_catalogue.dart,
-  // lib/materials/material_catalogue.dart,
-  // lib/codex/fdev_catalogue.dart) are generated from it.
   // The stats and the engineering of the codex
   // (lib/codex/coriolis_catalogue.dart) are generated from it.
   ThirdPartyCredit(
@@ -75,6 +72,27 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'Data: Frontier Developments plc, used with credit',
     url: 'https://github.com/EDCD/coriolis-data',
   ),
+  // The engineering on foot, the technology brokers, the unlocks of the
+  // engineers, where things are found and German names of the codex
+  // (lib/codex/edengineer_catalogue.dart) are generated from it.
+  ThirdPartyCredit(
+    name: 'EDEngineer',
+    author: 'Max (msarilar) and contributors',
+    license: 'MIT',
+    url: 'https://github.com/msarilar/EDEngineer',
+    licenseAsset: 'assets/licenses/EDEngineer-MIT.txt',
+  ),
+  // The entries of the codex of the game (lib/codex/canonn_catalogue.dart)
+  // are generated from its codex reference, see doc/canonn.md.
+  ThirdPartyCredit(
+    name: 'Canonn codex reference',
+    author: 'Canonn Interstellar Research Group',
+    license: 'Community data, no licence stated',
+    url: 'https://canonn.science',
+  ),
+  // The ship modules, materials and commodities (lib/ship/module_catalogue.dart,
+  // lib/materials/material_catalogue.dart,
+  // lib/codex/fdev_catalogue.dart) are generated from it.
   ThirdPartyCredit(
     name: 'FDevIDs',
     author: 'EDCD - Elite Dangerous Community Developers',

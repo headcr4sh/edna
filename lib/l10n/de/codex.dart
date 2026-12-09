@@ -18,17 +18,76 @@ const Map<String, String> deCodex = {
   'Articles open in your browser on the Elite Dangerous Wiki, written by '
           'players on Fandom; E.D.N.A. does not read them. The lists come from '
           "EDCD's FDevIDs, the stats and engineering from EDCD's "
-          'coriolis-data: game data of Frontier Developments plc.':
+          'coriolis-data: game data of Frontier Developments plc. On-foot '
+          'engineering, technology brokers, places and German names come from '
+          'EDEngineer by Max, the entries of the codex from the Canonn '
+          'Interstellar Research Group, what you logged from your journal.':
       'Artikel öffnen sich in deinem Browser im Elite Dangerous Wiki, das '
       'Spieler auf Fandom schreiben; E.D.N.A. liest sie nicht. Die Listen '
-      'stammen aus den FDevIDs von EDCD, Werte und Ingenieure aus '
-      'coriolis-data von EDCD: Spieldaten von Frontier Developments plc.',
+      'stammen aus den FDevIDs von EDCD, Werte und Modifikationen aus '
+      'coriolis-data von EDCD: Spieldaten von Frontier Developments plc. '
+      'Modifikationen zu Fuß, Technologiehändler, Fundorte und deutsche Namen '
+      'stammen aus EDEngineer von Max, die Einträge des Kodex von der Canonn '
+      'Interstellar Research Group, was du erfasst hast aus deinem Logbuch.',
   'Stats from coriolis-data by EDCD ({date}), game data of Frontier '
-          'Developments plc. The game may have changed since: the wiki has '
-          'the latest.':
+          'Developments plc.':
       'Werte aus coriolis-data von EDCD ({date}), Spieldaten von Frontier '
-      'Developments plc. Das Spiel kann sich seitdem geändert haben: das Wiki '
-      'ist aktueller.',
+      'Developments plc.',
+  'Engineering and places from EDEngineer by Max ({date}).':
+      'Modifikationen und Fundorte aus EDEngineer von Max ({date}).',
+  'Entries of the codex from the Canonn Interstellar Research Group '
+          '({date}); what you logged from your journal.':
+      'Einträge des Kodex von der Canonn Interstellar Research Group '
+      '({date}); was du erfasst hast aus deinem Logbuch.',
+  'German names from EDEngineer by Max.':
+      'Deutsche Namen aus EDEngineer von Max.',
+  'The game may have changed since: the wiki has the latest.':
+      'Das Spiel kann sich seitdem geändert haben: das Wiki ist aktueller.',
+  'On-foot engineering': 'Modifikationen zu Fuß',
+  'Technology brokers': 'Technologiehändler',
+  'Codex entries': 'Kodexeinträge',
+  'Guardian technology broker': 'Wächter-Technologiehändler',
+  'Human technology broker': 'Menschlicher Technologiehändler',
+  '{n} on-foot modifications': '{n} Modifikationen zu Fuß',
+  'Suit modification': 'Anzugmodifikation',
+  'Suit upgrade': 'Anzugaufwertung',
+  'Weapon modification': 'Waffenmodifikation',
+  'Weapon upgrade': 'Waffenaufwertung',
+  'Weapon': 'Waffe',
+  'Faction state': 'Fraktionszustand',
+  'Happiness': 'Zufriedenheit',
+  'Passenger': 'Passagier',
+  'Ring': 'Ring',
+  'Biology': 'Biologie',
+  'Geology': 'Geologie',
+  'Anomaly': 'Anomalie',
+  'Cloud': 'Wolke',
+  'Thargoid': 'Thargoiden',
+  'Guardian': 'Wächter',
+  'Tourist': 'Tourist',
+  'logged': 'erfasst',
+  'Logged by you ({n})': 'Von dir erfasst ({n})',
+  'To unlock, besides the invitation': 'Zum Freischalten, neben der Einladung',
+  'On-foot modifications': 'Modifikationen zu Fuß',
+  'Modification': 'Modifikation',
+  'Upgrade to grade {n}': 'Aufwertung auf Stufe {n}',
+  'Where': 'Wo',
+  'Pioneer Supplies': 'Pioneer Supplies',
+  'Where to find': 'Fundorte',
+  'Buildings': 'Gebäude',
+  'Containers': 'Behälter',
+  'You have': 'Du hast',
+  'Used for': 'Gebraucht für',
+  'Category': 'Kategorie',
+  'Kind': 'Art',
+  'Since': 'Seit',
+  'Vista Genomics pays': 'Vista Genomics zahlt',
+  'Your log': 'Dein Logbuch',
+  'Not logged by you, as far as your journal tells.':
+      'Von dir nicht erfasst, soweit dein Logbuch es sagt.',
+  'In': 'In',
+  'Regions': 'Regionen',
+  'Vista Genomics paid you': 'Vista Genomics hat dir gezahlt',
   'Engineering': 'Modifikationen',
   '{names} and {count} more': '{names} und {count} weitere',
   'Blueprint': 'Bauplan',

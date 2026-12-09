@@ -14,6 +14,14 @@
   source: https://github.com/EDCD/FDevIDs
   author: EDCD - Elite Dangerous Community Developers
   license: none stated in the repository
+- filename: (generated) lib/codex/edengineer_catalogue.dart
+  source: https://github.com/msarilar/EDEngineer
+  author: Max (msarilar) and the contributors of EDEngineer
+  license: MIT (Copyright (c) 2016 Max; see licenses/EDEngineer-MIT.txt)
+- filename: (generated) lib/codex/canonn_catalogue.dart
+  source: https://canonn.science (the codex reference of the Canonn API)
+  author: Canonn Interstellar Research Group
+  license: none stated; used with credit, see doc/canonn.md
 - filename: (web client) fonts/fallback/**, fetched at build time by tool/web_fallback_fonts.cmake
   source: https://fonts.google.com (Noto fonts, Roboto)
   author: The Noto Project Authors, Adobe, Google, The Roboto Project Authors

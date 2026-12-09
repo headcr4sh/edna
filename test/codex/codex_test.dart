@@ -1,5 +1,8 @@
+import 'package:edna/codex/canonn_catalogue.dart';
 import 'package:edna/codex/codex.dart';
 import 'package:edna/codex/codex_detail_page.dart';
+import 'package:edna/codex/codex_log.dart';
+import 'package:edna/codex/edengineer_catalogue.dart';
 import 'package:edna/codex/codex_page.dart';
 import 'package:edna/l10n/app_localizations.dart';
 import 'package:edna/l10n/tr.dart';
@@ -172,7 +175,7 @@ void main() {
       expect(find.byKey(const ValueKey('codex-ship-hull')), findsOne);
       expect(find.byKey(const ValueKey('codex-ship-slots')), findsOne);
       expect(find.text('Faulcon DeLacy'), findsOne);
-      expect(find.textContaining('coriolis-data'), findsOne);
+      expect(find.textContaining('Stats from coriolis-data'), findsOne);
       await tester.tap(find.byKey(const ValueKey('codex-detail-wiki')));
       expect(opened.single.queryParameters['search'], 'Python Mk II');
     });
@@ -204,7 +207,7 @@ void main() {
           '',
           'FSD_LongRange',
         ),
-        materials: {name.toLowerCase(): needed + 3},
+        materials: {ownedKey(name): needed + 3},
       );
       expect(find.byKey(const ValueKey('codex-grade-5')), findsOne);
       expect(find.text('×$needed (you have ${needed + 3})'), findsWidgets);
@@ -212,28 +215,33 @@ void main() {
   });
 
   group('engineers, on foot and ranks', () {
-    test('ship engineers offer blueprints, Odyssey engineers do not', () {
-      final entries = codexEntries();
-      CodexEntry find(CodexKind kind, String name) =>
-          entries.firstWhere((e) => e.kind == kind && e.name == name);
-      expect(find(CodexKind.engineer, 'Felicity Farseer').hasDetails, isTrue);
-      expect(
-        offeredBy('Felicity Farseer').map((o) => o.$1.id),
-        contains('FSD_LongRange'),
-      );
-      // Spelled differently in coriolis-data, mapped by the generator.
-      expect(offeredBy("Tod 'The Blaster' McQuinn"), isNotEmpty);
-      expect(find(CodexKind.engineer, 'Domino Green').hasDetails, isFalse);
-      expect(find(CodexKind.onFoot, 'Graphene').detail, 'Component');
-      expect(
-        find(CodexKind.rank, 'Mostly Harmless').detail,
-        'Combat rank 1 of 13',
-      );
-      expect(
-        entries.where((e) => e.kind == CodexKind.rank && e.name == 'None'),
-        isEmpty,
-      );
-    });
+    test(
+      'ship engineers offer blueprints, Odyssey engineers modifications',
+      () {
+        final entries = codexEntries();
+        CodexEntry find(CodexKind kind, String name) =>
+            entries.firstWhere((e) => e.kind == kind && e.name == name);
+        expect(find(CodexKind.engineer, 'Felicity Farseer').hasDetails, isTrue);
+        expect(
+          offeredBy('Felicity Farseer').map((o) => o.$1.id),
+          contains('FSD_LongRange'),
+        );
+        // Spelled differently in coriolis-data, mapped by the generator.
+        expect(offeredBy("Tod 'The Blaster' McQuinn"), isNotEmpty);
+        expect(offeredBy('Domino Green'), isEmpty);
+        expect(onFootOfferedBy('Domino Green'), isNotEmpty);
+        expect(find(CodexKind.engineer, 'Domino Green').hasDetails, isTrue);
+        expect(find(CodexKind.onFoot, 'Graphene').detail, 'Component');
+        expect(
+          find(CodexKind.rank, 'Mostly Harmless').detail,
+          'Combat rank 1 of 13',
+        );
+        expect(
+          entries.where((e) => e.kind == CodexKind.rank && e.name == 'None'),
+          isEmpty,
+        );
+      },
+    );
 
     testWidgets('an engineer: the blueprints and the highest grade', (
       tester,
@@ -253,6 +261,222 @@ void main() {
       );
       expect(find.byKey(const ValueKey('codex-engineer-blueprints')), findsOne);
       expect(find.byKey(const ValueKey('codex-link-FSD_LongRange')), findsOne);
+    });
+  });
+
+  group('EDEngineer, Canonn and the terms of the galaxy', () {
+    Future<void> show(
+      WidgetTester tester,
+      CodexEntry entry, {
+      Map<String, int> materials = const {},
+      CodexLog log = const CodexLog(),
+    }) async {
+      await tester.binding.setSurfaceSize(const Size(800, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: CodexDetailPage(
+            entry: entry,
+            materials: materials,
+            log: log,
+            onOpen: (_) async => true,
+          ),
+        ),
+      );
+    }
+
+    test('what EDEngineer names, the lists of FDevIDs have', () {
+      final entries = codexEntries();
+      final names = {for (final e in entries) e.name.toLowerCase()};
+      final engineers = {
+        for (final e in entries)
+          if (e.kind == CodexKind.engineer) e.name,
+      };
+      for (final r in [...edOnFoot, ...edTechBroker]) {
+        expect(
+          names,
+          containsAll(r.ingredients.keys.map((i) => i.toLowerCase())),
+          reason: r.name,
+        );
+        expect(engineers, containsAll(r.engineers), reason: r.name);
+      }
+      expect(engineers, containsAll(edUnlocks.keys));
+      for (final e in entries) {
+        if (e.kind == CodexKind.material || e.kind == CodexKind.onFoot) {
+          expect(originOf(e.name), isNotNull, reason: e.name);
+        }
+      }
+    });
+
+    test('the terms of the galaxy and the entries of the codex', () {
+      final entries = codexEntries();
+      final boom = entries.singleWhere(
+        (e) => e.kind == CodexKind.galaxy && e.name == 'Boom',
+      );
+      expect(boom.detail, 'Faction state');
+      expect(boom.hasDetails, isFalse);
+      expect(
+        entries.where((e) => e.kind == CodexKind.galaxy && e.name == 'None'),
+        isEmpty,
+      );
+      // Anarchy is a government and a security level.
+      expect(
+        searchCodex(entries, 'Anarchy', kinds: {CodexKind.galaxy}),
+        hasLength(2),
+      );
+      final stratum = entries.singleWhere(
+        (e) =>
+            e.kind == CodexKind.codex &&
+            e.name == 'Stratum Excutitus - Emerald',
+      );
+      expect(stratum.detail, startsWith('Biology, Stratum'));
+      expect(canonnCodex[stratum.entryId]!.value, greaterThan(0));
+    });
+
+    test('German names where EDEngineer has them; both are searched', () {
+      final entries = codexEntries();
+      final graphene = entries.singleWhere(
+        (e) => e.kind == CodexKind.onFoot && e.name == 'Graphene',
+      );
+      expect(graphene.shown, 'Graphene');
+      TrLocale.language = 'de';
+      expect(graphene.shown, 'Graphen');
+      expect(searchCodex(entries, 'graphen'), contains(graphene));
+      expect(searchCodex(entries, 'Graphene'), contains(graphene));
+    });
+
+    testWidgets('a suit upgrade: each grade at Pioneer Supplies', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        const CodexEntry(
+          CodexKind.onFootEngineering,
+          'Artemis',
+          '',
+          'Suit:Artemis',
+        ),
+        materials: {ownedKey('Suit Schematic'): 1},
+      );
+      for (final grade in [2, 3, 4, 5]) {
+        expect(find.byKey(ValueKey('codex-on-foot-$grade')), findsOne);
+      }
+      expect(find.text('Pioneer Supplies'), findsNWidgets(4));
+      expect(
+        find.byKey(ValueKey('codex-source-${edEngineerSource.name}')),
+        findsOne,
+      );
+      expect(find.text('×1 (you have 1)'), findsWidgets);
+      expect(find.textContaining('from EDEngineer by Max'), findsOne);
+    });
+
+    testWidgets('a suit modification: its engineers and what it does', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        const CodexEntry(
+          CodexKind.onFootEngineering,
+          'Enhanced tracking',
+          '',
+          'Suit:Enhanced tracking',
+        ),
+      );
+      expect(find.byKey(const ValueKey('codex-on-foot-0')), findsOne);
+      expect(find.textContaining('Domino Green'), findsOne);
+      expect(find.text('Analysis range'), findsOne);
+    });
+
+    testWidgets('a technology broker unlock', (tester) async {
+      final r = edTechBroker.firstWhere((r) => r.type == 'Guardian');
+      await show(tester, CodexEntry(CodexKind.techBroker, r.name, '', r.name));
+      expect(find.text('Guardian technology broker'), findsOne);
+      expect(find.text(r.ingredients.keys.first), findsOne);
+    });
+
+    testWidgets('a material: where it is found, what needs it', (tester) async {
+      await show(
+        tester,
+        const CodexEntry(CodexKind.material, 'Antimony'),
+        materials: {'antimony': 7},
+      );
+      expect(find.byKey(const ValueKey('codex-origin')), findsOne);
+      expect(find.text('Surface prospecting'), findsOne);
+      expect(find.text('7'), findsOne);
+      expect(find.byKey(const ValueKey('codex-uses')), findsOne);
+    });
+
+    testWidgets('an engineer: what unlocks them, their on-foot work', (
+      tester,
+    ) async {
+      await show(tester, const CodexEntry(CodexKind.engineer, 'The Sarge'));
+      expect(find.byKey(const ValueKey('codex-engineer-unlock')), findsOne);
+      expect(find.text('Aberrant Shield Pattern Analysis'), findsOne);
+      await show(tester, const CodexEntry(CodexKind.engineer, 'Domino Green'));
+      expect(find.byKey(const ValueKey('codex-engineer-on-foot')), findsOne);
+      expect(
+        find.byKey(const ValueKey('codex-engineer-blueprints')),
+        findsNothing,
+      );
+    });
+
+    final stratumId = canonnCodex.entries
+        .firstWhere((e) => e.value.value != null)
+        .key;
+    final log = CodexLog({
+      stratumId: CodexFind(
+        id: stratumId,
+        first: DateTime.utc(3311, 5, 4),
+        system: 'Colonia',
+        regions: const ['Inner Orion Spur'],
+        paid: 1234567,
+      ),
+      42: CodexFind(id: 42, first: DateTime.utc(3310), name: 'Blue Star'),
+    });
+
+    testWidgets('a codex entry: what Canonn knows, and the log', (
+      tester,
+    ) async {
+      final ref = canonnCodex[stratumId]!;
+      await show(
+        tester,
+        CodexEntry.codex(ref.name, '', stratumId, null),
+        log: log,
+      );
+      expect(find.byKey(const ValueKey('codex-entry-reference')), findsOne);
+      expect(find.text('Colonia'), findsOne);
+      expect(find.text('Inner Orion Spur'), findsOne);
+      expect(find.textContaining('1,234,567'), findsOne);
+      expect(find.textContaining('from the Canonn'), findsOne);
+      await show(tester, CodexEntry.codex(ref.name, '', stratumId, null));
+      expect(find.textContaining('Not logged by you'), findsOne);
+      expect(
+        find.byKey(ValueKey('codex-source-${canonnSource.name}')),
+        findsOne,
+      );
+    });
+
+    testWidgets('the list marks what the commander logged', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CodexView(log: log, onOpen: (_) async => true),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('codex-logged')));
+      await tester.pump();
+      expect(find.text(canonnCodex[stratumId]!.name), findsOne);
+      // Not in Canonn's reference: named as the journal named it.
+      expect(find.text('Blue Star'), findsOne);
+      expect(
+        find.byKey(const ValueKey('codex-commodity-Painite')),
+        findsNothing,
+      );
     });
   });
 }

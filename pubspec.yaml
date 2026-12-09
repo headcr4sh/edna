@@ -72,5 +72,6 @@ flutter:
   - assets/icons/4.0x/
   - assets/fonts/Oxanium-OFL.txt
   - assets/fonts/WebFallbackFonts-OFL.txt
+  - assets/licenses/EDEngineer-MIT.txt
   # E.D.N.A.'s own licence, shown under Status & information > License.
   - LICENSE

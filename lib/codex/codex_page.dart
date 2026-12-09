@@ -1,6 +1,7 @@
 import 'package:edna/emergency/open_link.dart';
 import 'package:edna/codex/codex.dart';
 import 'package:edna/codex/codex_detail_page.dart';
+import 'package:edna/codex/codex_log.dart';
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
@@ -14,9 +15,10 @@ import 'package:material_ui/material_ui.dart';
 /// to open for it.
 typedef CodexNow = ({String title, CodexEntry entry});
 
-/// The Codex: the ships, modules, materials and commodities of the
-/// game, and what the player deals with right now, each a link to its
-/// article on the Elite Dangerous Wiki, opened in the browser.
+/// The Codex: the ships, modules, engineering, materials, commodities, the
+/// entries of the codex of the game and the terms of the galaxy, and what
+/// the player deals with right now, each a link to its article on the Elite
+/// Dangerous Wiki, opened in the browser.
 class CodexPage extends StatelessWidget {
   const CodexPage({super.key});
 
@@ -27,7 +29,8 @@ class CodexPage extends StatelessWidget {
       backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
-        builder: (final context, _) => CodexView(now: nowOf(session)),
+        builder: (final context, _) =>
+            CodexView(now: nowOf(session), log: session.codexLog),
       ),
     );
   }
@@ -70,6 +73,7 @@ class CodexView extends StatefulWidget {
     this.now = const [],
     this.onOpen = openLink,
     this.materials,
+    this.log = const CodexLog(),
   });
 
   final List<CodexNow> now;
@@ -78,14 +82,28 @@ class CodexView extends StatefulWidget {
   /// How many of each material the commander has, see [ownedMaterials].
   final Map<String, int>? materials;
 
+  /// What the commander logged in the codex of the game.
+  final CodexLog log;
+
   @override
   State<CodexView> createState() => _CodexViewState();
 }
 
 class _CodexViewState extends State<CodexView> {
-  static final List<CodexEntry> _entries = codexEntries();
+  late List<CodexEntry> _entries = codexEntries(log: widget.log);
   final _query = TextEditingController();
   final Set<CodexKind> _kinds = {};
+
+  /// Whether only the entries of the codex the commander logged are shown.
+  bool _logged = false;
+
+  @override
+  void didUpdateWidget(final CodexView old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.log, widget.log)) {
+      _entries = codexEntries(log: widget.log);
+    }
+  }
 
   @override
   void dispose() {
@@ -113,7 +131,12 @@ class _CodexViewState extends State<CodexView> {
   @override
   Widget build(final BuildContext context) {
     final query = _query.text.trim();
-    final found = searchCodex(_entries, query, kinds: _kinds).toList();
+    final log = widget.log;
+    final found = searchCodex(
+      _entries,
+      query,
+      kinds: _logged ? const {CodexKind.codex} : _kinds,
+    ).where((e) => !_logged || log.finds.containsKey(e.entryId)).toList();
     final text = Theme.of(context).textTheme;
     final head = <Widget>[
       Padding(
@@ -150,9 +173,18 @@ class _CodexViewState extends State<CodexView> {
               FilterChip(
                 key: ValueKey('codex-kind-${kind.name}'),
                 label: Text(codexKindName(kind)),
-                selected: _kinds.contains(kind),
-                onSelected: (final on) =>
-                    setState(() => on ? _kinds.add(kind) : _kinds.remove(kind)),
+                selected: !_logged && _kinds.contains(kind),
+                onSelected: (final on) => setState(() {
+                  _logged = false;
+                  on ? _kinds.add(kind) : _kinds.remove(kind);
+                }),
+              ),
+            if (!log.isEmpty)
+              FilterChip(
+                key: const ValueKey('codex-logged'),
+                label: Text(tr('Logged by you ({n})', {'n': log.finds.length})),
+                selected: _logged,
+                onSelected: (final on) => setState(() => _logged = on),
               ),
           ],
         ),
@@ -182,19 +214,37 @@ class _CodexViewState extends State<CodexView> {
           ),
         ),
     ];
-    final foot = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Text(
-        tr(
-          'Articles open in your browser on the Elite Dangerous Wiki, written '
-          'by players on Fandom; E.D.N.A. does not read them. The lists come '
-          "from EDCD's FDevIDs, the stats and engineering from EDCD's "
-          'coriolis-data: game data of Frontier Developments plc.',
+    final foot = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Text(
+            tr(
+              'Articles open in your browser on the Elite Dangerous Wiki, written '
+              'by players on Fandom; E.D.N.A. does not read them. The lists come '
+              "from EDCD's FDevIDs, the stats and engineering from EDCD's "
+              'coriolis-data: game data of Frontier Developments plc. On-foot '
+              'engineering, technology brokers, places and German names come '
+              'from EDEngineer by Max, the entries of the codex from the Canonn '
+              'Interstellar Research Group, what you logged from your journal.',
+            ),
+            textAlign: TextAlign.center,
+            style: text.bodySmall?.copyWith(color: EdnaTheme.textDisabled),
+          ),
         ),
-        textAlign: TextAlign.center,
-        style: text.bodySmall?.copyWith(color: EdnaTheme.textDisabled),
-      ),
+        CodexSourceLinks(
+          sources: const [
+            wikiSource,
+            fdevIdsSource,
+            coriolisSource,
+            edEngineerSource,
+            canonnSource,
+          ],
+          onOpen: widget.onOpen,
+        ),
+      ],
     );
+
     return ListView.builder(
       key: const PageStorageKey('codex'),
       itemCount: head.length + found.length + 1,
@@ -209,6 +259,7 @@ class _CodexViewState extends State<CodexView> {
             [
               codexKindName(e.kind),
               if (e.detail.isNotEmpty) e.detail,
+              if (e.shown != e.name) e.name,
             ].join(' · '),
             key: 'codex-${e.kind.name}-${e.id ?? e.name}',
           ),
@@ -224,7 +275,7 @@ class _CodexViewState extends State<CodexView> {
   }) => ListTile(
     key: ValueKey(key),
     dense: true,
-    title: Text(entry.name),
+    title: Text(entry.shown),
     subtitle: Text(subtitle),
     trailing: Icon(
       entry.hasDetails ? Icons.chevron_right : Icons.open_in_new,
@@ -237,6 +288,7 @@ class _CodexViewState extends State<CodexView> {
             entry,
             onOpen: widget.onOpen,
             materials: widget.materials,
+            log: widget.log,
           )
         : _open(entry.name),
   );

@@ -1,8 +1,12 @@
 import 'package:edna/emergency/open_link.dart';
+import 'package:edna/codex/canonn_catalogue.dart';
+import 'package:edna/codex/codex_log.dart';
 import 'package:edna/codex/coriolis.dart';
 import 'package:edna/codex/coriolis_catalogue.dart'
     show coriolisAsOf, coriolisModules;
 import 'package:edna/codex/codex.dart';
+import 'package:edna/codex/edengineer_catalogue.dart';
+import 'package:edna/l10n/dates.dart' show formatDate;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
@@ -17,6 +21,7 @@ Future<void> openCodexEntry(
   final CodexEntry entry, {
   final Future<bool> Function(Uri url) onOpen = openLink,
   final Map<String, int>? materials,
+  final CodexLog? log,
 }) async {
   if (!entry.hasDetails) {
     await onOpen(wikiLink(entry.name));
@@ -24,27 +29,48 @@ Future<void> openCodexEntry(
   }
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) =>
-          CodexDetailPage(entry: entry, onOpen: onOpen, materials: materials),
+      builder: (_) => CodexDetailPage(
+        entry: entry,
+        onOpen: onOpen,
+        materials: materials,
+        log: log,
+      ),
     ),
   );
 }
 
-/// The materials of the ship by English name, lower case: how many the
-/// commander has. Empty while the journal has not told.
-Map<String, int> ownedMaterials() => {
-  for (final s in SessionStorage().shipMaterials)
-    s.title.toLowerCase(): s.count,
-};
+/// [name] as a key of [ownedMaterials]: lower case, letters and digits only,
+/// which makes `Health Monitor` and the journal's `healthmonitor` one.
+String ownedKey(final String name) =>
+    name.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
 
-/// The stats of a ship, a module, a blueprint or an experimental effect, from
-/// coriolis-data; the wiki is a tap away for what has changed since.
+/// How many of each material of the ship and each good of the ship locker
+/// and the backpack the commander has, by [ownedKey]. Empty while the
+/// journal has not told.
+Map<String, int> ownedMaterials() {
+  final session = SessionStorage();
+  final owned = <String, int>{
+    for (final s in session.shipMaterials) ownedKey(s.title): s.count,
+  };
+  for (final s in [...session.locker.shipLocker, ...session.locker.backpack]) {
+    final key = ownedKey(s.name);
+    owned[key] = (owned[key] ?? 0) + s.count;
+  }
+  return owned;
+}
+
+/// What E.D.N.A. knows of an entry of the codex: the stats of ships and
+/// modules and the engineering from coriolis-data, the engineering on foot,
+/// the technology brokers and where things are found from EDEngineer, the
+/// entries of the codex of the game from Canonn and the journal. The wiki
+/// is a tap away for what has changed since.
 class CodexDetailPage extends StatelessWidget {
   const CodexDetailPage({
     super.key,
     required this.entry,
     this.onOpen = openLink,
     this.materials,
+    this.log,
   });
 
   final CodexEntry entry;
@@ -53,22 +79,31 @@ class CodexDetailPage extends StatelessWidget {
   /// How many of each material the commander has, see [ownedMaterials].
   final Map<String, int>? materials;
 
+  /// What the commander logged in the codex of the game, see [CodexLog].
+  final CodexLog? log;
+
   @override
   Widget build(final BuildContext context) {
     final owned = materials ?? ownedMaterials();
     final body = switch (entry.kind) {
       CodexKind.ship => _ship(shipSpecOf(entry.name)!),
       CodexKind.module => _module(context, entry.name),
-      CodexKind.engineer => _engineer(context, entry.name),
+      CodexKind.engineer => _engineer(context, entry.name, owned),
       CodexKind.engineering => switch (blueprintOf(entry.id ?? '')) {
         final b? => _blueprint(context, b, owned),
         null => _experimental(context, experimentalOf(entry.id ?? '')!, owned),
       },
+      CodexKind.onFootEngineering => _onFootRecipe(owned),
+      CodexKind.techBroker => _techBroker(owned),
+      CodexKind.material ||
+      CodexKind.onFoot ||
+      CodexKind.commodity => _origin(context, owned),
+      CodexKind.codex => _codexEntry(context),
       _ => const <Widget>[],
     };
     return Scaffold(
       appBar: AppBar(
-        title: Text(entry.name),
+        title: Text(entry.shown),
         actions: [
           IconButton(
             key: const ValueKey('codex-detail-wiki'),
@@ -83,23 +118,70 @@ class CodexDetailPage extends StatelessWidget {
         children: [
           ...body,
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
             child: Text(
-              tr(
-                'Stats from coriolis-data by EDCD ({date}), game data of '
-                'Frontier Developments plc. The game may have changed since: '
-                'the wiki has the latest.',
-                {'date': coriolisAsOf},
-              ),
+              [
+                for (final (text, _) in _sources()) text,
+                tr('The game may have changed since: the wiki has the latest.'),
+              ].join(' '),
               textAlign: TextAlign.center,
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: EdnaTheme.textDisabled),
             ),
           ),
+          CodexSourceLinks(
+            sources: [for (final (_, source) in _sources()) source, wikiSource],
+            onOpen: onOpen,
+          ),
         ],
       ),
     );
+  }
+
+  /// Where what the page shows comes from: a line for each, and its link.
+  List<(String, CodexSource)> _sources() {
+    final coriolis = tr(
+      'Stats from coriolis-data by EDCD ({date}), game data of Frontier '
+      'Developments plc.',
+      {'date': coriolisAsOf},
+    );
+    final edEngineer = tr(
+      'Engineering and places from EDEngineer by Max ({date}).',
+      {'date': edEngineerAsOf},
+    );
+    final sources = switch (entry.kind) {
+      CodexKind.onFootEngineering ||
+      CodexKind.techBroker => [(edEngineer, edEngineerSource)],
+      CodexKind.engineer ||
+      CodexKind.material ||
+      CodexKind.onFoot ||
+      CodexKind.commodity => [
+        (coriolis, coriolisSource),
+        (edEngineer, edEngineerSource),
+      ],
+      CodexKind.codex => [
+        (
+          tr(
+            'Entries of the codex from the Canonn Interstellar Research Group '
+            '({date}); what you logged from your journal.',
+            {'date': canonnAsOf},
+          ),
+          canonnSource,
+        ),
+      ],
+      _ => [(coriolis, coriolisSource)],
+    };
+    // A German name of EDEngineer on a page of other data.
+    if (entry.local == null &&
+        entry.shown != entry.name &&
+        !sources.any((s) => s.$2 == edEngineerSource)) {
+      sources.add((
+        tr('German names from EDEngineer by Max.'),
+        edEngineerSource,
+      ));
+    }
+    return sources;
   }
 
   // --- Ships
@@ -252,23 +334,172 @@ class CodexDetailPage extends StatelessWidget {
 
   // --- Engineers
 
-  List<Widget> _engineer(final BuildContext context, final String name) => [
-    EdnaPanel(
-      key: const ValueKey('codex-engineer-blueprints'),
-      title: tr('Blueprints'),
-      children: [
-        for (final (b, grade) in offeredBy(name))
-          _link(
-            context,
-            CodexEntry(CodexKind.engineering, b.name, '', b.id),
-            tr('{modules}, up to grade {grade}', {
-              'modules': b.modules.join(', '),
-              'grade': grade,
-            }),
-          ),
-      ],
-    ),
+  List<Widget> _engineer(
+    final BuildContext context,
+    final String name,
+    final Map<String, int> owned,
+  ) => [
+    if (unlockOf(name) case final unlock?)
+      EdnaPanel(
+        key: const ValueKey('codex-engineer-unlock'),
+        title: tr('To unlock, besides the invitation'),
+        children: _materials(unlock, owned),
+      ),
+    if (offeredBy(name) case final offered when offered.isNotEmpty)
+      EdnaPanel(
+        key: const ValueKey('codex-engineer-blueprints'),
+        title: tr('Blueprints'),
+        children: [
+          for (final (b, grade) in offered)
+            _link(
+              context,
+              CodexEntry(CodexKind.engineering, b.name, '', b.id),
+              tr('{modules}, up to grade {grade}', {
+                'modules': b.modules.join(', '),
+                'grade': grade,
+              }),
+            ),
+        ],
+      ),
+    if (onFootOfferedBy(name) case final offered when offered.isNotEmpty)
+      EdnaPanel(
+        key: const ValueKey('codex-engineer-on-foot'),
+        title: tr('On-foot modifications'),
+        children: [
+          for (final r in offered)
+            _link(
+              context,
+              CodexEntry(
+                CodexKind.onFootEngineering,
+                r.name,
+                '',
+                '${r.type}:${r.name}',
+              ),
+              r.type == 'Suit' ? tr('Suit') : tr('Weapon'),
+            ),
+        ],
+      ),
   ];
+
+  // --- Engineering on foot, technology brokers
+
+  List<Widget> _onFootRecipe(final Map<String, int> owned) {
+    final [type, ...rest] = (entry.id ?? '').split(':');
+    final recipes = onFootRecipes(type, rest.join(':'));
+    return [
+      for (final r in recipes)
+        EdnaPanel(
+          key: ValueKey('codex-on-foot-${r.grade ?? 0}'),
+          title: r.grade == null
+              ? tr('Modification')
+              : tr('Upgrade to grade {n}', {'n': r.grade}),
+          children: [
+            if (r.engineers.isNotEmpty)
+              _Row(tr('Engineers'), r.engineers.join(', '))
+            else if (r.grade != null)
+              _Row(tr('Where'), tr('Pioneer Supplies')),
+            ..._materials(r.ingredients, owned),
+            for (final (property, change, good) in r.effects)
+              _Row(_german(property), change, color: _good(good)),
+          ],
+        ),
+    ];
+  }
+
+  List<Widget> _techBroker(final Map<String, int> owned) {
+    final r = techBrokerRecipe(entry.name);
+    if (r == null) return const [];
+    return [
+      EdnaPanel(
+        key: const ValueKey('codex-tech-broker'),
+        title: techBrokerName(r.type),
+        children: _materials(r.ingredients, owned),
+      ),
+    ];
+  }
+
+  // --- Materials, goods, commodities
+
+  List<Widget> _origin(
+    final BuildContext context,
+    final Map<String, int> owned,
+  ) {
+    final o = originOf(entry.name);
+    final uses = usesOf(entry.name);
+    final have = owned[ownedKey(entry.name)];
+    return [
+      if (o != null)
+        EdnaPanel(
+          key: const ValueKey('codex-origin'),
+          title: tr('Where to find'),
+          children: [
+            for (final place in o.origins) Text(_german(place)),
+            if (o.buildings.isNotEmpty)
+              _Row(tr('Buildings'), o.buildings.join(', ')),
+            if (o.containers.isNotEmpty)
+              _Row(tr('Containers'), o.containers.map(_german).join(', ')),
+            if (o.value case final value?)
+              _Row(tr('Sells for'), formatCredits(value)),
+            if (have != null) _Row(tr('You have'), formatNumber(have)),
+          ],
+        ),
+      if (uses.isNotEmpty)
+        EdnaPanel(
+          key: const ValueKey('codex-uses'),
+          title: tr('Used for'),
+          children: [
+            for (final e in uses) _link(context, e, codexKindName(e.kind)),
+          ],
+        ),
+    ];
+  }
+
+  // --- Entries of the codex of the game
+
+  List<Widget> _codexEntry(final BuildContext context) {
+    final id = entry.entryId;
+    final ref = canonnCodex[id];
+    final find = (log ?? SessionStorage().codexLog).finds[id];
+    return [
+      if (ref != null)
+        EdnaPanel(
+          key: const ValueKey('codex-entry-reference'),
+          title: tr('Codex'),
+          children: [
+            if (ref.category.isNotEmpty && ref.category != 'None')
+              _Row(tr('Category'), codexCategoryName(ref.category)),
+            if (ref.kind.isNotEmpty) _Row(tr('Kind'), ref.kind),
+            _Row(tr('Since'), ref.odyssey ? 'Odyssey' : 'Horizons'),
+            if (ref.value case final value?)
+              _Row(tr('Vista Genomics pays'), formatCredits(value)),
+          ],
+        ),
+      EdnaPanel(
+        key: const ValueKey('codex-entry-log'),
+        title: tr('Your log'),
+        children: [
+          if (find == null)
+            Text(
+              tr('Not logged by you, as far as your journal tells.'),
+              style: const TextStyle(color: EdnaTheme.textDisabled),
+            )
+          else ...[
+            _Row(tr('First logged'), formatDate(find.first)),
+            if (find.system.isNotEmpty) _Row(tr('In'), find.system),
+            if (find.regions.isNotEmpty)
+              _Row(tr('Regions'), find.regions.join(', ')),
+            if (find.paid case final paid?)
+              _Row(tr('Vista Genomics paid you'), formatCredits(paid)),
+          ],
+        ],
+      ),
+    ];
+  }
+
+  /// [english] in German where EDEngineer knows it and the player reads
+  /// German.
+  static String _german(final String english) =>
+      TrLocale.language == 'de' ? edGerman[english] ?? english : english;
 
   // --- Engineering
 
@@ -319,16 +550,16 @@ class CodexDetailPage extends StatelessWidget {
   ) => [
     for (final MapEntry(key: name, value: n) in needed.entries)
       _Row(
-        name,
+        _german(name),
         owned.isEmpty
             ? '×$n'
             : tr('×{n} (you have {have})', {
                 'n': n,
-                'have': owned[name.toLowerCase()] ?? 0,
+                'have': owned[ownedKey(name)] ?? 0,
               }),
         color: owned.isEmpty
             ? null
-            : (owned[name.toLowerCase()] ?? 0) >= n
+            : (owned[ownedKey(name)] ?? 0) >= n
             ? EdnaTheme.ok
             : EdnaTheme.textDisabled,
       ),
@@ -359,15 +590,50 @@ class CodexDetailPage extends StatelessWidget {
     key: ValueKey('codex-link-${e.id ?? e.name}'),
     dense: true,
     contentPadding: EdgeInsets.zero,
-    title: Text(e.name),
+    title: Text(e.shown),
     subtitle: Text(kind),
     trailing: Icon(
       e.hasDetails ? Icons.chevron_right : Icons.open_in_new,
       size: 18,
       color: EdnaTheme.label,
     ),
-    onTap: () =>
-        openCodexEntry(context, e, onOpen: onOpen, materials: materials),
+    onTap: () => openCodexEntry(
+      context,
+      e,
+      onOpen: onOpen,
+      materials: materials,
+      log: log,
+    ),
+  );
+}
+
+/// The links to where the codex has what it shows from, see [CodexSource].
+class CodexSourceLinks extends StatelessWidget {
+  const CodexSourceLinks({
+    super.key,
+    required this.sources,
+    this.onOpen = openLink,
+  });
+
+  final List<CodexSource> sources;
+  final Future<bool> Function(Uri url) onOpen;
+
+  @override
+  Widget build(final BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 4,
+      children: [
+        for (final s in sources)
+          TextButton.icon(
+            key: ValueKey('codex-source-${s.name}'),
+            icon: const Icon(Icons.open_in_new, size: 14),
+            label: Text(s.name),
+            onPressed: () => onOpen(Uri.parse(s.url)),
+          ),
+      ],
+    ),
   );
 }
 

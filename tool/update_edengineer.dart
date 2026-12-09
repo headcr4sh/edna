@@ -1,0 +1,240 @@
+// Generates lib/codex/edengineer_catalogue.dart from the data of EDEngineer.
+//
+//     git clone --depth 1 --filter=blob:none --sparse \
+//         https://github.com/msarilar/EDEngineer
+//     git -C EDEngineer sparse-checkout set EDEngineer/Resources/Data
+//     dart run tool/update_edengineer.dart EDEngineer
+//     dart format lib/codex/edengineer_catalogue.dart
+//
+// EDEngineer (https://github.com/msarilar/EDEngineer, MIT licence) tracks the
+// materials of the engineers. E.D.N.A. takes from its data what coriolis-data
+// lacks: the engineering of suits and weapons on foot, the unlocks of the
+// technology brokers, what the engineers want to be unlocked, where materials
+// and goods are found, and German names. See doc/edengineer.md.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'src/generate.dart';
+
+const _out = 'lib/codex/edengineer_catalogue.dart';
+const _data = 'EDEngineer/Resources/Data';
+
+/// Where EDEngineer names something differently from FDevIDs (the names of
+/// the codex) or misspells it.
+const _names = {
+  'Manticore Opressor': 'Manticore Oppressor',
+  'Abnormal Compact Emission Data': 'Abnormal Compact Emissions Data',
+  'Ballistic Data': 'Ballistics Data',
+  'Guardian Wreckage Components': 'Guardian Sentinel Wreckage Components',
+  'Ship System Data': 'Ship Systems Data',
+  'Xihe Companions': 'Xihe Biomorphic Companions',
+};
+
+/// [name] as FDevIDs spells it.
+String _fdev(final Object? name) {
+  final n = '$name'.trim();
+  return _names[n] ?? n;
+}
+
+/// What EDEngineer names by a marker in place of an engineer.
+const _markers = {'@Merchant', '@Technology', '@Synthesis', '@Bartender'};
+
+typedef _Json = Map<String, Object?>;
+
+void main(final List<String> args) {
+  if (args.length != 1) {
+    fail('dart run tool/update_edengineer.dart <checkout of EDEngineer>');
+  }
+  final src = args.single;
+  final git = Process.runSync('git', [
+    '-C',
+    src,
+    'log',
+    '-1',
+    '--format=%h %cs',
+  ]);
+  final commit = '${git.stdout}'.trim().split(RegExp(r'\s+'));
+  if (git.exitCode != 0 || commit.length != 2) {
+    fail('$src is not a git checkout of EDEngineer.');
+  }
+  final blueprints = (_read('$src/$_data/blueprints.json') as List)
+      .cast<_Json>();
+  final entries = (_read('$src/$_data/entryData.json') as List).cast<_Json>();
+
+  final onFoot = _recipes(blueprints, const {'Suit', 'Weapon'});
+  final broker = _recipes(blueprints, const {'Guardian', 'Human'});
+  final unlocks = [
+    for (final b in sortedStable(
+      blueprints.where((b) => b['Type'] == 'Unlock'),
+      (a, b) => _name(a).compareTo(_name(b)),
+    ))
+      '  ${dartString(_name(b))}: {${_ingredients(b)}},',
+  ];
+  // A few are listed twice: their places are merged.
+  final byName = <String, _Json>{};
+  for (final e in entries) {
+    final known = byName[_name(e)];
+    if (known == null) {
+      byName[_name(e)] = {...e};
+      continue;
+    }
+    for (final k in const ['OriginDetails', 'BuildingType', 'ContainerType']) {
+      known[k] = {
+        ...(known[k] as List?) ?? const [],
+        ...(e[k] as List?) ?? const [],
+      }.toList();
+    }
+    known['ValueCr'] ??= e['ValueCr'];
+  }
+  final origins = [
+    for (final MapEntry(key: name, value: e)
+        in byName.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+      '  ${dartString(name)}: (kind: ${dartString('${e['Kind']}')}, '
+          'group: ${dartString('${e['Group'] ?? ''}')}, '
+          'origins: [${_strings(e['OriginDetails'])}], '
+          'buildings: [${_strings(e['BuildingType'])}], '
+          'containers: [${_strings(e['ContainerType'])}], '
+          'value: ${(e['ValueCr'] as num?)?.toInt()}),',
+  ];
+
+  // The German names of what the tables above name, and of the module types
+  // the blueprints are for.
+  final wanted = <String>{
+    for (final b in blueprints) ...[
+      '${b['Type']}',
+      _name(b),
+      for (final i in b['Ingredients']! as List)
+        '${(i as _Json)['Name']}'.trim(),
+      for (final e in (b['Effects'] as List?) ?? const [])
+        '${(e as _Json)['Property']}',
+    ],
+    for (final e in entries) ...[
+      _name(e),
+      for (final o in (e['OriginDetails'] as List?) ?? const []) '$o',
+    ],
+  };
+  final german = _german('$src/$_data/localization.json');
+  final byEnglish = <String, String>{
+    for (final MapEntry(key: en, value: de) in german.entries)
+      if (wanted.contains(en) && de != en) _fdev(en): de,
+    // Where both spellings are translated, the one of FDevIDs wins.
+    for (final MapEntry(key: en, value: de) in german.entries)
+      if (wanted.contains(en) && de != en && _fdev(en) == en) en: de,
+  };
+  final germanRows = [
+    for (final MapEntry(key: en, value: de)
+        in byEnglish.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+      '  ${dartString(en)}: ${dartString(de)},',
+  ];
+
+  final out = repositoryFile(_out);
+  out.writeAsStringSync(
+    '// Generated by tool/update_edengineer.dart from the data of EDEngineer\n'
+    '// (https://github.com/msarilar/EDEngineer, ${commit[0]} of ${commit[1]};\n'
+    '// MIT licence, Copyright (c) 2016 Max). Do not edit by hand.\n\n'
+    '/// The day of the EDEngineer data these tables come from.\n'
+    'const edEngineerAsOf = ${dartString(commit[1])};\n\n'
+    '/// An engineering recipe: what it is for (`Suit`, `Weapon`; `Guardian`,\n'
+    '/// `Human` at the technology brokers), its name, the grade it upgrades\n'
+    '/// to (upgrades only), the engineers who apply it, what it costs and\n'
+    '/// what it does: property, change, and whether that is good.\n'
+    'typedef EdRecipe = ({\n'
+    '  String type,\n'
+    '  String name,\n'
+    '  int? grade,\n'
+    '  List<String> engineers,\n'
+    '  Map<String, int> ingredients,\n'
+    '  List<(String, String, bool?)> effects,\n'
+    '});\n\n'
+    '/// Where something is found: its kind in EDEngineer (`Material`, `Data`,\n'
+    '/// `OdysseyIngredient`, `Commodity`), its group, how it is come by, in\n'
+    '/// which buildings and containers of settlements, and what it sells for.\n'
+    'typedef EdOrigin = ({\n'
+    '  String kind,\n'
+    '  String group,\n'
+    '  List<String> origins,\n'
+    '  List<String> buildings,\n'
+    '  List<String> containers,\n'
+    '  int? value,\n'
+    '});\n\n'
+    '/// The engineering of suits and weapons: modifications, and the upgrades\n'
+    '/// of grades (with [EdRecipe.grade]).\n'
+    'const List<EdRecipe> edOnFoot = [\n${onFoot.join('\n')}\n];\n\n'
+    '/// What the technology brokers unlock.\n'
+    'const List<EdRecipe> edTechBroker = [\n${broker.join('\n')}\n];\n\n'
+    '/// What an engineer wants to be unlocked, as far as it is materials.\n'
+    'const Map<String, Map<String, int>> edUnlocks = {\n'
+    '${unlocks.join('\n')}\n};\n\n'
+    '/// Where materials, data, goods and engineering commodities are found,\n'
+    '/// by English name.\n'
+    'const Map<String, EdOrigin> edOrigins = {\n${origins.join('\n')}\n};\n\n'
+    '/// German names, by English name, from the translations of EDEngineer.\n'
+    'const Map<String, String> edGerman = {\n${germanRows.join('\n')}\n};\n',
+  );
+  stdout.writeln(
+    '${onFoot.length} on-foot recipes, ${broker.length} technology broker '
+    'unlocks, ${unlocks.length} engineer unlocks, ${origins.length} origins '
+    'and ${germanRows.length} German names written to ${out.path}',
+  );
+}
+
+/// EDEngineer's files start with a byte order mark.
+Object? _read(final String path) =>
+    jsonDecode(File(path).readAsStringSync().replaceFirst('\uFEFF', ''));
+
+String _name(final _Json j) => _fdev(j['Name']);
+
+String _strings(final Object? list) => [
+  for (final s in (list as List?) ?? const []) dartString('$s'.trim()),
+].join(', ');
+
+String _ingredients(final _Json b) => [
+  for (final i in b['Ingredients']! as List)
+    '${dartString(_fdev((i as _Json)['Name']))}: ${i['Size']}',
+].join(', ');
+
+/// The recipes of [types], sorted by type, name and grade.
+List<String> _recipes(final List<_Json> blueprints, final Set<String> types) {
+  final chosen = sortedStable(
+    blueprints.where((b) => types.contains(b['Type'])),
+    (a, b) => compareTuples(
+      ['${a['Type']}', _name(a), (a['Grade'] as num?)?.toInt() ?? 0],
+      ['${b['Type']}', _name(b), (b['Grade'] as num?)?.toInt() ?? 0],
+    ),
+  );
+  return [
+    for (final b in chosen)
+      '  (type: ${dartString('${b['Type']}')}, name: ${dartString(_name(b))}, '
+          'grade: ${(b['Grade'] as num?)?.toInt()}, '
+          'engineers: [${[for (final e in b['Engineers']! as List)
+            if (!_markers.contains(e)) dartString('$e')].join(', ')}], '
+          'ingredients: {${_ingredients(b)}}, '
+          'effects: [${[for (final e in (b['Effects'] as List?) ?? const []) '(${dartString('${(e as _Json)['Property']}')}, '
+                '${dartString('${e['Effect']}')}, ${e['IsGood']})'].join(', ')}]),',
+  ];
+}
+
+/// The German translations of localization.json, by English text.
+///
+/// The file is not valid JSON (a quote is missing here and there), so it is
+/// read line by line: a line `"English": {` opens the translations of a text,
+/// a line `"de": "Deutsch",` gives its German.
+Map<String, String> _german(final String path) {
+  final key = RegExp(r'^\s*"((?:[^"\\]|\\.)*)"\s*:\s*\{\s*$');
+  final de = RegExp(r'^\s*"de"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,?\s*$');
+  String unescape(final String s) => jsonDecode('"$s"') as String;
+  final german = <String, String>{};
+  String? current;
+  for (final line in const LineSplitter().convert(
+    File(path).readAsStringSync().replaceFirst('\uFEFF', ''),
+  )) {
+    if (key.firstMatch(line) case final m?) {
+      current = unescape(m[1]!);
+    } else if (de.firstMatch(line) case final m? when current != null) {
+      final text = unescape(m[1]!).trim();
+      if (text.isNotEmpty) german[current] = text;
+    }
+  }
+  return german;
+}

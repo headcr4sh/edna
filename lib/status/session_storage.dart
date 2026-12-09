@@ -43,6 +43,7 @@ import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
+import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/camera/gallery.dart'
     show GalleryEntry, GalleryNotes, picturesDirectory, scanGallery;
@@ -303,6 +304,35 @@ class SessionStorage with ChangeNotifier {
     if (json == _surveyJson) return;
     _surveyJson = json;
     survey = value;
+  }
+
+  /// What the commander logged in the codex of the game, kept between runs,
+  /// see [CodexTracker]. Only filled where the journal is read.
+  final CodexTracker codexTracker = CodexTracker(
+    file: kIsWeb ? null : ednaDataFile('codex_log.json'),
+  );
+
+  /// The log of [codexTracker], from the server on clients.
+  CodexLog codexLog = const CodexLog();
+  String? _codexLogJson;
+
+  void _setCodexLog(final CodexLog value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _codexLogJson) return;
+    _codexLogJson = json;
+    codexLog = value;
+  }
+
+  /// Reads what [codexTracker] kept, then the journal files of earlier
+  /// sessions it has not read yet.
+  Future<void> _loadCodexLog(
+    final LocalPlayerJournalEventRecordSource source,
+  ) async {
+    final kept = await codexTracker.load();
+    final read = await codexTracker.readJournals(source.directory);
+    if (!kept && !read) return;
+    _setCodexLog(codexTracker.log);
+    notifyListeners();
   }
 
   /// Unsold exploration data and organic samples, see [ExplorationTracker].
@@ -898,6 +928,13 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'codexLog',
+        produce: () => codexLog.isEmpty ? null : codexLog.toJson(),
+        apply: (json) => _setCodexLog(CodexLog.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'station',
         produce: () => station.isEmpty ? null : station.toJson(),
         apply: (json) => _setStation(
@@ -1125,6 +1162,12 @@ class SessionStorage with ChangeNotifier {
     // the last visits.
     unawaited(_loadColonisation());
     unawaited(_loadFactionWatch());
+    // Nor what was logged in the codex in earlier sessions.
+    codexTracker.clear();
+    _setCodexLog(const CodexLog());
+    if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
+      unawaited(_loadCodexLog(source));
+    }
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -1412,6 +1455,10 @@ class SessionStorage with ChangeNotifier {
       _setExploration(explorationTracker.state);
       updated = true;
     }
+    if (codexTracker.apply(event.rawJson)) {
+      _setCodexLog(codexTracker.log);
+      updated = true;
+    }
     if (stationTracker.apply(event.rawJson, companion: event.companion)) {
       _setStation(stationTracker.state);
       updated = true;
@@ -1547,6 +1594,7 @@ class SessionStorage with ChangeNotifier {
     powerplayTracker.clear();
     _setPowerplay(const PowerplayState());
     factionWatch.clear();
+    codexTracker.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     materialTracker.clear();

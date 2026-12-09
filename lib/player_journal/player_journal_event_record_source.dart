@@ -176,6 +176,9 @@ class LocalPlayerJournalEventRecordSource
   @override
   String? get activeFile => _currentJournalFile?.path;
 
+  /// The journal directory read.
+  Directory get directory => _playerJournalPath;
+
   LocalPlayerJournalEventRecordSource(
     final Directory journalPath, {
     this.retryInterval = const Duration(seconds: 5),

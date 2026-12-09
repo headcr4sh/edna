@@ -35,7 +35,7 @@ Codex come from <https://github.com/EDCD/coriolis-data>.
 - **Names:** modules are named by their journal symbol as in FDevIDs
   (`lib/ship/module_catalogue.dart`), so the Codex finds them by the
   names it lists; modules FDevIDs lacks are left out, the script lists them.
-  Ships named differently from the game are mapped in `SHIP_NAMES`.
+  Ships named differently from the game are mapped in `_shipNames`.
 - **Stale data:** the stats are those of the day of the commit. Every page of
   stats says so and links to the wiki for the latest.
 
