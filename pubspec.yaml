@@ -38,6 +38,7 @@ dependencies:
   xml: ^7.0.1
   basic_utils: ^5.8.2
   uuid: ^4.6.0
+  web: ^1.1.0  # browser fullscreen, see lib/window/browser_fullscreen_web.dart
   web_socket_channel: ^3.0.3
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.0

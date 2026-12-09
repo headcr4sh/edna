@@ -14,6 +14,8 @@ const Map<String, String> deApp = {
   'Elite Dangerous Navigation Assistant':
       'Elite Dangerous Navigations-Assistent',
   'Status & information': 'Status & Informationen',
+  'Fullscreen': 'Vollbild',
+  'Exit fullscreen': 'Vollbild beenden',
   'Page Not Found': 'Seite nicht gefunden',
   'Ship Controls': 'Schiffssteuerung',
   'Systems & Flight Controls': 'Systeme & Flugsteuerung',

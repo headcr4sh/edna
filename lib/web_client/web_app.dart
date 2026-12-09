@@ -1,4 +1,6 @@
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/window/fullscreen.dart' show FullscreenKey;
+import 'package:edna/window/fullscreen_button.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -284,6 +286,8 @@ class _WebShellState extends State<WebShell> {
     widget.connection.addListener(_check);
     SessionStorage().addListener(_check);
     pageRequest.addListener(_onPageRequest);
+    // Follows the browser in and out of fullscreen, see `FullscreenButton`.
+    FullscreenKey.install();
   }
 
   /// Goes to the page some part of the app asked for, see [pageRequest].
@@ -299,6 +303,7 @@ class _WebShellState extends State<WebShell> {
     widget.connection.removeListener(_check);
     SessionStorage().removeListener(_check);
     pageRequest.removeListener(_onPageRequest);
+    FullscreenKey.uninstall();
     super.dispose();
   }
 
@@ -534,6 +539,7 @@ class _WebShellState extends State<WebShell> {
                 ),
               ),
             ),
+            const FullscreenButton(),
           ],
         ),
         bottomNavigationBar: subNavigationBar(

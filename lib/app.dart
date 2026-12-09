@@ -39,6 +39,7 @@ import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
+import 'package:edna/window/fullscreen_button.dart';
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart' show ServerStatus;
 
@@ -729,6 +730,7 @@ class _EdnaAppState extends State<EdnaApp> {
                         ),
                       ),
                     ),
+                    const FullscreenButton(),
                   ],
                 ),
                 body: _pages.containsKey(_effectivePage(_currentPage))

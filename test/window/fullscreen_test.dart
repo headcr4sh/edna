@@ -1,4 +1,5 @@
 import 'package:edna/window/fullscreen.dart';
+import 'package:edna/window/fullscreen_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ void main() {
   setUp(() {
     calls.clear();
     fullscreen = false;
+    FullscreenKey.isFullscreen.value = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(FullscreenKey.channel, (call) async {
           calls.add(call.method);
@@ -60,6 +62,38 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));
     await tester.sendKeyEvent(LogicalKeyboardKey.f11);
     expect(calls, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the button toggles and shows the state, also after F11', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    FullscreenKey.install();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(appBar: AppBar(actions: const [FullscreenButton()])),
+      ),
+    );
+    expect(find.byIcon(Icons.fullscreen), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('fullscreen-button')));
+    await tester.pump();
+    expect(calls, ['toggleFullscreen']);
+    expect(find.byIcon(Icons.fullscreen_exit), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+    await tester.pump();
+    expect(find.byIcon(Icons.fullscreen), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('no button where the window cannot be toggled', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(appBar: AppBar(actions: const [FullscreenButton()])),
+      ),
+    );
+    expect(find.byKey(const ValueKey('fullscreen-button')), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 }
