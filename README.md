@@ -26,6 +26,11 @@ same data.
   your journal, with a short warning while one is in your system. You can
   clear the list at any time; it is never uploaded.
 - **News:** Galnet, local news and community goals.
+- **Encyclopedia:** ships, modules, engineering, materials and commodities.
+  Ship and module stats and blueprints (with the materials you have) come
+  from EDCD's coriolis-data, the lists from EDCD's FDevIDs; every entry links
+  to the [Elite Dangerous Wiki](https://elite-dangerous.fandom.com) for the
+  latest.
 - **Emergencies:** one tap to reach the Fuel Rats or the Hull Seals, with your
   position ready to paste.
 - **Sharing (opt-in):** uploads to EDDN, EDSM and Inara. Nothing is uploaded

@@ -64,8 +64,17 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://github.com/notofonts',
     licenseAsset: 'assets/fonts/WebFallbackFonts-OFL.txt',
   ),
-  // The ship modules and materials (lib/ship/module_catalogue.dart,
-  // lib/materials/material_catalogue.dart) are generated from it.
+  // The ship modules, materials and commodities (lib/ship/module_catalogue.dart,
+  // lib/materials/material_catalogue.dart,
+  // lib/encyclopedia/commodity_catalogue.dart) are generated from it.
+  // The stats and the engineering of the encyclopedia
+  // (lib/encyclopedia/coriolis_catalogue.dart) are generated from it.
+  ThirdPartyCredit(
+    name: 'coriolis-data',
+    author: 'EDCD, Coriolis.io; game data of Frontier Developments plc',
+    license: 'Data: Frontier Developments plc, used with credit',
+    url: 'https://github.com/EDCD/coriolis-data',
+  ),
   ThirdPartyCredit(
     name: 'FDevIDs',
     author: 'EDCD - Elite Dangerous Community Developers',
@@ -128,6 +137,14 @@ const List<ThirdPartyCredit> dataServices = [
     author: 'Galactic Gank Initiative',
     license: 'Website',
     url: 'https://gankers.org/elite',
+  ),
+  // The articles the encyclopedia links to, opened in the browser. Only
+  // links: Fandom's terms forbid automated access, see doc/fandom-wiki.md.
+  ThirdPartyCredit(
+    name: 'Elite Dangerous Wiki (encyclopedia: links)',
+    author: 'The contributors of the Elite Dangerous Wiki, Fandom',
+    license: 'CC BY-SA',
+    url: 'https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki',
   ),
   // Linked from the emergency page, their logos shown from their own
   // websites, see lib/emergency/emergency_services.dart.

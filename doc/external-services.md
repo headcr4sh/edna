@@ -16,7 +16,8 @@ the gaps known.
 | The Hull Seals | [hull-seals.md](hull-seals.md) |
 | gankers.org (link only) | [gankers-org.md](gankers-org.md) |
 | EDSY (link only) | [edsy.md](edsy.md) |
-| Coriolis (link only) | [coriolis.md](coriolis.md) |
+| Coriolis (link; coriolis-data generated into the app) | [coriolis.md](coriolis.md) |
+| Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |
 
 Only the instance in server mode talks to them (`ExternalAccess`); clients ask
 their server. The links shown in the app are in `lib/help/links.dart`.

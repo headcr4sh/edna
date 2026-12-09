@@ -12,6 +12,7 @@ import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
 import 'package:edna/status/colonisation_page.dart';
+import 'package:edna/encyclopedia/encyclopedia_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
@@ -223,8 +224,9 @@ class _Page {
   final Widget Function() build;
 }
 
-/// The pages which need no server: help in distress is never out of reach.
-const _withoutServer = {'emergency'};
+/// The pages which need no server: help in distress is never out of reach,
+/// and the encyclopedia only links to the wiki.
+const _withoutServer = {'emergency', 'encyclopedia'};
 
 const _needsGame = {
   'ship_controls',
@@ -411,6 +413,12 @@ class _WebShellState extends State<WebShell> {
         tr('Powerplay'),
         Icons.bolt,
         () => const PowerplayPage(),
+      ),
+      'encyclopedia' => _Page(
+        id,
+        tr('Encyclopedia'),
+        Icons.menu_book_outlined,
+        () => const EncyclopediaPage(),
       ),
       'emergency' => _Page(
         id,

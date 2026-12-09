@@ -40,3 +40,20 @@ String formatLightYears(final double ly) {
   if (ly >= 1) return '${ly.toStringAsFixed(1)} ly';
   return '${ly.toStringAsFixed(2)} ly';
 }
+
+/// 1234.5 as `1,234.5` (`1.234,5` in German), with at most [digits]
+/// decimals and no trailing zeros.
+String formatDecimal(final double value, {final int digits = 2}) {
+  final rounded = double.parse(value.toStringAsFixed(digits));
+  final whole = rounded.truncate();
+  final fraction = rounded
+      .abs()
+      .toStringAsFixed(digits)
+      .split('.')
+      .last
+      .replaceFirst(RegExp(r'0+$'), '');
+  final sign = rounded < 0 && whole == 0 ? '-' : '';
+  if (fraction.isEmpty) return '$sign${formatNumber(whole)}';
+  return '$sign${formatNumber(whole)}${TrLocale.language == 'de' ? ',' : '.'}'
+      '$fraction';
+}

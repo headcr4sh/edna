@@ -16,6 +16,7 @@ enum NavSection {
   comms,
   camera,
   news,
+  encyclopedia,
   emergency,
 }
 
@@ -79,6 +80,9 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('galnet_news', Icons.newspaper, 'Galnet'),
     NavItem('local_news', Icons.location_city, 'Local'),
   ],
+  NavSection.encyclopedia: [
+    NavItem('encyclopedia', Icons.menu_book_outlined, 'Encyclopedia'),
+  ],
   NavSection.emergency: [NavItem('emergency', Icons.sos, 'Emergency')],
 };
 
@@ -136,6 +140,7 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
       NavSection.comms => tr('Comms'),
       NavSection.camera => tr('Camera Suite'),
       NavSection.news => tr('News'),
+      NavSection.encyclopedia => tr('Encyclopedia'),
       NavSection.emergency => tr('Emergency'),
     };
 
@@ -152,6 +157,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),
       NavSection.news => tr('Galnet & Local News'),
+      NavSection.encyclopedia => tr('Ships, Modules & the Wiki'),
       NavSection.emergency => tr('Fuel Rats & Hull Seals'),
     };
 
@@ -164,6 +170,7 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
       NavSection.comms => Icons.forum_outlined,
       NavSection.camera => Icons.photo_camera,
       NavSection.news => Icons.newspaper,
+      NavSection.encyclopedia => Icons.menu_book_outlined,
       NavSection.emergency => Icons.sos,
     };
 
