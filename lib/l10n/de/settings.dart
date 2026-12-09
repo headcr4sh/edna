@@ -168,7 +168,13 @@ const Map<String, String> deSettings = {
       'Gewählt auf dem E.D.N.A.-Server, mit dem dieses Gerät gekoppelt ist.',
   'As in the game': 'Wie im Spiel',
   'Elite orange': 'Elite-Orange',
-  'Phosphor green': 'Phosphorgrün',
+  'Green': 'Grün',
+  'Cyan': 'Cyan',
+  'Magenta': 'Magenta',
+  'Purple': 'Lila',
+  'Brown': 'Braun',
   'Blue': 'Blau',
   'White': 'Weiß',
+  'Paused: game {version} is newer than this version of E.D.N.A. knows':
+      'Pausiert: Spiel {version} ist neuer, als diese Version von E.D.N.A. kennt',
 };

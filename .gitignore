@@ -49,3 +49,6 @@ app.*.map.json
 
 # Diffs written by failing golden tests.
 test/ui/failures/
+
+# Distribution
+/dist/

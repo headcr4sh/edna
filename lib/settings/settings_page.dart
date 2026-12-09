@@ -331,7 +331,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   }
                 },
                 items: [
-                  for (final scheme in HudScheme.values)
+                  for (final scheme in hudSchemesInOrder())
                     DropdownMenuItem(
                       value: scheme,
                       child: Row(
@@ -945,12 +945,18 @@ class _SettingsPageState extends State<SettingsPage> {
             return _SettingTile(
               leading: const Icon(Icons.hub_outlined),
               title: tr('Send data to EDDN'),
-              value: upload.enabled
-                  ? tr('{queued} waiting, {sent} sent', {
+              value: !upload.enabled
+                  ? null
+                  : upload.heldBack != null
+                  ? tr(
+                      'Paused: game {version} is newer than this version of '
+                      'E.D.N.A. knows',
+                      {'version': upload.heldBack},
+                    )
+                  : tr('{queued} waiting, {sent} sent', {
                       'queued': upload.queued,
                       'sent': upload.sent,
-                    })
-                  : null,
+                    }),
               description: Text(
                 tr(
                   'Shares what you find with the Elite Dangerous '
@@ -1273,10 +1279,22 @@ class _MatchNote extends StatelessWidget {
 String hudSchemeName(final HudScheme scheme) => switch (scheme) {
   HudScheme.game => tr('As in the game'),
   HudScheme.orange => tr('Elite orange'),
-  HudScheme.green => tr('Phosphor green'),
+  HudScheme.green => tr('Green'),
   HudScheme.blue => tr('Blue'),
   HudScheme.white => tr('White'),
+  HudScheme.cyan => tr('Cyan'),
+  HudScheme.magenta => tr('Magenta'),
+  HudScheme.purple => tr('Purple'),
+  HudScheme.brown => tr('Brown'),
 };
+
+/// The schemes as the preferences offer them: the game's first, the others
+/// by their name in the language of the app.
+List<HudScheme> hudSchemesInOrder() => [
+  HudScheme.game,
+  ...HudScheme.values.where((s) => s != HudScheme.game).toList()
+    ..sort((a, b) => hudSchemeName(a).compareTo(hudSchemeName(b))),
+];
 
 class _SettingTile extends StatelessWidget {
   const _SettingTile({

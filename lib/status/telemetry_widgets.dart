@@ -133,27 +133,39 @@ class FuelGauge extends StatelessWidget {
   }
 }
 
-/// Text and colour of a legal state.
-String legalStateText(final LegalState state) => switch (state) {
-  LegalState.clean => tr('Clean'),
-  LegalState.illegalCargo => tr('Illegal cargo'),
-  LegalState.speeding => tr('Speeding'),
-  LegalState.wanted => tr('Wanted'),
-  LegalState.hostile => tr('Hostile'),
-  LegalState.passengerWanted => tr('Wanted passenger'),
-  LegalState.warrant => tr('Warrant'),
-  LegalState.other => tr('Unknown'),
-};
+/// The text of a legal state; for one E.D.N.A. does not know (new states come
+/// with new versions of the game), [raw] as the game wrote it, in words.
+String legalStateText(final LegalState state, {final String? raw}) =>
+    switch (state) {
+      LegalState.clean => tr('Clean'),
+      LegalState.illegalCargo => tr('Illegal cargo'),
+      LegalState.speeding => tr('Speeding'),
+      LegalState.wanted => tr('Wanted'),
+      LegalState.hostile => tr('Hostile'),
+      LegalState.passengerWanted => tr('Wanted passenger'),
+      LegalState.warrant => tr('Warrant'),
+      LegalState.other when raw != null && raw.trim().isNotEmpty =>
+        raw.trim().replaceAllMapped(RegExp(r'(?<=[a-z])(?=[A-Z])'), (_) => ' '),
+      LegalState.other => tr('Unknown'),
+    };
 
 /// A badge with the legal state of the commander.
 class LegalBadge extends StatelessWidget {
-  const LegalBadge(this.state, {super.key});
+  const LegalBadge(this.state, {super.key, this.raw});
 
   final LegalState state;
 
+  /// What `Status.json` says, shown for states E.D.N.A. does not know.
+  final String? raw;
+
   @override
   Widget build(final BuildContext context) {
-    final color = state == LegalState.clean ? EdnaTheme.ok : EdnaTheme.danger;
+    final color = switch (state) {
+      LegalState.clean => EdnaTheme.ok,
+      // Unknown: neither good nor necessarily bad.
+      LegalState.other => EdnaTheme.warn,
+      _ => EdnaTheme.danger,
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
@@ -168,7 +180,7 @@ class LegalBadge extends StatelessWidget {
               borderRadius: BorderRadius.circular(2),
             ),
             child: Text(
-              legalStateText(state).toUpperCase(),
+              legalStateText(state, raw: raw).toUpperCase(),
               style: TextStyle(color: color, fontWeight: FontWeight.bold),
             ),
           ),

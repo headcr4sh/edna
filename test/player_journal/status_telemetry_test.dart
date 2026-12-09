@@ -106,4 +106,13 @@ void main() {
     );
     expect(find.text('GESUCHT'), findsOneWidget);
   });
+
+  test('a legal state of a newer game is shown as the game wrote it', () {
+    expect(
+      legalStateText(LegalState.other, raw: 'UnconfirmedBounty'),
+      'Unconfirmed Bounty',
+    );
+    expect(legalStateText(LegalState.other), 'Unknown');
+    expect(legalStateText(LegalState.wanted, raw: 'Wanted'), 'Wanted');
+  });
 }

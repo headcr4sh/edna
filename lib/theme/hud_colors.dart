@@ -138,7 +138,16 @@ enum HudScheme {
 
   blue(Color(0xFF3FA9FF)),
 
-  white(Color(0xFFE6EDF2));
+  white(Color(0xFFE6EDF2)),
+
+  cyan(Color(0xFF2EE6E6)),
+
+  magenta(Color(0xFFFF4FD8)),
+
+  purple(Color(0xFFA77BFF)),
+
+  /// Light enough to read on the dark background.
+  brown(Color(0xFFC8925A));
 
   const HudScheme(this.color);
 

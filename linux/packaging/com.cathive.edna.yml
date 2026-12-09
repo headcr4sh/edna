@@ -18,6 +18,15 @@ finish-args:
   # (native Steam or the Steam Flatpak). Read only: E.D.N.A. keeps its own
   # files in ~/.var/app/com.cathive.edna.
   - --filesystem=home:ro
+  # `home` leaves out the data of other Flatpaks: the Steam Flatpak keeps the
+  # game (and with it the journal) there.
+  - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
+  # Steam libraries on other drives, as libraryfolders.vdf lists them: where
+  # such drives are usually mounted. Elsewhere, the journal directory can be
+  # chosen in the preferences.
+  - --filesystem=/mnt:ro
+  - --filesystem=/media:ro
+  - --filesystem=/run/media:ro
   # Finding other instances on the network (mDNS through Avahi).
   - --system-talk-name=org.freedesktop.Avahi
 modules:

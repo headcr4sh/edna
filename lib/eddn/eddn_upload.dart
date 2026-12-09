@@ -11,6 +11,8 @@ import 'package:edna/player_journal/player_journal.dart'
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueNotifier, debugPrint, kDebugMode, kProfileMode;
+import 'package:edna/player_journal/journal_format.dart'
+    show JournalFormat, journalFormatOf;
 import 'package:http/http.dart' as http;
 
 /// What became of the last attempt to send to EDDN.
@@ -38,7 +40,12 @@ final class EddnUploadStatus {
     this.refused = 0,
     this.result = EddnUploadResult.none,
     this.at,
+    this.heldBack,
   });
+
+  /// The game version whose data is held back, being newer than E.D.N.A.
+  /// was checked against; `null` while nothing is.
+  final String? heldBack;
 
   final bool enabled;
   final int queued;
@@ -56,6 +63,7 @@ final class EddnUploadStatus {
     'refused': refused,
     'result': result.name,
     'at': ?at?.toUtc().toIso8601String(),
+    'heldBack': ?heldBack,
   };
 
   static EddnUploadStatus? tryFromJson(final Object? json) {
@@ -70,6 +78,7 @@ final class EddnUploadStatus {
           EddnUploadResult.values.asNameMap()[json['result']] ??
           EddnUploadResult.none,
       at: DateTime.tryParse('${json['at']}'),
+      heldBack: json['heldBack'] is String ? json['heldBack'] as String : null,
     );
   }
 }
@@ -163,6 +172,10 @@ class EddnUpload with ChangeNotifier {
   EddnUploadResult _result = EddnUploadResult.none;
   DateTime? _at;
 
+  /// The game version whose messages are held back, see [onEvent]; told
+  /// once in the log.
+  String? _heldBackVersion;
+
   /// Schemas EDDN refused, each told once in the log.
   final Set<String> _refusedSchemas = {};
 
@@ -173,6 +186,7 @@ class EddnUpload with ChangeNotifier {
     refused: _refused,
     result: _result,
     at: _at,
+    heldBack: _heldBackVersion,
   );
 
   bool get isRunning => _subscription != null;
@@ -226,6 +240,25 @@ class EddnUpload with ChangeNotifier {
     if (DateTime.now().difference(record.timestamp) > maxAge) return;
     if (_builder.isBeta || _builder.isLegacy) return;
     final version = _builder.gameVersion;
+    // A game newer than E.D.N.A. was checked against may write fields it
+    // does not know to remove - personal ones among them. No data is better
+    // than bad data: nothing is sent until E.D.N.A. knows the version.
+    if (_heldBackVersion != null &&
+        journalFormatOf(version) != JournalFormat.newer) {
+      _heldBackVersion = null;
+      notifyListeners();
+    }
+    if (journalFormatOf(version) == JournalFormat.newer) {
+      if (_heldBackVersion != version) {
+        _heldBackVersion = version;
+        notifyListeners();
+        debugPrint(
+          'E.D.N.A. EDDN: game $version is newer than E.D.N.A. was checked '
+          'against; nothing is sent to EDDN until it is.',
+        );
+      }
+      return;
+    }
     final commander = _builder.commander;
     // EDDN wants to know the game and the uploader.
     if (version == null || commander == null) return;

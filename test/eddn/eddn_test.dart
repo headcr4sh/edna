@@ -587,6 +587,23 @@ void main() {
       u.stop();
     });
 
+    test('nothing of a game newer than E.D.N.A. knows', () async {
+      await enable();
+      final u = upload();
+      play(u, version: '4.5.0.0');
+      expect(u.queue, isEmpty);
+      expect(u.status.heldBack, '4.5.0.0');
+      expect(
+        EddnUploadStatus.tryFromJson(u.status.toJson())!.heldBack,
+        '4.5.0.0',
+        reason: 'clients see it too',
+      );
+      play(u);
+      expect(u.queue, hasLength(1));
+      expect(u.status.heldBack, isNull);
+      u.stop();
+    });
+
     test('what waited too long is dropped, not sent', () async {
       await enable();
       final u = upload();

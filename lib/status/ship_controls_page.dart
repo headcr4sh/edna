@@ -311,7 +311,13 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             value: String.fromCharCode(65 + status.fireGroup! % 26),
           ),
         FuelGauge(status, capacity: _sessionStorage.cmdr?.ship?.fuelCapacity),
-        if (legal != null) LegalBadge(legal),
+        if (legal != null)
+          LegalBadge(
+            legal,
+            raw: status.extra['LegalState'] is String
+                ? status.extra['LegalState']! as String
+                : null,
+          ),
         if (status.balance != null)
           TelemetryRow(
             icon: Icons.account_balance_wallet,
