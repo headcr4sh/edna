@@ -762,8 +762,13 @@ class _HudAppBarState extends State<HudAppBar>
           bottom: 0,
           height: 12,
           child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(painter: _LitRule(accent, _pulse)),
+            // The pulse runs in from beyond the edges: clipped, so that it
+            // does not light up what lies beside the bar, e.g. the
+            // navigation panel of wide windows.
+            child: ClipRect(
+              child: RepaintBoundary(
+                child: CustomPaint(painter: _LitRule(accent, _pulse)),
+              ),
             ),
           ),
         ),
