@@ -1,8 +1,8 @@
 import 'package:edna/emergency/open_link.dart';
-import 'package:edna/encyclopedia/coriolis.dart';
-import 'package:edna/encyclopedia/coriolis_catalogue.dart'
+import 'package:edna/codex/coriolis.dart';
+import 'package:edna/codex/coriolis_catalogue.dart'
     show coriolisAsOf, coriolisModules;
-import 'package:edna/encyclopedia/encyclopedia.dart';
+import 'package:edna/codex/codex.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
@@ -12,9 +12,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// Opens [entry]: its stats in E.D.N.A. where it has them, its article on
 /// the wiki otherwise.
-Future<void> openEncyclopediaEntry(
+Future<void> openCodexEntry(
   final BuildContext context,
-  final EncyclopediaEntry entry, {
+  final CodexEntry entry, {
   final Future<bool> Function(Uri url) onOpen = openLink,
   final Map<String, int>? materials,
 }) async {
@@ -24,11 +24,8 @@ Future<void> openEncyclopediaEntry(
   }
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => EncyclopediaDetailPage(
-        entry: entry,
-        onOpen: onOpen,
-        materials: materials,
-      ),
+      builder: (_) =>
+          CodexDetailPage(entry: entry, onOpen: onOpen, materials: materials),
     ),
   );
 }
@@ -42,15 +39,15 @@ Map<String, int> ownedMaterials() => {
 
 /// The stats of a ship, a module, a blueprint or an experimental effect, from
 /// coriolis-data; the wiki is a tap away for what has changed since.
-class EncyclopediaDetailPage extends StatelessWidget {
-  const EncyclopediaDetailPage({
+class CodexDetailPage extends StatelessWidget {
+  const CodexDetailPage({
     super.key,
     required this.entry,
     this.onOpen = openLink,
     this.materials,
   });
 
-  final EncyclopediaEntry entry;
+  final CodexEntry entry;
   final Future<bool> Function(Uri url) onOpen;
 
   /// How many of each material the commander has, see [ownedMaterials].
@@ -60,9 +57,10 @@ class EncyclopediaDetailPage extends StatelessWidget {
   Widget build(final BuildContext context) {
     final owned = materials ?? ownedMaterials();
     final body = switch (entry.kind) {
-      EncyclopediaKind.ship => _ship(shipSpecOf(entry.name)!),
-      EncyclopediaKind.module => _module(context, entry.name),
-      EncyclopediaKind.engineering => switch (blueprintOf(entry.id ?? '')) {
+      CodexKind.ship => _ship(shipSpecOf(entry.name)!),
+      CodexKind.module => _module(context, entry.name),
+      CodexKind.engineer => _engineer(context, entry.name),
+      CodexKind.engineering => switch (blueprintOf(entry.id ?? '')) {
         final b? => _blueprint(context, b, owned),
         null => _experimental(context, experimentalOf(entry.id ?? '')!, owned),
       },
@@ -73,7 +71,7 @@ class EncyclopediaDetailPage extends StatelessWidget {
         title: Text(entry.name),
         actions: [
           IconButton(
-            key: const ValueKey('encyclopedia-detail-wiki'),
+            key: const ValueKey('codex-detail-wiki'),
             icon: const Icon(Icons.open_in_new),
             tooltip: tr('Latest on the wiki'),
             onPressed: () => onOpen(wikiLink(entry.name)),
@@ -118,7 +116,7 @@ class EncyclopediaDetailPage extends StatelessWidget {
 
     return [
       EdnaPanel(
-        key: const ValueKey('encyclopedia-ship-hull'),
+        key: const ValueKey('codex-ship-hull'),
         title: tr('Hull'),
         children: [
           _Row(tr('Manufacturer'), s.manufacturer),
@@ -137,7 +135,7 @@ class EncyclopediaDetailPage extends StatelessWidget {
         ],
       ),
       EdnaPanel(
-        key: const ValueKey('encyclopedia-ship-slots'),
+        key: const ValueKey('codex-ship-slots'),
         title: tr('Slots'),
         children: [
           _Row(tr('Hardpoints'), sizes(s.hardpoints)),
@@ -184,7 +182,7 @@ class EncyclopediaDetailPage extends StatelessWidget {
     final (blueprints, experimentals) = engineeringFor(name);
     return [
       EdnaPanel(
-        key: const ValueKey('encyclopedia-module-variants'),
+        key: const ValueKey('codex-module-variants'),
         title: tr('Sizes and ratings'),
         children: [
           SingleChildScrollView(
@@ -232,35 +230,45 @@ class EncyclopediaDetailPage extends StatelessWidget {
       ),
       if (blueprints.isNotEmpty || experimentals.isNotEmpty)
         EdnaPanel(
-          key: const ValueKey('encyclopedia-module-engineering'),
+          key: const ValueKey('codex-module-engineering'),
           title: tr('Engineering'),
           children: [
             for (final b in blueprints)
               _link(
                 context,
-                EncyclopediaEntry(
-                  EncyclopediaKind.engineering,
-                  b.name,
-                  '',
-                  b.id,
-                ),
+                CodexEntry(CodexKind.engineering, b.name, '', b.id),
                 tr('Blueprint'),
               ),
             for (final x in experimentals)
               _link(
                 context,
-                EncyclopediaEntry(
-                  EncyclopediaKind.engineering,
-                  x.name,
-                  '',
-                  x.id,
-                ),
+                CodexEntry(CodexKind.engineering, x.name, '', x.id),
                 tr('Experimental effect'),
               ),
           ],
         ),
     ];
   }
+
+  // --- Engineers
+
+  List<Widget> _engineer(final BuildContext context, final String name) => [
+    EdnaPanel(
+      key: const ValueKey('codex-engineer-blueprints'),
+      title: tr('Blueprints'),
+      children: [
+        for (final (b, grade) in offeredBy(name))
+          _link(
+            context,
+            CodexEntry(CodexKind.engineering, b.name, '', b.id),
+            tr('{modules}, up to grade {grade}', {
+              'modules': b.modules.join(', '),
+              'grade': grade,
+            }),
+          ),
+      ],
+    ),
+  ];
 
   // --- Engineering
 
@@ -272,7 +280,7 @@ class EncyclopediaDetailPage extends StatelessWidget {
     _modules(context, b.modules),
     for (final g in b.grades)
       EdnaPanel(
-        key: ValueKey('encyclopedia-grade-${g.grade}'),
+        key: ValueKey('codex-grade-${g.grade}'),
         title: tr('Grade {n}', {'n': g.grade}),
         children: [
           if (g.engineers.isNotEmpty)
@@ -299,11 +307,7 @@ class EncyclopediaDetailPage extends StatelessWidget {
         title: tr('For'),
         children: [
           for (final m in modules)
-            _link(
-              context,
-              EncyclopediaEntry(EncyclopediaKind.module, m),
-              tr('Module'),
-            ),
+            _link(context, CodexEntry(CodexKind.module, m), tr('Module')),
         ],
       );
 
@@ -349,10 +353,10 @@ class EncyclopediaDetailPage extends StatelessWidget {
 
   Widget _link(
     final BuildContext context,
-    final EncyclopediaEntry e,
+    final CodexEntry e,
     final String kind,
   ) => ListTile(
-    key: ValueKey('encyclopedia-link-${e.id ?? e.name}'),
+    key: ValueKey('codex-link-${e.id ?? e.name}'),
     dense: true,
     contentPadding: EdgeInsets.zero,
     title: Text(e.name),
@@ -363,7 +367,7 @@ class EncyclopediaDetailPage extends StatelessWidget {
       color: EdnaTheme.label,
     ),
     onTap: () =>
-        openEncyclopediaEntry(context, e, onOpen: onOpen, materials: materials),
+        openCodexEntry(context, e, onOpen: onOpen, materials: materials),
   );
 }
 

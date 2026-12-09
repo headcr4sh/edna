@@ -1,7 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 
-// The types of lib/encyclopedia/coriolis_catalogue.dart, which
-// tool/update_coriolis.py generates from EDCD's coriolis-data: the stats of
+// The types of lib/codex/coriolis_catalogue.dart, which
+// tool/update_coriolis.dart generates from EDCD's coriolis-data: the stats of
 // the game, as the Coriolis shipyard knows them.
 
 /// A ship as it leaves the shipyard.

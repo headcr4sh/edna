@@ -21,7 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Scratch harness: reports layout problems (overflow, truncated text, widgets
 /// beyond the screen) of all screens at phone and desktop sizes and dumps the
 /// box geometry of each screen to `/tmp/edna_boxes_<name>.tsv`, which can be
-/// drawn with `tool/boxes.py`.
+/// drawn with `dart run tool/boxes.dart`.
 ///
 ///   flutter test test/ui/layout_report_test.dart
 final _errors = <String>[];

@@ -1,6 +1,6 @@
-import 'package:edna/encyclopedia/encyclopedia.dart';
-import 'package:edna/encyclopedia/encyclopedia_detail_page.dart';
-import 'package:edna/encyclopedia/encyclopedia_page.dart';
+import 'package:edna/codex/codex.dart';
+import 'package:edna/codex/codex_detail_page.dart';
+import 'package:edna/codex/codex_page.dart';
 import 'package:edna/l10n/app_localizations.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/nav_structure.dart';
@@ -23,35 +23,32 @@ void main() {
   });
 
   test('the lists hold every kind, once by name, sorted', () {
-    final entries = encyclopediaEntries();
-    for (final kind in EncyclopediaKind.listed) {
+    final entries = codexEntries();
+    for (final kind in CodexKind.listed) {
       expect(entries.where((e) => e.kind == kind), isNotEmpty, reason: '$kind');
     }
     final keys = entries.map((e) => (e.kind, e.id ?? e.name)).toList();
     expect(keys.toSet(), hasLength(keys.length));
-    final lasers = searchEncyclopedia(
+    final lasers = searchCodex(
       entries,
       'pulse laser',
-      kinds: {EncyclopediaKind.module},
+      kinds: {CodexKind.module},
     ).toList();
     expect(lasers.map((e) => e.name), contains('Pulse Laser'));
     expect(
-      searchEncyclopedia(entries, 'ANACONDA').map((e) => e.name),
+      searchCodex(entries, 'ANACONDA').map((e) => e.name),
       contains('Anaconda'),
     );
-    expect(
-      searchEncyclopedia(entries, 'Painite').single.kind,
-      EncyclopediaKind.commodity,
-    );
+    expect(searchCodex(entries, 'Painite').single.kind, CodexKind.commodity);
   });
 
-  test('the encyclopedia has a section of its own', () {
-    expect(navSectionOf('encyclopedia'), NavSection.encyclopedia);
+  test('the codex has a section of its own', () {
+    expect(navSectionOf('codex'), NavSection.codex);
   });
 
   Future<List<Uri>> pump(
     WidgetTester tester, {
-    List<EncyclopediaNow> now = const [],
+    List<CodexNow> now = const [],
   }) async {
     final opened = <Uri>[];
     await tester.pumpWidget(
@@ -59,7 +56,7 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: EncyclopediaView(
+          body: CodexView(
             now: now,
             onOpen: (url) async {
               opened.add(url);
@@ -76,13 +73,10 @@ void main() {
     final opened = await pump(
       tester,
       now: [
-        (
-          title: 'This system',
-          entry: EncyclopediaEntry.other('Shinrarta Dezhra'),
-        ),
+        (title: 'This system', entry: CodexEntry.other('Shinrarta Dezhra')),
       ],
     );
-    expect(find.byKey(const ValueKey('encyclopedia-now')), findsOneWidget);
+    expect(find.byKey(const ValueKey('codex-now')), findsOneWidget);
     await tester.tap(find.text('Shinrarta Dezhra'));
     expect(opened.single.queryParameters['search'], 'Shinrarta Dezhra');
   });
@@ -92,27 +86,27 @@ void main() {
   ) async {
     final opened = await pump(tester);
     await tester.enterText(
-      find.byKey(const ValueKey('encyclopedia-search')),
+      find.byKey(const ValueKey('codex-search')),
       'Painite',
     );
     await tester.pump();
     expect(
-      find.byKey(const ValueKey('encyclopedia-commodity-Painite')),
+      find.byKey(const ValueKey('codex-commodity-Painite')),
       findsOneWidget,
     );
     await tester.enterText(
-      find.byKey(const ValueKey('encyclopedia-search')),
+      find.byKey(const ValueKey('codex-search')),
       'Thargoid Titan Maelstrom',
     );
     await tester.pump();
     expect(find.textContaining('Not in these lists'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('encyclopedia-wiki')));
+    await tester.tap(find.byKey(const ValueKey('codex-wiki')));
     expect(opened.single.queryParameters['search'], 'Thargoid Titan Maelstrom');
   });
 
   testWidgets('a kind can be picked', (tester) async {
     await pump(tester);
-    await tester.tap(find.byKey(const ValueKey('encyclopedia-kind-material')));
+    await tester.tap(find.byKey(const ValueKey('codex-kind-material')));
     await tester.pump();
     expect(find.textContaining('Commodities ·'), findsNothing);
     expect(find.textContaining('Materials ·'), findsWidgets);
@@ -121,8 +115,8 @@ void main() {
   group('stats from coriolis-data', () {
     test('every ship of the game but the newest has stats', () {
       final missing = [
-        for (final e in encyclopediaEntries())
-          if (e.kind == EncyclopediaKind.ship && !e.hasDetails) e.name,
+        for (final e in codexEntries())
+          if (e.kind == CodexKind.ship && !e.hasDetails) e.name,
       ];
       expect(missing.length, lessThan(5), reason: '$missing');
       expect(shipSpecOf('python mk ii')?.manufacturer, 'Faulcon DeLacy');
@@ -130,8 +124,8 @@ void main() {
 
     test('blueprints name the modules the list has', () {
       final modules = {
-        for (final e in encyclopediaEntries())
-          if (e.kind == EncyclopediaKind.module) e.name,
+        for (final e in codexEntries())
+          if (e.kind == CodexKind.module) e.name,
       };
       final fsd = blueprintOf('FSD_LongRange')!;
       expect(fsd.modules, contains('Frame Shift Drive'));
@@ -145,7 +139,7 @@ void main() {
 
     Future<List<Uri>> show(
       WidgetTester tester,
-      EncyclopediaEntry entry, {
+      CodexEntry entry, {
       Map<String, int> materials = const {},
     }) async {
       final opened = <Uri>[];
@@ -155,7 +149,7 @@ void main() {
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: EncyclopediaDetailPage(
+          home: CodexDetailPage(
             entry: entry,
             materials: materials,
             onOpen: (url) async {
@@ -173,13 +167,13 @@ void main() {
     ) async {
       final opened = await show(
         tester,
-        const EncyclopediaEntry(EncyclopediaKind.ship, 'Python Mk II'),
+        const CodexEntry(CodexKind.ship, 'Python Mk II'),
       );
-      expect(find.byKey(const ValueKey('encyclopedia-ship-hull')), findsOne);
-      expect(find.byKey(const ValueKey('encyclopedia-ship-slots')), findsOne);
+      expect(find.byKey(const ValueKey('codex-ship-hull')), findsOne);
+      expect(find.byKey(const ValueKey('codex-ship-slots')), findsOne);
       expect(find.text('Faulcon DeLacy'), findsOne);
       expect(find.textContaining('coriolis-data'), findsOne);
-      await tester.tap(find.byKey(const ValueKey('encyclopedia-detail-wiki')));
+      await tester.tap(find.byKey(const ValueKey('codex-detail-wiki')));
       expect(opened.single.queryParameters['search'], 'Python Mk II');
     });
 
@@ -188,17 +182,11 @@ void main() {
     ) async {
       await show(
         tester,
-        const EncyclopediaEntry(EncyclopediaKind.module, 'Frame Shift Drive'),
+        const CodexEntry(CodexKind.module, 'Frame Shift Drive'),
       );
-      expect(
-        find.byKey(const ValueKey('encyclopedia-module-variants')),
-        findsOne,
-      );
+      expect(find.byKey(const ValueKey('codex-module-variants')), findsOne);
       expect(find.text('Optimal mass (t)'), findsOne);
-      expect(
-        find.byKey(const ValueKey('encyclopedia-link-FSD_LongRange')),
-        findsOne,
-      );
+      expect(find.byKey(const ValueKey('codex-link-FSD_LongRange')), findsOne);
     });
 
     testWidgets('a blueprint: what each grade costs, and what the ship has', (
@@ -210,16 +198,61 @@ void main() {
           .first;
       await show(
         tester,
-        const EncyclopediaEntry(
-          EncyclopediaKind.engineering,
+        const CodexEntry(
+          CodexKind.engineering,
           'Increased Range',
           '',
           'FSD_LongRange',
         ),
         materials: {name.toLowerCase(): needed + 3},
       );
-      expect(find.byKey(const ValueKey('encyclopedia-grade-5')), findsOne);
+      expect(find.byKey(const ValueKey('codex-grade-5')), findsOne);
       expect(find.text('×$needed (you have ${needed + 3})'), findsWidgets);
+    });
+  });
+
+  group('engineers, on foot and ranks', () {
+    test('ship engineers offer blueprints, Odyssey engineers do not', () {
+      final entries = codexEntries();
+      CodexEntry find(CodexKind kind, String name) =>
+          entries.firstWhere((e) => e.kind == kind && e.name == name);
+      expect(find(CodexKind.engineer, 'Felicity Farseer').hasDetails, isTrue);
+      expect(
+        offeredBy('Felicity Farseer').map((o) => o.$1.id),
+        contains('FSD_LongRange'),
+      );
+      // Spelled differently in coriolis-data, mapped by the generator.
+      expect(offeredBy("Tod 'The Blaster' McQuinn"), isNotEmpty);
+      expect(find(CodexKind.engineer, 'Domino Green').hasDetails, isFalse);
+      expect(find(CodexKind.onFoot, 'Graphene').detail, 'Component');
+      expect(
+        find(CodexKind.rank, 'Mostly Harmless').detail,
+        'Combat rank 1 of 13',
+      );
+      expect(
+        entries.where((e) => e.kind == CodexKind.rank && e.name == 'None'),
+        isEmpty,
+      );
+    });
+
+    testWidgets('an engineer: the blueprints and the highest grade', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(800, 3000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: CodexDetailPage(
+            entry: const CodexEntry(CodexKind.engineer, 'Felicity Farseer'),
+            materials: const {},
+            onOpen: (_) async => true,
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('codex-engineer-blueprints')), findsOne);
+      expect(find.byKey(const ValueKey('codex-link-FSD_LongRange')), findsOne);
     });
   });
 }

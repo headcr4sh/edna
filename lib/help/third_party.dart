@@ -66,9 +66,9 @@ const List<ThirdPartyCredit> bundledAssets = [
   ),
   // The ship modules, materials and commodities (lib/ship/module_catalogue.dart,
   // lib/materials/material_catalogue.dart,
-  // lib/encyclopedia/commodity_catalogue.dart) are generated from it.
-  // The stats and the engineering of the encyclopedia
-  // (lib/encyclopedia/coriolis_catalogue.dart) are generated from it.
+  // lib/codex/fdev_catalogue.dart) are generated from it.
+  // The stats and the engineering of the codex
+  // (lib/codex/coriolis_catalogue.dart) are generated from it.
   ThirdPartyCredit(
     name: 'coriolis-data',
     author: 'EDCD, Coriolis.io; game data of Frontier Developments plc',
@@ -138,10 +138,10 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'Website',
     url: 'https://gankers.org/elite',
   ),
-  // The articles the encyclopedia links to, opened in the browser. Only
+  // The articles the codex links to, opened in the browser. Only
   // links: Fandom's terms forbid automated access, see doc/fandom-wiki.md.
   ThirdPartyCredit(
-    name: 'Elite Dangerous Wiki (encyclopedia: links)',
+    name: 'Elite Dangerous Wiki (codex: links)',
     author: 'The contributors of the Elite Dangerous Wiki, Fandom',
     license: 'CC BY-SA',
     url: 'https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki',

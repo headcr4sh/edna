@@ -15,11 +15,11 @@ at run time.
   ship (`ShipLoadout.buildCode`); every client builds the link from it
   (`Shipyard.coriolis.url`: fixed prefix, only base64url letters).
 
-## coriolis-data in the Encyclopedia
+## coriolis-data in the Codex
 
 The stats of ships and modules and the engineering (blueprints, the engineers
 offering each grade, materials, effects, experimental effects) in the
-Encyclopedia come from <https://github.com/EDCD/coriolis-data>.
+Codex come from <https://github.com/EDCD/coriolis-data>.
 
 - **Licence:** its `LICENSE.md` says the data and JSON files are the
   intellectual property of Frontier Developments plc and subject to
@@ -28,12 +28,12 @@ Encyclopedia come from <https://github.com/EDCD/coriolis-data>.
   free of charge, for a non-commercial fan tool, and credits Frontier and
   EDCD (`lib/help/third_party.dart`, `assets/CREDITS.txt`, and under every
   page of stats). Should Frontier or EDCD object, remove it.
-- **Generated, not fetched:** `tool/update_coriolis.py` turns a checkout of
-  the repository into `lib/encyclopedia/coriolis_catalogue.dart` when a
+- **Generated, not fetched:** `tool/update_coriolis.dart` turns a checkout of
+  the repository into `lib/codex/coriolis_catalogue.dart` when a
   release is made; the commit and its date are written into the file and
   shown with the stats (`coriolisAsOf`).
 - **Names:** modules are named by their journal symbol as in FDevIDs
-  (`lib/ship/module_catalogue.dart`), so the Encyclopedia finds them by the
+  (`lib/ship/module_catalogue.dart`), so the Codex finds them by the
   names it lists; modules FDevIDs lacks are left out, the script lists them.
   Ships named differently from the game are mapped in `SHIP_NAMES`.
 - **Stale data:** the stats are those of the day of the commit. Every page of

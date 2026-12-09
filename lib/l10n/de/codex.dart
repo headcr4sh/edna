@@ -1,7 +1,6 @@
-/// The German texts of the encyclopedia.
-const Map<String, String> deEncyclopedia = {
-  'Encyclopedia': 'Enzyklopädie',
-  'Ships, Modules & the Wiki': 'Schiffe, Module & das Wiki',
+/// The German texts of the codex.
+const Map<String, String> deCodex = {
+  'Codex': 'Kodex',
   'Modules': 'Module',
   'Commodities': 'Waren',
   '{category}, grade {grade}': '{category}, Stufe {grade}',
@@ -10,8 +9,6 @@ const Map<String, String> deEncyclopedia = {
   'Your ship': 'Dein Schiff',
   'This system': 'Dieses System',
   'Its star': 'Sein Stern',
-  'Ships, modules, materials, commodities':
-      'Schiffe, Module, Materialien, Waren',
   'Open the Elite Dangerous Wiki': 'Das Elite Dangerous Wiki öffnen',
   'Search the wiki for "{query}"': 'Im Wiki nach „{query}“ suchen',
   'Right now': 'Gerade jetzt',
@@ -32,7 +29,7 @@ const Map<String, String> deEncyclopedia = {
       'Werte aus coriolis-data von EDCD ({date}), Spieldaten von Frontier '
       'Developments plc. Das Spiel kann sich seitdem geändert haben: das Wiki '
       'ist aktueller.',
-  'Engineering': 'Ingenieure',
+  'Engineering': 'Modifikationen',
   '{names} and {count} more': '{names} und {count} weitere',
   'Blueprint': 'Bauplan',
   'Blueprint for {modules}': 'Bauplan für {modules}',
@@ -123,4 +120,16 @@ const Map<String, String> deEncyclopedia = {
   'Optimal multiplier': 'Optimaler Multiplikator',
   'Hull boost': 'Rumpfverstärkung (Faktor)',
   'Falloff from range': 'Abfall ab Reichweite',
+  'Blueprints': 'Baupläne',
+  'Component': 'Bauteil',
+  'Consumable': 'Verbrauchsgut',
+  'Goods': 'Güter',
+  '{ladder} rank {n} of {count}': '{ladder}-Rang {n} von {count}',
+  '{modules}, up to grade {grade}': '{modules}, bis Stufe {grade}',
+  '{n} ship blueprints': '{n} Schiffsbaupläne',
+  'On foot': 'Zu Fuß',
+  'Power of this system': 'Macht dieses Systems',
+  'Search the codex': 'Kodex durchsuchen',
+  'Ships, Engineers & the Wiki': 'Schiffe, Ingenieure & das Wiki',
+  'Your power': 'Deine Macht',
 };

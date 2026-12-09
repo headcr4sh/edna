@@ -12,7 +12,7 @@ import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
 import 'package:edna/status/colonisation_page.dart';
-import 'package:edna/encyclopedia/encyclopedia_page.dart';
+import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
@@ -225,8 +225,8 @@ class _Page {
 }
 
 /// The pages which need no server: help in distress is never out of reach,
-/// and the encyclopedia only links to the wiki.
-const _withoutServer = {'emergency', 'encyclopedia'};
+/// and the codex only links to the wiki.
+const _withoutServer = {'emergency', 'codex'};
 
 const _needsGame = {
   'ship_controls',
@@ -414,11 +414,11 @@ class _WebShellState extends State<WebShell> {
         Icons.bolt,
         () => const PowerplayPage(),
       ),
-      'encyclopedia' => _Page(
+      'codex' => _Page(
         id,
-        tr('Encyclopedia'),
+        tr('Codex'),
         Icons.menu_book_outlined,
-        () => const EncyclopediaPage(),
+        () => const CodexPage(),
       ),
       'emergency' => _Page(
         id,

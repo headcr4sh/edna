@@ -6,11 +6,11 @@
   source: https://github.com/google/fonts/tree/main/ofl/oxanium
   author: Severin Meyer
   license: OFL-1.1 (see fonts/Oxanium-OFL.txt)
-- filename: (generated) lib/encyclopedia/coriolis_catalogue.dart
+- filename: (generated) lib/codex/coriolis_catalogue.dart
   source: https://github.com/EDCD/coriolis-data
   author: EDCD, Coriolis.io (Colin McLeod and contributors)
   license: the data is the intellectual property of Frontier Developments plc, subject to Frontier's terms (see the repository's LICENSE.md); used free of charge with credit
-- filename: (generated) lib/ship/module_catalogue.dart, lib/materials/material_catalogue.dart, lib/encyclopedia/commodity_catalogue.dart
+- filename: (generated) lib/ship/module_catalogue.dart, lib/materials/material_catalogue.dart, lib/codex/fdev_catalogue.dart
   source: https://github.com/EDCD/FDevIDs
   author: EDCD - Elite Dangerous Community Developers
   license: none stated in the repository
@@ -22,7 +22,7 @@
   source: https://fuelrats.com, https://hullseals.space
   author: The Fuel Rats Mischief and The Hull Seals
   license: theirs; not redistributed with E.D.N.A.
-- filename: (not bundled) the articles the encyclopedia links to, opened in the browser, see doc/fandom-wiki.md
+- filename: (not bundled) the articles the codex links to, opened in the browser, see doc/fandom-wiki.md
   source: https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki
   author: The contributors of the Elite Dangerous Wiki, Fandom
   license: cc-by-sa; not fetched or redistributed by E.D.N.A.

@@ -63,7 +63,7 @@ import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
 import 'package:edna/status/colonisation_page.dart';
-import 'package:edna/encyclopedia/encyclopedia_page.dart';
+import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/hostile/hostile_commands.dart';
@@ -114,7 +114,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'earnings': () => const EarningsPage(),
     'colonisation': () => const ColonisationPage(),
     'powerplay': () => const PowerplayPage(),
-    'encyclopedia': () => const EncyclopediaPage(),
+    'codex': () => const CodexPage(),
     'emergency': () => const EmergencyPage(),
     'survey': () => const SurveyPage(),
     'wing': () => const WingPage(),
@@ -311,7 +311,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'earnings' => tr('Earnings'),
     'colonisation' => tr('Colonisation'),
     'powerplay' => tr('Powerplay'),
-    'encyclopedia' => tr('Encyclopedia'),
+    'codex' => tr('Codex'),
     'emergency' => tr('Emergency'),
     'survey' => tr('Exploration'),
     'camera_suite' => tr('Camera Suite'),

@@ -1,6 +1,6 @@
-import 'package:edna/encyclopedia/commodity_catalogue.dart';
-import 'package:edna/encyclopedia/coriolis.dart';
-import 'package:edna/encyclopedia/coriolis_catalogue.dart';
+import 'package:edna/codex/fdev_catalogue.dart';
+import 'package:edna/codex/coriolis.dart';
+import 'package:edna/codex/coriolis_catalogue.dart';
 import 'package:edna/frontier/capi_model.dart' show shipTypeName, shipTypeNames;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/materials/material_catalogue.dart';
@@ -21,55 +21,71 @@ Uri wikiLink(final String term) => term.trim().isEmpty
         'go': 'Go',
       });
 
-enum EncyclopediaKind {
+enum CodexKind {
   ship,
   module,
   engineering,
+  engineer,
   material,
+  onFoot,
   commodity,
+  rank,
 
-  /// What no list holds, see [EncyclopediaEntry.other].
+  /// What no list holds, see [CodexEntry.other].
   other;
 
   /// The kinds the lists hold.
-  static const listed = [ship, module, engineering, material, commodity];
+  static const listed = [
+    ship,
+    module,
+    engineering,
+    engineer,
+    material,
+    onFoot,
+    commodity,
+    rank,
+  ];
 }
 
-String encyclopediaKindName(final EncyclopediaKind kind) => switch (kind) {
-  EncyclopediaKind.ship => tr('Ships'),
-  EncyclopediaKind.module => tr('Modules'),
-  EncyclopediaKind.engineering => tr('Engineering'),
-  EncyclopediaKind.material => tr('Materials'),
-  EncyclopediaKind.commodity => tr('Commodities'),
-  EncyclopediaKind.other => '',
+String codexKindName(final CodexKind kind) => switch (kind) {
+  CodexKind.ship => tr('Ships'),
+  CodexKind.module => tr('Modules'),
+  CodexKind.engineering => tr('Engineering'),
+  CodexKind.engineer => tr('Engineers'),
+  CodexKind.material => tr('Materials'),
+  CodexKind.onFoot => tr('On foot'),
+  CodexKind.commodity => tr('Commodities'),
+  CodexKind.rank => tr('Ranks'),
+  CodexKind.other => '',
 };
 
 /// One thing of the game the wiki has an article on, or should have.
-final class EncyclopediaEntry {
-  const EncyclopediaEntry(this.kind, this.name, [this.detail = '', this.id]);
+final class CodexEntry {
+  const CodexEntry(this.kind, this.name, [this.detail = '', this.id]);
 
   /// Something no list of E.D.N.A. holds, e.g. a star system: only the
   /// wiki may know it.
-  const EncyclopediaEntry.other(this.name)
-    : kind = EncyclopediaKind.other,
+  const CodexEntry.other(this.name)
+    : kind = CodexKind.other,
       detail = '',
       id = null;
 
-  final EncyclopediaKind kind;
+  final CodexKind kind;
 
   /// The English name, as the wiki names its articles.
   final String name;
   final String detail;
 
   /// Where names are not unique: the journal name of a blueprint or an
-  /// experimental effect.
+  /// experimental effect, the ladder and name of a rank.
   final String? id;
 
   /// Whether E.D.N.A. has stats of it to show, see [shipSpecOf] ...
   bool get hasDetails => switch (kind) {
-    EncyclopediaKind.ship => shipSpecOf(name) != null,
-    EncyclopediaKind.module => coriolisModules.containsKey(name),
-    EncyclopediaKind.engineering => true,
+    CodexKind.ship => shipSpecOf(name) != null,
+    CodexKind.module => coriolisModules.containsKey(name),
+    CodexKind.engineering => true,
+    CodexKind.engineer => offeredBy(name).isNotEmpty,
     _ => false,
   };
 }
@@ -104,6 +120,34 @@ ExperimentalEffect? experimentalOf(final String id) => _experimentals[id];
       ],
     );
 
+/// The blueprints [engineer] offers, and the highest grade of each.
+List<(Blueprint, int)> offeredBy(final String engineer) => [
+  for (final b in coriolisBlueprints)
+    if (b.grades.where((g) => g.engineers.contains(engineer)) case final gs
+        when gs.isNotEmpty)
+      (b, gs.map((g) => g.grade).reduce((a, b) => a > b ? a : b)),
+];
+
+/// A rank ladder of FDevIDs, as players know it.
+String rankLadderName(final String ladder) => switch (ladder) {
+  'Combat' => tr('Combat'),
+  'Trade' => tr('Trade'),
+  'Exploration' => tr('Exploration'),
+  'CQC' => tr('CQC'),
+  'Federation' => tr('Federation'),
+  'Empire' => tr('Empire'),
+  _ => ladder,
+};
+
+/// A category of what commanders carry on foot.
+String onFootCategoryName(final String category) => switch (category) {
+  'Component' => tr('Component'),
+  'Consumable' => tr('Consumable'),
+  'Data' => tr('Data'),
+  'Item' => tr('Goods'),
+  _ => category,
+};
+
 String _listed(final List<String> names) => names.length <= 2
     ? names.join(', ')
     : tr('{names} and {count} more', {
@@ -111,32 +155,52 @@ String _listed(final List<String> names) => names.length <= 2
         'count': names.length - 2,
       });
 
-/// Everything the tables of EDCD's FDevIDs name - ships, modules, materials
-/// and commodities - and the engineering of coriolis-data, by kind and name.
-List<EncyclopediaEntry> encyclopediaEntries() {
-  final entries = <EncyclopediaEntry>[
-    for (final name in shipTypeNames)
-      EncyclopediaEntry(EncyclopediaKind.ship, name),
+/// Everything the tables of EDCD's FDevIDs name - ships, modules, engineers,
+/// materials, what is carried on foot, commodities and ranks - and the
+/// engineering of coriolis-data, by kind and name.
+List<CodexEntry> codexEntries() {
+  final entries = <CodexEntry>[
+    for (final name in shipTypeNames) CodexEntry(CodexKind.ship, name),
     ..._modules(),
     for (final b in coriolisBlueprints)
-      EncyclopediaEntry(
-        EncyclopediaKind.engineering,
+      CodexEntry(
+        CodexKind.engineering,
         b.name,
         tr('Blueprint for {modules}', {'modules': _listed(b.modules)}),
         b.id,
       ),
     for (final x in coriolisExperimentals)
-      EncyclopediaEntry(
-        EncyclopediaKind.engineering,
+      CodexEntry(
+        CodexKind.engineering,
         x.name,
         tr('Experimental effect for {modules}', {
           'modules': _listed(x.modules),
         }),
         x.id,
       ),
+    for (final name in fdevEngineers)
+      CodexEntry(CodexKind.engineer, name, switch (offeredBy(name).length) {
+        0 => '',
+        final n => tr('{n} ship blueprints', {'n': n}),
+      }),
+    for (final (category, name) in fdevOnFoot)
+      CodexEntry(CodexKind.onFoot, name, onFootCategoryName(category)),
+    for (final MapEntry(key: ladder, value: ranks) in fdevRanks.entries)
+      for (final (i, rank) in ranks.indexed)
+        if (rank != 'None')
+          CodexEntry(
+            CodexKind.rank,
+            rank,
+            tr('{ladder} rank {n} of {count}', {
+              'ladder': rankLadderName(ladder),
+              'n': i,
+              'count': ranks.length - 1,
+            }),
+            '$ladder:$rank',
+          ),
     for (final m in materialCatalogue.values)
-      EncyclopediaEntry(
-        EncyclopediaKind.material,
+      CodexEntry(
+        CodexKind.material,
         m.english,
         tr('{category}, grade {grade}', {
           'category': switch (m.category) {
@@ -148,13 +212,13 @@ List<EncyclopediaEntry> encyclopediaEntries() {
         }),
       ),
     for (final (category, name, :rare) in fdevCommodities)
-      EncyclopediaEntry(
-        EncyclopediaKind.commodity,
+      CodexEntry(
+        CodexKind.commodity,
         name,
         rare ? tr('{category}, rare', {'category': category}) : category,
       ),
   ];
-  final seen = <(EncyclopediaKind, String)>{};
+  final seen = <(CodexKind, String)>{};
   entries.retainWhere((final e) => seen.add((e.kind, e.id ?? e.name)));
   entries.sort((final a, final b) {
     final byKind = a.kind.index.compareTo(b.kind.index);
@@ -166,7 +230,7 @@ List<EncyclopediaEntry> encyclopediaEntries() {
 }
 
 /// The modules by name, with the sizes and ratings they come in.
-Iterable<EncyclopediaEntry> _modules() {
+Iterable<CodexEntry> _modules() {
   final sizes = <String, Set<int>>{};
   final ratings = <String, Set<String>>{};
   for (final (size, rating, name, _) in fdevModules.values) {
@@ -182,8 +246,8 @@ Iterable<EncyclopediaEntry> _modules() {
   }
 
   return sizes.keys.map(
-    (final name) => EncyclopediaEntry(
-      EncyclopediaKind.module,
+    (final name) => CodexEntry(
+      CodexKind.module,
       name,
       [
         if (sizes[name]!.isNotEmpty)
@@ -195,10 +259,10 @@ Iterable<EncyclopediaEntry> _modules() {
 }
 
 /// The entries of [kinds] whose name contains [query], any case.
-Iterable<EncyclopediaEntry> searchEncyclopedia(
-  final List<EncyclopediaEntry> entries,
+Iterable<CodexEntry> searchCodex(
+  final List<CodexEntry> entries,
   final String query, {
-  final Set<EncyclopediaKind> kinds = const {},
+  final Set<CodexKind> kinds = const {},
 }) {
   final q = query.trim().toLowerCase();
   return entries.where(

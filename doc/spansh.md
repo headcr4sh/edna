@@ -13,7 +13,7 @@ None. The API is used without a key.
 Spansh publishes **no API documentation and no usage rules**: the API is the
 one its website uses, unofficial and undocumented. What E.D.N.A. does follows
 the website and other open-source clients, and was checked live on
-2026-12-08 (see `TASKS.md`).
+2026-12-08.
 
 - Website: <https://spansh.co.uk>
 - Source of the website: <https://github.com/spansh/spansh-website>
