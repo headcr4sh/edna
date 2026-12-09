@@ -30,6 +30,9 @@ same data.
   position ready to paste.
 - **Sharing (opt-in):** uploads to EDDN, EDSM and Inara. Nothing is uploaded
   unless the API key belongs to the commander in your journal.
+- **AI assistants (opt-in, server only):** a read-only MCP server on this
+  computer, so that an assistant such as Claude can answer questions about
+  your game. See [doc/mcp.md](doc/mcp.md).
 
 E.D.N.A. gets its data from the game, the Frontier Companion API and
 community services: [EDSM](https://www.edsm.net), [Inara](https://inara.cz),

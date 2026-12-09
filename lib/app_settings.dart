@@ -2,7 +2,11 @@ import 'package:edna/l10n/dates.dart' show TimeDisplay;
 import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 
+import 'dart:convert' show jsonDecode, jsonEncode;
+
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/theme/hud_colors.dart' show HudScheme;
+import 'package:edna/network/web_client.dart' show generateWebToken;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier, Locale;
 import 'package:logger/logger.dart' show Logger;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +36,10 @@ const _edsmQueueKey = 'edsm.journalQueue';
 const _eddnSendDataKey = 'eddn.sendData';
 const _eddnSendDataSinceKey = 'eddn.sendDataSince';
 const _eddnQueueKey = 'eddn.queue';
+const _mcpEnabledKey = 'mcp.enabled';
+const _hudSchemeKey = 'hud.scheme';
+const _hudRememberedKey = 'hud.remembered';
+const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
 const _miningHighlightsKey = 'mining.highlights';
@@ -621,6 +629,75 @@ class EdnaAppSettings with ChangeNotifier {
 
   /// Whether the player lets E.D.N.A. send what they find to EDDN, off until
   /// they say otherwise; see `EddnUpload`.
+  /// The colours a server instance shows, and tells its clients: those of
+  /// the game unless the player chose others.
+  HudScheme get hudScheme => _isInitialized
+      ? HudScheme.tryParse(_preferences.getString(_hudSchemeKey)) ??
+            HudScheme.game
+      : HudScheme.game;
+
+  set hudScheme(final HudScheme value) {
+    if (!_isInitialized) return;
+    _save([_preferences.setString(_hudSchemeKey, value.name)]);
+  }
+
+  /// The colours a client got from its server last, see `HudColors.toJson`:
+  /// shown from the start until the server tells again.
+  Object? get rememberedHud {
+    if (!_isInitialized) return null;
+    final text = _preferences.getString(_hudRememberedKey);
+    if (text == null) return null;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Remembers [value] quietly: nothing else changes with it.
+  set rememberedHud(final Object? value) {
+    if (!_isInitialized) return;
+    final text = jsonEncode(value);
+    if (_preferences.getString(_hudRememberedKey) == text) return;
+    unawaited(_preferences.setString(_hudRememberedKey, text));
+  }
+
+  /// Whether a server instance lets AI assistants on this computer read the
+  /// game, see `McpServer`. Off until the player turns it on.
+  bool get mcpEnabled =>
+      _isInitialized ? _preferences.getBool(_mcpEnabledKey) ?? false : false;
+
+  /// The token MCP clients have to present, made when the server is first
+  /// turned on and whenever the player asks for a new one.
+  String get mcpToken =>
+      _isInitialized ? _preferences.getString(_mcpTokenKey) ?? '' : '';
+
+  set mcpEnabled(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([
+      _preferences.setBool(_mcpEnabledKey, enabled),
+      if (enabled && mcpToken.isEmpty)
+        _preferences.setString(_mcpTokenKey, generateWebToken()),
+    ]);
+  }
+
+  /// Replaces [mcpToken]: clients with the old one are shut out.
+  void renewMcpToken() {
+    if (!_isInitialized) return;
+    _save([_preferences.setString(_mcpTokenKey, generateWebToken())]);
+  }
+
+  void _save(final List<Future<bool>> writes) {
+    Future.wait(writes).then(
+      (_) => notifyListeners(),
+      onError: (final Object error, final StackTrace stackTrace) => logger.e(
+        'Error while saving settings.',
+        error: error,
+        stackTrace: stackTrace,
+      ),
+    );
+  }
+
   bool get eddnSendData =>
       _isInitialized ? _preferences.getBool(_eddnSendDataKey) ?? false : false;
 

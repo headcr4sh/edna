@@ -76,6 +76,10 @@ class _AmbientClock extends ChangeNotifier {
   /// Seconds since the clock started.
   double get seconds => _elapsed.inMicroseconds / 1e6;
 
+  /// Whether the clock runs: stopped, what only passes by (the sweeping
+  /// band) is not drawn, rather than frozen where it was.
+  bool get moving => _ticker.isActive;
+
   void _tick(final Duration elapsed) {
     if (elapsed - _last < Duration(microseconds: 1000000 ~/ fps)) return;
     _last = elapsed;
@@ -89,6 +93,7 @@ class _AmbientClock extends ChangeNotifier {
       _ticker.start();
     } else if (!value && _ticker.isActive) {
       _ticker.stop();
+      notifyListeners();
     }
   }
 
@@ -273,7 +278,7 @@ class _AmbientHolo extends CustomPainter {
     // The band of light refreshing the hologram: every 9 s it runs down.
     const period = 9.0;
     final p = (t % period) / 3.2; // runs for 3.2 s, then rests
-    if (p <= 1) {
+    if (clock.moving && p <= 1) {
       final y = -80 + (size.height + 160) * Curves.easeInOut.transform(p);
       final band = Rect.fromLTWH(0, y - 80, size.width, 160);
       canvas.drawRect(
@@ -474,8 +479,12 @@ class _RevealLine extends CustomPainter {
 class HudPageTransitionsBuilder extends PageTransitionsBuilder {
   const HudPageTransitionsBuilder();
 
+  /// No time at all while the effects are off: the new page simply replaces
+  /// the old one. Asked for when a page is pushed or popped.
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 520);
+  Duration get transitionDuration => HudFx.enabled.value && !HudFx.still
+      ? const Duration(milliseconds: 520)
+      : Duration.zero;
 
   @override
   Widget buildTransitions<T>(
@@ -485,13 +494,47 @@ class HudPageTransitionsBuilder extends PageTransitionsBuilder {
     final Animation<double> secondaryAnimation,
     final Widget child,
   ) {
-    if (!HudFx.animate(context)) return child;
+    if (!HudFx.animate(context)) {
+      return _Cut(
+        animation: animation,
+        secondaryAnimation: secondaryAnimation,
+        child: child,
+      );
+    }
     return _PanelDeploy(
       animation: animation,
       secondaryAnimation: secondaryAnimation,
       child: child,
     );
   }
+}
+
+/// No transition: the page leaving and the page covered are hidden at once,
+/// rather than drawn over each other until the transition's time is up (it
+/// still takes time when only the system asks for less motion).
+class _Cut extends StatelessWidget {
+  const _Cut({
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final Widget child;
+
+  @override
+  Widget build(final BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([animation, secondaryAnimation]),
+    child: child,
+    builder: (final context, final child) => Offstage(
+      offstage:
+          animation.status == AnimationStatus.reverse ||
+          secondaryAnimation.status == AnimationStatus.forward ||
+          secondaryAnimation.status == AnimationStatus.completed,
+      child: child,
+    ),
+  );
 }
 
 class _PanelDeploy extends StatelessWidget {
@@ -667,7 +710,10 @@ class _HudAppBarState extends State<HudAppBar>
     if (HudFx.animate(context)) {
       if (!_pulse.isAnimating) _pulse.repeat();
     } else {
-      _pulse.stop();
+      // Repaints the rule without the pulse, rather than freezing it.
+      _pulse
+        ..stop()
+        ..value = 0;
     }
   }
 

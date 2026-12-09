@@ -371,7 +371,8 @@ final class GameStateMessage {
   /// send it.
   final Map<String, Object?>? cargo;
 
-  /// The colour matrix of the HUD of the game, see `HudColorMatrix.toJson`;
+  /// The colours of the HUD: the matrix of the game and the scheme the
+  /// player chose, see `HudColors.toJson`;
   /// `null` for the default HUD - and for servers which do not send it.
   final Map<String, Object?>? hud;
 

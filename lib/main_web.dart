@@ -3,6 +3,7 @@ import 'package:edna/help/third_party.dart' show registerBundledLicenses;
 import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
@@ -44,7 +45,9 @@ Future<void> main() async {
   PlayerJournal().followServer(null);
   await initializeDateFormatting();
   // What this browser shows: the toasts and the feed, see `FeedSettings`.
-  await EdnaAppSettings().initialize();
+  final settings = await EdnaAppSettings().initialize();
+  // The colours of the server, as it told last time, until it tells.
+  HudColors().applyJson(settings.rememberedHud);
   registerBundledLicenses();
   runApp(EdnaWebApp(connection: connection));
   await connection.start();

@@ -67,7 +67,7 @@ import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/wing/wing_model.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
-import 'package:edna/theme/hud_colors.dart' show HudColorMatrix, HudColors;
+import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/system_map/system_tracker.dart';
 
 /// The state of the current game session, as the user interface shows it.
@@ -1289,8 +1289,10 @@ class SessionStorage with ChangeNotifier {
     ServerStatus.instance.applyFromServer(state.edServer);
     gameVersion.value = state.gameVersion;
     _galaxyMapJson = null;
-    // The colours of the HUD are those of the machine the game runs on.
-    HudColors().matrix = HudColorMatrix.tryFromJson(state.hud);
+    // The colours of the HUD are those of the machine the game runs on, and
+    // are remembered for the next start, until the server tells again.
+    HudColors().applyJson(state.hud);
+    EdnaAppSettings().rememberedHud = state.hud;
     _systemMapJson = null;
     notifyListeners();
   }

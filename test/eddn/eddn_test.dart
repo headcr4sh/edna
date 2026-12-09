@@ -126,6 +126,178 @@ void main() {
     });
   });
 
+  group('systems around the player', () {
+    const near = {
+      'StarSystem': 'Barnard\'s Star',
+      'SystemAddress': 2,
+      'StarPos': [-3.0, 1.0, 5.0],
+    };
+    const far = {
+      'StarSystem': 'Colonia',
+      'SystemAddress': 3,
+      'StarPos': [-9530.5, -910.3, 19808.1],
+    };
+
+    test('an event of a system of the route is completed', () {
+      final b = inSol()
+        ..apply(
+          e('NavRoute'),
+          companion: {
+            'Route': [
+              {...sol, 'StarClass': 'G'},
+              {...near, 'StarClass': 'M'},
+            ],
+          },
+        );
+      final m = b
+          .apply(
+            e('FSSBodySignals', {
+              'SystemAddress': 2,
+              'BodyName': 'Barnard\'s Star 1',
+              'BodyID': 1,
+              'Signals': <Object?>[],
+            }),
+          )
+          .single
+          .message;
+      expect(m['StarSystem'], "Barnard's Star");
+      expect(m['StarPos'], [-3.0, 1.0, 5.0]);
+      // A name which does not go with the address: left out.
+      expect(
+        b.apply(
+          e('CodexEntry', {'SystemAddress': 2, 'System': 'Sol', 'EntryID': 1}),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('only the sphere around the player is kept, and the route', () {
+      final b = inSol()
+        ..apply(e('FSDJump', near))
+        ..apply(e('FSDJump', far));
+      expect(b.known.keys, [3]);
+      b
+        ..apply(
+          e('NavRoute'),
+          companion: {
+            'Route': [
+              {...far, 'StarClass': 'K'},
+              {...sol, 'StarClass': 'G'},
+            ],
+          },
+        )
+        ..apply(e('FSDJump', far));
+      expect(b.known.keys, unorderedEquals([3, sol['SystemAddress']]));
+      b
+        ..apply(e('NavRouteClear'))
+        ..apply(e('FSDJump', far));
+      expect(b.known.keys, [3]);
+    });
+  });
+
+  group('fsssignaldiscovered/1', () {
+    Map<String, dynamic> signal(
+      final String name, {
+      final int address = 7,
+      final Map<String, dynamic> more = const {},
+    }) => e('FSSSignalDiscovered', {
+      'SystemAddress': address,
+      'SignalName': name,
+      'SignalName_Localised': name,
+      'TimeRemaining': 900.0,
+      ...more,
+    });
+
+    const next = {
+      'StarSystem': 'Next',
+      'SystemAddress': 7,
+      'StarPos': [1.0, 2.0, 3.0],
+    };
+
+    test('a run before the jump goes with the system jumped to', () {
+      final b = inSol();
+      expect(b.apply(signal('Alpha')), isEmpty);
+      expect(b.apply(signal('Stale', address: 99)), isEmpty);
+      expect(b.apply(signal('Beta')), isEmpty);
+      final messages = b.apply(e('FSDJump', next));
+      expect(messages, hasLength(2));
+      final m = messages.first;
+      expect(m.schema, EddnSchema.fssSignalDiscovered);
+      expect(m.message['StarSystem'], 'Next');
+      expect(m.message['StarPos'], [1.0, 2.0, 3.0]);
+      final signals = (m.message['signals'] as List).cast<Map<String, dynamic>>();
+      expect(signals.map((s) => s['SignalName']), ['Alpha', 'Beta']);
+      for (final s in signals) {
+        expect(
+          s.keys,
+          unorderedEquals(['timestamp', 'SignalName']),
+          reason: 'no event, address, time remaining or localised name',
+        );
+      }
+    });
+
+    test('a run with a mission target is not sent', () {
+      final b = inSol()
+        ..apply(e('FSDJump', next))
+        ..apply(signal('Alpha'))
+        ..apply(signal('USS', more: {'USSType': r'$USS_Type_MissionTarget;'}));
+      expect(b.apply(e('Music', {'MusicTrack': 'x'})), isEmpty);
+    });
+  });
+
+  test('fcmaterials_journal/1 from FCMaterials.json', () {
+    final m = inSol()
+        .apply(
+          e('FCMaterials', {'MarketID': 3700000000}),
+          companion: {
+            'timestamp': '2030-01-01T10:00:00Z',
+            'event': 'FCMaterials',
+            'MarketID': 3700000000,
+            'CarrierName': 'BAR',
+            'CarrierID': 'X9Z-B0B',
+            'Items': [
+              {
+                'id': 128961533,
+                'Name': r'$compactlibrary_name;',
+                'Name_Localised': 'Compact Library',
+                'Price': 4500,
+                'Stock': 0,
+                'Demand': 10,
+              },
+            ],
+          },
+        )
+        .single;
+    expect(m.schema, EddnSchema.fcMaterials);
+    expect(m.message['CarrierID'], 'X9Z-B0B');
+    expect(((m.message['Items'] as List).single as Map).keys, [
+      'id',
+      'Name',
+      'Price',
+      'Stock',
+      'Demand',
+    ]);
+    expect(m.message['horizons'], isTrue);
+  });
+
+  test('a codex entry without a body E.D.N.A. cannot vouch for', () {
+    final m = inSol()
+        .apply(
+          e('CodexEntry', {
+            'EntryID': 1,
+            'System': 'Sol',
+            'SystemAddress': sol['SystemAddress'],
+            'BodyID': 4,
+            'IsNewEntry': true,
+          }),
+        )
+        .single
+        .message;
+    expect(m.containsKey('BodyID'), isFalse);
+    expect(m.containsKey('IsNewEntry'), isFalse);
+    expect(m['StarPos'], [0.0, 0.0, 0.0]);
+  });
+
   test('commodity/3 from Market.json', () {
     final b = inSol();
     final market = {
@@ -161,7 +333,8 @@ void main() {
         .single;
     expect(m.schema, EddnSchema.commodity);
     expect(m.message['stationName'], 'Abraham Lincoln');
-    expect(m.message['stationType'], 'Orbis');
+    // The README asks for it to be removed, though the schema knows it.
+    expect(m.message.containsKey('stationType'), isFalse);
     final c = (m.message['commodities'] as List).single as Map;
     expect(c, {
       'name': 'gold',
@@ -172,6 +345,7 @@ void main() {
       'sellPrice': 8800,
       'demand': 0,
       'demandBracket': 0,
+      'statusFlags': ['Producer'],
     });
     // Market.json of another station: nothing.
     expect(b.apply(e('Market', {'MarketID': 1}), companion: market), isEmpty);
@@ -411,6 +585,42 @@ void main() {
       expect(u.queue, isEmpty);
       expect(u.status.refused, 1);
       u.stop();
+    });
+
+    test('what waited too long is dropped, not sent', () async {
+      await enable();
+      final u = upload();
+      play(u);
+      (u.queue.single['message'] as Map)['timestamp'] = DateTime.now()
+          .toUtc()
+          .subtract(EddnUpload.maxDelay + const Duration(minutes: 1))
+          .toIso8601String();
+      await u.flush();
+      expect(posted, isEmpty);
+      expect(u.queue, isEmpty);
+      u.stop();
+    });
+
+    test('an answer about the address keeps the messages', () async {
+      await enable();
+      final u = upload();
+      play(u);
+      for (final status in [403, 404, 301]) {
+        answer = status;
+        await u.flush();
+        expect(u.queue, hasLength(1), reason: '$status');
+        expect(u.status.refused, 0);
+      }
+      answer = 200;
+      await u.flush();
+      expect(u.status.sent, 1);
+      u.stop();
+    });
+
+    test('tests never go to the live schemas', () {
+      // `flutter test` runs a debug build.
+      expect(EddnUpload.isTestBuild, isTrue);
+      expect(EddnUpload.softwareVersion, isNot('undefined'));
     });
 
     test('switching off drops what waits', () async {

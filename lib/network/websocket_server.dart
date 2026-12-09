@@ -409,7 +409,7 @@ class WebsocketServer {
       socket,
       DeviceNameMessage(_lastDeviceName!, os: ednaOperatingSystem()).encode(),
     );
-    _sendTo(socket, _currentGameState().encode());
+    _sendTo(socket, currentGameState().encode());
     final authState = _lastAuthState;
     if (authState != null) {
       _sendTo(socket, authState.encode());
@@ -894,7 +894,7 @@ class WebsocketServer {
   }
 
   /// The complete state of the game as this instance knows it right now.
-  GameStateMessage _currentGameState() {
+  GameStateMessage currentGameState() {
     final session = SessionStorage();
     final status = PlayerJournal().status;
     // The state of the game is over once its status file goes stale, the same
@@ -915,7 +915,7 @@ class WebsocketServer {
       chat: [for (final m in session.chat) m.toJson()],
       edServer: ServerStatus.instance.toJson(),
       gameVersion: running ? session.gameVersion.value : null,
-      hud: HudColors().matrix.isStandard ? null : HudColors().matrix.toJson(),
+      hud: HudColors().toJson(),
       journal: {
         for (final record in session.stateRecords) record.event: record.rawJson,
       },
@@ -928,7 +928,7 @@ class WebsocketServer {
     if (!isRunning) {
       return;
     }
-    final message = _currentGameState().encode();
+    final message = currentGameState().encode();
     if (message == _lastGameState) {
       return;
     }

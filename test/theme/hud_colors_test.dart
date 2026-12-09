@@ -1,10 +1,13 @@
 import 'dart:io';
 
+import 'package:edna/app_settings.dart';
 import 'package:edna/network/protocol.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
 
 const _blue = '''<?xml version="1.0" encoding="UTF-8" ?>
@@ -22,7 +25,7 @@ const _blue = '''<?xml version="1.0" encoding="UTF-8" ?>
 void main() {
   tearDown(() {
     HudColors().stopWatching();
-    HudColors().matrix = null;
+    HudColors().applyJson(null);
   });
 
   test('without customization the HUD is orange', () {
@@ -96,5 +99,59 @@ void main() {
       GameStateMessage.tryDecode(state(null).encode()),
     );
     expect(HudColors().matrix.isStandard, isTrue);
+  });
+
+  group('schemes', () {
+    test('a scheme of E.D.N.A. sets the accent, not the status colours', () {
+      HudColors().matrix = HudColorMatrix.tryParse(_blue);
+      final danger = EdnaTheme.danger;
+      HudColors().scheme = HudScheme.green;
+      expect(HudColors().accent, HudScheme.green.color);
+      expect(EdnaTheme.orange, HudScheme.green.color);
+      expect(EdnaTheme.danger, const Color(0xFFFF3B30));
+      expect(danger, isNot(EdnaTheme.danger), reason: 'the game recolours');
+      HudColors().scheme = HudScheme.game;
+      expect(HudColors().accent.b, 1.0, reason: 'the game file again');
+    });
+
+    test('the scheme and the matrix travel together', () {
+      expect(HudColors().toJson(), isNull);
+      HudColors()
+        ..matrix = HudColorMatrix.tryParse(_blue)
+        ..scheme = HudScheme.white;
+      final json = HudColors().toJson();
+      HudColors().applyJson(null);
+      expect(HudColors().scheme, HudScheme.game);
+      HudColors().applyJson(json);
+      expect(HudColors().scheme, HudScheme.white);
+      expect(HudColors().matrix, HudColorMatrix.tryParse(_blue));
+      // Servers which know no schemes send the matrix alone.
+      HudColors().applyJson(HudColorMatrix.tryParse(_blue)!.toJson());
+      expect(HudColors().scheme, HudScheme.game);
+    });
+
+    test('a client remembers the colours of its server', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final settings = await EdnaAppSettings().initialize();
+      SessionStorage().applyServerState(
+        GameStateMessage(
+          loading: false,
+          running: true,
+          status: Status.fromServer(
+            online: true,
+            flags: 0,
+            flags2: 0,
+            guiFocus: 0,
+          ),
+          journal: const {},
+          hud: const {'scheme': 'blue'},
+        ),
+      );
+      expect(HudColors().scheme, HudScheme.blue);
+      HudColors().applyJson(null);
+      // The next start: what the server said last.
+      HudColors().applyJson(settings.rememberedHud);
+      expect(HudColors().accent, HudScheme.blue.color);
+    });
   });
 }

@@ -4,6 +4,8 @@
 /// lacks it.
 library;
 
+import 'dart:math' as math;
+
 /// The schemas E.D.N.A. sends to, and the journal events (and companion files)
 /// each is made from.
 abstract final class EddnSchema {
@@ -33,11 +35,20 @@ abstract final class EddnSchema {
   static const String approachSettlement = '${base}approachsettlement/1';
   static const String dockingGranted = '${base}dockinggranted/1';
   static const String dockingDenied = '${base}dockingdenied/1';
+
+  /// Runs of `FSSSignalDiscovered`, see `EddnMessageBuilder`.
+  static const String fssSignalDiscovered = '${base}fsssignaldiscovered/1';
+
+  /// `FCMaterials.json`.
+  static const String fcMaterials = '${base}fcmaterials_journal/1';
 }
 
 /// One message for EDDN: the schema and the `message` part. The envelope
 /// (`$schemaRef`, `header`) is added when it is sent.
 typedef EddnMessage = ({String schema, Map<String, dynamic> message});
+
+/// A system whose name, address and position the journal told.
+typedef KnownSystem = ({String name, int address, List<num> position});
 
 /// Fields of the journal schema which are personal or say nothing about the
 /// galaxy, removed from every journal event (from the schema's README).
@@ -65,12 +76,30 @@ const Set<String> _factionPersonal = {
 ///
 /// It knows where the player is - system name, address and position - so that
 /// events which lack them (e.g. `Docked` has no `StarPos`, `NavBeaconScan` no
-/// system name) can be completed. An event of another system than the one it
-/// knows is not completed but left out: EDDN must not get a wrong position.
+/// system name) can be completed. Events of another system are completed
+/// from the systems the journal gave the position of lately (see [known]);
+/// an event of a system it knows nothing of is left out: EDDN must not get
+/// a wrong position.
 class EddnMessageBuilder {
   String? _system;
   int? _address;
   List<num>? _position;
+
+  /// The systems the journal told the position of - jumps, locations and the
+  /// plotted route - by address. Only those within [cacheRadius] of the
+  /// player are kept, and those of the plotted route: what lies farther is
+  /// not where the next events come from.
+  final Map<int, KnownSystem> _known = {};
+
+  /// The addresses of the plotted route, kept whatever their distance.
+  Set<int> _route = const {};
+
+  /// The radius of the sphere around the player within which systems are
+  /// kept, in ly: a few hundred jumps of a well-fitted ship.
+  static const double cacheRadius = 1000;
+
+  /// The systems known, for tests and the documentation.
+  Map<int, KnownSystem> get known => Map.unmodifiable(_known);
   bool? _horizons;
   bool? _odyssey;
 
@@ -96,6 +125,8 @@ class EddnMessageBuilder {
 
   void clear() {
     _system = _address = _position = null;
+    _known.clear();
+    _route = const {};
     _horizons = _odyssey = null;
     gameVersion = gameBuild = commander = null;
   }
@@ -106,9 +137,18 @@ class EddnMessageBuilder {
     final Map<String, dynamic> json, {
     final Map<String, dynamic>? companion,
   }) {
-    _track(json);
+    _track(json, companion);
     final event = json['event'];
+    if (event == 'FSSSignalDiscovered') {
+      _signals.add(json);
+      return const [];
+    }
+    // Any other event ends a run of signals: a jump or location names their
+    // system (Odyssey writes the signals before it), anything else leaves
+    // the system the player is in.
+    final signals = _signals.isEmpty ? null : _signalRun();
     return [
+      ?signals,
       ?switch (event) {
         'FSDJump' ||
         'Location' ||
@@ -134,15 +174,23 @@ class EddnMessageBuilder {
         'FSSBodySignals' => _located(EddnSchema.fssBodySignals, json),
         'ScanBaryCentre' => _located(EddnSchema.scanBaryCentre, json),
         'NavBeaconScan' => _located(EddnSchema.navBeaconScan, json),
+        // The body MUST come from `Status.json`, checked against the
+        // journal; E.D.N.A. does not track it, so none is sent.
         'CodexEntry' => _located(
           EddnSchema.codexEntry,
           json,
           nameKey: 'System',
-          drop: const {'IsNewEntry', 'NewTraitsDiscovered'},
+          drop: const {
+            'IsNewEntry',
+            'NewTraitsDiscovered',
+            'BodyName',
+            'BodyID',
+          },
         ),
         'ApproachSettlement'
             when json['Latitude'] is num && json['Longitude'] is num =>
           _located(EddnSchema.approachSettlement, json),
+        'FCMaterials' => _fcMaterials(json, companion),
         'DockingGranted' => _plain(EddnSchema.dockingGranted, json),
         'DockingDenied' => _plain(EddnSchema.dockingDenied, json),
         _ => null,
@@ -150,7 +198,10 @@ class EddnMessageBuilder {
     ];
   }
 
-  void _track(final Map<String, dynamic> json) {
+  void _track(
+    final Map<String, dynamic> json,
+    final Map<String, dynamic>? companion,
+  ) {
     switch (json['event']) {
       case 'Fileheader':
         gameVersion = _str(json['gameversion']);
@@ -169,16 +220,78 @@ class EddnMessageBuilder {
             ? json['SystemAddress'] as int
             : null;
         _position = _pos(json['StarPos']);
+        _remember(json);
+        _prune();
+      case 'NavRoute':
+        final route = json['Route'] is List
+            ? json['Route'] as List
+            : companion?['Route'] is List
+            ? companion!['Route'] as List
+            : null;
+        if (route == null) break;
+        final stops = [
+          for (final s in route)
+            if (s is Map<String, dynamic>) ?_remember(s),
+        ];
+        _route = {for (final k in stops) k.address};
+      case 'NavRouteClear':
+        _route = const {};
+        _prune();
     }
   }
 
-  /// Whether the event is of the system the player is known to be in.
-  bool _here(final Map<String, dynamic> json, {final String? nameKey}) {
+  /// Keeps the system of [json] - with `StarSystem`, `SystemAddress` and
+  /// `StarPos` - in [_known]; returns it, `null` if something is missing.
+  KnownSystem? _remember(final Map<String, dynamic> json) {
+    final name = _str(json['StarSystem']);
     final address = json['SystemAddress'];
-    if (address is int && _address != null) return address == _address;
-    final name = nameKey == null ? null : json[nameKey];
-    if (name is String && _system != null) return name == _system;
-    return address == null && name == null && _address != null;
+    final position = _pos(json['StarPos']);
+    if (name == null || address is! int || position == null) return null;
+    return _known[address] = (name: name, address: address, position: position);
+  }
+
+  /// Forgets the systems outside the sphere of [cacheRadius] around the
+  /// player, but for those of the plotted route.
+  void _prune() {
+    final here = _position;
+    if (here == null) return;
+    _known.removeWhere(
+      (final address, final s) =>
+          !_route.contains(address) &&
+          _distance(here, s.position) > cacheRadius,
+    );
+  }
+
+  static double _distance(final List<num> a, final List<num> b) {
+    var sum = 0.0;
+    for (var i = 0; i < 3; i++) {
+      sum += (a[i] - b[i]) * (a[i] - b[i]);
+    }
+    return math.sqrt(sum);
+  }
+
+  /// The system the event is of: the one the player is in, or one of
+  /// [_known]; `null` if it cannot be told for sure.
+  KnownSystem? _systemOf(
+    final Map<String, dynamic> json, {
+    final String? nameKey,
+  }) {
+    final address = json['SystemAddress'];
+    final name = nameKey == null ? null : _str(json[nameKey]);
+    final current = _system == null || _address == null || _position == null
+        ? null
+        : (name: _system!, address: _address!, position: _position!);
+    final KnownSystem? found;
+    if (address is int) {
+      found = address == current?.address ? current : _known[address];
+    } else if (name != null) {
+      found = name == current?.name ? current : null;
+    } else {
+      found = current;
+    }
+    // A name which does not go with the address: better nothing.
+    if (found != null && name != null && name != found.name) return null;
+    return found;
   }
 
   Map<String, dynamic> _gameFlags() => {
@@ -191,7 +304,8 @@ class EddnMessageBuilder {
     // A jump or a location brings its own system; the rest are completed.
     final own =
         event == 'FSDJump' || event == 'Location' || event == 'CarrierJump';
-    if (!own && !_here(json, nameKey: 'StarSystem')) return null;
+    final system = own ? null : _systemOf(json, nameKey: 'StarSystem');
+    if (!own && system == null) return null;
     final message = _clean(json, drop: _journalPersonal);
     final factions = message['Factions'];
     if (factions is List) {
@@ -204,11 +318,13 @@ class EddnMessageBuilder {
             },
       ];
     }
-    message
-      ..putIfAbsent('StarSystem', () => _system)
-      ..putIfAbsent('SystemAddress', () => _address)
-      ..putIfAbsent('StarPos', () => _position)
-      ..addAll(_gameFlags());
+    if (system != null) {
+      message
+        ..putIfAbsent('StarSystem', () => system.name)
+        ..putIfAbsent('SystemAddress', () => system.address)
+        ..putIfAbsent('StarPos', () => system.position);
+    }
+    message.addAll(_gameFlags());
     if (message['StarSystem'] == null ||
         message['SystemAddress'] == null ||
         message['StarPos'] == null) {
@@ -225,12 +341,12 @@ class EddnMessageBuilder {
     final String nameKey = 'StarSystem',
     final Set<String> drop = const {},
   }) {
-    if (!_here(json, nameKey: nameKey)) return null;
-    if (_system == null || _address == null || _position == null) return null;
+    final system = _systemOf(json, nameKey: nameKey);
+    if (system == null) return null;
     final message = _clean(json, drop: drop)
-      ..putIfAbsent(nameKey, () => _system)
-      ..putIfAbsent('SystemAddress', () => _address)
-      ..['StarPos'] = _position
+      ..putIfAbsent(nameKey, () => system.name)
+      ..putIfAbsent('SystemAddress', () => system.address)
+      ..['StarPos'] = system.position
       ..addAll(_gameFlags());
     return (schema: schema, message: message);
   }
@@ -262,6 +378,8 @@ class EddnMessageBuilder {
             'demandBracket': i['DemandBracket'] is int
                 ? i['DemandBracket']
                 : '',
+            if (_statusFlags(i) case final flags when flags.isNotEmpty)
+              'statusFlags': flags,
           },
     ];
     if (commodities.isEmpty) return null;
@@ -272,7 +390,6 @@ class EddnMessageBuilder {
         'stationName': market['StationName'],
         'marketId': market['MarketID'],
         'timestamp': market['timestamp'] ?? json['timestamp'],
-        'stationType': ?_str(market['StationType']),
         'carrierDockingAccess': ?_str(market['CarrierDockingAccess']),
         'commodities': commodities,
         ..._gameFlags(),
@@ -281,7 +398,7 @@ class EddnMessageBuilder {
   }
 
   /// The modules of `Outfitting.json` EDDN takes: weapons, utilities,
-  /// internals and armour - not the planetary approach suite.
+  /// internals and armour - not the planetary approach suite itself.
   EddnMessage? _outfitting(
     final Map<String, dynamic> json,
     final Map<String, dynamic>? file,
@@ -290,16 +407,16 @@ class EddnMessageBuilder {
     if (station == null) return null;
     final items = station['Items'];
     if (items is! List) return null;
-    final modules = <String>[
+    final modules = <String>{
       for (final i in items)
         if (i is Map && i['Name'] is String)
           if ((i['Name'] as String).toLowerCase() case final name
               when (name.startsWith('hpt_') ||
                       name.startsWith('int_') ||
                       name.contains('_armour_')) &&
-                  !name.startsWith('int_planetapproachsuite'))
+                  name != 'int_planetapproachsuite')
             i['Name'] as String,
-    ];
+    }.toList();
     if (modules.isEmpty) return null;
     return (
       schema: EddnSchema.outfitting,
@@ -323,10 +440,10 @@ class EddnMessageBuilder {
     if (yard == null) return null;
     final prices = yard['PriceList'];
     if (prices is! List) return null;
-    final ships = [
+    final ships = {
       for (final p in prices)
         if (p is Map && p['ShipType'] is String) p['ShipType'] as String,
-    ];
+    }.toList();
     if (ships.isEmpty) return null;
     return (
       schema: EddnSchema.shipyard,
@@ -338,6 +455,69 @@ class EddnMessageBuilder {
         'ships': ships,
         if (yard['AllowCobraMkIV'] is bool)
           'allowCobraMkIV': yard['AllowCobraMkIV'],
+        ..._gameFlags(),
+      },
+    );
+  }
+
+  /// `FSSSignalDiscovered` events waiting for the end of their run.
+  final List<Map<String, dynamic>> _signals = [];
+
+  /// The run of [_signals] as one message, in the system the player is in
+  /// now: signals of another system, and runs with a mission target, are
+  /// left out.
+  EddnMessage? _signalRun() {
+    final run = List.of(_signals);
+    _signals.clear();
+    if (run.any((s) => s['USSType'] == r'$USS_Type_MissionTarget;')) {
+      return null;
+    }
+    if (_system == null || _address == null || _position == null) return null;
+    final signals = [
+      for (final s in run)
+        if (s['SystemAddress'] == _address && _str(s['SignalName']) != null)
+          _clean(s, drop: const {'event', 'SystemAddress', 'TimeRemaining'}),
+    ];
+    if (signals.isEmpty) return null;
+    return (
+      schema: EddnSchema.fssSignalDiscovered,
+      message: {
+        'event': 'FSSSignalDiscovered',
+        'timestamp': signals.first['timestamp'],
+        'SystemAddress': _address,
+        'StarSystem': _system,
+        'StarPos': _position,
+        'signals': signals,
+        ..._gameFlags(),
+      },
+    );
+  }
+
+  /// The materials of a fleet carrier's bar, from `FCMaterials.json`.
+  EddnMessage? _fcMaterials(
+    final Map<String, dynamic> json,
+    final Map<String, dynamic>? file,
+  ) {
+    if (file == null ||
+        file['MarketID'] is! int ||
+        file['MarketID'] != json['MarketID'] ||
+        file['CarrierName'] is! String ||
+        file['CarrierID'] is! String ||
+        file['Items'] is! List) {
+      return null;
+    }
+    return (
+      schema: EddnSchema.fcMaterials,
+      message: {
+        'timestamp': file['timestamp'] ?? json['timestamp'],
+        'event': 'FCMaterials',
+        'MarketID': file['MarketID'],
+        'CarrierName': file['CarrierName'],
+        'CarrierID': file['CarrierID'],
+        'Items': [
+          for (final i in file['Items'] as List)
+            if (i is Map<String, dynamic>) _clean(i),
+        ],
         ..._gameFlags(),
       },
     );
@@ -394,6 +574,13 @@ class EddnMessageBuilder {
     }
     return file;
   }
+
+  /// What `Market.json` says of an item besides prices: `Producer`,
+  /// `Consumer`, `Rare`.
+  static List<String> _statusFlags(final Map<dynamic, dynamic> item) => [
+    for (final flag in const ['Producer', 'Consumer', 'Rare'])
+      if (item[flag] == true) flag,
+  ];
 
   static bool _nonMarketable(final Map<dynamic, dynamic> item) {
     final category = '${item['Category'] ?? ''}'.toLowerCase();

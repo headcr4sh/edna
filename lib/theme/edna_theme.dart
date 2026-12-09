@@ -34,9 +34,9 @@ abstract final class EdnaTheme {
 
   /// What the cockpit shows for good, caution and danger: the colours of the
   /// game's HUD, seen through the player's colour matrix.
-  static Color get ok => HudColors().matrix.apply(const Color(0xFF4CD964));
-  static Color get warn => HudColors().matrix.apply(const Color(0xFFFFC107));
-  static Color get danger => HudColors().matrix.apply(const Color(0xFFFF3B30));
+  static Color get ok => HudColors().status(const Color(0xFF4CD964));
+  static Color get warn => HudColors().status(const Color(0xFFFFC107));
+  static Color get danger => HudColors().status(const Color(0xFFFF3B30));
 
   // Text Colors
   static const Color textHighEmphasis = Color(0xF2FFFFFF);

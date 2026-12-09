@@ -13,7 +13,8 @@ This rule comes first and overrides every other one.
 - **Credit others.** When something comes from another person or project
   (data, a service, an image, a font, an idea), name them in the app and in
   `assets/CREDITS.txt`, and link to them. Follow each service's rules, as
-  written down in `doc/`.
+  written down in `doc/`: one file per API, community or group, listed in
+  `doc/external-services.md`.
 - **Show only real data.** Everything shown must come from the game (journal,
   status files, Companion API) or from a named third-party source. Do not
   invent achievements, ratings, statuses, readouts or other "flavour" data.

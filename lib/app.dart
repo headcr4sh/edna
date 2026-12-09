@@ -38,6 +38,7 @@ import 'package:edna/network/pairing.dart'
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/network/websocket_server.dart';
 
+import 'package:edna/mcp/mcp_server.dart' show McpServer;
 import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
@@ -515,6 +516,7 @@ class _EdnaAppState extends State<EdnaApp> {
           frontierAuth.configure(EdnaAppMode.client);
         }
         WebsocketServer().stop();
+        _isServer = false;
         SystemMapService.instance.stop();
         GalaxyService.instance.stop();
         CargoService.instance.stop();
@@ -523,6 +525,8 @@ class _EdnaAppState extends State<EdnaApp> {
         EddnUpload.instance.stop();
         CapiService.instance.stop();
         HudColors().stopWatching();
+        // The colours of the server, as it told last time, until it tells.
+        HudColors().applyJson(settings.rememberedHud);
         inara.stop();
       } else {
         _eventRecordSource = PlayerJournalEventRecordSource.local(
@@ -560,13 +564,17 @@ class _EdnaAppState extends State<EdnaApp> {
         CapiService.instance.listenTo(_eventRecordSource);
         // The colours of the HUD of the game are the colours of the app, and of
         // its clients.
-        HudColors().watch();
+        HudColors()
+          ..scheme = settings.hudScheme
+          ..watch();
         server.start(
           onActionRequest: actions.trigger,
           onAuthRequest: frontierAuth.handleAuthRequest,
           onAuthCallback: frontierAuth.handleCallback,
         );
+        _isServer = true;
       }
+      _configureMcp();
       if (!followsServer) {
         _sessionStorage.listenTo(_eventRecordSource);
       }
@@ -645,9 +653,27 @@ class _EdnaAppState extends State<EdnaApp> {
   late final Future<EdnaAppSettings> _settingsLoaded = EdnaAppSettings()
       .initialize();
 
+  /// Whether this instance reads the journal and serves it, see
+  /// `_resetEventSource`.
+  bool _isServer = false;
+
+  /// The MCP server runs on a server instance whose player turned it on.
+  void _configureMcp() {
+    final settings = EdnaAppSettings();
+    unawaited(
+      McpServer.instance.configure(
+        enabled: _isServer && settings.mcpEnabled,
+        token: settings.mcpToken,
+      ),
+    );
+  }
+
   void _onSettingsChanged() {
     if (!mounted) return;
     final settings = EdnaAppSettings();
+    _configureMcp();
+    // Only a server chooses the colours; clients take its.
+    if (_isServer) HudColors().scheme = settings.hudScheme;
     HudFx.enabled.value = settings.hudEffects;
     unawaited(LogStore.instance.limitTo(settings.logMaxBytes));
     final timesChanged = timeDisplay != settings.timeDisplay;

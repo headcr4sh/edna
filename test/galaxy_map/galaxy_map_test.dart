@@ -175,8 +175,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('result-Alpha Centauri')));
     await tester.pumpAndSettle();
-    expect(find.text('Allegiance: Federation'), findsOneWidget);
-    expect(find.text('Population: 1,234,567'), findsOneWidget);
+    expect(find.text('Allegiance'), findsOneWidget);
+    expect(find.text('Federation'), findsOneWidget);
+    expect(find.text('1,234,567'), findsOneWidget);
 
     // Remote matches follow once typing stopped.
     await tester.enterText(find.byKey(const ValueKey('galaxy-search')), 'colo');

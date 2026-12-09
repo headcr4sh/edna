@@ -145,4 +145,30 @@ const Map<String, String> deSettings = {
   'This Device': 'Dieses Gerät',
   'Volunteers who come to your aid: the Fuel Rats bring fuel when your tank runs dry, the Hull Seals repair hulls. Set up your accounts here to call them quickly.':
       'Freiwillige, die dir zu Hilfe kommen: Die Fuel Rats bringen Treibstoff, wenn dein Tank leer ist, die Hull Seals reparieren Hüllen. Richte hier deine Konten ein, um sie schnell zu rufen.',
+  'AI': 'KI',
+  'Model Context Protocol': 'Model Context Protocol',
+  'Lets an AI assistant on this computer, such as Claude, read what E.D.N.A. knows about your game through the Model Context Protocol (MCP). It can only read: it presses no keys and changes nothing. Off until you switch it on.':
+      'Lässt einen KI-Assistenten auf diesem Rechner, etwa Claude, über das Model Context Protocol (MCP) lesen, was E.D.N.A. über dein Spiel weiß. Er kann nur lesen: Er drückt keine Tasten und ändert nichts. Aus, bis du es einschaltest.',
+  'MCP Server': 'MCP-Server',
+  'Allow AI assistants': 'KI-Assistenten zulassen',
+  'Could not start: {error}': 'Konnte nicht starten: {error}',
+  'Only programs on this computer can connect, and only with the token below. Web pages cannot. What the assistant reads goes to the AI service it uses.':
+      'Nur Programme auf diesem Rechner können sich verbinden, und nur mit dem Token unten. Webseiten können es nicht. Was der Assistent liest, geht an den KI-Dienst, den er nutzt.',
+  'Token': 'Token',
+  'The assistant sends it as a bearer token in the Authorization header. A new token shuts out every assistant which has the old one.':
+      'Der Assistent sendet es als Bearer-Token im Authorization-Header. Ein neues Token sperrt jeden Assistenten aus, der das alte hat.',
+  'New token': 'Neues Token',
+  'Claude Code': 'Claude Code',
+  'Copies the command which adds E.D.N.A. to Claude Code, token included. Other assistants take the same address and header.':
+      'Kopiert den Befehl, der E.D.N.A. zu Claude Code hinzufügt, samt Token. Andere Assistenten nehmen dieselbe Adresse und denselben Header.',
+  'Colours': 'Farben',
+  'The colours of the HUD as set in the game, or one of your own. Your other devices show the same.':
+      'Die Farben des HUD wie im Spiel eingestellt, oder eigene. Deine anderen Geräte zeigen dieselben.',
+  'Chosen on the E.D.N.A. server this device is paired with.':
+      'Gewählt auf dem E.D.N.A.-Server, mit dem dieses Gerät gekoppelt ist.',
+  'As in the game': 'Wie im Spiel',
+  'Elite orange': 'Elite-Orange',
+  'Phosphor green': 'Phosphorgrün',
+  'Blue': 'Blau',
+  'White': 'Weiß',
 };

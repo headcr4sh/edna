@@ -123,7 +123,39 @@ final class HudColorMatrix {
   String toString() => 'HudColorMatrix($red, $green, $blue)';
 }
 
-/// The colours of the app: those of the HUD of Elite Dangerous.
+/// What the app is coloured like: the HUD of the game, or a colour the player
+/// chose for E.D.N.A. on its server.
+enum HudScheme {
+  /// The colours of the game, see [HudColorMatrix]: its HUD orange, or what
+  /// the player made of it in the configuration of the game.
+  game(null),
+
+  /// The orange of the HUD of Elite Dangerous, whatever the game is set to.
+  orange(HudColorMatrix.defaultHud),
+
+  /// The green of the phosphor of old computer screens.
+  green(Color(0xFF41FF5A)),
+
+  blue(Color(0xFF3FA9FF)),
+
+  white(Color(0xFFE6EDF2));
+
+  const HudScheme(this.color);
+
+  /// The accent of the scheme, `null` for [game], which takes the game's.
+  final Color? color;
+
+  /// The scheme called [name], `null` if there is none.
+  static HudScheme? tryParse(final Object? name) {
+    for (final s in values) {
+      if (s.name == name) return s;
+    }
+    return null;
+  }
+}
+
+/// The colours of the app: those of the HUD of Elite Dangerous, unless the
+/// player chose another [scheme].
 ///
 /// Where the game runs the matrix comes from its configuration file, see
 /// [watch]; clients take over what their server says, see
@@ -140,8 +172,46 @@ class HudColors extends ChangeNotifier {
 
   HudColorMatrix get matrix => _matrix;
 
+  HudScheme _scheme = HudScheme.game;
+
+  /// The scheme in use; [matrix] only counts for [HudScheme.game].
+  HudScheme get scheme => _scheme;
+
+  set scheme(final HudScheme value) {
+    if (value == _scheme) return;
+    _scheme = value;
+    notifyListeners();
+  }
+
   /// The colour of the HUD: what the app draws its accents in.
-  Color get accent => _matrix.apply(HudColorMatrix.defaultHud);
+  Color get accent => _scheme.color ?? _matrix.apply(HudColorMatrix.defaultHud);
+
+  /// [color] - green for good, red for danger - as the app shows it: the
+  /// game recolours those too, a scheme of E.D.N.A. leaves them be.
+  Color status(final Color color) =>
+      _scheme == HudScheme.game ? _matrix.apply(color) : color;
+
+  /// What a server tells its clients: the scheme and the matrix of the
+  /// game; `null` for the default HUD.
+  Map<String, Object?>? toJson() {
+    if (_scheme == HudScheme.game && _matrix.isStandard) return null;
+    return {
+      if (!_matrix.isStandard) ..._matrix.toJson(),
+      if (_scheme != HudScheme.game) 'scheme': _scheme.name,
+    };
+  }
+
+  /// Takes over what [toJson] made; `null` is the default HUD.
+  void applyJson(final Object? json) {
+    final matrix = HudColorMatrix.tryFromJson(json) ?? HudColorMatrix.standard;
+    final scheme =
+        HudScheme.tryParse(json is Map ? json['scheme'] : null) ??
+        HudScheme.game;
+    if (matrix == _matrix && scheme == _scheme) return;
+    _matrix = matrix;
+    _scheme = scheme;
+    notifyListeners();
+  }
 
   /// Uses [matrix], `null` for the default HUD.
   set matrix(final HudColorMatrix? matrix) {

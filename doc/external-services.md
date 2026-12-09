@@ -12,7 +12,8 @@ the gaps known.
 | Inara | [inara-cz.md](inara-cz.md) |
 | Spansh | [spansh.md](spansh.md) |
 | I.N.T.R.A. | [intra.md](intra.md) |
-| Fuel Rats, Hull Seals | [rescue-groups.md](rescue-groups.md) |
+| The Fuel Rats | [fuel-rats.md](fuel-rats.md) |
+| The Hull Seals | [hull-seals.md](hull-seals.md) |
 | gankers.org (link only) | [gankers-org.md](gankers-org.md) |
 | EDSY (link only) | [edsy.md](edsy.md) |
 | Coriolis (link only) | [coriolis.md](coriolis.md) |

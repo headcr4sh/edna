@@ -10,7 +10,7 @@ import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, ValueNotifier, debugPrint, kDebugMode;
+    show ChangeNotifier, ValueNotifier, debugPrint, kDebugMode, kProfileMode;
 import 'package:http/http.dart' as http;
 
 /// What became of the last attempt to send to EDDN.
@@ -92,8 +92,8 @@ final ValueNotifier<EddnUploadStatus?> serverEddnUploadStatus =
 /// * One message per request, in order. What could not be sent is tried
 ///   again, with a growing pause, and is kept over a restart; what EDDN
 ///   refuses is dropped.
-/// * Debug builds send to the test schemas (`.../test`), as EDDN asks of
-///   software under development.
+/// * Builds made for testing send to the test schemas (`.../test`), as EDDN
+///   asks of software under development, see [isTestBuild].
 ///
 /// Runs where the journal is read only.
 class EddnUpload with ChangeNotifier {
@@ -105,15 +105,39 @@ class EddnUpload with ChangeNotifier {
     final bool? testSchemas,
   }) : _client = (() => LoggingClient((client ?? http.Client.new)())),
        _settingsOverride = settings,
-       testSchemas = testSchemas ?? kDebugMode;
+       testSchemas = testSchemas ?? isTestBuild;
 
   static final EddnUpload instance = EddnUpload();
 
   /// At most this many messages wait; the oldest go first.
   static const int maxQueued = 500;
 
-  /// Events older than this are not sent: EDDN is for what is current.
+  /// Events older than this are not queued: EDDN is for what is current.
   static const Duration maxAge = Duration(minutes: 5);
+
+  /// Messages older than this when their turn comes are dropped rather than
+  /// sent: what waited over a restart or a long outage is old news.
+  static const Duration maxDelay = Duration(hours: 1);
+
+  /// How long to wait after an answer which says that the address itself is
+  /// wrong or closed to E.D.N.A. (403, 404, a redirect, ...): the messages
+  /// stay, but EDDN is not asked again soon.
+  static const Duration blockedPause = Duration(hours: 1);
+
+  /// Whether this build is one for testing: a debug or profile build, one
+  /// without a version (`ednaVersion`), or one built with
+  /// `--dart-define=EDNA_EDDN_TEST=true`.
+  static const bool isTestBuild =
+      kDebugMode ||
+      kProfileMode ||
+      ednaVersion == 'undefined' ||
+      bool.fromEnvironment('EDNA_EDDN_TEST');
+
+  /// The `softwareVersion` of the header: never `undefined`, which a build
+  /// without a version would say.
+  static const String softwareVersion = ednaVersion == 'undefined'
+      ? '0.0.0-unknown'
+      : ednaVersion;
 
   final http.Client Function() _client;
   final String url;
@@ -211,7 +235,7 @@ class EddnUpload with ChangeNotifier {
         'header': {
           'uploaderID': uploaderId(commander),
           'softwareName': 'E.D.N.A.',
-          'softwareVersion': ednaVersion,
+          'softwareVersion': softwareVersion,
           'gameversion': version,
           'gamebuild': _builder.gameBuild ?? '',
         },
@@ -244,19 +268,26 @@ class EddnUpload with ChangeNotifier {
     try {
       while (_queue.isNotEmpty && _settings.eddnSendData) {
         final message = _queue.first;
-        final outcome = await _post(message);
-        if (outcome == null) {
-          _retryLater();
-          return;
+        if (_stale(message)) {
+          _queue.removeAt(0);
+          continue;
         }
-        _queue.removeAt(0);
-        if (outcome) {
-          _sent++;
-          _backoff = Duration.zero;
-          _setResult(EddnUploadResult.ok);
-        } else {
-          _refused++;
-          _setResult(EddnUploadResult.refused);
+        switch (await _post(message)) {
+          case _Outcome.retry:
+            _retryLater();
+            return;
+          case _Outcome.blocked:
+            _retryLater(pause: blockedPause);
+            return;
+          case _Outcome.sent:
+            _queue.removeAt(0);
+            _sent++;
+            _backoff = Duration.zero;
+            _setResult(EddnUploadResult.ok);
+          case _Outcome.refused:
+            _queue.removeAt(0);
+            _refused++;
+            _setResult(EddnUploadResult.refused);
         }
       }
       _persist();
@@ -265,13 +296,23 @@ class EddnUpload with ChangeNotifier {
     }
   }
 
-  void _retryLater() {
+  /// Whether [message] is older than [maxDelay], by the time of its event.
+  static bool _stale(final Map<String, dynamic> message) {
+    final body = message['message'];
+    final at = DateTime.tryParse(body is Map ? '${body['timestamp']}' : '');
+    return at == null || DateTime.now().difference(at) > maxDelay;
+  }
+
+  void _retryLater({final Duration? pause}) {
     _persist();
-    _backoff = _backoff == Duration.zero
-        ? const Duration(seconds: 30)
-        : _backoff * 2 > const Duration(minutes: 15)
-        ? const Duration(minutes: 15)
-        : _backoff * 2;
+    _backoff =
+        pause ??
+        (_backoff == Duration.zero
+            // EDDN asks for a minute at least before a message is retried.
+            ? const Duration(minutes: 1)
+            : _backoff * 2 > const Duration(minutes: 15)
+            ? const Duration(minutes: 15)
+            : _backoff * 2);
     _setResult(EddnUploadResult.failed);
     _timer = Timer(_backoff, () => unawaited(flush()));
   }
@@ -282,9 +323,8 @@ class EddnUpload with ChangeNotifier {
     notifyListeners();
   }
 
-  /// `true` if EDDN took [message], `false` if it refused it (not worth
-  /// sending again), `null` if it should be tried again.
-  Future<bool?> _post(final Map<String, dynamic> message) async {
+  /// What became of [message], see [_Outcome].
+  Future<_Outcome> _post(final Map<String, dynamic> message) async {
     final client = _client();
     try {
       final response = await client
@@ -292,27 +332,41 @@ class EddnUpload with ChangeNotifier {
             Uri.parse(url),
             headers: {
               'Content-Type': 'application/json',
-              'User-Agent': 'E.D.N.A./$ednaVersion',
+              'User-Agent': 'E.D.N.A./$softwareVersion',
             },
             body: jsonEncode(message),
           )
           .timeout(const Duration(seconds: 30));
       final status = response.statusCode;
-      if (status == 200) return true;
-      if (status == 429 || status >= 500) return null;
+      if (status == 200) return _Outcome.sent;
+      if (status == 408 || status == 429 || status >= 500) {
+        return _Outcome.retry;
+      }
+      final schema = '${message[r'$schemaRef']}';
+      final body = response.body.length > 300
+          ? response.body.substring(0, 300)
+          : response.body;
       // 400 (invalid), 413 (too large), 426 (outdated schema): this message
       // will not do, however often it is sent. Told once per schema.
-      final schema = '${message[r'$schemaRef']}';
-      if (_refusedSchemas.add('$schema $status')) {
+      if (status == 400 || status == 413 || status == 426) {
+        if (_refusedSchemas.add('$schema $status')) {
+          debugPrint('E.D.N.A. EDDN: $schema refused ($status): $body');
+        }
+        return _Outcome.refused;
+      }
+      // Anything else - 403, 404, a redirect - says nothing about the
+      // message, but that EDDN is not where E.D.N.A. thinks or does not want
+      // it now: keep the messages and leave EDDN alone for a while.
+      if (_refusedSchemas.add('blocked $status')) {
         debugPrint(
-          'E.D.N.A. EDDN: $schema refused ($status): '
-          '${response.body.length > 300 ? response.body.substring(0, 300) : response.body}',
+          'E.D.N.A. EDDN: answered $status, pausing for '
+          '${blockedPause.inMinutes} min: $body',
         );
       }
-      return false;
+      return _Outcome.blocked;
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDDN: upload failed: $error');
-      return null;
+      return _Outcome.retry;
     } finally {
       client.close();
     }
@@ -337,4 +391,20 @@ class EddnUpload with ChangeNotifier {
       return null;
     }
   }
+}
+
+/// What became of a message sent to EDDN.
+enum _Outcome {
+  /// Taken.
+  sent,
+
+  /// Refused for what it is: not worth sending again.
+  refused,
+
+  /// Not taken now, for a reason of the moment: tried again soon.
+  retry,
+
+  /// Not taken, for a reason of the address or of E.D.N.A. itself: tried
+  /// again after [EddnUpload.blockedPause].
+  blocked,
 }

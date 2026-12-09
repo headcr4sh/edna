@@ -83,7 +83,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('result-Outer')));
     await tester.pump();
     expect(find.byKey(const ValueKey('card-centre')), findsOneWidget);
-    expect(find.text('▲ 30 ly'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('card-centre')),
+        matching: find.text('▲ 30 ly'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('in jump range'), findsOneWidget);
   });
 }

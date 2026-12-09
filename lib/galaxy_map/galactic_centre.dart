@@ -11,6 +11,12 @@ final galacticCentre = galaxyLandmarks.firstWhere(
   (final s) => s.name == 'Sagittarius A*',
 );
 
+/// Sol, in the middle of the Bubble, where most of humanity lives.
+final sol = galaxyLandmarks.firstWhere((final s) => s.name == 'Sol');
+
+/// Colonia, the second home of humanity, 22,000 ly out.
+final colonia = galaxyLandmarks.firstWhere((final s) => s.name == 'Colonia');
+
 /// How far the point ([x], [y], [z]) is from Sagittarius A*, in ly.
 double distanceToCentre(final double x, final double y, final double z) {
   final c = galacticCentre;
@@ -58,32 +64,62 @@ Color centreHeadingColor(final CentreHeading heading) => switch (heading) {
 };
 
 /// A small sign of how a jump of [jump] ly changes the distance to the
-/// centre by [delta] ly: ▲ +38 ly outward, ▼ 12 ly inward.
+/// centre by [delta] ly: ▲ +38 ly outward, ▼ 12 ly inward. With [place],
+/// the distance to that place instead, e.g. the Bubble.
 class CentreDeltaChip extends StatelessWidget {
-  const CentreDeltaChip({super.key, required this.delta, this.jump});
+  const CentreDeltaChip({
+    super.key,
+    required this.delta,
+    this.jump,
+    this.place,
+  });
 
   final double delta;
   final double? jump;
+
+  /// What the distance is to, if not the galactic centre.
+  final String? place;
 
   @override
   Widget build(final BuildContext context) {
     final heading = CentreHeading.of(delta, jump: jump);
     final color = centreHeadingColor(heading);
     final amount = formatLightYears(delta.abs());
+    final signed = '${delta >= 0 ? '+' : '−'}$amount';
+    final at = place;
     final (symbol, tooltip) = switch (heading) {
       CentreHeading.outward => (
         '▲',
-        tr('{distance} farther from the galactic centre', {'distance': amount}),
+        at == null
+            ? tr('{distance} farther from the galactic centre', {
+                'distance': amount,
+              })
+            : tr('{distance} farther from {place}', {
+                'distance': amount,
+                'place': at,
+              }),
       ),
       CentreHeading.inward => (
         '▼',
-        tr('{distance} closer to the galactic centre', {'distance': amount}),
+        at == null
+            ? tr('{distance} closer to the galactic centre', {
+                'distance': amount,
+              })
+            : tr('{distance} closer to {place}', {
+                'distance': amount,
+                'place': at,
+              }),
       ),
       CentreHeading.along => (
         '◆',
-        tr('About as far from the galactic centre ({distance})', {
-          'distance': '${delta >= 0 ? '+' : '−'}$amount',
-        }),
+        at == null
+            ? tr('About as far from the galactic centre ({distance})', {
+                'distance': signed,
+              })
+            : tr('About as far from {place} ({distance})', {
+                'distance': signed,
+                'place': at,
+              }),
       ),
     };
     return Tooltip(

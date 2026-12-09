@@ -1,4 +1,3 @@
-import 'package:edna/l10n/dates.dart';
 import 'dart:async' show Timer;
 import 'dart:math' as math;
 
@@ -13,6 +12,7 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show galaxyMapFocus;
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/status/system_card.dart' show SystemCard;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
@@ -480,7 +480,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
               left: 12,
               right: 12,
               bottom: 40,
-              child: _SystemCard(
+              child: SystemCard(
                 key: ValueKey('card-${_selected!.name}'),
                 system: _selected!,
                 from: widget.map.current,
@@ -600,190 +600,6 @@ class _ScaleBar extends StatelessWidget {
         ),
         Container(width: ly * pixelsPerLy, height: 3, color: EdnaTheme.orange),
       ],
-    );
-  }
-}
-
-class _SystemCard extends StatelessWidget {
-  /// How far [system] is from the galactic centre and - seen from where the
-  /// player is - whether it leads out or in, and whether it is in reach.
-  Widget _centreLine(final TextTheme theme) {
-    final s = system;
-    final f = from;
-    final away = from != null && f!.name != s.name;
-    final jump = away ? s.distanceTo(f) : null;
-    final range = jumpRange;
-    return Wrap(
-      key: const ValueKey('card-centre'),
-      spacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          tr('{distance} ly from the galactic centre', {
-            'distance': formatNumber(distanceToCentre(s.x, s.y, s.z).round()),
-          }),
-          style: theme.bodySmall,
-        ),
-        if (away)
-          CentreDeltaChip(
-            delta: centreDelta(f.x, f.y, f.z, s.x, s.y, s.z),
-            jump: jump,
-          ),
-        if (away && range != null && range > 0)
-          Text(
-            jump! <= range
-                ? tr('in jump range')
-                : tr('{n} jumps at least', {'n': (jump / range).ceil()}),
-            key: const ValueKey('card-reach'),
-            style: theme.bodySmall?.copyWith(
-              color: jump <= range ? EdnaTheme.ok : EdnaTheme.label,
-            ),
-          ),
-      ],
-    );
-  }
-
-  const _SystemCard({
-    super.key,
-    required this.system,
-    required this.from,
-    this.jumpRange,
-    required this.details,
-    required this.onClose,
-  });
-
-  final GalaxySystem system;
-  final GalaxySystem? from;
-  final double? jumpRange;
-  final Future<SystemDetails?> details;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(final BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final here = from != null && from!.name == system.name;
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.5,
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-      decoration: BoxDecoration(
-        color: EdnaTheme.panelBg,
-        border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    system.name,
-                    style: TextStyle(
-                      color: EdnaTheme.orange,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    '${system.x.toStringAsFixed(1)} / '
-                    '${system.y.toStringAsFixed(1)} / '
-                    '${system.z.toStringAsFixed(1)} ly',
-                    style: theme.bodySmall,
-                  ),
-                  if (from != null && !here)
-                    Text(
-                      tr('{distance} from {name}', {
-                        'distance': formatLightYears(system.distanceTo(from!)),
-                        'name': from!.name,
-                      }),
-                      style: theme.bodySmall,
-                    ),
-                  if (here) Text(tr('You are here'), style: theme.bodySmall),
-                  _centreLine(theme),
-                  if (system.visits != null)
-                    Text(
-                      system.lastVisit == null
-                          ? tr('Visited {count}×', {'count': system.visits})
-                          : tr('Visited {count}×, last on {date}', {
-                              'count': system.visits,
-                              'date': formatDate(system.lastVisit!),
-                            }),
-                      style: theme.bodySmall,
-                    ),
-                  FutureBuilder<SystemDetails?>(
-                    future: details,
-                    builder: (final context, final snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Padding(
-                          padding: EdgeInsets.only(top: 6),
-                          child: SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        );
-                      }
-                      final d = snapshot.data;
-                      if (d == null) {
-                        return Text(
-                          tr('Details are not available right now.'),
-                          style: theme.bodySmall,
-                        );
-                      }
-                      if (d.isEmpty) return const SizedBox.shrink();
-                      final rows = <(String, String)>[
-                        if (d.primaryStarType != null)
-                          (
-                            tr('Star'),
-                            d.primaryStarScoopable == true
-                                ? tr('{type} · scoopable', {
-                                    'type': d.primaryStarType,
-                                  })
-                                : '${d.primaryStarType}',
-                          ),
-                        if (d.allegiance != null)
-                          (tr('Allegiance'), d.allegiance!),
-                        if (d.government != null)
-                          (tr('Government'), d.government!),
-                        if (d.faction != null)
-                          (
-                            tr('Controlling faction'),
-                            '${d.faction}'
-                                '${d.factionState == null ? '' : ' (${d.factionState})'}',
-                          ),
-                        if (d.economy != null)
-                          (
-                            tr('Economy'),
-                            '${d.economy}'
-                                '${d.secondEconomy == null || d.secondEconomy == 'None' ? '' : ' / ${d.secondEconomy}'}',
-                          ),
-                        if (d.security != null) (tr('Security'), d.security!),
-                        if (d.population != null)
-                          (tr('Population'), formatNumber(d.population!)),
-                        if (d.permit != null) (tr('Permit'), d.permit!),
-                      ];
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (final (label, value) in rows)
-                              Text('$label: $value', style: theme.bodySmall),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-          IconButton(icon: const Icon(Icons.close), onPressed: onClose),
-        ],
-      ),
     );
   }
 }

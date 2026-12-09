@@ -13,6 +13,8 @@ import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/frontier/frontier_oauth.dart' show frontierBuiltInClientId;
 import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
+import 'package:edna/mcp/mcp_server.dart' show McpServer;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart' show serverConnectionIssue;
@@ -25,6 +27,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:edna/help/third_party.dart' show ThirdPartyCredit, dataServices;
 import 'package:edna/settings/preference_widgets.dart';
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
+import 'package:edna/theme/hud_colors.dart'
+    show HudColorMatrix, HudColors, HudScheme;
 
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
@@ -196,6 +200,22 @@ class _SettingsPageState extends State<SettingsPage> {
               credits: [_credit('EDCD/EDDN')],
               build: _eddnPanels,
             ),
+          // Only a server instance knows the game first hand: it is the one
+          // AI assistants ask, see `McpServer`.
+          if (server)
+            PreferenceCategory(
+              id: 'ai',
+              icon: Icons.smart_toy_outlined,
+              title: tr('AI'),
+              subtitle: tr('Model Context Protocol'),
+              explanation: tr(
+                'Lets an AI assistant on this computer, such as Claude, read '
+                'what E.D.N.A. knows about your game through the Model '
+                'Context Protocol (MCP). It can only read: it presses no keys '
+                'and changes nothing. Off until you switch it on.',
+              ),
+              build: _aiPanels,
+            ),
           // Every device keeps its own: whichever the player would call for
           // help from.
           PreferenceCategory(
@@ -291,6 +311,66 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
+          // Only a server chooses the colours; its clients show them.
+          if (_settings.mode == EdnaAppMode.server)
+            _SettingTile(
+              leading: const Icon(Icons.palette_outlined),
+              title: tr('Colours'),
+              description: Text(
+                tr(
+                  'The colours of the HUD as set in the game, or one of '
+                  'your own. Your other devices show the same.',
+                ),
+              ),
+              trailing: _PreferenceDropdown<HudScheme>(
+                key: const ValueKey('prefs-hud-scheme'),
+                value: _settings.hudScheme,
+                onChanged: (final HudScheme? value) {
+                  if (value != null) {
+                    setState(() => _settings.hudScheme = value);
+                  }
+                },
+                items: [
+                  for (final scheme in HudScheme.values)
+                    DropdownMenuItem(
+                      value: scheme,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            margin: const EdgeInsets.only(right: 8),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color:
+                                  scheme.color ??
+                                  HudColors().matrix.apply(
+                                    HudColorMatrix.defaultHud,
+                                  ),
+                            ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              hudSchemeName(scheme),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            )
+          else
+            _SettingTile(
+              leading: const Icon(Icons.palette_outlined),
+              title: tr('Colours'),
+              value: hudSchemeName(HudColors().scheme),
+              description: Text(
+                tr('Chosen on the E.D.N.A. server this device is paired with.'),
+              ),
+            ),
           _SettingTile(
             leading: const Icon(Icons.auto_awesome_outlined),
             title: tr('HUD Effects'),
@@ -751,6 +831,109 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   ];
 
+  List<Widget> _aiPanels() => [
+    PreferenceGroup(
+      title: tr('MCP Server'),
+      children: [
+        ListenableBuilder(
+          listenable: McpServer.instance,
+          builder: (final BuildContext context, final Widget? _) {
+            final mcp = McpServer.instance;
+            final url = mcp.url?.toString();
+            final token = _settings.mcpToken;
+            void copy(final String text) =>
+                unawaited(Clipboard.setData(ClipboardData(text: text)));
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _SettingTile(
+                  leading: const Icon(Icons.smart_toy_outlined),
+                  title: tr('Allow AI assistants'),
+                  value: _settings.mcpEnabled
+                      ? (mcp.error != null
+                            ? tr('Could not start: {error}', {
+                                'error': mcp.error,
+                              })
+                            : url)
+                      : null,
+                  description: Text(
+                    tr(
+                      'Only programs on this computer can connect, and only '
+                      'with the token below. Web pages cannot. What the '
+                      'assistant reads goes to the AI service it uses.',
+                    ),
+                  ),
+                  trailing: Switch(
+                    key: const ValueKey('mcp-enabled'),
+                    value: _settings.mcpEnabled,
+                    onChanged: (final bool enabled) => setState(() {
+                      _settings.mcpEnabled = enabled;
+                    }),
+                  ),
+                ),
+                if (_settings.mcpEnabled && token.isNotEmpty) ...[
+                  _SettingTile(
+                    leading: const Icon(Icons.key_outlined),
+                    title: tr('Token'),
+                    description: Text(
+                      tr(
+                        'The assistant sends it as a bearer token in the '
+                        'Authorization header. A new token shuts out every '
+                        'assistant which has the old one.',
+                      ),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const ValueKey('mcp-copy-token'),
+                          tooltip: tr('Copy'),
+                          icon: const Icon(Icons.copy),
+                          onPressed: () => copy(token),
+                        ),
+                        IconButton(
+                          key: const ValueKey('mcp-renew-token'),
+                          tooltip: tr('New token'),
+                          icon: const Icon(Icons.autorenew),
+                          onPressed: () =>
+                              setState(() => _settings.renewMcpToken()),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (url != null)
+                    _SettingTile(
+                      leading: const Icon(Icons.terminal),
+                      title: tr('Claude Code'),
+                      value:
+                          'claude mcp add --transport http edna $url '
+                          '--header "Authorization: Bearer …"',
+                      description: Text(
+                        tr(
+                          'Copies the command which adds E.D.N.A. to Claude '
+                          'Code, token included. Other assistants take the '
+                          'same address and header.',
+                        ),
+                      ),
+                      trailing: IconButton(
+                        key: const ValueKey('mcp-copy-command'),
+                        tooltip: tr('Copy'),
+                        icon: const Icon(Icons.copy),
+                        onPressed: () => copy(
+                          'claude mcp add --transport http edna $url '
+                          '--header "Authorization: Bearer $token"',
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    ),
+  ];
+
   List<Widget> _eddnPanels() => [
     PreferenceGroup(
       title: tr('Sharing'),
@@ -1085,6 +1268,15 @@ class _MatchNote extends StatelessWidget {
     );
   }
 }
+
+/// The name of [scheme] in the preferences.
+String hudSchemeName(final HudScheme scheme) => switch (scheme) {
+  HudScheme.game => tr('As in the game'),
+  HudScheme.orange => tr('Elite orange'),
+  HudScheme.green => tr('Phosphor green'),
+  HudScheme.blue => tr('Blue'),
+  HudScheme.white => tr('White'),
+};
 
 class _SettingTile extends StatelessWidget {
   const _SettingTile({

@@ -62,4 +62,20 @@ const Map<String, String> deRouteMining = {
       '{distance} Lj vom galaktischen Zentrum',
   'in jump range': 'in Sprungreichweite',
   '{n} jumps at least': 'mindestens {n} Sprünge',
+  '{distance} farther from {place}': '{distance} weiter entfernt von {place}',
+  '{distance} closer to {place}': '{distance} näher an {place}',
+  'About as far from {place} ({distance})':
+      'Etwa gleich weit von {place} entfernt ({distance})',
+  'Scoopable': 'Schöpfbar',
+  'Not scoopable': 'Nicht schöpfbar',
+  'Fuel unknown': 'Treibstoff unbekannt',
+  'Whether the main star gives fuel, as EDSM knows it':
+      'Ob der Hauptstern Treibstoff gibt, laut EDSM',
+  'Neutron star': 'Neutronenstern',
+  'No neutron star': 'Kein Neutronenstern',
+  'Whether the main star is a neutron star, whose jet cones supercharge the frame shift drive':
+      'Ob der Hauptstern ein Neutronenstern ist, dessen Jetkegel den Frameshift-Antrieb aufladen',
+  'Galactic centre': 'Galaktisches Zentrum',
+  'Bubble (Sol)': 'Bubble (Sol)',
+  'the Bubble': 'der Bubble',
 };
