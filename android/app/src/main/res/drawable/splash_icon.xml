@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon of the Android 12+ splash screen: 288 dp, of which the system
+     keeps the inner circle of 192 dp, where the round logo sits. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/launch_logo"
+    android:inset="48dp" />

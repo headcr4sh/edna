@@ -18,6 +18,7 @@ const _frontierClientSecretKey = 'frontier.clientSecret';
 const _frontierRedirectUriKey = 'frontier.redirectUri';
 const _frontierSessionKey = 'frontier.session';
 const _inaraApiKey = 'inara.apiKey';
+const _rescueKeyPrefix = 'rescue.';
 const _inaraSendDataKey = 'inara.sendData';
 const _edsmApiKey = 'edsm.apiKey';
 const _edsmSendDataKey = 'edsm.sendData';
@@ -322,6 +323,31 @@ class EdnaAppSettings with ChangeNotifier {
         );
         return false;
       },
+    );
+  }
+
+  /// What the player set up for a rescue group (`fuelRats`, `hullSeals`),
+  /// by [field]: `nickname`, the one registered with their account at the
+  /// group's website, or `server`, the IRC server to use. `null` if not set.
+  /// Never a password, see `RescueNetwork`.
+  String? rescueSetting(final String group, final String field) =>
+      _isInitialized
+      ? _preferences.getString('$_rescueKeyPrefix$group.$field')
+      : null;
+
+  void setRescueSetting(
+    final String group,
+    final String field,
+    final String? value,
+  ) {
+    final key = '$_rescueKeyPrefix$group.$field';
+    final f = value == null || value.isEmpty
+        ? _preferences.remove(key)
+        : _preferences.setString(key, value);
+    f.then(
+      (_) => notifyListeners(),
+      onError: (Object error, StackTrace stackTrace) =>
+          logger.e('Failed to save $key', error: error, stackTrace: stackTrace),
     );
   }
 

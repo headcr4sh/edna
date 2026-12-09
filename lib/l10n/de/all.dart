@@ -6,6 +6,9 @@ import 'package:edna/l10n/de/comms.dart' show deComms;
 import 'package:edna/l10n/de/feed.dart' show deFeed;
 import 'package:edna/l10n/de/eddn.dart' show deEddn;
 import 'package:edna/l10n/de/earnings.dart' show deEarnings;
+import 'package:edna/l10n/de/colonisation.dart' show deColonisation;
+import 'package:edna/l10n/de/powerplay.dart' show dePowerplay;
+import 'package:edna/l10n/de/emergency.dart' show deEmergency;
 import 'package:edna/l10n/de/survey.dart' show deSurvey;
 import 'package:edna/l10n/de/edsm.dart' show deEdsm;
 import 'package:edna/l10n/de/fleet.dart' show deFleet;
@@ -35,6 +38,9 @@ final Map<String, String> germanStrings = {
   ...deFleet,
   ...deRouteMining,
   ...deEarnings,
+  ...deColonisation,
+  ...dePowerplay,
+  ...deEmergency,
   ...deSurvey,
 };
 

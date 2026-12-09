@@ -1,0 +1,581 @@
+import 'dart:io' show File;
+
+import 'package:edna/data/kept_json_file.dart';
+
+/// A request about the colonisation state, which the instance reading the
+/// journal keeps: see `ColonisationCommands`.
+enum ColonisationOp {
+  /// Removes a construction site by hand, param `marketId`; see
+  /// [ColonisationTracker.remove].
+  remove,
+}
+
+/// The symbol of a commodity as the hold and the markets name it: the
+/// journal's `$CeramicComposites_name;` or `$ceramiccomposites_name;` become
+/// `ceramiccomposites`. The colonisation events are not consistent in case.
+String commoditySymbol(final String name) => name
+    .replaceFirst(RegExp(r'^\$'), '')
+    .replaceFirst(RegExp(r'_name;$'), '')
+    .toLowerCase();
+
+/// One commodity a construction site asks for.
+final class ConstructionResource {
+  const ConstructionResource({
+    required this.symbol,
+    required this.name,
+    required this.required,
+    required this.provided,
+    this.payment = 0,
+  });
+
+  /// See [commoditySymbol], e.g. `steel`.
+  final String symbol;
+
+  /// The name in the language of the game, e.g. `Steel`.
+  final String name;
+
+  /// Tons the site needs in all.
+  final int required;
+
+  /// Tons delivered so far, by everyone.
+  final int provided;
+
+  /// What the site pays per ton delivered.
+  final int payment;
+
+  /// Tons still missing.
+  int get remaining => required > provided ? required - provided : 0;
+
+  bool get done => remaining == 0;
+
+  ConstructionResource withProvided(final int value) => ConstructionResource(
+    symbol: symbol,
+    name: name,
+    required: required,
+    provided: value > required ? required : value,
+    payment: payment,
+  );
+
+  Map<String, Object?> toJson() => {
+    'symbol': symbol,
+    'name': name,
+    'required': required,
+    'provided': provided,
+    if (payment != 0) 'payment': payment,
+  };
+
+  static ConstructionResource? tryFromJson(final Object? j) {
+    if (j is! Map ||
+        j['symbol'] is! String ||
+        j['name'] is! String ||
+        j['required'] is! num ||
+        j['provided'] is! num) {
+      return null;
+    }
+    return ConstructionResource(
+      symbol: j['symbol'] as String,
+      name: j['name'] as String,
+      required: (j['required'] as num).toInt(),
+      provided: (j['provided'] as num).toInt(),
+      payment: j['payment'] is num ? (j['payment'] as num).toInt() : 0,
+    );
+  }
+}
+
+/// A construction site of colonisation - a station, port or settlement being
+/// built - as its depot told the last time the player docked there.
+final class ConstructionDepot {
+  const ConstructionDepot({
+    required this.marketId,
+    required this.updated,
+    this.station,
+    this.system,
+    this.progress = 0,
+    this.complete = false,
+    this.failed = false,
+    this.resources = const [],
+    this.contributed = const {},
+    this.lastContribution,
+  });
+
+  /// The `MarketID` of the depot, which names the site in the events.
+  final int marketId;
+
+  /// When the depot last told about itself.
+  final DateTime updated;
+
+  /// The name of the site, e.g. `Orbital Construction Site: Founders Rest`;
+  /// `null` if the player was not seen docking there.
+  final String? station;
+  final String? system;
+
+  /// From 0 to 1.
+  final double progress;
+  final bool complete;
+  final bool failed;
+  final List<ConstructionResource> resources;
+
+  /// Tons the commander delivered, by commodity symbol.
+  final Map<String, int> contributed;
+
+  /// The time of the last contribution taken into account: the journal is read
+  /// again from its start on every run, older ones are counted already.
+  final DateTime? lastContribution;
+
+  /// Whether the site still needs anything.
+  bool get active => !complete && !failed;
+
+  int get remaining => resources.fold(0, (a, r) => a + r.remaining);
+  int get required => resources.fold(0, (a, r) => a + r.required);
+  int get delivered => contributed.values.fold(0, (a, n) => a + n);
+
+  /// What is still missing, most first.
+  List<ConstructionResource> get missing =>
+      resources.where((r) => !r.done).toList()
+        ..sort((a, b) => b.remaining.compareTo(a.remaining));
+
+  ConstructionDepot copyWith({
+    final String? station,
+    final String? system,
+    final List<ConstructionResource>? resources,
+    final Map<String, int>? contributed,
+    final DateTime? lastContribution,
+  }) => ConstructionDepot(
+    marketId: marketId,
+    updated: updated,
+    station: station ?? this.station,
+    system: system ?? this.system,
+    progress: progress,
+    complete: complete,
+    failed: failed,
+    resources: resources ?? this.resources,
+    contributed: contributed ?? this.contributed,
+    lastContribution: lastContribution ?? this.lastContribution,
+  );
+
+  Map<String, Object?> toJson() => {
+    'marketId': marketId,
+    'updated': updated.toUtc().toIso8601String(),
+    'station': ?station,
+    'system': ?system,
+    'progress': progress,
+    if (complete) 'complete': true,
+    if (failed) 'failed': true,
+    'resources': [for (final r in resources) r.toJson()],
+    if (contributed.isNotEmpty) 'contributed': contributed,
+    if (lastContribution != null)
+      'lastContribution': lastContribution!.toUtc().toIso8601String(),
+  };
+
+  static ConstructionDepot? tryFromJson(final Object? j) {
+    if (j is! Map || j['marketId'] is! num) return null;
+    final updated = DateTime.tryParse('${j['updated']}');
+    if (updated == null) return null;
+    final resources = j['resources'];
+    final contributed = j['contributed'];
+    return ConstructionDepot(
+      marketId: (j['marketId'] as num).toInt(),
+      updated: updated,
+      station: j['station'] is String ? j['station'] as String : null,
+      system: j['system'] is String ? j['system'] as String : null,
+      progress: j['progress'] is num ? (j['progress'] as num).toDouble() : 0,
+      complete: j['complete'] == true,
+      failed: j['failed'] == true,
+      resources: [
+        if (resources is List)
+          for (final r in resources) ?ConstructionResource.tryFromJson(r),
+      ],
+      contributed: {
+        if (contributed is Map)
+          for (final e in contributed.entries)
+            if (e.value is num) '${e.key}': (e.value as num).toInt(),
+      },
+      lastContribution: DateTime.tryParse('${j['lastContribution']}'),
+    );
+  }
+}
+
+/// A system the commander claimed for colonisation.
+final class ColonisationClaim {
+  const ColonisationClaim({
+    required this.system,
+    required this.at,
+    this.address,
+    this.beaconDeployed = false,
+  });
+
+  final String system;
+  final int? address;
+
+  /// When the claim was made.
+  final DateTime at;
+
+  /// Whether the colonisation beacon is out, which starts the construction
+  /// of the primary port.
+  final bool beaconDeployed;
+
+  Map<String, Object?> toJson() => {
+    'system': system,
+    'address': ?address,
+    'at': at.toUtc().toIso8601String(),
+    if (beaconDeployed) 'beaconDeployed': true,
+  };
+
+  static ColonisationClaim? tryFromJson(final Object? j) {
+    if (j is! Map || j['system'] is! String) return null;
+    final at = DateTime.tryParse('${j['at']}');
+    if (at == null) return null;
+    return ColonisationClaim(
+      system: j['system'] as String,
+      address: j['address'] is num ? (j['address'] as num).toInt() : null,
+      at: at,
+      beaconDeployed: j['beaconDeployed'] == true,
+    );
+  }
+}
+
+/// The colonisation efforts of the commander: their claim and the
+/// construction sites they docked at.
+final class ColonisationState {
+  const ColonisationState({
+    this.claim,
+    this.depots = const [],
+    this.removed = const {},
+  });
+
+  final ColonisationClaim? claim;
+
+  /// The sites still under construction first, then the latest first.
+  final List<ConstructionDepot> depots;
+
+  /// The sites the player removed by hand, by market, with when: what the
+  /// depot told before stays away, what it tells later brings the site back.
+  final Map<int, DateTime> removed;
+
+  bool get isEmpty => claim == null && depots.isEmpty;
+
+  /// The site the player is most likely working on: the latest active one.
+  ConstructionDepot? get current {
+    for (final d in depots) {
+      if (d.active) return d;
+    }
+    return null;
+  }
+
+  Map<String, Object?> toJson() => {
+    if (claim != null) 'claim': claim!.toJson(),
+    'depots': [for (final d in depots) d.toJson()],
+    if (removed.isNotEmpty)
+      'removed': {
+        for (final e in removed.entries)
+          '${e.key}': e.value.toUtc().toIso8601String(),
+      },
+  };
+
+  static ColonisationState tryFromJson(final Object? j) {
+    if (j is! Map) return const ColonisationState();
+    final depots = j['depots'];
+    final removed = j['removed'];
+    return ColonisationState(
+      claim: ColonisationClaim.tryFromJson(j['claim']),
+      depots: [
+        if (depots is List)
+          for (final d in depots) ?ConstructionDepot.tryFromJson(d),
+      ],
+      removed: {
+        if (removed is Map)
+          for (final e in removed.entries)
+            if ((int.tryParse('${e.key}'), DateTime.tryParse('${e.value}'))
+                case (final id?, final at?))
+              id: at,
+      },
+    );
+  }
+}
+
+/// Folds the colonisation events of the journal into a [ColonisationState]:
+///
+/// * `ColonisationConstructionDepot`, written when the player opens the depot
+///   of a construction site, tells what the site still needs;
+/// * `ColonisationContribution` the commodities the player delivered;
+/// * `ColonisationSystemClaim`, `ColonisationSystemClaimRelease` and
+///   `ColonisationBeaconDeployed` the player's own claim;
+/// * `Docked` and `Location` name the site: the depot only tells its market.
+///
+/// A construction runs for days, longer than the journal the game keeps
+/// writing to, so the state can be kept in a file (see [load]). Events older
+/// than what is kept are skipped, which makes reading the journal again from
+/// its start on the next run harmless.
+class ColonisationTracker {
+  ColonisationTracker({final File? file})
+    : _kept = file == null ? null : KeptJsonFile(file);
+
+  /// Where the state is kept between runs; `null` keeps it in memory only.
+  final KeptJsonFile? _kept;
+
+  /// How long a site removed by hand is remembered as such: longer than the
+  /// journal which is read again on the next run reaches back.
+  static const rememberRemoved = Duration(days: 90);
+
+  /// How many construction sites are kept: the active ones always, the
+  /// finished ones as long as there is room.
+  static const keep = 12;
+
+  ColonisationState _state = const ColonisationState();
+  ColonisationState get state => _state;
+
+  /// The names of the stations the player docked at, by market.
+  final Map<int, (String?, String?)> _docks = {};
+
+  /// Events which came while [load] was reading: applied after it, so that
+  /// the file does not overwrite them.
+  List<Map<String, dynamic>>? _held;
+
+  void clear() {
+    _state = const ColonisationState();
+    _docks.clear();
+  }
+
+  /// Reads what [file] kept; a damaged file is no reason to fail. Returns
+  /// whether the state changed, by the file or by events [apply] held back
+  /// meanwhile.
+  Future<bool> load() async {
+    final kept = _kept;
+    if (kept == null) return false;
+    final held = _held = [];
+    var changed = false;
+    try {
+      if (await kept.read() case final json?) {
+        _state = ColonisationState.tryFromJson(json);
+        changed = !_state.isEmpty;
+      }
+    } finally {
+      _held = null;
+    }
+    for (final json in held) {
+      changed = apply(json) || changed;
+    }
+    return changed;
+  }
+
+  void _save() => _kept?.write(_state.toJson());
+
+  /// Waits for the state to be written, for tests.
+  Future<void> get saved => _kept?.written ?? Future.value();
+
+  /// Removes the site of [marketId] by hand - one finished long ago, or one
+  /// the player gave up on - at [now]. It stays away when the journal is read
+  /// again; opening its depot later brings it back. Returns whether there was
+  /// such a site.
+  bool remove(final int marketId, {final DateTime? now}) {
+    final site = _depotOf(marketId);
+    if (site == null) return false;
+    final at = (now ?? DateTime.now()).toUtc();
+    final since = at.subtract(rememberRemoved);
+    _state = ColonisationState(
+      claim: _state.claim,
+      depots: [
+        for (final d in _state.depots)
+          if (d.marketId != marketId) d,
+      ],
+      removed: {
+        for (final e in _state.removed.entries)
+          if (e.value.isAfter(since)) e.key: e.value,
+        // Not before the last word of the depot, whatever the clock says.
+        marketId: at.isAfter(site.updated) ? at : site.updated,
+      },
+    );
+    _save();
+    return true;
+  }
+
+  static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
+  static int _i(final Object? v) => v is num ? v.toInt() : 0;
+
+  /// Takes the journal event [json] into account; returns whether the state
+  /// changed.
+  bool apply(final Map<String, dynamic> json) {
+    if (_held case final held?) {
+      held.add(json);
+      return false;
+    }
+    final before = _state;
+    final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
+    if (at == null) return false;
+    switch (json['event']) {
+      case 'Docked':
+        _docked(json);
+      case 'Location':
+        if (json['Docked'] == true) _docked(json);
+      case 'ColonisationConstructionDepot':
+        _depot(json, at);
+      case 'ColonisationContribution':
+        _contribution(json, at);
+      case 'ColonisationSystemClaim':
+        final system = _s(json['StarSystem']);
+        final claim = _state.claim;
+        if (system == null || (claim != null && !at.isAfter(claim.at))) break;
+        _state = ColonisationState(
+          removed: _state.removed,
+          claim: ColonisationClaim(
+            system: system,
+            address: json['SystemAddress'] is num
+                ? (json['SystemAddress'] as num).toInt()
+                : null,
+            at: at,
+          ),
+          depots: _state.depots,
+        );
+      case 'ColonisationSystemClaimRelease':
+        final claim = _state.claim;
+        if (claim == null || !at.isAfter(claim.at)) break;
+        if (_s(json['StarSystem']) case final system?
+            when system != claim.system) {
+          break;
+        }
+        _state = ColonisationState(
+          depots: _state.depots,
+          removed: _state.removed,
+        );
+      case 'ColonisationBeaconDeployed':
+        final claim = _state.claim;
+        if (claim == null || claim.beaconDeployed || !at.isAfter(claim.at)) {
+          break;
+        }
+        _state = ColonisationState(
+          removed: _state.removed,
+          claim: ColonisationClaim(
+            system: claim.system,
+            address: claim.address,
+            at: claim.at,
+            beaconDeployed: true,
+          ),
+          depots: _state.depots,
+        );
+    }
+    if (identical(before, _state)) return false;
+    _save();
+    return true;
+  }
+
+  void _docked(final Map<String, dynamic> json) {
+    final id = json['MarketID'];
+    if (id is! num) return;
+    final station =
+        _s(json['StationName_Localised']) ?? _s(json['StationName']);
+    final system = _s(json['StarSystem']);
+    _docks[id.toInt()] = (station, system);
+    // A site known from an earlier run, now with its name.
+    final i = _state.depots.indexWhere((d) => d.marketId == id.toInt());
+    if (i < 0) return;
+    final d = _state.depots[i];
+    if (d.station == station && d.system == system) return;
+    _replace(d.copyWith(station: station, system: system));
+  }
+
+  void _depot(final Map<String, dynamic> json, final DateTime at) {
+    final id = json['MarketID'];
+    if (id is! num) return;
+    final marketId = id.toInt();
+    final old = _depotOf(marketId);
+    if (old != null && !at.isAfter(old.updated)) return;
+    final removed = _state.removed[marketId];
+    if (removed != null && !at.isAfter(removed)) return;
+    final names = _docks[marketId];
+    final list = json['ResourcesRequired'];
+    _replace(
+      ConstructionDepot(
+        marketId: marketId,
+        updated: at,
+        station: names?.$1 ?? old?.station,
+        system: names?.$2 ?? old?.system,
+        progress: json['ConstructionProgress'] is num
+            ? (json['ConstructionProgress'] as num).toDouble()
+            : old?.progress ?? 0,
+        complete: json['ConstructionComplete'] == true,
+        failed: json['ConstructionFailed'] == true,
+        resources: [
+          if (list is List)
+            for (final r in list)
+              if (r is Map && _s(r['Name']) != null)
+                ConstructionResource(
+                  symbol: commoditySymbol(r['Name'] as String),
+                  name: _s(r['Name_Localised']) ?? r['Name'] as String,
+                  required: _i(r['RequiredAmount']),
+                  provided: _i(r['ProvidedAmount']),
+                  payment: _i(r['Payment']),
+                ),
+        ],
+        contributed: old?.contributed ?? const {},
+        lastContribution: old?.lastContribution,
+      ),
+    );
+  }
+
+  void _contribution(final Map<String, dynamic> json, final DateTime at) {
+    final id = json['MarketID'];
+    final list = json['Contributions'];
+    if (id is! num || list is! List) return;
+    final old = _depotOf(id.toInt());
+    // A site the player never opened the depot of: nothing to add to.
+    if (old == null) return;
+    final last = old.lastContribution;
+    if (last != null && !at.isAfter(last)) return;
+    final contributed = {...old.contributed};
+    var resources = old.resources;
+    for (final c in list) {
+      if (c is! Map || _s(c['Name']) == null) continue;
+      final symbol = commoditySymbol(c['Name'] as String);
+      final amount = _i(c['Amount']);
+      if (amount <= 0) continue;
+      contributed[symbol] = (contributed[symbol] ?? 0) + amount;
+      // Shown at once; the next depot event tells the exact amounts.
+      if (at.isAfter(old.updated)) {
+        resources = [
+          for (final r in resources)
+            r.symbol == symbol ? r.withProvided(r.provided + amount) : r,
+        ];
+      }
+    }
+    _replace(
+      old.copyWith(
+        resources: resources,
+        contributed: contributed,
+        lastContribution: at,
+      ),
+    );
+  }
+
+  ConstructionDepot? _depotOf(final int marketId) {
+    for (final d in _state.depots) {
+      if (d.marketId == marketId) return d;
+    }
+    return null;
+  }
+
+  /// Puts [depot] in place of the one of its market, keeping the order and
+  /// the number of sites in check.
+  void _replace(final ConstructionDepot depot) {
+    final all = [
+      depot,
+      for (final d in _state.depots)
+        if (d.marketId != depot.marketId) d,
+    ];
+    final active = all.where((d) => d.active).toList()
+      ..sort((a, b) => b.updated.compareTo(a.updated));
+    final done = all.where((d) => !d.active).toList()
+      ..sort((a, b) => b.updated.compareTo(a.updated));
+    _state = ColonisationState(
+      claim: _state.claim,
+      // Back by a newer word of its depot.
+      removed: {
+        for (final e in _state.removed.entries)
+          if (e.key != depot.marketId) e.key: e.value,
+      },
+      depots: [
+        ...active,
+        ...done.take(keep - active.length < 0 ? 0 : keep - active.length),
+      ],
+    );
+  }
+}

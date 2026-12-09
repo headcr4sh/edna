@@ -14,8 +14,9 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
-// Handles "edna/window": toggleFullscreen (F11 in the app) switches the
-// window in and out of fullscreen and answers with the new state.
+// Handles "edna/window": toggleFullscreen (F11 and the fullscreen button in
+// the app, see lib/window/fullscreen.dart) switches the window in and out of
+// fullscreen and answers with the new state.
 static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
                              gpointer user_data) {
   GtkWindow* window = GTK_WINDOW(user_data);

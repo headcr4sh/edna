@@ -1,6 +1,8 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/input/game_action.dart' show GameAction;
+import 'package:edna/colonisation/colonisation_tracker.dart'
+    show ColonisationOp;
 import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkOp;
 import 'package:edna/galaxy_map/planned_route.dart' show PlannerOp;
 import 'package:edna/player_journal/status.dart' show Status;
@@ -632,6 +634,32 @@ final class BookmarkRequestMessage {
     final params = decoded['params'];
     if (op == null || params is! Map<String, Object?>) return null;
     return BookmarkRequestMessage(op, params);
+  }
+}
+
+/// A client asking its server about the colonisation state, see
+/// `ColonisationOp`.
+final class ColonisationRequestMessage {
+  const ColonisationRequestMessage(this.op, [this.params = const {}]);
+
+  final ColonisationOp op;
+  final Map<String, Object?> params;
+
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: 'colonisation',
+    'op': op.name,
+    'params': params,
+  });
+
+  static ColonisationRequestMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null || decoded[Protocol.typeField] != 'colonisation') {
+      return null;
+    }
+    final op = ColonisationOp.values.asNameMap()[decoded['op']];
+    final params = decoded['params'];
+    if (op == null || params is! Map<String, Object?>) return null;
+    return ColonisationRequestMessage(op, params);
   }
 }
 

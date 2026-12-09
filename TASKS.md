@@ -163,8 +163,9 @@ as of commit `2d12bb6`, plus the uncommitted galaxy-map work.
 | Scripting responder (Cottle) | Yes | n/a | replaced by visual rules (T21) |
 | Mining (prospector, refined) | Events | Mining page: last prospector in large type, highlighted materials per device, motherlode, tons refined per commodity and per hour, limpets; feed entry for motherlodes (`lib/mining/`) | present (no ring hotspots) |
 | Community goals | Events | Joined goals from the journal on the Galnet page (tier progress, contribution, percentile, reward, time left; `lib/community/`); CAPI goals on the Fleet & Carrier page | present |
-| Powerplay and factions (BGS) | Events | Controlling faction from EDSM only | partial |
-| Colonisation | Events | None | missing |
+| Powerplay and factions (BGS) | Events | Pledge, merits of the session, Powerplay state of the current system, factions and conflicts (`lib/powerplay/`, `powerplay_page.dart`) | present |
+| Colonisation | Events | Claim, beacon, construction sites with what they need, hold, trips and docked-market prices, kept between runs (`lib/colonisation/`, `colonisation_page.dart`) | present |
+| Emergency services | No | Fuel Rats and Hull Seals with what the ship needs, logos cached for a day, IRC account preferences (`lib/emergency/`, `emergency_page.dart`) | E.D.N.A. only |
 | Session earnings | No | Earnings page: credits per activity and per hour, expenses, latest payments, rebuy warning for unsold data (`lib/earnings/`) | E.D.N.A. only |
 | VoiceAttack, TTS, personalities | Yes | Excluded | excluded |
 
@@ -1158,7 +1159,20 @@ Powerplay ranks from `SessionStorage().cmdr`.
 - **Acceptance:** parse test, countdown test, widget test, German strings.
 - **Depends on:** none.
 
-### T28: System factions and powerplay state (BGS)
+### T28: System factions and powerplay state (BGS) (done)
+
+- **Done:** `lib/powerplay/powerplay_tracker.dart` folds `FSDJump`,
+  `Location` and `CarrierJump` into `SystemPolitics` (controlling power,
+  powers, `PowerplayState`, control progress, reinforcement and undermining,
+  `PowerplayConflictProgress`, factions by influence with their states,
+  happiness and reputation, conflicts) and sums `PowerplayMerits` of the
+  session (reset by `LoadGame`). State section `powerplay`. A "Powerplay" page
+  in the CMDR section (`lib/status/powerplay_page.dart`) shows the pledge,
+  the system and the factions. Field names checked against 4.x journals
+  (2026-12-09). `lib/powerplay/faction_watch.dart` keeps the faction states
+  of the last visit of up to 1,000 systems in `faction_states.json`; on a
+  revisit the feed (category `factions`) tells which states began and ended,
+  a warning for trouble (war, civil war, outbreak, ...).
 
 - **Why:** BGS and Powerplay players want to see faction influence, states and
   the controlling power of the current system. EDDI reports system state
@@ -1178,7 +1192,20 @@ Powerplay ranks from `SessionStorage().cmdr`.
   state names.
 - **Depends on:** none.
 
-### T29: Colonisation construction tracker
+### T29: Colonisation construction tracker (done)
+
+- **Done:** `lib/colonisation/colonisation_tracker.dart` folds
+  `ColonisationConstructionDepot`, `ColonisationContribution`,
+  `ColonisationSystemClaim`, `ColonisationSystemClaimRelease`,
+  `ColonisationBeaconDeployed` and `Docked` (the site's name) into the claim
+  and up to 12 construction sites, kept in `colonisation.json` between runs;
+  events older than what is kept are skipped, so reading the journal again
+  counts nothing twice. State section `colonisation`. A "Colonies" page in the
+  activities section (`lib/status/colonisation_page.dart`) shows progress,
+  what is missing next to the hold, trips left at the cargo capacity, and what
+  the docked market sells of it. Event formats from EDDI's samples of real
+  journals (2026-12-09): commodity names differ in case between the depot and
+  the contribution events.
 
 - **Why:** Colonisation runs need tons of specific commodities. Seeing what a
   depot still needs next to what's in the hold (cargo work) is high value for
@@ -1259,6 +1286,49 @@ Powerplay ranks from `SessionStorage().cmdr`.
   organic events; their field names are from the journal documentation as
   remembered. Values are the T16 estimates. No species values: there is no
   checked source for them, so valuable organisms are not ranked by credits.
+
+### T33: Emergency section: Fuel Rats, Hull Seals (done)
+
+- **Why:** Requested: a top-level navigation section linking to the player
+  groups who help commanders in distress, with their logos.
+- **Done:** `NavSection.emergency` with the Emergency page
+  (`lib/status/emergency_page.dart`, `lib/emergency/`): oxygen-timer advice
+  (quit to the menu first, as both groups ask), what to tell the rescuers
+  (CMDR, system, platform, mode; copyable), fuel and hull from the ship, and
+  a card per group whose call-to-action opens the group's own request form.
+  The card of the group the ship needs (low fuel, hull below 50 %)
+  is marked. Also available without a server, in the
+  app and the web client. Links open via `url_launcher` (`open_link.dart`).
+- **Logos:** not bundled, as none is licensed for redistribution: loaded
+  from each group's website and kept on disk (`logo_cache.dart`), believed
+  for 24 hours, then re-validated with `If-None-Match`/ETag; only a changed
+  logo is downloaded again. The web client gets them from the E.D.N.A.
+  server (`/emergency/logos/<id>`, `max-age=86400` plus ETag, 304 when
+  unchanged). No logo, no answer: a badge of our own and "Website not
+  reachable".
+- **Preferences:** per device, sections The Fuel Rats and The Hull Seals:
+  the IRC nickname registered with the account at the group's website
+  (checked against their nickname rules, derived from the CMDR name if
+  unset), the IRC server (Fuel Rats: nearest/EU/US) and a link to the
+  account's nickname page (`rescue_accounts.dart`). Never a password: Hull
+  Seals ask never to hand it out, and settings are stored unencrypted.
+- **SPEAR** (anti-ganking, "player driven ATR") was asked for too, then
+  removed: elitedangerous-spear.com answered "Account Suspended" and its
+  Discord invite had expired (checked December 2026).
+- **Future: embedded IRC client.** Both groups work cases on IRC:
+  Fuel Rats `irc.fuelrats.com` (or `irc.eu.`/`irc.us.`), 6697 TLS,
+  `#fuelrats`; Hull Seals `irc.hullseals.space`, 6697 TLS,
+  `#Repair-Requests`. Log in by SASL PLAIN with the stored nickname and a
+  password asked for at connect time (Fuel Rats also accept a client
+  certificate, SASL EXTERNAL, which would need no password). Cases cannot
+  be submitted by third parties (the Fuel Rats announcer checks the
+  referrer, the Hull Seals form signs its call to their bot), so the client
+  would join after the official form, as the client the form opens does;
+  client nicknames follow the Fuel Rats rules (`fuelRatsNickname`). The
+  Fuel Rats terms forbid bots and auto-responders without admin approval:
+  the client must only send what the player types. The Fuel Rats API has
+  OAuth (authorization code; client registration needs a developer
+  permission requested from them) if account data is ever wanted.
 
 ---
 

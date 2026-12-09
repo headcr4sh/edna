@@ -1,5 +1,6 @@
 import 'package:edna/app.dart' show EdnaApp;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/navigation.dart' show EdnaDrawerHeader;
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverLinkState;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -29,6 +30,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     expect(find.text('No connection to the server'), findsOneWidget);
+    // Told in the header, by the logo: not as yet another entry of the list.
+    expect(
+      find.descendant(
+        of: find.byType(EdnaDrawerHeader),
+        matching: find.text('No connection to the server'),
+      ),
+      findsOneWidget,
+    );
     // Nothing is hidden: every section is listed, the page tells.
     for (final section in [
       'CMDR',

@@ -1,0 +1,211 @@
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/station/station_services.dart' show MarketItem;
+import 'package:edna/status/colonisation_page.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+ConstructionDepot _site({final bool complete = false}) => ConstructionDepot(
+  marketId: 7,
+  updated: DateTime.utc(2025, 4, 11, 8),
+  station: 'Orbital Construction Site: Founders Rest',
+  system: 'Col 285 Sector PT-Q c5-24',
+  progress: complete ? 1 : 0.25,
+  complete: complete,
+  resources: const [
+    ConstructionResource(
+      symbol: 'steel',
+      name: 'Steel',
+      required: 6000,
+      provided: 2000,
+      payment: 5057,
+    ),
+    ConstructionResource(
+      symbol: 'water',
+      name: 'Water',
+      required: 700,
+      provided: 600,
+    ),
+    ConstructionResource(
+      symbol: 'polymers',
+      name: 'Polymers',
+      required: 500,
+      provided: 500,
+    ),
+  ],
+  contributed: const {'steel': 300},
+);
+
+Widget _host(final Widget view) => MaterialApp(home: Scaffold(body: view));
+
+void main() {
+  testWidgets('a site shows what is missing, the hold and the trips', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site()]),
+          hold: const {'steel': 400},
+          capacity: 720,
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      find.text('Orbital Construction Site: Founders Rest'),
+      findsOneWidget,
+    );
+    expect(find.text('25.0 %'), findsOneWidget);
+    // 4,000 + 100 t missing, 400 t aboard: (4,100 - 400) / 720 -> 6 trips.
+    final summary = tester.widget<Text>(
+      find.byKey(const ValueKey('colonisation-summary-7')),
+    );
+    expect(summary.data, contains('4,100 t still needed'));
+    expect(summary.data, contains('400 t of it in the hold'));
+    expect(summary.data, contains('6 more trips'));
+    expect(
+      find.byKey(const ValueKey('colonisation-need-steel')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('colonisation-need-water')),
+      findsOneWidget,
+    );
+    // Delivered in full: not listed, counted.
+    expect(
+      find.byKey(const ValueKey('colonisation-need-polymers')),
+      findsNothing,
+    );
+    expect(find.textContaining('1 of 3 commodities'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('colonisation-aboard-steel')),
+      findsOneWidget,
+    );
+    expect(find.text('You delivered 300 t'), findsOneWidget);
+  });
+
+  testWidgets('the docked market tells what to buy for the site', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site()]),
+          hold: const {'steel': 400},
+          market: const [
+            MarketItem(
+              symbol: 'steel',
+              name: 'Steel',
+              buyPrice: 4900,
+              stock: 10000,
+            ),
+            MarketItem(symbol: 'gold', name: 'Gold', buyPrice: 9000, stock: 5),
+            // Listed, but none to sell.
+            MarketItem(symbol: 'water', name: 'Water', buyPrice: 300),
+          ],
+          marketStation: 'Jameson Memorial',
+        ),
+      ),
+    );
+    expect(find.text('Buy here: Jameson Memorial'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('colonisation-buy-steel')),
+      findsOneWidget,
+    );
+    // Less what is aboard already.
+    expect(find.text('3,600 t needed'), findsOneWidget);
+    expect(find.byKey(const ValueKey('colonisation-buy-water')), findsNothing);
+    expect(find.byKey(const ValueKey('colonisation-buy-gold')), findsNothing);
+  });
+
+  testWidgets('a finished site and the claim', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(
+            claim: ColonisationClaim(
+              system: 'Col 285 Sector PT-Q c5-24',
+              at: DateTime.utc(2025, 4, 9),
+            ),
+            depots: [_site(complete: true)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('colonisation-claim')), findsOneWidget);
+    expect(
+      find.textContaining('deploy the colonisation beacon'),
+      findsOneWidget,
+    );
+    expect(find.text('Complete'), findsOneWidget);
+    expect(find.byKey(const ValueKey('colonisation-need-steel')), findsNothing);
+    expect(find.byKey(const ValueKey('colonisation-shopping')), findsNothing);
+  });
+
+  testWidgets('a site is removed by hand once the player confirms', (
+    tester,
+  ) async {
+    final removed = <int>[];
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site(complete: true)]),
+          onRemove: (id) async => removed.add(id),
+        ),
+      ),
+    );
+    // Cancelled: nothing happens.
+    await tester.tap(find.byKey(const ValueKey('colonisation-remove-7')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Remove Orbital Construction Site: Founders Rest?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(removed, isEmpty);
+    // Confirmed.
+    await tester.tap(find.byKey(const ValueKey('colonisation-remove-7')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('colonisation-remove-confirm')));
+    await tester.pumpAndSettle();
+    expect(removed, [7]);
+  });
+
+  testWidgets('a failed removal says why', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site()]),
+          onRemove: (id) async => throw Exception('no connection'),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('colonisation-remove-7')));
+    await tester.pumpAndSettle();
+    // An active site: the dialog warns.
+    expect(find.textContaining('still being built'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('colonisation-remove-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no connection'), findsOneWidget);
+  });
+
+  testWidgets('without a way to remove, there is no button', (tester) async {
+    await tester.pumpWidget(
+      _host(ColonisationView(state: ColonisationState(depots: [_site()]))),
+    );
+    expect(find.byKey(const ValueKey('colonisation-remove-7')), findsNothing);
+  });
+
+  testWidgets('nothing yet says how to begin', (tester) async {
+    await tester.pumpWidget(
+      _host(const ColonisationView(state: ColonisationState())),
+    );
+    expect(find.byKey(const ValueKey('colonisation-empty')), findsOneWidget);
+  });
+}

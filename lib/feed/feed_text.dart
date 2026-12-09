@@ -2,6 +2,7 @@ import 'package:edna/crime/crime_text.dart';
 import 'package:edna/feed/feed_model.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/powerplay/faction_text.dart' show factionStateName;
 import 'package:material_ui/material_ui.dart' show IconData, Icons;
 
 /// [entry] in words, in the language of this device.
@@ -127,6 +128,7 @@ String feedText(final FeedEntry entry) {
       'system': str('system'),
     }),
     'motherlode' => tr('Motherlode: {material}', {'material': str('material')}),
+    'factionState' => _factionState(a),
     'communityGoal' => tr('Community goal {title}: tier {tier} reached', {
       'title': str('title'),
       'tier': str('tier'),
@@ -156,6 +158,25 @@ String _engineerProgress(final Object? progress) => switch (progress) {
   _ => '${progress ?? '?'}',
 };
 
+/// A faction state change since the last visit, see `FactionWatch`.
+String _factionState(final Map<String, Object?> a) {
+  String states(final Object? v) => [
+    if (v is List)
+      for (final s in v) factionStateName('$s'),
+  ].join(', ');
+  final started = states(a['started']);
+  final ended = states(a['ended']);
+  final args = {
+    'faction': '${a['faction'] ?? '?'}',
+    'system': '${a['system'] ?? '?'}',
+    'started': started,
+    'ended': ended,
+  };
+  if (started.isEmpty) return tr('{faction} ({system}): {ended} ended', args);
+  if (ended.isEmpty) return tr('{faction} ({system}): {started} began', args);
+  return tr('{faction} ({system}): {started} began, {ended} ended', args);
+}
+
 /// The name of [category] in the language of the app.
 String feedCategoryName(final FeedCategory category) => switch (category) {
   FeedCategory.combat => tr('Combat'),
@@ -168,6 +189,7 @@ String feedCategoryName(final FeedCategory category) => switch (category) {
   FeedCategory.commander => tr('Commander'),
   FeedCategory.carrier => tr('Fleet carrier'),
   FeedCategory.mining => tr('Mining'),
+  FeedCategory.factions => tr('Factions'),
 };
 
 IconData feedCategoryIcon(final FeedCategory category) => switch (category) {
@@ -181,4 +203,5 @@ IconData feedCategoryIcon(final FeedCategory category) => switch (category) {
   FeedCategory.commander => Icons.military_tech_outlined,
   FeedCategory.carrier => Icons.directions_boat_outlined,
   FeedCategory.mining => Icons.diamond_outlined,
+  FeedCategory.factions => Icons.account_balance_outlined,
 };

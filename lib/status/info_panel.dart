@@ -1,3 +1,4 @@
+import 'package:edna/help/license_view.dart' show LicenseView;
 import 'package:edna/help/third_party.dart' show ThirdPartyView;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -28,8 +29,9 @@ import 'package:qr_flutter/qr_flutter.dart'
 
 /// [InfoPage] as a screen of its own, opened like the preferences are.
 ///
-/// A bottom navigation bar switches between the status (the default) and the
-/// third-party parts E.D.N.A. is built from, see [ThirdPartyView].
+/// A bottom navigation bar switches between the status (the default),
+/// E.D.N.A.'s own licence (see [LicenseView]) and the third-party parts
+/// E.D.N.A. is built from (see [ThirdPartyView]).
 class InfoScreen extends StatefulWidget {
   const InfoScreen({
     super.key,
@@ -41,7 +43,7 @@ class InfoScreen extends StatefulWidget {
   final String Function()? connectionLine;
   final List<String> Function()? webAddresses;
 
-  /// 0 for the status, 1 for the third-party parts.
+  /// 0 for the status, 1 for the licence, 2 for the third-party parts.
   final int initialTab;
 
   @override
@@ -54,7 +56,11 @@ class _InfoScreenState extends State<InfoScreen> {
   @override
   Widget build(final BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_tab == 0 ? tr('Status & Information') : tr('Third Party')),
+      title: Text(switch (_tab) {
+        1 => tr('License'),
+        2 => tr('Third Party'),
+        _ => tr('Status & Information'),
+      }),
     ),
     body: IndexedStack(
       index: _tab,
@@ -63,6 +69,7 @@ class _InfoScreenState extends State<InfoScreen> {
           connectionLine: widget.connectionLine,
           webAddresses: widget.webAddresses,
         ),
+        const LicenseView(),
         const ThirdPartyView(),
       ],
     ),
@@ -75,6 +82,11 @@ class _InfoScreenState extends State<InfoScreen> {
           icon: const Icon(Icons.info_outline),
           selectedIcon: const Icon(Icons.info),
           label: tr('Status'),
+        ),
+        NavigationDestination(
+          icon: const Icon(Icons.gavel_outlined),
+          selectedIcon: const Icon(Icons.gavel),
+          label: tr('License'),
         ),
         NavigationDestination(
           icon: const Icon(Icons.extension_outlined),

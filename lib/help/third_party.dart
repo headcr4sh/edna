@@ -28,7 +28,8 @@ final class ThirdPartyCredit {
   final String? licenseAsset;
 }
 
-/// The fonts and pictures bundled with E.D.N.A., see `assets/CREDITS.txt`.
+/// The fonts, pictures and game data bundled with E.D.N.A., see
+/// `assets/CREDITS.txt`.
 const List<ThirdPartyCredit> bundledAssets = [
   ThirdPartyCredit(
     name: 'Oxanium',
@@ -44,6 +45,25 @@ const List<ThirdPartyCredit> bundledAssets = [
     url:
         'https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png',
   ),
+  // Served to browsers by the web client itself, in place of Google Fonts:
+  // the engine's default font and the fallbacks for characters the bundled
+  // fonts lack, see tool/web_fallback_fonts.cmake.
+  ThirdPartyCredit(
+    name: 'Noto fonts and Roboto (web client)',
+    author:
+        'The Noto Project Authors, Adobe, Google, The Roboto Project Authors',
+    license: 'SIL Open Font License 1.1',
+    url: 'https://github.com/notofonts',
+    licenseAsset: 'assets/fonts/WebFallbackFonts-OFL.txt',
+  ),
+  // The ship modules and materials (lib/ship/module_catalogue.dart,
+  // lib/materials/material_catalogue.dart) are generated from it.
+  ThirdPartyCredit(
+    name: 'FDevIDs',
+    author: 'EDCD - Elite Dangerous Community Developers',
+    license: 'Community data, no licence stated',
+    url: 'https://github.com/EDCD/FDevIDs',
+  ),
 ];
 
 /// The services E.D.N.A. asks or reports to.
@@ -53,6 +73,14 @@ const List<ThirdPartyCredit> dataServices = [
     author: 'edsm.net',
     license: 'API',
     url: 'https://www.edsm.net',
+  ),
+  // Route plotting (neutron, galaxy), the nearest services and the best
+  // prices nearby, see DataKind.spanshRoute, spanshStations, spanshSystems.
+  ThirdPartyCredit(
+    name: 'Spansh',
+    author: 'spansh.co.uk',
+    license: 'API',
+    url: 'https://spansh.co.uk',
   ),
   ThirdPartyCredit(
     name: 'Inara',
@@ -72,8 +100,22 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://iniv.space',
   ),
+  // Linked from the emergency page, their logos shown from their own
+  // websites, see lib/emergency/emergency_services.dart.
   ThirdPartyCredit(
-    name: 'Galnet, Companion API',
+    name: 'The Fuel Rats (emergency page: link and logo)',
+    author: 'The Fuel Rats Mischief',
+    license: 'Website',
+    url: 'https://fuelrats.com',
+  ),
+  ThirdPartyCredit(
+    name: 'The Hull Seals (emergency page: link and logo)',
+    author: 'The Hull Seals',
+    license: 'Website',
+    url: 'https://hullseals.space',
+  ),
+  ThirdPartyCredit(
+    name: 'Frontier: account login, Companion API, Galnet, server status',
     author: 'Frontier Developments',
     license: 'API',
     url: 'https://www.elitedangerous.com',
@@ -101,6 +143,8 @@ Future<Map<String, List<LicenseEntry>>> collectLicenses() =>
       final byPackage = <String, List<LicenseEntry>>{};
       await for (final entry in LicenseRegistry.licenses) {
         for (final package in entry.packages) {
+          // E.D.N.A.'s own licence has a tab of its own, see `LicenseView`.
+          if (package == 'edna') continue;
           (byPackage[package] ??= []).add(entry);
         }
       }
@@ -161,7 +205,7 @@ class _ThirdPartyViewState extends State<ThirdPartyView> {
                 style: TextStyle(color: EdnaTheme.label),
               ),
             ),
-            section(tr('Fonts and artwork')),
+            section(tr('Fonts, artwork and data')),
             for (final c in bundledAssets) _CreditTile(credit: c),
             section(tr('Data services')),
             for (final c in dataServices) _CreditTile(credit: c),

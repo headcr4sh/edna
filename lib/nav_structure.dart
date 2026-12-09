@@ -8,7 +8,16 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// Nothing is ever left out: a page which cannot be shown now (the game is
 /// not running, the server is out of reach) says so itself.
-enum NavSection { cmdr, vehicle, activities, nav, comms, camera, news }
+enum NavSection {
+  cmdr,
+  vehicle,
+  activities,
+  nav,
+  comms,
+  camera,
+  news,
+  emergency,
+}
 
 /// One page of a [NavSection], an entry of the bottom navigation bar.
 class NavItem {
@@ -34,6 +43,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('crime', Icons.gavel, 'Legal'),
     NavItem('fleet', Icons.directions_boat_outlined, 'Fleet'),
     NavItem('wing', Icons.groups, 'Wing'),
+    NavItem('powerplay', Icons.bolt, 'Powerplay'),
   ],
   NavSection.vehicle: [
     NavItem('ship_controls', Icons.tune, 'Controls'),
@@ -48,6 +58,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
     NavItem('carrier', Icons.directions_boat_outlined, 'Carrier'),
     NavItem('earnings', Icons.payments_outlined, 'Earnings'),
+    NavItem('colonisation', Icons.construction, 'Colonies'),
   ],
   NavSection.nav: [
     NavItem('galaxy_map', Icons.blur_circular, 'Galaxy'),
@@ -68,6 +79,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('galnet_news', Icons.newspaper, 'Galnet'),
     NavItem('local_news', Icons.location_city, 'Local'),
   ],
+  NavSection.emergency: [NavItem('emergency', Icons.sos, 'Emergency')],
 };
 
 /// The section [page] belongs to; `null` for pages outside of the navigation
@@ -124,6 +136,7 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
       NavSection.comms => tr('Comms'),
       NavSection.camera => tr('Camera Suite'),
       NavSection.news => tr('News'),
+      NavSection.emergency => tr('Emergency'),
     };
 
 String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
@@ -139,6 +152,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),
       NavSection.news => tr('Galnet & Local News'),
+      NavSection.emergency => tr('Fuel Rats & Hull Seals'),
     };
 
 IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
@@ -150,10 +164,12 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
       NavSection.comms => Icons.forum_outlined,
       NavSection.camera => Icons.photo_camera,
       NavSection.news => Icons.newspaper,
+      NavSection.emergency => Icons.sos,
     };
 
 /// The side navigation: the sections, always all of them, the one of
-/// [currentPage] marked. [leading] and [trailing] add entries around them.
+/// [currentPage] marked. [trailing] adds entries after them; notices go in
+/// the [header], see [EdnaDrawerHeader].
 class EdnaSectionNavigation extends StatelessWidget {
   const EdnaSectionNavigation({
     super.key,
@@ -161,7 +177,6 @@ class EdnaSectionNavigation extends StatelessWidget {
     required this.location,
     required this.onSection,
     required this.header,
-    this.leading = const [],
     this.trailing = const [],
   });
 
@@ -171,7 +186,6 @@ class EdnaSectionNavigation extends StatelessWidget {
   /// Called with the section the player chose.
   final void Function(NavSection section) onSection;
   final Widget header;
-  final List<Widget> leading;
   final List<Widget> trailing;
 
   @override
@@ -181,12 +195,17 @@ class EdnaSectionNavigation extends StatelessWidget {
       tilePadding: EdgeInsets.zero,
       children: [
         header,
-        ...leading,
         for (final section in NavSection.values)
           ListTile(
             key: ValueKey('nav-section-${section.name}'),
             selected: section == current,
-            leading: Icon(sectionIcon(section, location)),
+            // Help in distress stands out, in the colour of danger.
+            leading: Icon(
+              sectionIcon(section, location),
+              color: section == NavSection.emergency && section != current
+                  ? EdnaTheme.danger
+                  : null,
+            ),
             title: Text(sectionTitle(section, location).toUpperCase()),
             subtitle: Text(sectionSubtitle(section, location)),
             onTap: () {

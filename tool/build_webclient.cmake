@@ -46,6 +46,8 @@ endif()
 
 if(NOT STALE)
   message(STATUS "E.D.N.A. web client: up to date")
+  # Fonts a run without internet could not fetch are tried again.
+  include("${CMAKE_CURRENT_LIST_DIR}/web_fallback_fonts.cmake")
   return()
 endif()
 
@@ -61,3 +63,7 @@ if(NOT RESULT EQUAL 0)
   message(WARNING "E.D.N.A. web client: the build failed (${RESULT}); "
                   "the app is assembled without an up to date web client.")
 endif()
+
+# The fonts the engine loads at runtime, served by E.D.N.A. instead of Google
+# Fonts, see web/flutter_bootstrap.js.
+include("${CMAKE_CURRENT_LIST_DIR}/web_fallback_fonts.cmake")

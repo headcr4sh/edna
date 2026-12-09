@@ -11,6 +11,7 @@ enum FeedCategory {
   commander,
   carrier,
   mining,
+  factions,
 }
 
 /// How much a feed entry matters: it decides its colour.

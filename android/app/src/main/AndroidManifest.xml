@@ -7,6 +7,14 @@
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation" />
     <uses-feature android:name="android.hardware.wifi.multicast" android:required="false" />
+    <!-- Links to websites (the emergency services, ...) open in the browser,
+         see lib/emergency/open_link.dart. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
    <application
         android:label="E.D.N.A."
         android:icon="@mipmap/ic_launcher">

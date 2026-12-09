@@ -175,6 +175,8 @@ const Map<String, String> deApp = {
   'Station dispatch • {date}': 'Stationsmeldung • {date}',
   'About E.D.N.A.': 'Über E.D.N.A.',
   'Third Party': 'Drittanbieter',
+  'License': 'Lizenz',
+  'The licence could not be read.': 'Die Lizenz konnte nicht gelesen werden.',
   'The journal is from game version {version}, older than E.D.N.A. '
           'supports. It is read anyway; some events may be missing or shown '
           'wrongly.':
@@ -199,7 +201,7 @@ const Map<String, String> deApp = {
       'E.D.N.A. baut auf der Arbeit anderer auf. Danke! Elite Dangerous ist '
       'eine Marke von Frontier Developments plc; E.D.N.A. stammt nicht von '
       'Frontier und wird von Frontier nicht unterstützt.',
-  'Fonts and artwork': 'Schriften und Grafiken',
+  'Fonts, artwork and data': 'Schriften, Grafiken und Daten',
   'Data services': 'Datendienste',
   'Libraries': 'Bibliotheken',
   'Libraries ({n})': 'Bibliotheken ({n})',

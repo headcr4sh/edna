@@ -89,6 +89,18 @@ void main() {
     expect((await get('/main.dart.js')).$2, contains('console'));
   });
 
+  test('serves the fallback fonts, which browsers would else fetch from '
+      'Google Fonts', () async {
+    const font = 'fonts/fallback/notocoloremoji/v39/abc.0.woff2';
+    File('${web.path}/$font')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('wOF2');
+    final response = await get('/$font');
+    expect(response.$1, 200);
+    expect(response.$2, 'wOF2');
+    expect(response.$3.contentType?.mimeType, 'font/woff2');
+  });
+
   test('refuses hidden files and paths leaving the directory', () async {
     expect((await get('/.secret')).$2, isNot('no'));
     final assets = WebClientAssets(web);

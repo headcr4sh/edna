@@ -18,6 +18,14 @@ for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   render "${pair#*:}" "android/app/src/main/res/mipmap-${pair%%:*}/ic_launcher.png"
 done
 
+# --- Android launch screen ---
+# The logo on the dark launch screen (see res/drawable/launch_background.xml
+# and res/drawable/splash_icon.xml): 192 dp, the circle Android 12+ keeps of a
+# splash icon without background.
+for pair in mdpi:192 hdpi:288 xhdpi:384 xxhdpi:576 xxxhdpi:768; do
+  render "${pair#*:}" "android/app/src/main/res/drawable-${pair%%:*}/launch_logo.png"
+done
+
 # --- iOS ---
 IOS=ios/Runner/Assets.xcassets/AppIcon.appiconset
 render 20   "$IOS/Icon-App-20x20@1x.png"
@@ -35,6 +43,11 @@ render 76   "$IOS/Icon-App-76x76@1x.png"
 render 152  "$IOS/Icon-App-76x76@2x.png"
 render 167  "$IOS/Icon-App-83.5x83.5@2x.png"
 render 1024 "$IOS/Icon-App-1024x1024@1x.png"
+# The logo on the dark launch screen (Base.lproj/LaunchScreen.storyboard): 192 pt.
+LAUNCH=ios/Runner/Assets.xcassets/LaunchImage.imageset
+render 192 "$LAUNCH/LaunchImage.png"
+render 384 "$LAUNCH/LaunchImage@2x.png"
+render 576 "$LAUNCH/LaunchImage@3x.png"
 
 # --- macOS ---
 MAC=macos/Runner/Assets.xcassets/AppIcon.appiconset

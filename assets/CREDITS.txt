@@ -2,11 +2,19 @@
   source: https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png
   author: "Univero" (https://elite-dangerous.fandom.com/wiki/User:Univero)
   licence: cc-by-sa
-- filename: icons/**/ed_logo_official.png
-  source: https://merch.elitedangerous.com/build/images/logos/elite-dangerous.svg
-  author: Frontier Developments
-  license: unknown
 - filename: fonts/Oxanium.ttf
   source: https://github.com/google/fonts/tree/main/ofl/oxanium
   author: Severin Meyer
   license: OFL-1.1 (see fonts/Oxanium-OFL.txt)
+- filename: (generated) lib/ship/module_catalogue.dart, lib/materials/material_catalogue.dart
+  source: https://github.com/EDCD/FDevIDs
+  author: EDCD - Elite Dangerous Community Developers
+  license: none stated in the repository
+- filename: (web client) fonts/fallback/**, fetched at build time by tool/web_fallback_fonts.cmake
+  source: https://fonts.google.com (Noto fonts, Roboto)
+  author: The Noto Project Authors, Adobe, Google, The Roboto Project Authors
+  license: OFL-1.1 (see fonts/WebFallbackFonts-OFL.txt)
+- filename: (not bundled) the logos of the emergency page, loaded from the groups' own websites when it is shown, see lib/emergency/emergency_services.dart
+  source: https://fuelrats.com, https://hullseals.space
+  author: The Fuel Rats Mischief and The Hull Seals
+  license: theirs; not redistributed with E.D.N.A.

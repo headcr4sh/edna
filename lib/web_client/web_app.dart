@@ -11,6 +11,9 @@ import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
+import 'package:edna/status/colonisation_page.dart';
+import 'package:edna/status/emergency_page.dart';
+import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
@@ -220,6 +223,9 @@ class _Page {
   final Widget Function() build;
 }
 
+/// The pages which need no server: help in distress is never out of reach.
+const _withoutServer = {'emergency'};
+
 const _needsGame = {
   'ship_controls',
   'ship_status',
@@ -240,8 +246,9 @@ class _WebShellState extends State<WebShell> {
   bool _seenAvailable = false;
 
   bool _viewable(final String page) =>
+      _withoutServer.contains(page) ||
       widget.connection.state == WebLinkState.connected &&
-      (SessionStorage().isGameRunning || !_needsGame.contains(page));
+          (SessionStorage().isGameRunning || !_needsGame.contains(page));
 
   /// Tells the visitor when the page they are on is gone and when it is back.
   /// The page stays selected, so it comes back by itself; going to another
@@ -392,6 +399,24 @@ class _WebShellState extends State<WebShell> {
         tr('Earnings'),
         Icons.payments_outlined,
         () => const EarningsPage(),
+      ),
+      'colonisation' => _Page(
+        id,
+        tr('Colonisation'),
+        Icons.construction,
+        () => const ColonisationPage(),
+      ),
+      'powerplay' => _Page(
+        id,
+        tr('Powerplay'),
+        Icons.bolt,
+        () => const PowerplayPage(),
+      ),
+      'emergency' => _Page(
+        id,
+        tr('Emergency'),
+        Icons.sos,
+        () => const EmergencyPage(),
       ),
       'carrier' => _Page(
         id,
@@ -551,15 +576,10 @@ class _WebShellState extends State<WebShell> {
           builder: (final context) => EdnaSectionNavigation(
             currentPage: _selected,
             location: location,
-            header: const EdnaDrawerHeader(),
+            header: connected
+                ? const EdnaDrawerHeader()
+                : EdnaDrawerHeader(notice: tr('No connection to the server')),
             onSection: (section) => _select(_sectionMemory.pageFor(section)),
-            leading: [
-              if (!connected)
-                ListTile(
-                  leading: const Icon(Icons.cloud_off),
-                  title: Text(tr('No connection to the server')),
-                ),
-            ],
             trailing: [
               const Divider(),
               ListTile(
@@ -592,7 +612,7 @@ class _WebShellState extends State<WebShell> {
                 actions: const [SizedBox.shrink()],
               ),
             Expanded(
-              child: !connected || gone
+              child: (!connected && !_withoutServer.contains(_selected)) || gone
                   ? _NotRunning(connected: connected)
                   : page.build(),
             ),

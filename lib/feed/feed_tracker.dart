@@ -2,6 +2,7 @@ import 'package:edna/chat/chat_model.dart' show cleanCommanderName;
 import 'package:edna/commander/ranks.dart' show RankKind;
 import 'package:edna/feed/feed_model.dart';
 import 'package:edna/missions/mission_model.dart' show Mission, MissionState;
+import 'package:edna/powerplay/faction_watch.dart' show FactionChange;
 
 /// Turns the journal - and the flags of Status.json, and the missions running
 /// out - into the entries of the feed: the visual counterpart of what EDDI
@@ -337,6 +338,41 @@ class FeedTracker {
     _lowFuel = lowFuel;
     return added;
   }
+
+  /// States which bring trouble to a system: their start is a warning.
+  static const _troubles = {
+    'Blight',
+    'Bust',
+    'CivilUnrest',
+    'CivilWar',
+    'Drought',
+    'Famine',
+    'InfrastructureFailure',
+    'Lockdown',
+    'NaturalDisaster',
+    'Outbreak',
+    'PirateAttack',
+    'Retreat',
+    'TerroristAttack',
+    'War',
+  };
+
+  /// An entry for a faction whose states changed since the last visit, see
+  /// `FactionWatch`.
+  bool factionStateChanged(final FactionChange change) => _add(
+    change.at,
+    'factionState',
+    FeedCategory.factions,
+    change.started.any(_troubles.contains)
+        ? FeedSeverity.warning
+        : FeedSeverity.info,
+    {
+      'system': change.system,
+      'faction': change.faction,
+      if (change.started.isNotEmpty) 'started': change.started,
+      if (change.ended.isNotEmpty) 'ended': change.ended,
+    },
+  );
 
   /// One entry per mission which has less than an hour left at [now].
   bool checkMissions(final List<Mission> missions, final DateTime now) {

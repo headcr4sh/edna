@@ -1,12 +1,17 @@
 import 'package:edna/status/info_panel.dart' show InfoScreen;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/app_settings.dart';
+import 'package:edna/help/license_view.dart';
 import 'package:edna/help/third_party.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:io' show File;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   testWidgets('the status screen opens on the status, the bar leads to '
       'third parties', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -21,9 +26,76 @@ void main() {
     await tester.tap(find.text('Third Party').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('credit-Oxanium')), findsOneWidget);
+    final edsm = find.byKey(
+      const ValueKey('credit-EDSM - Elite Dangerous Star Map'),
+    );
+    await tester.scrollUntilVisible(
+      edsm,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ThirdPartyView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(edsm, findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('credit-Spansh')),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ThirdPartyView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+  });
+
+  testWidgets('the licence tab sits between status and third parties', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await tester.runAsync(() => EdnaAppSettings().initialize());
+    await tester.pumpWidget(const MaterialApp(home: InfoScreen()));
+    final labels = tester
+        .widget<NavigationBar>(find.byKey(const ValueKey('info-nav')))
+        .destinations
+        .map((d) => (d as NavigationDestination).label)
+        .toList();
+    expect(labels, ['Status', 'License', 'Third Party']);
+
+    await tester.tap(find.text('License').last);
+    await tester.pump();
     expect(
-      find.byKey(const ValueKey('credit-EDSM - Elite Dangerous Star Map')),
+      find.descendant(of: find.byType(AppBar), matching: find.text('License')),
       findsOneWidget,
+    );
+    expect(find.byType(LicenseView), findsOneWidget);
+  });
+
+  testWidgets('the licence view shows the licence text', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LicenseView(text: Future.value('Copyright\n\nPermission\n')),
+        ),
+      ),
+    );
+    await tester.pump();
+    final shown = tester.widget<SelectableText>(
+      find.byKey(const ValueKey('edna-license-text')),
+    );
+    expect(shown.data, 'Copyright\n\nPermission');
+  });
+
+  test('the LICENSE file is bundled as it is', () async {
+    // A widget test above began the load under its fake clock, where it never
+    // ends; the bundle would hand out that load again.
+    rootBundle.evict(ednaLicenseAsset);
+    expect(
+      await rootBundle.loadString(ednaLicenseAsset),
+      File('LICENSE').readAsStringSync(),
     );
   });
 
@@ -38,7 +110,7 @@ void main() {
         const LicenseEntryWithLineBreaks(['path'], 'BSD path licence text'),
       ],
     });
-    await tester.binding.setSurfaceSize(const Size(360, 1400));
+    await tester.binding.setSurfaceSize(const Size(360, 2600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(

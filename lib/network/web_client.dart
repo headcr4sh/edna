@@ -121,6 +121,8 @@ class WebClientAssets {
       'svg' => ContentType('image', 'svg+xml'),
       'otf' => ContentType('font', 'otf'),
       'ttf' => ContentType('font', 'ttf'),
+      'woff' => ContentType('font', 'woff'),
+      'woff2' => ContentType('font', 'woff2'),
       'txt' => ContentType.text,
       _ => ContentType.binary,
     };

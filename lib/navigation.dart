@@ -23,7 +23,8 @@ String appBarText(final String page) {
     'wing' ||
     'comms' ||
     'feed' ||
-    'crime' => [if (cmdr != null) 'CMDR $cmdr', ?system],
+    'crime' ||
+    'emergency' => [if (cmdr != null) 'CMDR $cmdr', ?system],
     'fleet' => [
       if (session.capi?.carrier case final c?) c.callsign,
       if ((session.capi?.ships.length ?? 0) > 0)
@@ -53,6 +54,20 @@ String appBarText(final String page) {
     ],
     'earnings' => [
       if (!session.earnings.isEmpty) formatCredits(session.earnings.net),
+    ],
+    'colonisation' => [
+      if (session.colonisation.current case final site?) ...[
+        ?site.station,
+        '${(site.progress * 100).clamp(0, 100).toStringAsFixed(0)} %',
+      ] else
+        ?session.colonisation.claim?.system,
+    ],
+    'powerplay' => [
+      ?session.powerplay.system?.system,
+      if (session.powerplay.sessionMerits != 0)
+        tr('{merits} merits', {
+          'merits': formatNumber(session.powerplay.sessionMerits),
+        }),
     ],
     'galaxy_map' => [
       session.galaxyMap?.current?.name ?? tr('Position unknown'),
@@ -163,8 +178,18 @@ class EdnaAppBarTitle extends StatelessWidget {
 }
 
 /// The top of the navigation: the logo between thin lines of the HUD colour.
+///
+/// Under the name it tells a [notice], such as a lost connection to the
+/// server, with an optional [noticeDetail]. The room for it is always kept, so
+/// that nothing moves or changes size when a notice comes or goes.
 class EdnaDrawerHeader extends StatelessWidget {
-  const EdnaDrawerHeader({super.key});
+  const EdnaDrawerHeader({super.key, this.notice, this.noticeDetail});
+
+  final String? notice;
+  final String? noticeDetail;
+
+  /// The height kept for the notice: two lines of its text.
+  static const double _noticeHeight = 32;
 
   @override
   Widget build(final BuildContext context) => Container(
@@ -198,20 +223,69 @@ class EdnaDrawerHeader extends StatelessWidget {
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: Text(
-            'E.D.N.A.',
-            style: TextStyle(
-              fontFamily: EdnaTheme.fontFamily,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 4,
-              color: EdnaTheme.orange,
-            ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // One line, whatever the width: the notice below keeps its room.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'E.D.N.A.',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: EdnaTheme.fontFamily,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 4,
+                    color: EdnaTheme.orange,
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: _noticeHeight,
+                child: notice == null ? null : _notice(notice!),
+              ),
+            ],
           ),
         ),
       ],
     ),
   );
+
+  Widget _notice(final String text) {
+    final style = TextStyle(fontSize: 11, height: 1.3, color: EdnaTheme.warn);
+    return Column(
+      key: const ValueKey('nav-notice'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.cloud_off, size: 13, color: EdnaTheme.warn),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        if (noticeDetail != null)
+          Text(
+            noticeDetail!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(
+              color: EdnaTheme.warn.withValues(alpha: 0.75),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 /// A page some part of the app wants shown, e.g. the galaxy map from the
@@ -251,6 +325,9 @@ const Map<String, String> navSubtitles = {
   'route': 'Plotted Jumps & Fuel Stars',
   'mining': 'Prospector & Refinery',
   'earnings': 'Credits of This Session',
+  'colonisation': 'Claims & Construction Sites',
+  'powerplay': 'Pledge, System & Factions',
+  'emergency': 'Fuel Rats & Hull Seals',
   'survey': 'Honk, Scan, Map & Sample',
   'cargo': 'Hold & Selling Prices',
   'materials': 'Raw, Manufactured & Encoded',

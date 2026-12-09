@@ -1,0 +1,47 @@
+/// The German texts of the colonisation page.
+const Map<String, String> deColonisation = {
+  'Colonisation': 'Kolonisierung',
+  'Colonies': 'Kolonien',
+  'Claims & Construction Sites': 'Ansprüche & Baustellen',
+  'No colonisation yet. Claim a system at a System Colonisation Ship, or '
+          'dock at a construction site and open its depot: what it still '
+          'needs shows here.':
+      'Noch keine Kolonisierung. Beanspruche ein System an einem '
+      'Systemkolonisierungsschiff oder docke an einer Baustelle an und öffne '
+      'ihr Depot: Was sie noch braucht, steht dann hier.',
+  'Your claim': 'Dein Anspruch',
+  'Beacon deployed: the primary port is being built.':
+      'Leuchtfeuer ausgesetzt: Der Hauptraumhafen wird gebaut.',
+  'Fly there and deploy the colonisation beacon to start building the '
+          'primary port.':
+      'Fliege hin und setze das Kolonisierungs-Leuchtfeuer aus, um den Bau '
+      'des Hauptraumhafens zu beginnen.',
+  'Buy here': 'Hier kaufen',
+  'Buy here: {station}': 'Hier kaufen: {station}',
+  'What this market sells of what {site} still needs.':
+      'Was dieser Markt von dem verkauft, was {site} noch braucht.',
+  'the construction site': 'die Baustelle',
+  '{need} t needed': '{need} t benötigt',
+  '{stock} t': '{stock} t',
+  'Construction site': 'Baustelle',
+  '{tons} t still needed': 'noch {tons} t benötigt',
+  '{tons} t of it in the hold': 'davon {tons} t im Frachtraum',
+  '1 more trip': 'noch 1 Fahrt',
+  '{n} more trips': 'noch {n} Fahrten',
+  'You delivered {tons} t': 'Du hast {tons} t geliefert',
+  'As of {time}': 'Stand {time}',
+  '{done} of {all} commodities delivered in full':
+      '{done} von {all} Waren vollständig geliefert',
+  '{tons} t aboard': '{tons} t an Bord',
+  '{left} t missing of {all} t': '{left} t fehlen von {all} t',
+  'Pays {credits} per ton': 'Zahlt {credits} pro Tonne',
+  'Remove this site': 'Diese Baustelle entfernen',
+  'Remove {site}?': '{site} entfernen?',
+  'The site is still being built. It comes back the next time you open its '
+          'depot.':
+      'Die Baustelle wird noch gebaut. Sie kommt zurück, sobald du ihr Depot '
+      'wieder öffnest.',
+  'It comes back the next time you open its depot.':
+      'Sie kommt zurück, sobald du ihr Depot wieder öffnest.',
+  'the colonisation request': 'die Kolonisierungsanfrage',
+};

@@ -327,6 +327,11 @@ class WebClientConnection extends ChangeNotifier
   Future<void> sendBookmark(final BookmarkRequestMessage request) =>
       _send(request.encode(), tr('the bookmark request'));
 
+  /// Asks the server about the colonisation state, see
+  /// `ColonisationCommands`.
+  Future<void> sendColonisation(final ColonisationRequestMessage request) =>
+      _send(request.encode(), tr('the colonisation request'));
+
   @override
   Future<void> requestLogin() => _send(
     const AuthRequestMessage(AuthRequest.login).encode(),

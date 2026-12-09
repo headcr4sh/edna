@@ -57,6 +57,10 @@ import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
+import 'package:edna/status/colonisation_page.dart';
+import 'package:edna/status/emergency_page.dart';
+import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/local_news_page.dart';
@@ -101,6 +105,9 @@ class _EdnaAppState extends State<EdnaApp> {
     'route': () => const RoutePage(),
     'mining': () => const MiningPage(),
     'earnings': () => const EarningsPage(),
+    'colonisation': () => const ColonisationPage(),
+    'powerplay': () => const PowerplayPage(),
+    'emergency': () => const EmergencyPage(),
     'survey': () => const SurveyPage(),
     'wing': () => const WingPage(),
     'camera_suite': () => const CameraSuitePage(),
@@ -172,6 +179,8 @@ class _EdnaAppState extends State<EdnaApp> {
     'route',
     'mining',
     'earnings',
+    'colonisation',
+    'powerplay',
     'survey',
     'wing',
     'camera_suite',
@@ -292,6 +301,9 @@ class _EdnaAppState extends State<EdnaApp> {
     'route' => tr('Route'),
     'mining' => tr('Mining'),
     'earnings' => tr('Earnings'),
+    'colonisation' => tr('Colonisation'),
+    'powerplay' => tr('Powerplay'),
+    'emergency' => tr('Emergency'),
     'survey' => tr('Exploration'),
     'camera_suite' => tr('Camera Suite'),
     'gallery' => tr('Gallery'),
@@ -444,6 +456,7 @@ class _EdnaAppState extends State<EdnaApp> {
       RemoteData.instance.remote = null;
       PlannerCommands.instance.remote = null;
       BookmarkCommands.instance.remote = null;
+      ColonisationCommands.instance.remote = null;
       var followsServer = false;
 
       if (mode == EdnaAppMode.dummy) {
@@ -482,6 +495,7 @@ class _EdnaAppState extends State<EdnaApp> {
           RemoteData.instance.remote = source.fetchData;
           PlannerCommands.instance.remote = source.sendPlanner;
           BookmarkCommands.instance.remote = source.sendBookmark;
+          ColonisationCommands.instance.remote = source.sendColonisation;
           _eventRecordSource = source;
           // Actions are not triggered here but sent to the server, which has the
           // key bindings of the player and presses the keys on the machine the
@@ -744,19 +758,16 @@ class _EdnaAppState extends State<EdnaApp> {
                 navigation: EdnaSectionNavigation(
                   currentPage: _currentPage,
                   location: _location,
-                  header: const EdnaDrawerHeader(),
-                  onSection: (section) =>
-                      currentPage = _sectionMemory.pageFor(section),
                   // Nothing of what the server tells can be shown without
                   // it: say why the pages are empty.
-                  leading: [
-                    if (_followsServer && !_serverReachable)
-                      ListTile(
-                        leading: const Icon(Icons.cloud_off),
-                        title: Text(tr('No connection to the server')),
-                        subtitle: Text(describeServerLink()),
-                      ),
-                  ],
+                  header: _followsServer && !_serverReachable
+                      ? EdnaDrawerHeader(
+                          notice: tr('No connection to the server'),
+                          noticeDetail: describeServerLink(),
+                        )
+                      : const EdnaDrawerHeader(),
+                  onSection: (section) =>
+                      currentPage = _sectionMemory.pageFor(section),
                 ),
               ),
             );

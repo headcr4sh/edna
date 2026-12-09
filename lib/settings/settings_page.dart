@@ -3,6 +3,9 @@ import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show unawaited;
 
 import 'package:edna/app_settings.dart';
+import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/emergency/rescue_accounts.dart';
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/app_mode.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/frontier/frontier_oauth.dart' show frontierBuiltInClientId;
@@ -580,6 +583,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ],
             ),
+          // Every device keeps its own: whichever the player would call for
+          // help from.
+          _rescueSection(fuelRatsNetwork, 'The Fuel Rats'),
+          _rescueSection(hullSealsNetwork, 'The Hull Seals'),
           // Expert mode only reveals the Frontier login, which only a server
           // performs: for clients and dummies the switch would do nothing.
           if (_settings.mode == EdnaAppMode.server)
@@ -647,33 +654,143 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Lets the player enter a text for a preference, e.g. the id Frontier gave
   /// their application, see `_showJournalDirectoryDialog`.
+  /// The account of the player at a rescue group, as the group's docs
+  /// describe it, see [RescueNetwork]: the nickname registered there and the
+  /// IRC server. No password: an IRC client asks for it when it connects.
+  SettingsSection _rescueSection(
+    final RescueNetwork network,
+    final String title,
+  ) {
+    final group = network.service.name;
+    final nickname = _settings.rescueSetting(group, 'nickname');
+    final cmdr = SessionStorage().commander?.name;
+    final derived = cmdr == null ? null : fuelRatsNickname(cmdr);
+    final server = network.server(_settings.rescueSetting(group, 'server'));
+    final host = Uri.parse(network.nicknamePage).host;
+    return SettingsSection(
+      title: Text(title),
+      tiles: [
+        CustomSettingsTile(
+          child: _SettingTile(
+            leading: const Icon(Icons.badge_outlined),
+            title: tr('IRC Nickname'),
+            value: nickname?.isNotEmpty == true
+                ? nickname
+                : derived != null
+                ? tr('Not set - {nick} from your commander name', {
+                    'nick': derived,
+                  })
+                : tr('Not set'),
+            description: Text(
+              tr(
+                'The nickname registered with your account at {site} - '
+                'there, not with NickServ. E.D.N.A. would talk to the group '
+                'by it on IRC, logging in by SASL. Your password is never '
+                'kept: it is asked for when connecting.',
+                {'site': host},
+              ),
+            ),
+            onTap: () => _showTextDialog(
+              title: tr('{group} IRC Nickname', {'group': title}),
+              hint:
+                  derived ??
+                  tr('Nickname registered at {site}', {'site': host}),
+              value: nickname,
+              problem: (final value) => nicknameProblem(network, value),
+              save: (final value) =>
+                  _settings.setRescueSetting(group, 'nickname', value),
+            ),
+          ),
+        ),
+        CustomSettingsTile(
+          child: _SettingTile(
+            leading: const Icon(Icons.dns_outlined),
+            title: tr('IRC Server'),
+            value: network.servers.length == 1
+                ? '${server.host}:${server.port} (TLS)'
+                : null,
+            description: Text(
+              tr('Where to reach them; cases are worked in {channel}.', {
+                'channel': network.channel,
+              }),
+            ),
+            trailing: network.servers.length == 1
+                ? null
+                : _PreferenceDropdown<String>(
+                    key: ValueKey('rescue-server-$group'),
+                    value: server.host,
+                    onChanged: (final value) => setState(
+                      () => _settings.setRescueSetting(
+                        group,
+                        'server',
+                        value == network.servers.first.host ? null : value,
+                      ),
+                    ),
+                    items: [
+                      for (final s in network.servers)
+                        DropdownMenuItem(
+                          value: s.host,
+                          child: Text(tr(s.region)),
+                        ),
+                    ],
+                  ),
+          ),
+        ),
+        CustomSettingsTile(
+          child: _SettingTile(
+            leading: const Icon(Icons.open_in_new),
+            title: tr('Account & Nicknames'),
+            value: network.nicknamePage,
+            description: Text(
+              tr(
+                'Opens your account at {site}, where nicknames are '
+                'registered.',
+                {'site': host},
+              ),
+            ),
+            onTap: () => unawaited(openLink(Uri.parse(network.nicknamePage))),
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _showTextDialog({
     required final String title,
     required final String hint,
     required final String? value,
     required final void Function(String value) save,
     final bool obscure = false,
+    final String? Function(String value)? problem,
   }) async {
     final textController = TextEditingController(text: value ?? '');
     final newText = await showDialog<String>(
       context: context,
-      builder: (final context) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: textController,
-          obscureText: obscure,
-          decoration: InputDecoration(hintText: hint),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(tr('Cancel')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(textController.text),
-            child: Text(tr('Save')),
-          ),
-        ],
+      builder: (final context) => ListenableBuilder(
+        listenable: textController,
+        builder: (final context, _) {
+          final error = problem?.call(textController.text.trim());
+          return AlertDialog(
+            title: Text(title),
+            content: TextField(
+              controller: textController,
+              obscureText: obscure,
+              decoration: InputDecoration(hintText: hint, errorText: error),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(tr('Cancel')),
+              ),
+              TextButton(
+                onPressed: error != null
+                    ? null
+                    : () => Navigator.of(context).pop(textController.text),
+                child: Text(tr('Save')),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (newText != null) {
@@ -725,6 +842,7 @@ class _SettingsPageState extends State<SettingsPage> {
 /// width of its content, which would take the room of the title next to it.
 class _PreferenceDropdown<T> extends StatelessWidget {
   const _PreferenceDropdown({
+    super.key,
     required this.value,
     required this.onChanged,
     required this.items,

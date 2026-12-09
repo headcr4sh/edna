@@ -3,6 +3,7 @@ import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
+import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
@@ -35,6 +36,7 @@ Future<void> main() async {
   RemoteData.instance.remote = connection.fetchData;
   PlannerCommands.instance.remote = connection.sendPlanner;
   BookmarkCommands.instance.remote = connection.sendBookmark;
+  ColonisationCommands.instance.remote = connection.sendColonisation;
   FrontierAuth().configure(EdnaAppMode.client, transport: connection);
   PlayerJournal().followServer(null);
   await initializeDateFormatting();

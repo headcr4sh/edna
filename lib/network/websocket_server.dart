@@ -1,3 +1,4 @@
+import 'package:edna/emergency/logo_server.dart';
 import 'package:edna/network/device_os.dart'
     show ednaOperatingSystem, normalizeOperatingSystem;
 import 'package:edna/l10n/tr.dart';
@@ -32,6 +33,7 @@ import 'package:edna/network/protocol.dart'
         DeviceNameMessage,
         GameStateMessage,
         BookmarkRequestMessage,
+        ColonisationRequestMessage,
         KeyPressMessage,
         PlannerRequestMessage,
         Protocol,
@@ -370,6 +372,9 @@ class WebsocketServer {
       } else if (request.method == 'POST' &&
           request.uri.path == Protocol.webPairPath) {
         await _handleWebPairing(request);
+      } else if ((request.method == 'GET' || request.method == 'HEAD') &&
+          await serveEmergencyLogo(request)) {
+        return;
       } else if ((request.method == 'GET' || request.method == 'HEAD') &&
           await _serveWebClient(request)) {
         return;
@@ -800,6 +805,19 @@ class WebsocketServer {
             .catchError(
               (final Object error) =>
                   debugPrint('E.D.N.A. WS: bookmark request failed: $error'),
+            ),
+      );
+      return;
+    }
+    final colonisation = ColonisationRequestMessage.tryDecode(message);
+    if (colonisation != null) {
+      unawaited(
+        SessionStorage()
+            .handleColonisation(colonisation)
+            .catchError(
+              (final Object error) => debugPrint(
+                'E.D.N.A. WS: colonisation request failed: $error',
+              ),
             ),
       );
       return;

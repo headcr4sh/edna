@@ -4,7 +4,11 @@ import 'dart:convert' show jsonEncode;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/protocol.dart'
-    show BookmarkRequestMessage, DataKind, PlannerRequestMessage;
+    show
+        BookmarkRequestMessage,
+        ColonisationRequestMessage,
+        DataKind,
+        PlannerRequestMessage;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
@@ -26,6 +30,9 @@ import 'package:edna/mining/mining_tracker.dart'
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/powerplay/powerplay_tracker.dart';
+import 'package:edna/powerplay/faction_watch.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
@@ -197,6 +204,86 @@ class SessionStorage with ChangeNotifier {
     if (json == _earningsJson) return;
     _earningsJson = json;
     earnings = value;
+  }
+
+  /// The colonisation claim and construction sites, see
+  /// [ColonisationTracker]: kept in a file between runs, since a construction
+  /// outlasts the journal. Only filled where the journal is read.
+  final ColonisationTracker colonisationTracker = ColonisationTracker(
+    file: kIsWeb ? null : ednaDataFile('colonisation.json'),
+  );
+
+  /// The state of [colonisationTracker], from the server on clients.
+  ColonisationState colonisation = const ColonisationState();
+  String? _colonisationJson;
+
+  void _setColonisation(final ColonisationState value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _colonisationJson) return;
+    _colonisationJson = json;
+    colonisation = value;
+  }
+
+  /// Does what a request about the colonisation state asks, see
+  /// `ColonisationCommands`.
+  Future<void> handleColonisation(
+    final ColonisationRequestMessage request,
+  ) async {
+    switch (request.op) {
+      case ColonisationOp.remove:
+        final id = request.params['marketId'];
+        if (id is! num || !colonisationTracker.remove(id.toInt())) return;
+    }
+    _setColonisation(colonisationTracker.state);
+    notifyListeners();
+  }
+
+  /// Reads what the colonisation tracker kept; the events the journal brings
+  /// meanwhile are applied after it.
+  Future<void> _loadColonisation() async {
+    if (await colonisationTracker.load()) {
+      _setColonisation(colonisationTracker.state);
+      notifyListeners();
+    }
+  }
+
+  /// The Powerplay state and factions of the current system and the merits of
+  /// the session, see [PowerplayTracker]. Only filled where the journal is
+  /// read.
+  final PowerplayTracker powerplayTracker = PowerplayTracker();
+
+  /// The faction states of every system at the last visit, kept between
+  /// runs: the feed tells what changed when the player comes back. Only
+  /// used where the journal is read.
+  final FactionWatch factionWatch = FactionWatch(
+    file: kIsWeb ? null : ednaDataFile('faction_states.json'),
+  );
+
+  /// Reads the visits [factionWatch] kept; changes of the events the journal
+  /// brings meanwhile go to the feed after it.
+  Future<void> _loadFactionWatch() async {
+    if (_factionChanges(await factionWatch.load())) notifyListeners();
+  }
+
+  /// Puts [changes] into the feed; returns whether there were any.
+  bool _factionChanges(final List<FactionChange> changes) {
+    for (final c in changes) {
+      feedTracker.factionStateChanged(c);
+    }
+    if (changes.isEmpty) return false;
+    _setFeed(feedTracker.entries);
+    return true;
+  }
+
+  /// The state of [powerplayTracker], from the server on clients.
+  PowerplayState powerplay = const PowerplayState();
+  String? _powerplayJson;
+
+  void _setPowerplay(final PowerplayState value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _powerplayJson) return;
+    _powerplayJson = json;
+    powerplay = value;
   }
 
   /// The survey of the current system (honk, FSS, mapping, organics), see
@@ -747,6 +834,20 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'colonisation',
+        produce: () => colonisation.isEmpty ? null : colonisation.toJson(),
+        apply: (json) => _setColonisation(ColonisationState.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'powerplay',
+        produce: () => powerplay.isEmpty ? null : powerplay.toJson(),
+        apply: (json) => _setPowerplay(PowerplayState.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'exploration',
         produce: () => exploration.isEmpty ? null : exploration.toJson(),
         apply: (json) => _setExploration(ExplorationState.tryFromJson(json)),
@@ -946,6 +1047,11 @@ class SessionStorage with ChangeNotifier {
     _setExploration(const ExplorationState());
     earningsTracker.clear();
     _setEarnings(const EarningsState());
+    colonisationTracker.clear();
+    _setColonisation(const ColonisationState());
+    powerplayTracker.clear();
+    _setPowerplay(const PowerplayState());
+    factionWatch.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     _setShip(null);
@@ -963,6 +1069,10 @@ class SessionStorage with ChangeNotifier {
     _setCarrier(const CarrierState());
     // The bookmarks are not in the journal: they are read from their file.
     unawaited(loadBookmarks());
+    // Nor are the construction sites of earlier runs, nor the factions at
+    // the last visits.
+    unawaited(_loadColonisation());
+    unawaited(_loadFactionWatch());
     feedTracker.clear();
     _setFeed(const []);
     crimeTracker.clear();
@@ -1229,6 +1339,15 @@ class SessionStorage with ChangeNotifier {
       _setEarnings(earningsTracker.state);
       updated = true;
     }
+    if (colonisationTracker.apply(event.rawJson)) {
+      _setColonisation(colonisationTracker.state);
+      updated = true;
+    }
+    if (powerplayTracker.apply(event.rawJson)) {
+      _setPowerplay(powerplayTracker.state);
+      updated = true;
+    }
+    if (_factionChanges(factionWatch.apply(event.rawJson))) updated = true;
     if (explorationTracker.apply(event.rawJson)) {
       _setExploration(explorationTracker.state);
       updated = true;
@@ -1359,6 +1478,11 @@ class SessionStorage with ChangeNotifier {
     _setExploration(const ExplorationState());
     earningsTracker.clear();
     _setEarnings(const EarningsState());
+    colonisationTracker.clear();
+    _setColonisation(const ColonisationState());
+    powerplayTracker.clear();
+    _setPowerplay(const PowerplayState());
+    factionWatch.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
     materialTracker.clear();
