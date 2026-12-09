@@ -72,19 +72,38 @@ class HudCutBorder extends OutlinedBorder {
       );
       final c = cut.clamp(0, rect.shortestSide / 2).toDouble();
       // The bright rule along the top.
-      canvas.drawLine(
-        Offset(rect.left + c, rect.top + 0.75),
-        Offset(rect.right, rect.top + 0.75),
-        Paint()
-          ..color = glow.withValues(alpha: 0.9)
-          ..strokeWidth = 1.5,
-      );
+      final top = rect.top + 0.75;
+      canvas
+        ..drawLine(
+          Offset(rect.left + c, top),
+          Offset(rect.right, top),
+          Paint()
+            ..color = glow.withValues(alpha: 0.7)
+            ..strokeWidth = 4
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        )
+        ..drawLine(
+          Offset(rect.left + c, top),
+          Offset(rect.right, top),
+          Paint()
+            ..color = Color.lerp(glow, Colors.white, 0.25)!
+            ..strokeWidth = 1.5,
+        );
     }
     if (side.style != BorderStyle.none && side.width > 0) {
-      canvas.drawPath(
-        _path(rect.deflate(side.width / 2)),
-        side.toPaint()..strokeJoin = StrokeJoin.miter,
-      );
+      final outline = _path(rect.deflate(side.width / 2));
+      if (glow != null) {
+        // Bloom: the lit frame bleeds light into the dark around it.
+        canvas.drawPath(
+          outline,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..color = glow.withValues(alpha: 0.35)
+            ..strokeWidth = side.width + 3
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+      }
+      canvas.drawPath(outline, side.toPaint()..strokeJoin = StrokeJoin.miter);
     }
     if (glow != null) {
       // Ticks in the two corners which are not cut.
@@ -140,67 +159,109 @@ class HudCutBorder extends OutlinedBorder {
   int get hashCode => Object.hash(cut, side, glow);
 }
 
-/// The screen of a cockpit rather than a sheet of paper: a warm glow of the
-/// HUD colour behind everything, a vignette, a faint grid like the one of
-/// the galaxy map and fine scan lines. Drawn behind everything.
-class HudBackdrop extends StatelessWidget {
-  const HudBackdrop({super.key, required this.accent, required this.child});
+/// [HudCutBorder] for text fields: the same outline with two cut corners.
+///
+/// The frame is always [borderSide] wide, whatever the state of the field:
+/// only its colour and its [glow] change, so the field never moves.
+class HudCutInputBorder extends InputBorder {
+  const HudCutInputBorder({
+    super.borderSide = const BorderSide(),
+    this.cut = 8,
+    this.glow = false,
+  });
 
-  final Color accent;
-  final Widget child;
+  final double cut;
+
+  /// Whether the frame bleeds light, as a focused field does.
+  final bool glow;
 
   @override
-  Widget build(final BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: [
-      Positioned.fill(
-        child: IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0, -1.1),
-                radius: 1.5,
-                colors: [
-                  Color.lerp(const Color(0xFF070605), accent, 0.20)!,
-                  Color.lerp(const Color(0xFF070605), accent, 0.06)!,
-                  const Color(0xFF050504),
-                ],
-                stops: const [0, 0.55, 1],
-              ),
-            ),
-            child: CustomPaint(painter: _Holo(accent)),
-          ),
-        ),
-      ),
-      child,
-    ],
+  bool get isOutline => true;
+
+  @override
+  HudCutInputBorder copyWith({
+    final BorderSide? borderSide,
+    final bool? glow,
+  }) => HudCutInputBorder(
+    borderSide: borderSide ?? this.borderSide,
+    cut: cut,
+    glow: glow ?? this.glow,
   );
-}
-
-class _Holo extends CustomPainter {
-  const _Holo(this.accent);
-
-  final Color accent;
 
   @override
-  void paint(final Canvas canvas, final Size size) {
-    final grid = Paint()
-      ..color = accent.withValues(alpha: 0.035)
-      ..strokeWidth = 1;
-    for (var x = 0.0; x < size.width; x += 64) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+  EdgeInsetsGeometry get dimensions => EdgeInsets.all(borderSide.width);
+
+  @override
+  Path getOuterPath(final Rect rect, {final TextDirection? textDirection}) =>
+      HudCutBorder(cut: cut).getOuterPath(rect);
+
+  @override
+  Path getInnerPath(final Rect rect, {final TextDirection? textDirection}) =>
+      HudCutBorder(cut: cut).getOuterPath(rect.deflate(borderSide.width));
+
+  @override
+  void paint(
+    final Canvas canvas,
+    final Rect rect, {
+    final double? gapStart,
+    final double gapExtent = 0,
+    final double gapPercentage = 0,
+    final TextDirection? textDirection,
+  }) {
+    if (borderSide.style == BorderStyle.none) return;
+    final outline = HudCutBorder(
+      cut: cut,
+    ).getOuterPath(rect.deflate(borderSide.width / 2));
+    if (glow) {
+      canvas.drawPath(
+        outline,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = borderSide.color.withValues(alpha: 0.45)
+          ..strokeWidth = borderSide.width + 3
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
     }
-    for (var y = 0.0; y < size.height; y += 64) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-    final scan = Paint()
-      ..color = accent.withValues(alpha: 0.03)
-      ..strokeWidth = 1;
-    for (var y = 0.0; y < size.height; y += 3) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), scan);
-    }
+    canvas.drawPath(
+      outline,
+      borderSide.toPaint()..strokeJoin = StrokeJoin.miter,
+    );
   }
 
   @override
-  bool shouldRepaint(final _Holo old) => old.accent != accent;
+  ShapeBorder scale(final double t) => HudCutInputBorder(
+    borderSide: borderSide.scale(t),
+    cut: cut * t,
+    glow: glow,
+  );
+
+  @override
+  ShapeBorder? lerpFrom(final ShapeBorder? a, final double t) =>
+      a is HudCutInputBorder
+      ? HudCutInputBorder(
+          borderSide: BorderSide.lerp(a.borderSide, borderSide, t),
+          cut: cut,
+          glow: t < 0.5 ? a.glow : glow,
+        )
+      : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(final ShapeBorder? b, final double t) =>
+      b is HudCutInputBorder
+      ? HudCutInputBorder(
+          borderSide: BorderSide.lerp(borderSide, b.borderSide, t),
+          cut: cut,
+          glow: t < 0.5 ? glow : b.glow,
+        )
+      : super.lerpTo(b, t);
+
+  @override
+  bool operator ==(final Object other) =>
+      other is HudCutInputBorder &&
+      other.borderSide == borderSide &&
+      other.cut == cut &&
+      other.glow == glow;
+
+  @override
+  int get hashCode => Object.hash(borderSide, cut, glow);
 }

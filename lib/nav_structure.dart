@@ -1,6 +1,6 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
-import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/hud_navigation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The top level of the navigation: what the side navigation lists. Every
@@ -191,28 +191,25 @@ class EdnaSectionNavigation extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final current = navSectionOf(currentPage);
-    return NavigationDrawer(
-      tilePadding: EdgeInsets.zero,
+    return HudNavigationPanel(
       children: [
         header,
-        for (final section in NavSection.values)
-          ListTile(
+        for (final (i, section) in NavSection.values.indexed)
+          HudNavTile(
             key: ValueKey('nav-section-${section.name}'),
+            index: i,
             selected: section == current,
             // Help in distress stands out, in the colour of danger.
-            leading: Icon(
-              sectionIcon(section, location),
-              color: section == NavSection.emergency && section != current
-                  ? EdnaTheme.danger
-                  : null,
-            ),
-            title: Text(sectionTitle(section, location).toUpperCase()),
-            subtitle: Text(sectionSubtitle(section, location)),
+            alert: section == NavSection.emergency,
+            icon: sectionIcon(section, location),
+            title: sectionTitle(section, location).toUpperCase(),
+            subtitle: sectionSubtitle(section, location),
             onTap: () {
               onSection(section);
               Scaffold.maybeOf(context)?.closeDrawer();
             },
           ),
+        const SizedBox(height: 8),
         ...trailing,
       ],
     );
@@ -234,40 +231,26 @@ Widget? subNavigationBar({
   if (items.length < 2) return null;
   final page = navPageId(currentPage);
   final selected = items.indexWhere((final i) => i.page == page);
-  final bar = NavigationBar(
+  return HudTabBar(
     key: const ValueKey('sub-navigation'),
-    selectedIndex: selected < 0 ? 0 : selected,
-    onDestinationSelected: (final i) => onPage(items[i].page),
-    destinations: [
+    selected: selected < 0 ? 0 : selected,
+    onSelected: (final i) => onPage(items[i].page),
+    tabs: [
       for (final item in items)
-        NavigationDestination(
+        HudTab(
           key: ValueKey('nav-${item.page}'),
-          icon: Icon(
-            item.page == 'ship_controls'
-                ? switch (location) {
-                    PlayerLocation.onFoot => Icons.directions_walk,
-                    PlayerLocation.srv => Icons.directions_car,
-                    _ => item.icon,
-                  }
-                : item.icon,
-          ),
+          icon: item.page == 'ship_controls'
+              ? switch (location) {
+                  PlayerLocation.onFoot => Icons.directions_walk,
+                  PlayerLocation.srv => Icons.directions_car,
+                  _ => item.icon,
+                }
+              : item.icon,
           label: item.page == 'ship_controls'
               ? vehicleControlsLabel(location)
               : tr(item.label),
         ),
     ],
-  );
-  // The rule on top answers the one below the app bar.
-  return DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border(
-        top: BorderSide(
-          color: EdnaTheme.orange.withValues(alpha: 0.6),
-          width: 1,
-        ),
-      ),
-    ),
-    child: bar,
   );
 }
 

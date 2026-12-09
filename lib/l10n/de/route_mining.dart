@@ -49,4 +49,17 @@ const Map<String, String> deRouteMining = {
   'tier {tier} of {top}': 'Stufe {tier} von {top}',
   'in the top {n}': 'unter den besten {n}',
   'reward {credits}': 'Belohnung {credits}',
+  // Out to the rim or back in, see lib/galaxy_map/galactic_centre.dart.
+  '{distance} farther from the galactic centre':
+      '{distance} weiter vom galaktischen Zentrum entfernt',
+  '{distance} closer to the galactic centre':
+      '{distance} näher am galaktischen Zentrum',
+  'About as far from the galactic centre ({distance})':
+      'Etwa gleich weit vom galaktischen Zentrum entfernt ({distance})',
+  'Galactic centre: {now} ly now, {then} ly at the end':
+      'Galaktisches Zentrum: jetzt {now} Lj, am Ziel {then} Lj',
+  '{distance} ly from the galactic centre':
+      '{distance} Lj vom galaktischen Zentrum',
+  'in jump range': 'in Sprungreichweite',
+  '{n} jumps at least': 'mindestens {n} Sprünge',
 };

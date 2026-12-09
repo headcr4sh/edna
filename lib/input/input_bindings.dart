@@ -1,5 +1,5 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
-import 'dart:developer' as dev;
+import 'package:edna/debug/app_log.dart' as app;
 import 'dart:io' show File, FileSystemEvent, FileSystemException;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 import 'package:path/path.dart' as path;
@@ -421,7 +421,7 @@ class InputBindings with ChangeNotifier {
     _syncQueue = _syncQueue.then(
       (_) => _sync(),
       onError: (Object e, StackTrace s) {
-        dev.log(
+        app.log(
           'Failed to synchronize input bindings',
           name: 'InputBindings',
           error: e,
@@ -456,7 +456,7 @@ class InputBindings with ChangeNotifier {
   void _watch() {
     final directory = _file.parent;
     if (!directory.existsSync()) {
-      dev.log(
+      app.log(
         'Cannot watch input bindings, "${directory.path}" does not exist',
         name: 'InputBindings',
         level: 900,
@@ -471,7 +471,7 @@ class InputBindings with ChangeNotifier {
           .listen(
             _onFileEvent,
             onError: (Object error, StackTrace stackTrace) {
-              dev.log(
+              app.log(
                 'Input bindings watcher failed',
                 name: 'InputBindings',
                 error: error,
@@ -480,12 +480,12 @@ class InputBindings with ChangeNotifier {
             },
             cancelOnError: false,
           );
-      dev.log(
+      app.log(
         'Watching input bindings: "${_file.path}"',
         name: 'InputBindings',
       );
     } on FileSystemException catch (e, s) {
-      dev.log(
+      app.log(
         'Cannot watch input bindings',
         name: 'InputBindings',
         error: e,
@@ -508,7 +508,7 @@ class InputBindings with ChangeNotifier {
         path.basename(event.path) != path.basename(_file.path)) {
       return;
     }
-    dev.log('Input bindings file changed: $event', name: 'InputBindings');
+    app.log('Input bindings file changed: $event', name: 'InputBindings');
     _scheduleSync();
   }
 
@@ -541,7 +541,7 @@ class InputBindings with ChangeNotifier {
         break;
       } on FormatException catch (e, s) {
         lastError = e;
-        dev.log(
+        app.log(
           'Input bindings file seems to be incompletely written',
           name: 'InputBindings',
           error: e,
@@ -549,7 +549,7 @@ class InputBindings with ChangeNotifier {
         );
       } on FileSystemException catch (e, s) {
         lastError = e;
-        dev.log(
+        app.log(
           'Could not read the input bindings file',
           name: 'InputBindings',
           error: e,
@@ -576,7 +576,7 @@ class InputBindings with ChangeNotifier {
     }
     _preset = parsed;
     _lastSynchronized = DateTime.now();
-    dev.log('Input bindings synchronized: $_preset', name: 'InputBindings');
+    app.log('Input bindings synchronized: $_preset', name: 'InputBindings');
     notifyListeners();
   }
 

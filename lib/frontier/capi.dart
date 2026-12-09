@@ -1,3 +1,4 @@
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:convert' show jsonDecode;
 
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
@@ -56,7 +57,7 @@ class CompanionApi {
     final Future<String?> Function()? renewToken,
     final ResponseCache? cache,
     this.host = 'companion.orerve.net',
-  }) : _client = client ?? http.Client.new,
+  }) : _client = (() => LoggingClient((client ?? http.Client.new)())),
        _token = token ?? (() => FrontierAuth().accessToken()),
        _renewToken = renewToken ?? (() => FrontierAuth().renewedAccessToken()),
        _store = cache ?? FrontierCache();

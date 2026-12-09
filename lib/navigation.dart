@@ -1,4 +1,5 @@
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/l10n/numbers.dart';
@@ -158,7 +159,11 @@ class EdnaAppBarTitle extends StatelessWidget {
             Text(
               text.toUpperCase(),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(letterSpacing: 2.5, color: EdnaTheme.orange),
+              style: TextStyle(
+                letterSpacing: 2.5,
+                color: EdnaTheme.orange,
+                shadows: HudFx.textBloom(EdnaTheme.orange, strength: 0.8),
+              ),
             ),
             if (sub.isNotEmpty)
               Text(
@@ -206,18 +211,29 @@ class EdnaDrawerHeader extends StatelessWidget {
         ],
       ),
       border: Border(bottom: BorderSide(color: EdnaTheme.orange, width: 1)),
+      boxShadow: [
+        BoxShadow(
+          color: EdnaTheme.orange.withValues(alpha: 0.25),
+          blurRadius: 10,
+          offset: const Offset(0, 1),
+          spreadRadius: -6,
+        ),
+      ],
     ),
     child: Row(
       children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: EdnaTheme.orange, width: 1.5),
-            image: const DecorationImage(
-              image: AssetImage('assets/icons/ed_logo_clean.png'),
-              fit: BoxFit.scaleDown,
+        HudRing(
+          size: 72,
+          child: Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: HudFx.bloom(EdnaTheme.orange, strength: 0.5),
+              image: const DecorationImage(
+                image: AssetImage('assets/icons/ed_logo_clean.png'),
+                fit: BoxFit.scaleDown,
+              ),
             ),
           ),
         ),
@@ -240,6 +256,7 @@ class EdnaDrawerHeader extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     letterSpacing: 4,
                     color: EdnaTheme.orange,
+                    shadows: HudFx.textBloom(EdnaTheme.orange),
                   ),
                 ),
               ),

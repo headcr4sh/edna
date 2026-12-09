@@ -1,0 +1,486 @@
+import 'package:edna/debug/error_log.dart';
+import 'package:edna/debug/log_store.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/settings/preference_widgets.dart'
+    show PreferenceCategory, PreferenceConsole;
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/widgets/hud_search.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// What helps to find out what went wrong: the logs and the errors of this
+/// run, in subsections like the preferences.
+class DebugView extends StatelessWidget {
+  const DebugView({super.key, this.store, this.errors});
+
+  final LogStore? store;
+  final ErrorLog? errors;
+
+  @override
+  Widget build(final BuildContext context) => PreferenceConsole(
+    keyPrefix: 'debug',
+    categories: [
+      PreferenceCategory(
+        id: 'logs',
+        icon: Icons.receipt_long_outlined,
+        title: tr('Logs'),
+        subtitle: tr('What E.D.N.A. did and asked'),
+        explanation: tr(
+          'What E.D.N.A. says, and every request to the services it talks '
+          'to with the answer. API keys and tokens are never shown. The log '
+          'is kept for a while, but never takes more than 100 MB.',
+        ),
+        body: () => LogsPanel(store: store ?? LogStore.instance),
+      ),
+      PreferenceCategory(
+        id: 'errors',
+        icon: Icons.error_outline,
+        title: tr('Errors'),
+        subtitle: tr('What went wrong since the start'),
+        explanation: tr(
+          'The errors since E.D.N.A. was started, the latest first. An error '
+          'which happened more than once is listed once, with how often.',
+        ),
+        body: () => ErrorsPanel(errors: errors ?? ErrorLog.instance),
+      ),
+    ],
+  );
+}
+
+/// The newest entries of one log stream, with a search.
+class LogsPanel extends StatefulWidget {
+  const LogsPanel({super.key, required this.store});
+
+  final LogStore store;
+
+  /// The most entries shown.
+  static const int limit = 500;
+
+  @override
+  State<LogsPanel> createState() => _LogsPanelState();
+}
+
+class _LogsPanelState extends State<LogsPanel> {
+  final TextEditingController _search = TextEditingController();
+  LogStream _stream = LogStream.app;
+
+  /// Oldest first; else, as by default, newest first.
+  bool _ascending = false;
+  List<LogEntry> _entries = const [];
+  bool _loading = false;
+  bool _again = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_reload);
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_reload);
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Reads the entries again; asked while reading, it reads once more after.
+  Future<void> _reload() async {
+    if (_loading) {
+      _again = true;
+      return;
+    }
+    _loading = true;
+    try {
+      do {
+        _again = false;
+        final entries = await widget.store.query(
+          _stream,
+          search: _search.text.trim(),
+          limit: LogsPanel.limit,
+          ascending: _ascending,
+        );
+        if (!mounted) return;
+        setState(() => _entries = entries);
+      } while (_again);
+    } finally {
+      _loading = false;
+    }
+  }
+
+  @override
+  Widget build(final BuildContext context) {
+    final search = HudSearchField(
+      key: const ValueKey('log-search'),
+      controller: _search,
+      hintText: tr('Search the log'),
+      onChanged: (_) => _reload(),
+    );
+    final choice = HudDropdown<LogStream>(
+      key: const ValueKey('log-stream'),
+      value: _stream,
+      items: LogStream.values,
+      labelOf: (final s) => s.label,
+      icon: Icons.filter_list,
+      onChanged: (final s) {
+        setState(() => _stream = s);
+        _reload();
+      },
+    );
+    final sort = HudToolButton(
+      key: const ValueKey('log-sort'),
+      icon: _ascending ? Icons.arrow_upward : Icons.arrow_downward,
+      tooltip: _ascending
+          ? tr('Oldest first - show the newest first')
+          : tr('Newest first - show the oldest first'),
+      onPressed: () {
+        setState(() => _ascending = !_ascending);
+        _reload();
+      },
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: HudSearch.padding,
+          child: LayoutBuilder(
+            builder: (final context, final constraints) =>
+                constraints.maxWidth < 480
+                ? Column(
+                    spacing: HudSearch.gap,
+                    children: [
+                      search,
+                      Row(
+                        spacing: HudSearch.gap,
+                        children: [
+                          Expanded(child: choice),
+                          sort,
+                        ],
+                      ),
+                    ],
+                  )
+                : Row(
+                    spacing: HudSearch.gap,
+                    children: [
+                      Expanded(child: search),
+                      SizedBox(width: 220, child: choice),
+                      sort,
+                    ],
+                  ),
+          ),
+        ),
+        if (_entries.length >= LogsPanel.limit)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+            child: Text(
+              tr('The newest {n} entries.', {'n': LogsPanel.limit}),
+              key: const ValueKey('log-limit'),
+              style: TextStyle(fontSize: 12, color: EdnaTheme.label),
+            ),
+          ),
+        Expanded(
+          child: _entries.isEmpty
+              ? _Empty(
+                  _search.text.trim().isEmpty
+                      ? tr('Nothing logged yet.')
+                      : tr('No entry matches the search.'),
+                )
+              : ListView.builder(
+                  key: const ValueKey('log-list'),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                  itemCount: _entries.length,
+                  itemBuilder: (final context, final i) =>
+                      _LogTile(entry: _entries[i]),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+Color _levelColor(final LogLevel level) => switch (level) {
+  LogLevel.error => EdnaTheme.danger,
+  LogLevel.warning => EdnaTheme.warn,
+  LogLevel.info => EdnaTheme.orange,
+  LogLevel.debug => EdnaTheme.label,
+};
+
+/// When [t] was, in local time to the millisecond; with the date unless it
+/// is [today]'s.
+String logTime(final DateTime t, {final DateTime? today}) {
+  final local = t.toLocal();
+  final now = (today ?? DateTime.now()).toLocal();
+  String pad(final int n, [final int width = 2]) =>
+      n.toString().padLeft(width, '0');
+  final time =
+      '${pad(local.hour)}:${pad(local.minute)}:${pad(local.second)}'
+      '.${pad(local.millisecond, 3)}';
+  final sameDay =
+      local.year == now.year &&
+      local.month == now.month &&
+      local.day == now.day;
+  return sameDay
+      ? time
+      : '${pad(local.year, 4)}-${pad(local.month)}-${pad(local.day)} $time';
+}
+
+/// [t] exactly, with its offset from UTC, e.g. for a tooltip.
+String logTimeExact(final DateTime t) {
+  final local = t.toLocal();
+  final offset = local.timeZoneOffset;
+  final sign = offset.isNegative ? '-' : '+';
+  final minutes = offset.inMinutes.abs();
+  return '${local.toIso8601String()}'
+      '$sign${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutes % 60).toString().padLeft(2, '0')}';
+}
+
+const TextStyle _mono = TextStyle(
+  fontFamily: 'monospace',
+  fontSize: 12,
+  height: 1.35,
+  color: EdnaTheme.textHighEmphasis,
+);
+
+/// One entry; tapped, it shows its details.
+class _LogTile extends StatefulWidget {
+  const _LogTile({required this.entry});
+
+  final LogEntry entry;
+
+  @override
+  State<_LogTile> createState() => _LogTileState();
+}
+
+class _LogTileState extends State<_LogTile> {
+  bool _open = false;
+
+  @override
+  Widget build(final BuildContext context) {
+    final e = widget.entry;
+    final color = _levelColor(e.level);
+    final detail = e.detail;
+    final hasDetail = detail != null && detail.isNotEmpty;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 4),
+      decoration: BoxDecoration(
+        color: HudSearch.fill,
+        border: Border(left: BorderSide(color: color, width: 3)),
+      ),
+      child: InkWell(
+        onTap: hasDetail ? () => setState(() => _open = !_open) : null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Tooltip(
+                    message: logTimeExact(e.at),
+                    child: Text(
+                      logTime(e.at),
+                      key: const ValueKey('log-time'),
+                      style: _mono.copyWith(color: EdnaTheme.label),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 64,
+                    child: Text(
+                      e.level.name.toUpperCase(),
+                      softWrap: false,
+                      style: _mono.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      e.message,
+                      maxLines: _open ? null : 2,
+                      overflow: _open ? null : TextOverflow.ellipsis,
+                      style: _mono,
+                    ),
+                  ),
+                  if (hasDetail)
+                    Icon(
+                      _open ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                      color: EdnaTheme.label,
+                    ),
+                ],
+              ),
+              if (_open && hasDetail)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(8),
+                  color: Colors.black.withValues(alpha: 0.35),
+                  child: SelectableText(detail, style: _mono),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The errors of this run, each once.
+class ErrorsPanel extends StatelessWidget {
+  const ErrorsPanel({super.key, required this.errors});
+
+  final ErrorLog errors;
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: errors,
+    builder: (final context, _) {
+      final records = errors.records;
+      if (records.isEmpty) {
+        return _Empty(tr('No errors since the start. o7'));
+      }
+      return ListView.builder(
+        key: const ValueKey('error-list'),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+        itemCount: records.length,
+        itemBuilder: (final context, final i) => _ErrorTile(record: records[i]),
+      );
+    },
+  );
+}
+
+class _ErrorTile extends StatefulWidget {
+  const _ErrorTile({required this.record});
+
+  final ErrorRecord record;
+
+  @override
+  State<_ErrorTile> createState() => _ErrorTileState();
+}
+
+class _ErrorTileState extends State<_ErrorTile> {
+  bool _open = false;
+
+  @override
+  Widget build(final BuildContext context) {
+    final r = widget.record;
+    final danger = EdnaTheme.danger;
+    final stack = r.stack;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: danger.withValues(alpha: 0.06),
+        shape: HudCutBorder(
+          cut: 8,
+          side: BorderSide(color: danger.withValues(alpha: 0.45)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: stack == null ? null : () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.message,
+                            maxLines: _open ? null : 3,
+                            overflow: _open ? null : TextOverflow.ellipsis,
+                            style: _mono,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            r.count == 1
+                                ? tr('{source} · {time}', {
+                                    'source': r.source,
+                                    'time': logTime(r.last),
+                                  })
+                                : tr('{source} · first {first}, last {last}', {
+                                    'source': r.source,
+                                    'first': logTime(r.first),
+                                    'last': logTime(r.last),
+                                  }),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: EdnaTheme.label,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (r.count > 1) ...[
+                      const SizedBox(width: 8),
+                      _Counter(r.count),
+                    ],
+                  ],
+                ),
+                if (_open && stack != null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(8),
+                    color: Colors.black.withValues(alpha: 0.35),
+                    child: SelectableText(stack, style: _mono),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How often an error happened.
+class _Counter extends StatelessWidget {
+  const _Counter(this.count);
+
+  final int count;
+
+  @override
+  Widget build(final BuildContext context) => Container(
+    key: const ValueKey('error-count'),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: ShapeDecoration(
+      color: EdnaTheme.danger,
+      shape: const HudCutBorder(cut: 5),
+    ),
+    child: Text(
+      '×$count',
+      style: const TextStyle(
+        fontFamily: EdnaTheme.fontFamily,
+        fontWeight: FontWeight.w700,
+        color: Colors.black,
+      ),
+    ),
+  );
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.text);
+
+  final String text;
+
+  @override
+  Widget build(final BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: EdnaTheme.label),
+      ),
+    ),
+  );
+}

@@ -28,3 +28,15 @@ String formatDuration(final Duration duration) {
   }
   return tr('{hours}h {minutes}m', {'hours': hours, 'minutes': minutes});
 }
+
+/// A distance in light years, as precise as it is worth at its size:
+/// 0.42 ly, 4.2 ly, 42 ly, 4.2 kly.
+String formatLightYears(final double ly) {
+  if (ly >= 1000) {
+    final k = ly / 1000;
+    return '${k.toStringAsFixed(k >= 10 || k == k.roundToDouble() ? 0 : 1)} kly';
+  }
+  if (ly >= 10) return '${ly.toStringAsFixed(0)} ly';
+  if (ly >= 1) return '${ly.toStringAsFixed(1)} ly';
+  return '${ly.toStringAsFixed(2)} ly';
+}

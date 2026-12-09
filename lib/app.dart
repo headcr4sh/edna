@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+import 'package:edna/debug/log_store.dart' show LogStore;
 import 'dart:io';
 
 import 'package:edna/help/about_page.dart';
@@ -38,6 +40,7 @@ import 'package:edna/network/websocket_server.dart';
 import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/window/fullscreen_button.dart';
 import 'app_settings.dart';
@@ -657,6 +660,8 @@ class _EdnaAppState extends State<EdnaApp> {
   void _onSettingsChanged() {
     if (!mounted) return;
     final settings = EdnaAppSettings();
+    HudFx.enabled.value = settings.hudEffects;
+    unawaited(LogStore.instance.limitTo(settings.logMaxBytes));
     setState(() {
       _locale = settings.locale;
       TrLocale.language = _locale.languageCode;
@@ -671,6 +676,7 @@ class _EdnaAppState extends State<EdnaApp> {
     FullscreenKey.install();
     HudColors().addListener(_onSettingsChanged);
     _settingsLoaded.then((final settings) {
+      HudFx.enabled.value = settings.hudEffects;
       // After the first load the listeners are told once, see `initialize`.
       settings.addListener(_onSettingsChanged);
     });
@@ -709,6 +715,7 @@ class _EdnaAppState extends State<EdnaApp> {
             TrLocale.language = _locale.languageCode;
             child = Builder(
               builder: (context) => AdaptiveShell(
+                pageKey: _effectivePage(_currentPage),
                 appBar: AppBar(
                   title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
                   actions: [

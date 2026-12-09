@@ -1,3 +1,4 @@
+import 'package:edna/debug/log_capture.dart' show installLogCapture;
 import 'package:edna/help/third_party.dart' show registerBundledLicenses;
 import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
@@ -20,6 +21,8 @@ import 'package:material_ui/material_ui.dart';
 /// server the page came from.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // From the start: everything said and every error, see the debug page.
+  installLogCapture();
   final connection = WebClientConnection(
     origin: Uri.base.replace(path: '', query: null, fragment: null),
   );

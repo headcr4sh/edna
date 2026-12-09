@@ -1,5 +1,5 @@
 import 'dart:convert' show jsonDecode;
-import 'dart:developer' as dev;
+import 'package:edna/debug/app_log.dart' as app;
 import 'dart:io' show Directory, File, FileSystemException;
 
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
@@ -118,7 +118,7 @@ class CompanionFiles {
       }
     }
     if (live) {
-      dev.log(
+      app.log(
         '${file.fileName} did not match the ${record.event} event of '
         '${record.timestamp}; nothing attached.',
         name: 'CompanionFiles',

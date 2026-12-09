@@ -1,4 +1,5 @@
 import 'package:edna/theme/hud_colors.dart';
+import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,9 +30,7 @@ abstract final class EdnaTheme {
   static Color get label => Color.lerp(bgBlack, orange, 0.72)!;
 
   /// The glow of lit lines and lettering.
-  static List<Shadow> get glow => [
-    Shadow(color: orange.withValues(alpha: 0.55), blurRadius: 8),
-  ];
+  static List<Shadow> get glow => HudFx.textBloom(orange);
 
   /// What the cockpit shows for good, caution and danger: the colours of the
   /// game's HUD, seen through the player's colour matrix.
@@ -125,7 +124,84 @@ abstract final class EdnaTheme {
       letterSpacing: 1.5,
       fontWeight: FontWeight.w700,
     );
+    // The buttons of the cockpit light up when pointed at: the HUD colour
+    // fills them and the lettering goes dark. No ripples.
+    WidgetStateProperty<Color?> litFill(final double rest) =>
+        WidgetStateProperty.resolveWith((final s) {
+          if (s.contains(WidgetState.disabled)) return Colors.transparent;
+          if (s.contains(WidgetState.pressed)) {
+            return Color.lerp(accent, Colors.white, 0.25);
+          }
+          if (s.contains(WidgetState.hovered) ||
+              s.contains(WidgetState.focused)) {
+            return accent;
+          }
+          return accent.withValues(alpha: rest);
+        });
+    final litText = WidgetStateProperty.resolveWith<Color?>((final s) {
+      if (s.contains(WidgetState.disabled)) return textDisabled;
+      if (s.contains(WidgetState.hovered) ||
+          s.contains(WidgetState.focused) ||
+          s.contains(WidgetState.pressed)) {
+        return Colors.black;
+      }
+      return accent;
+    });
+    final litShadow = WidgetStateProperty.resolveWith<Color?>(
+      (final s) =>
+          s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
+          ? accent.withValues(alpha: 0.8)
+          : Colors.transparent,
+    );
+    final litElevation = WidgetStateProperty.resolveWith<double?>(
+      (final s) =>
+          s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
+          ? 6
+          : 0,
+    );
+    const noOverlay = WidgetStatePropertyAll<Color?>(Colors.transparent);
     return baseDark.copyWith(
+      splashFactory: NoSplash.splashFactory,
+      hoverColor: accent.withValues(alpha: 0.12),
+      highlightColor: accent.withValues(alpha: 0.25),
+      focusColor: accent.withValues(alpha: 0.18),
+      splashColor: Colors.transparent,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: HudPageTransitionsBuilder(),
+          TargetPlatform.iOS: HudPageTransitionsBuilder(),
+          TargetPlatform.linux: HudPageTransitionsBuilder(),
+          TargetPlatform.macOS: HudPageTransitionsBuilder(),
+          TargetPlatform.windows: HudPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: HudPageTransitionsBuilder(),
+        },
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (final s) =>
+              s.contains(WidgetState.hovered) || s.contains(WidgetState.dragged)
+              ? accent
+              : accent.withValues(alpha: 0.45),
+        ),
+        trackColor: WidgetStatePropertyAll(accent.withValues(alpha: 0.06)),
+        radius: Radius.zero,
+        thickness: const WidgetStatePropertyAll(4),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          shape: WidgetStatePropertyAll(
+            HudCutBorder(cut: 5, side: BorderSide.none),
+          ),
+          overlayColor: WidgetStateProperty.resolveWith(
+            (final s) => s.contains(WidgetState.pressed)
+                ? accent.withValues(alpha: 0.35)
+                : s.contains(WidgetState.hovered) ||
+                      s.contains(WidgetState.focused)
+                ? accent.withValues(alpha: 0.18)
+                : null,
+          ),
+        ),
+      ),
       scaffoldBackgroundColor: Colors.transparent,
       canvasColor: bgBlack,
       colorScheme: scheme,
@@ -220,36 +296,64 @@ abstract final class EdnaTheme {
         shape: const RoundedRectangleBorder(),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: accent,
-          foregroundColor: Colors.black,
-          shape: buttonShape,
-          textStyle: buttonText,
-        ),
+        style:
+            FilledButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: Colors.black,
+              shape: buttonShape,
+              textStyle: buttonText,
+            ).copyWith(
+              overlayColor: WidgetStateProperty.resolveWith(
+                (final s) => s.contains(WidgetState.pressed)
+                    ? Colors.white.withValues(alpha: 0.3)
+                    : s.contains(WidgetState.hovered)
+                    ? Colors.white.withValues(alpha: 0.15)
+                    : null,
+              ),
+              shadowColor: litShadow,
+              elevation: litElevation,
+            ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: accent.withValues(alpha: 0.15),
-          foregroundColor: accent,
-          elevation: 0,
-          shape: buttonShape,
-          textStyle: buttonText,
-        ),
+        style:
+            ElevatedButton.styleFrom(
+              shape: buttonShape,
+              textStyle: buttonText,
+            ).copyWith(
+              backgroundColor: litFill(0.15),
+              foregroundColor: litText,
+              iconColor: litText,
+              overlayColor: noOverlay,
+              shadowColor: litShadow,
+              elevation: litElevation,
+            ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: accent,
-          side: BorderSide(color: accent),
-          shape: buttonShape,
-          textStyle: buttonText,
-        ),
+        style:
+            OutlinedButton.styleFrom(
+              side: BorderSide(color: accent),
+              shape: buttonShape,
+              textStyle: buttonText,
+            ).copyWith(
+              backgroundColor: litFill(0),
+              foregroundColor: litText,
+              iconColor: litText,
+              overlayColor: noOverlay,
+              shadowColor: litShadow,
+              elevation: litElevation,
+            ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: accent,
-          shape: const RoundedRectangleBorder(),
-          textStyle: buttonText,
-        ),
+        style:
+            TextButton.styleFrom(
+              shape: buttonShape.copyWith(side: BorderSide.none),
+              textStyle: buttonText,
+            ).copyWith(
+              backgroundColor: litFill(0),
+              foregroundColor: litText,
+              iconColor: litText,
+              overlayColor: noOverlay,
+            ),
       ),
       chipTheme: ChipThemeData(
         shape: HudCutBorder(cut: 6, side: BorderSide(color: panelBorder)),
@@ -334,7 +438,8 @@ abstract final class EdnaTheme {
     );
   }
 
-  /// Creates a standard HUD section header.
+  /// Creates a standard HUD section header: a lit band fading to the right,
+  /// a glowing bar at its start.
   static Widget buildHeader(String title, IconData icon) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -345,14 +450,20 @@ abstract final class EdnaTheme {
             orange.withValues(alpha: 0.04),
           ],
         ),
-        border: Border(
-          left: BorderSide(color: orange, width: 3),
-          bottom: BorderSide(color: panelBorder, width: 1),
-        ),
+        border: Border(bottom: BorderSide(color: panelBorder, width: 1)),
       ),
       child: Row(
         children: [
-          Icon(icon, color: orange, size: 20),
+          Container(
+            width: 3,
+            height: 20,
+            margin: const EdgeInsets.only(right: 10),
+            decoration: BoxDecoration(
+              color: orange,
+              boxShadow: HudFx.bloom(orange),
+            ),
+          ),
+          Icon(icon, color: orange, size: 20, shadows: HudFx.textBloom(orange)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -365,6 +476,7 @@ abstract final class EdnaTheme {
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 2,
+                shadows: HudFx.textBloom(orange, strength: 0.7),
               ),
             ),
           ),

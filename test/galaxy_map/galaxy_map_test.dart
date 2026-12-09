@@ -1,3 +1,4 @@
+import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 

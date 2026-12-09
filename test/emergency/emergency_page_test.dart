@@ -198,6 +198,41 @@ void main() {
     expect(find.text('Website not reachable right now'), findsOneWidget);
   });
 
+  testWidgets('a logo already loaded stays when the card is built again', (
+    tester,
+  ) async {
+    final logo = MemoryImage(_pixel);
+    Widget view(final Key key) => KeyedSubtree(
+      key: key,
+      child: EmergencyView(logoFor: (_) => logo, onOpen: (_) async => true),
+    );
+    await tester.runAsync(() async {
+      await show(tester, view(const ValueKey(1)));
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+      }
+    });
+    expect(
+      find.byKey(const ValueKey('emergency-logo-fuelRats')),
+      findsOneWidget,
+    );
+    // New cards, e.g. after an animation around the page ended: the logo is
+    // in the image cache and reported at once.
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: view(const ValueKey(2)))),
+    );
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('emergency-logo-fuelRats')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('emergency-badge-fuelRats')),
+      findsNothing,
+    );
+  });
+
   testWidgets('fits narrow and wide screens', (tester) async {
     for (final size in const [
       Size(360, 2400),

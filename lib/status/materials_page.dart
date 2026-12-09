@@ -5,6 +5,7 @@ import 'package:edna/materials/material_tracker.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The raw, manufactured and encoded materials of the ship, with the grade
@@ -140,23 +141,18 @@ class _MaterialsViewState extends State<MaterialsView> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            padding: HudSearch.padding,
             child: Row(
+              spacing: HudSearch.gap,
               children: [
                 Expanded(
-                  child: TextField(
+                  child: HudSearchField(
                     key: const ValueKey('materials-search'),
                     controller: _search,
+                    hintText: tr('Search materials'),
                     onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: tr('Search materials'),
-                      prefixIcon: const Icon(Icons.search),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
                 PopupMenuButton<MaterialSort>(
                   key: const ValueKey('materials-sort'),
                   tooltip: tr('Sort by'),

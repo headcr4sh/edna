@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/app_settings.dart';
 import 'package:edna/help/license_view.dart';
 import 'package:edna/help/third_party.dart';
+import 'package:edna/widgets/hud_navigation.dart' show HudTabBar;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,66 +13,66 @@ import 'dart:io' show File;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('the status screen opens on the status, the bar leads to '
-      'third parties', (tester) async {
+  testWidgets('the status screen opens on the status; the bar leads to the '
+      'licences, E.D.N.A.\'s own first', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.pumpWidget(const MaterialApp(home: InfoScreen()));
-    expect(find.text('Status & Information'), findsOneWidget);
-    final nav = tester.widget<NavigationBar>(
+    expect(find.text('STATUS & INFORMATION'), findsOneWidget);
+    final bar = tester.widget<HudTabBar>(
       find.byKey(const ValueKey('info-nav')),
     );
-    expect(nav.selectedIndex, 0);
+    expect(bar.selected, 0);
+    expect(bar.tabs.map((t) => t.label), [
+      'Status',
+      'Licenses',
+      'Links',
+      'Debug',
+    ]);
 
-    await tester.tap(find.text('Third Party').last);
+    await tester.tap(find.byKey(const ValueKey('info-tab-licenses')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('credit-Oxanium')), findsOneWidget);
-    final edsm = find.byKey(
-      const ValueKey('credit-EDSM - Elite Dangerous Star Map'),
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('LICENSES')),
+      findsOneWidget,
     );
+    final scrollable = find
+        .descendant(
+          of: find.byType(LicensesView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    // E.D.N.A.'s licence comes first, named.
+    final own = tester.getTopLeft(find.byKey(const ValueKey('licenses-edna')));
+    expect(find.text('MIT LICENSE'), findsOneWidget);
     await tester.scrollUntilVisible(
-      edsm,
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(ThirdPartyView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+      find.byKey(const ValueKey('credit-Oxanium')),
+      300,
+      scrollable: scrollable,
     );
-    expect(edsm, findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('credit-Spansh')),
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(ThirdPartyView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
+    for (final key in [
+      'credit-EDSM - Elite Dangerous Star Map',
+      'credit-Spansh',
+      'third-party-filter',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey(key)),
+        300,
+        scrollable: scrollable,
+      );
+    }
+    expect(own.dy, lessThan(200));
   });
 
-  testWidgets('the licence tab sits between status and third parties', (
-    tester,
-  ) async {
+  testWidgets('the bar spans the whole width', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.pumpWidget(const MaterialApp(home: InfoScreen()));
-    final labels = tester
-        .widget<NavigationBar>(find.byKey(const ValueKey('info-nav')))
-        .destinations
-        .map((d) => (d as NavigationDestination).label)
-        .toList();
-    expect(labels, ['Status', 'License', 'Third Party']);
-
-    await tester.tap(find.text('License').last);
-    await tester.pump();
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text('License')),
-      findsOneWidget,
-    );
-    expect(find.byType(LicenseView), findsOneWidget);
+    final bar = tester.getRect(find.byKey(const ValueKey('info-nav')));
+    final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(bar.width, width);
+    final tab = tester.getRect(find.byKey(const ValueKey('info-tab-debug')));
+    expect(tab.width, closeTo(width / 4, 1));
   });
 
   testWidgets('the licence view shows the licence text', (tester) async {
@@ -114,11 +115,21 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: ThirdPartyView(licenses: licenses)),
+        home: Scaffold(
+          body: LicensesView(
+            licenses: licenses,
+            ednaLicense: Future.value('Copyright X'),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Libraries (2)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('library-path')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('LIBRARIES (2)'), findsOneWidget);
     expect(find.byKey(const ValueKey('library-http')), findsOneWidget);
     expect(find.byKey(const ValueKey('library-path')), findsOneWidget);
 

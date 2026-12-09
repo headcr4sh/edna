@@ -1,13 +1,17 @@
 export './status_label.dart';
 
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:convert' show jsonDecode;
-import 'dart:developer' as dev;
+import 'package:edna/debug/app_log.dart' as app;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:http/http.dart' as http;
 
 const url = 'https://ed-server-status.orerve.net/';
+
+/// Every request for the status is logged, see [LoggingClient].
+final http.Client _client = LoggingClient(http.Client());
 
 class ServerStatus with ChangeNotifier {
   /// The status this instance shows. Servers ask Frontier for it, clients are
@@ -100,7 +104,7 @@ class ServerStatus with ChangeNotifier {
     if (!ExternalAccess.allowed) {
       return;
     }
-    dev.log('Refresh of server status requested', name: 'ServerStatus');
+    app.log('Refresh of server status requested', name: 'ServerStatus');
     if (_refreshResponse != null) {
       return;
     }
@@ -110,7 +114,7 @@ class ServerStatus with ChangeNotifier {
       message: tr('Refreshing...'),
     );
     try {
-      _refreshResponse = http.get(
+      _refreshResponse = _client.get(
         Uri.parse(url),
         headers: {'Accept': 'application/json'},
       );
@@ -140,7 +144,7 @@ class ServerStatus with ChangeNotifier {
       notifyListeners();
     }
 
-    dev.log(
+    app.log(
       'E:D Server status has changed: "$_status"${_message != null ? " $_message" : ""}',
       name: 'ServerStatus',
     );

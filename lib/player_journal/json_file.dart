@@ -1,6 +1,6 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode;
-import 'dart:developer' as dev;
+import 'package:edna/debug/app_log.dart' as app;
 import 'dart:io' show File, FileSystemEvent, FileSystemModifyEvent;
 
 import 'package:async/async.dart' show StreamGroup;
@@ -25,12 +25,12 @@ class JsonFile<M> with ChangeNotifier {
       // a watch on a missing file does not report its creation.
       _file.parent.watch(events: FileSystemEvent.all),
     ]);
-    dev.log('Watching file: "${_file.path}"', name: 'JsonFile');
+    app.log('Watching file: "${_file.path}"', name: 'JsonFile');
     _subscription = events.listen((final data) {
       // Whatever happened to the file - written, created, deleted, moved -
       // what it says now is read.
       if (data.path == _file.path) _read();
-    }, onError: (final Object error) => dev.log('$error', name: 'JsonFile'));
+    }, onError: (final Object error) => app.log('$error', name: 'JsonFile'));
   }
 
   /// How long after a read of a half written file it is read again.
@@ -64,7 +64,7 @@ class JsonFile<M> with ChangeNotifier {
       content = _file.readAsStringSync().trim();
     } on Object catch (error) {
       // Held open by the game (Windows), or gone meanwhile: try again.
-      dev.log('Cannot read ${_file.path}: $error', name: 'JsonFile');
+      app.log('Cannot read ${_file.path}: $error', name: 'JsonFile');
       _again();
       return;
     }
@@ -90,7 +90,7 @@ class JsonFile<M> with ChangeNotifier {
     } on Object catch (error) {
       // Complete JSON of an unexpected shape: keep what was known.
       _retries = 0;
-      dev.log('Cannot decode ${_file.path}: $error', name: 'JsonFile');
+      app.log('Cannot decode ${_file.path}: $error', name: 'JsonFile');
     }
   }
 

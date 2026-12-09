@@ -5,6 +5,7 @@ import 'package:edna/navigation.dart' show commsFilter;
 import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The chat of the session as the journal recorded it, with what EDSM knows
@@ -142,32 +143,22 @@ class _ChatViewState extends State<ChatView> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          padding: HudSearch.padding,
           child: Row(
+            spacing: HudSearch.gap,
             children: [
               Expanded(
-                child: TextField(
+                child: HudSearchField(
                   key: const ValueKey('chat-search'),
                   controller: _search,
+                  hintText: tr('Search messages and commanders'),
                   onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: tr('Search messages and commanders'),
-                    prefixIcon: const Icon(Icons.search),
-                    isDense: true,
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () => setState(_search.clear),
-                          ),
-                    border: const OutlineInputBorder(),
-                  ),
                 ),
               ),
-              IconButton(
+              HudToolButton(
                 key: const ValueKey('lookup-commander'),
                 tooltip: tr('Look up a commander'),
-                icon: const Icon(Icons.person_search),
+                icon: Icons.person_search,
                 onPressed: _lookUp,
               ),
             ],

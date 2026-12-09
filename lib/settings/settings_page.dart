@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show unawaited;
@@ -20,8 +21,9 @@ import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:material_ui/material_ui.dart';
-import 'package:settings_ui/settings_ui.dart'
-    show CustomSettingsTile, SettingsList, SettingsSection, SettingsThemeData;
+import 'package:edna/help/third_party.dart' show ThirdPartyCredit, dataServices;
+import 'package:edna/settings/preference_widgets.dart';
+import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
@@ -41,6 +43,10 @@ import '../player_journal/player_journal.dart' show PlayerJournal;
       ? (value, ednaPreferredPort)
       : (value.substring(0, colon), port);
 }
+
+/// The sizes of the log database offered, in MB: from 100 MB, the least,
+/// to 1 GB, the most (see `EdnaAppSettings.logMaxMegabytes`).
+const List<int> logSizeChoices = [100, 200, 300, 500, 750, 1000];
 
 class SettingsPage extends StatefulWidget {
   final VoidCallback? onReset;
@@ -68,10 +74,157 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  /// The credit of the service at [host], see `dataServices`.
+  static ThirdPartyCredit _credit(final String host) =>
+      dataServices.firstWhere((final c) => c.url?.contains(host) ?? false);
+
   @override
   Widget build(final BuildContext context) {
-    // Modes this device can actually run: more than one only on desktop, where
-    // the mode can be chosen. Otherwise the picker would be a dead control.
+    final server = _settings.mode == EdnaAppMode.server;
+    return Scaffold(
+      appBar: HudAppBar(
+        child: AppBar(
+          title: Text(tr('Preferences').toUpperCase()),
+          actions: [
+            // Re-reads the journal, which only instances reading it have. A
+            // client keeps its connection to the server up by itself,
+            // reconnecting every few seconds - a restart would only drop what
+            // the server just sent.
+            if (widget.onReset != null && _settings.mode != EdnaAppMode.client)
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: tr('Reset and restart event source'),
+                onPressed: widget.onReset,
+              ),
+          ],
+        ),
+      ),
+      body: PreferenceConsole(
+        // What there is to configure depends on the mode: a new console when
+        // it changes, starting on the first category again.
+        key: ValueKey(_settings.mode),
+        categories: [
+          PreferenceCategory(
+            id: 'general',
+            icon: Icons.tune,
+            title: tr('General'),
+            subtitle: tr('Language, Mode & Display'),
+            explanation: tr(
+              'How E.D.N.A. looks, which language it speaks, what it does on '
+              'this device and where it finds the journal of the game.',
+            ),
+            build: _generalPanels,
+          ),
+          // Pairing: what this device is called to the others, and the
+          // servers (in client mode) or clients (in server mode) it trusts.
+          if (_settings.mode != EdnaAppMode.dummy)
+            PreferenceCategory(
+              id: 'devices',
+              icon: Icons.devices_outlined,
+              title: tr('Devices'),
+              subtitle: tr('Pairing & Trust'),
+              explanation: tr(
+                'E.D.N.A. runs next to the game and shows it on your other '
+                'devices: phones, tablets, browsers. Devices are paired once '
+                'and then trust each other by their certificates - nothing '
+                'unknown gets in.',
+              ),
+              build: _devicePanels,
+            ),
+          // Only a server instance logs in and out of Frontier; other
+          // instances just show how it went in the status and information
+          // dialog.
+          if (server)
+            PreferenceCategory(
+              id: 'frontier',
+              icon: Icons.verified_user_outlined,
+              title: tr('Frontier'),
+              subtitle: tr('Account & Companion API'),
+              explanation: tr(
+                'The login at Frontier tells E.D.N.A. who you are and lets it '
+                'ask the Companion API for your fleet, your carrier and the '
+                'market you are docked at. You log in on the website of '
+                'Frontier; E.D.N.A. never sees your password.',
+              ),
+              credits: [_credit('elitedangerous.com')],
+              build: _frontierPanels,
+            ),
+          // Only a server instance reads the journal and is therefore the
+          // one which reports it to inara.cz, see `Inara`.
+          if (server)
+            PreferenceCategory(
+              id: 'inara',
+              icon: Icons.hub_outlined,
+              title: 'Inara',
+              subtitle: tr('Profile & Commander Log'),
+              explanation: tr(
+                'Inara is the companion website of many commanders: profiles, '
+                'squadrons, engineers and markets. With your API key '
+                'E.D.N.A. shows your profile and can keep your log there up '
+                'to date.',
+              ),
+              credits: [_credit('inara.cz')],
+              build: _inaraPanels,
+            ),
+          // Only a server instance reads the journal and knows its commander,
+          // the one an EDSM key has to belong to, see `EdsmAccount`.
+          if (server)
+            PreferenceCategory(
+              id: 'edsm',
+              icon: Icons.public,
+              title: 'EDSM',
+              subtitle: tr('Star Map & Travel Log'),
+              explanation: tr(
+                'The Elite Dangerous Star Map knows the systems commanders '
+                'have visited. E.D.N.A. shows its data without a key; with '
+                'yours it can keep your travel log there.',
+              ),
+              credits: [_credit('edsm.net')],
+              build: _edsmPanels,
+            ),
+          // Only a server instance reads the journal: it is the one which
+          // sends to EDDN, see `EddnUpload`.
+          if (server)
+            PreferenceCategory(
+              id: 'eddn',
+              icon: Icons.share_outlined,
+              title: 'EDDN',
+              subtitle: tr('Share With the Community'),
+              explanation: tr(
+                'The Elite Dangerous Data Network passes what commanders find '
+                'on to the tools of the community. Sharing is anonymous and '
+                'keeps markets, systems and routes up to date for everyone.',
+              ),
+              credits: [_credit('EDCD/EDDN')],
+              build: _eddnPanels,
+            ),
+          // Every device keeps its own: whichever the player would call for
+          // help from.
+          PreferenceCategory(
+            id: 'emergency',
+            icon: Icons.sos,
+            title: tr('Emergency'),
+            subtitle: tr('Fuel Rats & Hull Seals'),
+            explanation: tr(
+              'Volunteers who come to your aid: the Fuel Rats bring fuel when '
+              'your tank runs dry, the Hull Seals repair hulls. Set up your '
+              'accounts here to call them quickly.',
+            ),
+            credits: [_credit('fuelrats.com'), _credit('hullseals.space')],
+            build: () => [
+              _rescueSection(fuelRatsNetwork, 'The Fuel Rats'),
+              _rescueSection(hullSealsNetwork, 'The Hull Seals'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _generalPanels() {
+    // Modes this device can actually run: more than one only on desktop,
+    // where the mode can be chosen. Otherwise the picker would be a dead
+    // control.
     final selectableModes = EdnaAppMode.values
         .where((final EdnaAppMode mode) => mode.isSupportedOnCurrentPlatform)
         .toList();
@@ -83,540 +236,537 @@ class _SettingsPageState extends State<SettingsPage> {
       return locale.languageCode.toUpperCase();
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(tr('Preferences')),
-        centerTitle: true,
-        actions: [
-          // Re-reads the journal, which only instances reading it have. A client
-          // keeps its connection to the server up by itself, reconnecting every
-          // few seconds - a restart would only drop what the server just sent.
-          if (widget.onReset != null && _settings.mode != EdnaAppMode.client)
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: tr('Reset and restart event source'),
-              onPressed: widget.onReset,
+    return [
+      PreferenceGroup(
+        title: tr('Appearance'),
+        children: [
+          _SettingTile(
+            leading: const Icon(Icons.language_outlined),
+            title: tr('Language'),
+            description: Text(tr('Choose the app display language')),
+            trailing: _PreferenceDropdown<Locale>(
+              value:
+                  AppLocalizations.supportedLocales.contains(_settings.locale)
+                  ? _settings.locale
+                  : null,
+              onChanged: (final Locale? newValue) {
+                if (newValue != null) {
+                  setState(() => _settings.locale = newValue);
+                }
+              },
+              items: AppLocalizations.supportedLocales
+                  .map<DropdownMenuItem<Locale>>(
+                    (final Locale value) => DropdownMenuItem<Locale>(
+                      value: value,
+                      child: Text(getDisplayLanguage(value)),
+                    ),
+                  )
+                  .toList(),
             ),
+          ),
+          _SettingTile(
+            leading: const Icon(Icons.auto_awesome_outlined),
+            title: tr('HUD Effects'),
+            description: Text(
+              tr(
+                'Lets the HUD glow and move like the one of the '
+                'cockpit. Off, everything is still.',
+              ),
+            ),
+            trailing: Switch(
+              value: _settings.hudEffects,
+              onChanged: (final bool enabled) => setState(() {
+                _settings.hudEffects = enabled;
+              }),
+            ),
+          ),
         ],
       ),
-      body: SettingsList(
-        // Always the cockpit: the list must not pick light or dark colours
-        // of its own from the brightness of the device.
-        lightTheme: _hudSettingsTheme(),
-        darkTheme: _hudSettingsTheme(),
-        sections: [
-          SettingsSection(
-            title: Text(tr('Appearance')),
-            tiles: <CustomSettingsTile>[
-              CustomSettingsTile(
-                child: _SettingTile(
-                  leading: const Icon(Icons.language_outlined),
-                  title: tr('Language'),
-                  description: Text(tr('Choose the app display language')),
-                  trailing: _PreferenceDropdown<Locale>(
-                    value:
-                        AppLocalizations.supportedLocales.contains(
-                          _settings.locale,
-                        )
-                        ? _settings.locale
-                        : null,
-                    onChanged: (final Locale? newValue) {
-                      if (newValue != null) {
-                        setState(() => _settings.locale = newValue);
-                      }
-                    },
-                    items: AppLocalizations.supportedLocales
-                        .map<DropdownMenuItem<Locale>>(
-                          (final Locale value) => DropdownMenuItem<Locale>(
-                            value: value,
-                            child: Text(getDisplayLanguage(value)),
-                          ),
-                        )
-                        .toList(),
-                  ),
+      // Browsers keep their log in memory, see `LogStore`.
+      if (!kIsWeb)
+        PreferenceGroup(
+          title: tr('Diagnostics'),
+          children: [
+            _SettingTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: tr('Log size'),
+              description: Text(
+                tr(
+                  'How large the log of the debug page (Status & Information) '
+                  'may grow on disk. Once it is close to full, the oldest '
+                  'entries make room.',
                 ),
               ),
-            ],
-          ),
-          SettingsSection(
-            title: Text(tr('Behavior')),
-            tiles: [
-              if (selectableModes.length > 1)
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.settings_suggest_outlined),
-                    title: tr('Operation Mode'),
-                    description: Text(_modeDescription(_settings.mode)),
-                    // The name of a mode does not always fit into the dropdown.
-                    trailingTooltip: _settings.mode.displayName(context),
-                    trailing: _PreferenceDropdown<EdnaAppMode>(
-                      value: _settings.mode,
-                      onChanged: (final EdnaAppMode? newMode) {
-                        if (newMode != null) {
-                          setState(() => _settings.mode = newMode);
-                          widget.onReset?.call();
-                        }
-                      },
-                      // Only desktop builds can run a server, so only they offer it.
-                      items: selectableModes
-                          .map<DropdownMenuItem<EdnaAppMode>>(
-                            (final EdnaAppMode value) =>
-                                DropdownMenuItem<EdnaAppMode>(
-                                  value: value,
-                                  child: Text(
-                                    value.displayName(context),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                          )
-                          .toList(),
-                    ),
-                  ),
-                ),
-              // A client reads the journal of the server, not of this machine.
-              if (_settings.mode != EdnaAppMode.client)
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.folder_outlined),
-                    title: tr('Player Journal Location'),
-                    value: _settings.journalDirOverride?.isNotEmpty == true
-                        ? _settings.journalDirOverride!
-                        : PlayerJournal.localJournalPath()?.path ??
-                              tr('Not found'),
-                    description: _journalStatus(context),
-                    onTap: () => _showJournalDirectoryDialog(context),
-                  ),
-                ),
-            ],
-          ),
-          // Pairing: what this device is called to the others, and the
-          // servers (in client mode) or clients (in server mode) it trusts.
-          if (_settings.mode != EdnaAppMode.dummy)
-            SettingsSection(
-              title: Text(tr('Paired Devices')),
-              tiles: [
-                CustomSettingsTile(
-                  child: ListenableBuilder(
-                    listenable: EdnaTrust(),
-                    builder: (final context, _) => _SettingTile(
-                      leading: const Icon(Icons.badge_outlined),
-                      title: tr('Device Name'),
-                      value:
-                          EdnaTrust().deviceName +
-                          (EdnaTrust().hasChosenName ? '' : tr(' (default)')),
-                      description: Text(
-                        tr(
-                          'How this device is shown on the devices it is paired '
-                          'with. Leave empty to use the name of the device.',
-                        ),
-                      ),
-                      onTap: () => _showTextDialog(
-                        title: tr('Device Name'),
-                        hint: tr('Name of this device'),
-                        value: EdnaTrust().hasChosenName
-                            ? EdnaTrust().deviceName
-                            : '',
-                        save: (final name) =>
-                            unawaited(EdnaTrust().renameDevice(name)),
+              trailing: _PreferenceDropdown<int>(
+                key: const ValueKey('log-size'),
+                value: _settings.logMaxMegabytes,
+                onChanged: (final int? megabytes) {
+                  if (megabytes != null) {
+                    setState(() => _settings.logMaxMegabytes = megabytes);
+                  }
+                },
+                items: [
+                  for (final mb in {
+                    ...logSizeChoices,
+                    // A size set outside of the choices stays shown.
+                    _settings.logMaxMegabytes,
+                  }.toList()..sort())
+                    DropdownMenuItem<int>(
+                      value: mb,
+                      child: Text(
+                        mb >= 1000
+                            ? tr('{n} GB', {
+                                'n': mb % 1000 == 0 ? mb ~/ 1000 : mb / 1000,
+                              })
+                            : tr('{n} MB', {'n': mb}),
                       ),
                     ),
-                  ),
-                ),
-                if (_settings.mode == EdnaAppMode.client)
-                  CustomSettingsTile(
-                    child: ListenableBuilder(
-                      listenable: serverConnectionIssue,
-                      builder: (final context, _) => _SettingTile(
-                        leading: const Icon(Icons.wifi_find_outlined),
-                        title: tr('E.D.N.A Servers'),
-                        description: Text(
-                          serverConnectionIssue.value ??
-                              tr(
-                                'Servers are paired once and then trusted by '
-                                'their certificate. Tap a server to use it.',
+                ],
+              ),
+            ),
+          ],
+        ),
+      PreferenceGroup(
+        title: tr('Behavior'),
+        children: [
+          if (selectableModes.length > 1)
+            _SettingTile(
+              leading: const Icon(Icons.settings_suggest_outlined),
+              title: tr('Operation Mode'),
+              description: Text(_modeDescription(_settings.mode)),
+              // The name of a mode does not always fit into the dropdown.
+              trailingTooltip: _settings.mode.displayName(context),
+              trailing: _PreferenceDropdown<EdnaAppMode>(
+                value: _settings.mode,
+                onChanged: (final EdnaAppMode? newMode) {
+                  if (newMode != null) {
+                    setState(() => _settings.mode = newMode);
+                    widget.onReset?.call();
+                  }
+                },
+                // Only desktop builds can run a server, so only they offer it.
+                items: selectableModes
+                    .map<DropdownMenuItem<EdnaAppMode>>(
+                      (final EdnaAppMode value) =>
+                          DropdownMenuItem<EdnaAppMode>(
+                            value: value,
+                            child: Text(
+                              value.displayName(context),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w500,
                               ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (_settings.mode == EdnaAppMode.client)
-                  CustomSettingsTile(
-                    child: PairedServersList(
-                      selectedId: _settings.serverId,
-                      onSelected: _selectServer,
-                    ),
-                  ),
-                if (_settings.mode == EdnaAppMode.server)
-                  CustomSettingsTile(
-                    child: _SettingTile(
-                      leading: const Icon(Icons.devices_outlined),
-                      title: tr('Clients'),
-                      description: Text(
-                        tr('Only paired devices can connect to this server.'),
-                      ),
-                    ),
-                  ),
-                if (_settings.mode == EdnaAppMode.server)
-                  const CustomSettingsTile(child: PairedClientsList()),
-              ],
-            ),
-          // Only a server instance logs in and out of Frontier; other instances
-          // just show how it went in the status and information dialog.
-          if (_settings.mode == EdnaAppMode.server)
-            SettingsSection(
-              title: Text(tr('Frontier Account')),
-              tiles: [CustomSettingsTile(child: FrontierAccountTile())],
-            ),
-          // Only a server instance talks to Frontier, see `FrontierAuth`. Its
-          // settings rarely need a change, so they are only shown to experts.
-          if (_settings.mode == EdnaAppMode.server && _settings.expertMode)
-            SettingsSection(
-              title: Text(tr('Frontier Login')),
-              tiles: [
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.verified_user_outlined),
-                    title: tr('Client Id'),
-                    value: _frontierClientId.isEmpty
-                        ? tr('Not configured')
-                        : _frontierClientId,
-                    description: Text(
-                      tr(
-                        'E.D.N.A. logs players into Frontier on this machine: '
-                        'they enter their Frontier account in a browser, this '
-                        'instance receives the answer. Empty uses the client id '
-                        'built into E.D.N.A.',
-                      ),
-                    ),
-                    onTap: () => _showTextDialog(
-                      title: tr('Frontier Client Id'),
-                      hint: tr('Id issued by the Frontier Auth service'),
-                      value: _settings.frontierClientId,
-                      save: (final String value) =>
-                          _settings.frontierClientId = value,
-                    ),
-                  ),
-                ),
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.key_outlined),
-                    title: tr('Client Secret'),
-                    value: _settings.frontierClientSecret.isEmpty
-                        ? tr('None, E.D.N.A. logs in without one')
-                        : tr('Configured'),
-                    description: Text(
-                      tr(
-                        'Only needed for client ids which require one. It never '
-                        'leaves this machine.',
-                      ),
-                    ),
-                    onTap: () => _showTextDialog(
-                      title: tr('Frontier Client Secret'),
-                      hint: tr('Leave empty to log in without a secret'),
-                      value: _settings.frontierClientSecret,
-                      obscure: true,
-                      save: (final String value) =>
-                          _settings.frontierClientSecret = value,
-                    ),
-                  ),
-                ),
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.link_outlined),
-                    title: tr('Redirect URI'),
-                    value:
-                        FrontierAuth().redirectUri ??
-                        tr('Not reachable until the server runs'),
-                    description: Text(
-                      tr(
-                        'Where Frontier sends the player back to: HTTPS with the '
-                        'self-signed certificate of E.D.N.A. Register this '
-                        'address for your client id there. Change it only if you '
-                        'registered another HTTPS address.',
-                      ),
-                    ),
-                    onTap: () => _showTextDialog(
-                      title: tr('Frontier Redirect URI'),
-                      hint: tr(
-                        'Empty to use the address of this server on localhost',
-                      ),
-                      value: _settings.frontierRedirectUri,
-                      save: (final String value) =>
-                          _settings.frontierRedirectUri = value,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          // Only a server instance reads the journal and is therefore the one
-          // which reports it to inara.cz, see `Inara`.
-          if (_settings.mode == EdnaAppMode.server)
-            SettingsSection(
-              title: const Text('Inara'),
-              tiles: [
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.hub_outlined),
-                    title: tr('API Key'),
-                    value: _settings.inaraApiKey?.isNotEmpty == true
-                        ? tr('Configured')
-                        : tr('Not configured'),
-                    description: Text(
-                      tr(
-                        'inara.cz hands out an API key on the account page '
-                        'there. E.D.N.A. asks and reports with that key - it has '
-                        'nothing to do with the Frontier login above. Without a '
-                        'key nothing is fetched and nothing is sent.',
-                      ),
-                    ),
-                    onTap: () => _showTextDialog(
-                      title: tr('Inara API Key'),
-                      hint: tr('Key from your account page at inara.cz'),
-                      value: _settings.inaraApiKey,
-                      obscure: true,
-                      save: (final String value) {
-                        _settings.inaraApiKey = value;
-                        unawaited(Inara().refreshProfile());
-                      },
-                    ),
-                  ),
-                ),
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.upload_outlined),
-                    title: tr('Send Data to Inara'),
-                    description: Text(
-                      tr(
-                        'Hands the jumps, dockings, ranks and statistics of the '
-                        'journal over to inara.cz, in batches of at most one '
-                        'request per minute. Off until you say otherwise.',
-                      ),
-                    ),
-                    // Without a key nothing may go to Inara: the switch
-                    // stays off and cannot be turned on.
-                    trailing: Switch(
-                      key: const ValueKey('inara-send'),
-                      value: _settings.inaraSendData,
-                      onChanged: _settings.inaraApiKey?.isNotEmpty == true
-                          ? (final bool enabled) => setState(() {
-                              _settings.inaraSendData = enabled;
-                            })
-                          : null,
-                    ),
-                  ),
-                ),
-                CustomSettingsTile(
-                  child: ListenableBuilder(
-                    listenable: Inara(),
-                    builder: (final BuildContext context, final Widget? _) =>
-                        _SettingTile(
-                          leading: _matchIcon(Inara().commanderMatch),
-                          title: tr('Inara Profile'),
-                          value:
-                              Inara().profile ??
-                              Inara().profileError ??
-                              tr('Not asked yet'),
-                          description: _MatchNote(
-                            match: Inara().commanderMatch,
-                            text: Inara().commanderMatch.describe(
-                              'Inara',
-                              journal: Inara().commanderName,
-                              account: Inara().accountCommander,
-                            ),
-                            hint: tr(
-                              'The account the key belongs to. Its commander '
-                              'has to be the one of the journal, or nothing '
-                              'is sent. Tap to ask again - an answer is kept '
-                              'for ten minutes.',
                             ),
                           ),
-                          onTap: () => unawaited(Inara().refreshProfile()),
-                        ),
-                  ),
-                ),
-              ],
+                    )
+                    .toList(),
+              ),
             ),
-          // Only a server instance reads the journal and knows its commander,
-          // the one an EDSM key has to belong to, see `EdsmAccount`.
-          if (_settings.mode == EdnaAppMode.server)
-            SettingsSection(
-              title: const Text('EDSM'),
-              tiles: [
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.key_outlined),
-                    title: tr('API Key'),
-                    value: _settings.edsmApiKey?.isNotEmpty == true
-                        ? tr('Configured')
-                        : tr('Not configured'),
-                    description: Text(
-                      tr(
-                        'edsm.net hands out an API key on its settings page. '
-                        'E.D.N.A. uses it only once EDSM confirmed it belongs '
-                        'to the commander of the journal. System data of EDSM '
-                        'is shown without a key, too.',
-                      ),
-                    ),
-                    onTap: () => _showTextDialog(
-                      title: tr('EDSM API Key'),
-                      hint: tr('Key from www.edsm.net/en/settings/api'),
-                      value: _settings.edsmApiKey,
-                      obscure: true,
-                      save: (final String value) =>
-                          _settings.edsmApiKey = value,
-                    ),
-                  ),
-                ),
-                CustomSettingsTile(
-                  child: ListenableBuilder(
-                    listenable: EdsmJournalUpload.instance,
-                    builder: (final BuildContext context, final Widget? _) {
-                      final upload = EdsmJournalUpload.instance.status;
-                      return _SettingTile(
-                        leading: const Icon(Icons.route_outlined),
-                        title: tr('Send Journal to EDSM'),
-                        value: upload.enabled
-                            ? tr('{queued} waiting, {sent} sent', {
-                                'queued': upload.queued,
-                                'sent': upload.sent,
-                              })
-                            : null,
-                        description: Text(
-                          tr(
-                            'Hands the journal over to your travel log at '
-                            'edsm.net: jumps, dockings, scans, missions and '
-                            'the rest EDSM takes - without chat and what '
-                            'EDSM does not want. Only events from after you '
-                            'switch this on, none of a beta of the game, and '
-                            'only once EDSM confirmed the key is the one of '
-                            'the commander of the journal. Off until you say '
-                            'otherwise.',
-                          ),
-                        ),
-                        trailing: Switch(
-                          key: const ValueKey('edsm-send'),
-                          value: _settings.edsmSendData,
-                          // Without a key nothing may go to EDSM.
-                          onChanged: _settings.edsmApiKey?.isNotEmpty == true
-                              ? (final bool enabled) => setState(() {
-                                  _settings.edsmSendData = enabled;
-                                })
-                              : null,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                CustomSettingsTile(
-                  child: ListenableBuilder(
-                    listenable: EdsmAccount.instance,
-                    builder: (final BuildContext context, final Widget? _) {
-                      final account = EdsmAccount.instance;
-                      return _SettingTile(
-                        leading: _matchIcon(account.state),
-                        title: tr('EDSM Commander'),
-                        description: _MatchNote(
-                          match: account.state,
-                          text: account.state.describe(
-                            'EDSM',
-                            journal: account.commander,
-                          ),
-                          hint: tr(
-                            'Whether the key belongs to the commander of the '
-                            'journal. Tap to ask EDSM again.',
-                          ),
-                        ),
-                        onTap: () => unawaited(account.recheck()),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          // Only a server instance reads the journal: it is the one which
-          // sends to EDDN, see `EddnUpload`.
-          if (_settings.mode == EdnaAppMode.server)
-            SettingsSection(
-              title: const Text('EDDN'),
-              tiles: [
-                CustomSettingsTile(
-                  child: ListenableBuilder(
-                    listenable: EddnUpload.instance,
-                    builder: (final BuildContext context, final Widget? _) {
-                      final upload = EddnUpload.instance.status;
-                      return _SettingTile(
-                        leading: const Icon(Icons.hub_outlined),
-                        title: tr('Send data to EDDN'),
-                        value: upload.enabled
-                            ? tr('{queued} waiting, {sent} sent', {
-                                'queued': upload.queued,
-                                'sent': upload.sent,
-                              })
-                            : null,
-                        description: Text(
-                          tr(
-                            'Shares what you find with the Elite Dangerous '
-                            'Data Network, which feeds Spansh, EDSM, Inara '
-                            'and the rest: systems, bodies, signals, markets, '
-                            'outfitting, shipyards and plotted routes - '
-                            'without anything personal. You are known to it '
-                            'by a hash of your commander name, not the name. '
-                            'Only what happens after you switch this on, '
-                            'nothing of a beta or the legacy game. Off until '
-                            'you say otherwise.',
-                          ),
-                        ),
-                        trailing: Switch(
-                          key: const ValueKey('eddn-send'),
-                          value: _settings.eddnSendData,
-                          onChanged: (final bool enabled) => setState(() {
-                            _settings.eddnSendData = enabled;
-                          }),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          // Every device keeps its own: whichever the player would call for
-          // help from.
-          _rescueSection(fuelRatsNetwork, 'The Fuel Rats'),
-          _rescueSection(hullSealsNetwork, 'The Hull Seals'),
-          // Expert mode only reveals the Frontier login, which only a server
-          // performs: for clients and dummies the switch would do nothing.
-          if (_settings.mode == EdnaAppMode.server)
-            SettingsSection(
-              title: Text(tr('Expert')),
-              tiles: [
-                CustomSettingsTile(
-                  child: _SettingTile(
-                    leading: const Icon(Icons.engineering_outlined),
-                    title: tr('Expert Settings'),
-                    description: Text(
-                      tr(
-                        'Shows the settings which rarely need a change, like the '
-                        'Frontier login of a server.',
-                      ),
-                    ),
-                    trailing: Switch(
-                      value: _settings.expertMode,
-                      onChanged: (final bool enabled) => setState(() {
-                        _settings.expertMode = enabled;
-                      }),
-                    ),
-                  ),
-                ),
-              ],
+          // A client reads the journal of the server, not of this machine.
+          if (_settings.mode != EdnaAppMode.client)
+            _SettingTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: tr('Player Journal Location'),
+              value: _settings.journalDirOverride?.isNotEmpty == true
+                  ? _settings.journalDirOverride!
+                  : PlayerJournal.localJournalPath()?.path ?? tr('Not found'),
+              description: _journalStatus(context),
+              onTap: () => _showJournalDirectoryDialog(context),
             ),
         ],
       ),
-    );
+    ];
   }
+
+  List<Widget> _devicePanels() => [
+    PreferenceGroup(
+      title: tr('This Device'),
+      children: [
+        ListenableBuilder(
+          listenable: EdnaTrust(),
+          builder: (final context, _) => _SettingTile(
+            leading: const Icon(Icons.badge_outlined),
+            title: tr('Device Name'),
+            value:
+                EdnaTrust().deviceName +
+                (EdnaTrust().hasChosenName ? '' : tr(' (default)')),
+            description: Text(
+              tr(
+                'How this device is shown on the devices it is paired '
+                'with. Leave empty to use the name of the device.',
+              ),
+            ),
+            onTap: () => _showTextDialog(
+              title: tr('Device Name'),
+              hint: tr('Name of this device'),
+              value: EdnaTrust().hasChosenName ? EdnaTrust().deviceName : '',
+              save: (final name) => unawaited(EdnaTrust().renameDevice(name)),
+            ),
+          ),
+        ),
+      ],
+    ),
+    if (_settings.mode == EdnaAppMode.client)
+      PreferenceGroup(
+        title: tr('Paired Devices'),
+        children: [
+          ListenableBuilder(
+            listenable: serverConnectionIssue,
+            builder: (final context, _) => _SettingTile(
+              leading: const Icon(Icons.wifi_find_outlined),
+              title: tr('E.D.N.A Servers'),
+              description: Text(
+                serverConnectionIssue.value ??
+                    tr(
+                      'Servers are paired once and then trusted by '
+                      'their certificate. Tap a server to use it.',
+                    ),
+              ),
+            ),
+          ),
+          PairedServersList(
+            selectedId: _settings.serverId,
+            onSelected: _selectServer,
+          ),
+        ],
+      ),
+    if (_settings.mode == EdnaAppMode.server)
+      PreferenceGroup(
+        title: tr('Paired Devices'),
+        children: [
+          _SettingTile(
+            leading: const Icon(Icons.devices_outlined),
+            title: tr('Clients'),
+            description: Text(
+              tr('Only paired devices can connect to this server.'),
+            ),
+          ),
+          const PairedClientsList(),
+        ],
+      ),
+  ];
+
+  List<Widget> _frontierPanels() => [
+    PreferenceGroup(
+      title: tr('Frontier Account'),
+      children: [FrontierAccountTile()],
+    ),
+    // Its settings rarely need a change, so they are only shown on demand.
+    PreferenceGroup(
+      title: tr('Frontier Login'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.engineering_outlined),
+          title: tr('Expert Settings'),
+          description: Text(
+            tr(
+              'Shows the settings which rarely need a change, like the '
+              'Frontier login of a server.',
+            ),
+          ),
+          trailing: Switch(
+            value: _settings.expertMode,
+            onChanged: (final bool enabled) => setState(() {
+              _settings.expertMode = enabled;
+            }),
+          ),
+        ),
+        if (_settings.expertMode) ...[
+          _SettingTile(
+            leading: const Icon(Icons.verified_user_outlined),
+            title: tr('Client Id'),
+            value: _frontierClientId.isEmpty
+                ? tr('Not configured')
+                : _frontierClientId,
+            description: Text(
+              tr(
+                'E.D.N.A. logs players into Frontier on this machine: '
+                'they enter their Frontier account in a browser, this '
+                'instance receives the answer. Empty uses the client id '
+                'built into E.D.N.A.',
+              ),
+            ),
+            onTap: () => _showTextDialog(
+              title: tr('Frontier Client Id'),
+              hint: tr('Id issued by the Frontier Auth service'),
+              value: _settings.frontierClientId,
+              save: (final String value) => _settings.frontierClientId = value,
+            ),
+          ),
+          _SettingTile(
+            leading: const Icon(Icons.key_outlined),
+            title: tr('Client Secret'),
+            value: _settings.frontierClientSecret.isEmpty
+                ? tr('None, E.D.N.A. logs in without one')
+                : tr('Configured'),
+            description: Text(
+              tr(
+                'Only needed for client ids which require one. It never '
+                'leaves this machine.',
+              ),
+            ),
+            onTap: () => _showTextDialog(
+              title: tr('Frontier Client Secret'),
+              hint: tr('Leave empty to log in without a secret'),
+              value: _settings.frontierClientSecret,
+              obscure: true,
+              save: (final String value) =>
+                  _settings.frontierClientSecret = value,
+            ),
+          ),
+          _SettingTile(
+            leading: const Icon(Icons.link_outlined),
+            title: tr('Redirect URI'),
+            value:
+                FrontierAuth().redirectUri ??
+                tr('Not reachable until the server runs'),
+            description: Text(
+              tr(
+                'Where Frontier sends the player back to: HTTPS with the '
+                'self-signed certificate of E.D.N.A. Register this '
+                'address for your client id there. Change it only if you '
+                'registered another HTTPS address.',
+              ),
+            ),
+            onTap: () => _showTextDialog(
+              title: tr('Frontier Redirect URI'),
+              hint: tr('Empty to use the address of this server on localhost'),
+              value: _settings.frontierRedirectUri,
+              save: (final String value) =>
+                  _settings.frontierRedirectUri = value,
+            ),
+          ),
+        ],
+      ],
+    ),
+  ];
+
+  List<Widget> _inaraPanels() => [
+    PreferenceGroup(
+      title: tr('Account'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.key_outlined),
+          title: tr('API Key'),
+          value: _settings.inaraApiKey?.isNotEmpty == true
+              ? tr('Configured')
+              : tr('Not configured'),
+          description: Text(
+            tr(
+              'inara.cz hands out an API key on the account page '
+              'there. E.D.N.A. asks and reports with that key - it has '
+              'nothing to do with the Frontier login. Without a '
+              'key nothing is fetched and nothing is sent.',
+            ),
+          ),
+          onTap: () => _showTextDialog(
+            title: tr('Inara API Key'),
+            hint: tr('Key from your account page at inara.cz'),
+            value: _settings.inaraApiKey,
+            obscure: true,
+            save: (final String value) {
+              _settings.inaraApiKey = value;
+              unawaited(Inara().refreshProfile());
+            },
+          ),
+        ),
+        ListenableBuilder(
+          listenable: Inara(),
+          builder: (final BuildContext context, final Widget? _) =>
+              _SettingTile(
+                leading: _matchIcon(Inara().commanderMatch),
+                title: tr('Inara Profile'),
+                value:
+                    Inara().profile ??
+                    Inara().profileError ??
+                    tr('Not asked yet'),
+                description: _MatchNote(
+                  match: Inara().commanderMatch,
+                  text: Inara().commanderMatch.describe(
+                    'Inara',
+                    journal: Inara().commanderName,
+                    account: Inara().accountCommander,
+                  ),
+                  hint: tr(
+                    'The account the key belongs to. Its commander '
+                    'has to be the one of the journal, or nothing '
+                    'is sent. Tap to ask again - an answer is kept '
+                    'for ten minutes.',
+                  ),
+                ),
+                onTap: () => unawaited(Inara().refreshProfile()),
+              ),
+        ),
+      ],
+    ),
+    PreferenceGroup(
+      title: tr('Sharing'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.upload_outlined),
+          title: tr('Send Data to Inara'),
+          description: Text(
+            tr(
+              'Hands the jumps, dockings, ranks and statistics of the '
+              'journal over to inara.cz, in batches of at most one '
+              'request per minute. Off until you say otherwise.',
+            ),
+          ),
+          // Without a key nothing may go to Inara: the switch stays off and
+          // cannot be turned on.
+          trailing: Switch(
+            key: const ValueKey('inara-send'),
+            value: _settings.inaraSendData,
+            onChanged: _settings.inaraApiKey?.isNotEmpty == true
+                ? (final bool enabled) => setState(() {
+                    _settings.inaraSendData = enabled;
+                  })
+                : null,
+          ),
+        ),
+      ],
+    ),
+  ];
+
+  List<Widget> _edsmPanels() => [
+    PreferenceGroup(
+      title: tr('Account'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.key_outlined),
+          title: tr('API Key'),
+          value: _settings.edsmApiKey?.isNotEmpty == true
+              ? tr('Configured')
+              : tr('Not configured'),
+          description: Text(
+            tr(
+              'edsm.net hands out an API key on its settings page. '
+              'E.D.N.A. uses it only once EDSM confirmed it belongs '
+              'to the commander of the journal. System data of EDSM '
+              'is shown without a key, too.',
+            ),
+          ),
+          onTap: () => _showTextDialog(
+            title: tr('EDSM API Key'),
+            hint: tr('Key from www.edsm.net/en/settings/api'),
+            value: _settings.edsmApiKey,
+            obscure: true,
+            save: (final String value) => _settings.edsmApiKey = value,
+          ),
+        ),
+        ListenableBuilder(
+          listenable: EdsmAccount.instance,
+          builder: (final BuildContext context, final Widget? _) {
+            final account = EdsmAccount.instance;
+            return _SettingTile(
+              leading: _matchIcon(account.state),
+              title: tr('EDSM Commander'),
+              description: _MatchNote(
+                match: account.state,
+                text: account.state.describe(
+                  'EDSM',
+                  journal: account.commander,
+                ),
+                hint: tr(
+                  'Whether the key belongs to the commander of the '
+                  'journal. Tap to ask EDSM again.',
+                ),
+              ),
+              onTap: () => unawaited(account.recheck()),
+            );
+          },
+        ),
+      ],
+    ),
+    PreferenceGroup(
+      title: tr('Sharing'),
+      children: [
+        ListenableBuilder(
+          listenable: EdsmJournalUpload.instance,
+          builder: (final BuildContext context, final Widget? _) {
+            final upload = EdsmJournalUpload.instance.status;
+            return _SettingTile(
+              leading: const Icon(Icons.route_outlined),
+              title: tr('Send Journal to EDSM'),
+              value: upload.enabled
+                  ? tr('{queued} waiting, {sent} sent', {
+                      'queued': upload.queued,
+                      'sent': upload.sent,
+                    })
+                  : null,
+              description: Text(
+                tr(
+                  'Hands the journal over to your travel log at '
+                  'edsm.net: jumps, dockings, scans, missions and '
+                  'the rest EDSM takes - without chat and what '
+                  'EDSM does not want. Only events from after you '
+                  'switch this on, none of a beta of the game, and '
+                  'only once EDSM confirmed the key is the one of '
+                  'the commander of the journal. Off until you say '
+                  'otherwise.',
+                ),
+              ),
+              trailing: Switch(
+                key: const ValueKey('edsm-send'),
+                value: _settings.edsmSendData,
+                // Without a key nothing may go to EDSM.
+                onChanged: _settings.edsmApiKey?.isNotEmpty == true
+                    ? (final bool enabled) => setState(() {
+                        _settings.edsmSendData = enabled;
+                      })
+                    : null,
+              ),
+            );
+          },
+        ),
+      ],
+    ),
+  ];
+
+  List<Widget> _eddnPanels() => [
+    PreferenceGroup(
+      title: tr('Sharing'),
+      children: [
+        ListenableBuilder(
+          listenable: EddnUpload.instance,
+          builder: (final BuildContext context, final Widget? _) {
+            final upload = EddnUpload.instance.status;
+            return _SettingTile(
+              leading: const Icon(Icons.hub_outlined),
+              title: tr('Send data to EDDN'),
+              value: upload.enabled
+                  ? tr('{queued} waiting, {sent} sent', {
+                      'queued': upload.queued,
+                      'sent': upload.sent,
+                    })
+                  : null,
+              description: Text(
+                tr(
+                  'Shares what you find with the Elite Dangerous '
+                  'Data Network, which feeds Spansh, EDSM, Inara '
+                  'and the rest: systems, bodies, signals, markets, '
+                  'outfitting, shipyards and plotted routes - '
+                  'without anything personal. You are known to it '
+                  'by a hash of your commander name, not the name. '
+                  'Only what happens after you switch this on, '
+                  'nothing of a beta or the legacy game. Off until '
+                  'you say otherwise.',
+                ),
+              ),
+              trailing: Switch(
+                key: const ValueKey('eddn-send'),
+                value: _settings.eddnSendData,
+                onChanged: (final bool enabled) => setState(() {
+                  _settings.eddnSendData = enabled;
+                }),
+              ),
+            );
+          },
+        ),
+      ],
+    ),
+  ];
 
   /// The row which tells whether the journal of the player is being read.
   /// The client id logins are made with: the configured one or the one built
@@ -657,99 +807,89 @@ class _SettingsPageState extends State<SettingsPage> {
   /// The account of the player at a rescue group, as the group's docs
   /// describe it, see [RescueNetwork]: the nickname registered there and the
   /// IRC server. No password: an IRC client asks for it when it connects.
-  SettingsSection _rescueSection(
-    final RescueNetwork network,
-    final String title,
-  ) {
+  Widget _rescueSection(final RescueNetwork network, final String title) {
     final group = network.service.name;
     final nickname = _settings.rescueSetting(group, 'nickname');
     final cmdr = SessionStorage().commander?.name;
     final derived = cmdr == null ? null : fuelRatsNickname(cmdr);
     final server = network.server(_settings.rescueSetting(group, 'server'));
     final host = Uri.parse(network.nicknamePage).host;
-    return SettingsSection(
-      title: Text(title),
-      tiles: [
-        CustomSettingsTile(
-          child: _SettingTile(
-            leading: const Icon(Icons.badge_outlined),
-            title: tr('IRC Nickname'),
-            value: nickname?.isNotEmpty == true
-                ? nickname
-                : derived != null
-                ? tr('Not set - {nick} from your commander name', {
-                    'nick': derived,
-                  })
-                : tr('Not set'),
-            description: Text(
-              tr(
-                'The nickname registered with your account at {site} - '
-                'there, not with NickServ. E.D.N.A. would talk to the group '
-                'by it on IRC, logging in by SASL. Your password is never '
-                'kept: it is asked for when connecting.',
-                {'site': host},
-              ),
-            ),
-            onTap: () => _showTextDialog(
-              title: tr('{group} IRC Nickname', {'group': title}),
-              hint:
-                  derived ??
-                  tr('Nickname registered at {site}', {'site': host}),
-              value: nickname,
-              problem: (final value) => nicknameProblem(network, value),
-              save: (final value) =>
-                  _settings.setRescueSetting(group, 'nickname', value),
+    return PreferenceGroup(
+      title: title,
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.badge_outlined),
+          title: tr('IRC Nickname'),
+          value: nickname?.isNotEmpty == true
+              ? nickname
+              : derived != null
+              ? tr('Not set - {nick} from your commander name', {
+                  'nick': derived,
+                })
+              : tr('Not set'),
+          description: Text(
+            tr(
+              'The nickname registered with your account at {site} - '
+              'there, not with NickServ. E.D.N.A. would talk to the group '
+              'by it on IRC, logging in by SASL. Your password is never '
+              'kept: it is asked for when connecting.',
+              {'site': host},
             ),
           ),
+          onTap: () => _showTextDialog(
+            title: tr('{group} IRC Nickname', {'group': title}),
+            hint:
+                derived ?? tr('Nickname registered at {site}', {'site': host}),
+            value: nickname,
+            problem: (final value) => nicknameProblem(network, value),
+            save: (final value) =>
+                _settings.setRescueSetting(group, 'nickname', value),
+          ),
         ),
-        CustomSettingsTile(
-          child: _SettingTile(
-            leading: const Icon(Icons.dns_outlined),
-            title: tr('IRC Server'),
-            value: network.servers.length == 1
-                ? '${server.host}:${server.port} (TLS)'
-                : null,
-            description: Text(
-              tr('Where to reach them; cases are worked in {channel}.', {
-                'channel': network.channel,
-              }),
-            ),
-            trailing: network.servers.length == 1
-                ? null
-                : _PreferenceDropdown<String>(
-                    key: ValueKey('rescue-server-$group'),
-                    value: server.host,
-                    onChanged: (final value) => setState(
-                      () => _settings.setRescueSetting(
-                        group,
-                        'server',
-                        value == network.servers.first.host ? null : value,
-                      ),
+        _SettingTile(
+          leading: const Icon(Icons.dns_outlined),
+          title: tr('IRC Server'),
+          value: network.servers.length == 1
+              ? '${server.host}:${server.port} (TLS)'
+              : null,
+          description: Text(
+            tr('Where to reach them; cases are worked in {channel}.', {
+              'channel': network.channel,
+            }),
+          ),
+          trailing: network.servers.length == 1
+              ? null
+              : _PreferenceDropdown<String>(
+                  key: ValueKey('rescue-server-$group'),
+                  value: server.host,
+                  onChanged: (final value) => setState(
+                    () => _settings.setRescueSetting(
+                      group,
+                      'server',
+                      value == network.servers.first.host ? null : value,
                     ),
-                    items: [
-                      for (final s in network.servers)
-                        DropdownMenuItem(
-                          value: s.host,
-                          child: Text(tr(s.region)),
-                        ),
-                    ],
                   ),
-          ),
+                  items: [
+                    for (final s in network.servers)
+                      DropdownMenuItem(
+                        value: s.host,
+                        child: Text(tr(s.region)),
+                      ),
+                  ],
+                ),
         ),
-        CustomSettingsTile(
-          child: _SettingTile(
-            leading: const Icon(Icons.open_in_new),
-            title: tr('Account & Nicknames'),
-            value: network.nicknamePage,
-            description: Text(
-              tr(
-                'Opens your account at {site}, where nicknames are '
-                'registered.',
-                {'site': host},
-              ),
+        _SettingTile(
+          leading: const Icon(Icons.open_in_new),
+          title: tr('Account & Nicknames'),
+          value: network.nicknamePage,
+          description: Text(
+            tr(
+              'Opens your account at {site}, where nicknames are '
+              'registered.',
+              {'site': host},
             ),
-            onTap: () => unawaited(openLink(Uri.parse(network.nicknamePage))),
           ),
+          onTap: () => unawaited(openLink(Uri.parse(network.nicknamePage))),
         ),
       ],
     );
@@ -956,7 +1096,12 @@ class _SettingTile extends StatelessWidget {
       children: [
         Text(
           title,
-          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
+          style: textTheme.titleMedium?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.6,
+            color: EdnaTheme.textHighEmphasis,
+          ),
         ),
         if (value != null) ...[
           const SizedBox(height: 2),
@@ -964,9 +1109,7 @@ class _SettingTile extends StatelessWidget {
             value!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            style: textTheme.bodyMedium?.copyWith(color: EdnaTheme.orange),
           ),
         ],
         if (description != null) ...[
@@ -1008,6 +1151,11 @@ class _SettingTile extends StatelessWidget {
                     const SizedBox(width: 16),
                   ],
                   Expanded(child: text),
+                  // Opens a dialog: says so, the way the cockpit's menus do.
+                  if (onTap != null && control == null) ...[
+                    const SizedBox(width: 8),
+                    Icon(Icons.chevron_right, color: EdnaTheme.label),
+                  ],
                   if (sideBySide) ...[
                     const SizedBox(width: 12),
                     ConstrainedBox(
@@ -1019,9 +1167,15 @@ class _SettingTile extends StatelessWidget {
                   ],
                 ],
               ),
+              // On its own line the control keeps to the right edge, where it
+              // sits beside the text on wider screens; dropdowns still take
+              // the whole width.
               if (control != null && !sideBySide) ...[
                 const SizedBox(height: 8),
-                SizedBox(width: double.infinity, child: control),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: control,
+                ),
               ],
             ],
           ),
@@ -1040,17 +1194,3 @@ class _SettingTile extends StatelessWidget {
     );
   }
 }
-
-SettingsThemeData _hudSettingsTheme() => SettingsThemeData(
-  settingsListBackground: Colors.transparent,
-  settingsSectionBackground: Colors.transparent,
-  dividerColor: EdnaTheme.panelBorder.withValues(alpha: 0.5),
-  titleTextColor: EdnaTheme.orange,
-  settingsTileTextColor: EdnaTheme.textHighEmphasis,
-  tileDescriptionTextColor: EdnaTheme.label,
-  leadingIconsColor: EdnaTheme.label,
-  trailingTextColor: EdnaTheme.label,
-  inactiveTitleColor: EdnaTheme.textDisabled,
-  inactiveSubtitleColor: EdnaTheme.textDisabled,
-  tileHighlightColor: EdnaTheme.orange.withValues(alpha: 0.12),
-);

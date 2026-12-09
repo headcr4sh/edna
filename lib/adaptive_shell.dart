@@ -1,4 +1,6 @@
 import 'package:edna/feed/feed_toasts.dart';
+import 'package:edna/theme/hud_fx.dart';
+import 'package:edna/widgets/hud_navigation.dart' show HudStaggerScope;
 import 'package:material_ui/material_ui.dart';
 
 /// The width from which the navigation is shown next to the page instead of
@@ -19,7 +21,12 @@ class AdaptiveShell extends StatelessWidget {
     required this.navigation,
     this.navigationWidth = 320,
     this.bottomNavigationBar,
+    this.pageKey,
   });
+
+  /// Identifies the page shown: when it changes, the new page comes up like
+  /// a hologram, see [HoloReveal].
+  final Object? pageKey;
 
   final PreferredSizeWidget appBar;
   final Widget body;
@@ -39,7 +46,10 @@ class AdaptiveShell extends StatelessWidget {
         size.height < kMinInteractiveDimension) {
       return const SizedBox.shrink();
     }
-    final body = FeedToasts(child: this.body);
+    final body = FeedToasts(
+      child: HoloReveal(key: ValueKey(pageKey), child: this.body),
+    );
+    final appBar = HudAppBar(child: this.appBar);
     final wide = size.width >= permanentNavigationWidth;
     if (!wide) {
       return Scaffold(
@@ -65,10 +75,10 @@ class AdaptiveShell extends StatelessWidget {
                 elevation: 0,
               ),
             ),
-            child: navigation,
+            // Always there: its entries do not slide in on every page.
+            child: HudStaggerScope(enabled: false, child: navigation),
           ),
         ),
-        const VerticalDivider(width: 1),
         Expanded(
           child: Scaffold(
             appBar: appBar,

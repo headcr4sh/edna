@@ -1,0 +1,18 @@
+# External services
+
+Every service E.D.N.A. talks to has a file of its own: the rules E.D.N.A.
+must keep there, where they are written down, where E.D.N.A. keeps them, and
+the gaps known.
+
+| Service | File |
+|---|---|
+| Frontier: login, Companion API, server status, Galnet | [frontier.md](frontier.md) |
+| EDDN | [eddn.md](eddn.md) |
+| EDSM | [edsm.md](edsm.md) |
+| Inara | [inara-cz.md](inara-cz.md) |
+| Spansh | [spansh.md](spansh.md) |
+| I.N.T.R.A. | [intra.md](intra.md) |
+| Fuel Rats, Hull Seals | [rescue-groups.md](rescue-groups.md) |
+
+Only the instance in server mode talks to them (`ExternalAccess`); clients ask
+their server. The links shown in the app are in `lib/help/links.dart`.

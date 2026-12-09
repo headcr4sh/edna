@@ -1,3 +1,4 @@
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 
@@ -102,7 +103,7 @@ class EddnUpload with ChangeNotifier {
     final EdnaAppSettings? settings,
     this.interval = const Duration(seconds: 10),
     final bool? testSchemas,
-  }) : _client = client ?? http.Client.new,
+  }) : _client = (() => LoggingClient((client ?? http.Client.new)())),
        _settingsOverride = settings,
        testSchemas = testSchemas ?? kDebugMode;
 

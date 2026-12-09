@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io' show Directory;
 
 import 'package:edna/edsm/edsm_throttle.dart' show EdsmThrottle;
+import 'package:edna/inara/inara_throttle.dart' show InaraThrottle;
 import 'package:edna/network/response_cache.dart' show mobileDataDirectory;
+import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:flutter_test/flutter_test.dart' show setUp;
 
 /// Runs before the tests of every file: the files E.D.N.A. keeps for itself
@@ -15,7 +17,13 @@ Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   // Tests talk to fakes of EDSM: no pause between requests, and no 429 of
   // one test holds up the next.
   EdsmThrottle.minGap = Duration.zero;
+  // The HUD breathes forever: tests waiting for the screen to settle would
+  // wait for ever.
+  HudFx.still = true;
   setUp(EdsmThrottle.instance.reset);
+  // Likewise for Inara: no gap, and no pause one test leaves for the next.
+  InaraThrottle.minGap = Duration.zero;
+  setUp(InaraThrottle.instance.reset);
   try {
     await testMain();
   } finally {

@@ -339,8 +339,11 @@ void main() {
         size,
         'serverdialog_$tag',
       );
-      // The paired servers are listed in the preferences themselves.
-      await tester.ensureVisible(find.text('E.D.N.A Servers'));
+      // The paired servers are listed in the preferences themselves, in the
+      // category of the devices.
+      await tester.tap(find.byKey(const ValueKey('prefs-devices')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text('E.D.N.A Servers').first);
       await tester.pump(const Duration(milliseconds: 400));
       _inspect();
     });

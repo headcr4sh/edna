@@ -260,4 +260,65 @@ const Map<String, String> deApp = {
   'Other': 'Sonstige',
   'Good': 'Gut',
   'Maintenance': 'Wartung',
+  // The mission on the info screen, see lib/help/mission.dart.
+  'Standing on the shoulders of giants': 'Auf den Schultern von Riesen',
+  'E.D.N.A. aims to blend into the Elite Dangerous ecosystem, not to replace any part of it. It shares what it learns through EDDN, EDSM and Inara, asks Spansh and others for what it does not know, and points commanders in trouble to the Fuel Rats and the Hull Seals.':
+      'E.D.N.A. will sich in das Ökosystem von Elite Dangerous einfügen, nicht einen Teil davon ersetzen. Es teilt, was es erfährt, über EDDN, EDSM und Inara, fragt Spansh und andere nach dem, was es nicht weiß, und verweist Commander in Not an die Fuel Rats und die Hull Seals.',
+  'We are inspired by great tools such as EDDI, EDMarketConnector, EDDiscovery and Elite Observatory, and by the community developers of EDCD, whose work made all of this possible. Thank you, commanders. o7':
+      'Inspiriert sind wir von großartigen Werkzeugen wie EDDI, EDMarketConnector, EDDiscovery und Elite Observatory und von den Community-Entwicklern von EDCD, deren Arbeit all das erst möglich gemacht hat. Danke, Commander. o7',
+  'Explore the ecosystem': 'Das Ökosystem erkunden',
+  // The links, see lib/help/links.dart.
+  'Links': 'Links',
+  'Services & APIs': 'Dienste & APIs',
+  'Communities': 'Gemeinschaften',
+  'Companion apps': 'Begleit-Apps',
+  'Tools & planners': 'Werkzeuge & Planer',
+  'The services E.D.N.A. asks and sends data to, and their documentation.':
+      'Die Dienste, die E.D.N.A. befragt und denen es Daten sendet, und ihre Dokumentation.',
+  'Players helping players: join in, fly together.':
+      'Spieler helfen Spielern: Mitmachen, zusammen fliegen.',
+  "Apps with a scope like E.D.N.A.'s, and its inspiration. They work well side by side with it.":
+      'Apps mit ähnlichem Zweck wie E.D.N.A. und seine Vorbilder. Sie arbeiten gut Seite an Seite mit ihm.',
+  'Plan ships, engineering and expeditions.':
+      'Schiffe, Engineering und Expeditionen planen.',
+  "Frontier's own API for the profile, markets and fleet carriers of the logged-in commander.":
+      'Frontiers eigene API für Profil, Märkte und Flottenträger des angemeldeten Commanders.',
+  'The relay through which tools share markets, exploration data and more with everyone else.':
+      'Die Vermittlung, über die Werkzeuge Märkte, Erkundungsdaten und mehr mit allen anderen teilen.',
+  'Star map, travel logs and an API for systems, bodies and stations.':
+      'Sternenkarte, Reiselogbücher und eine API für Systeme, Himmelskörper und Stationen.',
+  'Commander profiles, squadrons, markets and an API to keep them up to date.':
+      'Commander-Profile, Staffeln, Märkte und eine API, um sie aktuell zu halten.',
+  'Route plotters (neutron, road to riches, fleet carrier) and fast searches for systems and stations.':
+      'Routenplaner (Neutronen, Road to Riches, Flottenträger) und schnelle Suchen nach Systemen und Stationen.',
+  'Mission and target system pairs and statistics for bounty hunters.':
+      'Paare aus Missions- und Zielsystemen und Statistiken für Kopfgeldjäger.',
+  'The developers behind EDDN, EDMarketConnector, EDDI and shared game data such as FDevIDs.':
+      'Die Entwickler hinter EDDN, EDMarketConnector, EDDI und gemeinsamen Spieldaten wie FDevIDs.',
+  'Out of fuel? They come to you, anywhere in the galaxy, free of charge.':
+      'Kein Treibstoff mehr? Sie kommen zu dir, überall in der Galaxie, kostenlos.',
+  'Hull repairs for ships in trouble, by commanders for commanders.':
+      'Hüllenreparaturen für Schiffe in Not, von Commandern für Commander.',
+  'Research into the mysteries of the galaxy: Thargoids, Guardians, biology and more.':
+      'Erforschung der Geheimnisse der Galaxie: Thargoiden, Guardians, Biologie und mehr.',
+  'The official forums of Elite Dangerous.':
+      'Die offiziellen Foren von Elite Dangerous.',
+  'The Elite Dangerous community on Reddit.':
+      'Die Elite-Dangerous-Gemeinschaft auf Reddit.',
+  'Voice companion which reacts to what happens in the game, with VoiceAttack integration.':
+      'Sprachbegleiter, der auf das Geschehen im Spiel reagiert, mit VoiceAttack-Anbindung.',
+  'Shares markets and journal data with EDDN, EDSM and Inara; extended by many plugins.':
+      'Teilt Märkte und Journaldaten mit EDDN, EDSM und Inara; durch viele Plugins erweiterbar.',
+  'Journal browser, 3D galaxy map, exploration and route tools in one application.':
+      'Journal-Browser, 3D-Galaxiekarte, Erkundungs- und Routenwerkzeuge in einer Anwendung.',
+  'Watches the journal for interesting finds and notifies about them.':
+      'Beobachtet das Journal auf interessante Funde und meldet sie.',
+  'Tracks on-foot materials, engineering blueprints and wishlists.':
+      'Verwaltet Materialien zu Fuß, Engineering-Baupläne und Wunschlisten.',
+  'Ship builder: outfitting, engineering and the resulting performance.':
+      'Schiffsplaner: Ausrüstung, Engineering und die sich ergebende Leistung.',
+  'Ship builder with detailed engineering and experimental effects.':
+      'Schiffsplaner mit detailliertem Engineering und experimentellen Effekten.',
+  'Maps and statistics drawn from the data of the community.':
+      'Karten und Statistiken aus den Daten der Gemeinschaft.',
 };

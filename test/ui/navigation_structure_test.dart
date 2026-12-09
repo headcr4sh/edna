@@ -1,6 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/nav_structure.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,17 +61,17 @@ void main() {
     await tester.pumpWidget(
       host('missions', PlayerLocation.ship, (p) => tapped = p),
     );
-    expect(find.text('Pilot'), findsOneWidget);
-    expect(find.text('Wing'), findsOneWidget);
-    expect(find.text('Route'), findsNothing);
+    expect(find.text('PILOT'), findsOneWidget);
+    expect(find.text('WING'), findsOneWidget);
+    expect(find.text('ROUTE'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('nav-crime')));
     expect(tapped, 'crime');
 
     await tester.pumpWidget(host('ship_controls', PlayerLocation.ship, (_) {}));
-    expect(find.text('Controls'), findsOneWidget);
+    expect(find.text('CONTROLS'), findsOneWidget);
     await tester.pumpWidget(host('on_foot', PlayerLocation.onFoot, (_) {}));
-    expect(find.text('Suit'), findsOneWidget);
-    expect(find.text('Controls'), findsNothing);
+    expect(find.text('SUIT'), findsOneWidget);
+    expect(find.text('CONTROLS'), findsNothing);
     await tester.pumpWidget(host('srv', PlayerLocation.srv, (_) {}));
     expect(find.text('SRV'), findsOneWidget);
   });
@@ -133,5 +134,57 @@ void main() {
     );
     expect(find.text('SCHIFF'), findsOneWidget);
     expect(find.text('KAMERA-SUITE'), findsOneWidget);
+  });
+
+  testWidgets('pointing at an entry moves nothing', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              SizedBox(
+                width: 320,
+                child: EdnaSectionNavigation(
+                  currentPage: 'missions',
+                  location: PlayerLocation.ship,
+                  header: const SizedBox(),
+                  onSection: (_) {},
+                ),
+              ),
+              const Expanded(child: SizedBox()),
+            ],
+          ),
+          bottomNavigationBar: subNavigationBar(
+            currentPage: 'missions',
+            location: PlayerLocation.ship,
+            onPage: (_) {},
+          ),
+        ),
+      ),
+    );
+    List<Rect> layout() => [
+      for (final e in [
+        ...find.byType(Text).evaluate(),
+        ...find.byType(Icon).evaluate(),
+      ])
+        if (e.renderObject case final RenderBox box)
+          box.localToGlobal(Offset.zero) & box.size,
+    ];
+    final still = layout();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(1100, 400));
+    addTearDown(mouse.removePointer);
+    final targets = [
+      for (final s in NavSection.values) ValueKey('nav-section-${s.name}'),
+      for (final i in navItems[NavSection.cmdr]!) ValueKey('nav-${i.page}'),
+    ];
+    for (final key in targets) {
+      await mouse.moveTo(tester.getCenter(find.byKey(key)));
+      await tester.pumpAndSettle();
+      expect(layout(), still, reason: '$key');
+    }
   });
 }

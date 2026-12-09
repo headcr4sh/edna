@@ -1,3 +1,4 @@
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:convert' show base64Url, jsonDecode, jsonEncode, utf8;
@@ -124,7 +125,7 @@ class FrontierOAuth {
     this.audience = frontierDefaultAudience,
     this.cache,
     final Client? httpClient,
-  }) : _http = httpClient ?? Client();
+  }) : _http = LoggingClient(httpClient ?? Client());
 
   /// The OAuth2 client id Frontier issued for this application.
   final String clientId;

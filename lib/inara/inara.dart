@@ -17,6 +17,7 @@ import '../player_journal/player_journal.dart'
         PlayerJournalStatisticsEventRecord;
 import 'inara_api.dart' show InaraApi, InaraEvent;
 import 'inara_cache.dart' show InaraCache;
+import 'inara_throttle.dart' show InaraThrottle;
 
 /// How often E.D.N.A. sends what it collected from the journal to Inara at
 /// most, see `Inara._onEvent`.
@@ -173,6 +174,12 @@ class Inara with ChangeNotifier {
   /// it over in batches of at most one request per [inaraUploadInterval].
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
+    // Switched on before E.D.N.A. remembered what it sent: what the journal
+    // replays now was sent before, only what happens from now on is new.
+    final settings = EdnaAppSettings();
+    if (uploadsEnabled && settings.inaraSentUntil == null) {
+      settings.inaraSentUntil = DateTime.now();
+    }
     _subscription = source.stream().listen(
       _onEvent,
       onDone: () => unawaited(_flush()),
@@ -322,6 +329,13 @@ class Inara with ChangeNotifier {
     if (!uploadsEnabled) {
       return;
     }
+    // The journal is replayed from the start of the session whenever
+    // E.D.N.A. starts: what Inara was handed before - or what happened before
+    // the player switched sending on - is not sent again.
+    final sentUntil = EdnaAppSettings().inaraSentUntil;
+    if (sentUntil != null && !record.timestamp.isAfter(sentUntil)) {
+      return;
+    }
     final event = inaraEventOf(record);
     if (event != null) {
       _pending.add(event);
@@ -380,7 +394,13 @@ class Inara with ChangeNotifier {
     try {
       // `InaraApi.send` reports what went wrong itself: events which Inara did
       // not take are not tried again, Inara asks for that.
-      await api.send(batch);
+      final replies = await api.send(batch);
+      if (replies.isNotEmpty) {
+        // Inara has them: never again, not even after a restart.
+        EdnaAppSettings().inaraSentUntil = batch
+            .map((final e) => e.timestamp)
+            .reduce((final a, final b) => a.isAfter(b) ? a : b);
+      }
     } finally {
       _isSending = false;
     }
@@ -407,6 +427,9 @@ class Inara with ChangeNotifier {
     // fetched before is kept over a restart of E.D.N.A.
     if (previousKey != null) {
       await _cache.clear();
+      // A pause after failures of the old key - an invalid one, say - is no
+      // reason to keep the new one waiting.
+      InaraThrottle.instance.reset();
     }
     _apiKey = apiKey;
     return _api = InaraApi(apiKey: apiKey, cache: _cache);

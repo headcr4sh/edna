@@ -1,10 +1,13 @@
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/version.dart' show ednaVersion;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' show Client, Response;
 
 import 'inara_cache.dart' show InaraCache;
+import 'inara_throttle.dart' show InaraThrottle;
 
 /// The one address the Inara API is used at, see
 /// <https://inara.cz/elite/inara-api-devguide/>.
@@ -16,9 +19,9 @@ const String inaraApiUrl = 'https://inara.cz/inapi/v1/';
 /// point at it when a key misbehaves, see the developer guide linked above.
 const String inaraAppName = 'E.D.N.A.';
 
-/// The version sent along with [inaraAppName], keep it in step with
-/// `pubspec.yaml` - Inara refuses applications which look out of date.
-const String inaraAppVersion = '1.0.0';
+/// The version sent along with [inaraAppName]: the one of `pubspec.yaml`,
+/// see [ednaVersion] - Inara refuses applications which look out of date.
+const String inaraAppVersion = ednaVersion;
 
 /// One event to ask Inara about or to tell it, [data] being the properties the
 /// documentation of that event names.
@@ -114,7 +117,19 @@ class InaraApi {
     this.commanderFrontierId,
     this.cache,
     final Client? httpClient,
-  }) : _http = httpClient ?? inaraHttpClient();
+    this.isBeingDeveloped = kDebugMode,
+    final InaraThrottle? throttle,
+  }) : _http = LoggingClient(httpClient ?? inaraHttpClient()),
+       _throttle = throttle ?? InaraThrottle.instance;
+
+  /// What keeps all of E.D.N.A. to two requests a minute at the most and
+  /// pauses after failures, see [InaraThrottle].
+  final InaraThrottle _throttle;
+
+  /// Whether Inara is told that the application is under development, see
+  /// the developer guide linked at [inaraApiUrl]: in debug builds always, in
+  /// release builds never - the flag is then left out of the header.
+  final bool isBeingDeveloped;
 
   /// The key of the player or of this application, empty while none was
   /// configured - which is what keeps every request here.
@@ -139,6 +154,16 @@ class InaraApi {
     if (events.isEmpty || apiKey.isEmpty || !ExternalAccess.allowed) {
       return const <InaraReply>[];
     }
+    // Two requests a minute at the most, none at all while Inara is given a
+    // rest after a failure: Inara asks applications to be polite.
+    if (!await _throttle.acquire()) {
+      debugPrint(
+        'E.D.N.A. Inara: paused until '
+        '${_throttle.blockedUntil?.toLocal().toIso8601String()} after a '
+        'failure, ${events.length} events are not sent.',
+      );
+      return const <InaraReply>[];
+    }
     try {
       final response = await _http.post(
         Uri.parse(inaraApiUrl),
@@ -151,16 +176,25 @@ class InaraApi {
           'events': events.map((final event) => event.toJson()).toList(),
         }),
       );
-      final replies = _repliesOf(response);
-      if (replies == null) {
-        debugPrint(
-          'E.D.N.A. Inara: $inaraApiUrl answered with HTTP '
-          '${response.statusCode}, ${events.length} events are dropped.',
+      final (replies, refused) = _repliesOf(response);
+      if (replies == null || refused) {
+        _throttle.failed(
+          retryAfter: InaraThrottle.retryAfterOf(
+            response.headers['retry-after'],
+          ),
         );
-        return const <InaraReply>[];
+        if (replies == null) {
+          debugPrint(
+            'E.D.N.A. Inara: $inaraApiUrl answered with HTTP '
+            '${response.statusCode}, ${events.length} events are dropped.',
+          );
+        }
+        return replies ?? const <InaraReply>[];
       }
+      _throttle.succeeded();
       return replies;
     } on Object catch (error) {
+      _throttle.failed();
       debugPrint('E.D.N.A. Inara: events cannot be sent: $error');
       return const <InaraReply>[];
     }
@@ -215,6 +249,7 @@ class InaraApi {
   Map<String, Object?> _header() => <String, Object?>{
     'appName': inaraAppName,
     'appVersion': inaraAppVersion,
+    if (isBeingDeveloped) 'isBeingDeveloped': true,
     // Spelled this way in the documentation of the Inara API.
     'APIkey': apiKey,
     if (commanderName?.isNotEmpty == true) 'commanderName': commanderName,
@@ -222,25 +257,28 @@ class InaraApi {
       'commanderFrontierID': commanderFrontierId,
   };
 
-  /// What [response] says about the events of the batch, `null` if it is
-  /// nothing Inara had to say about them.
-  static List<InaraReply>? _repliesOf(final Response response) {
+  /// What [response] says about the events of the batch - `null` if it is
+  /// nothing Inara had to say about them - and whether Inara refused the
+  /// batch as a whole, e.g. for an invalid key or too many requests.
+  static (List<InaraReply>?, bool) _repliesOf(final Response response) {
     if (response.statusCode != 200) {
-      return null;
+      return (null, true);
     }
     final Object? json;
     try {
       json = jsonDecode(response.body);
     } on FormatException {
-      return null;
+      return (null, true);
     }
     if (json is! Map<String, Object?>) {
-      return null;
+      return (null, true);
     }
     // A whole batch is refused at once, and only the header says why.
     final header = json['header'];
-    if (header is Map<String, Object?> &&
-        (header['eventStatus'] as int? ?? 0) >= 400) {
+    final refused =
+        header is Map<String, Object?> &&
+        (header['eventStatus'] as int? ?? 0) >= 400;
+    if (refused) {
       debugPrint(
         'E.D.N.A. Inara: Inara refused this batch: '
         '${header['eventStatusText'] ?? header['eventStatus']}',
@@ -248,17 +286,20 @@ class InaraApi {
     }
     final answers = json['events'];
     if (answers is! List) {
-      return null;
+      return (null, refused);
     }
-    return answers
-        .map(
-          (final answer) => answer is Map<String, Object?>
-              ? InaraReply.fromJson(answer)
-              : const InaraReply(
-                  400,
-                  statusText: 'Inara answered without an event.',
-                ),
-        )
-        .toList();
+    return (
+      answers
+          .map(
+            (final answer) => answer is Map<String, Object?>
+                ? InaraReply.fromJson(answer)
+                : const InaraReply(
+                    400,
+                    statusText: 'Inara answered without an event.',
+                  ),
+          )
+          .toList(),
+      refused,
+    );
   }
 }

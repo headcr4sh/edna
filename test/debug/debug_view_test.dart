@@ -1,0 +1,128 @@
+import 'package:edna/debug/debug_view.dart';
+import 'package:edna/debug/error_log.dart';
+import 'package:edna/debug/log_store.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  setUp(() async {
+    await LogStore.instance.reset();
+    ErrorLog.instance.clear();
+  });
+
+  Future<void> show(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: DebugView())),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('logs: one stream at a time, searchable', (tester) async {
+    LogStore.instance
+      ..add(LogStream.app, 'App started')
+      ..add(LogStream.app, 'Journal found')
+      ..add(LogStream.inara, '→ POST https://inara.cz/inapi/v1/');
+    await show(tester);
+    expect(find.text('App started'), findsOneWidget);
+    expect(find.text('Journal found'), findsOneWidget);
+    expect(find.textContaining('inara.cz'), findsNothing);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('log-search')),
+        matching: find.byType(TextField),
+      ),
+      'journal',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('App started'), findsNothing);
+    expect(find.text('Journal found'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('log-search')),
+        matching: find.byType(TextField),
+      ),
+      '',
+    );
+    await tester.tap(find.byKey(const ValueKey('log-stream')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Inara API').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('inara.cz'), findsOneWidget);
+    expect(find.text('App started'), findsNothing);
+
+    // New entries show up by themselves.
+    LogStore.instance.add(LogStream.inara, '← 200 POST https://inara.cz/');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('← 200'), findsOneWidget);
+  });
+
+  testWidgets('errors: each once, with a counter', (tester) async {
+    final stack = StackTrace.current;
+    for (var i = 0; i < 3; i++) {
+      ErrorLog.instance.record(StateError('broken'), stack, source: 'Test');
+    }
+    ErrorLog.instance.record(StateError('other'), stack, source: 'Test');
+    await show(tester);
+    await tester.tap(find.byKey(const ValueKey('debug-errors')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('broken'), findsOneWidget);
+    expect(find.textContaining('other'), findsOneWidget);
+    expect(find.text('×3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('error-count')), findsOneWidget);
+  });
+
+  testWidgets('logs: sorted by time either way, to the millisecond', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    final morning = DateTime(today.year, today.month, today.day, 0, 0, 1, 7);
+    LogStore.instance
+      ..add(LogStream.app, 'later', at: morning.add(const Duration(hours: 1)))
+      ..add(LogStream.app, 'earlier', at: morning)
+      ..add(
+        LogStream.app,
+        'yesterday',
+        at: morning.subtract(const Duration(days: 1)),
+      );
+    await show(tester);
+    double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(y('later'), lessThan(y('earlier')));
+    expect(y('earlier'), lessThan(y('yesterday')));
+    expect(find.text('00:00:01.007'), findsOneWidget);
+    final yesterday = morning.subtract(const Duration(days: 1));
+    expect(
+      find.textContaining(
+        '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-'
+        '${yesterday.day.toString().padLeft(2, '0')} 00:00:01.007',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('log-sort')));
+    await tester.pumpAndSettle();
+    expect(y('yesterday'), lessThan(y('earlier')));
+    expect(y('earlier'), lessThan(y('later')));
+  });
+
+  test('times are shown in local time, with the date when not today', () {
+    final now = DateTime(2026, 12, 9, 15);
+    expect(
+      logTime(DateTime(2026, 12, 9, 9, 5, 7, 42), today: now),
+      '09:05:07.042',
+    );
+    expect(
+      logTime(DateTime(2026, 12, 8, 23, 59, 59, 999), today: now),
+      '2026-12-08 23:59:59.999',
+    );
+    final utc = DateTime.utc(2026, 12, 9, 12);
+    expect(logTime(utc, today: now), logTime(utc.toLocal(), today: now));
+    expect(
+      logTimeExact(DateTime(2026, 12, 9, 9, 5, 7, 42, 9)),
+      startsWith('2026-12-09T09:05:07.042009'),
+    );
+  });
+}

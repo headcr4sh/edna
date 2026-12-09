@@ -1,4 +1,11 @@
+import 'dart:async' show unawaited;
+
+import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/help/license_view.dart' show LicenseView;
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/hud_fx.dart' show HudAppBar;
+import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/widgets/hud_section.dart' show HudSectionHeading;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/foundation.dart'
     show
@@ -6,6 +13,7 @@ import 'package:flutter/foundation.dart'
         LicenseEntryWithLineBreaks,
         LicenseParagraph,
         LicenseRegistry;
+import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -143,7 +151,7 @@ Future<Map<String, List<LicenseEntry>>> collectLicenses() =>
       final byPackage = <String, List<LicenseEntry>>{};
       await for (final entry in LicenseRegistry.licenses) {
         for (final package in entry.packages) {
-          // E.D.N.A.'s own licence has a tab of its own, see `LicenseView`.
+          // E.D.N.A.'s own licence comes first, see `LicenseView`.
           if (package == 'edna') continue;
           (byPackage[package] ??= []).add(entry);
         }
@@ -155,109 +163,182 @@ Future<Map<String, List<LicenseEntry>>> collectLicenses() =>
     }();
 Future<Map<String, List<LicenseEntry>>>? _licenses;
 
-/// The third-party parts of E.D.N.A.: fonts and artwork, the services it
-/// talks to, and the libraries it is built from with their licences.
-class ThirdPartyView extends StatefulWidget {
-  const ThirdPartyView({super.key, this.licenses});
+/// All licences on one page: E.D.N.A.'s own first (see [LicenseView]), then
+/// the fonts, artwork and data it bundles, the services it talks to, and the
+/// libraries it is built from, each with its licence.
+class LicensesView extends StatefulWidget {
+  const LicensesView({super.key, this.licenses, this.ednaLicense});
 
-  /// The licences to list, for tests; else [collectLicenses].
+  /// The licences of the libraries, for tests; else [collectLicenses].
   final Future<Map<String, List<LicenseEntry>>>? licenses;
 
+  /// E.D.N.A.'s licence, for tests; else read from its asset.
+  final Future<String>? ednaLicense;
+
   @override
-  State<ThirdPartyView> createState() => _ThirdPartyViewState();
+  State<LicensesView> createState() => _LicensesViewState();
 }
 
-class _ThirdPartyViewState extends State<ThirdPartyView> {
+class _LicensesViewState extends State<LicensesView> {
   late final Future<Map<String, List<LicenseEntry>>> _licenses =
       widget.licenses ?? collectLicenses();
   String _filter = '';
 
   @override
-  Widget build(final BuildContext context) {
-    final heading = Theme.of(
-      context,
-    ).textTheme.titleSmall?.copyWith(color: EdnaTheme.orange);
-    Widget section(final String title) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-      child: Text(title, style: heading),
-    );
-    return FutureBuilder<Map<String, List<LicenseEntry>>>(
-      future: _licenses,
-      builder: (final context, final snapshot) {
-        final all = snapshot.data ?? const {};
-        final query = _filter.trim().toLowerCase();
-        final packages = [
-          for (final name in all.keys)
-            if (query.isEmpty || name.toLowerCase().contains(query)) name,
-        ];
-        return ListView(
-          key: const PageStorageKey('third-party'),
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Text(
-                tr(
-                  'E.D.N.A. is built on the work of others. Thank you! '
-                  'Elite Dangerous is a trademark of Frontier Developments '
-                  'plc; E.D.N.A. is not made or endorsed by Frontier.',
-                ),
-                style: TextStyle(color: EdnaTheme.label),
-              ),
-            ),
-            section(tr('Fonts, artwork and data')),
-            for (final c in bundledAssets) _CreditTile(credit: c),
-            section(tr('Data services')),
-            for (final c in dataServices) _CreditTile(credit: c),
-            section(
-              snapshot.hasData
-                  ? tr('Libraries ({n})', {'n': '${all.length}'})
-                  : tr('Libraries'),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                key: const ValueKey('third-party-filter'),
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search),
-                  hintText: tr('Filter libraries'),
-                  isDense: true,
-                ),
-                onChanged: (final value) => setState(() => _filter = value),
-              ),
-            ),
-            if (!snapshot.hasData)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else
-              for (final name in packages)
-                ListTile(
-                  key: ValueKey('library-$name'),
-                  dense: true,
-                  leading: const Icon(Icons.extension_outlined),
-                  title: Text(name),
-                  subtitle: Text(
-                    all[name]!.length == 1
-                        ? tr('1 licence')
-                        : tr('{n} licences', {'n': '${all[name]!.length}'}),
+  Widget build(final BuildContext context) =>
+      FutureBuilder<Map<String, List<LicenseEntry>>>(
+        future: _licenses,
+        builder: (final context, final snapshot) {
+          final all = snapshot.data ?? const {};
+          final query = _filter.trim().toLowerCase();
+          final packages = [
+            for (final name in all.keys)
+              if (query.isEmpty || name.toLowerCase().contains(query)) name,
+          ];
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ListView(
+                key: const PageStorageKey('licenses'),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  HudSectionHeading(
+                    key: const ValueKey('licenses-edna'),
+                    icon: Icons.gavel_outlined,
+                    title: tr("E.D.N.A.'s licence"),
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          LicenseTextPage(package: name, entries: all[name]!),
+                  LicenseView(text: widget.ednaLicense),
+                  HudSectionHeading(
+                    key: const ValueKey('licenses-assets'),
+                    icon: Icons.brush_outlined,
+                    title: tr('Fonts, artwork and data'),
+                    intro: tr(
+                      'E.D.N.A. is built on the work of others. Thank you! '
+                      'Elite Dangerous is a trademark of Frontier Developments '
+                      'plc; E.D.N.A. is not made or endorsed by Frontier.',
                     ),
                   ),
+                  for (final c in bundledAssets) _CreditTile(credit: c),
+                  const SizedBox(height: 12),
+                  HudSectionHeading(
+                    key: const ValueKey('licenses-services'),
+                    icon: Icons.cloud_outlined,
+                    title: tr('Data services'),
+                  ),
+                  for (final c in dataServices) _CreditTile(credit: c),
+                  const SizedBox(height: 12),
+                  HudSectionHeading(
+                    key: const ValueKey('licenses-libraries'),
+                    icon: Icons.extension_outlined,
+                    title: snapshot.hasData
+                        ? tr('Libraries ({n})', {'n': '${all.length}'})
+                        : tr('Libraries'),
+                  ),
+                  HudSearchField(
+                    key: const ValueKey('third-party-filter'),
+                    hintText: tr('Filter libraries'),
+                    onChanged: (final value) => setState(() => _filter = value),
+                  ),
+                  const SizedBox(height: HudSearch.resultsGap + 4),
+                  if (!snapshot.hasData)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else
+                    for (final name in packages)
+                      _HudRow(
+                        key: ValueKey('library-$name'),
+                        icon: Icons.extension_outlined,
+                        title: name,
+                        subtitle: all[name]!.length == 1
+                            ? tr('1 licence')
+                            : tr('{n} licences', {'n': '${all[name]!.length}'}),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => LicenseTextPage(
+                              package: name,
+                              entries: all[name]!,
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+}
+
+/// A line of the libraries: framed like the fields above it, lit on hover.
+class _HudRow extends StatelessWidget {
+  const _HudRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(final BuildContext context) {
+    final accent = EdnaTheme.orange;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: HudSearch.fill,
+        shape: HudCutBorder(
+          cut: 6,
+          side: BorderSide(color: EdnaTheme.panelBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: EdnaTheme.textHighEmphasis,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        style: TextStyle(fontSize: 12, color: EdnaTheme.label),
+                      ),
+                    ],
+                  ),
                 ),
-          ],
-        );
-      },
+                if (onTap != null)
+                  Icon(Icons.chevron_right, color: EdnaTheme.label),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
+/// Something E.D.N.A. uses which others made: who, under which licence,
+/// where. Tapped, it shows the licence text where one is bundled, else the
+/// website.
 class _CreditTile extends StatelessWidget {
   const _CreditTile({required this.credit});
 
@@ -266,34 +347,95 @@ class _CreditTile extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final c = credit;
-    return ListTile(
-      key: ValueKey('credit-${c.name}'),
-      dense: true,
-      leading: Icon(
-        c.license == 'API' ? Icons.cloud_outlined : Icons.brush_outlined,
-      ),
-      title: Text(c.name),
-      subtitle: Text(
-        [c.author, if (c.license != 'API') c.license, ?c.url].join('\n'),
-      ),
-      isThreeLine: c.url != null,
-      trailing: c.licenseAsset == null ? null : const Icon(Icons.chevron_right),
-      onTap: c.licenseAsset == null
-          ? null
-          : () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => FutureBuilder<String>(
-                  future: rootBundle.loadString(c.licenseAsset!),
-                  builder: (final context, final text) => LicenseTextPage(
-                    package: c.name,
-                    entries: [
-                      if (text.data case final t?)
-                        LicenseEntryWithLineBreaks([c.name], t),
+    final url = c.url == null ? null : Uri.parse(c.url!);
+    final asset = c.licenseAsset;
+    final accent = EdnaTheme.orange;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: accent.withValues(alpha: 0.05),
+        shape: HudCutBorder(
+          cut: 8,
+          side: BorderSide(color: accent.withValues(alpha: 0.3)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('credit-${c.name}'),
+          onTap: asset != null
+              ? () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FutureBuilder<String>(
+                      future: rootBundle.loadString(asset),
+                      builder: (final context, final text) => LicenseTextPage(
+                        package: c.name,
+                        entries: [
+                          if (text.data case final t?)
+                            LicenseEntryWithLineBreaks([c.name], t),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              : url == null
+              ? null
+              : () => unawaited(openLink(url)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        c.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: EdnaTheme.textHighEmphasis,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        c.license == 'API' || c.license == 'Website'
+                            ? c.author
+                            : '${c.author} · ${c.license}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: EdnaTheme.label,
+                        ),
+                      ),
+                      if (url != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          url.host,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: accent,
+                            decoration: TextDecoration.underline,
+                            decorationColor: accent.withValues(alpha: 0.5),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-              ),
+                if (asset != null && url != null)
+                  IconButton(
+                    tooltip: url.host,
+                    icon: Icon(Icons.open_in_new, size: 18, color: accent),
+                    onPressed: () => unawaited(openLink(url)),
+                  ),
+                Icon(
+                  asset != null ? Icons.chevron_right : Icons.open_in_new,
+                  size: asset != null ? 24 : 18,
+                  color: asset != null ? EdnaTheme.label : accent,
+                ),
+                const SizedBox(width: 4),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -311,7 +453,7 @@ class LicenseTextPage extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(package)),
+    appBar: HudAppBar(child: AppBar(title: Text(package.toUpperCase()))),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [

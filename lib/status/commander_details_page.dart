@@ -4,7 +4,7 @@ import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
-import 'package:edna/status/galaxy_map_page.dart' show formatLightYears;
+import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';

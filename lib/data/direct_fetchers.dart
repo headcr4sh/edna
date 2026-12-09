@@ -1,3 +1,4 @@
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:async' show TimeoutException;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:ui' show Locale;
@@ -54,7 +55,7 @@ class DirectFetchers {
     this.spanshJobTimeout = const Duration(minutes: 3),
   }) // EDSM is asked through its throttle, see `EdsmThrottle`.
   : _client = EdsmClient(client),
-       _plain = client ?? http.Client();
+       _plain = LoggingClient(client ?? http.Client());
 
   final http.Client _client;
 

@@ -1,3 +1,4 @@
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
 
@@ -135,7 +136,7 @@ class EdsmThrottle {
 /// [EdsmThrottle.instance], and anything else straight away.
 class EdsmClient extends http.BaseClient {
   EdsmClient([final http.Client? inner, final EdsmThrottle? throttle])
-    : _inner = inner ?? http.Client(),
+    : _inner = LoggingClient(inner ?? http.Client()),
       _throttle = throttle ?? EdsmThrottle.instance;
 
   final http.Client _inner;

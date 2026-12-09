@@ -66,8 +66,8 @@ const Map<String, String> deSettings = {
   'Empty to use the address of this server on localhost':
       'Leer lassen, um die Adresse dieses Servers auf localhost zu verwenden',
   'API Key': 'API-Schlüssel',
-  'inara.cz hands out an API key on the account page there. E.D.N.A. asks and reports with that key - it has nothing to do with the Frontier login above. Without a key nothing is fetched and nothing is sent.':
-      'inara.cz stellt auf der dortigen Kontoseite einen API-Schlüssel aus. E.D.N.A. fragt und meldet mit diesem Schlüssel - er hat nichts mit der Frontier-Anmeldung oben zu tun. Ohne Schlüssel wird nichts abgerufen und nichts gesendet.',
+  'inara.cz hands out an API key on the account page there. E.D.N.A. asks and reports with that key - it has nothing to do with the Frontier login. Without a key nothing is fetched and nothing is sent.':
+      'inara.cz stellt auf der dortigen Kontoseite einen API-Schlüssel aus. E.D.N.A. fragt und meldet mit diesem Schlüssel - er hat nichts mit der Frontier-Anmeldung zu tun. Ohne Schlüssel wird nichts abgerufen und nichts gesendet.',
   'Inara API Key': 'Inara-API-Schlüssel',
   'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Tap to ask again - an answer is kept for ten minutes.':
       'Das Konto, zu dem der Schlüssel gehört. Sein Commander muss der des Journals sein, sonst wird nichts gesendet. Tippen, um erneut zu fragen - eine Antwort gilt zehn Minuten.',
@@ -102,6 +102,10 @@ const Map<String, String> deSettings = {
   'What inara.cz knows about the commander of this journal. Tap to ask again - an answer is kept for ten minutes.':
       'Was inara.cz über den Kommandanten dieses Journals weiß. Antippen, um erneut abzufragen - eine Antwort wird zehn Minuten lang behalten.',
   'Expert': 'Experte',
+  'Display': 'Anzeige',
+  'HUD Effects': 'HUD-Effekte',
+  'Lets the HUD glow and move like the one of the cockpit. Off, everything is still.':
+      'Lässt das HUD leuchten und sich bewegen wie das des Cockpits. Aus, steht alles still.',
   'Expert Settings': 'Experteneinstellungen',
   'Shows the settings which rarely need a change, like the Frontier login of a server.':
       'Zeigt Einstellungen, die selten geändert werden müssen, etwa die Frontier-Anmeldung eines Servers.',
@@ -110,4 +114,32 @@ const Map<String, String> deSettings = {
   'Save': 'Speichern',
   'Override Journal Directory': 'Journal-Verzeichnis überschreiben',
   'Leave empty for defaults': 'Leer lassen für Standardwerte',
+  'Provided by {author} - thank you!':
+      'Bereitgestellt von {author} - vielen Dank!',
+  'Account': 'Konto',
+  'Account & Companion API': 'Konto & Companion-API',
+  'Devices': 'Geräte',
+  'E.D.N.A. runs next to the game and shows it on your other devices: phones, tablets, browsers. Devices are paired once and then trust each other by their certificates - nothing unknown gets in.':
+      'E.D.N.A. läuft neben dem Spiel und zeigt es auf deinen anderen Geräten: Handys, Tablets, Browsern. Geräte werden einmal gekoppelt und vertrauen sich danach über ihre Zertifikate - nichts Unbekanntes kommt herein.',
+  'Frontier': 'Frontier',
+  'General': 'Allgemein',
+  'How E.D.N.A. looks, which language it speaks, what it does on this device and where it finds the journal of the game.':
+      'Wie E.D.N.A. aussieht, welche Sprache es spricht, was es auf diesem Gerät tut und wo es das Journal des Spiels findet.',
+  'Inara is the companion website of many commanders: profiles, squadrons, engineers and markets. With your API key E.D.N.A. shows your profile and can keep your log there up to date.':
+      'Inara ist die Begleit-Website vieler Kommandanten: Profile, Staffeln, Ingenieure und Märkte. Mit deinem API-Schlüssel zeigt E.D.N.A. dein Profil und kann dein Logbuch dort aktuell halten.',
+  'Language, Mode & Display': 'Sprache, Modus & Anzeige',
+  'Pairing & Trust': 'Kopplung & Vertrauen',
+  'Profile & Commander Log': 'Profil & Kommandanten-Logbuch',
+  'Share With the Community': 'Mit der Community teilen',
+  'Sharing': 'Teilen',
+  'Star Map & Travel Log': 'Sternenkarte & Reiselog',
+  'The Elite Dangerous Data Network passes what commanders find on to the tools of the community. Sharing is anonymous and keeps markets, systems and routes up to date for everyone.':
+      'Das Elite Dangerous Data Network gibt weiter, was Kommandanten finden, an die Werkzeuge der Community. Das Teilen ist anonym und hält Märkte, Systeme und Routen für alle aktuell.',
+  'The Elite Dangerous Star Map knows the systems commanders have visited. E.D.N.A. shows its data without a key; with yours it can keep your travel log there.':
+      'Die Elite Dangerous Star Map kennt die Systeme, die Kommandanten besucht haben. E.D.N.A. zeigt ihre Daten ohne Schlüssel; mit deinem kann es dein Reiselog dort führen.',
+  'The login at Frontier tells E.D.N.A. who you are and lets it ask the Companion API for your fleet, your carrier and the market you are docked at. You log in on the website of Frontier; E.D.N.A. never sees your password.':
+      'Die Anmeldung bei Frontier sagt E.D.N.A., wer du bist, und erlaubt ihm, die Companion-API nach deiner Flotte, deinem Carrier und dem Markt zu fragen, an dem du angedockt bist. Du meldest dich auf der Website von Frontier an; E.D.N.A. sieht dein Passwort nie.',
+  'This Device': 'Dieses Gerät',
+  'Volunteers who come to your aid: the Fuel Rats bring fuel when your tank runs dry, the Hull Seals repair hulls. Set up your accounts here to call them quickly.':
+      'Freiwillige, die dir zu Hilfe kommen: Die Fuel Rats bringen Treibstoff, wenn dein Tank leer ist, die Hull Seals reparieren Hüllen. Richte hier deine Konten ein, um sie schnell zu rufen.',
 };

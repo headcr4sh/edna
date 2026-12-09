@@ -550,8 +550,10 @@ class _ServiceCardState extends State<_ServiceCard> {
     final stream = logo?.resolve(createLocalImageConfiguration(context));
     if (stream?.key == _stream?.key && stream != null) return;
     _stream?.removeListener(_listener);
-    _stream = stream?..addListener(_listener);
+    // Reset first: a logo already decoded is reported at once, while the
+    // listener is added.
     _loaded = null;
+    _stream = stream?..addListener(_listener);
   }
 
   @override

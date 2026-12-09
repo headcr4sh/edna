@@ -1,5 +1,8 @@
-import 'package:edna/help/license_view.dart' show LicenseView;
-import 'package:edna/help/third_party.dart' show ThirdPartyView;
+import 'package:edna/debug/debug_view.dart' show DebugView;
+import 'package:edna/help/links.dart' show LinksView;
+import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
+import 'package:edna/help/mission.dart' show EdnaMission;
+import 'package:edna/help/third_party.dart' show LicensesView;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/app_mode.dart' show EdnaAppMode;
@@ -14,6 +17,7 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersionDisplay;
 import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/eddn/eddn_upload.dart';
@@ -29,9 +33,10 @@ import 'package:qr_flutter/qr_flutter.dart'
 
 /// [InfoPage] as a screen of its own, opened like the preferences are.
 ///
-/// A bottom navigation bar switches between the status (the default),
-/// E.D.N.A.'s own licence (see [LicenseView]) and the third-party parts
-/// E.D.N.A. is built from (see [ThirdPartyView]).
+/// A bottom navigation bar switches between the status (the default), the
+/// licences - E.D.N.A.'s own and those of what it is built from (see
+/// [LicensesView]) -, the links to the ecosystem around it (see [LinksView])
+/// and what helps debugging (see [DebugView]).
 class InfoScreen extends StatefulWidget {
   const InfoScreen({
     super.key,
@@ -43,7 +48,7 @@ class InfoScreen extends StatefulWidget {
   final String Function()? connectionLine;
   final List<String> Function()? webAddresses;
 
-  /// 0 for the status, 1 for the licence, 2 for the third-party parts.
+  /// 0 for the status, 1 for the licences, 2 for the links, 3 for debugging.
   final int initialTab;
 
   @override
@@ -55,12 +60,17 @@ class _InfoScreenState extends State<InfoScreen> {
 
   @override
   Widget build(final BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(switch (_tab) {
-        1 => tr('License'),
-        2 => tr('Third Party'),
-        _ => tr('Status & Information'),
-      }),
+    appBar: HudAppBar(
+      child: AppBar(
+        title: Text(
+          switch (_tab) {
+            1 => tr('Licenses'),
+            2 => tr('Links'),
+            3 => tr('Debug'),
+            _ => tr('Status & Information'),
+          }.toUpperCase(),
+        ),
+      ),
     ),
     body: IndexedStack(
       index: _tab,
@@ -68,30 +78,37 @@ class _InfoScreenState extends State<InfoScreen> {
         InfoPage(
           connectionLine: widget.connectionLine,
           webAddresses: widget.webAddresses,
+          onShowLinks: () => setState(() => _tab = 2),
         ),
-        const LicenseView(),
-        const ThirdPartyView(),
+        const LicensesView(),
+        const LinksView(),
+        const DebugView(),
       ],
     ),
-    bottomNavigationBar: NavigationBar(
+    bottomNavigationBar: HudTabBar(
       key: const ValueKey('info-nav'),
-      selectedIndex: _tab,
-      onDestinationSelected: (final i) => setState(() => _tab = i),
-      destinations: [
-        NavigationDestination(
-          icon: const Icon(Icons.info_outline),
-          selectedIcon: const Icon(Icons.info),
+      selected: _tab,
+      onSelected: (final i) => setState(() => _tab = i),
+      tabs: [
+        HudTab(
+          key: const ValueKey('info-tab-status'),
+          icon: Icons.info_outline,
           label: tr('Status'),
         ),
-        NavigationDestination(
-          icon: const Icon(Icons.gavel_outlined),
-          selectedIcon: const Icon(Icons.gavel),
-          label: tr('License'),
+        HudTab(
+          key: const ValueKey('info-tab-licenses'),
+          icon: Icons.gavel_outlined,
+          label: tr('Licenses'),
         ),
-        NavigationDestination(
-          icon: const Icon(Icons.extension_outlined),
-          selectedIcon: const Icon(Icons.extension),
-          label: tr('Third Party'),
+        HudTab(
+          key: const ValueKey('info-tab-links'),
+          icon: Icons.link,
+          label: tr('Links'),
+        ),
+        HudTab(
+          key: const ValueKey('info-tab-debug'),
+          icon: Icons.bug_report_outlined,
+          label: tr('Debug'),
         ),
       ],
     ),
@@ -102,7 +119,15 @@ class _InfoScreenState extends State<InfoScreen> {
 /// login, the game and this app. Logging in and out is done in the
 /// preferences.
 class InfoPage extends StatelessWidget {
-  const InfoPage({super.key, this.connectionLine, this.webAddresses});
+  const InfoPage({
+    super.key,
+    this.connectionLine,
+    this.webAddresses,
+    this.onShowLinks,
+  });
+
+  /// Shows the links to the ecosystem, see [EdnaMission].
+  final VoidCallback? onShowLinks;
 
   /// The addresses of the web app of this server, for server instances.
   final List<String> Function()? webAddresses;
@@ -167,6 +192,7 @@ class InfoPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                EdnaMission(onShowLinks: onShowLinks),
                 _InfoCard(
                   icon: serverIcon,
                   title: tr('Elite Dangerous servers'),

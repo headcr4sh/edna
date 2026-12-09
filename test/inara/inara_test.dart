@@ -137,6 +137,14 @@ void main() {
 
       final header = sent.single['header']! as Map<String, Object?>;
       expect(header['appName'], 'E.D.N.A.');
+      // The version of pubspec.yaml, never one of its own which goes stale.
+      final pubspecVersion = RegExp(
+        r'^version: ([^+\s]+)',
+        multiLine: true,
+      ).firstMatch(File('pubspec.yaml').readAsStringSync())!.group(1);
+      expect(header['appVersion'], pubspecVersion);
+      // Tests run debug builds: Inara is told they are under development.
+      expect(header['isBeingDeveloped'], isTrue);
       expect(header['APIkey'], EdnaAppSettings().inaraApiKey);
       expect(header['commanderName'], 'Telemund Ac');
       expect(header['commanderFrontierID'], 'F42');
@@ -148,6 +156,25 @@ void main() {
         'searchName': 'Telemund Ac',
       });
       expect(event['eventTimestamp'], matches(r'^\d{4}-\d{2}-.*Z$'));
+    });
+
+    test('release builds do not say they are under development', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 200},
+      ];
+      final api = InaraApi(
+        apiKey: EdnaAppSettings().inaraApiKey!,
+        isBeingDeveloped: false,
+      );
+
+      await api.send(<InaraEvent>[
+        InaraEvent('getCommanderProfile', <String, Object?>{
+          'searchName': 'Telemund Ac',
+        }),
+      ]);
+
+      final header = sent.single['header']! as Map<String, Object?>;
+      expect(header.containsKey('isBeingDeveloped'), isFalse);
     });
 
     test('an answer is asked for once and kept', () async {
@@ -296,6 +323,46 @@ void main() {
   });
 
   group('what the journal hands over', () {
+    test('a replay of the journal sends nothing twice', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+        },
+      ];
+      EdnaAppSettings()
+        ..inaraSendData = true
+        ..inaraSentUntil = DateTime.utc(2026, 1, 1, 9);
+      List<Object?> uploaded() => [
+        for (final batch in sent)
+          for (final event in batch['events']! as List)
+            if ((event as Map)['eventName'] != 'getCommanderProfile')
+              (event['eventData'] as Map)['starsystemName'],
+      ];
+
+      final first = _FakeJournal();
+      Inara().listenTo(first);
+      first
+        ..emit(_commander)
+        ..emit(_jump)
+        ..emit(_shutdown);
+      await until(() => uploaded().isNotEmpty);
+      expect(uploaded(), ['Deciat']);
+
+      // E.D.N.A. starts again: the journal is replayed from the start of the
+      // session, with one jump which is new.
+      final replay = _FakeJournal();
+      Inara().listenTo(replay);
+      replay
+        ..emit(_commander)
+        ..emit(_jump)
+        ..emit(_secondJump)
+        ..emit(_shutdown);
+      await until(() => uploaded().length >= 2);
+      await settle();
+      expect(uploaded(), ['Deciat', 'Shinrarta Dezhra']);
+    });
+
     test('nothing leaves the machine until the player allows it', () async {
       final journal = _FakeJournal();
       // The account of the key is the commander of the journal.
@@ -309,7 +376,11 @@ void main() {
 
       journal.emit(_commander);
       journal.emit(_jump);
-      await until(() => Inara().commanderMatch == CommanderMatch.match);
+      // The match a test before left behind is no answer: wait for the
+      // question, too.
+      await until(
+        () => sent.isNotEmpty && Inara().commanderMatch == CommanderMatch.match,
+      );
       // The key is checked as soon as the journal names its commander, so
       // that a wrong key is reported early - but nothing of the journal goes.
       expect(
@@ -323,6 +394,9 @@ void main() {
       );
 
       EdnaAppSettings().inaraSendData = true;
+      // The journal of the test is older than the test: the player said yes
+      // between the first jump and the second.
+      EdnaAppSettings().inaraSentUntil = DateTime.utc(2026, 1, 1, 10, 5);
       journal.emit(_secondJump);
       journal.emit(_shutdown);
       await until(() => sent.length >= 2);

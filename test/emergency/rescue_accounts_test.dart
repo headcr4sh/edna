@@ -65,6 +65,9 @@ void main() {
       ),
     );
     await tester.pump();
+    // The rescue groups have a category of their own.
+    await tester.tap(find.byKey(const ValueKey('prefs-emergency')));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('The Hull Seals'),
       300,

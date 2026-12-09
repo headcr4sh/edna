@@ -3,6 +3,7 @@ import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the ship locker and the backpack hold, item by item.
@@ -62,17 +63,12 @@ class _LockerViewState extends State<LockerView> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-            child: TextField(
+            padding: HudSearch.padding,
+            child: HudSearchField(
               key: const ValueKey('locker-search'),
               controller: _search,
+              hintText: tr('Search items'),
               onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: tr('Search items'),
-                prefixIcon: const Icon(Icons.search),
-                isDense: true,
-                border: const OutlineInputBorder(),
-              ),
             ),
           ),
           TabBar(

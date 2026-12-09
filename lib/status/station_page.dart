@@ -6,6 +6,7 @@ import 'package:edna/station/station_services.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
+import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the docked station sells: modules and ships, searchable.
@@ -89,12 +90,9 @@ class _StationViewState extends State<StationView> {
               style: TextStyle(color: EdnaTheme.orange),
             ),
           ),
-        TextField(
+        HudSearchField(
           key: const ValueKey('station-search'),
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: tr('Search'),
-          ),
+          hintText: tr('Search'),
           onChanged: (v) => setState(() => _query = v),
         ),
         const SizedBox(height: 8),

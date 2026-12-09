@@ -1,3 +1,4 @@
+import 'package:edna/galaxy_map/galactic_centre.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -64,6 +65,16 @@ class RouteView extends StatelessWidget {
     final ahead = r.ahead;
     final distance = r.distanceLeft;
     final toScoop = r.jumpsToScoopable;
+    // Where the player is on the route - or, off it, where it starts - and
+    // where it ends, as far from the centre of the galaxy.
+    final from = r.stops[r.position < 0 ? 0 : r.position];
+    final to = r.destination!;
+    final centre = from.hasPosition && to.hasPosition && !r.arrived
+        ? (
+            distanceToCentre(from.x!, from.y!, from.z!),
+            distanceToCentre(to.x!, to.y!, to.z!),
+          )
+        : null;
     return ListView(
       key: const PageStorageKey('route'),
       padding: const EdgeInsets.all(12),
@@ -82,6 +93,26 @@ class RouteView extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           children: [
+            if (centre case (final now, final then))
+              Row(
+                key: const ValueKey('route-centre'),
+                children: [
+                  Icon(Icons.blur_circular, color: EdnaTheme.label, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      tr(
+                        'Galactic centre: {now} ly now, {then} ly at the end',
+                        {
+                          'now': formatNumber(now.round()),
+                          'then': formatNumber(then.round()),
+                        },
+                      ),
+                    ),
+                  ),
+                  CentreDeltaChip(delta: then - now),
+                ],
+              ),
             if (r.position < 0)
               Text(
                 tr('You left the route.'),
@@ -119,6 +150,7 @@ class RouteView extends StatelessWidget {
             for (final (i, stop) in r.stops.indexed)
               _StopTile(
                 stop: stop,
+                previous: i == 0 ? null : r.stops[i - 1],
                 passed: r.position >= 0 && i < r.position,
                 here: i == r.position,
                 onTap: onShowSystem == null
@@ -135,15 +167,30 @@ class RouteView extends StatelessWidget {
 class _StopTile extends StatelessWidget {
   const _StopTile({
     required this.stop,
+    this.previous,
     required this.passed,
     required this.here,
     this.onTap,
   });
 
   final RouteStop stop;
+
+  /// The stop before, which the jump to [stop] starts at.
+  final RouteStop? previous;
   final bool passed;
   final bool here;
   final VoidCallback? onTap;
+
+  /// How the jump to [stop] changes the distance to the galactic centre,
+  /// with its length; `null` without positions.
+  (double, double)? get delta {
+    final p = previous;
+    if (p == null || !p.hasPosition || !stop.hasPosition) return null;
+    return (
+      centreDelta(p.x!, p.y!, p.z!, stop.x!, stop.y!, stop.z!),
+      p.distanceTo(stop)!,
+    );
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -168,11 +215,25 @@ class _StopTile extends StatelessWidget {
           fontWeight: here ? FontWeight.bold : null,
         ),
       ),
-      subtitle: stop.starClass == null
+      subtitle: stop.starClass == null && delta == null
           ? null
-          : Text(
-              tr('Class {class}', {'class': stop.starClass!}),
-              style: TextStyle(color: colour),
+          // Wraps on narrow screens: star classes can be long.
+          : Wrap(
+              spacing: 10,
+              children: [
+                if (stop.starClass != null)
+                  Text(
+                    tr('Class {class}', {'class': stop.starClass!}),
+                    style: TextStyle(color: colour),
+                  ),
+                // Out towards the rim or back in, see `CentreHeading`.
+                if (delta case (final d, final jump))
+                  CentreDeltaChip(
+                    key: ValueKey('route-centre-${stop.system}'),
+                    delta: d,
+                    jump: jump,
+                  ),
+              ],
             ),
       trailing: stop.scoopable
           ? Tooltip(

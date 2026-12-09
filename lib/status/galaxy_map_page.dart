@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'dart:ui' as ui;
 
+import 'package:edna/galaxy_map/galactic_centre.dart';
 import 'package:edna/galaxy_map/nav_route.dart' show NavRoute;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/system_lookup.dart';
@@ -14,6 +15,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Which part of the galaxy is on screen: the point of the galaxy in the
@@ -97,6 +99,7 @@ class GalaxyMapPage extends StatelessWidget {
           return GalaxyMapView(
             map: session.galaxyMap ?? const GalaxyMap(),
             route: session.navRoute,
+            jumpRange: session.ship?.maxJumpRange,
           );
         },
       ),
@@ -109,10 +112,16 @@ class GalaxyMapView extends StatefulWidget {
     super.key,
     required this.map,
     this.route = const NavRoute(),
+    this.jumpRange,
     final SystemLookup? lookup,
   }) : lookup = lookup ?? SystemLookup();
 
   final GalaxyMap map;
+
+  /// How far the ship of the player jumps at most (`MaxJumpRange` of the
+  /// loadout), in ly; drawn around them, with the systems within it marked
+  /// by whether they lead away from the galactic centre or towards it.
+  final double? jumpRange;
 
   /// The plotted route, drawn ahead of the player.
   final NavRoute route;
@@ -392,35 +401,39 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
                     selected: _selected,
                     accent: EdnaTheme.orange,
                     showNearby: view.pixelsPerLy >= _nearbyScale,
+                    jumpRange: widget.jumpRange,
                   ),
                   size: size,
                 ),
               ),
             ),
           ),
+          // Below the search, at its right end: the field spans the width,
+          // its matches show over the buttons.
           Positioned(
-            right: 8,
-            top: 8,
+            right: HudSearch.padding.right,
+            top: HudSearch.padding.top + HudSearch.height + HudSearch.gap,
             child: Column(
+              spacing: HudSearch.gap,
               children: [
-                _MapButton(
+                HudToolButton(
                   icon: Icons.add,
                   tooltip: tr('Zoom in'),
                   onPressed: () => _zoomBy(1.6, size),
                 ),
-                _MapButton(
+                HudToolButton(
                   icon: Icons.remove,
                   tooltip: tr('Zoom out'),
                   onPressed: () => _zoomBy(1 / 1.6, size),
                 ),
-                _MapButton(
+                HudToolButton(
                   icon: Icons.my_location,
                   tooltip: tr('Where I am'),
                   onPressed: widget.map.current == null
                       ? null
                       : () => _recenter(size),
                 ),
-                _MapButton(
+                HudToolButton(
                   icon: Icons.travel_explore,
                   tooltip: tr('Find nearest…'),
                   onPressed: () => showServiceSearch(
@@ -428,7 +441,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
                     reference: widget.map.current?.name,
                   ),
                 ),
-                _MapButton(
+                HudToolButton(
                   icon: Icons.blur_circular,
                   tooltip: tr('The whole galaxy'),
                   onPressed: () => setState(() {
@@ -444,9 +457,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
             ),
           ),
           Positioned(
-            left: 12,
-            right: 64,
-            top: 8,
+            left: HudSearch.padding.left,
+            right: HudSearch.padding.right,
+            top: HudSearch.padding.top,
             child: _SearchPanel(
               controller: _searchController,
               results: _results,
@@ -470,6 +483,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
                 key: ValueKey('card-${_selected!.name}'),
                 system: _selected!,
                 from: widget.map.current,
+                jumpRange: widget.jumpRange,
                 details: _details.putIfAbsent(
                   _selected!.name,
                   () => galaxyLandmarks.any((l) => l.name == _selected!.name)
@@ -511,105 +525,60 @@ class _SearchPanel extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       // The same field as the search of the comms page.
-      ValueListenableBuilder<TextEditingValue>(
-        valueListenable: controller,
-        builder: (final context, final value, _) => TextField(
-          key: const ValueKey('galaxy-search'),
-          controller: controller,
-          onChanged: onChanged,
-          decoration: InputDecoration(
-            hintText: tr('Search a system…'),
-            prefixIcon: const Icon(Icons.search),
-            isDense: true,
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      controller.clear();
-                      onChanged('');
-                    },
-                  ),
-            border: const OutlineInputBorder(),
-          ),
-        ),
+      HudSearchField(
+        key: const ValueKey('galaxy-search'),
+        controller: controller,
+        hintText: tr('Search a system…'),
+        onChanged: onChanged,
       ),
       if (results.isNotEmpty || remote != _RemoteSearch.idle)
-        Material(
-          color: EdnaTheme.panelBg.withValues(alpha: 0.95),
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: EdnaTheme.panelBorder),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final s in results)
-                ListTile(
-                  key: ValueKey('result-${s.name}'),
-                  dense: true,
-                  title: Text(s.name),
-                  subtitle: from == null
-                      ? null
-                      : Text(
-                          tr('{distance} away', {
-                            'distance': formatLightYears(s.distanceTo(from!)),
-                          }),
-                        ),
-                  onTap: () => onPick(s),
-                ),
-              if (switch (remote) {
-                    _RemoteSearch.searching => tr('Asking EDSM…'),
-                    _RemoteSearch.unavailable => tr(
-                      'EDSM cannot be reached right now.',
-                    ),
-                    _RemoteSearch.done when results.isEmpty => tr(
-                      'No system of this name is known.',
-                    ),
-                    _ => null,
-                  }
-                  case final note?)
-                Padding(
-                  key: const ValueKey('search-note'),
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    note,
-                    style: Theme.of(context).textTheme.bodySmall,
+        Padding(
+          padding: const EdgeInsets.only(top: HudSearch.resultsGap),
+          child: Material(
+            color: HudSearch.fill,
+            shape: HudSearch.panelShape,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final s in results)
+                  ListTile(
+                    key: ValueKey('result-${s.name}'),
+                    dense: true,
+                    title: Text(s.name),
+                    subtitle: from == null
+                        ? null
+                        : Text(
+                            tr('{distance} away', {
+                              'distance': formatLightYears(s.distanceTo(from!)),
+                            }),
+                          ),
+                    onTap: () => onPick(s),
                   ),
-                ),
-            ],
+                if (switch (remote) {
+                      _RemoteSearch.searching => tr('Asking EDSM…'),
+                      _RemoteSearch.unavailable => tr(
+                        'EDSM cannot be reached right now.',
+                      ),
+                      _RemoteSearch.done when results.isEmpty => tr(
+                        'No system of this name is known.',
+                      ),
+                      _ => null,
+                    }
+                    case final note?)
+                  Padding(
+                    key: const ValueKey('search-note'),
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      note,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
     ],
-  );
-}
-
-class _MapButton extends StatelessWidget {
-  const _MapButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(final BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Material(
-      color: EdnaTheme.panelBg.withValues(alpha: 0.85),
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: EdnaTheme.panelBorder),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: IconButton(
-        icon: Icon(icon, color: EdnaTheme.orange),
-        tooltip: tooltip,
-        onPressed: onPressed,
-      ),
-    ),
   );
 }
 
@@ -635,16 +604,56 @@ class _ScaleBar extends StatelessWidget {
 }
 
 class _SystemCard extends StatelessWidget {
+  /// How far [system] is from the galactic centre and - seen from where the
+  /// player is - whether it leads out or in, and whether it is in reach.
+  Widget _centreLine(final TextTheme theme) {
+    final s = system;
+    final f = from;
+    final away = from != null && f!.name != s.name;
+    final jump = away ? s.distanceTo(f) : null;
+    final range = jumpRange;
+    return Wrap(
+      key: const ValueKey('card-centre'),
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          tr('{distance} ly from the galactic centre', {
+            'distance': formatNumber(distanceToCentre(s.x, s.y, s.z).round()),
+          }),
+          style: theme.bodySmall,
+        ),
+        if (away)
+          CentreDeltaChip(
+            delta: centreDelta(f.x, f.y, f.z, s.x, s.y, s.z),
+            jump: jump,
+          ),
+        if (away && range != null && range > 0)
+          Text(
+            jump! <= range
+                ? tr('in jump range')
+                : tr('{n} jumps at least', {'n': (jump / range).ceil()}),
+            key: const ValueKey('card-reach'),
+            style: theme.bodySmall?.copyWith(
+              color: jump <= range ? EdnaTheme.ok : EdnaTheme.label,
+            ),
+          ),
+      ],
+    );
+  }
+
   const _SystemCard({
     super.key,
     required this.system,
     required this.from,
+    this.jumpRange,
     required this.details,
     required this.onClose,
   });
 
   final GalaxySystem system;
   final GalaxySystem? from;
+  final double? jumpRange;
   final Future<SystemDetails?> details;
   final VoidCallback onClose;
 
@@ -692,6 +701,7 @@ class _SystemCard extends StatelessWidget {
                       style: theme.bodySmall,
                     ),
                   if (here) Text(tr('You are here'), style: theme.bodySmall),
+                  _centreLine(theme),
                   if (system.visits != null)
                     Text(
                       system.lastVisit == null
@@ -789,16 +799,6 @@ double niceDistance(final double ly) {
   return magnitude * (n >= 5 ? 5 : (n >= 2 ? 2 : 1));
 }
 
-String formatLightYears(final double ly) {
-  if (ly >= 1000) {
-    final k = ly / 1000;
-    return '${k.toStringAsFixed(k >= 10 || k == k.roundToDouble() ? 0 : 1)} kly';
-  }
-  if (ly >= 10) return '${ly.toStringAsFixed(0)} ly';
-  if (ly >= 1) return '${ly.toStringAsFixed(1)} ly';
-  return '${ly.toStringAsFixed(2)} ly';
-}
-
 /// Draws [map] in [view].
 class GalaxyPainter extends CustomPainter {
   GalaxyPainter({
@@ -808,7 +808,11 @@ class GalaxyPainter extends CustomPainter {
     required this.selected,
     required this.accent,
     required this.showNearby,
+    this.jumpRange,
   });
+
+  /// See [GalaxyMapView.jumpRange].
+  final double? jumpRange;
 
   final GalaxyMap map;
   final NavRoute route;
@@ -828,6 +832,7 @@ class GalaxyPainter extends CustomPainter {
     _disc(canvas, size);
     _grid(canvas, size);
     _visited(canvas, size);
+    if (showNearby) _jumpRange(canvas, size);
     if (showNearby) _nearby(canvas, size);
     _trail(canvas, size);
     _route(canvas, size);
@@ -908,12 +913,50 @@ class GalaxyPainter extends CustomPainter {
     }
   }
 
+  /// A faint ring as far as the ship jumps, around the player.
+  void _jumpRange(final Canvas canvas, final Size size) {
+    final c = map.current;
+    final range = jumpRange;
+    if (c == null || range == null || range <= 0) return;
+    final p = view.toScreen(c.x, c.z, size);
+    final r = range * view.pixelsPerLy;
+    if (r < 6) return;
+    canvas
+      ..drawCircle(p, r, Paint()..color = accent.withValues(alpha: 0.04))
+      ..drawCircle(
+        p,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = accent.withValues(alpha: 0.35),
+      );
+  }
+
   void _nearby(final Canvas canvas, final Size size) {
     final paint = Paint()..color = Colors.white.withValues(alpha: 0.55);
     final labels = view.pixelsPerLy >= 3;
+    final c = map.current;
+    final range = jumpRange;
     for (final s in map.nearby) {
       final p = view.toScreen(s.x, s.z, size);
       if (!_onScreen(p, size)) continue;
+      // Within reach: lit by whether it leads out or in, see
+      // `CentreHeading`.
+      final jump = c == null ? null : s.distanceTo(c);
+      if (c != null && range != null && jump! <= range && jump > 0) {
+        final heading = CentreHeading.of(
+          centreDelta(c.x, c.y, c.z, s.x, s.y, s.z),
+          jump: jump,
+        );
+        canvas.drawCircle(
+          p,
+          2.4,
+          Paint()..color = centreHeadingColor(heading).withValues(alpha: 0.9),
+        );
+        if (labels) _label(canvas, s.name, p + const Offset(5, -5), 10, 0.8);
+        continue;
+      }
       canvas.drawCircle(p, 1.6, paint);
       if (labels) _label(canvas, s.name, p + const Offset(5, -5), 10, 0.55);
     }
@@ -1043,5 +1086,6 @@ class GalaxyPainter extends CustomPainter {
       old.view.pixelsPerLy != view.pixelsPerLy ||
       old.selected != selected ||
       old.accent != accent ||
-      old.showNearby != showNearby;
+      old.showNearby != showNearby ||
+      old.jumpRange != jumpRange;
 }

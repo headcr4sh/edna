@@ -1,0 +1,115 @@
+# Inara (inara.cz)
+
+E.D.N.A. reads the profile of the commander from [Inara](https://inara.cz) and,
+if the player switches it on, hands their jumps, dockings, ranks and statistics
+over to it. This file records how E.D.N.A. stands with Inara and the rules it
+must keep there.
+
+## Whitelisting
+
+Inara expects applications to be announced in its "Inara API" forum thread
+before they use the API.
+
+| Date       | What                                         | Where |
+|------------|----------------------------------------------|-------|
+| 2026-12-09 | Whitelisting of the app name `E.D.N.A.` requested by its maintainer | <https://inara.cz/elite/board-thread/7049/494754/#forumpost494754> |
+
+Pending until Inara answers. Until then requests may be refused; the reason
+shows in the log of the server as
+`E.D.N.A. Inara: Inara refused this batch: …`.
+
+What E.D.N.A. sends as its name and version (see below) must stay the one
+announced there.
+
+## Where the rules are written down
+
+- **Developer guide** - <https://inara.cz/elite/inara-api-devguide/>: how
+  applications have to behave ("be polite!").
+- **API documentation** - <https://inara.cz/elite/inara-api-docs/>: the header,
+  the events, the status codes.
+- **"Inara API" forum thread** -
+  <https://inara.cz/elite/board-thread/7049/491613/>: announcements by the
+  author of Inara, including the current rate limit, and the place where
+  applications are whitelisted.
+
+When the documents and this file disagree, the documents win: update this
+file.
+
+## The rules, and where E.D.N.A. keeps them
+
+### Be polite: batch, and ask rarely
+*Developer guide.* If no immediate answer or update is needed, events are
+batched and requests kept as few as possible. Excessive requests in a short
+time can get the API key invalidated, and the application simply stops
+working.
+
+- Events collected from the journal are sent in batches, at most one upload a
+  minute (`inaraUploadInterval`), right away only at the end of a session or
+  when a batch is full (`inaraBatchSize`) - `lib/inara/inara.dart`.
+- Answers to questions (the profile of the key) are cached for ten minutes -
+  `lib/inara/inara_cache.dart`.
+
+### At most two requests per minute
+*Forum thread, by the author of Inara.* Applications make two requests per
+minute at the most: players run several applications at once, all updating
+the same profile.
+
+- `InaraThrottle` puts every request of E.D.N.A. to Inara - uploads, key
+  checks, everything - at least 30 s apart - `lib/inara/inara_throttle.dart`.
+
+### Retry with reasonable pauses, never spam
+*API documentation.* On empty or failed answers, try again later, with
+reasonable timeouts and retry rates; no retries every second.
+
+- After an HTTP error, no answer, or a batch refused as a whole (e.g. an
+  invalid key), nothing goes to Inara for 5 min, doubling up to 1 h; a
+  `Retry-After` of Inara is honoured (up to a day). A new key lifts the
+  pause - `InaraThrottle`.
+- Events Inara did not take are dropped, not sent again - `Inara._flush`.
+
+### Events are not the journal one to one; nothing twice
+*Developer guide.* The API events do not mirror the journal; journal events
+have to be turned into what Inara asks for. Send at sensible moments, e.g.
+session start and end, `Docked`, `FSDJump`.
+
+- Only rank, statistics, location, jumps and dockings are sent, turned into
+  Inara's events by `inaraEventOf` - `lib/inara/inara.dart`.
+- The journal is replayed from the start of the session whenever E.D.N.A.
+  starts. Nothing at or before the newest event Inara already took - or from
+  before the player switched sending on - is sent again
+  (`EdnaAppSettings.inaraSentUntil`, preference `inara.sentUntil`).
+
+### Tell Inara who is asking
+*API documentation.* Every request carries a header with `appName`,
+`appVersion` and `APIkey`, and `commanderName` / `commanderFrontierID` for
+what is about a commander.
+
+- `appName` is `E.D.N.A.` (`inaraAppName`), `appVersion` the version of
+  `pubspec.yaml` (`inaraAppVersion` = `ednaVersion`) -
+  `lib/inara/inara_api.dart`. A test checks the version against
+  `pubspec.yaml`.
+- The commander comes from the journal, never typed in.
+
+### Say when the application is under development
+*API documentation.* Applications under development or testing set
+`isBeingDeveloped` to `true`; Inara then skips updates of global events (such
+as `setCommunityGoal`) which test data would spoil.
+
+- Debug builds always send `isBeingDeveloped: true`; release builds leave it
+  out (`InaraApi.isBeingDeveloped`, default `kDebugMode`) -
+  `lib/inara/inara_api.dart`.
+
+### The player decides, and only for their own commander
+Not a rule of Inara, but what keeps E.D.N.A. from sending what it should not:
+
+- Nothing is sent without an API key, and nothing of the journal unless the
+  player switched "Send Data to Inara" on (off by default).
+- Events go to the account of the key only if its commander is the commander
+  of the journal (`CommanderMatch`); otherwise they are dropped.
+- Only the instance in server mode, which reads the journal, talks to Inara.
+
+## Changing anything here
+
+Before changing how E.D.N.A. talks to Inara - new events, more requests, other
+moments to send - read the documents above again, and keep this file up to
+date.

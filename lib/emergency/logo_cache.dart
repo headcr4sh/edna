@@ -1,3 +1,4 @@
+import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File;
 import 'dart:typed_data' show Uint8List;
@@ -19,7 +20,7 @@ class LogoCache {
     required this.directory,
     http.Client? client,
     DateTime Function()? now,
-  }) : _client = client ?? http.Client(),
+  }) : _client = LoggingClient(client ?? http.Client()),
        _now = now ?? DateTime.now;
 
   /// The logos of this app, in `logos` next to its other data.

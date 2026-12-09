@@ -547,6 +547,7 @@ class _WebShellState extends State<WebShell> {
       // so, as the app does, instead of showing another page.
       final gone = !running && _needsGame.contains(_selected);
       return AdaptiveShell(
+        pageKey: page.id,
         appBar: AppBar(
           title: EdnaAppBarTitle(page: page.id),
           actions: [

@@ -12,6 +12,8 @@ const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appExpertModeKey = 'app.expertMode';
+const _appHudEffectsKey = 'app.hudEffects';
+const _debugLogMaxMegabytesKey = 'debug.logMaxMegabytes';
 const _appServerIdKey = 'app.serverId';
 const _frontierClientIdKey = 'frontier.clientId';
 const _frontierClientSecretKey = 'frontier.clientSecret';
@@ -20,6 +22,7 @@ const _frontierSessionKey = 'frontier.session';
 const _inaraApiKey = 'inara.apiKey';
 const _rescueKeyPrefix = 'rescue.';
 const _inaraSendDataKey = 'inara.sendData';
+const _inaraSentUntilKey = 'inara.sentUntil';
 const _edsmApiKey = 'edsm.apiKey';
 const _edsmSendDataKey = 'edsm.sendData';
 const _edsmSendDataSinceKey = 'edsm.sendDataSince';
@@ -383,6 +386,70 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
+  /// Whether the HUD moves and glows like the one of the cockpit: the
+  /// backdrop breathes, pages flicker up. On until the player says otherwise.
+  bool get hudEffects =>
+      _isInitialized ? _preferences.getBool(_appHudEffectsKey) ?? true : true;
+
+  set hudEffects(final bool enabled) {
+    _preferences
+        .setBool(_appHudEffectsKey, enabled)
+        .then(
+          (_) {
+            notifyListeners();
+            return true;
+          },
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
+  }
+
+  /// The smallest and largest size the log database may be given, and the
+  /// one it has until the player chooses, in MB (1,000,000 bytes).
+  static const int logMinMegabytes = 100;
+  static const int logMaxMegabytesLimit = 1000;
+  static const int logDefaultMegabytes = 100;
+
+  /// How large the log database of the debug page may grow, in MB; always
+  /// between [logMinMegabytes] and [logMaxMegabytesLimit].
+  int get logMaxMegabytes =>
+      (_isInitialized
+              ? _preferences.getInt(_debugLogMaxMegabytesKey) ??
+                    logDefaultMegabytes
+              : logDefaultMegabytes)
+          .clamp(logMinMegabytes, logMaxMegabytesLimit);
+
+  /// [logMaxMegabytes] in bytes.
+  int get logMaxBytes => logMaxMegabytes * 1000 * 1000;
+
+  set logMaxMegabytes(final int megabytes) {
+    _preferences
+        .setInt(
+          _debugLogMaxMegabytesKey,
+          megabytes.clamp(logMinMegabytes, logMaxMegabytesLimit),
+        )
+        .then(
+          (_) {
+            notifyListeners();
+            return true;
+          },
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
+  }
+
   /// Whether the expert settings are shown in the preferences, e.g. the Frontier
   /// login. Off until the player says otherwise, as those rarely need a change.
   bool get expertMode =>
@@ -420,7 +487,33 @@ class EdnaAppSettings with ChangeNotifier {
       (inaraApiKey?.isNotEmpty ?? false) &&
       (_preferences.getBool(_inaraSendDataKey) ?? false);
 
+  /// The time of the newest event of the journal Inara was handed - or, until
+  /// anything was, of the moment [inaraSendData] was switched on. Nothing of
+  /// the journal at or before it is sent: the journal is replayed from the
+  /// start of the session whenever E.D.N.A. starts, and Inara would otherwise
+  /// get the same jumps and dockings again, see `Inara`.
+  DateTime? get inaraSentUntil => _isInitialized
+      ? DateTime.tryParse(_preferences.getString(_inaraSentUntilKey) ?? '')
+      : null;
+
+  set inaraSentUntil(final DateTime? until) {
+    if (!_isInitialized) return;
+    // Not told to the listeners: nothing is shown of it.
+    unawaited(
+      until == null
+          ? _preferences.remove(_inaraSentUntilKey)
+          : _preferences.setString(
+              _inaraSentUntilKey,
+              until.toUtc().toIso8601String(),
+            ),
+    );
+  }
+
   set inaraSendData(final bool enabled) {
+    // Switched on: only what happens from now on goes to Inara.
+    if (enabled && !(_preferences.getBool(_inaraSendDataKey) ?? false)) {
+      inaraSentUntil = DateTime.now();
+    }
     _preferences
         .setBool(_inaraSendDataKey, enabled)
         .then(

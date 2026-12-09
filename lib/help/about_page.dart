@@ -1,3 +1,4 @@
+import 'package:edna/help/mission.dart' show EdnaMission;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/version.dart' show ednaVersionDisplay;
@@ -45,6 +46,13 @@ class AboutPageState extends State<AboutPage> {
             tr('Version {version}', {'version': ednaVersionDisplay}),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 24),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: const EdnaMission(),
+            ),
           ),
         ],
       ),
