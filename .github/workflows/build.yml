@@ -56,10 +56,11 @@ jobs:
             os: windows-latest
             command: flutter build windows --release
             artifact: edna-windows-x64
-          - name: macOS (arm64)
-            os: macos-latest # Apple silicon runner
-            command: flutter build macos --release
-            artifact: edna-macos-arm64
+          # macOS is not built for now; uncomment to build it again.
+          # - name: macOS (arm64)
+          #   os: macos-latest # Apple silicon runner
+          #   command: flutter build macos --release
+          #   artifact: edna-macos-arm64
           - name: Android (APK)
             os: ubuntu-latest
             # One APK per ABI (arm64-v8a, armeabi-v7a, x86_64).
