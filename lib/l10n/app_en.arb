@@ -7,6 +7,5 @@
     "appName": "Elite Dangerous Navigation Assistant",
 
     "appModeServerTitle": "Server",
-    "appModeClientTitle": "Client",
-    "appModeDummyTitle": "Dummy (non-functional)"
+    "appModeClientTitle": "Client"
 }

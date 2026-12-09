@@ -246,8 +246,6 @@ const Map<String, String> deNetwork = {
           'a server, which would emit the key presses.':
       'Diese E.D.N.A.-Instanz ist im Clientmodus, hat aber keine Verbindung '
       'zu einem Server, der die Tastendrücke ausführen würde.',
-  'E.D.N.A. is running in dummy mode, key presses are not emitted.':
-      'E.D.N.A. läuft im Dummy-Modus, Tastendrücke werden nicht ausgeführt.',
   'E.D.N.A. does not know where Elite Dangerous keeps its key '
           'bindings on this platform.':
       'E.D.N.A. weiß nicht, wo Elite Dangerous auf dieser Plattform seine '

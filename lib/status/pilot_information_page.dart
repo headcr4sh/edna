@@ -20,9 +20,7 @@ class PilotInformationPage extends StatelessWidget {
         listenable: session,
         builder: (context, _) {
           if (session.isLoading) {
-            return EliteSpinner(
-              message: tr('SYNCHRONIZING PILOT JOURNAL STREAM...'),
-            );
+            return EliteSpinner(message: tr('READING THE JOURNAL...'));
           }
           return PilotDossierView(
             commander: session.cmdr ?? _fromRecords(session),
@@ -105,11 +103,6 @@ class PilotDossierView extends StatelessWidget {
     final cmdr = commander ?? const Commander();
     final stats = statistics;
     final ranks = cmdr.ranks;
-    int rankOf(final RankKind kind) => ranks[kind]?.rank ?? 0;
-
-    final isEliteCombat = rankOf(RankKind.combat) >= 8;
-    final isEliteTrade = rankOf(RankKind.trade) >= 8;
-    final isEliteExplore = rankOf(RankKind.exploration) >= 8;
 
     final skill = [for (final kind in _skillRanks) ?ranks[kind]];
     final naval = [
@@ -122,62 +115,6 @@ class PilotDossierView extends StatelessWidget {
       padding: const EdgeInsets.all(16.0),
       children: [
         _Header(commander: cmdr),
-
-        // Elite ranks reached. The game has no achievements of its own in the
-        // journal or the Frontier API: these follow from the ranks alone.
-        EdnaTheme.buildPanel(
-          children: [
-            EdnaTheme.buildHeader(tr('Elite Status'), Icons.emoji_events),
-            Padding(
-              padding: const EdgeInsets.all(12.0),
-              child: SizedBox(
-                height: 90,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _AchievementBadge(
-                      title: tr('Triple Elite'),
-                      subtitle: tr('Elite in 3 fields'),
-                      icon: Icons.workspace_premium,
-                      isUnlocked:
-                          isEliteCombat && isEliteTrade && isEliteExplore,
-                    ),
-                    _AchievementBadge(
-                      title: tr('Combat Elite'),
-                      subtitle: tr(
-                        RankKind.combat.names[rankOf(
-                          RankKind.combat,
-                        ).clamp(0, RankKind.combat.maxRank)],
-                      ),
-                      icon: Icons.shield,
-                      isUnlocked: isEliteCombat,
-                    ),
-                    _AchievementBadge(
-                      title: tr('Trade Elite'),
-                      subtitle: tr(
-                        RankKind.trade.names[rankOf(
-                          RankKind.trade,
-                        ).clamp(0, RankKind.trade.maxRank)],
-                      ),
-                      icon: Icons.storefront,
-                      isUnlocked: isEliteTrade,
-                    ),
-                    _AchievementBadge(
-                      title: tr('Explore Elite'),
-                      subtitle: tr(
-                        RankKind.exploration.names[rankOf(
-                          RankKind.exploration,
-                        ).clamp(0, RankKind.exploration.maxRank)],
-                      ),
-                      icon: Icons.explore,
-                      isUnlocked: isEliteExplore,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
 
         // Skill ranks
         EdnaTheme.buildPanel(
@@ -430,7 +367,7 @@ class _Header extends StatelessWidget {
                     if (combat != null) ...[
                       const SizedBox(height: 4),
                       Text(
-                        tr('STATUS: ACTIVE • COMBAT: {rank}', {
+                        tr('COMBAT: {rank}', {
                           'rank': tr(combat.name).toUpperCase(),
                         }),
                         maxLines: 1,
@@ -651,71 +588,6 @@ class _BarRow extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AchievementBadge extends StatelessWidget {
-  const _AchievementBadge({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.isUnlocked,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final bool isUnlocked;
-
-  @override
-  Widget build(final BuildContext context) {
-    final color = isUnlocked ? EdnaTheme.orange : Colors.white24;
-    return Container(
-      width: 100,
-      margin: const EdgeInsets.only(right: 12),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: isUnlocked
-            ? EdnaTheme.orange.withValues(alpha: 0.08)
-            : Colors.black26,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: isUnlocked ? EdnaTheme.darkOrange : Colors.white10,
-          width: 1,
-        ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: isUnlocked
-                  ? EdnaTheme.textHighEmphasis
-                  : EdnaTheme.textDisabled,
-              fontSize: 9,
             ),
           ),
         ],

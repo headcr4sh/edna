@@ -25,6 +25,7 @@ import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/state_sections.dart' show StateSections;
 import 'package:edna/network/protocol.dart'
     show
+        HostileRequestMessage,
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
@@ -807,6 +808,11 @@ class WebsocketServer {
                   debugPrint('E.D.N.A. WS: bookmark request failed: $error'),
             ),
       );
+      return;
+    }
+    final hostile = HostileRequestMessage.tryDecode(message);
+    if (hostile != null) {
+      SessionStorage().handleHostile(hostile);
       return;
     }
     final colonisation = ColonisationRequestMessage.tryDecode(message);

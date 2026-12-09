@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/debug/log_store.dart';
 import 'package:edna/l10n/tr.dart';
@@ -205,27 +206,18 @@ Color _levelColor(final LogLevel level) => switch (level) {
   LogLevel.debug => EdnaTheme.label,
 };
 
-/// When [t] was, in local time to the millisecond; with the date unless it
-/// is [today]'s.
-String logTime(final DateTime t, {final DateTime? today}) {
-  final local = t.toLocal();
-  final now = (today ?? DateTime.now()).toLocal();
-  String pad(final int n, [final int width = 2]) =>
-      n.toString().padLeft(width, '0');
-  final time =
-      '${pad(local.hour)}:${pad(local.minute)}:${pad(local.second)}'
-      '.${pad(local.millisecond, 3)}';
-  final sameDay =
-      local.year == now.year &&
-      local.month == now.month &&
-      local.day == now.day;
-  return sameDay
-      ? time
-      : '${pad(local.year, 4)}-${pad(local.month)}-${pad(local.day)} $time';
-}
+/// When [t] was, to the millisecond, in the time the player chose (see
+/// `timeDisplay`); with the date unless it is [today]'s.
+String logTime(final DateTime t, {final DateTime? today}) =>
+    sameDay(t, today ?? DateTime.now())
+    ? formatClock(t, millis: true)
+    : formatDateTime(t, millis: true);
 
 /// [t] exactly, with its offset from UTC, e.g. for a tooltip.
 String logTimeExact(final DateTime t) {
+  if (timeDisplay == TimeDisplay.game) {
+    return '${formatDateTime(t, millis: true)} UTC';
+  }
   final local = t.toLocal();
   final offset = local.timeZoneOffset;
   final sign = offset.isNegative ? '-' : '+';

@@ -45,8 +45,23 @@ final class EmergencyVitals {
       ? (fuel! / fuelCapacity!).clamp(0, 1).toDouble()
       : null;
 
+  // E.D.N.A.'s own suggestions, not rules of the game or of the groups: see
+  // [suggestionRule].
   bool get needsFuel => lowFuel || (fuelShare != null && fuelShare! < 0.25);
   bool get needsRepairs => hull != null && hull! < 0.5;
+
+  /// When E.D.N.A. suggests calling [id]: its own rule of thumb, shown with
+  /// the suggestion so the commander can judge for themselves.
+  static String suggestionRule(final EmergencyServiceId id) => switch (id) {
+    EmergencyServiceId.fuelRats => tr(
+      'E.D.N.A. suggests this below 25 % fuel or when the game warns of low '
+      'fuel. Only you can judge whether you need help.',
+    ),
+    EmergencyServiceId.hullSeals => tr(
+      'E.D.N.A. suggests this below 50 % hull. Only you can judge whether you '
+      'need help.',
+    ),
+  };
 
   /// Why to call [id] now; `null` if nothing says so.
   String? reasonFor(final EmergencyServiceId id) => switch (id) {
@@ -692,14 +707,25 @@ class _ServiceCardState extends State<_ServiceCard> {
                           Icon(Icons.priority_high, size: 16, color: accent),
                           const SizedBox(width: 6),
                           Expanded(
-                            child: Text(
-                              tr('Call them now · {reason}', {
-                                'reason': reason,
-                              }),
-                              style: TextStyle(
-                                color: accent,
-                                fontWeight: FontWeight.bold,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr('Suggestion · {reason}', {
+                                    'reason': reason,
+                                  }),
+                                  style: TextStyle(
+                                    color: accent,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  EmergencyVitals.suggestionRule(s.id),
+                                  style: text.bodySmall?.copyWith(
+                                    color: EdnaTheme.textMediumEmphasis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],

@@ -13,8 +13,11 @@ const Map<String, String> deSettings = {
   'E.D.N.A. needs to know which player it is reading the journal of and may ask Frontier for information about the galaxy.':
       'E.D.N.A. muss wissen, von welchem Spieler es das Journal liest, und kann Frontier nach Informationen über die Galaxie fragen.',
   'Log in with Frontier': 'Mit Frontier anmelden',
-  'Shows example data without Elite Dangerous':
-      'Zeigt Beispieldaten ohne Elite Dangerous',
+  'Dates and times': 'Datum und Uhrzeit',
+  "Local time, or the game's: UTC, in the year of the game (3312 for 2026).":
+      'Ortszeit oder die des Spiels: UTC, im Jahr des Spiels (3312 für 2026).',
+  'Local time': 'Ortszeit',
+  'Game time': 'Spielzeit',
   'Reads the journal and presses keys in Elite Dangerous':
       'Liest das Journal und drückt Tasten in Elite Dangerous',
   'Shows the journal of the server and sends key presses to it':

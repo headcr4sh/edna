@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/cargo/cargo_model.dart' show CargoItem;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
@@ -387,10 +388,5 @@ class ColonisationView extends StatelessWidget {
     );
   }
 
-  static String _when(final DateTime at) {
-    final l = at.toLocal();
-    String two(final int n) => n.toString().padLeft(2, '0');
-    return '${l.year}-${two(l.month)}-${two(l.day)} '
-        '${two(l.hour)}:${two(l.minute)}';
-  }
+  static String _when(final DateTime at) => formatDateTime(at);
 }

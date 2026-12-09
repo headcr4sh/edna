@@ -5,12 +5,10 @@ import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/help/about_page.dart' show AboutPage;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/news/news_page.dart' show GalnetNewsPage;
-import 'package:edna/player_journal/player_journal.dart'
-    show PlayerJournal, PlayerJournalEventRecordSource;
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/settings/settings_page.dart' show SettingsPage;
 import 'package:edna/status/pilot_information_page.dart'
     show PilotInformationPage;
-import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/status/ship_controls_page.dart' show ShipControlsPage;
 import 'package:edna/status/ship_status_page.dart' show ShipStatusPage;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
@@ -349,9 +347,7 @@ void main() {
     });
 
     testWidgets('ship controls $tag', (final tester) async {
-      await _setUpSettings('dummy');
-      SessionStorage().listenTo(PlayerJournalEventRecordSource.dummy());
-      await tester.pump(const Duration(seconds: 3));
+      await _setUpSettings('client');
       await _pumpScreen(
         tester,
         const ShipControlsPage(),
@@ -363,7 +359,7 @@ void main() {
     });
 
     testWidgets('ship status $tag', (final tester) async {
-      await _setUpSettings('dummy');
+      await _setUpSettings('client');
       await _pumpScreen(
         tester,
         const ShipStatusPage(),
@@ -374,7 +370,7 @@ void main() {
     });
 
     testWidgets('pilot information $tag', (final tester) async {
-      await _setUpSettings('dummy');
+      await _setUpSettings('client');
       await _pumpScreen(
         tester,
         const PilotInformationPage(),
@@ -385,13 +381,13 @@ void main() {
     });
 
     testWidgets('galnet $tag', (final tester) async {
-      await _setUpSettings('dummy');
+      await _setUpSettings('client');
       await _pumpScreen(tester, const GalnetNewsPage(), size, 'galnet_$tag');
       _inspect();
     });
 
     testWidgets('about $tag', (final tester) async {
-      await _setUpSettings('dummy');
+      await _setUpSettings('client');
       await _pumpScreen(tester, const AboutPage(), size, 'about_$tag');
       _inspect();
     });

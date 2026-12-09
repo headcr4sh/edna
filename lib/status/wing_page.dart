@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'dart:math' as math;
 
 import 'package:edna/chat/commander_info.dart';
@@ -80,7 +81,7 @@ class _WingViewState extends State<WingView> {
   Widget build(final BuildContext context) {
     final wing = widget.wing;
     final text = Theme.of(context).textTheme;
-    final since = wing.since?.toLocal();
+    final since = wing.since;
     return ListView(
       key: const PageStorageKey('wing'),
       padding: const EdgeInsets.all(12),
@@ -148,9 +149,7 @@ class _WingViewState extends State<WingView> {
   }
 }
 
-String _hhmm(final DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:'
-    '${t.minute.toString().padLeft(2, '0')}';
+String _hhmm(final DateTime t) => formatClock(t);
 
 /// A wing mate: the top ranks EDSM knows, where they were last seen and how
 /// far that is; tapping opens all there is, see `CommanderDetailsPage`.
@@ -227,7 +226,7 @@ class _MemberTile extends StatelessWidget {
           ),
           if (lastHeard != null)
             Text(
-              tr('Last heard {time}', {'time': _hhmm(lastHeard!.toLocal())}),
+              tr('Last heard {time}', {'time': _hhmm(lastHeard!)}),
               style: small,
             ),
         ],
@@ -244,7 +243,7 @@ class _EntryTile extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final time = _hhmm(entry.at.toLocal());
+    final time = _hhmm(entry.at);
     final own = entry.kind == 'sent';
     final line = switch (entry.kind) {
       'joined' => tr('CMDR {name} joined the wing', {'name': entry.name}),

@@ -114,7 +114,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
         listenable: _sessionStorage,
         builder: (context, _) {
           if (_sessionStorage.isLoading) {
-            return EliteSpinner(message: tr('LOADING SHIP TELEMETRY...'));
+            return EliteSpinner(message: tr('READING THE JOURNAL...'));
           }
 
           final materials = _sessionStorage.materials;

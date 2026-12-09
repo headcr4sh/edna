@@ -2,22 +2,24 @@ import 'dart:math' as math;
 
 import 'package:edna/system_map/system_body.dart';
 
-/// What the cartographics sell for, estimated with the formula the community
-/// reverse engineered: `k + 3 k m^0.199977 / 5.3`, with the mass `m` of the
-/// body (solar masses for stars, earth masses for planets) and a base value
-/// `k` per class.
+/// What the cartographics sell for, estimated with the formulae the community
+/// reverse engineered ("Exploration value formulae", MattG, Frontier forums,
+/// https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/):
 ///
-/// These are estimates. The base values are from the community tables as
-/// remembered, not checked against the game; the game's own numbers differ by
-/// patches and by the commander's bonuses.
+/// * stars: `k + m k / 66.25`, with the mass `m` in solar masses;
+/// * planets: `k + k q m^0.2`, with the mass `m` in earth masses, and at
+///   least 500 credits.
+///
+/// `k` is a base value per class. These are estimates: the game's own numbers
+/// differ by patches and by the commander's bonuses.
 double? _baseValue(final SystemBody b) {
   final t = (b.subType ?? '').toLowerCase();
   if (b.kind == BodyKind.star) {
-    if (t.startsWith('neutron') || t.contains('black hole')) return 54309;
+    if (t.startsWith('neutron') || t.contains('black hole')) return 22628;
     if (t.startsWith('white dwarf') || RegExp(r'^d[a-z]*\b').hasMatch(t)) {
-      return 33737;
+      return 14057;
     }
-    return 2880;
+    return 1200;
   }
   if (b.kind != BodyKind.planet) return null;
   final terra = b.isTerraformable;
@@ -38,6 +40,18 @@ double? _baseValue(final SystemBody b) {
 double? _mass(final SystemBody b) =>
     b.kind == BodyKind.star ? b.solarMasses : b.earthMasses;
 
+/// `q` of the planet formula.
+const _q = 0.56591828;
+
+/// The value of [b] before bonuses, `null` if it cannot be estimated.
+double? _base(final SystemBody b) {
+  final k = _baseValue(b);
+  final m = _mass(b);
+  if (k == null || m == null || m <= 0) return null;
+  if (b.kind == BodyKind.star) return k + m * k / 66.25;
+  return k + k * _q * math.pow(m, 0.2);
+}
+
 /// The credits the scan of [b] (the discovery and detailed scan) is worth,
 /// `null` for bodies which are not worth anything or not known well enough.
 /// [firstDiscovered] if the commander is the first to scan it.
@@ -45,11 +59,10 @@ int? estimateScanValue(
   final SystemBody b, {
   final bool firstDiscovered = false,
 }) {
-  final k = _baseValue(b);
-  final m = _mass(b);
-  if (k == null || m == null || m <= 0) return null;
-  final base = k + 3 * k * math.pow(m, 0.199977) / 5.3;
-  return (base * (firstDiscovered ? 2.6 : 1)).round();
+  final base = _base(b);
+  if (base == null) return null;
+  final value = base * (firstDiscovered ? 2.6 : 1);
+  return (b.kind == BodyKind.planet ? math.max(500.0, value) : value).round();
 }
 
 /// The credits mapping [b] adds on top of the scan. [efficient] if the target
@@ -61,10 +74,8 @@ int? estimateMappingValue(
   final bool firstMapped = false,
 }) {
   if (b.kind != BodyKind.planet) return null;
-  final k = _baseValue(b);
-  final m = _mass(b);
-  if (k == null || m == null || m <= 0) return null;
-  final base = k + 3 * k * math.pow(m, 0.199977) / 5.3;
+  final base = _base(b);
+  if (base == null) return null;
   var mapped = base * (firstMapped ? 3.699622554 : 3.3333333333);
   if (efficient) mapped *= 1.25;
   return mapped.round();

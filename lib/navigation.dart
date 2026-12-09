@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
@@ -109,12 +110,10 @@ String appBarSubtext(final String page) {
   if (page == 'wing') {
     final wing = SessionStorage().wing;
     if (wing == null) return '';
-    final since = wing.since?.toLocal();
+    final since = wing.since;
     final count = tr('{count} wing mates', {'count': wing.members.length});
     if (since == null) return count;
-    final time =
-        '${since.hour.toString().padLeft(2, '0')}:'
-        '${since.minute.toString().padLeft(2, '0')}';
+    final time = formatClock(since);
     return '$count · ${tr('since {time}', {'time': time})}';
   }
   if (page != 'galaxy_map') return '';

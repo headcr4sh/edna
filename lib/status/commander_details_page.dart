@@ -1,3 +1,5 @@
+import 'package:edna/hostile/gankers_org.dart' show gankersOrgUrl;
+import 'package:edna/l10n/dates.dart';
 import 'dart:math' as math;
 
 import 'package:edna/chat/chat_model.dart';
@@ -5,6 +7,8 @@ import 'package:edna/chat/commander_info.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
+import 'package:edna/status/hostile_page.dart' show HostilePanel;
+import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
@@ -63,6 +67,17 @@ class _CommanderDetailsPageState extends State<CommanderDetailsPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('CMDR {name}', {'name': widget.name})),
+        actions: [
+          // A link for the player to follow, not a look-up: gankers.org asks
+          // programs not to read its pages (robots.txt).
+          if (gankersOrgUrl(widget.name) case final url?)
+            IconButton(
+              key: const ValueKey('commander-gankers-org'),
+              tooltip: tr('Open at gankers.org'),
+              icon: const Icon(Icons.open_in_new),
+              onPressed: () => openLink(url),
+            ),
+        ],
         leading: BackButton(
           key: const ValueKey('commander-back'),
           onPressed: () => Navigator.of(context).pop(),
@@ -71,6 +86,21 @@ class _CommanderDetailsPageState extends State<CommanderDetailsPage> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          // Whether E.D.N.A. counts them as hostile, to be cleared right here.
+          ListenableBuilder(
+            listenable: SessionStorage(),
+            builder: (context, _) {
+              final session = SessionStorage();
+              final hostile = session.hostiles.hostile(widget.name);
+              if (hostile == null) return const SizedBox.shrink();
+              return HostilePanel(
+                hostile: hostile,
+                nearby: session.hostiles
+                    .inRange(DateTime.now())
+                    .contains(hostile),
+              );
+            },
+          ),
           EdnaPanel(
             title: tr('Ranks'),
             children: [
@@ -159,7 +189,7 @@ class _PositionView extends StatelessWidget {
                 math.pow(here.y - p.y!, 2) +
                 math.pow(here.z - p.z!, 2),
           );
-    final at = p.at?.toLocal();
+    final at = p.at;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -187,14 +217,7 @@ class _PositionView extends StatelessWidget {
           _Note(
             tr('{distance} from you', {'distance': formatLightYears(distance)}),
           ),
-        if (at != null)
-          _Note(
-            tr('Seen {date}', {
-              'date':
-                  '${at.year}-${_two(at.month)}-${_two(at.day)} '
-                  '${_two(at.hour)}:${_two(at.minute)}',
-            }),
-          ),
+        if (at != null) _Note(tr('Seen {date}', {'date': formatDateTime(at)})),
         if (p.shipType != null) _Note(p.shipType!),
         if (p.profileUrl != null)
           Row(
@@ -217,8 +240,6 @@ class _PositionView extends StatelessWidget {
     );
   }
 }
-
-String _two(final int n) => n.toString().padLeft(2, '0');
 
 class _RankRow extends StatelessWidget {
   const _RankRow({required this.discipline, required this.rank, this.progress});
@@ -258,14 +279,13 @@ class _SaidLine extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final at = message.at.toLocal();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Text.rich(
         TextSpan(
           children: [
             TextSpan(
-              text: '${_two(at.hour)}:${_two(at.minute)}  ',
+              text: '${formatClock(message.at)}  ',
               style: TextStyle(color: EdnaTheme.label),
             ),
             if (message.own)

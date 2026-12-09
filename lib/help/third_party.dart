@@ -108,6 +108,14 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://iniv.space',
   ),
+  // Linked from the details of a commander, see gankersOrgUrl. Only a link:
+  // gankers.org asks programs not to read its pages.
+  ThirdPartyCredit(
+    name: 'gankers.org (commander details: link)',
+    author: 'Galactic Gank Initiative',
+    license: 'Website',
+    url: 'https://gankers.org/elite',
+  ),
   // Linked from the emergency page, their logos shown from their own
   // websites, see lib/emergency/emergency_services.dart.
   ThirdPartyCredit(

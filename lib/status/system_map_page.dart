@@ -107,7 +107,7 @@ class SystemMapView extends StatelessWidget {
                 child: Text(
                   [
                     if (exploration.unsoldBodies > 0)
-                      tr('Unsold: {bodies} bodies, about {credits}', {
+                      tr('Unsold: {bodies} bodies, estimated {credits}', {
                         'bodies': exploration.unsoldBodies,
                         'credits': formatCredits(exploration.unsoldScans),
                       }),

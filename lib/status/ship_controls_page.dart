@@ -14,7 +14,7 @@ import 'package:edna/l10n/tr.dart';
 /// Interactive Ship Controls View matching Elite Dangerous cockpit HUD.
 ///
 /// Toggles are only offered to instances in client mode, which send the key
-/// presses to a server. Server and dummy instances read this screen: they show
+/// presses to a server. Server instances read this screen: they show
 /// the state of every system as a lamp, see [EdnaActions.canTriggerFromUserInterface].
 class ShipControlsPage extends StatefulWidget {
   const ShipControlsPage({super.key});
@@ -82,7 +82,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               const EliteSpinner(size: 80),
               const SizedBox(height: 24),
               Text(
-                tr('INITIALIZING SHIP SYSTEMS...'),
+                tr('READING THE JOURNAL...'),
                 style: TextStyle(
                   color: EdnaTheme.orange,
                   letterSpacing: 2.0,
@@ -274,9 +274,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             child: Text(
               !isGameRunning
                   ? tr('STANDBY')
-                  : (isAnalysis
-                        ? tr('EXPLORATION / DISCOVERY')
-                        : tr('WEAPONS ACTIVE')),
+                  : (isAnalysis ? tr('ANALYSIS MODE') : tr('COMBAT MODE')),
               style: TextStyle(
                 color: modeColor,
                 fontSize: 11,

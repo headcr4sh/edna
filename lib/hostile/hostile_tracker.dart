@@ -1,0 +1,299 @@
+import 'dart:async' show unawaited;
+import 'dart:convert' show jsonEncode;
+
+import 'package:edna/chat/chat_model.dart' show cleanCommanderName;
+import 'package:edna/hostile/commander_db.dart';
+import 'package:edna/hostile/hostile_model.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+
+/// Watches the journal for other commanders: who the player met, where, and
+/// what they did, see [HostileRules]. Kept in memory and, once [attach]ed, in
+/// a [CommanderDb], so that a hostile commander is still known next time.
+///
+/// Commanders of the player's wing are never counted as hostile.
+class HostileTracker {
+  CommanderDb? _db;
+  final Map<String, CommanderRecord> _commanders = {};
+  final Map<String, Map<(int, EncounterKind), Encounter>> _encounters = {};
+  final Map<String, DateTime> _nearby = {};
+  final Set<String> _wing = {};
+  String? _own;
+  String? _system;
+
+  HostileReport _report = const HostileReport();
+  String _reportJson = '';
+
+  /// The hostile commanders, and who is around.
+  HostileReport get report => _report;
+
+  /// What the journal told about [name], `null` if the player never met them.
+  CommanderRecord? commander(final String name) =>
+      _commanders[commanderKey(name)];
+
+  /// Keeps what is learned in [db] from now on, and adds what [db] remembers.
+  Future<bool> attach(final CommanderDb db) async {
+    final commanders = await db.commanders();
+    final encounters = await db.encounters();
+    for (final c in commanders) {
+      final mine = _commanders[c.key];
+      _commanders[c.key] = mine == null
+          ? c
+          : c.seen(
+              at: mine.lastSeen,
+              system: mine.lastSystem,
+              ship: mine.ship,
+              rank: mine.rank,
+            );
+    }
+    // What was learned before the database was open goes into it.
+    final known = {for (final e in encounters) (e.key, _id(e))};
+    for (final list in _encounters.values) {
+      for (final e in list.values) {
+        if (!known.contains((e.key, _id(e)))) _write(db.add(e));
+      }
+    }
+    for (final c in _commanders.values) {
+      _write(db.put(c));
+    }
+    for (final e in encounters) {
+      (_encounters[e.key] ??= {})[_id(e)] = e;
+    }
+    _db = db;
+    return _update();
+  }
+
+  static (int, EncounterKind) _id(final Encounter e) =>
+      (e.at.millisecondsSinceEpoch, e.kind);
+
+  void _write(final Future<void> f) => unawaited(
+    f.catchError(
+      (final Object error) =>
+          debugPrint('E.D.N.A.: commander database write failed: $error'),
+    ),
+  );
+
+  /// Whether [raw] names a commander rather than an NPC: the game decorates
+  /// their names, or writes `Cmdr` before them.
+  static bool _isCommander(final String raw) =>
+      raw.startsWith(r'$cmdr_decorate') ||
+      RegExp(r'^cmdr\s', caseSensitive: false).hasMatch(raw);
+
+  static String? _string(final Object? v) =>
+      v is String && v.trim().isNotEmpty ? v.trim() : null;
+
+  /// Takes [json], a journal event; returns whether [report] changed.
+  bool apply(final Map<String, dynamic> json) {
+    final at =
+        DateTime.tryParse('${json['timestamp']}')?.toUtc() ??
+        DateTime.now().toUtc();
+    switch (json['event']) {
+      case 'Commander' || 'LoadGame':
+        _own = commanderKey(
+          _string(json['Name']) ?? _string(json['Commander']) ?? '',
+        );
+        return false;
+      case 'Location' || 'FSDJump' || 'CarrierJump':
+        final system = _string(json['StarSystem']);
+        if (system == null || system == _system) return false;
+        _system = system;
+        _nearby.clear();
+        return _update();
+      case 'WingJoin':
+        _wing
+          ..clear()
+          ..addAll([
+            for (final o
+                in json['Others'] is List ? json['Others'] as List : [])
+              if (_string(o is Map ? o['Name'] : o) case final n?)
+                commanderKey(cleanCommanderName(n)),
+          ]);
+        return false;
+      case 'WingAdd':
+        if (_string(json['Name']) case final n?) {
+          _wing.add(commanderKey(cleanCommanderName(n)));
+        }
+        return false;
+      case 'WingLeave':
+        _wing.clear();
+        return false;
+      case 'Died':
+        final killers = [
+          if (_string(json['KillerName']) case final n?)
+            (n, _string(json['KillerShip']), _string(json['KillerRank'])),
+          if (json['Killers'] is List)
+            for (final k in json['Killers'] as List)
+              if (k is Map && _string(k['Name']) != null)
+                (_string(k['Name'])!, _string(k['Ship']), _string(k['Rank'])),
+        ];
+        var changed = false;
+        for (final (raw, ship, rank) in killers) {
+          if (!_isCommander(raw)) continue;
+          final name = cleanCommanderName(raw);
+          _see(name, at, ship: ship, rank: rank);
+          _add(name, at, EncounterKind.killedYou, detail: ship);
+          changed = true;
+        }
+        return changed && _update();
+      case 'Interdicted':
+        final raw = _string(json['Interdictor']);
+        if (json['IsPlayer'] != true || raw == null) return false;
+        final name = cleanCommanderName(raw);
+        _see(name, at, rank: _string(json['CombatRank']));
+        _add(name, at, EncounterKind.interdictedYou);
+        return _update();
+      case 'CrimeVictim':
+        final raw = _string(json['Offender']);
+        if (raw == null || raw.startsWith(r'$') && !_isCommander(raw)) {
+          return false;
+        }
+        final name = cleanCommanderName(raw);
+        _see(name, at);
+        _add(
+          name,
+          at,
+          EncounterKind.crimeAgainstYou,
+          detail: _string(json['CrimeType']),
+        );
+        return _update();
+      case 'PVPKill':
+        if (_string(json['Victim']) case final raw?) {
+          _add(cleanCommanderName(raw), at, EncounterKind.youProvoked);
+          return _update();
+        }
+        return false;
+      case 'CommitCrime':
+        // NPCs are victims far more often than commanders: only those met
+        // before count, e.g. by targeting them.
+        final raw = _string(json['Victim']);
+        if (raw == null) return false;
+        final name = cleanCommanderName(raw);
+        if (!_commanders.containsKey(commanderKey(name))) return false;
+        _add(
+          name,
+          at,
+          EncounterKind.youProvoked,
+          detail: _string(json['CrimeType']),
+        );
+        return _update();
+      case 'ShipTargeted':
+        final raw = _string(json['PilotName']);
+        if (json['TargetLocked'] != true || raw == null || !_isCommander(raw)) {
+          return false;
+        }
+        _see(
+          cleanCommanderName(raw),
+          at,
+          ship: _string(json['Ship_Localised']) ?? _string(json['Ship']),
+          rank: _string(json['PilotRank']),
+        );
+        return _update();
+      case 'ReceiveText':
+        final raw = _string(json['From']);
+        if (json['Channel'] != 'local' || raw == null || !_isCommander(raw)) {
+          return false;
+        }
+        _see(cleanCommanderName(raw), at);
+        return _update();
+    }
+    return false;
+  }
+
+  /// [name] was noticed at [at], in the current system.
+  void _see(
+    final String name,
+    final DateTime at, {
+    final String? ship,
+    final String? rank,
+  }) {
+    final key = commanderKey(name);
+    if (key.isEmpty || key == _own) return;
+    final before = _commanders[key];
+    final record = (before ?? CommanderRecord(name: name, lastSeen: at)).seen(
+      at: at,
+      system: _system,
+      ship: ship,
+      rank: rank,
+    );
+    _commanders[key] = record;
+    if (_db case final db?) _write(db.put(record));
+    final last = _nearby[key];
+    if (last == null || at.isAfter(last)) _nearby[key] = at;
+  }
+
+  void _add(
+    final String name,
+    final DateTime at,
+    final EncounterKind kind, {
+    final String? detail,
+  }) {
+    final key = commanderKey(name);
+    if (key.isEmpty || key == _own || _wing.contains(key)) return;
+    final e = Encounter(
+      name: name,
+      at: at,
+      kind: kind,
+      system: _system,
+      detail: detail,
+    );
+    final list = _encounters[key] ??= {};
+    if (list.containsKey(_id(e))) return;
+    list[_id(e)] = e;
+    if (_db case final db?) _write(db.add(e));
+  }
+
+  /// Forgets that [name] is hostile: what happened until [at] no longer
+  /// counts. Returns whether [report] changed.
+  bool clear(final String name, final DateTime at) {
+    final key = commanderKey(name);
+    final before = _commanders[key];
+    if (before == null) return false;
+    final after = before.cleared(at);
+    _commanders[key] = after;
+    if (_db case final db?) _write(db.put(after));
+    return _update();
+  }
+
+  /// [clear]s every commander.
+  bool clearAll(final DateTime at) {
+    for (final h in _report.hostiles) {
+      clear(h.name, at);
+    }
+    return _update();
+  }
+
+  bool _update() {
+    final hostiles = <HostileCommander>[];
+    for (final MapEntry(key: key, value: list) in _encounters.entries) {
+      final c = _commanders[key];
+      final verdict = HostileRules.judge(list.values, clearedAt: c?.clearedAt);
+      if (verdict == null) continue;
+      hostiles.add(
+        HostileCommander(
+          name: c?.name ?? list.values.first.name,
+          reason: verdict.$1,
+          since: verdict.$2,
+          lastSeen: c?.lastSeen,
+          lastSystem: c?.lastSystem,
+          ship: c?.ship,
+        ),
+      );
+    }
+    hostiles.sort((a, b) => b.since.compareTo(a.since));
+    final report = HostileReport(hostiles: hostiles, nearby: Map.of(_nearby));
+    final json = jsonEncode(report.toJson());
+    if (json == _reportJson) return false;
+    _reportJson = json;
+    _report = report;
+    return true;
+  }
+
+  /// Forgets the session - the system, the wing and who is around - before
+  /// the journal is read again. The commanders and encounters stay.
+  bool resetSession() {
+    _nearby.clear();
+    _wing.clear();
+    _system = null;
+    _own = null;
+    return _update();
+  }
+}

@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
@@ -8,7 +9,7 @@ final class EdsmRateLimited extends http.ClientException {
   EdsmRateLimited(this.until, [final Uri? uri])
     : super(
         'EDSM asked for fewer requests; none until '
-        '${until.toLocal().toIso8601String()}',
+        '${formatDateTime(until, seconds: true)}',
         uri,
       );
 

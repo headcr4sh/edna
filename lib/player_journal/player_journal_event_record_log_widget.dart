@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'dart:async' show StreamSubscription, Timer;
 import 'dart:convert' show JsonEncoder;
 import 'package:edna/l10n/tr.dart';
@@ -133,43 +134,12 @@ class _PlayerJournalEventRecordLogWidgetState
               Icon(Icons.terminal, color: EdnaTheme.orange, size: 20),
               const SizedBox(width: 8),
               Text(
-                tr('DIAGNOSTIC EVENT STREAM MONITOR'),
+                tr('JOURNAL EVENTS'),
                 style: TextStyle(
                   color: EdnaTheme.orange,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _lastMessageTime == null
-                      ? EdnaTheme.danger
-                      : EdnaTheme.ok,
-                  boxShadow: [
-                    BoxShadow(
-                      color: _lastMessageTime == null
-                          ? EdnaTheme.danger
-                          : EdnaTheme.ok,
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                _lastMessageTime == null ? tr('IDLE') : tr('LIVE'),
-                style: TextStyle(
-                  color: _lastMessageTime == null
-                      ? EdnaTheme.danger
-                      : EdnaTheme.ok,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.0,
                 ),
               ),
             ],
@@ -400,10 +370,7 @@ class _PlayerJournalEventRecordLogWidgetState
                                 ),
                                 const Spacer(),
                                 Text(
-                                  record.timestamp.toIso8601String().substring(
-                                    11,
-                                    19,
-                                  ),
+                                  formatClock(record.timestamp, seconds: true),
                                   style: const TextStyle(
                                     color: Colors.white54,
                                     fontSize: 11,

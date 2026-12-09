@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/debug/debug_view.dart' show DebugView;
 import 'package:edna/help/links.dart' show LinksView;
 import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
@@ -326,12 +327,9 @@ class InfoPage extends StatelessWidget {
   static String _modeName(final EdnaAppMode mode) => switch (mode) {
     EdnaAppMode.server => tr('Server'),
     EdnaAppMode.client => tr('Client'),
-    EdnaAppMode.dummy => tr('Demo'),
   };
 
-  static String _time(final DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:'
-      '${t.minute.toString().padLeft(2, '0')}';
+  static String _time(final DateTime t) => formatClock(t);
 }
 
 class _InfoCard extends StatelessWidget {

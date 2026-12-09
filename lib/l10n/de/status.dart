@@ -75,17 +75,9 @@ const Map<String, String> deStatus = {
   // Pilot dossier
   'Rank {rank}': 'Rang {rank}',
   'PILOT DOSSIER': 'PILOTENAKTE',
-  'SYNCHRONIZING PILOT JOURNAL STREAM...':
-      'PILOTENLOGBUCH WIRD SYNCHRONISIERT...',
   'CMDR UNKNOWN': 'CMDR UNBEKANNT',
   'COMMANDER': 'COMMANDER',
-  'STATUS: ACTIVE • COMBAT: {rank}': 'STATUS: AKTIV • KAMPF: {rank}',
-  'Elite Status': 'Elite-Status',
-  'Triple Elite': 'Dreifach-Elite',
-  'Elite in 3 fields': 'Elite in 3 Bereichen',
-  'Combat Elite': 'Kampf-Elite',
-  'Trade Elite': 'Handels-Elite',
-  'Explore Elite': 'Erkundungs-Elite',
+  'COMBAT: {rank}': 'KAMPF: {rank}',
   'Pathfinder': 'Pfadfinder',
   'Passengers': 'Passagiere',
   'VIP {vipDelivered} delivered, {vipEjected} lost · Bulk {bulkDelivered} delivered, {bulkEjected} lost':
@@ -175,7 +167,7 @@ const Map<String, String> deStatus = {
   'Gladiator': 'Gladiator',
 
   // Ship controls
-  'INITIALIZING SHIP SYSTEMS...': 'SCHIFFSSYSTEME WERDEN INITIALISIERT...',
+  'READING THE JOURNAL...': 'JOURNAL WIRD GELESEN...',
   'No active game session (Game shut down or offline). Controls disabled.':
       'Keine aktive Spielsitzung (Spiel beendet oder offline). Steuerung deaktiviert.',
   'Controls unavailable: {reason}': 'Steuerung nicht verfügbar: {reason}',
@@ -190,8 +182,6 @@ const Map<String, String> deStatus = {
   'ANALYSIS MODE': 'ANALYSEMODUS',
   'COMBAT MODE': 'KAMPFMODUS',
   'STANDBY': 'STANDBY',
-  'EXPLORATION / DISCOVERY': 'ERKUNDUNG / ENTDECKUNG',
-  'WEAPONS ACTIVE': 'WAFFEN AKTIV',
   'Flight & Landing Systems': 'Flug- & Landesysteme',
   'LANDING GEAR': 'LANDEFAHRWERK',
   'FLIGHT ASSIST': 'FLUGASSISTENT',
@@ -224,7 +214,6 @@ const Map<String, String> deStatus = {
 
   // Ship status
   'SHIP TELEMETRY & INVENTORY': 'SCHIFFSTELEMETRIE & INVENTAR',
-  'LOADING SHIP TELEMETRY...': 'SCHIFFSTELEMETRIE WIRD GELADEN...',
   'UNKNOWN': 'UNBEKANNT',
   'IN SPACE': 'IM WELTRAUM',
   'Navigation & Location Status': 'Navigations- & Standortstatus',

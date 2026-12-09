@@ -90,13 +90,11 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
       future: _newsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return EliteSpinner(
-            message: tr('Receiving Galnet transmission...').toUpperCase(),
-          );
+          return EliteSpinner(message: tr('Loading Galnet...').toUpperCase());
         } else if (snapshot.hasError) {
           return Center(
             child: Text(
-              tr('Galnet signal error: {error}', {'error': snapshot.error}),
+              tr('Could not load Galnet: {error}', {'error': snapshot.error}),
               style: TextStyle(color: EdnaTheme.danger),
             ),
           );
@@ -249,9 +247,7 @@ class ArticleDetailPage extends StatelessWidget {
                   Icon(Icons.satellite_alt, color: EdnaTheme.orange, size: 18),
                   const SizedBox(width: 8),
                   Text(
-                    tr('Station dispatch • {date}', {
-                      'date': article.date,
-                    }).toUpperCase(),
+                    tr('Galnet • {date}', {'date': article.date}).toUpperCase(),
                     style: TextStyle(
                       color: EdnaTheme.darkOrange,
                       fontSize: 11,

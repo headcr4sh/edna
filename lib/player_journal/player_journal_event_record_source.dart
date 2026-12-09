@@ -1,7 +1,6 @@
 import 'dart:async' show Completer, Stream, Timer, unawaited;
 import 'dart:io' show Directory, File, FileSystemException, WebSocket;
-import 'dart:math' show Random;
-import 'dart:convert' show jsonDecode, LineSplitter, Utf8Decoder;
+import 'dart:convert' show LineSplitter, Utf8Decoder;
 
 import 'package:edna/network/device_os.dart' show ednaOperatingSystem;
 import 'package:edna/input/action_emitter.dart'
@@ -11,6 +10,7 @@ import 'package:edna/frontier/frontier_auth.dart' show AuthTransport;
 import 'package:edna/data/remote_data.dart' show DataChannel;
 import 'package:edna/network/protocol.dart'
     show
+        HostileRequestMessage,
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
@@ -31,7 +31,6 @@ import 'package:edna/network/pairing.dart'
         serverConnectionIssue,
         serverLinkState;
 import 'package:edna/network/trust.dart' show EdnaTrust;
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart';
 
 import './file_tailer.dart' show FileTailer;
@@ -86,14 +85,16 @@ abstract class PlayerJournalEventRecordSource {
         Exception('This source is not connected to an E.D.N.A. server.'),
       );
 
+  /// Sources connected to a remote E.D.N.A. instance can ask it to clear
+  /// hostile commanders, see `HostileCommands`.
+  Future<void> sendHostile(final HostileRequestMessage request) =>
+      Future<void>.error(
+        Exception('This source is not connected to an E.D.N.A. server.'),
+      );
+
   /// Releases what the source holds open, e.g. a connection to a server. The
   /// source is not used afterwards.
   void close() {}
-
-  /// Creates an event source that emits random player journal events.
-  /// Only for test or demonstration purposes.
-  factory PlayerJournalEventRecordSource.dummy() =>
-      DummyPlayerJournalEventRecordSource();
 
   /// Creates an empty event source that does nothing.
   factory PlayerJournalEventRecordSource.empty() =>
@@ -133,47 +134,6 @@ class EmptyPlayerJournalEventRecordSource
     extends PlayerJournalEventRecordSource {
   @override
   Stream<PlayerJournalEventRecord> stream() => const Stream.empty();
-}
-
-class DummyPlayerJournalEventRecordSource
-    extends PlayerJournalEventRecordSource {
-  final Random _random;
-  Stream<PlayerJournalEventRecord>? _cachedStream;
-
-  DummyPlayerJournalEventRecordSource() : _random = Random(1337);
-
-  @override
-  String? get activeFile => 'assets/dummy/Journal.YYYY-MM-DDTAAAAAA.BB.log';
-
-  @override
-  Stream<PlayerJournalEventRecord> stream() {
-    _cachedStream ??= _buildStream().asBroadcastStream();
-    return _cachedStream!;
-  }
-
-  Stream<PlayerJournalEventRecord> _buildStream() async* {
-    final fileContent = await rootBundle.loadString(
-      'assets/dummy/Journal.YYYY-MM-DDTAAAAAA.BB.log',
-    );
-    final lines = const LineSplitter().convert(fileContent);
-
-    var isFirst = true;
-
-    for (final line in lines) {
-      if (line.trim().isEmpty) continue;
-
-      if (!isFirst) {
-        final delayMs = 200 + _random.nextInt(10000 - 200);
-        await Future.delayed(Duration(milliseconds: delayMs));
-      } else {
-        isFirst = false;
-      }
-
-      final jsonMap = jsonDecode(line) as Map<String, dynamic>;
-      jsonMap['timestamp'] = DateTime.now().toUtc().toIso8601String();
-      yield PlayerJournalEventRecord.fromJson(jsonMap);
-    }
-  }
 }
 
 /// Reads the player journal of a local Elite Dangerous installation.
@@ -449,6 +409,10 @@ class WebsocketPlayerJournalEventRecordSource
   @override
   Future<void> sendColonisation(final ColonisationRequestMessage request) =>
       _send(request.encode(), 'the colonisation request');
+
+  @override
+  Future<void> sendHostile(final HostileRequestMessage request) =>
+      _send(request.encode(), 'the hostile commander request');
 
   /// Asks the server to log the player into Frontier, see [authState].
   @override

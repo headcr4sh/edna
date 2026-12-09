@@ -14,9 +14,9 @@ const Map<String, String> deEarnings = {
           'complete a mission: it shows here.':
       'In dieser Sitzung noch nichts verdient. Verkaufe Fracht oder Daten, '
       'löse Gutscheine ein oder schließe eine Mission ab: Es erscheint hier.',
-  'Your unsold exploration data (about {data}) is worth more than your rebuy '
+  'Your unsold exploration data (estimated {data}) is worth more than your rebuy '
           '({rebuy}): it is lost if the ship is destroyed.':
-      'Deine unverkauften Erkundungsdaten (etwa {data}) sind mehr wert als '
+      'Deine unverkauften Erkundungsdaten (geschätzt {data}) sind mehr wert als '
       'dein Rebuy ({rebuy}): Sie gehen verloren, wenn das Schiff zerstört '
       'wird.',
   // Kinds of payments

@@ -118,12 +118,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Client'**
   String get appModeClientTitle;
-
-  /// No description provided for @appModeDummyTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Dummy (non-functional)'**
-  String get appModeDummyTitle;
 }
 
 class _AppLocalizationsDelegate

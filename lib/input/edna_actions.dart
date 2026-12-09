@@ -21,7 +21,6 @@ import './input_bindings.dart' show InputBinding;
 ///  * in client mode the action is sent to the server instance over the
 ///    connection which is used for the player journal anyway, see
 ///    [RemoteActionEmitter] and `EdnaAppMode.client`.
-///  * in dummy mode nothing is emitted, see `EdnaAppMode.dummy`.
 ///
 /// The app switches the underlying [ActionEmitter] by calling [configure]
 /// whenever the mode changes; widgets only need to listen for changes of
@@ -62,8 +61,7 @@ class EdnaActions with ChangeNotifier {
   /// clients: pressing keys on the machine the game runs on does not work
   /// reliably enough to be handed out to users there - see KeyEventEmitter
   /// and the `input_*` implementations - and would bypass the order in which
-  /// the server forwards the requests of the players. Dummy mode has no game to
-  /// control at all.
+  /// the server forwards the requests of the players.
   bool get canTriggerFromUserInterface => _mode == EdnaAppMode.client;
 
   /// Whether [trigger] can currently succeed at all.
@@ -158,8 +156,7 @@ class EdnaActions with ChangeNotifier {
   /// one.
   ///
   /// [transport] is required in client mode: the connection to the server which
-  /// emits the key presses. Without it - and in dummy mode - no actions are
-  /// emitted at all.
+  /// emits the key presses. Without it no actions are emitted at all.
   void configure(final EdnaAppMode mode, {final ActionTransport? transport}) {
     final emitter = selectEmitter(mode, transport: transport);
     // Clients talk to their server alone, see `ExternalAccess`.
@@ -203,9 +200,6 @@ class EdnaActions with ChangeNotifier {
           'This E.D.N.A. instance is in client mode but has no connection to '
           'a server, which would emit the key presses.',
         ),
-      ),
-      (EdnaAppMode.dummy, _) => DisabledActionEmitter(
-        tr('E.D.N.A. is running in dummy mode, key presses are not emitted.'),
       ),
     };
   }

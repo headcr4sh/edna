@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart' show TimeDisplay;
 import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 
@@ -13,6 +14,7 @@ const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appExpertModeKey = 'app.expertMode';
 const _appHudEffectsKey = 'app.hudEffects';
+const _appTimeDisplayKey = 'app.timeDisplay';
 const _debugLogMaxMegabytesKey = 'debug.logMaxMegabytes';
 const _appServerIdKey = 'app.serverId';
 const _frontierClientIdKey = 'frontier.clientId';
@@ -384,6 +386,34 @@ class EdnaAppSettings with ChangeNotifier {
         return false;
       },
     );
+  }
+
+  /// How dates and times are shown on this device: local time unless the
+  /// player chose the game's.
+  TimeDisplay get timeDisplay => _isInitialized
+      ? TimeDisplay.values.asNameMap()[_preferences.getString(
+              _appTimeDisplayKey,
+            )] ??
+            TimeDisplay.local
+      : TimeDisplay.local;
+
+  set timeDisplay(final TimeDisplay value) {
+    _preferences
+        .setString(_appTimeDisplayKey, value.name)
+        .then(
+          (_) {
+            notifyListeners();
+            return true;
+          },
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
   }
 
   /// Whether the HUD moves and glows like the one of the cockpit: the

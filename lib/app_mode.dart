@@ -20,12 +20,9 @@ enum EdnaAppMode {
   /// No direct access to the player journal on the local file system is
   /// possible. Connection to a server instance which has access is necessary
   /// to use E.D.N.A. in this mode.
-  client,
+  client;
 
-  /// Dummy mode for tests, development and demonstration purposes.
-  dummy;
-
-  /// Only desktop builds can run a server or the dummy mode: they are the only
+  /// Only desktop builds can run a server: they are the only
   /// ones with access to the player journal and to the keyboard of the machine
   /// the game runs on. Every other platform has to be a client.
   bool get isSupportedOnCurrentPlatform =>
@@ -47,8 +44,6 @@ enum EdnaAppMode {
         return l10n.appModeServerTitle;
       case EdnaAppMode.client:
         return l10n.appModeClientTitle;
-      case EdnaAppMode.dummy:
-        return l10n.appModeDummyTitle;
     }
   }
 }

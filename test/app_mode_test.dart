@@ -13,16 +13,14 @@ void _withoutServerSupport() {
 }
 
 void main() {
-  test('only desktop platforms support server and dummy mode', () {
+  test('only desktop platforms support server mode', () {
     expect(EdnaAppMode.server.isSupportedOnCurrentPlatform, isTrue);
     expect(EdnaAppMode.client.isSupportedOnCurrentPlatform, isTrue);
-    expect(EdnaAppMode.dummy.isSupportedOnCurrentPlatform, isTrue);
     expect(EdnaAppMode.defaultForCurrentPlatform(), EdnaAppMode.server);
 
     _withoutServerSupport();
     expect(EdnaAppMode.server.isSupportedOnCurrentPlatform, isFalse);
     expect(EdnaAppMode.client.isSupportedOnCurrentPlatform, isTrue);
-    expect(EdnaAppMode.dummy.isSupportedOnCurrentPlatform, isFalse);
     expect(EdnaAppMode.defaultForCurrentPlatform(), EdnaAppMode.client);
   });
 

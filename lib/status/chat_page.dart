@@ -1,3 +1,7 @@
+import 'package:edna/hostile/gankers_org.dart' show gankersOrgUrl;
+import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/l10n/dates.dart';
+import 'package:edna/status/hostile_page.dart' show openHostileCommanders;
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/l10n/tr.dart';
@@ -156,6 +160,12 @@ class _ChatViewState extends State<ChatView> {
                 ),
               ),
               HudToolButton(
+                key: const ValueKey('hostile-commanders'),
+                tooltip: tr('Hostile commanders'),
+                icon: Icons.gpp_maybe_outlined,
+                onPressed: () => openHostileCommanders(context),
+              ),
+              HudToolButton(
                 key: const ValueKey('lookup-commander'),
                 tooltip: tr('Look up a commander'),
                 icon: Icons.person_search,
@@ -188,9 +198,7 @@ class _ChatViewState extends State<ChatView> {
   }
 }
 
-String _time(final DateTime at) =>
-    '${at.toLocal().hour.toString().padLeft(2, '0')}:'
-    '${at.toLocal().minute.toString().padLeft(2, '0')}';
+String _time(final DateTime at) => formatClock(at);
 
 /// What an NPC ship is, in the language of the app.
 const _roleNames = {
@@ -317,7 +325,7 @@ class _Bubble extends StatelessWidget {
                 _CommanderLink(
                   name: m.commander ?? (m.own ? m.to : null),
                   open: open,
-                  child: Row(
+                  row: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
@@ -405,29 +413,50 @@ class _Bubble extends StatelessWidget {
 
 /// The head of a message: opens the details of the commander [name] - the one
 /// who wrote it, or the one it was written to - if there is one.
+///
+/// Next to it a small link to the commander's page at gankers.org, see
+/// [gankersOrgUrl].
 class _CommanderLink extends StatelessWidget {
   const _CommanderLink({
     required this.name,
     required this.open,
-    required this.child,
+    required this.row,
   });
 
   final String? name;
   final void Function(String name) open;
-  final Widget child;
+  final Widget row;
 
   @override
   Widget build(final BuildContext context) {
     final n = name;
-    if (n == null) return child;
-    return Tooltip(
-      message: tr('Commander details'),
-      child: InkWell(
-        key: ValueKey('cmdr-$n'),
-        borderRadius: BorderRadius.circular(4),
-        onTap: () => open(n),
-        child: child,
-      ),
+    if (n == null) return row;
+    final url = gankersOrgUrl(n);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Tooltip(
+            message: tr('Commander details'),
+            child: InkWell(
+              key: ValueKey('cmdr-$n'),
+              borderRadius: BorderRadius.circular(4),
+              onTap: () => open(n),
+              child: row,
+            ),
+          ),
+        ),
+        if (url != null)
+          IconButton(
+            key: ValueKey('cmdr-gankers-$n'),
+            tooltip: tr('Open at gankers.org'),
+            icon: const Icon(Icons.open_in_new, size: 14),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            onPressed: () => openLink(url),
+          ),
+      ],
     );
   }
 }

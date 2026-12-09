@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'dart:convert' show base64Decode;
 import 'dart:io';
 import 'dart:typed_data';
@@ -231,7 +232,7 @@ class PhotoViewer extends StatelessWidget {
               [
                 ?entry.system,
                 ?entry.body,
-                entry.at.toLocal().toString().split('.').first,
+                formatDateTime(entry.at, seconds: true),
                 if (!local) tr('reduced size, the original is on the server'),
               ].join(' · '),
             ),

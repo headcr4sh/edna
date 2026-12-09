@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'dart:async' show Timer;
 import 'dart:math' as math;
 
@@ -708,10 +709,7 @@ class _SystemCard extends StatelessWidget {
                           ? tr('Visited {count}×', {'count': system.visits})
                           : tr('Visited {count}×, last on {date}', {
                               'count': system.visits,
-                              'date': system.lastVisit!
-                                  .toLocal()
-                                  .toString()
-                                  .substring(0, 10),
+                              'date': formatDate(system.lastVisit!),
                             }),
                       style: theme.bodySmall,
                     ),

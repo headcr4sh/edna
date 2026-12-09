@@ -41,7 +41,7 @@ void main() {
   test('value of a one-earth-mass earth-like world is in the known range', () {
     final b = SystemBody.fromScan(scan(3, 'Earth-like world'))!;
     final v = estimateScanValue(b)!;
-    // About 280k credits, with a generous tolerance: the table is from memory.
+    // About 280k credits.
     expect(v, inInclusiveRange(220000, 340000));
     final mapped = estimateMappingValue(b)!;
     expect(mapped, greaterThan(v * 3));
@@ -59,7 +59,8 @@ void main() {
         'Radius': 695700000.0,
       }),
     )!;
-    expect(estimateScanValue(star), greaterThan(2000));
+    // 1200 + 1200 / 66.25
+    expect(estimateScanValue(star), 1218);
     expect(estimateMappingValue(star), isNull);
   });
 

@@ -1,10 +1,50 @@
 # E.D.N.A.
 
-The "Elite Dangerous Navigation Assistant".
+The **Elite Dangerous Navigation Assistant**: a second screen for
+[Elite Dangerous](https://www.elitedangerous.com/).
 
-E.D.N.A. is a cross-platform (Linux, Windows, macOS, Android, iOS, Web) application that helps you navigate the galaxy in Elite Dangerous.
+E.D.N.A. reads the game's Player Journal and status files while you play and
+shows what matters right now. It runs on Linux, Windows, macOS, Android, iOS
+and in the browser. One instance runs next to the game as the server. Phones,
+tablets and other computers on the same network pair with it and show the
+same data.
 
-It is built with Flutter and uses the Elite Dangerous Player Journal to gather information and displays them in to the pilot. It is necessary, that one instance of E.D.N.A. is launched on the device where Elite Dangerous is being played. Other instances may be launched on the same network and can connect to the main instance to provide the same functionality.
+## What it does
+
+- **Ship, SRV and on foot:** fuel, hull, cargo, modules and loadout, with ship
+  controls that send key presses to the game from a second device.
+- **Navigation:** the plotted route with fuel stars, a system map with body
+  values, a galaxy map of where you are and have been, and bookmarks.
+- **Exploration:** a survey guide (honk, scan, map, sample) that shows what is
+  still worth doing in the current system.
+- **Activities:** missions, mining, cargo selling prices, materials and the
+  locker, bounty hunting grounds, Powerplay, colonisation, fleet carrier,
+  crimes and earnings for the session.
+- **Commander:** ranks, reputation, engineers and statistics, plus comms with
+  look-ups of other commanders.
+- **Hostile commanders:** commanders who attacked you on purpose, as told by
+  your journal, with a short warning while one is in your system. You can
+  clear the list at any time; it is never uploaded.
+- **News:** Galnet, local news and community goals.
+- **Emergencies:** one tap to reach the Fuel Rats or the Hull Seals, with your
+  position ready to paste.
+- **Sharing (opt-in):** uploads to EDDN, EDSM and Inara. Nothing is uploaded
+  unless the API key belongs to the commander in your journal.
+
+E.D.N.A. gets its data from the game, the Frontier Companion API and
+community services: [EDSM](https://www.edsm.net), [Inara](https://inara.cz),
+[EDDN](https://github.com/EDCD/EDDN), [Spansh](https://spansh.co.uk) and
+I.N.T.R.A. It follows each service's rules (see [doc/](doc/)) and credits
+everyone it builds on (see [assets/CREDITS.txt](assets/CREDITS.txt) and the
+app's third-party page).
+
+## Building
+
+```sh
+flutter pub get
+flutter run        # or: make linux, make webclient
+flutter test
+```
 
 ## Links
 

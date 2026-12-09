@@ -49,8 +49,7 @@ class _EliteSpinnerState extends State<EliteSpinner>
           ),
           const SizedBox(height: 24),
           Text(
-            (widget.message ?? tr('Initializing system diagnostics...'))
-                .toUpperCase(),
+            (widget.message ?? tr('Loading...')).toUpperCase(),
             style: TextStyle(
               color: EdnaTheme.orange,
               fontSize: 12,

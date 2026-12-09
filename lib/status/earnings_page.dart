@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -67,7 +68,7 @@ class EarningsView extends StatelessWidget {
                   Expanded(
                     child: Text(
                       tr(
-                        'Your unsold exploration data (about {data}) is worth '
+                        'Your unsold exploration data (estimated {data}) is worth '
                         'more than your rebuy ({rebuy}): it is lost if the '
                         'ship is destroyed.',
                         {
@@ -215,10 +216,7 @@ class EarningsView extends StatelessWidget {
   }
 
   Widget _payment(final BuildContext context, final EarningEntry p) {
-    final local = p.at.toLocal();
-    final time =
-        '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
+    final time = formatClock(p.at);
     final outgoing = p.kind.cost || p.amount < 0;
     final amount = p.kind.cost ? -p.amount : p.amount;
     return Padding(

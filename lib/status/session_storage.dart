@@ -8,7 +8,11 @@ import 'package:edna/network/protocol.dart'
         BookmarkRequestMessage,
         ColonisationRequestMessage,
         DataKind,
+        HostileRequestMessage,
         PlannerRequestMessage;
+import 'package:edna/hostile/commander_db.dart' show CommanderDb;
+import 'package:edna/hostile/hostile_model.dart';
+import 'package:edna/hostile/hostile_tracker.dart' show HostileTracker;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
@@ -499,6 +503,45 @@ class SessionStorage with ChangeNotifier {
         );
     }
     _setBookmarks(store.bookmarks);
+    notifyListeners();
+  }
+
+  /// Other commanders the player met, and which of them are hostile, see
+  /// [HostileTracker]. Only filled where the journal is read, which keeps
+  /// them in `commanders.db`.
+  final HostileTracker hostileTracker = HostileTracker();
+  Future<void>? _commanderDb;
+
+  /// The report of [hostileTracker], from the server on clients - the
+  /// `hostiles` block of the game state.
+  HostileReport hostiles = const HostileReport();
+  String? _hostilesJson;
+
+  void _setHostiles(final HostileReport value) {
+    final json = jsonEncode(value.toJson());
+    if (json == _hostilesJson) return;
+    _hostilesJson = json;
+    hostiles = value;
+  }
+
+  /// Opens the commander database once, for the instance reading the journal.
+  Future<void> _openCommanderDb() => _commanderDb ??= () async {
+    final db = await CommanderDb.open(ednaDataFile('commanders.db'));
+    if (db != null && await hostileTracker.attach(db)) {
+      _setHostiles(hostileTracker.report);
+      notifyListeners();
+    }
+  }();
+
+  /// Clears hostile commanders, as the player (or a client) asks.
+  void handleHostile(final HostileRequestMessage request) {
+    final now = DateTime.now().toUtc();
+    final changed = switch (request.op) {
+      HostileOp.clear => hostileTracker.clear('${request.params['name']}', now),
+      HostileOp.clearAll => hostileTracker.clearAll(now),
+    };
+    if (!changed) return;
+    _setHostiles(hostileTracker.report);
     notifyListeners();
   }
 
@@ -993,6 +1036,15 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'hostiles',
+        produce: () => hostiles.isEmpty ? null : hostiles.toJson(),
+        apply: (json) => _setHostiles(
+          HostileReport.tryFromJson(json) ?? const HostileReport(),
+        ),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'crime',
         produce: () => crime.isEmpty ? null : crime.toJson(),
         apply: (json) =>
@@ -1077,6 +1129,12 @@ class SessionStorage with ChangeNotifier {
     _setFeed(const []);
     crimeTracker.clear();
     _setCrime(const CrimeSheet());
+    hostileTracker.resetSession();
+    _setHostiles(hostileTracker.report);
+    // Only the instance which reads the journal remembers commanders.
+    if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
+      unawaited(_openCommanderDb());
+    }
     navRouteTracker.clear();
     _setNavRoute(const NavRoute());
     miningTracker.clear();
@@ -1371,6 +1429,10 @@ class SessionStorage with ChangeNotifier {
     }
     if (crimeTracker.apply(event.rawJson)) {
       _setCrime(crimeTracker.sheet);
+      updated = true;
+    }
+    if (hostileTracker.apply(event.rawJson)) {
+      _setHostiles(hostileTracker.report);
       updated = true;
     }
     if (navRouteTracker.apply(event.rawJson, companion: event.companion)) {

@@ -305,7 +305,7 @@ final class RemoteActionEmitter implements ActionEmitter {
 
 /// Triggers nothing, because there is nothing to trigger actions on.
 ///
-/// Used in dummy mode, in client mode without a server connection and whenever
+/// Used in client mode without a server connection and whenever
 /// no other emitter makes sense.
 final class DisabledActionEmitter implements ActionEmitter {
   const DisabledActionEmitter(this.reason);

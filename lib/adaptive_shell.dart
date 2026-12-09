@@ -1,3 +1,4 @@
+import 'package:edna/hostile/hostile_alert.dart' show HostileAlert;
 import 'package:edna/feed/feed_toasts.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/widgets/hud_navigation.dart' show HudStaggerScope;
@@ -46,8 +47,11 @@ class AdaptiveShell extends StatelessWidget {
         size.height < kMinInteractiveDimension) {
       return const SizedBox.shrink();
     }
-    final body = FeedToasts(
-      child: HoloReveal(key: ValueKey(pageKey), child: this.body),
+    // So does the warning of hostile commanders nearby, see `HostileAlert`.
+    final body = HostileAlert(
+      child: FeedToasts(
+        child: HoloReveal(key: ValueKey(pageKey), child: this.body),
+      ),
     );
     final appBar = HudAppBar(child: this.appBar);
     final wide = size.width >= permanentNavigationWidth;

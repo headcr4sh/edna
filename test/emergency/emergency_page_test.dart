@@ -137,10 +137,7 @@ void main() {
       find.byKey(const ValueKey('emergency-reason-hullSeals')),
       findsNothing,
     );
-    expect(
-      find.text('Call them now · Fuel low: 1.5 t of 32 t'),
-      findsOneWidget,
-    );
+    expect(find.text('Suggestion · Fuel low: 1.5 t of 32 t'), findsOneWidget);
     expect(find.text('Fuel 1.5 t of 32 t'), findsOneWidget);
     expect(find.text('Hull 80 %'), findsOneWidget);
     expect(find.text('Private group Mobius'), findsOneWidget);

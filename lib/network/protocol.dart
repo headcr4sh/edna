@@ -4,6 +4,7 @@ import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/colonisation/colonisation_tracker.dart'
     show ColonisationOp;
 import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkOp;
+import 'package:edna/hostile/hostile_model.dart' show HostileOp;
 import 'package:edna/galaxy_map/planned_route.dart' show PlannerOp;
 import 'package:edna/player_journal/status.dart' show Status;
 
@@ -634,6 +635,31 @@ final class BookmarkRequestMessage {
     final params = decoded['params'];
     if (op == null || params is! Map<String, Object?>) return null;
     return BookmarkRequestMessage(op, params);
+  }
+}
+
+/// A client asking its server to clear hostile commanders, see `HostileOp`.
+final class HostileRequestMessage {
+  const HostileRequestMessage(this.op, [this.params = const {}]);
+
+  final HostileOp op;
+  final Map<String, Object?> params;
+
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: 'hostile',
+    'op': op.name,
+    'params': params,
+  });
+
+  static HostileRequestMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null || decoded[Protocol.typeField] != 'hostile') {
+      return null;
+    }
+    final op = HostileOp.values.asNameMap()[decoded['op']];
+    final params = decoded['params'];
+    if (op == null || params is! Map<String, Object?>) return null;
+    return HostileRequestMessage(op, params);
   }
 }
 

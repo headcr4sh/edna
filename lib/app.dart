@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart' show timeDisplay;
 import 'dart:async' show unawaited;
 import 'package:edna/debug/log_store.dart' show LogStore;
 import 'dart:io';
@@ -63,6 +64,7 @@ import 'package:edna/status/earnings_page.dart';
 import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
@@ -460,25 +462,10 @@ class _EdnaAppState extends State<EdnaApp> {
       PlannerCommands.instance.remote = null;
       BookmarkCommands.instance.remote = null;
       ColonisationCommands.instance.remote = null;
+      HostileCommands.instance.remote = null;
       var followsServer = false;
 
-      if (mode == EdnaAppMode.dummy) {
-        _eventRecordSource = PlayerJournalEventRecordSource.dummy();
-        PlayerJournal().followLocal();
-        WebsocketServer().stop();
-        SystemMapService.instance.stop();
-        GalaxyService.instance.stop();
-        CargoService.instance.stop();
-        EdsmAccount.instance.stop();
-        EdsmJournalUpload.instance.stop();
-        EddnUpload.instance.stop();
-        CapiService.instance.stop();
-        HudColors().stopWatching();
-        HudColors().matrix = null;
-        actions.configure(EdnaAppMode.dummy);
-        frontierAuth.configure(EdnaAppMode.dummy);
-        inara.stop();
-      } else if (mode == EdnaAppMode.client ||
+      if (mode == EdnaAppMode.client ||
           (mode == EdnaAppMode.server && journalDir == null)) {
         final server = settings.serverId == null
             ? null
@@ -499,6 +486,7 @@ class _EdnaAppState extends State<EdnaApp> {
           PlannerCommands.instance.remote = source.sendPlanner;
           BookmarkCommands.instance.remote = source.sendBookmark;
           ColonisationCommands.instance.remote = source.sendColonisation;
+          HostileCommands.instance.remote = source.sendHostile;
           _eventRecordSource = source;
           // Actions are not triggered here but sent to the server, which has the
           // key bindings of the player and presses the keys on the machine the
@@ -521,7 +509,7 @@ class _EdnaAppState extends State<EdnaApp> {
         } else {
           // No server to wait for: there is no connection, and that is all.
           _linkSettled = true;
-          _eventRecordSource = PlayerJournalEventRecordSource.dummy();
+          _eventRecordSource = PlayerJournalEventRecordSource.empty();
           PlayerJournal().followLocal();
           actions.configure(EdnaAppMode.client);
           frontierAuth.configure(EdnaAppMode.client);
@@ -662,10 +650,21 @@ class _EdnaAppState extends State<EdnaApp> {
     final settings = EdnaAppSettings();
     HudFx.enabled.value = settings.hudEffects;
     unawaited(LogStore.instance.limitTo(settings.logMaxBytes));
+    final timesChanged = timeDisplay != settings.timeDisplay;
+    timeDisplay = settings.timeDisplay;
     setState(() {
       _locale = settings.locale;
       TrLocale.language = _locale.languageCode;
     });
+    // Times are formatted in the build of every page: all of them again.
+    if (timesChanged) {
+      void rebuild(final Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+
+      (context as Element).visitChildren(rebuild);
+    }
   }
 
   @override

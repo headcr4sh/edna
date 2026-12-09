@@ -19,7 +19,4 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get appModeClientTitle => 'Client';
-
-  @override
-  String get appModeDummyTitle => 'Dummy (für Demo-Zwecke)';
 }

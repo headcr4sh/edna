@@ -19,7 +19,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appModeClientTitle => 'Client';
-
-  @override
-  String get appModeDummyTitle => 'Dummy (non-functional)';
 }

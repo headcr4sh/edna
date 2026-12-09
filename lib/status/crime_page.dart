@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/crime/crime_text.dart';
 import 'package:edna/crime/crime_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -167,7 +168,6 @@ class _CrimeLine extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final at = crime.at.toLocal();
     final cost = [
       if (crime.fine != null)
         tr('fine {credits}', {'credits': formatCredits(crime.fine!)}),
@@ -178,7 +178,7 @@ class _CrimeLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Text(
         [
-          '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
+          formatClock(crime.at),
           crimeName(crime.type),
           ?crime.faction,
           ...cost,

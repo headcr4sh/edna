@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/version.dart' show ednaVersion;
@@ -159,7 +160,7 @@ class InaraApi {
     if (!await _throttle.acquire()) {
       debugPrint(
         'E.D.N.A. Inara: paused until '
-        '${_throttle.blockedUntil?.toLocal().toIso8601String()} after a '
+        '${_throttle.blockedUntil == null ? '?' : formatDateTime(_throttle.blockedUntil!, seconds: true)} after a '
         'failure, ${events.length} events are not sent.',
       );
       return const <InaraReply>[];

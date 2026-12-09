@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -159,11 +160,7 @@ class CarrierView extends StatelessWidget {
                   c.decommission == null
                       ? tr('Decommissioning is pending.')
                       : tr('Decommissioning: scrapped {time}', {
-                          'time': c.decommission!
-                              .toLocal()
-                              .toString()
-                              .split('.')
-                              .first,
+                          'time': formatDateTime(c.decommission!),
                         }),
                   key: const ValueKey('carrier-decommission'),
                   style: TextStyle(color: EdnaTheme.danger),

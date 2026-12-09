@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/app_settings.dart';
 import 'package:edna/feed/feed_model.dart';
 import 'package:edna/feed/feed_text.dart';
@@ -129,7 +130,6 @@ class _EntryRow extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final at = entry.at.toLocal();
     final color = feedSeverityColor(entry.severity);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -139,8 +139,7 @@ class _EntryRow extends StatelessWidget {
           SizedBox(
             width: 44,
             child: Text(
-              '${at.hour.toString().padLeft(2, '0')}:'
-              '${at.minute.toString().padLeft(2, '0')}',
+              formatClock(entry.at),
               style: TextStyle(color: EdnaTheme.label),
             ),
           ),

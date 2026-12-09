@@ -70,7 +70,6 @@ flutter:
   - assets/icons/2.0x/
   - assets/icons/3.0x/
   - assets/icons/4.0x/
-  - assets/dummy/
   - assets/fonts/Oxanium-OFL.txt
   - assets/fonts/WebFallbackFonts-OFL.txt
   # E.D.N.A.'s own licence, shown under Status & information > License.

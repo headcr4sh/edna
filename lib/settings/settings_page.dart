@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart' show TimeDisplay;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -63,8 +64,6 @@ class _SettingsPageState extends State<SettingsPage> {
   /// What the current operation mode does, in one line.
   String _modeDescription(final EdnaAppMode mode) {
     switch (mode) {
-      case EdnaAppMode.dummy:
-        return tr('Shows example data without Elite Dangerous');
       case EdnaAppMode.server:
         return tr('Reads the journal and presses keys in Elite Dangerous');
       case EdnaAppMode.client:
@@ -117,20 +116,19 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           // Pairing: what this device is called to the others, and the
           // servers (in client mode) or clients (in server mode) it trusts.
-          if (_settings.mode != EdnaAppMode.dummy)
-            PreferenceCategory(
-              id: 'devices',
-              icon: Icons.devices_outlined,
-              title: tr('Devices'),
-              subtitle: tr('Pairing & Trust'),
-              explanation: tr(
-                'E.D.N.A. runs next to the game and shows it on your other '
-                'devices: phones, tablets, browsers. Devices are paired once '
-                'and then trust each other by their certificates - nothing '
-                'unknown gets in.',
-              ),
-              build: _devicePanels,
+          PreferenceCategory(
+            id: 'devices',
+            icon: Icons.devices_outlined,
+            title: tr('Devices'),
+            subtitle: tr('Pairing & Trust'),
+            explanation: tr(
+              'E.D.N.A. runs next to the game and shows it on your other '
+              'devices: phones, tablets, browsers. Devices are paired once '
+              'and then trust each other by their certificates - nothing '
+              'unknown gets in.',
             ),
+            build: _devicePanels,
+          ),
           // Only a server instance logs in and out of Frontier; other
           // instances just show how it went in the status and information
           // dialog.
@@ -262,6 +260,35 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   )
                   .toList(),
+            ),
+          ),
+          _SettingTile(
+            leading: const Icon(Icons.schedule),
+            title: tr('Dates and times'),
+            description: Text(
+              tr(
+                'Local time, or the game\'s: UTC, in the year of the game '
+                '(3312 for 2026).',
+              ),
+            ),
+            trailing: _PreferenceDropdown<TimeDisplay>(
+              key: const ValueKey('prefs-time-display'),
+              value: _settings.timeDisplay,
+              onChanged: (final TimeDisplay? value) {
+                if (value != null) {
+                  setState(() => _settings.timeDisplay = value);
+                }
+              },
+              items: [
+                DropdownMenuItem(
+                  value: TimeDisplay.local,
+                  child: Text(tr('Local time')),
+                ),
+                DropdownMenuItem(
+                  value: TimeDisplay.game,
+                  child: Text(tr('Game time')),
+                ),
+              ],
             ),
           ),
           _SettingTile(

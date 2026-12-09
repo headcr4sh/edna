@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/commander/commander.dart' show PowerplayPledge;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -423,9 +424,5 @@ class PowerplayView extends StatelessWidget {
     );
   }
 
-  static String _time(final DateTime at) {
-    final l = at.toLocal();
-    return '${l.hour.toString().padLeft(2, '0')}:'
-        '${l.minute.toString().padLeft(2, '0')}';
-  }
+  static String _time(final DateTime at) => formatClock(at);
 }

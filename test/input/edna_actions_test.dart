@@ -78,13 +78,6 @@ void main() {
       expect(emitter.unavailableReason, contains('client mode'));
     });
 
-    test('in dummy mode there is no game to control', () {
-      final emitter = EdnaActions.selectEmitter(EdnaAppMode.dummy);
-
-      expect(emitter, isA<DisabledActionEmitter>());
-      expect(emitter.unavailableReason, contains('dummy mode'));
-    });
-
     test('a transport is preferred over the mode alone', () async {
       // An instance which reads the journal locally but is asked by a client is
       // configured as server and emits key presses itself.
@@ -136,27 +129,11 @@ void main() {
       );
     });
 
-    test('explains that the running instance is a dummy', () async {
-      final actions = EdnaActions();
-
-      actions.configure(EdnaAppMode.dummy);
-
-      expect(actions.isReady, isFalse);
-      expect(actions.unavailableReason, contains('dummy mode'));
-      expect(
-        () => actions.trigger(GameAction.supercruise),
-        throwsA(isA<ActionException>()),
-      );
-    });
-
     test('only a client instance offers controls to its own users', () {
       final actions = EdnaActions();
 
       actions.configure(EdnaAppMode.client, transport: _FakeTransport());
       expect(actions.canTriggerFromUserInterface, isTrue);
-
-      actions.configure(EdnaAppMode.dummy);
-      expect(actions.canTriggerFromUserInterface, isFalse);
 
       // A server executes what its clients ask for; its own screen stays a
       // display.
@@ -164,7 +141,7 @@ void main() {
       expect(actions.canTriggerFromUserInterface, isFalse);
 
       // Gives the resources of the server instance away again.
-      actions.configure(EdnaAppMode.dummy);
+      actions.configure(EdnaAppMode.client);
     });
 
     test('notifies about changes of the connection it uses', () {
@@ -183,7 +160,7 @@ void main() {
 
       // What happens on the transport of an old configuration is of no
       // interest anymore.
-      actions.configure(EdnaAppMode.dummy);
+      actions.configure(EdnaAppMode.client);
       final afterReconfiguration = notifications;
       transport._connection.changed();
       expect(notifications, afterReconfiguration);

@@ -1,3 +1,4 @@
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -254,11 +255,7 @@ class _Goals extends StatelessWidget {
               if (g.percentile != null)
                 tr('top {n} %', {'n': '${g.percentile}'}),
               if (g.expiry != null)
-                tr('ends {date}', {
-                  'date': MaterialLocalizations.of(
-                    context,
-                  ).formatShortDate(g.expiry!.toLocal()),
-                }),
+                tr('ends {date}', {'date': formatDate(g.expiry!)}),
             ].join(' · '),
           ),
         ),

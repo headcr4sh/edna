@@ -52,7 +52,16 @@ const Map<String, String> deEmergency = {
   'Copy': 'Kopieren',
   'Copied: {text}': 'Kopiert: {text}',
   'Could not open {url}': '{url} konnte nicht geöffnet werden',
-  'Call them now · {reason}': 'Jetzt rufen · {reason}',
+  'Suggestion · {reason}': 'Vorschlag · {reason}',
+  'E.D.N.A. suggests this below 25 % fuel or when the game warns of low '
+          'fuel. Only you can judge whether you need help.':
+      'E.D.N.A. schlägt das unter 25 % Treibstoff vor oder wenn das Spiel vor '
+      'knappem Treibstoff warnt. Ob du Hilfe brauchst, kannst nur du '
+      'beurteilen.',
+  'E.D.N.A. suggests this below 50 % hull. Only you can judge whether you '
+          'need help.':
+      'E.D.N.A. schlägt das unter 50 % Hülle vor. Ob du Hilfe brauchst, kannst '
+      'nur du beurteilen.',
   'Call them when': 'Ruf sie, wenn',
   'Website not reachable right now': 'Website gerade nicht erreichbar',
   'Volunteers · free of charge': 'Freiwillige · kostenlos',
