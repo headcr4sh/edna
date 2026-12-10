@@ -44,4 +44,14 @@ const Map<String, String> deColonisation = {
   'It comes back the next time you open its depot.':
       'Sie kommt zurück, sobald du ihr Depot wieder öffnest.',
   'the colonisation request': 'die Kolonisierungsanfrage',
+  'Nearest stations to {system} with at least {tons} t':
+      'Nächste Stationen bei {system} mit mindestens {tons} t',
+  '{pad} landing pad': 'Landeplatz {pad}',
+  'No station nearby is known to sell enough of it.':
+      'Keine Station in der Nähe ist bekannt, die genug davon verkauft.',
+  'no large pad': 'kein großer Landeplatz',
+  'as of {date}': 'Stand {date}',
+  'Market data from Spansh (spansh.co.uk), as players uploaded it to EDDN.':
+      'Marktdaten von Spansh (spansh.co.uk), wie Spieler sie an EDDN '
+      'übertragen haben.',
 };

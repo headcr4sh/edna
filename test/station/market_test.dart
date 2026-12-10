@@ -133,6 +133,46 @@ void main() {
     expect(q.parse('nonsense'), isEmpty);
   });
 
+  test('where to buy: enough in stock, the nearest first, the pad', () {
+    Map<String, Object?> station(String name, double ly, int supply) => {
+      'name': name,
+      'system_name': 'S$name',
+      'type': name == 'FC' ? 'Drake-Class Carrier' : 'Coriolis Starport',
+      'distance': ly,
+      'has_large_pad': true,
+      'market': [
+        {
+          'commodity': 'Steel',
+          'buy_price': 3767,
+          'sell_price': 3639,
+          'supply': supply,
+        },
+      ],
+    };
+    const q = NearbyQuery('Steel', 'Sol', buying: true, minSupply: 700, pad: 2);
+    final filters = q.toRequest()['filters']! as Map;
+    expect(((filters['market'] as List).single as Map)['supply'], {
+      'value': [700, 999999999],
+      'comparison': '<=>',
+    });
+    expect(filters['medium_pads'], isNotNull);
+    expect(filters['has_large_pad'], isNull);
+    final found = q.parse({
+      'results': [
+        station('Far', 30, 900),
+        station('FC', 1, 900),
+        station('Near', 2, 800),
+      ],
+    });
+    expect(found.map((m) => m.station), ['Near', 'Far']);
+    expect(found.first.price, 3767);
+    expect(found.first.supply, 800);
+    expect(
+      const NearbyQuery('Steel', 'Sol', buying: true).toRequest()['filters'],
+      isNot(contains('medium_pads')),
+    );
+  });
+
   testWidgets('cargo asks for the best price nearby', (tester) async {
     final asked = <String>[];
     final hold = CargoHold(
@@ -147,7 +187,7 @@ void main() {
             nearby: (c, s) async {
               asked.add('$c@$s');
               return [
-                const NearbySell(
+                const NearbyMarket(
                   station: 'Hub',
                   system: 'Alpha',
                   price: 9000,

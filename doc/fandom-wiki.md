@@ -2,7 +2,9 @@
 
 The community wiki of the game, written by players and hosted by Fandom:
 <https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki>. Its text is
-licensed CC BY-SA.
+licensed CC BY-SA 3.0
+(<https://creativecommons.org/licenses/by-sa/3.0/>), linked from the licences
+page.
 
 - **No automated access.** Fandom's Terms of Use
   (<https://www.fandom.com/terms-of-use>) forbid robots, spiders and scrapers,

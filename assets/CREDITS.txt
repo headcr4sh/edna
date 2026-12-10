@@ -1,7 +1,7 @@
 - filename: icons/**/ed_logo_clean.png
   source: https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png
   author: "Univero" (https://elite-dangerous.fandom.com/wiki/User:Univero)
-  licence: cc-by-sa
+  licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
 - filename: fonts/Oxanium.ttf
   source: https://github.com/google/fonts/tree/main/ofl/oxanium
   author: Severin Meyer
@@ -33,4 +33,4 @@
 - filename: (not bundled) the articles the codex links to, opened in the browser, see doc/fandom-wiki.md
   source: https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki
   author: The contributors of the Elite Dangerous Wiki, Fandom
-  license: cc-by-sa; not fetched or redistributed by E.D.N.A.
+  license: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/); not fetched or redistributed by E.D.N.A.

@@ -92,10 +92,6 @@ class CodexView extends StatefulWidget {
 class _CodexViewState extends State<CodexView> {
   late List<CodexEntry> _entries = codexEntries(log: widget.log);
   final _query = TextEditingController();
-  final Set<CodexKind> _kinds = {};
-
-  /// Whether only the entries of the codex the commander logged are shown.
-  bool _logged = false;
 
   @override
   void didUpdateWidget(final CodexView old) {
@@ -131,12 +127,7 @@ class _CodexViewState extends State<CodexView> {
   @override
   Widget build(final BuildContext context) {
     final query = _query.text.trim();
-    final log = widget.log;
-    final found = searchCodex(
-      _entries,
-      query,
-      kinds: _logged ? const {CodexKind.codex} : _kinds,
-    ).where((e) => !_logged || log.finds.containsKey(e.entryId)).toList();
+    final found = searchCodex(_entries, query).toList();
     final text = Theme.of(context).textTheme;
     final head = <Widget>[
       Padding(
@@ -160,32 +151,6 @@ class _CodexViewState extends State<CodexView> {
                   : tr('Search the wiki for "{query}"', {'query': query}),
               onPressed: () => _open(query),
             ),
-          ],
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final kind in CodexKind.listed)
-              FilterChip(
-                key: ValueKey('codex-kind-${kind.name}'),
-                label: Text(codexKindName(kind)),
-                selected: !_logged && _kinds.contains(kind),
-                onSelected: (final on) => setState(() {
-                  _logged = false;
-                  on ? _kinds.add(kind) : _kinds.remove(kind);
-                }),
-              ),
-            if (!log.isEmpty)
-              FilterChip(
-                key: const ValueKey('codex-logged'),
-                label: Text(tr('Logged by you ({n})', {'n': log.finds.length})),
-                selected: _logged,
-                onSelected: (final on) => setState(() => _logged = on),
-              ),
           ],
         ),
       ),

@@ -66,7 +66,6 @@ const Map<String, String> deCodex = {
   'Guardian': 'Wächter',
   'Tourist': 'Tourist',
   'logged': 'erfasst',
-  'Logged by you ({n})': 'Von dir erfasst ({n})',
   'To unlock, besides the invitation': 'Zum Freischalten, neben der Einladung',
   'On-foot modifications': 'Modifikationen zu Fuß',
   'Modification': 'Modifikation',

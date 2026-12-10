@@ -1,7 +1,8 @@
 # Spansh (spansh.co.uk)
 
 E.D.N.A. asks [Spansh](https://spansh.co.uk) for the nearest services, the
-best nearby selling prices, the nearest scoopable star and neutron routes.
+best nearby selling prices, where to buy what a construction site needs,
+the nearest scoopable star and neutron routes.
 This file records how E.D.N.A. uses it and the rules it keeps.
 
 ## Registration
@@ -24,7 +25,7 @@ Should Spansh publish rules, they win: update this file.
 
 | Endpoint | For | Code |
 |---|---|---|
-| `POST /api/stations/search` | nearest services, nearby selling prices | `lib/data/direct_fetchers.dart`, `lib/galaxy_map/service_search.dart`, `lib/cargo/nearby_prices.dart` |
+| `POST /api/stations/search` | nearest services, nearby selling prices, where to buy for colonisation (market `supply`, `has_large_pad` / `medium_pads`; checked live 2026-12-10) | `lib/data/direct_fetchers.dart`, `lib/galaxy_map/service_search.dart`, `lib/cargo/nearby_prices.dart` |
 | `POST /api/systems/search` | nearest scoopable star | same |
 | `POST /api/route` + `GET /api/results/{job}` | neutron route of the planner | `lib/data/direct_fetchers.dart`, `lib/status/session_storage.dart` |
 
@@ -45,8 +46,8 @@ Without published rules, the ones every polite client keeps:
 - Answers are cached: station searches 30 min, system searches 1 day, routes
   6 h (`RemoteData`, `lib/data/remote_data.dart`); a stale answer is shown when
   Spansh fails.
-- Searches run when the player opens the search or taps, not in the
-  background.
+- Searches run when the player opens the search, taps or opens a
+  commodity of a construction site, not in the background.
 
 ### Poll route jobs gently
 - A route job is polled every 2 s for at most 3 minutes, then given up.

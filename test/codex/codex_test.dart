@@ -27,7 +27,8 @@ void main() {
 
   test('the lists hold every kind, once by name, sorted', () {
     final entries = codexEntries();
-    for (final kind in CodexKind.listed) {
+    for (final kind in CodexKind.values) {
+      if (kind == CodexKind.other) continue;
       expect(entries.where((e) => e.kind == kind), isNotEmpty, reason: '$kind');
     }
     final keys = entries.map((e) => (e.kind, e.id ?? e.name)).toList();
@@ -35,8 +36,7 @@ void main() {
     final lasers = searchCodex(
       entries,
       'pulse laser',
-      kinds: {CodexKind.module},
-    ).toList();
+    ).where((e) => e.kind == CodexKind.module).toList();
     expect(lasers.map((e) => e.name), contains('Pulse Laser'));
     expect(
       searchCodex(entries, 'ANACONDA').map((e) => e.name),
@@ -105,14 +105,6 @@ void main() {
     expect(find.textContaining('Not in these lists'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('codex-wiki')));
     expect(opened.single.queryParameters['search'], 'Thargoid Titan Maelstrom');
-  });
-
-  testWidgets('a kind can be picked', (tester) async {
-    await pump(tester);
-    await tester.tap(find.byKey(const ValueKey('codex-kind-material')));
-    await tester.pump();
-    expect(find.textContaining('Commodities ·'), findsNothing);
-    expect(find.textContaining('Materials ·'), findsWidgets);
   });
 
   group('stats from coriolis-data', () {
@@ -323,7 +315,10 @@ void main() {
       );
       // Anarchy is a government and a security level.
       expect(
-        searchCodex(entries, 'Anarchy', kinds: {CodexKind.galaxy}),
+        searchCodex(
+          entries,
+          'Anarchy',
+        ).where((e) => e.kind == CodexKind.galaxy),
         hasLength(2),
       );
       final stratum = entries.singleWhere(
@@ -468,15 +463,19 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byKey(const ValueKey('codex-logged')));
+      final search = find.byKey(const ValueKey('codex-search'));
+      await tester.enterText(search, canonnCodex[stratumId]!.name);
       await tester.pump();
-      expect(find.text(canonnCodex[stratumId]!.name), findsOne);
-      // Not in Canonn's reference: named as the journal named it.
-      expect(find.text('Blue Star'), findsOne);
       expect(
-        find.byKey(const ValueKey('codex-commodity-Painite')),
-        findsNothing,
+        find.widgetWithText(ListTile, canonnCodex[stratumId]!.name),
+        findsOne,
       );
+      expect(find.textContaining(', logged'), findsOne);
+      // Not in Canonn's reference: named as the journal named it.
+      await tester.enterText(search, 'Blue Star');
+      await tester.pump();
+      expect(find.widgetWithText(ListTile, 'Blue Star'), findsOne);
+      expect(find.textContaining('· logged'), findsOne);
     });
   });
 }

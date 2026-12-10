@@ -1,4 +1,6 @@
 import 'package:edna/cargo/cargo_model.dart';
+import 'package:edna/codex/codex.dart' show commodityNameOf;
+import 'package:edna/cargo/nearby_markets_list.dart';
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -36,7 +38,7 @@ class CargoView extends StatelessWidget {
 
   /// Looks up where [commodity] sells best around [system]; Spansh if not
   /// given.
-  final Future<List<NearbySell>> Function(String commodity, String system)?
+  final Future<List<NearbyMarket>> Function(String commodity, String system)?
   nearby;
 
   @override
@@ -126,7 +128,7 @@ class _ItemTile extends StatelessWidget {
   });
 
   final String? system;
-  final Future<List<NearbySell>> Function(String commodity, String system)?
+  final Future<List<NearbyMarket>> Function(String commodity, String system)?
   nearby;
 
   final CargoItem item;
@@ -188,7 +190,7 @@ class _ItemTile extends StatelessWidget {
         tile,
         _NearbyBest(
           key: ValueKey('nearby-${item.symbol}'),
-          commodity: item.name,
+          commodity: commodityNameOf(item.symbol) ?? item.name,
           system: system!,
           lookup: nearby,
         ),
@@ -209,7 +211,7 @@ class _NearbyBest extends StatefulWidget {
 
   final String commodity;
   final String system;
-  final Future<List<NearbySell>> Function(String commodity, String system)?
+  final Future<List<NearbyMarket>> Function(String commodity, String system)?
   lookup;
 
   @override
@@ -217,7 +219,7 @@ class _NearbyBest extends StatefulWidget {
 }
 
 class _NearbyBestState extends State<_NearbyBest> {
-  Future<List<NearbySell>>? _answer;
+  Future<List<NearbyMarket>>? _answer;
 
   void _ask() => setState(() {
     final lookup = widget.lookup;
@@ -228,7 +230,6 @@ class _NearbyBestState extends State<_NearbyBest> {
 
   @override
   Widget build(final BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final answer = _answer;
     if (answer == null) {
       return Align(
@@ -241,50 +242,9 @@ class _NearbyBestState extends State<_NearbyBest> {
         ),
       );
     }
-    return FutureBuilder<List<NearbySell>>(
-      future: answer,
-      builder: (final context, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const Padding(
-            padding: EdgeInsets.all(8),
-            child: LinearProgressIndicator(),
-          );
-        }
-        if (snap.hasError) {
-          return Text(
-            tr('Spansh cannot be reached right now.'),
-            style: text.bodySmall,
-          );
-        }
-        final best = snap.data ?? const [];
-        if (best.isEmpty) {
-          return Text(
-            tr('No station nearby is known to buy it.'),
-            key: const ValueKey('nearby-none'),
-            style: text.bodySmall,
-          );
-        }
-        return Padding(
-          padding: const EdgeInsets.only(left: 16, bottom: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final b in best)
-                Text(
-                  [
-                    '${formatCredits(b.price)}/t',
-                    b.station,
-                    b.system,
-                    tr('{ly} ly', {'ly': b.distanceLy.round()}),
-                    if (b.arrivalLs != null) '${b.arrivalLs!.round()} ls',
-                  ].join('  ·  '),
-                  key: ValueKey('nearby-${b.station}'),
-                  style: text.bodySmall,
-                ),
-            ],
-          ),
-        );
-      },
+    return NearbyMarketsList(
+      answer: answer,
+      none: tr('No station nearby is known to buy it.'),
     );
   }
 }

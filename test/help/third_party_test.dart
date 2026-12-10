@@ -53,6 +53,8 @@ void main() {
     for (final key in [
       'credit-EDSM - Elite Dangerous Star Map',
       'credit-Spansh',
+      // The licence of the wiki is linked, its text is not bundled.
+      'credit-licence-Elite Dangerous Wiki (codex: links)',
       'third-party-filter',
     ]) {
       await tester.scrollUntilVisible(

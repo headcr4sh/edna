@@ -25,6 +25,7 @@ final class ThirdPartyCredit {
     required this.license,
     this.url,
     this.licenseAsset,
+    this.licenseUrl,
   });
 
   final String name;
@@ -34,7 +35,13 @@ final class ThirdPartyCredit {
 
   /// The full licence text, if it is bundled with the app.
   final String? licenseAsset;
+
+  /// Where the licence is published, when its text is not bundled.
+  final String? licenseUrl;
 }
+
+/// The licence of the Elite Dangerous Wiki, like all of Fandom's.
+const _ccBySa3 = 'https://creativecommons.org/licenses/by-sa/3.0/';
 
 /// The fonts, pictures and game data bundled with E.D.N.A., see
 /// `assets/CREDITS.txt`.
@@ -49,7 +56,8 @@ const List<ThirdPartyCredit> bundledAssets = [
   ThirdPartyCredit(
     name: 'Elite Dangerous logo (clean vector)',
     author: 'Univero, Elite Dangerous Wiki',
-    license: 'CC BY-SA',
+    license: 'CC BY-SA 3.0',
+    licenseUrl: _ccBySa3,
     url:
         'https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png',
   ),
@@ -161,7 +169,8 @@ const List<ThirdPartyCredit> dataServices = [
   ThirdPartyCredit(
     name: 'Elite Dangerous Wiki (codex: links)',
     author: 'The contributors of the Elite Dangerous Wiki, Fandom',
-    license: 'CC BY-SA',
+    license: 'CC BY-SA 3.0',
+    licenseUrl: _ccBySa3,
     url: 'https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki',
   ),
   // Linked from the emergency page, their logos shown from their own
@@ -475,6 +484,13 @@ class _CreditTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (c.licenseUrl case final licence?)
+                  IconButton(
+                    key: ValueKey('credit-licence-${c.name}'),
+                    tooltip: tr('Licence: {license}', {'license': c.license}),
+                    icon: Icon(Icons.gavel, size: 18, color: accent),
+                    onPressed: () => unawaited(openLink(Uri.parse(licence))),
+                  ),
                 if (asset != null && url != null)
                   IconButton(
                     tooltip: url.host,

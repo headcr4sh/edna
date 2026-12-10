@@ -1,3 +1,4 @@
+import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/station/station_services.dart' show MarketItem;
 import 'package:edna/status/colonisation_page.dart';
@@ -120,6 +121,53 @@ void main() {
     expect(find.text('3,600 t needed'), findsOneWidget);
     expect(find.byKey(const ValueKey('colonisation-buy-water')), findsNothing);
     expect(find.byKey(const ValueKey('colonisation-buy-gold')), findsNothing);
+  });
+
+  testWidgets('a missing commodity, opened, tells where to buy it nearby', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final asked = <NearbyQuery>[];
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site()]),
+          hold: const {'steel': 400},
+          capacity: 720,
+          pad: 3,
+          nearby: (q) async {
+            asked.add(q);
+            return [
+              NearbyMarket(
+                station: 'Galileo',
+                system: 'Sol',
+                price: 3767,
+                distanceLy: 12.4,
+                supply: 480356,
+                arrivalLs: 506,
+                updated: DateTime.utc(2026, 12, 9),
+              ),
+            ];
+          },
+        ),
+      ),
+    );
+    // Nothing is asked before the player opens it.
+    expect(asked, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('colonisation-need-steel')));
+    await tester.pumpAndSettle();
+    final q = asked.single;
+    expect(q.commodity, 'Steel');
+    expect(q.reference, 'Col 285 Sector PT-Q c5-24');
+    expect(q.buying, isTrue);
+    // A full hold; less would be missing more than the hold takes.
+    expect(q.minSupply, 720);
+    expect((q.toRequest()['filters'] as Map)['has_large_pad'], isNotNull);
+    expect(find.byKey(const ValueKey('nearby-Galileo')), findsOneWidget);
+    expect(find.textContaining('480,356 t'), findsOneWidget);
+    expect(find.textContaining('506 ls'), findsOneWidget);
+    expect(find.byKey(const ValueKey('nearby-copy-Galileo')), findsOneWidget);
   });
 
   testWidgets('a finished site and the claim', (tester) async {

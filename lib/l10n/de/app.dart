@@ -202,6 +202,7 @@ const Map<String, String> deApp = {
       'eine Marke von Frontier Developments plc; E.D.N.A. stammt nicht von '
       'Frontier und wird von Frontier nicht unterstützt.',
   'Fonts, artwork and data': 'Schriften, Grafiken und Daten',
+  'Licence: {license}': 'Lizenz: {license}',
   'Data services': 'Datendienste',
   'Libraries': 'Bibliotheken',
   'Libraries ({n})': 'Bibliotheken ({n})',

@@ -62,23 +62,7 @@ enum CodexKind {
   rank,
 
   /// What no list holds, see [CodexEntry.other].
-  other;
-
-  /// The kinds the lists hold.
-  static const listed = [
-    ship,
-    module,
-    engineering,
-    onFootEngineering,
-    techBroker,
-    engineer,
-    material,
-    onFoot,
-    commodity,
-    codex,
-    galaxy,
-    rank,
-  ];
+  other,
 }
 
 String codexKindName(final CodexKind kind) => switch (kind) {
@@ -167,6 +151,15 @@ final Map<String, ShipSpec> _shipsByName = {
 
 /// The stats of the ship type [name] (as [shipTypeName] gives it).
 ShipSpec? shipSpecOf(final String name) => _shipsByName[name.toLowerCase()];
+
+final Map<String, String> _commodityNames = {
+  for (final (_, name, rare: _, :symbol) in fdevCommodities) symbol: name,
+};
+
+/// The English name of the commodity [symbol] (`commoditySymbol`), e.g.
+/// `Microbial Furnaces` for `heliostaticfurnaces`.
+String? commodityNameOf(final String symbol) =>
+    _commodityNames[symbol.toLowerCase()];
 
 final Map<String, Blueprint> _blueprints = {
   for (final b in coriolisBlueprints) b.id: b,
@@ -423,7 +416,7 @@ List<CodexEntry> codexEntries({final CodexLog log = const CodexLog()}) {
           'grade': m.grade,
         }),
       ),
-    for (final (category, name, :rare) in fdevCommodities)
+    for (final (category, name, :rare, symbol: _) in fdevCommodities)
       CodexEntry(
         CodexKind.commodity,
         name,
@@ -478,19 +471,16 @@ Iterable<CodexEntry> _modules() {
   );
 }
 
-/// The entries of [kinds] whose name - English or shown - contains [query],
-/// any case.
+/// The entries whose name - English or shown - contains [query], any case.
 Iterable<CodexEntry> searchCodex(
   final List<CodexEntry> entries,
-  final String query, {
-  final Set<CodexKind> kinds = const {},
-}) {
+  final String query,
+) {
   final q = query.trim().toLowerCase();
   return entries.where(
     (final e) =>
-        (kinds.isEmpty || kinds.contains(e.kind)) &&
-        (q.isEmpty ||
-            e.name.toLowerCase().contains(q) ||
-            e.shown.toLowerCase().contains(q)),
+        q.isEmpty ||
+        e.name.toLowerCase().contains(q) ||
+        e.shown.toLowerCase().contains(q),
   );
 }

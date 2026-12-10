@@ -1,5 +1,10 @@
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/cargo/cargo_model.dart' show CargoItem;
+import 'package:edna/cargo/nearby_markets_list.dart';
+import 'package:edna/cargo/nearby_prices.dart';
+import 'package:edna/codex/codex.dart' show commodityNameOf, shipSpecOf;
+import 'package:edna/codex/codex_detail_page.dart' show padSize;
+import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -26,6 +31,7 @@ class ColonisationPage extends StatelessWidget {
         listenable: session,
         builder: (final context, _) {
           final cargo = session.cargo;
+          final ship = session.ship?.ship;
           return ColonisationView(
             state: session.colonisation,
             hold: {
@@ -33,6 +39,8 @@ class ColonisationPage extends StatelessWidget {
                 if (i.forSale) i.symbol: i.count,
             },
             capacity: cargo?.capacity,
+            pad: ship == null ? null : shipSpecOf(shipTypeName(ship))?.size,
+            here: cargo?.system,
             market: session.station.market,
             marketStation: session.station.station,
             onRemove: (id) => ColonisationCommands.instance.run(
@@ -52,9 +60,12 @@ class ColonisationView extends StatelessWidget {
     required this.state,
     this.hold = const {},
     this.capacity,
+    this.pad,
+    this.here,
     this.market = const [],
     this.marketStation,
     this.onRemove,
+    this.nearby,
   });
 
   final ColonisationState state;
@@ -65,6 +76,15 @@ class ColonisationView extends StatelessWidget {
 
   /// The cargo capacity of the ship.
   final int? capacity;
+
+  /// The landing pad the ship needs: 1 small, 2 medium, 3 large.
+  final int? pad;
+
+  /// The system the player is in, where a site's system is not known.
+  final String? here;
+
+  /// Asks where to buy; Spansh if not given.
+  final Future<List<NearbyMarket>> Function(NearbyQuery query)? nearby;
 
   /// The market of the station the player is docked at.
   final List<MarketItem> market;
@@ -322,7 +342,7 @@ class ColonisationView extends StatelessWidget {
         ),
         if (d.active && missing.isNotEmpty) ...[
           const SizedBox(height: 8),
-          for (final r in missing) _resource(context, r),
+          for (final r in missing) _resource(context, r, d.system ?? here),
           if (d.resources.length > missing.length)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -339,10 +359,16 @@ class ColonisationView extends StatelessWidget {
     );
   }
 
-  Widget _resource(final BuildContext context, final ConstructionResource r) {
+  /// A commodity [r] the site still needs; opened, the nearest stations
+  /// around [near] which sell enough of it.
+  Widget _resource(
+    final BuildContext context,
+    final ConstructionResource r,
+    final String? near,
+  ) {
     final have = hold[r.symbol] ?? 0;
     final small = Theme.of(context).textTheme.bodySmall;
-    return Padding(
+    final need = Padding(
       key: ValueKey('colonisation-need-${r.symbol}'),
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
@@ -386,7 +412,71 @@ class ColonisationView extends StatelessWidget {
         ],
       ),
     );
+    if (near == null) return need;
+    final toBuy = _toBuy(r);
+    final cap = capacity;
+    final query = NearbyQuery(
+      commodityNameOf(r.symbol) ?? r.name,
+      near,
+      buying: true,
+      // Enough for what is missing, or at least a full hold.
+      minSupply: cap != null && cap > 0 && cap < toBuy
+          ? cap
+          : toBuy < 1
+          ? 1
+          : toBuy,
+      pad: pad,
+    );
+    return ExpansionTile(
+      key: ValueKey('colonisation-where-${r.symbol}'),
+      dense: true,
+      tilePadding: EdgeInsets.zero,
+      title: need,
+      childrenPadding: const EdgeInsets.only(bottom: 6),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          [
+            tr('Nearest stations to {system} with at least {tons} t', {
+              'system': near,
+              'tons': formatNumber(query.minSupply),
+            }),
+            if (pad != null) tr('{pad} landing pad', {'pad': padSize(pad!)}),
+          ].join('  ·  '),
+          style: small,
+        ),
+        _WhereToBuy(
+          query: query,
+          ask: nearby ?? (q) => q.fetch(),
+          none: tr('No station nearby is known to sell enough of it.'),
+        ),
+      ],
+    );
   }
 
   static String _when(final DateTime at) => formatDateTime(at);
+}
+
+/// Asks once, when the tile is opened, and lists the answer.
+class _WhereToBuy extends StatefulWidget {
+  const _WhereToBuy({
+    required this.query,
+    required this.ask,
+    required this.none,
+  });
+
+  final NearbyQuery query;
+  final Future<List<NearbyMarket>> Function(NearbyQuery query) ask;
+  final String none;
+
+  @override
+  State<_WhereToBuy> createState() => _WhereToBuyState();
+}
+
+class _WhereToBuyState extends State<_WhereToBuy> {
+  late final Future<List<NearbyMarket>> _answer = widget.ask(widget.query);
+
+  @override
+  Widget build(final BuildContext context) =>
+      NearbyMarketsList(answer: _answer, none: widget.none, buying: true);
 }
