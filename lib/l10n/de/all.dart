@@ -50,4 +50,4 @@ final Map<String, String> germanStrings = {
   ...deDebug,
 };
 
-const Map<String, String> deCommon = {'Cancel': 'Abbrechen', 'OK': 'OK'};
+const Map<String, String> deCommon = {'Cancel': 'Abbrechen'};

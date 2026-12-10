@@ -76,10 +76,14 @@ void main() {
   );
 
   testWidgets('the chat page filters by search', (tester) async {
+    var asked = 0;
     final data = RemoteData(
       persist: false,
-      direct: (kind, params) async => {
-        'ranksVerbose': {'Explore': 'Elite'},
+      direct: (kind, params) async {
+        asked++;
+        return {
+          'ranksVerbose': {'Explore': 'Elite'},
+        };
       },
     );
     await tester.pumpWidget(
@@ -108,7 +112,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('o7 hello'), findsOneWidget);
     expect(find.text('fly safe'), findsOneWidget);
-    expect(find.byKey(const ValueKey('rank-Erimus-Explore')), findsOneWidget);
+    // Who writes in chat is not looked up at EDSM: only who the player opens.
+    expect(asked, 0);
     // No pre-defined filters any more: the search is the filter.
     expect(find.byType(FilterChip), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('chat-search')), 'hades');

@@ -3,12 +3,8 @@ import 'dart:io' show File;
 import 'package:edna/network/response_cache.dart'
     show ResponseCache, ednaDataFile;
 
-/// How long an answer of the Frontier APIs is believed, and how often E.D.N.A.
-/// asks Frontier again, see `FrontierAuth._refreshFrontierData`.
-///
-/// Frontier data moves slowly and Frontier asks applications to look at its
-/// APIs as rarely as they can stand, so this is also the shortest interval
-/// E.D.N.A. ever refreshes something at.
+/// How long an answer of the Frontier APIs is believed unless the one asking
+/// says otherwise, see `CapiEndpoint.maxAge`.
 const Duration frontierCacheTtl = Duration(minutes: 30);
 
 /// Where the file of [FrontierCache] is looked for.
@@ -45,8 +41,4 @@ class FrontierCache extends ResponseCache {
         // The table the answers of players already have, see `ResponseCache`.
         table: 'frontier_response',
       );
-
-  /// Every address this cache holds an answer for, fresh or not - what is
-  /// worth asking Frontier about again, see `FrontierAuth._refreshFrontierData`.
-  Future<List<String>> urls() => keys();
 }

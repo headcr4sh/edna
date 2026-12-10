@@ -71,12 +71,6 @@ final class GalaxyViewport {
       pixelsPerLy: scale,
     );
   }
-
-  GalaxyViewport withScale(final double scale) => GalaxyViewport(
-    centerX: centerX,
-    centerZ: centerZ,
-    pixelsPerLy: scale.clamp(minScale, maxScale),
-  );
 }
 
 /// The galaxy as the player has seen it: the route they flew, the systems they

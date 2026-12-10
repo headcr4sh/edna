@@ -2,7 +2,6 @@
 const Map<String, String> deColonisation = {
   'Colonisation': 'Kolonisierung',
   'Colonies': 'Kolonien',
-  'Claims & Construction Sites': 'Ansprüche & Baustellen',
   'No colonisation yet. Claim a system at a System Colonisation Ship, or '
           'dock at a construction site and open its depot: what it still '
           'needs shows here.':
@@ -54,4 +53,17 @@ const Map<String, String> deColonisation = {
   'Market data from Spansh (spansh.co.uk), as players uploaded it to EDDN.':
       'Marktdaten von Spansh (spansh.co.uk), wie Spieler sie an EDDN '
       'übertragen haben.',
+  'Raven Colonial could not be asked about this site.':
+      'Raven Colonial konnte zu dieser Baustelle nicht gefragt werden.',
+  'Raven Colonial: {project}': 'Raven Colonial: {project}',
+  'Open in Raven Colonial': 'In Raven Colonial öffnen',
+  '{tons} t still needed, as its commanders counted':
+      'noch {tons} t benötigt, wie seine Kommandanten zählten',
+  '1 commander': '1 Kommandant',
+  '{n} commanders': '{n} Kommandanten',
+  'Carriers: {names}': 'Carrier: {names}',
+  'Architect: {cmdr}': 'Architekt: {cmdr}',
+  'Due {date}': 'Fällig am {date}',
+  'Assigned to you: {commodities}': 'Dir zugeteilt: {commodities}',
+  '{tons} t': '{tons} t',
 };

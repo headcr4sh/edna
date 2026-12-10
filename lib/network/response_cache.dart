@@ -60,7 +60,9 @@ class ResponseCache {
     required this.file,
     required this.maxAge,
     this.table = 'cached_response',
-  });
+    this.keepFor,
+    final DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   /// Where the file of this cache is looked for.
   ///
@@ -75,7 +77,19 @@ class ResponseCache {
   /// The table the answers are kept in, for caches which share a file.
   final String table;
 
+  /// How long an answer is kept at all, also past [maxAge] - as the answer
+  /// for when the source cannot be reached. Older ones are deleted when the
+  /// cache is opened and once a day after; `null` keeps them until [clear].
+  final Duration? keepFor;
+
+  final DateTime Function() _clock;
+
   Database? _db;
+
+  /// The opening of [_db], shared by every request made meanwhile.
+  Future<Database?>? _opening;
+
+  DateTime? _prunedAt;
 
   /// The answer kept for [key], `null` if none is kept or if the kept one is
   /// older than [maxAge].
@@ -100,7 +114,7 @@ class ResponseCache {
       final fetchedAt = DateTime.fromMillisecondsSinceEpoch(
         rows.first['fetched_at']! as int,
       );
-      if (DateTime.now().difference(fetchedAt) >= (maxAge ?? this.maxAge)) {
+      if (_clock().difference(fetchedAt) >= (maxAge ?? this.maxAge)) {
         return null;
       }
       return jsonDecode(rows.first['body']! as String) as Map<String, Object?>;
@@ -120,8 +134,13 @@ class ResponseCache {
       await db.insert(table, <String, Object?>{
         'cache_key': key,
         'body': jsonEncode(body),
-        'fetched_at': DateTime.now().millisecondsSinceEpoch,
+        'fetched_at': _clock().millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+      final pruned = _prunedAt;
+      if (pruned == null ||
+          _clock().difference(pruned) >= const Duration(days: 1)) {
+        await _prune(db);
+      }
     } on Object catch (error) {
       debugPrint('E.D.N.A. cache: an answer cannot be cached: $error');
     }
@@ -166,16 +185,32 @@ class ResponseCache {
   /// Releases the file this cache is bound to, so that tests can point [file]
   /// at a directory of their own.
   Future<void> close() async {
-    final db = _db;
+    final db = _db ?? await _opening;
     _db = null;
+    _opening = null;
     await db?.close();
   }
 
-  Future<Database?> _database() async {
-    final opened = _db;
-    if (opened != null) {
-      return opened;
+  /// Deletes the answers older than [keepFor].
+  Future<void> _prune(final Database db) async {
+    final keep = keepFor;
+    if (keep == null) return;
+    _prunedAt = _clock();
+    try {
+      await db.delete(
+        table,
+        where: 'fetched_at < ?',
+        whereArgs: <Object?>[_clock().subtract(keep).millisecondsSinceEpoch],
+      );
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. cache: old answers cannot be deleted: $error');
     }
+  }
+
+  Future<Database?> _database() async =>
+      _db ?? await (_opening ??= _open().whenComplete(() => _opening = null));
+
+  Future<Database?> _open() async {
     try {
       // shortcut: SQLite through FFI, the way E.D.N.A. reaches it on every
       // desktop; the sqflite plugin of the mobile builds is not used here,
@@ -183,7 +218,7 @@ class ResponseCache {
       // Phones and tablets use the sqflite plugin, which ships SQLite itself.
       if (!_isMobile) sqfliteFfiInit();
       final factory = _isMobile ? mobile.databaseFactory : databaseFactoryFfi;
-      return _db = await factory.openDatabase(
+      final db = await factory.openDatabase(
         await _path(),
         options: OpenDatabaseOptions(
           version: 2,
@@ -198,6 +233,8 @@ class ResponseCache {
               }),
         ),
       );
+      await _prune(db);
+      return _db = db;
     } on Object catch (error) {
       debugPrint('E.D.N.A. cache: the cache cannot be opened: $error');
       return null;

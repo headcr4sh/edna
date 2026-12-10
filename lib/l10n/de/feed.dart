@@ -1,7 +1,6 @@
 /// The German texts of the feed and its toasts.
 const Map<String, String> deFeed = {
   'Feed': 'Ereignisse',
-  'Notable Events': 'Wichtige Ereignisse',
   'What the feed shows on this device': 'Was dieses Gerät zeigt',
   'Nothing notable has happened in this session yet.':
       'In dieser Sitzung ist noch nichts Wichtiges passiert.',
@@ -81,7 +80,6 @@ const Map<String, String> deFeed = {
   'Fines paid: {credits}': 'Strafen bezahlt: {credits}',
   'Bounties paid: {credits}': 'Kopfgelder bezahlt: {credits}',
   'Vouchers & Legal': 'Gutscheine & Recht',
-  'Bounties, Bonds & Fines': 'Kopfgelder, Anleihen & Strafen',
   'Bounty vouchers': 'Kopfgeldgutscheine',
   'Combat bonds': 'Kampfanleihen',
   'Fines': 'Strafen',

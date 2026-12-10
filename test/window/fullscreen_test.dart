@@ -1,3 +1,4 @@
+import 'package:edna/theme/hud_fx.dart' show HudFx, HudVerticalRule;
 import 'package:edna/window/fullscreen.dart';
 import 'package:edna/window/fullscreen_button.dart';
 import 'package:flutter/foundation.dart';
@@ -94,6 +95,51 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('fullscreen-button')), findsNothing);
+    expect(find.byType(HudVerticalRule), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a rule sets the button apart, and moves only when the HUD may', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    Widget bar() => MaterialApp(
+      home: Scaffold(
+        appBar: AppBar(
+          actions: const [
+            IconButton(
+              key: ValueKey('settings'),
+              icon: Icon(Icons.settings),
+              onPressed: null,
+            ),
+            FullscreenButton(),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(bar());
+    final rule = find.byType(HudVerticalRule);
+    expect(rule, findsOneWidget);
+    // Between the buttons, with room on both sides.
+    final settings = tester.getRect(find.byKey(const ValueKey('settings')));
+    final button = tester.getRect(
+      find.byKey(const ValueKey('fullscreen-button')),
+    );
+    final between = tester.getRect(rule);
+    expect(between.left, greaterThanOrEqualTo(settings.right));
+    expect(button.left, greaterThanOrEqualTo(between.right));
+    expect(button.left - settings.right, greaterThanOrEqualTo(16));
+    // Still: nothing left to settle.
+    expect(tester.hasRunningAnimations, isFalse);
+
+    HudFx.still = false;
+    addTearDown(() => HudFx.still = true);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(bar());
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
 }

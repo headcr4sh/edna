@@ -23,6 +23,7 @@ class FakeFrontier {
     this.tokenStatus = 200,
     this.tokenError,
     this.tokenErrorDescription,
+    this.tokenHeaders = const {},
   }) : _tokens = [...tokens];
 
   final List<Map<String, Object?>> _tokens;
@@ -30,6 +31,9 @@ class FakeFrontier {
   final int tokenStatus;
   final String? tokenError;
   final String? tokenErrorDescription;
+
+  /// Headers of a refused token request, e.g. `retry-after`.
+  final Map<String, String> tokenHeaders;
 
   /// The requests this fake has answered, in order.
   final List<Request> received = [];
@@ -59,7 +63,7 @@ class FakeFrontier {
             'error_description': tokenErrorDescription,
           }),
           tokenStatus,
-          headers: _jsonHeaders,
+          headers: {..._jsonHeaders, ...tokenHeaders},
         );
       case '/me':
         final me = user;

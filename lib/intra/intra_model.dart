@@ -10,6 +10,12 @@ const String intraApiUrl = 'https://iniv.space/intra/api/';
 /// The page of I.N.T.R.A. for players, credited where its results are shown.
 const String intraUrl = 'https://iniv.space/intra/';
 
+/// How far, in light years, the player may move from where a search with
+/// the radius [maxLy] was made before it is made again: a quarter of the
+/// radius, 50 ly when it has none. The data changes only hourly, and the
+/// results of a place close by are much the same.
+double intraSearchAgainLy(final double? maxLy) => (maxLy ?? 200) / 4;
+
 /// What to look for at I.N.T.R.A.
 enum IntraMode {
   /// Shops together with the Arenas their missions point at.

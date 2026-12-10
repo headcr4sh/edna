@@ -2,10 +2,11 @@ import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:convert' show jsonDecode;
 
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/network/rate_limiter.dart' show RateLimiter;
 import 'package:edna/frontier/frontier_cache.dart' show FrontierCache;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/response_cache.dart' show ResponseCache;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
@@ -23,9 +24,8 @@ enum CapiEndpoint {
   final String path;
   final Duration maxAge;
 
-  /// Whether answers are kept in `FrontierCache`, which `FrontierAuth`
-  /// refreshes every half hour. Not the market: it is of the station the
-  /// player is docked at, and only then worth asking for.
+  /// Whether answers are kept in `FrontierCache`. Not the market: it is of
+  /// the station the player is docked at, and only then worth asking for.
   bool get cached => this != CapiEndpoint.market;
 }
 
@@ -40,9 +40,29 @@ enum CapiOutcome {
   /// Nobody logged in at Frontier, or the login ended.
   notLoggedIn,
 
-  /// Frontier is down, in maintenance (HTTP 418), or not reachable.
+  /// Frontier is down, in maintenance (HTTP 418), not reachable, or asked
+  /// E.D.N.A. to wait (HTTP 429, 503), see [RateLimiter].
   unavailable,
+
+  /// The Frontier account has no Elite Dangerous game account (HTTP 422).
+  noGameAccount,
 }
+
+/// The CAPI host for the game the journal reports by its `gameversion`:
+/// Live (4.0 and later), Legacy (Horizons 3.8) or the public beta - the way
+/// `EddnMessageBuilder` tells them apart. Live while the journal did not say.
+String capiHostFor(final String? gameVersion) {
+  if (gameVersion == null) return capiLiveHost;
+  if (gameVersion.toLowerCase().contains('beta')) {
+    return 'pts-companion.orerve.net';
+  }
+  final major = int.tryParse(gameVersion.split('.').first);
+  return major != null && major < 4
+      ? 'legacy-companion.orerve.net'
+      : capiLiveHost;
+}
+
+const String capiLiveHost = 'companion.orerve.net';
 
 typedef CapiAnswer = ({CapiOutcome outcome, Object? json});
 
@@ -50,13 +70,15 @@ typedef CapiAnswer = ({CapiOutcome outcome, Object? json});
 /// of the Frontier login of this server, see [FrontierAuth].
 ///
 /// A refused token (HTTP 401) is renewed once and the request tried again.
+/// While Frontier asks for a pause (HTTP 429, 503), nothing is asked, see
+/// [backoff].
 class CompanionApi {
   CompanionApi({
     final http.Client Function()? client,
     final Future<String?> Function()? token,
     final Future<String?> Function()? renewToken,
     final ResponseCache? cache,
-    this.host = 'companion.orerve.net',
+    this.host = capiLiveHost,
   }) : _client = (() => LoggingClient((client ?? http.Client.new)())),
        _token = token ?? (() => FrontierAuth().accessToken()),
        _renewToken = renewToken ?? (() => FrontierAuth().renewedAccessToken()),
@@ -66,7 +88,16 @@ class CompanionApi {
   final Future<String?> Function() _token;
   final Future<String?> Function() _renewToken;
   final ResponseCache _store;
-  final String host;
+
+  /// Where CAPI is asked, see [capiHostFor]. The cache keeps the answers of
+  /// each host apart.
+  String host;
+
+  /// Keeps E.D.N.A. away from CAPI while it asks for a pause.
+  final RateLimiter backoff = RateLimiter(
+    'Frontier CAPI',
+    maxPause: const Duration(hours: 1),
+  );
 
   String _url(final CapiEndpoint e) => 'https://$host${e.path}';
 
@@ -84,6 +115,9 @@ class CompanionApi {
       final cached = await _store.read(url, maxAge: maxAge ?? endpoint.maxAge);
       if (cached != null) return (outcome: CapiOutcome.ok, json: cached);
     }
+    if (backoff.waiting) {
+      return (outcome: CapiOutcome.unavailable, json: null);
+    }
     var token = await _token();
     if (token == null) return (outcome: CapiOutcome.notLoggedIn, json: null);
     var response = await _ask(url, token);
@@ -92,11 +126,16 @@ class CompanionApi {
       if (token == null) return (outcome: CapiOutcome.notLoggedIn, json: null);
       response = await _ask(url, token);
     }
+    if (response != null) {
+      backoff.observe(response.statusCode, response.headers);
+    }
     switch (response?.statusCode) {
       case null || 418 || >= 500:
         return (outcome: CapiOutcome.unavailable, json: null);
       case 401 || 403:
         return (outcome: CapiOutcome.notLoggedIn, json: null);
+      case 422:
+        return (outcome: CapiOutcome.noGameAccount, json: null);
       case 204 || 404:
         return (outcome: CapiOutcome.none, json: null);
       case 200:
@@ -123,7 +162,7 @@ class CompanionApi {
             headers: {
               'Authorization': 'Bearer $token',
               'Accept': 'application/json',
-              'User-Agent': 'E.D.N.A./$ednaVersion',
+              'User-Agent': ednaUserAgent,
             },
           )
           .timeout(const Duration(seconds: 30));

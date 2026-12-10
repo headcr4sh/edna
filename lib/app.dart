@@ -1,13 +1,13 @@
 import 'package:edna/l10n/dates.dart' show timeDisplay;
 import 'dart:async' show unawaited;
 import 'package:edna/debug/log_store.dart' show LogStore;
-import 'dart:io';
 
 import 'package:edna/help/about_page.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
+import 'package:edna/emergency/logo_cache.dart' show LogoCache;
 import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/player_journal/player_journal.dart';
@@ -94,7 +94,7 @@ class EdnaApp extends StatefulWidget {
   State<StatefulWidget> createState() => _EdnaAppState();
 }
 
-class _EdnaAppState extends State<EdnaApp> {
+class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   UniqueKey _rawLogKey = UniqueKey();
 
   Map<String, Widget Function()> get _pages => {
@@ -431,7 +431,7 @@ class _EdnaAppState extends State<EdnaApp> {
     ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 
-  Locale _locale = Locale(Platform.localeName);
+  Locale _locale = deviceLocale();
 
   final SessionStorage _sessionStorage = SessionStorage();
 
@@ -467,6 +467,7 @@ class _EdnaAppState extends State<EdnaApp> {
       final frontierAuth = FrontierAuth();
       final inara = Inara();
       RemoteData.instance.remote = null;
+      LogoCache.instance.useServer(null);
       PlannerCommands.instance.remote = null;
       BookmarkCommands.instance.remote = null;
       ColonisationCommands.instance.remote = null;
@@ -491,6 +492,12 @@ class _EdnaAppState extends State<EdnaApp> {
           followsServer = true;
           // Data of the internet - Galnet, EDSM - comes from the server too.
           RemoteData.instance.remote = source.fetchData;
+          // So do the logos of the rescue groups.
+          LogoCache.instance.followServer(
+            server.host!,
+            server.port!,
+            server.fingerprint,
+          );
           PlannerCommands.instance.remote = source.sendPlanner;
           BookmarkCommands.instance.remote = source.sendBookmark;
           ColonisationCommands.instance.remote = source.sendColonisation;
@@ -639,7 +646,14 @@ class _EdnaAppState extends State<EdnaApp> {
   }
 
   @override
+  void didChangeLocales(final List<Locale>? locales) {
+    // `build` resolves the language again.
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     MdnsManager.instance.removeListener(_followPairedServers);
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);
@@ -686,7 +700,7 @@ class _EdnaAppState extends State<EdnaApp> {
     final timesChanged = timeDisplay != settings.timeDisplay;
     timeDisplay = settings.timeDisplay;
     setState(() {
-      _locale = settings.locale;
+      _locale = settings.locale ?? deviceLocale();
       TrLocale.language = _locale.languageCode;
     });
     // Times are formatted in the build of every page: all of them again.
@@ -703,6 +717,8 @@ class _EdnaAppState extends State<EdnaApp> {
   @override
   void initState() {
     super.initState();
+    // The device's language changed: the app follows unless one was chosen.
+    WidgetsBinding.instance.addObserver(this);
     ServerStatus.instance.refresh();
     // F11: fullscreen on Linux and Windows.
     FullscreenKey.install();
@@ -743,7 +759,7 @@ class _EdnaAppState extends State<EdnaApp> {
           Widget child;
           if (snapshot.hasData) {
             final settings = snapshot.requireData;
-            _locale = settings.locale;
+            _locale = settings.locale ?? deviceLocale();
             TrLocale.language = _locale.languageCode;
             child = Builder(
               builder: (context) => AdaptiveShell(

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' show Client;
 
 import 'package:edna/frontier/frontier_oauth.dart';
+import 'package:edna/version.dart' show ednaUserAgent;
 
 import 'fake_frontier.dart';
 
@@ -108,6 +109,49 @@ void main() {
         expect(me.headers['authorization'], 'Bearer at-1');
       },
     );
+
+    test('tells Frontier who asks: the User-Agent of E.D.N.A.', () async {
+      final frontier = FakeFrontier(user: frontierAccount());
+      final oauth = _oauth(httpClient: frontier.client());
+
+      await oauth.completeLogin({'state': _start(oauth), 'code': 'code-1'});
+
+      expect(frontier.received.map((r) => r.url.path), ['/token', '/me']);
+      for (final request in frontier.received) {
+        expect(request.headers['user-agent'], ednaUserAgent);
+      }
+    });
+
+    test('a pause Frontier asks for is kept, not a failed login', () async {
+      final frontier = FakeFrontier(
+        tokenStatus: 429,
+        tokenHeaders: const {'retry-after': '120'},
+      );
+      final oauth = _oauth(httpClient: frontier.client());
+      final session = FrontierSession(
+        accessToken: 'at-old',
+        expiresAt: DateTime.now(),
+        refreshToken: 'rt-old',
+      );
+
+      await expectLater(
+        oauth.refresh(session),
+        throwsA(
+          isA<FrontierAuthException>().having(
+            (e) => e.temporary,
+            'temporary',
+            isTrue,
+          ),
+        ),
+      );
+      expect(oauth.backoff.waiting, isTrue);
+      // Within the pause, Frontier is not asked at all.
+      await expectLater(
+        oauth.refresh(session),
+        throwsA(isA<FrontierAuthException>()),
+      );
+      expect(frontier.tokenRequests, hasLength(1));
+    });
 
     test(
       'keeps nothing but the name of the account details Frontier sends',

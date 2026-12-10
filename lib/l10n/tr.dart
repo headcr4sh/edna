@@ -1,6 +1,8 @@
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/l10n/de/all.dart' show germanStrings;
+import 'package:flutter/widgets.dart' show Locale, basicLocaleListResolution;
 
 /// Translates user visible text which is not part of the generated
 /// localizations (`app_*.arb`).
@@ -27,8 +29,19 @@ abstract final class TrLocale {
   static String? _language;
 
   /// The language code, the one of the device until the app says otherwise.
-  static String get language =>
-      _language ?? PlatformDispatcher.instance.locale.languageCode;
+  static String get language => _language ?? deviceLocale().languageCode;
 
   static set language(final String? value) => _language = value;
 }
+
+/// The language of the device, as far as E.D.N.A. speaks it: the first of
+/// the languages the player chose for the device which E.D.N.A. has, else
+/// English. Flutter resolves the same way when no language is chosen.
+///
+/// [locales] stand in for the device's in tests.
+Locale deviceLocale([final List<Locale>? locales]) =>
+    basicLocaleListResolution(locales ?? PlatformDispatcher.instance.locales, [
+      // Flutter falls back on the first: English, as [tr] does.
+      const Locale('en'),
+      ...AppLocalizations.supportedLocales.where((l) => l.languageCode != 'en'),
+    ]);

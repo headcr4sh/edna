@@ -245,9 +245,9 @@ class _AmbientHolo extends CustomPainter {
     final rect = Offset.zero & size;
     final breathe = 0.5 + 0.5 * math.sin(t * 0.35);
 
-    // The light of the HUD, even across the screen and a little brighter
-    // towards the top, breathing slowly. Straight gradients only: round
-    // glows would sit on every page like stains.
+    // The light of the HUD, even across the screen, breathing slowly. Even:
+    // a brighter top would show as a band of colour below the app bar, and
+    // round glows would sit on every page like stains.
     canvas.drawRect(
       rect,
       Paint()
@@ -255,11 +255,9 @@ class _AmbientHolo extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color.lerp(_black, accent, 0.10 + 0.03 * breathe)!,
-            Color.lerp(_black, accent, 0.04 + 0.01 * breathe)!,
-            Color.lerp(_black, accent, 0.03)!,
+            Color.lerp(_black, accent, 0.05 + 0.015 * breathe)!,
+            Color.lerp(_black, accent, 0.035 + 0.01 * breathe)!,
           ],
-          stops: const [0, 0.45, 1],
         ).createShader(rect),
     );
 
@@ -300,28 +298,24 @@ class _AmbientHolo extends CustomPainter {
       );
     }
 
-    // The edges of the canopy are darker: one straight gradient per edge,
-    // so that the dark follows the rectangle of the screen.
-    const edge = 0.12;
-    final dark = Colors.black.withValues(alpha: 0.4);
-    const clear = Color(0x00000000);
-    for (final (begin, end) in const [
-      (Alignment.centerLeft, Alignment.centerRight),
-      (Alignment.centerRight, Alignment.centerLeft),
-      (Alignment.topCenter, Alignment.bottomCenter),
-      (Alignment.bottomCenter, Alignment.topCenter),
-    ]) {
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: begin,
-            end: end,
-            colors: [dark, clear],
-            stops: const [0, edge],
-          ).createShader(rect),
-      );
-    }
+    // The canopy darkens towards the bottom, eased so that no edge shows.
+    // Not at the sides: next to the navigation, or around a page narrower
+    // than the window, darker sides read as black columns.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [
+            Color(0x47000000),
+            Color(0x24000000),
+            Color(0x0A000000),
+            Color(0x00000000),
+          ],
+          stops: [0, 0.08, 0.18, 0.3],
+        ).createShader(rect),
+    );
   }
 
   @override
@@ -735,13 +729,11 @@ class _HudAppBarState extends State<HudAppBar>
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                // Dark glass over the even light of the backdrop: the rule
+                // below is the only edge between bar and page.
                 colors: [
-                  Colors.black.withValues(alpha: 0.75),
-                  Color.lerp(
-                    Colors.black,
-                    accent,
-                    0.10,
-                  )!.withValues(alpha: 0.65),
+                  Colors.black.withValues(alpha: 0.55),
+                  Colors.black.withValues(alpha: 0.35),
                 ],
               ),
             ),
@@ -787,14 +779,17 @@ class _LitRule extends CustomPainter {
   @override
   void paint(final Canvas canvas, final Size size) {
     final y = size.height - 1;
+    // As bright all along, fading in and out over a few pixels at its ends.
+    final fade = size.width <= 0 ? 0.0 : (24 / size.width).clamp(0.0, 0.5);
     final line = Paint()
       ..shader = LinearGradient(
         colors: [
-          accent.withValues(alpha: 0.95),
-          accent.withValues(alpha: 0.55),
+          accent.withValues(alpha: 0.15),
+          accent.withValues(alpha: 0.7),
+          accent.withValues(alpha: 0.7),
           accent.withValues(alpha: 0.15),
         ],
-        stops: const [0, 0.6, 1],
+        stops: [0, fade, 1 - fade, 1],
       ).createShader(Offset.zero & size);
     canvas
       ..drawLine(
@@ -802,7 +797,7 @@ class _LitRule extends CustomPainter {
         Offset(size.width, y),
         Paint()
           ..shader = line.shader
-          ..strokeWidth = 3
+          ..strokeWidth = 2
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
       )
       ..drawLine(Offset(0, y), Offset(size.width, y), line..strokeWidth = 1);
@@ -833,6 +828,146 @@ class _LitRule extends CustomPainter {
 
   @override
   bool shouldRepaint(final _LitRule old) => old.accent != accent;
+}
+
+/// A short upright rule between groups of controls, e.g. in the app bar: a
+/// faint lit line, fading out at its ends, down which a glint of light runs
+/// now and then - like the [_LitRule] below the bar, and only while
+/// [HudFx.animate].
+class HudVerticalRule extends StatefulWidget {
+  const HudVerticalRule({super.key, this.height = 24, this.gap = 8});
+
+  final double height;
+
+  /// The room on either side.
+  final double gap;
+
+  @override
+  State<HudVerticalRule> createState() => _HudVerticalRuleState();
+}
+
+class _HudVerticalRuleState extends State<HudVerticalRule>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _glint = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 9),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    HudFx.enabled.addListener(_update);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _update();
+  }
+
+  void _update() {
+    if (!mounted) return;
+    if (HudFx.animate(context)) {
+      if (!_glint.isAnimating) _glint.repeat();
+    } else {
+      _glint
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    HudFx.enabled.removeListener(_update);
+    _glint.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: widget.gap),
+    child: IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size(3, widget.height),
+          painter: _UprightRule(Theme.of(context).colorScheme.primary, _glint),
+        ),
+      ),
+    ),
+  );
+}
+
+class _UprightRule extends CustomPainter {
+  _UprightRule(this.accent, this.glint) : super(repaint: glint);
+
+  final Color accent;
+  final Animation<double> glint;
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    final x = size.width / 2;
+    final rect = Offset.zero & size;
+    final fade = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        accent.withValues(alpha: 0),
+        accent.withValues(alpha: 0.55),
+        accent.withValues(alpha: 0),
+      ],
+    ).createShader(rect);
+    canvas
+      ..drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        Paint()
+          ..shader = fade
+          ..strokeWidth = 3
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      )
+      ..drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        Paint()
+          ..shader = fade
+          ..strokeWidth = 1,
+      );
+    // The glint runs down in the first 1.2 s of the period.
+    final p = glint.value * 9 / 1.2;
+    if (glint.isAnimating && p <= 1) {
+      final y =
+          -size.height / 2 +
+          size.height * 2 * Curves.easeInOutSine.transform(p);
+      final spot = Rect.fromCenter(
+        center: Offset(x, y),
+        width: size.width,
+        height: size.height * 0.6,
+      );
+      canvas
+        ..save()
+        // It comes in from above and leaves below: only on the rule.
+        ..clipRect(rect)
+        ..drawRect(
+          spot,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0),
+                Color.lerp(accent, Colors.white, 0.5)!.withValues(alpha: 0.65),
+                Colors.white.withValues(alpha: 0),
+              ],
+            ).createShader(spot)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+        )
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(final _UprightRule old) => old.accent != accent;
 }
 
 /// A ring of ticks slowly turning around [child], like the ones around the

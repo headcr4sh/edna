@@ -1,6 +1,5 @@
 /// The German texts of the Powerplay page.
 const Map<String, String> dePowerplay = {
-  'Pledge, System & Factions': 'Treue, System & Fraktionen',
   'Unoccupied': 'Unbesetzt',
   'Exploited': 'Ausgebeutet',
   'Fortified': 'Befestigt',

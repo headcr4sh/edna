@@ -2,6 +2,7 @@ import 'package:edna/emergency/logo_server.dart';
 import 'package:edna/network/device_os.dart'
     show ednaOperatingSystem, normalizeOperatingSystem;
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/debug/app_log.dart' as app;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -178,6 +179,11 @@ class WebsocketServer {
 
   WebsocketServer._internal();
 
+  /// The port this server listens at: [ednaPreferredPort], and no other -
+  /// see [start]. Tests, which run side by side, take any free one.
+  @visibleForTesting
+  static int listenPort = ednaPreferredPort;
+
   bool get isRunning => _server != null;
   int? get port => _server?.port;
 
@@ -229,55 +235,54 @@ class WebsocketServer {
       return;
     }
 
-    // Prefer the well-known E.D.N.A. port so that clients can connect manually
-    // in networks where mDNS is unavailable; fall back to any free port.
+    // The well-known E.D.N.A. port only: clients connect to it manually in
+    // networks where mDNS is unavailable, and the redirect address of the
+    // Frontier login is registered for it, see `FrontierAuth.redirectUri` -
+    // another port would break that login.
     // HTTPS only, with the certificate of this instance, see `EdnaIdentity`:
-    // Frontier only sends players back to an `https` address, see
-    // `FrontierAuth.redirectUri`. Clients are asked for their certificate, but
-    // not forced to present one: the browser of the player, which comes back
-    // from Frontier, has none, and pairing happens before a client is known.
+    // Frontier only sends players back to an `https` address. Clients are
+    // asked for their certificate, but not forced to present one: the browser
+    // of the player, which comes back from Frontier, has none, and pairing
+    // happens before a client is known.
     // What a request may do depends on who sent it, see below.
     HttpServer? server;
-    Object? lastBindError;
-    for (final candidatePort in <int>[ednaPreferredPort, 0]) {
+    try {
+      final context = EdnaTrust().identity.securityContext();
+      for (final client in EdnaTrust().clients) {
+        final pem = client.certificatePem;
+        if (pem != null) {
+          context.setTrustedCertificatesBytes(utf8.encode(pem));
+        }
+      }
+      _tlsContext = context;
+      // Dual-stack, so that IPv4 and IPv6 clients can both connect; hosts
+      // without IPv6 only listen on IPv4.
       try {
-        final context = EdnaTrust().identity.securityContext();
-        for (final client in EdnaTrust().clients) {
-          final pem = client.certificatePem;
-          if (pem != null) {
-            context.setTrustedCertificatesBytes(utf8.encode(pem));
-          }
-        }
-        _tlsContext = context;
-        // Dual-stack, so that IPv4 and IPv6 clients can both connect; hosts
-        // without IPv6 only listen on IPv4.
-        try {
-          server = await HttpServer.bindSecure(
-            InternetAddress.anyIPv6,
-            candidatePort,
-            context,
-            requestClientCertificate: true,
-            v6Only: false,
-          );
-          break;
-        } on SocketException catch (e) {
-          debugPrint('E.D.N.A. WS: no IPv6 on port $candidatePort ($e).');
-        }
+        server = await HttpServer.bindSecure(
+          InternetAddress.anyIPv6,
+          listenPort,
+          context,
+          requestClientCertificate: true,
+          v6Only: false,
+        );
+      } on SocketException catch (e) {
+        debugPrint('E.D.N.A. WS: no IPv6 on port $listenPort ($e).');
         server = await HttpServer.bindSecure(
           InternetAddress.anyIPv4,
-          candidatePort,
+          listenPort,
           context,
           requestClientCertificate: true,
         );
-        break;
-      } catch (e) {
-        lastBindError = e;
-        debugPrint('E.D.N.A. WS: could not bind port $candidatePort: $e');
       }
-    }
-
-    if (server == null) {
-      debugPrint('E.D.N.A. WS: unable to start server ($lastBindError).');
+    } catch (e) {
+      // The player reads about it at the Frontier login, which needs this
+      // port, see `FrontierAuth._redirectUri`.
+      app.log(
+        'The E.D.N.A. server cannot listen at port $listenPort - '
+        'most likely another program uses it - and does not run: $e',
+        name: 'WebsocketServer',
+        level: 1000,
+      );
       return;
     }
 
@@ -374,7 +379,7 @@ class WebsocketServer {
           request.uri.path == Protocol.webPairPath) {
         await _handleWebPairing(request);
       } else if ((request.method == 'GET' || request.method == 'HEAD') &&
-          await serveEmergencyLogo(request)) {
+          await serveEmergencyLogo(request, paired: () => _isPaired(request))) {
         return;
       } else if ((request.method == 'GET' || request.method == 'HEAD') &&
           await _serveWebClient(request)) {
@@ -617,6 +622,18 @@ class WebsocketServer {
       return null;
     }
     return EdnaTrust().clientByFingerprint(fingerprintOfDer(certificate.der));
+  }
+
+  /// Whether [request] came from a paired client: an app by its certificate,
+  /// a browser by its token (`Authorization: Bearer <token>`), see
+  /// [WebAuthMessage].
+  bool _isPaired(final HttpRequest request) {
+    if (_pairedClientOf(request) != null) return true;
+    final auth = request.headers.value(HttpHeaders.authorizationHeader);
+    if (auth == null || !auth.startsWith('Bearer ')) return false;
+    final token = auth.substring('Bearer '.length).trim();
+    return token.isNotEmpty &&
+        EdnaTrust().clientByFingerprint(webTokenFingerprint(token)) != null;
   }
 
   /// Puts this server into pairing mode for [pairingDuration] and returns the
@@ -982,7 +999,7 @@ class WebsocketServer {
       '<!doctype html><meta charset="utf-8">'
       '<meta name="viewport" content="width=device-width, '
       'initial-scale=1"><title>E.D.N.A.</title>'
-      '<p>$message</p>',
+      '<p>${const HtmlEscape().convert(message)}</p>',
     );
     await request.response.close();
   }

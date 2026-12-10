@@ -41,8 +41,6 @@ class StateSections {
   void register(final StateSection section) =>
       _sections[section.name] = section;
 
-  void unregister(final String name) => _sections.remove(name);
-
   Iterable<String> get names => _sections.keys;
 
   /// Every registered block which has something to tell, by name.

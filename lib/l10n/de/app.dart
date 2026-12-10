@@ -20,14 +20,11 @@ const Map<String, String> deApp = {
   'Ship Controls': 'Schiffssteuerung',
   'Systems & Flight Controls': 'Systeme & Flugsteuerung',
   'Ship Status': 'Schiffsstatus',
-  '<Ship_name>': '<Schiffsname>',
   'On Foot': 'Zu Fuß',
   'Suit & Surroundings': 'Anzug & Umgebung',
   'System Map': 'Systemkarte',
-  'Current System': 'Aktuelles System',
   'Galaxy Map': 'Galaxiekarte',
   'Cargo': 'Fracht',
-  'Hold & Selling Prices': 'Frachtraum & Verkaufspreise',
   'Hold': 'Frachtraum',
   '{used} t': '{used} t',
   '{used} of {capacity} t': '{used} von {capacity} t',
@@ -45,17 +42,13 @@ const Map<String, String> deApp = {
   'No market of the system buys it.': 'Kein Markt im System kauft das an.',
   'demand {count}': 'Nachfrage {count}',
   'live': 'aktuell',
-  'Where You Are & Have Been': 'Wo du bist & warst',
   'Camera Suite': 'Kamera-Suite',
   'Photo & Free Camera': 'Foto & freie Kamera',
   'Wing': 'Wing',
   '{count} wing mates': '{count} Wing-Mitglieder',
   'Pilot Information': 'Pilotendaten',
-  'Ranks & Stats': 'Ränge & Statistiken',
   'Comms': 'Comms',
-  'Messages & Commanders': 'Nachrichten & Kommandanten',
   'Galnet News': 'Galnet-Nachrichten',
-  'Latest Galnet Intel': 'Aktuelle Galnet-Meldungen',
   'Elite Dangerous is not running.': 'Elite Dangerous läuft nicht.',
   'Status & Information': 'Status & Informationen',
   '<unknown>': '<unbekannt>',
@@ -86,12 +79,10 @@ const Map<String, String> deApp = {
   'Connection failed': 'Verbindung fehlgeschlagen',
   'None selected': 'Keiner ausgewählt',
   'Search messages and commanders': 'Nachrichten und Kommandanten durchsuchen',
-  'NPCs': 'NPCs',
   'Nothing has been said in this session yet.':
       'In dieser Sitzung wurde noch nichts gesagt.',
   'No message matches.': 'Keine Nachricht passt.',
   'You → CMDR {name}': 'Du → CMDR {name}',
-  'Search a system': 'System suchen',
   'Where I am': 'Mein Standort',
   'The whole galaxy': 'Die ganze Galaxie',
   'Search a system…': 'System suchen…',
@@ -114,7 +105,6 @@ const Map<String, String> deApp = {
   'Details are not available right now.':
       'Details sind derzeit nicht verfügbar.',
   'Star': 'Stern',
-  '{type} · scoopable': '{type} · tankbar',
   'Allegiance': 'Zugehörigkeit',
   'Government': 'Regierung',
   'Controlling faction': 'Kontrollierende Fraktion',
@@ -173,7 +163,6 @@ const Map<String, String> deApp = {
   'No Galnet dispatches found.': 'Keine Galnet-Meldungen gefunden.',
   'Galnet transmission': 'Galnet-Übertragung',
   'News from Frontier': 'Neues von Frontier',
-  'Dev logs & update notes': 'Dev-Logs & Update-Hinweise',
   'Loading the news of Frontier...': 'Lade die Nachrichten von Frontier...',
   'Could not load the news of Frontier: {error}':
       'Die Nachrichten von Frontier konnten nicht geladen werden: {error}',
@@ -182,8 +171,6 @@ const Map<String, String> deApp = {
   'Store': 'Shop',
   'Competition': 'Gewinnspiel',
   'About E.D.N.A.': 'Über E.D.N.A.',
-  'Third Party': 'Drittanbieter',
-  'License': 'Lizenz',
   'The licence could not be read.': 'Die Lizenz konnte nicht gelesen werden.',
   'The journal is from game version {version}, older than E.D.N.A. '
           'supports. It is read anyway; some events may be missing or shown '
@@ -330,6 +317,10 @@ const Map<String, String> deApp = {
       'Beobachtet das Journal auf interessante Funde und meldet sie.',
   'Tracks on-foot materials, engineering blueprints and wishlists.':
       'Verwaltet Materialien zu Fuß, Engineering-Baupläne und Wunschlisten.',
+  'Plans colonised systems and tracks construction sites and fleet carrier cargo, together with other commanders.':
+      'Plant kolonisierte Systeme und verfolgt Baustellen und Carrier-Fracht, gemeinsam mit anderen Commandern.',
+  'Copilot for route planning, voice alerts and trading; free and open source, for Windows (Linux in alpha).':
+      'Copilot für Routenplanung, Sprachwarnungen und Handel; kostenlos und quelloffen, für Windows (Linux im Alpha-Stadium).',
   'Ship builder: outfitting, engineering and the resulting performance.':
       'Schiffsplaner: Ausrüstung, Engineering und die sich ergebende Leistung.',
   'Ship builder with detailed engineering and experimental effects.':

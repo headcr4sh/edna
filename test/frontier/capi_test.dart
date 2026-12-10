@@ -7,6 +7,7 @@ import 'package:edna/frontier/capi_service.dart';
 import 'package:edna/network/response_cache.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -113,6 +114,48 @@ void main() {
       expect(await outcome(204), CapiOutcome.none);
       expect(await outcome(418), CapiOutcome.unavailable);
       expect(await outcome(503), CapiOutcome.unavailable);
+    });
+
+    test('names itself and backs off when Frontier asks for a pause', () async {
+      final asked = <http.Request>[];
+      final api = CompanionApi(
+        client: () => MockClient((request) async {
+          asked.add(request);
+          return http.Response('', 429, headers: {'retry-after': '300'});
+        }),
+        token: () async => 't',
+        cache: MemoryCache(),
+      );
+      final before = DateTime.now();
+      expect(
+        (await api.get(CapiEndpoint.profile)).outcome,
+        CapiOutcome.unavailable,
+      );
+      expect(asked.single.headers['user-agent'], ednaUserAgent);
+      expect(
+        api.backoff.blockedUntil!.difference(before),
+        greaterThanOrEqualTo(const Duration(seconds: 300)),
+      );
+      // Within the pause nothing is asked, whatever the endpoint.
+      await api.get(CapiEndpoint.fleetCarrier, maxAge: Duration.zero);
+      expect(asked, hasLength(1));
+    });
+
+    test('tells an account without a game account apart', () async {
+      final answer = await CompanionApi(
+        client: () => MockClient((_) async => http.Response('', 422)),
+        token: () async => 't',
+        cache: MemoryCache(),
+      ).get(CapiEndpoint.profile);
+      expect(answer.outcome, CapiOutcome.noGameAccount);
+    });
+
+    test('picks the host of the game the journal reports', () {
+      expect(capiHostFor(null), 'companion.orerve.net');
+      expect(capiHostFor('4.0.0.1904'), 'companion.orerve.net');
+      expect(capiHostFor('3.8.0.407'), 'legacy-companion.orerve.net');
+      expect(capiHostFor('4.1.0.100 beta'), 'pts-companion.orerve.net');
+      expect(capiHostFor('4.1.0.100 Beta'), 'pts-companion.orerve.net');
     });
 
     test('answers from the cache within the age of the endpoint', () async {
@@ -239,6 +282,38 @@ void main() {
       s.onEvent(ev('Docked', {'MarketID': 42}));
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(session.cargoTracker.market, isNull);
+    });
+
+    test('asks the host of the game the journal reports', () async {
+      final hosts = <String>[];
+      final s = CapiService(
+        session: session,
+        api: CompanionApi(
+          client: () => MockClient((request) async {
+            hosts.add(request.url.host);
+            return http.Response(jsonEncode(profile), 200);
+          }),
+          token: () async => 't',
+          cache: MemoryCache(),
+        ),
+      );
+      s.onEvent(ev('Fileheader', {'gameversion': '3.8.0.407'}));
+      await s.refresh(CapiEndpoint.profile, fresh: true);
+      s.onEvent(ev('Fileheader', {'gameversion': '4.0.0.1904'}));
+      await s.refresh(CapiEndpoint.fleetCarrier, fresh: true);
+      expect(hosts, ['legacy-companion.orerve.net', 'companion.orerve.net']);
+    });
+
+    test('an account without a game account shows nothing', () async {
+      await CapiService(
+        session: session,
+        api: CompanionApi(
+          client: () => MockClient((_) async => http.Response('', 422)),
+          token: () async => 't',
+          cache: MemoryCache(),
+        ),
+      ).refresh(CapiEndpoint.profile);
+      expect(session.capi!.status, CapiStatus.notLoggedIn);
     });
 
     test('old events of the replay ask nothing', () async {

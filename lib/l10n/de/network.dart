@@ -212,11 +212,22 @@ const Map<String, String> deNetwork = {
       'verwendet werden.',
   '<unknown>': '<unbekannt>',
   'That did not work: {reason}': 'Das hat nicht funktioniert: {reason}',
-  'This E.D.N.A. server cannot be reached by a browser, so it cannot '
-          'receive the login at Frontier.':
-      'Dieser E.D.N.A.-Server ist für einen Browser nicht erreichbar und '
-      'kann die Anmeldung bei Frontier daher nicht empfangen.',
+  'The E.D.N.A. server is not running, so it cannot receive the '
+          'login at Frontier. Most likely another program uses port 7500, '
+          'which E.D.N.A. needs: close that program and restart E.D.N.A.':
+      'Der E.D.N.A.-Server läuft nicht und kann die Anmeldung bei Frontier '
+      'daher nicht empfangen. Wahrscheinlich belegt ein anderes Programm '
+      'Port 7500, den E.D.N.A. braucht: dieses Programm schließen und '
+      'E.D.N.A. neu starten.',
   'The login did not work.': 'Die Anmeldung hat nicht funktioniert.',
+  'Frontier is busy and asked E.D.N.A. to wait. Try again in a few '
+          'minutes.':
+      'Frontier ist ausgelastet und hat E.D.N.A. gebeten zu warten. In ein '
+      'paar Minuten erneut versuchen.',
+  'This Frontier account has no Elite Dangerous game account. Log in '
+          'with the account the game is played with.':
+      'Dieses Frontier-Konto hat kein Spielkonto für Elite Dangerous. Mit '
+      'dem Konto anmelden, mit dem das Spiel gespielt wird.',
 
   // Input.
   'The key bindings in {path} cannot be read: {error}':

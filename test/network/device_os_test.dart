@@ -4,6 +4,8 @@ import 'package:edna/network/trust.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:edna/secrets/secrets.dart' show Secrets;
+import '../secrets/memory_secret_store.dart' show MemorySecretStore;
 
 void main() {
   test('the operating system follows the platform', () {
@@ -57,7 +59,9 @@ void main() {
     'a peer paired by an older version learns the operating system later',
     () async {
       SharedPreferences.setMockInitialValues({});
-      final trust = EdnaTrust.separate();
+      final trust = EdnaTrust.separate(
+        secrets: Secrets(store: MemorySecretStore()),
+      );
       await trust.initialize();
       await trust.rememberServer(
         const PairedPeer(

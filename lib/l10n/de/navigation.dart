@@ -19,7 +19,6 @@ const Map<String, String> deNavigation = {
   'No station nearby is known to buy it.':
       'Keine Station in der Nähe kauft es bekanntermaßen.',
   '{ly} ly': '{ly} Lj',
-  'Outfitting & Shipyard': 'Ausrüster & Werft',
   'Outfitting': 'Ausrüster',
   'Shipyard': 'Werft',
   'Search': 'Suche',
@@ -28,7 +27,6 @@ const Map<String, String> deNavigation = {
   'Finance': 'Finanzen',
   'Jump': 'Sprung',
   'Fleet Carrier': 'Flottenträger',
-  'Jumps, Tritium & Services': 'Sprünge, Tritium & Dienste',
   'No fleet carrier known yet. Open the carrier management in the game.':
       'Noch kein Flottenträger bekannt. Öffne die Carrier-Verwaltung im Spiel.',
   'Jump to {system}': 'Sprung nach {system}',
@@ -52,7 +50,6 @@ const Map<String, String> deNavigation = {
       'Außerdienststellung: verschrottet {time}',
   'Decommissioning is pending.': 'Die Außerdienststellung steht bevor.',
   'Bookmarks': 'Lesezeichen',
-  'Places to Find Again': 'Orte zum Wiederfinden',
   'Near bookmark: {name}': 'In der Nähe des Lesezeichens: {name}',
   '{distance} m away': '{distance} m entfernt',
   'Name of the bookmark': 'Name des Lesezeichens',
@@ -81,7 +78,6 @@ const Map<String, String> deNavigation = {
   'Spansh found no route.': 'Spansh hat keine Route gefunden.',
   'Suite': 'Suite',
   'Gallery': 'Galerie',
-  'Screenshots Taken': 'Aufgenommene Screenshots',
   'No photos found. Screenshots taken in the game show up here.':
       'Keine Fotos gefunden. Im Spiel aufgenommene Screenshots erscheinen hier.',
   'reduced size, the original is on the server':
@@ -89,7 +85,6 @@ const Map<String, String> deNavigation = {
   'Local': 'Lokal',
   'Local News': 'Lokale Nachrichten',
   'Galnet, Frontier & Local News': 'Galnet, Frontier & lokale Nachrichten',
-  'System & Station Bulletin': 'System- & Stationsbericht',
   'No local news yet. Jump or dock to get some.':
       'Noch keine lokalen Nachrichten. Spring oder docke, um welche zu bekommen.',
   'Type': 'Typ',
@@ -130,7 +125,6 @@ const Map<String, String> deNavigation = {
   'ls': 'ls',
   'Nearest Interstellar Factors': 'Nächste Interstellar Factors',
   'Locker': 'Spind',
-  'Ship Locker & Backpack': 'Schiffsspind & Rucksack',
   'Ship locker': 'Schiffsspind',
   'Backpack': 'Rucksack',
   'Items': 'Gegenstände',
@@ -150,7 +144,6 @@ const Map<String, String> deNavigation = {
   'Grade': 'Grad',
   'Fill level': 'Füllstand',
   'No materials.': 'Keine Materialien.',
-  'Raw, Manufactured & Encoded': 'Roh, gefertigt & kodiert',
   'CMDR': 'CMDR',
   'Ship': 'Schiff',
   'SRV': 'SRV',

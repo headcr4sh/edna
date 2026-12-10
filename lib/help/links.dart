@@ -155,6 +155,12 @@ const List<EdnaLinkSection> ednaLinks = [
       'Tracks on-foot materials, engineering blueprints and wishlists.',
       'https://github.com/jixxed/ed-odyssey-materials-helper',
     ),
+    EdnaLink(
+      'EDDA',
+      'Copilot for route planning, voice alerts and trading; free and open '
+          'source, for Windows (Linux in alpha).',
+      'https://edda-app.com/',
+    ),
   ]),
   EdnaLinkSection('tools', Icons.build_outlined, [
     EdnaLink(
@@ -171,6 +177,12 @@ const List<EdnaLinkSection> ednaLinks = [
       'EDAstro',
       'Maps and statistics drawn from the data of the community.',
       'https://edastro.com',
+    ),
+    EdnaLink(
+      'Raven Colonial',
+      'Plans colonised systems and tracks construction sites and fleet '
+          'carrier cargo, together with other commanders.',
+      'https://ravencolonial.com/',
     ),
   ]),
 ];

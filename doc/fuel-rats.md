@@ -27,28 +27,27 @@ file.
 | What | Code |
 |---|---|
 | Opens `https://fuelrats.com/i-need-fuel` in the browser | `lib/emergency/emergency_services.dart`, `lib/emergency/open_link.dart` |
-| Fetches the logo once and keeps it with its ETag. It checks again after 24 h, or after 15 min when the fetch failed | `lib/emergency/logo_cache.dart` |
-| Serves the logo to its clients | `lib/emergency/logo_server.dart` |
+| Fetches the logo once and keeps it with its ETag. It checks again after 24 h, or after 15 min when the fetch failed. Only an instance with external access asks the website, with E.D.N.A.'s `User-Agent`; a client instance asks its E.D.N.A. server the same way | `lib/emergency/logo_cache.dart` |
+| Serves the logo to its paired clients only: apps by their certificate, browsers by their token | `lib/emergency/logo_server.dart`, `lib/network/websocket_server.dart` |
 | Keeps the player's nickname, never a password | `lib/emergency/rescue_accounts.dart` |
 
 E.D.N.A. has no IRC client: the request itself is made on the website.
 
 ## The rules E.D.N.A. keeps
 
-- Nicknames are checked against the rules above before they are stored. The
-  suggested nickname follows the name in the game.
+- Nicknames are checked against the rules above before they are stored: at
+  most 29 characters. The suggested nickname follows the name in the game
+  and is cut to 29 characters too, so it always passes the check.
 - Passwords are never asked for or stored.
-- The logo is fetched rarely, and only when it changed (ETag).
+- The logo is fetched rarely, and only when it changed (ETag), by the
+  server alone (`ExternalAccess`), and with E.D.N.A.'s `User-Agent`.
+- The logo is handed on only to clients paired with the server.
 
 ## Known gaps
 
-Found on 2026-12-09, not fixed yet:
-
-1. **The logo bypasses `ExternalAccess`**: `LogoCache` fetches it even when
-   external access is off, and without a `User-Agent`.
-2. **The logo is served again without authentication** by `logo_server.dart`.
-3. **The nickname check allows 29 characters**, but the nickname derived from
-   the commander name can have 30.
+None known as of 2026-12-10. The gaps found on 2026-12-09 (logo fetched
+without `ExternalAccess` and `User-Agent`, logo served without
+authentication, nickname derived with 30 characters) are fixed.
 
 ## Changing anything here
 

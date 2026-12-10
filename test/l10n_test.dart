@@ -1,3 +1,4 @@
+import 'dart:convert' show jsonDecode;
 import 'dart:io';
 
 import 'package:edna/l10n/de/all.dart';
@@ -52,6 +53,47 @@ void main() {
       }
     }
     expect(missing, isEmpty, reason: missing.join('\n'));
+  });
+
+  test('every German translation is of a text still used', () {
+    // Every string literal of the code (adjacent ones joined, comments left
+    // out) and every string of the data files: tr() may be given either.
+    final used = <String>{};
+    final literals = RegExp(
+      r'''(?:r?(['"])(?:\\.|(?!\1).)*\1\s*)+''',
+      dotAll: true,
+    );
+    final files = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .where((f) => !f.path.startsWith('lib/l10n/de/'));
+    for (final file in files) {
+      final source = file
+          .readAsLinesSync()
+          .where((l) => !l.trimLeft().startsWith('//'))
+          .join('\n');
+      for (final m in literals.allMatches(source)) {
+        if (_literal(m.group(0)!) case final text?) used.add(text);
+      }
+      // tr('…') inside the interpolation of another literal.
+      for (final m in RegExp(r'\btr\(').allMatches(source)) {
+        if (_literal(source.substring(m.end)) case final text?) used.add(text);
+      }
+    }
+    void strings(final Object? json) => switch (json) {
+      final String s => used.add(s),
+      final List<Object?> l => l.forEach(strings),
+      final Map<String, Object?> m => m.values.forEach(strings),
+      _ => null,
+    };
+    for (final file in Directory('assets').listSync(recursive: true)) {
+      if (file is File && file.path.endsWith('.json')) {
+        strings(jsonDecode(file.readAsStringSync()));
+      }
+    }
+    final unused = germanStrings.keys.where((k) => !used.contains(k)).toList();
+    expect(unused, isEmpty, reason: unused.join('\n'));
   });
 
   test('translations keep their placeholders', () {

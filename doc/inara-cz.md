@@ -54,8 +54,9 @@ working.
 minute at the most: players run several applications at once, all updating
 the same profile.
 
-- `InaraThrottle` puts every request of E.D.N.A. to Inara - uploads, key
-  checks, everything - at least 30 s apart - `lib/inara/inara_throttle.dart`.
+- `inaraLimiter` puts every request of E.D.N.A. to Inara - uploads, key
+  checks, everything - at least 30 s apart - `lib/inara/inara_api.dart`, a
+  `RateLimiter` (`lib/network/rate_limiter.dart`).
 
 ### Retry with reasonable pauses, never spam
 *API documentation.* On empty or failed answers, try again later, with
@@ -64,7 +65,7 @@ reasonable timeouts and retry rates; no retries every second.
 - After an HTTP error, no answer, or a batch refused as a whole (e.g. an
   invalid key), nothing goes to Inara for 5 min, doubling up to 1 h; a
   `Retry-After` of Inara is honoured (up to a day). A new key lifts the
-  pause - `InaraThrottle`.
+  pause - `inaraLimiter`.
 - Events Inara did not take are dropped, not sent again - `Inara._flush`.
 
 ### Events are not the journal one to one; nothing twice
@@ -107,6 +108,8 @@ Not a rule of Inara, but what keeps E.D.N.A. from sending what it should not:
 - Events go to the account of the key only if its commander is the commander
   of the journal (`CommanderMatch`); otherwise they are dropped.
 - Only the instance in server mode, which reads the journal, talks to Inara.
+- The key is kept in the credential store of the system, never in plain
+  text (`Secrets`, `lib/secrets/`; see `frontier.md` for the stores).
 
 ## Changing anything here
 

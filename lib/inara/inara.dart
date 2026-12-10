@@ -15,9 +15,8 @@ import '../player_journal/player_journal.dart'
         PlayerJournalRankEventRecord,
         PlayerJournalShutdownEventRecord,
         PlayerJournalStatisticsEventRecord;
-import 'inara_api.dart' show InaraApi, InaraEvent;
+import 'inara_api.dart' show InaraApi, InaraEvent, inaraLimiter;
 import 'inara_cache.dart' show InaraCache;
-import 'inara_throttle.dart' show InaraThrottle;
 
 /// How often E.D.N.A. sends what it collected from the journal to Inara at
 /// most, see `Inara._onEvent`.
@@ -429,7 +428,7 @@ class Inara with ChangeNotifier {
       await _cache.clear();
       // A pause after failures of the old key - an invalid one, say - is no
       // reason to keep the new one waiting.
-      InaraThrottle.instance.reset();
+      inaraLimiter.reset();
     }
     _apiKey = apiKey;
     return _api = InaraApi(apiKey: apiKey, cache: _cache);

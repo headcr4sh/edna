@@ -90,6 +90,7 @@ final class ConstructionDepot {
     required this.updated,
     this.station,
     this.system,
+    this.systemAddress,
     this.progress = 0,
     this.complete = false,
     this.failed = false,
@@ -108,6 +109,9 @@ final class ConstructionDepot {
   /// `null` if the player was not seen docking there.
   final String? station;
   final String? system;
+
+  /// The `SystemAddress` of [system], which names it at Raven Colonial.
+  final int? systemAddress;
 
   /// From 0 to 1.
   final double progress;
@@ -137,6 +141,7 @@ final class ConstructionDepot {
   ConstructionDepot copyWith({
     final String? station,
     final String? system,
+    final int? systemAddress,
     final List<ConstructionResource>? resources,
     final Map<String, int>? contributed,
     final DateTime? lastContribution,
@@ -145,6 +150,7 @@ final class ConstructionDepot {
     updated: updated,
     station: station ?? this.station,
     system: system ?? this.system,
+    systemAddress: systemAddress ?? this.systemAddress,
     progress: progress,
     complete: complete,
     failed: failed,
@@ -158,6 +164,7 @@ final class ConstructionDepot {
     'updated': updated.toUtc().toIso8601String(),
     'station': ?station,
     'system': ?system,
+    'systemAddress': ?systemAddress,
     'progress': progress,
     if (complete) 'complete': true,
     if (failed) 'failed': true,
@@ -178,6 +185,9 @@ final class ConstructionDepot {
       updated: updated,
       station: j['station'] is String ? j['station'] as String : null,
       system: j['system'] is String ? j['system'] as String : null,
+      systemAddress: j['systemAddress'] is num
+          ? (j['systemAddress'] as num).toInt()
+          : null,
       progress: j['progress'] is num ? (j['progress'] as num).toDouble() : 0,
       complete: j['complete'] == true,
       failed: j['failed'] == true,
@@ -324,8 +334,9 @@ class ColonisationTracker {
   ColonisationState _state = const ColonisationState();
   ColonisationState get state => _state;
 
-  /// The names of the stations the player docked at, by market.
-  final Map<int, (String?, String?)> _docks = {};
+  /// The names of the stations the player docked at, and of their systems
+  /// with their address, by market.
+  final Map<int, (String?, String?, int?)> _docks = {};
 
   /// Events which came while [load] was reading: applied after it, so that
   /// the file does not overwrite them.
@@ -464,13 +475,22 @@ class ColonisationTracker {
     final station =
         _s(json['StationName_Localised']) ?? _s(json['StationName']);
     final system = _s(json['StarSystem']);
-    _docks[id.toInt()] = (station, system);
+    final address = json['SystemAddress'] is num
+        ? (json['SystemAddress'] as num).toInt()
+        : null;
+    _docks[id.toInt()] = (station, system, address);
     // A site known from an earlier run, now with its name.
     final i = _state.depots.indexWhere((d) => d.marketId == id.toInt());
     if (i < 0) return;
     final d = _state.depots[i];
-    if (d.station == station && d.system == system) return;
-    _replace(d.copyWith(station: station, system: system));
+    if (d.station == station &&
+        d.system == system &&
+        d.systemAddress == address) {
+      return;
+    }
+    _replace(
+      d.copyWith(station: station, system: system, systemAddress: address),
+    );
   }
 
   void _depot(final Map<String, dynamic> json, final DateTime at) {
@@ -489,6 +509,7 @@ class ColonisationTracker {
         updated: at,
         station: names?.$1 ?? old?.station,
         system: names?.$2 ?? old?.system,
+        systemAddress: names?.$3 ?? old?.systemAddress,
         progress: json['ConstructionProgress'] is num
             ? (json['ConstructionProgress'] as num).toDouble()
             : old?.progress ?? 0,

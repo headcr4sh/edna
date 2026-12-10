@@ -76,7 +76,6 @@ class ChatView extends StatefulWidget {
 class _ChatViewState extends State<ChatView> {
   late final CommanderDirectory _directory =
       widget.directory ?? CommanderDirectory();
-  final Map<String, Future<CommanderInfo>> _commanders = {};
   final _search = TextEditingController();
 
   @override
@@ -107,9 +106,6 @@ class _ChatViewState extends State<ChatView> {
     _search.text = name;
     return true;
   }
-
-  Future<CommanderInfo> _info(final String name) =>
-      _commanders.putIfAbsent(name, () => _directory.lookup(name));
 
   /// Opens what is known of the commander [name]; coming back with "show in
   /// comms" the chat shows what they said.
@@ -190,7 +186,7 @@ class _ChatViewState extends State<ChatView> {
                   itemCount: shown.length,
                   itemBuilder: (context, i) => shown[i].isEvent
                       ? _EventLine(message: shown[i])
-                      : _Bubble(message: shown[i], info: _info, open: _open),
+                      : _Bubble(message: shown[i], open: _open),
                 ),
         ),
       ],
@@ -289,14 +285,9 @@ class _EventLine extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({
-    required this.message,
-    required this.info,
-    required this.open,
-  });
+  const _Bubble({required this.message, required this.open});
 
   final ChatMessage message;
-  final Future<CommanderInfo> Function(String name) info;
 
   /// Opens the details of a commander.
   final void Function(String name) open;
@@ -361,40 +352,6 @@ class _Bubble extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (m.commander case final name?)
-                  FutureBuilder<CommanderInfo>(
-                    future: info(name),
-                    builder: (context, snapshot) {
-                      final data = snapshot.data;
-                      if (data == null || data.isEmpty) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 2,
-                          children: [
-                            for (final d in CommanderInfo.disciplines)
-                              if (data.ranks[d] case final rank?)
-                                if (const {
-                                  'Combat',
-                                  'Trade',
-                                  'Explore',
-                                  'Exobiologist',
-                                }.contains(d))
-                                  Text(
-                                    '${tr(d)}: $rank',
-                                    key: ValueKey('rank-$name-$d'),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
                 const SizedBox(height: 6),
                 SelectableText(
                   m.text,

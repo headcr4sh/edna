@@ -83,10 +83,6 @@ class PlayerJournal with ChangeNotifier {
     return result;
   }
 
-  /// Forgets what [linuxJournalPath] found, for tests.
-  @visibleForTesting
-  static void forgetLinuxJournal() => _linuxJournal = null;
-
   /// The directory of the journal, `null` while it does not exist - e.g.
   /// because the game was never started on this machine.
   static Directory? localJournalPath() {

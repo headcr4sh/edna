@@ -1,7 +1,6 @@
 /// The German texts of the fleet & carrier page (Frontier Companion API).
 const Map<String, String> deFleet = {
   'Fleet & Carrier': 'Flotte & Carrier',
-  'Ships, Carrier & Goals': 'Schiffe, Carrier & Ziele',
   '{n} ships': '{n} Schiffe',
   'Log in at Frontier in the settings of the E.D.N.A. instance '
           'which reads the journal to see all your ships, your fleet '

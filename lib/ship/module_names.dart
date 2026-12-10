@@ -196,11 +196,3 @@ String moduleName(final String item) {
   }
   return item.isEmpty ? item : _capitalised(item);
 }
-
-/// The English names `moduleName` knows - for the German table.
-Iterable<String> get moduleBaseNames => [
-  ..._internal.values,
-  ..._hardpoints.values,
-  ..._mounts.values,
-  ..._sizes.values,
-];

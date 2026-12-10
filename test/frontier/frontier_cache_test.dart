@@ -33,7 +33,7 @@ void main() {
     expect(await FrontierCache().read(url), <String, Object?>{
       'firstname': 'Hull',
     });
-    expect(await FrontierCache().urls(), <String>[url]);
+    expect(await FrontierCache().keys(), <String>[url]);
     expect(
       await FrontierCache().read('https://api.frontierstore.net/other'),
       isNull,
@@ -59,7 +59,7 @@ void main() {
     await FrontierCache().write(url, <String, Object?>{'firstname': 'New'});
 
     expect(await FrontierCache().read(url), containsPair('firstname', 'New'));
-    expect(await FrontierCache().urls(), <String>[url]);
+    expect(await FrontierCache().keys(), <String>[url]);
   });
 
   test('logging out throws every answer away', () async {
@@ -68,7 +68,7 @@ void main() {
     await FrontierCache().clear();
 
     expect(await FrontierCache().read(url), isNull);
-    expect(await FrontierCache().urls(), isEmpty);
+    expect(await FrontierCache().keys(), isEmpty);
   });
 
   test(
@@ -78,7 +78,7 @@ void main() {
       frontierCacheFile = () => File(dir.path);
 
       expect(await FrontierCache().read(url), isNull);
-      expect(await FrontierCache().urls(), isEmpty);
+      expect(await FrontierCache().keys(), isEmpty);
       await FrontierCache().write(url, <String, Object?>{'firstname': 'Hull'});
     },
   );

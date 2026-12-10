@@ -56,8 +56,9 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
 
   Future<List<IntraResult>>? _results;
 
-  /// The place [_results] were searched around.
-  String? _searchedFrom;
+  /// The place [_results] were searched around; their distances are from
+  /// there.
+  GalaxySystem? _searchedFrom;
 
   static const _ranges = <double?>[25, 50, 100, 200, null];
 
@@ -70,14 +71,22 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
   @override
   void didUpdateWidget(final BountyHuntingView old) {
     super.didUpdateWidget(old);
-    // Once the position of the player becomes known, or they jumped, the
-    // results are of another place: search again.
-    if (widget.from?.name != _searchedFrom) _search();
+    // Once the position of the player becomes known, or they went far, the
+    // results are of another place: search again. A short jump keeps them,
+    // I.N.T.R.A. would answer much the same.
+    final from = widget.from;
+    final searched = _searchedFrom;
+    if (from == null
+        ? searched != null
+        : searched == null ||
+              from.distanceTo(searched) > intraSearchAgainLy(_range)) {
+      _search();
+    }
   }
 
   void _search() {
     final from = widget.from;
-    _searchedFrom = from?.name;
+    _searchedFrom = from;
     final query = IntraQuery(
       mode: _mode,
       x: from?.x,
@@ -151,10 +160,10 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
               ],
             ),
             Text(
-              widget.from == null
+              _searchedFrom == null
                   ? tr('Your position is not known: the best places anywhere.')
                   : tr('Around {system}, best first.', {
-                      'system': widget.from!.name,
+                      'system': _searchedFrom!.name,
                     }),
               style: text.bodySmall,
             ),

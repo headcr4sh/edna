@@ -68,6 +68,29 @@ void main() {
     expect(ErrorLog.instance.records.single.count, 3);
   });
 
+  test('errors naming an address with a key are redacted', () async {
+    final client = LoggingClient(
+      MockClient((req) async => throw http.ClientException('offline', req.url)),
+    );
+    await expectLater(
+      client.get(
+        Uri.parse(
+          'https://www.edsm.net/api-commander-v1/get-credits'
+          '?commanderName=Jameson&apiKey=SECRET',
+        ),
+      ),
+      throwsA(isA<http.ClientException>()),
+    );
+    final entries = await LogStore.instance.query(LogStream.edsm);
+    expect(entries.map((e) => e.message).join('\n'), isNot(contains('SECRET')));
+    expect(ErrorLog.instance.records.single.message, isNot(contains('SECRET')));
+    expect(ErrorLog.instance.records.single.message, contains('apiKey=***'));
+    expect(
+      LoggingClient.redactText('x, uri=https://a.b/c?apiKey=k1&name=n'),
+      'x, uri=https://a.b/c?apiKey=***&name=n',
+    );
+  });
+
   test('hosts are told apart', () {
     expect(LogStream.ofHost('www.edsm.net'), LogStream.edsm);
     expect(LogStream.ofHost('eddn.edcd.io'), LogStream.eddn);

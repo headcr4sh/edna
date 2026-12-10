@@ -33,6 +33,8 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.screenshot => const Duration(days: 30),
   // Frontier posts a few times a month; update notes are long.
   DataKind.frontierNews => const Duration(hours: 1),
+  // Commanders deliver all day long; Raven Colonial counts as they go.
+  DataKind.ravenProject => const Duration(minutes: 5),
 };
 
 /// Where data of the internet comes from, on servers and clients alike.
@@ -50,7 +52,10 @@ class RemoteData {
               ? null
               : ResponseCache(
                   file: () => ednaDataFile('remote_data.db'),
-                  maxAge: const Duration(days: 7),
+                  // Each read names its own age, see [dataTtl]; what is
+                  // older than the oldest believed goes, see `keepFor`.
+                  maxAge: const Duration(days: 30),
+                  keepFor: const Duration(days: 30),
                   table: 'remote_data',
                 ));
 
@@ -72,14 +77,26 @@ class RemoteData {
 
   static const _forever = Duration(days: 36500);
 
+  /// The questions being answered, so that the same one asked again
+  /// meanwhile waits for that answer instead of being sent once more.
+  final Map<String, Future<Object?>> _inFlight = {};
+
   /// The data of [kind] for [params]: from the cache while that is fresh,
   /// otherwise from the source - and from an outdated cache entry if the
   /// source cannot be reached. Throws if there is nothing at all.
-  Future<Object?> get(
+  Future<Object?> get(final DataKind kind, final Map<String, Object?> params) {
+    final key = '${kind.name}:${jsonEncode(params)}';
+    return _inFlight[key] ??= _get(key, kind, params).whenComplete(() {
+      // Not `=>`: the removed future would be waited for - by itself.
+      _inFlight.remove(key);
+    });
+  }
+
+  Future<Object?> _get(
+    final String key,
     final DataKind kind,
     final Map<String, Object?> params,
   ) async {
-    final key = '${kind.name}:${jsonEncode(params)}';
     final fresh = await _read(key, dataTtl(kind));
     if (fresh != null) {
       return fresh.value;

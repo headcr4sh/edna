@@ -4,10 +4,10 @@ import 'dart:io' show File;
 
 import 'package:edna/network/response_cache.dart'
     show ResponseCache, ednaDataFile;
-import 'package:edna/edsm/edsm_throttle.dart' show EdsmClient;
+import 'package:edna/edsm/edsm_client.dart' show EdsmClient, redactError;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/system_map/system_body.dart';
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
@@ -86,7 +86,7 @@ class EdsmApi {
               'systemName': systemName,
             }),
             // Generic on purpose: nothing about the player goes to EDSM.
-            headers: {'User-Agent': 'E.D.N.A./$ednaVersion'},
+            headers: {'User-Agent': ednaUserAgent},
           )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
@@ -100,7 +100,7 @@ class EdsmApi {
       await _cache.write(key, body);
       return _parse(body, EdsmStatus.ok);
     } on Object catch (error) {
-      debugPrint('E.D.N.A. EDSM: bodies of $systemName: $error');
+      debugPrint('E.D.N.A. EDSM: bodies of $systemName: ${redactError(error)}');
       final stale = await _cache.read(key, maxAge: const Duration(days: 3650));
       return stale == null
           ? const EdsmBodies(EdsmStatus.unavailable)
@@ -144,7 +144,7 @@ class EdsmApi {
               'radius': '$radius',
               'showCoordinates': '1',
             }),
-            headers: {'User-Agent': 'E.D.N.A./$ednaVersion'},
+            headers: {'User-Agent': ednaUserAgent},
           )
           .timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
@@ -157,7 +157,9 @@ class EdsmApi {
       await _cache.write(key, body);
       return parse(body);
     } on Object catch (error) {
-      debugPrint('E.D.N.A. EDSM: systems near $systemName: $error');
+      debugPrint(
+        'E.D.N.A. EDSM: systems near $systemName: ${redactError(error)}',
+      );
       final stale = await _cache.read(key, maxAge: const Duration(days: 3650));
       return stale == null ? const [] : parse(stale);
     }
@@ -229,7 +231,7 @@ class EdsmApi {
     if (fresh != null) return fresh;
     try {
       final response = await _client
-          .get(uri, headers: {'User-Agent': 'E.D.N.A./$ednaVersion'})
+          .get(uri, headers: {'User-Agent': ednaUserAgent})
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
         throw http.ClientException('EDSM answered ${response.statusCode}');
@@ -238,7 +240,7 @@ class EdsmApi {
       await _cache.write(key, body);
       return body;
     } on Object catch (error) {
-      debugPrint('E.D.N.A. EDSM: ${uri.path} $key: $error');
+      debugPrint('E.D.N.A. EDSM: ${uri.path} $key: ${redactError(error)}');
       return _cache.read(key, maxAge: const Duration(days: 3650));
     }
   }

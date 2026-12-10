@@ -39,32 +39,44 @@ clients ask their server.
 Without published rules, the ones every polite client keeps:
 
 ### Identify the software
-- Every request carries `User-Agent: E.D.N.A./<version>`, nothing about the
-  player.
+- Every request carries `User-Agent: E.D.N.A./<version> (+<contact URL>)`
+  (`ednaUserAgent`, `lib/version.dart`), nothing about the player; the
+  version never reads `undefined`.
 
 ### Ask as rarely as possible
 - Answers are cached: station searches 30 min, system searches 1 day, routes
   6 h (`RemoteData`, `lib/data/remote_data.dart`); a stale answer is shown when
   Spansh fails.
+- The same question asked again while it is being answered is not sent a
+  second time: it waits for the first answer (`RemoteData.get`).
 - Searches run when the player opens the search, taps or opens a
   commodity of a construction site, not in the background.
 
+### Ask one thing at a time
+- Requests start at least 1 s apart (`RateLimiter`,
+  `lib/network/rate_limiter.dart`, the one limiter of every service).
+- After `429` or `503` Spansh is not asked again for 1 min, doubling up to
+  30 min while it keeps answering so - or until the time of its
+  `Retry-After` (seconds or an HTTP date, at most a day), if that is later. Requests meanwhile fail at once and
+  fall back to the cache.
+
 ### Poll route jobs gently
-- A route job is polled every 2 s for at most 3 minutes, then given up.
+- A route job is first polled after 2 s; the wait grows by half each time
+  up to 10 s, and is at least as long as a `Retry-After`. After 3 minutes the
+  job is given up.
+- `/api/results/{job}` answers `404` for a job it does not know. A new job
+  may not be known for a moment, so a `404` is tried again, but three in a
+  row end the wait (`DirectFetchers.spanshUnknownJobPolls`).
 - Failures are not retried automatically.
+- Errors name the host and the status, never the whole address.
 
 ## Known gaps
 
-Found on 2026-12-09, not fixed yet:
+Found on 2026-12-09; what remains on 2026-12-10:
 
-1. **No rate limit and no de-duplication**: unlike EDSM, nothing spaces the
-   requests to Spansh, and identical requests at the same time each go out.
-2. **Fixed polling** every 2 s without backoff; `404` is taken as "still
-   working" until the 3 minutes are up.
-3. **No `Retry-After` handling** for `429`/`503`.
-4. **The `User-Agent` has no contact address** and can read
-   `E.D.N.A./undefined` when the build has no version name.
-5. **The fields of the galaxy plotter are not verified.**
+1. **The fields of the galaxy plotter are not verified**: `/api/generic/route`
+   is defined but not used, and its form has not been checked against the
+   website.
 
 ## Changing anything here
 

@@ -1,6 +1,5 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
-  'Honk, Scan, Map & Sample': 'Honken, Scannen, Kartieren & Proben',
   'Jump to a system: its survey starts here.':
       'Springe in ein System: Seine Erkundung beginnt hier.',
   'Honk': 'Honken',

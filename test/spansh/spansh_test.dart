@@ -4,6 +4,7 @@ import 'package:edna/data/direct_fetchers.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/external_access.dart';
 import 'package:edna/network/protocol.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ DirectFetchers fetchers(
   }),
   spanshPollInterval: const Duration(milliseconds: 1),
   spanshJobTimeout: const Duration(milliseconds: 200),
+  minGap: Duration.zero,
 );
 
 void main() {
@@ -150,6 +152,80 @@ void main() {
       ).fetch(DataKind.spanshRoute, {'route': 'nope', 'form': {}}),
       throwsArgumentError,
     );
+  });
+
+  test('route jobs are polled less and less often', () {
+    fakeAsync((async) {
+      final polled = <Duration>[];
+      final f = DirectFetchers(
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            return http.Response('{"job":"J"}', 202);
+          }
+          polled.add(async.elapsed);
+          return http.Response('{"status":"queued"}', 200);
+        }),
+        minGap: Duration.zero,
+      );
+      Object? error;
+      f
+          .fetch(DataKind.spanshRoute, {'route': 'neutron', 'form': {}})
+          .catchError((final Object e) => error = e);
+      async.elapse(const Duration(seconds: 40));
+      final gaps = [
+        for (var i = 1; i < polled.length; i++) polled[i] - polled[i - 1],
+      ];
+      expect(polled.first, const Duration(seconds: 2));
+      expect(gaps.first, const Duration(seconds: 3));
+      expect(gaps.last, const Duration(seconds: 10));
+      expect(polled.length, lessThan(10));
+      expect(error, isNull);
+    });
+  });
+
+  test('an unknown route job is given up after a few tries', () async {
+    var polls = 0;
+    await expectLater(
+      fetchers((r) async {
+        if (r.method == 'POST') return http.Response('{"job":"X"}', 202);
+        polls++;
+        return http.Response('{"error":"Job not found"}', 404);
+      }, []).fetch(DataKind.spanshRoute, {'route': 'neutron', 'form': {}}),
+      throwsA(isA<http.ClientException>()),
+    );
+    expect(polls, DirectFetchers.spanshUnknownJobPolls);
+  });
+
+  test('a route job waits as long as Spansh asks', () {
+    fakeAsync((async) {
+      final polled = <Duration>[];
+      final f = DirectFetchers(
+        client: MockClient((request) async {
+          if (request.method == 'POST') {
+            return http.Response('{"job":"J"}', 202);
+          }
+          polled.add(async.elapsed);
+          return polled.length == 1
+              ? http.Response('', 429, headers: {'retry-after': '30'})
+              : http.Response('{"result":{"ok":1}}', 200);
+        }),
+        minGap: Duration.zero,
+        clock: () => DateTime.utc(2026, 12, 10).add(async.elapsed),
+      );
+      Object? result;
+      f
+          .fetch(DataKind.spanshRoute, {'route': 'neutron', 'form': {}})
+          .then((r) => result = r);
+      // 30 s asked for, but never less than the first pause of a minute.
+      async.elapse(const Duration(minutes: 2));
+      expect(result, {'ok': 1});
+      expect(
+        polled[1] - polled[0],
+        greaterThanOrEqualTo(const Duration(seconds: 30)),
+      );
+      // Meanwhile nothing else is sent to Spansh.
+      expect(polled, hasLength(2));
+    });
   });
 
   test('a client instance may not talk to Spansh', () async {

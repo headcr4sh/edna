@@ -5,9 +5,9 @@ import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
-import 'package:edna/edsm/edsm_throttle.dart';
+import 'package:edna/edsm/edsm_client.dart';
 import 'package:http/http.dart' as http;
 
 /// The account of the player at EDSM, as far as E.D.N.A. uses it: the API key
@@ -128,7 +128,7 @@ class EdsmAccount with ChangeNotifier {
     if (_checked?.key != key || _checked?.name != name) return;
     if (result == CommanderMatch.unavailable) {
       _checked = null;
-      final blocked = EdsmThrottle.instance.blockedUntil;
+      final blocked = edsmLimiter.blockedUntil;
       var at = DateTime.now().add(retryAfter);
       if (blocked != null && blocked.isAfter(at)) at = blocked;
       _retryAt = at;
@@ -147,7 +147,7 @@ class EdsmAccount with ChangeNotifier {
               'commanderName': name,
               'apiKey': key,
             }),
-            headers: {'User-Agent': 'E.D.N.A./$ednaVersion'},
+            headers: {'User-Agent': ednaUserAgent},
           )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
@@ -160,7 +160,9 @@ class EdsmAccount with ChangeNotifier {
       if (msgnum == 203) return CommanderMatch.mismatch;
       throw http.ClientException('EDSM answered msgnum $msgnum');
     } on Object catch (error) {
-      debugPrint('E.D.N.A. EDSM: the API key cannot be checked: $error');
+      debugPrint(
+        'E.D.N.A. EDSM: the API key cannot be checked: ${redactError(error)}',
+      );
       return CommanderMatch.unavailable;
     } finally {
       client.close();

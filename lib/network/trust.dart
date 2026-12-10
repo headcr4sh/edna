@@ -3,6 +3,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'package:edna/network/device_name.dart';
 import 'package:edna/network/device_os.dart' show normalizeOperatingSystem;
 import 'package:edna/network/identity.dart';
+import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -105,18 +106,22 @@ final class PairedPeer {
 /// and `pairWithServer`, and rests on certificate fingerprints afterwards:
 /// a server only lets clients in whose fingerprint it remembers, and a client
 /// only talks to servers whose fingerprint it remembers.
-/// shortcut: the private key lives in the preferences of the app, unprotected
-/// like the Frontier tokens - move both into the platform key store.
+/// The identity holds the private key of this instance: it is kept in the
+/// credential store of the system, see [Secrets], like every secret.
 class EdnaTrust extends ChangeNotifier {
   static final EdnaTrust _instance = EdnaTrust._internal();
 
   factory EdnaTrust() => _instance;
 
-  EdnaTrust._internal();
+  EdnaTrust._internal() : _ownSecrets = null;
 
-  /// A trust store of its own, which tests use to act as a second instance.
+  /// A trust store of its own, which tests use to act as a second instance:
+  /// with [secrets] of its own, too, or it would share the identity.
   @visibleForTesting
-  EdnaTrust.separate();
+  EdnaTrust.separate({required final Secrets secrets}) : _ownSecrets = secrets;
+
+  final Secrets? _ownSecrets;
+  Secrets get _secrets => _ownSecrets ?? Secrets.instance;
 
   SharedPreferences? _preferences;
   EdnaIdentity? _identity;
@@ -134,10 +139,12 @@ class EdnaTrust extends ChangeNotifier {
     _servers = _readPeers(prefs.getString(_pairedServersKey));
     _chosenName = normalizeDeviceName(prefs.getString(_deviceNameKey));
     _defaultName = await defaultDeviceName();
-    _identity = _readIdentity(prefs.getString(_identityKey));
+    final secrets = _secrets;
+    await secrets.load(prefs, const [_identityKey]);
+    _identity ??= _readIdentity(secrets[_identityKey]);
     if (_identity == null) {
       _identity = await EdnaIdentity.generate();
-      await prefs.setString(_identityKey, _writeIdentity(_identity!));
+      await secrets.write(_identityKey, _writeIdentity(_identity!));
     }
     notifyListeners();
     return this;

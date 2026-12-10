@@ -50,6 +50,7 @@ final _docked = _e('Docked', '2025-04-11T08:00:00Z', {
   'StationName': 'Orbital Construction Site: Founders Rest',
   'StationType': 'SpaceConstructionDepot',
   'StarSystem': 'Col 285 Sector PT-Q c5-24',
+  'SystemAddress': 6680922572810,
   'MarketID': 3950995714,
 });
 
@@ -158,6 +159,7 @@ void main() {
     final next = ColonisationTracker(file: file);
     await next.load();
     expect(next.state.toJson(), first.state.toJson());
+    expect(next.state.depots.single.systemAddress, 6680922572810);
     expect(
       ColonisationState.tryFromJson(first.state.toJson()).toJson(),
       first.state.toJson(),

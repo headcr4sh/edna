@@ -1,12 +1,13 @@
 import 'package:edna/l10n/dates.dart' show TimeDisplay;
 import 'dart:async' show unawaited;
-import 'dart:io' show Platform;
 
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
+import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier, Locale;
 import 'package:logger/logger.dart' show Logger;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,11 +25,11 @@ const _appServerIdKey = 'app.serverId';
 const _frontierClientIdKey = 'frontier.clientId';
 const _frontierClientSecretKey = 'frontier.clientSecret';
 const _frontierRedirectUriKey = 'frontier.redirectUri';
-const _frontierSessionKey = 'frontier.session';
 const _inaraApiKey = 'inara.apiKey';
 const _rescueKeyPrefix = 'rescue.';
 const _inaraSendDataKey = 'inara.sendData';
 const _inaraSentUntilKey = 'inara.sentUntil';
+const _edsmSentUntilKey = 'edsm.sentUntil';
 const _edsmApiKey = 'edsm.apiKey';
 const _edsmSendDataKey = 'edsm.sendData';
 const _edsmSendDataSinceKey = 'edsm.sendDataSince';
@@ -44,6 +45,15 @@ const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
 const _miningHighlightsKey = 'mining.highlights';
 const _materialsSortKey = 'materials.sort';
+
+/// The settings which are secrets: kept in the credential store of the
+/// system, see [Secrets].
+const settingsSecretKeys = [
+  _frontierClientSecretKey,
+  _inaraApiKey,
+  _edsmApiKey,
+  _mcpTokenKey,
+];
 
 class EdnaAppSettings with ChangeNotifier {
   static final EdnaAppSettings _instance = EdnaAppSettings._internal();
@@ -61,6 +71,7 @@ class EdnaAppSettings with ChangeNotifier {
     } else {
       _preferences = await SharedPreferences.getInstance();
     }
+    await Secrets.instance.load(_preferences, settingsSecretKeys);
     _isInitialized = true;
     notifyListeners();
     return this;
@@ -114,13 +125,16 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
-  Locale get locale {
+  /// The language chosen for the app, `null` to follow the device (see
+  /// `deviceLocale`) - as well when the language chosen is not one the app
+  /// has (any more).
+  Locale? get locale {
     final languageCode = _isInitialized
         ? _preferences.getString(_appLocaleKey)
         : null;
-    return languageCode == null
-        ? Locale(Platform.localeName)
-        : Locale.fromSubtags(languageCode: languageCode);
+    if (languageCode == null) return null;
+    final locale = Locale.fromSubtags(languageCode: languageCode);
+    return AppLocalizations.supportedLocales.contains(locale) ? locale : null;
   }
 
   String? get journalDirOverride =>
@@ -177,13 +191,9 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
-  /// The OAuth2 client id Frontier issued for E.D.N.A., `null` as long as the
-  /// player did not configure one.
-  ///
-  /// Frontier hands these out per application and asks developers not to ship
-  /// theirs in open source code, see
-  /// <https://hosting.zaonce.net/docs/oauth2/instructions.html>, so every player
-  /// has to enter their own.
+  /// A client id of the player's own for the Frontier login, `null` to log
+  /// in with the one E.D.N.A. ships with (`frontierBuiltInClientId`), as
+  /// most players do.
   String? get frontierClientId =>
       _isInitialized ? _preferences.getString(_frontierClientIdKey) : null;
 
@@ -247,66 +257,15 @@ class EdnaAppSettings with ChangeNotifier {
   ///
   /// This is only ever read by an instance in server mode, which is the one
   /// talking to Frontier, see `FrontierAuth`.
-  String get frontierClientSecret => _isInitialized
-      ? _preferences.getString(_frontierClientSecretKey) ?? ''
-      : '';
+  String get frontierClientSecret =>
+      Secrets.instance[_frontierClientSecretKey] ?? '';
 
-  set frontierClientSecret(final String? secret) {
-    Future<bool> f;
-    if (secret == null || secret.isEmpty) {
-      f = _preferences.remove(_frontierClientSecretKey);
-    } else {
-      f = _preferences.setString(_frontierClientSecretKey, secret);
-    }
-    f.then(
-      (_) {
-        notifyListeners();
-        return true;
-      },
-      onError: (error, stackTrace) {
-        logger.e(
-          'Error while saving settings.',
-          error: error,
-          stackTrace: stackTrace is StackTrace ? stackTrace : null,
-        );
-        return false;
-      },
-    );
-  }
+  set frontierClientSecret(final String? secret) =>
+      _secret(_frontierClientSecretKey, secret);
 
-  /// The Frontier login of the player of this machine, serialized, `null` if
-  /// nobody is logged in.
-  ///
-  /// This holds a refresh token, which is as good as a password for the
-  /// Frontier APIs of the player. It lives in the preferences of the desktop
-  /// build, i.e. unprotected on the machine of the player - the same place
-  /// Elite Dangerous keeps the credentials of the player and the same place
-  /// Frontier expects a standalone installation to keep them.
-  String? get frontierSession =>
-      _isInitialized ? _preferences.getString(_frontierSessionKey) : null;
-
-  set frontierSession(final String? session) {
-    Future<bool> f;
-    if (session == null || session.isEmpty) {
-      f = _preferences.remove(_frontierSessionKey);
-    } else {
-      f = _preferences.setString(_frontierSessionKey, session);
-    }
-    f.then(
-      (_) {
-        notifyListeners();
-        return true;
-      },
-      onError: (error, stackTrace) {
-        logger.e(
-          'Error while saving settings.',
-          error: error,
-          stackTrace: stackTrace is StackTrace ? stackTrace : null,
-        );
-        return false;
-      },
-    );
-  }
+  /// Keeps the secret setting [key] in the credential store, see [Secrets].
+  void _secret(final String key, final String? value) =>
+      _save([Secrets.instance.write(key, value).then((_) => true)]);
 
   /// The API key EDSM knows the commander by, `null` as long as the player
   /// configured none.
@@ -315,29 +274,9 @@ class EdnaAppSettings with ChangeNotifier {
   /// <https://www.edsm.net/en/settings/api>. It belongs to one commander: it is
   /// only used once `EdsmAccount` confirmed that this is the commander of the
   /// journal.
-  String? get edsmApiKey =>
-      _isInitialized ? _preferences.getString(_edsmApiKey) : null;
+  String? get edsmApiKey => Secrets.instance[_edsmApiKey];
 
-  set edsmApiKey(final String? apiKey) {
-    final value = apiKey?.trim();
-    final Future<bool> f = value == null || value.isEmpty
-        ? _preferences.remove(_edsmApiKey)
-        : _preferences.setString(_edsmApiKey, value);
-    f.then(
-      (_) {
-        notifyListeners();
-        return true;
-      },
-      onError: (error, stackTrace) {
-        logger.e(
-          'Error while saving settings.',
-          error: error,
-          stackTrace: stackTrace is StackTrace ? stackTrace : null,
-        );
-        return false;
-      },
-    );
-  }
+  set edsmApiKey(final String? apiKey) => _secret(_edsmApiKey, apiKey?.trim());
 
   /// What the player set up for a rescue group (`fuelRats`, `hullSeals`),
   /// by [field]: `nickname`, the one registered with their account at the
@@ -370,31 +309,9 @@ class EdnaAppSettings with ChangeNotifier {
   /// Inara issues these per application and per account, see
   /// <https://inara.cz/elite/inara-api-docs/>, and knows nothing of the logins
   /// Frontier hands out, so both have to be configured on their own.
-  String? get inaraApiKey =>
-      _isInitialized ? _preferences.getString(_inaraApiKey) : null;
+  String? get inaraApiKey => Secrets.instance[_inaraApiKey];
 
-  set inaraApiKey(final String? apiKey) {
-    Future<bool> f;
-    if (apiKey == null || apiKey.isEmpty) {
-      f = _preferences.remove(_inaraApiKey);
-    } else {
-      f = _preferences.setString(_inaraApiKey, apiKey);
-    }
-    f.then(
-      (_) {
-        notifyListeners();
-        return true;
-      },
-      onError: (error, stackTrace) {
-        logger.e(
-          'Error while saving settings.',
-          error: error,
-          stackTrace: stackTrace is StackTrace ? stackTrace : null,
-        );
-        return false;
-      },
-    );
-  }
+  set inaraApiKey(final String? apiKey) => _secret(_inaraApiKey, apiKey);
 
   /// How dates and times are shown on this device: local time unless the
   /// player chose the game's.
@@ -547,6 +464,26 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
+  /// The time of the newest journal event EDSM took or refused. Nothing of
+  /// the journal at or before it is sent again when the journal is replayed,
+  /// see `EdsmJournalUpload`.
+  DateTime? get edsmSentUntil => _isInitialized
+      ? DateTime.tryParse(_preferences.getString(_edsmSentUntilKey) ?? '')
+      : null;
+
+  set edsmSentUntil(final DateTime? until) {
+    if (!_isInitialized) return;
+    // Not told to the listeners: nothing is shown of it.
+    unawaited(
+      until == null
+          ? _preferences.remove(_edsmSentUntilKey)
+          : _preferences.setString(
+              _edsmSentUntilKey,
+              until.toUtc().toIso8601String(),
+            ),
+    );
+  }
+
   set inaraSendData(final bool enabled) {
     // Switched on: only what happens from now on goes to Inara.
     if (enabled && !(_preferences.getBool(_inaraSendDataKey) ?? false)) {
@@ -669,22 +606,23 @@ class EdnaAppSettings with ChangeNotifier {
 
   /// The token MCP clients have to present, made when the server is first
   /// turned on and whenever the player asks for a new one.
-  String get mcpToken =>
-      _isInitialized ? _preferences.getString(_mcpTokenKey) ?? '' : '';
+  String get mcpToken => Secrets.instance[_mcpTokenKey] ?? '';
 
   set mcpEnabled(final bool enabled) {
     if (!_isInitialized) return;
     _save([
       _preferences.setBool(_mcpEnabledKey, enabled),
       if (enabled && mcpToken.isEmpty)
-        _preferences.setString(_mcpTokenKey, generateWebToken()),
+        Secrets.instance
+            .write(_mcpTokenKey, generateWebToken())
+            .then((_) => true),
     ]);
   }
 
   /// Replaces [mcpToken]: clients with the old one are shut out.
   void renewMcpToken() {
     if (!_isInitialized) return;
-    _save([_preferences.setString(_mcpTokenKey, generateWebToken())]);
+    _secret(_mcpTokenKey, generateWebToken());
   }
 
   void _save(final List<Future<bool>> writes) {

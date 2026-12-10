@@ -32,7 +32,7 @@ file.
 | `GET /api-v1/sphere-systems` | galaxy map, systems around the player | `lib/edsm/edsm_api.dart` |
 | `GET /api-system-v1/stations`, `/stations/market` | cargo prices (4 markets at most) | `lib/edsm/edsm_api.dart`, `lib/cargo/cargo_service.dart` |
 | `GET /api-v1/systems`, `/api-v1/system` | galaxy map search and details | `lib/data/direct_fetchers.dart` |
-| `GET /api-commander-v1/get-ranks`, `/api-logs-v1/get-position` | commander look-ups | `lib/data/direct_fetchers.dart`, `lib/chat/commander_info.dart` |
+| `GET /api-commander-v1/get-ranks`, `/api-logs-v1/get-position` | commander look-ups, only of a commander the player opens (not of everyone in chat) | `lib/data/direct_fetchers.dart`, `lib/chat/commander_info.dart` |
 | `GET /api-commander-v1/get-credits` | checking that the key is the player's | `lib/edsm/edsm_account.dart` |
 | `GET /api-journal-v1/discard`, `POST /api-journal-v1` | journal upload | `lib/edsm/edsm_journal_upload.dart` |
 
@@ -47,10 +47,11 @@ limited per user - the documented figure is 360 an hour, about one every ten
 seconds; going over is answered with `429`. EDSM tells in
 `X-Rate-Limit-Limit`, `-Remaining` and `-Reset` how much is left.
 
-- `EdsmThrottle` (`lib/edsm/edsm_throttle.dart`) takes every request of
-  E.D.N.A. to `*.edsm.net`: at least 1 s apart, the rest spread over the reset
-  time once 20 or fewer are left, nothing after a `429` until `Retry-After`
-  (else the reset, else a pause of 1 min doubling to 30 min). Requests which
+- `edsmLimiter` (`lib/edsm/edsm_client.dart`, a `RateLimiter`) takes every
+  request of E.D.N.A. to `*.edsm.net`: at least 1 s apart, the rest spread
+  over the reset time once 20 or fewer are left, nothing after a `429` or
+  `503` for a pause of 1 min doubling to 30 min - or until `Retry-After` (else
+  the reset), if that is later. Requests which
   would wait longer than 15 s fail at once and fall back to the cache.
 
 ### Spare EDSM needless requests
@@ -66,8 +67,23 @@ seconds; going over is answered with `429`. EDSM tells in
 not want; "for any events in that list, it is not necessary to make a call to
 EDSM".
 
-- The list is fetched before the first batch; listed events are left out of
-  every batch (`EdsmJournalUpload`).
+- The list is fetched before the first batch and again once it is 24 h old
+  (while EDSM cannot tell, the old list is kept and asked for again an hour
+  later); listed events are left out of every batch (`EdsmJournalUpload`).
+
+### Journal API: what EDSM answers
+*Journal API page; how EDMarketConnector reads it.* `msgnum` of the answer
+and of every event in its `events`: 1xx taken (101-104: known already), 2xx
+the request refused (203: name and key do not belong together), 3xx and 4xx
+the event refused, 5xx taken and kept by EDSM for later.
+
+- 1xx and 5xx count as delivered; events refused one by one (3xx, 4xx) and
+  batches refused as a whole (2xx but 203) are logged and dropped - sending
+  them again would only be refused again.
+- 203: the events of that commander are dropped and the key checked again.
+- HTTP errors, `429`, timeouts and answers that cannot be read keep the batch;
+  it is tried again with a pause of 30 s doubling to 15 min (longer if EDSM
+  said so in a `429`).
 
 ### Journal API: identify the software and the game
 *Journal API page.* `fromSoftware`, `fromSoftwareVersion` (and the game's
@@ -86,37 +102,41 @@ EDSM".
 
 - Filled in per event as of when it happened (`EdsmJournalUpload._track`).
 
-### Only the player's own commander, only with consent, no beta
+### Only the player's own commander, only with consent, nothing twice
 Not all written down by EDSM, but what keeps E.D.N.A. from sending what it
 should not:
 
 - Off until the player switches "Send Journal to EDSM" on; only events after
   that moment (`edsm.sendDataSince`).
-- The key is used only once EDSM confirmed it belongs to the commander of the
-  journal (`get-credits`, `EdsmAccount`).
-- Nothing of a beta of the game.
-- Batches of at most 50 events, 30 s apart, at most one at a time; failures
-  are retried with a pause of 30 s doubling to 15 min.
+- Nothing twice: the journal is replayed from the start of the session
+  whenever E.D.N.A. starts. The newest event EDSM got (or refused) is kept as
+  "sent until" (`edsm.sentUntil`, like `inara.sentUntil`); on a
+  replay nothing at or before it - or before the newest event still waiting
+  - is taken again.
+- Every waiting event is kept with its commander, also over a restart, and
+  is sent only under that commander, with the key EDSM confirmed is theirs
+  (`get-credits`, `EdsmAccount`). Events of a commander without such a key
+  are dropped, never sent with another key; events saved before the
+  commander was kept are dropped too.
+- Nothing of a beta or of the legacy game (before 4.0), as with EDDN.
+- Batches of at most 50 events of one commander, 30 s apart, at most one at a
+  time.
+
+### Keep the key safe, and out of logs
+- The key is kept in the credential store of the system, never in plain
+  text (`Secrets`, `lib/secrets/`; see `frontier.md` for the stores).
+- `LoggingClient` (`lib/debug/logging_client.dart`) replaces `apiKey` and
+  other secrets by `***` in the addresses, bodies and error messages it logs,
+  and in what goes to the error log.
+- Errors of `lib/edsm/` are logged through `redactError`; `RateLimited`
+  names no address.
 
 ## Known gaps
 
-Found on 2026-12-09, not fixed yet:
+As of 2026-12-10:
 
-1. **Replayed events are sent again.** The journal is replayed from the start
-   of the session whenever E.D.N.A. starts; the upload filters only by the
-   opt-in time, so every restart sends the session again. Inara keeps a
-   "sent until" time for this (`inara.sentUntil`), EDDN a maximum age.
-2. **Legacy game data is not excluded**, only beta (EDDN excludes both).
-3. **The API key can end up in debug logs**: `get-credits`, `get-ranks` and
-   `get-position` carry it in the query string, and errors with the URL are
-   printed.
-4. **Refused batches count as delivered**: any answer other than `100` and
-   `203` drops the batch; per-event results are not looked at.
-5. **The discard list is fetched once per run** and never refreshed.
-6. **The saved queue does not remember its commander**: after a restart it
-   is sent under whoever the journal names then.
-7. **Chat triggers look-ups**: every commander who writes in chat is looked
-   up (`get-ranks`), throttled and cached for an hour.
+1. **Refusals are only logged**: the player sees nothing of events or
+   batches EDSM refused, only the count of those it took.
 
 ## Changing anything here
 

@@ -150,6 +150,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('intra-error')), findsOneWidget);
   });
+
+  testWidgets('a short jump keeps the results, a long one searches again', (
+    tester,
+  ) async {
+    final asked = <Map<String, Object?>>[];
+    final lookup = IntraLookup(
+      data: RemoteData(
+        persist: false,
+        direct: (kind, params) async {
+          asked.add(params);
+          return jsonDecode(answer);
+        },
+      ),
+    );
+    Widget page(final GalaxySystem from) => MaterialApp(
+      home: Scaffold(
+        body: BountyHuntingView(from: from, lookup: lookup),
+      ),
+    );
+    await tester.pumpWidget(
+      page(const GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0)),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, hasLength(1));
+
+    // 20 ly within a radius of 100 ly: the same results, still around Sol.
+    await tester.pumpWidget(
+      page(const GalaxySystem(name: 'Near', x: 20, y: 0, z: 0)),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, hasLength(1));
+    expect(find.text('Around Sol, best first.'), findsOneWidget);
+
+    await tester.pumpWidget(
+      page(const GalaxySystem(name: 'Far', x: 30, y: 0, z: 0)),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, hasLength(2));
+    expect(asked.last['ref'], {'x': 30.0, 'y': 0.0, 'z': 0.0, 'max': 100.0});
+    expect(find.text('Around Far, best first.'), findsOneWidget);
+  });
+
+  test('I.N.T.R.A. is asked again after a quarter of the radius', () {
+    expect(intraSearchAgainLy(100), 25);
+    expect(intraSearchAgainLy(null), 50);
+  });
 }
 
 String jsonEncodeQuery(final Map<String, Object?> q) =>

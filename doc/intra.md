@@ -30,18 +30,27 @@ instance in server mode asks (`ExternalAccess`).
 
 ## The rules E.D.N.A. keeps
 
-- Every request carries `User-Agent: E.D.N.A./<version>`.
+- Every request carries `User-Agent: E.D.N.A./<version> (+<contact URL>)`
+  (`ednaUserAgent`, `lib/version.dart`).
 - Answers are cached for an hour (`RemoteData`, `DataKind.intraSearch`) -
-  the data changes no more often.
-- Searches run only while the bounty hunting page is open.
+  the data changes no more often. The same question asked again while it is
+  being answered is not sent a second time.
+- Searches run only while the bounty hunting page is open. A jump does not
+  start a new search until the player is more than a quarter of the search
+  radius (50 ly with no radius) from where the last one was made
+  (`intraSearchAgainLy`); the page names that place, and the distances are
+  from there.
+- Requests start at least 1 s apart (`RateLimiter`,
+  `lib/network/rate_limiter.dart`, the one limiter of every service).
+- After `429` or `503` I.N.T.R.A. is not asked again for at least the time
+  of its `Retry-After` (seconds or an HTTP date); at least 1 min, doubling up
+  to 30 min while it keeps answering so. Requests meanwhile fail at once and
+  fall back to the cache.
 
 ## Known gaps
 
-Found on 2026-12-09, not fixed yet:
-
-1. **A new search on every jump** while the page is open: the coordinates
-   change, so the hourly cache never hits.
-2. **No backoff and no `Retry-After` handling.**
+None known on 2026-12-10 (the gaps found on 2026-12-09 - a new search on
+every jump, no backoff and no `Retry-After` handling - are fixed).
 
 ## Changing anything here
 

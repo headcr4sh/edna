@@ -7,6 +7,8 @@ import 'package:edna/codex/codex_detail_page.dart' show padSize;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/raven_colonial.dart';
+import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/station/station_services.dart' show MarketItem;
@@ -43,6 +45,7 @@ class ColonisationPage extends StatelessWidget {
             here: cargo?.system,
             market: session.station.market,
             marketStation: session.station.station,
+            commander: session.commander?.name,
             onRemove: (id) => ColonisationCommands.instance.run(
               ColonisationOp.remove,
               {'marketId': id},
@@ -66,7 +69,17 @@ class ColonisationView extends StatelessWidget {
     this.marketStation,
     this.onRemove,
     this.nearby,
+    this.commander,
+    this.ravenProject,
   });
+
+  /// The player's commander name, to find what they took on at Raven
+  /// Colonial.
+  final String? commander;
+
+  /// Asks Raven Colonial for the project at a site; [fetchRavenProject] if
+  /// not given.
+  final Future<RavenProject?> Function(ConstructionDepot depot)? ravenProject;
 
   final ColonisationState state;
 
@@ -355,6 +368,13 @@ class ColonisationView extends StatelessWidget {
               ),
             ),
         ],
+        if (d.active && d.systemAddress != null)
+          _RavenProjectPanel(
+            key: ValueKey('raven-${d.marketId}'),
+            depot: d,
+            commander: commander,
+            ask: ravenProject ?? fetchRavenProject,
+          ),
       ],
     );
   }
@@ -479,4 +499,115 @@ class _WhereToBuyState extends State<_WhereToBuy> {
   @override
   Widget build(final BuildContext context) =>
       NearbyMarketsList(answer: _answer, none: widget.none, buying: true);
+}
+
+/// The project at Raven Colonial for a site, if commanders track one there:
+/// asked once, shown only if there is one. Its counts are those of the
+/// commanders of the project, and named as such.
+class _RavenProjectPanel extends StatefulWidget {
+  const _RavenProjectPanel({
+    super.key,
+    required this.depot,
+    required this.commander,
+    required this.ask,
+  });
+
+  final ConstructionDepot depot;
+  final String? commander;
+  final Future<RavenProject?> Function(ConstructionDepot depot) ask;
+
+  @override
+  State<_RavenProjectPanel> createState() => _RavenProjectPanelState();
+}
+
+class _RavenProjectPanelState extends State<_RavenProjectPanel> {
+  late final Future<RavenProject?> _answer = widget.ask(widget.depot);
+
+  @override
+  Widget build(final BuildContext context) => FutureBuilder<RavenProject?>(
+    future: _answer,
+    builder: (final context, final snapshot) {
+      final small = Theme.of(context).textTheme.bodySmall;
+      if (snapshot.hasError) {
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            tr('Raven Colonial could not be asked about this site.'),
+            key: const ValueKey('raven-error'),
+            style: small,
+          ),
+        );
+      }
+      final p = snapshot.data;
+      if (p == null) return const SizedBox.shrink();
+      final mine = widget.commander == null
+          ? const <MapEntry<String, int>>[]
+          : p.assignedTo(widget.commander!);
+      return Column(
+        key: const ValueKey('raven-project'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Divider(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  p.name.isEmpty
+                      ? 'Raven Colonial'
+                      : tr('Raven Colonial: {project}', {'project': p.name}),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              TextButton.icon(
+                key: const ValueKey('raven-open'),
+                onPressed: () => openLink(p.url),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: Text(tr('Open in Raven Colonial')),
+              ),
+            ],
+          ),
+          Text(
+            [
+              if (p.complete)
+                tr('Complete')
+              else
+                tr('{tons} t still needed, as its commanders counted', {
+                  'tons': formatNumber(p.remaining),
+                }),
+              if (p.assigned.isNotEmpty)
+                p.assigned.length == 1
+                    ? tr('1 commander')
+                    : tr('{n} commanders', {'n': p.assigned.length}),
+              if (p.carriers.isNotEmpty)
+                tr('Carriers: {names}', {'names': p.carriers.join(', ')}),
+            ].join('  ·  '),
+            key: const ValueKey('raven-summary'),
+          ),
+          if (p.architect != null || p.due != null)
+            Text(
+              [
+                if (p.architect case final a?)
+                  tr('Architect: {cmdr}', {'cmdr': a}),
+                if (p.due case final due?)
+                  tr('Due {date}', {'date': formatDate(due.toLocal())}),
+              ].join('  ·  '),
+              style: small,
+            ),
+          if (mine.isNotEmpty && !p.complete) ...[
+            const SizedBox(height: 4),
+            Text(
+              tr('Assigned to you: {commodities}', {
+                'commodities': [
+                  for (final e in mine)
+                    '${commodityNameOf(e.key) ?? e.key} '
+                        '${tr('{tons} t', {'tons': formatNumber(e.value)})}',
+                ].join(', '),
+              }),
+              key: const ValueKey('raven-mine'),
+            ),
+          ],
+        ],
+      );
+    },
+  );
 }

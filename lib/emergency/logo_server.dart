@@ -5,12 +5,15 @@ import 'package:edna/emergency/emergency_logo_web.dart' show emergencyLogoPath;
 import 'package:edna/emergency/emergency_services.dart';
 import 'package:edna/emergency/logo_cache.dart';
 
-/// Hands the web client the logo of an emergency service from [cache]:
-/// `GET /emergency/logos/<id>`. Browsers keep it for a day and then ask
-/// with its ETag; an unchanged logo is answered with 304. Returns whether
-/// [request] was one for a logo.
+/// Hands a paired client the logo of an emergency service from [cache]:
+/// `GET /emergency/logos/<id>`. Clients keep it for a day and then ask
+/// with its ETag; an unchanged logo is answered with 304. [paired] tells
+/// whether the request came from a paired client (by its certificate or the
+/// token of a browser); anybody else is refused. Returns whether [request]
+/// was one for a logo.
 Future<bool> serveEmergencyLogo(
   final HttpRequest request, {
+  required final bool Function() paired,
   final LogoCache? cache,
 }) async {
   final path = request.uri.path;
@@ -18,6 +21,13 @@ Future<bool> serveEmergencyLogo(
   final id = path.substring(emergencyLogoPath.length);
   final response = request.response
     ..headers.set('X-Content-Type-Options', 'nosniff');
+  if (!paired()) {
+    response
+      ..statusCode = HttpStatus.forbidden
+      ..headers.set('Cache-Control', 'no-store');
+    await response.close();
+    return true;
+  }
   final service = emergencyServices.where((s) => s.id.name == id).firstOrNull;
   if (service == null) {
     response.statusCode = HttpStatus.notFound;

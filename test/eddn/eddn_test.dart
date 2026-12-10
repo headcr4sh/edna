@@ -225,7 +225,8 @@ void main() {
       expect(m.schema, EddnSchema.fssSignalDiscovered);
       expect(m.message['StarSystem'], 'Next');
       expect(m.message['StarPos'], [1.0, 2.0, 3.0]);
-      final signals = (m.message['signals'] as List).cast<Map<String, dynamic>>();
+      final signals = (m.message['signals'] as List)
+          .cast<Map<String, dynamic>>();
       expect(signals.map((s) => s['SignalName']), ['Alpha', 'Beta']);
       for (final s in signals) {
         expect(

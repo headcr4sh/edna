@@ -102,6 +102,11 @@ class CapiService {
     final live =
         DateTime.now().difference(record.timestamp) <
         const Duration(minutes: 2);
+    // Live, Legacy and beta players each have a CAPI host of their own.
+    if ((event == 'Fileheader' || event == 'LoadGame') &&
+        json['gameversion'] is String) {
+      _api.host = capiHostFor(json['gameversion'] as String);
+    }
     switch (event) {
       case 'Docked':
         _dockedMarket = json['MarketID'] is num
@@ -187,6 +192,11 @@ class CapiService {
     switch (answer.outcome) {
       case CapiOutcome.notLoggedIn:
         _session.setCapi(const CapiState());
+        return;
+      case CapiOutcome.noGameAccount:
+        // Asking again would not help: the login ends, and says why.
+        _session.setCapi(const CapiState());
+        FrontierAuth().endWithoutGameAccount();
         return;
       case CapiOutcome.unavailable:
         _session.setCapi(_state.copyWith(status: CapiStatus.unavailable));

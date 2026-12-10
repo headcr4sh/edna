@@ -3,9 +3,15 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File;
 import 'dart:typed_data' show Uint8List;
 
+import 'package:edna/emergency/emergency_logo_web.dart' show emergencyLogoPath;
 import 'package:edna/emergency/emergency_services.dart';
+import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/network/pairing.dart' show PinnedClient;
+import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart' show IOClient;
 import 'package:path/path.dart' show join;
 
 /// The logos of the [emergencyServices], fetched from the groups' websites
@@ -15,6 +21,11 @@ import 'package:path/path.dart' show join;
 ///
 /// A website which does not answer is asked again after [retryAfter] at the
 /// earliest; meanwhile the logo kept last is used, however old.
+///
+/// Only an instance which may talk to the internet ([ExternalAccess]) asks
+/// the websites. A client instance asks its E.D.N.A. server instead, see
+/// [useServer], the same way and as rarely; without a server it has only the
+/// logos it kept.
 class LogoCache {
   LogoCache({
     required this.directory,
@@ -40,6 +51,34 @@ class LogoCache {
 
   final Map<EmergencyServiceId, Future<Uint8List?>> _pending = {};
   final Map<EmergencyServiceId, DateTime> _failed = {};
+
+  /// The E.D.N.A. server the logos come from, `null` for the websites.
+  ({Uri origin, http.Client client})? _server;
+
+  /// Gets the logos from the E.D.N.A. server at [origin] (`https://host:port`)
+  /// by [client], which has to prove that this instance is paired with it;
+  /// `null` for the websites again.
+  void useServer(final Uri? origin, [final http.Client? client]) {
+    _server?.client.close();
+    _server = origin == null
+        ? null
+        : (origin: origin, client: LoggingClient(client ?? http.Client()));
+    _failed.clear();
+  }
+
+  /// Gets the logos from the paired server at [host]:[port], which has to
+  /// present the certificate [fingerprint]; this instance presents its own,
+  /// as on the WebSocket connection.
+  void followServer(
+    final String host,
+    final int port,
+    final String fingerprint,
+  ) => useServer(
+    Uri(scheme: 'https', host: host, port: port),
+    IOClient(
+      PinnedClient(EdnaTrust().identity, pinnedFingerprint: fingerprint).client,
+    ),
+  );
 
   /// The logo of [service], `null` if there is none to be had.
   Future<Uint8List?> logo(final EmergencyService service) {
@@ -78,12 +117,18 @@ class LogoCache {
         when now.difference(failed) < retryAfter) {
       return kept;
     }
+    final server = _server;
+    if (server == null && !ExternalAccess.allowed) return kept;
+    final url =
+        server?.origin.resolve('$emergencyLogoPath${service.id.name}') ??
+        service.logo;
     try {
-      final response = await _client
+      final response = await (server?.client ?? _client)
           .get(
-            service.logo,
+            url,
             headers: {
               'Accept': 'image/*',
+              'User-Agent': ednaUserAgent,
               if (kept != null && etag != null) 'If-None-Match': etag,
             },
           )
@@ -101,7 +146,7 @@ class LogoCache {
           bytes.length > _maxBytes) {
         throw http.ClientException(
           'no logo: HTTP ${response.statusCode} $type',
-          service.logo,
+          url,
         );
       }
       try {

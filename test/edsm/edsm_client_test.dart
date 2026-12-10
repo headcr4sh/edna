@@ -1,14 +1,15 @@
 import 'package:edna/app_settings.dart';
-import 'package:edna/edsm/edsm_throttle.dart';
+import 'package:edna/edsm/edsm_client.dart';
+import 'package:edna/network/rate_limiter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  group('EdsmThrottle', () {
+  group('EdsmClient', () {
     late DateTime now;
-    late EdsmThrottle throttle;
+    late RateLimiter limiter;
     late int sent;
 
     EdsmClient client(final http.Response Function() answer) => EdsmClient(
@@ -16,12 +17,12 @@ void main() {
         sent++;
         return answer();
       }),
-      throttle,
+      limiter,
     );
 
     setUp(() {
       now = DateTime.utc(2026, 12, 8, 12);
-      throttle = EdsmThrottle(clock: () => now);
+      limiter = RateLimiter('EDSM', clock: () => now);
       sent = 0;
     });
 
@@ -31,41 +32,16 @@ void main() {
       );
       final first = await edsm.get(Uri.https('www.edsm.net', '/api-v1/x'));
       expect(first.statusCode, 429);
-      expect(throttle.blockedUntil, now.add(const Duration(seconds: 120)));
+      expect(limiter.blockedUntil, now.add(const Duration(seconds: 120)));
       for (var i = 0; i < 5; i++) {
         await expectLater(
           edsm.get(Uri.https('www.edsm.net', '/api-v1/x')),
-          throwsA(isA<EdsmRateLimited>()),
+          throwsA(isA<RateLimited>()),
         );
       }
       expect(sent, 1, reason: 'nothing more went to EDSM');
       now = now.add(const Duration(seconds: 121));
-      expect(throttle.blockedUntil, isNull);
-    });
-
-    test('without Retry-After the pause doubles', () async {
-      final edsm = client(() => http.Response('', 429));
-      await edsm.get(Uri.https('www.edsm.net', '/a'));
-      expect(throttle.blockedUntil, now.add(EdsmThrottle.firstPause));
-      now = now.add(EdsmThrottle.firstPause + const Duration(seconds: 1));
-      await edsm.get(Uri.https('www.edsm.net', '/a'));
-      expect(throttle.blockedUntil, now.add(EdsmThrottle.firstPause * 2));
-    });
-
-    test('with no requests left, they fail until the reset', () async {
-      final edsm = client(
-        () => http.Response(
-          '{}',
-          200,
-          headers: {'x-rate-limit-remaining': '0', 'x-rate-limit-reset': '600'},
-        ),
-      );
-      await edsm.get(Uri.https('www.edsm.net', '/a'));
-      await expectLater(
-        edsm.get(Uri.https('www.edsm.net', '/a')),
-        throwsA(isA<EdsmRateLimited>()),
-      );
-      expect(sent, 1);
+      expect(limiter.blockedUntil, isNull);
     });
 
     test('other hosts are not held up', () async {

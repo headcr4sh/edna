@@ -1,13 +1,16 @@
 import 'package:edna/l10n/tr.dart';
-import 'dart:async' show Timer, unawaited;
+import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, Listenable, debugPrint;
 
 import '../app_mode.dart' show EdnaAppMode;
 import '../app_settings.dart' show EdnaAppSettings;
+import 'package:edna/secrets/secrets.dart' show Secrets;
+import 'package:shared_preferences/shared_preferences.dart'
+    show SharedPreferences;
 import '../input/action_emitter.dart' show ActionException;
-import 'frontier_cache.dart' show FrontierCache, frontierCacheTtl;
+import 'frontier_cache.dart' show FrontierCache;
 import '../network/protocol.dart'
     show AuthRequest, AuthStateMessage, FrontierAuthStatus, Protocol;
 import 'frontier_oauth.dart'
@@ -44,6 +47,10 @@ abstract interface class AuthTransport {
   /// `ActionException` if that request cannot be delivered.
   Future<void> requestLogout();
 }
+
+/// Where the Frontier login is kept, see [Secrets]: it holds a refresh token,
+/// as good as a password for the Frontier APIs of the player.
+const frontierSessionKey = 'frontier.session';
 
 /// The Frontier login of the player, as the user interface of E.D.N.A. sees it.
 ///
@@ -105,10 +112,6 @@ class FrontierAuth with ChangeNotifier {
 
   Listenable? _changes;
 
-  /// Keeps what the Frontier APIs answered fresh while the player is logged
-  /// in, see [_refreshFrontierData].
-  Timer? _refresh;
-
   AuthStateMessage _state = _loggedOut;
 
   FrontierAuth._internal();
@@ -145,10 +148,6 @@ class FrontierAuth with ChangeNotifier {
   }) {
     _changes?.removeListener(_onServerStateChanged);
     final previous = _oauth;
-    // An instance which does not talk to Frontier itself has nothing to
-    // refresh, whatever it did in its previous mode.
-    _refresh?.cancel();
-    _refresh = null;
 
     _transport = mode == EdnaAppMode.client ? transport : null;
     _redirectEndpoints = redirectEndpoints;
@@ -251,6 +250,25 @@ class FrontierAuth with ChangeNotifier {
     }
   }
 
+  /// Ends the login because Frontier says the account has no Elite Dangerous
+  /// game account (HTTP 422 from the Companion API), and tells the player so
+  /// once: nothing is asked of Frontier until they log in again.
+  void endWithoutGameAccount() {
+    if (_oauth == null || _session == null) {
+      return;
+    }
+    _saveSession(null);
+    _publish(
+      AuthStateMessage(
+        FrontierAuthStatus.failed,
+        message: tr(
+          'This Frontier account has no Elite Dangerous game account. Log in '
+          'with the account the game is played with.',
+        ),
+      ),
+    );
+  }
+
   /// Does what a connected client asked for, see [AuthRequestMessage].
   Future<void> handleAuthRequest(final AuthRequest request) =>
       request == AuthRequest.login ? login() : logout();
@@ -312,10 +330,13 @@ class FrontierAuth with ChangeNotifier {
   String _redirectUri() {
     final uri = redirectUri;
     if (uri == null) {
+      // The server only listens at port 7500, the one the redirect address
+      // is registered for: without it, it does not run at all.
       throw FrontierAuthException(
         tr(
-          'This E.D.N.A. server cannot be reached by a browser, so it cannot '
-          'receive the login at Frontier.',
+          'The E.D.N.A. server is not running, so it cannot receive the '
+          'login at Frontier. Most likely another program uses port 7500, '
+          'which E.D.N.A. needs: close that program and restart E.D.N.A.',
         ),
       );
     }
@@ -325,15 +346,19 @@ class FrontierAuth with ChangeNotifier {
   /// The session stored for this machine, if there is one and if it can still
   /// be used, see [FrontierOAuth.refresh].
   Future<void> _restoreSession() async {
-    final stored = EdnaAppSettings().frontierSession;
+    final secrets = Secrets.instance;
+    await secrets.load(await SharedPreferences.getInstance(), const [
+      frontierSessionKey,
+    ]);
+    final stored = secrets[frontierSessionKey];
     FrontierSession? session;
     if (stored != null && stored.isNotEmpty) {
       try {
         session = FrontierSession.fromJsonString(stored);
       } on Object {
+        // Not the login itself: it holds the tokens.
         debugPrint(
-          'E.D.N.A. Frontier: dropping the stored login, it cannot be '
-          'read: $stored',
+          'E.D.N.A. Frontier: dropping the stored login, it cannot be read.',
         );
       }
     }
@@ -343,8 +368,10 @@ class FrontierAuth with ChangeNotifier {
       return;
     }
     if (session.isExpired) {
-      // A login which cannot be renewed published its own end already.
-      session = await _renew(session);
+      // A login which cannot be renewed published its own end already; one
+      // whose renewal Frontier postponed is kept, see [_renew].
+      _session = session;
+      session = await _renew(session) ?? _session;
       if (session == null) {
         return;
       }
@@ -365,29 +392,15 @@ class FrontierAuth with ChangeNotifier {
       _saveSession(renewed);
       return renewed;
     } on Object catch (error) {
+      if (error is FrontierAuthException && error.temporary) {
+        // Frontier asked for a pause: the login stays, it is renewed later.
+        debugPrint('E.D.N.A. Frontier: renewal postponed: ${error.message}');
+        return null;
+      }
       debugPrint('E.D.N.A. Frontier: the login cannot be renewed: $error');
       _saveSession(null);
       _publish(_loggedOut);
       return null;
-    }
-  }
-
-  /// Asks Frontier about everything which is cached again, so that players
-  /// read data which is at most [frontierCacheTtl] old without waiting for an
-  /// answer themselves.
-  ///
-  /// What is not cached is not asked for: an instance only keeps fresh what the
-  /// player actually looks at.
-  Future<void> _refreshFrontierData() async {
-    final oauth = _oauth;
-    final token = await accessToken();
-    if (oauth == null || token == null) {
-      return;
-    }
-    for (final url in await FrontierCache().urls()) {
-      // A `maxAge` of zero is the point here: the cached answer is to be
-      // replaced, not read.
-      await oauth.cachedGet(url, token, maxAge: Duration.zero);
     }
   }
 
@@ -403,25 +416,13 @@ class FrontierAuth with ChangeNotifier {
     _session = session;
     if (session == null) {
       // Everything the Frontier APIs told us belongs to the login which is
-      // over now, and so does the interest in keeping it fresh.
+      // over now.
       unawaited(FrontierCache().clear());
-      _refresh?.cancel();
-      _refresh = null;
-    } else {
-      _refresh ??= Timer.periodic(
-        frontierCacheTtl,
-        (_) => unawaited(_refreshFrontierData()),
-      );
     }
-    try {
-      EdnaAppSettings().frontierSession = session?.toJsonString();
-    } on Object catch (error) {
-      // Without this the player would be logged in again after a restart.
-      debugPrint(
-        'E.D.N.A. Frontier: the login state could not be stored: '
-        '$error',
-      );
-    }
+    // In the credential store of the system, see [Secrets].
+    unawaited(
+      Secrets.instance.write(frontierSessionKey, session?.toJsonString()),
+    );
   }
 
   /// Sends a login or logout request to the server of this instance.

@@ -184,26 +184,6 @@ abstract class FileTailer {
   );
 }
 
-/// Starts tailing the contents of a file.
-(Stream<List<int>>, Future<void> Function({int pos})) tailFile(
-  final File file, {
-  final bool follow = false,
-  final String? lines,
-  final String? bytes,
-  final int bufferSize = _defaultBufferSize,
-  final Duration readTimeout = _defaultReadTimeout,
-}) {
-  final tailer = FileTailer(
-    file,
-    follow: follow,
-    lines: lines,
-    bytes: bytes,
-    bufferSize: bufferSize,
-    readTimeout: readTimeout,
-  );
-  return (tailer.stream(), tailer.cancel);
-}
-
 /// Default implementation of the file tailer interface.
 ///
 /// It polls: at the end of the file it waits [_readTimeout] and reads again.

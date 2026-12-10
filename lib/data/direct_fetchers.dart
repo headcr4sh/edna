@@ -1,14 +1,18 @@
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:async' show TimeoutException;
+import 'dart:math' show min;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:ui' show Locale;
 
+import 'package:edna/colonisation/raven_colonial.dart'
+    show ravenColonialApiHost, ravenProjectFields;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
-import 'package:edna/version.dart' show ednaVersion;
-import 'package:edna/edsm/edsm_throttle.dart' show EdsmClient;
+import 'package:edna/version.dart' show ednaUserAgent;
+import 'package:edna/network/rate_limiter.dart';
+import 'package:edna/edsm/edsm_client.dart' show EdsmClient;
 import 'package:http/http.dart' as http;
 
 const _galnet =
@@ -73,18 +77,32 @@ String _cmsLanguage(final String language, final String? country) {
         };
 }
 
-/// Fetches data from Galnet, EDSM, Spansh and I.N.T.R.A. Only servers do this, see
+/// Fetches data from Galnet, EDSM, Spansh, I.N.T.R.A. and Raven Colonial.
+/// Only servers do this, see
 /// [ExternalAccess]; clients ask their server for it.
 class DirectFetchers {
   DirectFetchers({
     final http.Client? client,
     this.edsmHost = 'www.edsm.net',
     this.spanshHost = 'spansh.co.uk',
+    this.ravenHost = ravenColonialApiHost,
     this.spanshPollInterval = const Duration(seconds: 2),
     this.spanshJobTimeout = const Duration(minutes: 3),
-  }) // EDSM is asked through its throttle, see `EdsmThrottle`.
+    final Duration minGap = const Duration(seconds: 1),
+    final DateTime Function()? clock,
+  }) // EDSM is asked through its limiter, see `edsmLimiter`.
   : _client = EdsmClient(client),
-       _plain = LoggingClient(client ?? http.Client());
+       _plain = LoggingClient(client ?? http.Client()),
+       _clock = clock ?? DateTime.now,
+       _spanshLimiter = RateLimiter('Spansh', minGap: minGap, clock: clock),
+       _intraLimiter = RateLimiter('I.N.T.R.A.', minGap: minGap, clock: clock),
+       _ravenLimiter = RateLimiter(
+         'Raven Colonial',
+         minGap: minGap * 2,
+         clock: clock,
+       );
+
+  final DateTime Function() _clock;
 
   final http.Client _client;
 
@@ -92,11 +110,28 @@ class DirectFetchers {
   final http.Client _plain;
   final String edsmHost;
   final String spanshHost;
+  final String ravenHost;
 
-  /// How often a Spansh job is asked whether it is done, and how long it is
-  /// waited for.
+  /// Spansh and I.N.T.R.A. publish no limits: each is asked a second apart
+  /// at the most, and not at all while it asked to wait.
+  final RateLimiter _spanshLimiter;
+  final RateLimiter _intraLimiter;
+  late final http.Client _spansh = RateLimitedClient(_plain, _spanshLimiter);
+  late final http.Client _intra = RateLimitedClient(_plain, _intraLimiter);
+
+  /// Raven Colonial publishes no limits either: two seconds apart at most.
+  final RateLimiter _ravenLimiter;
+  late final http.Client _raven = RateLimitedClient(_plain, _ravenLimiter);
+
+  /// How long a Spansh job is first waited for before it is asked whether it
+  /// is done - the wait grows from there to five times as long - and how
+  /// long it is waited for in all.
   final Duration spanshPollInterval;
   final Duration spanshJobTimeout;
+
+  /// How many times in a row Spansh may not know a route job: it can take a
+  /// moment until a new job is found, an unknown one is never found.
+  static const int spanshUnknownJobPolls = 3;
 
   /// The plotters of Spansh by the name of a `DataKind.spanshRoute` request.
   static const Map<String, String> _spanshRoutes = {
@@ -105,9 +140,25 @@ class DirectFetchers {
     'carrier': '/api/fleetcarrier/route',
   };
 
-  Map<String, String> get _headers => {'User-Agent': 'E.D.N.A./$ednaVersion'};
+  Map<String, String> get _headers => {'User-Agent': ednaUserAgent};
 
+  /// Fetches [kind] for [params]. Errors name the host asked, never the
+  /// whole address: EDSM requests carry the player's API key in theirs.
   Future<Object?> fetch(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) async {
+    try {
+      return await _fetch(kind, params);
+    } on http.ClientException catch (e) {
+      // Not [RateLimited] either: it names no address.
+      final uri = e.uri;
+      if (uri == null) rethrow;
+      throw http.ClientException('${uri.host}: ${e.message}');
+    }
+  }
+
+  Future<Object?> _fetch(
     final DataKind kind,
     final Map<String, Object?> params,
   ) async {
@@ -119,6 +170,7 @@ class DirectFetchers {
       DataKind.spanshSystems ||
       DataKind.spanshRoute => 'Spansh',
       DataKind.screenshot => 'photos',
+      DataKind.ravenProject => 'Raven Colonial',
       _ => 'EDSM',
     });
     switch (kind) {
@@ -192,14 +244,14 @@ class DirectFetchers {
           Uri.https(spanshHost, '/api/stations/search'),
           params,
           const Duration(seconds: 30),
-          client: _plain,
+          client: _spansh,
         );
       case DataKind.spanshSystems:
         return _postJson(
           Uri.https(spanshHost, '/api/systems/search'),
           params,
           const Duration(seconds: 30),
-          client: _plain,
+          client: _spansh,
         );
       case DataKind.spanshRoute:
         return _spanshRoute(params);
@@ -211,11 +263,46 @@ class DirectFetchers {
           Uri.parse(intraApiUrl),
           params,
           const Duration(seconds: 30),
+          client: _intra,
         );
+      case DataKind.ravenProject:
+        return _ravenProject(params);
     }
   }
 
-  /// The I.N.T.R.A. API is asked with a JSON object in a POST request.
+  /// The project at a construction site, `null` if Raven Colonial tracks
+  /// none there. Only what E.D.N.A. shows is kept: the notes and Discord
+  /// links of its commanders stay at Raven Colonial.
+  Future<Object?> _ravenProject(final Map<String, Object?> params) async {
+    final system = (params['systemAddress'] as num?)?.toInt();
+    final market = (params['marketId'] as num?)?.toInt();
+    if (system == null || market == null) {
+      throw ArgumentError('Unknown Raven Colonial request: $params');
+    }
+    final uri = Uri.https(ravenHost, '/api/System/$system/$market');
+    final response = await _raven
+        .get(uri, headers: {..._headers, 'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode == 404) return null;
+    final body = response.statusCode == 200 ? _tryJson(response.body) : null;
+    if (body is! Map) {
+      throw http.ClientException('${uri.host} answered ${response.statusCode}');
+    }
+    final carriers = body['linkedFC'];
+    return {
+      for (final field in ravenProjectFields)
+        if (body.containsKey(field)) field: body[field],
+      // Of the carriers, their names.
+      if (carriers is List)
+        'linkedFC': [
+          for (final fc in carriers)
+            if (fc is Map)
+              {'displayName': ?fc['displayName'], 'name': ?fc['name']},
+        ],
+    };
+  }
+
+  /// Spansh and I.N.T.R.A. are asked with a JSON object in a POST request.
   Future<Object?> _postJson(
     final Uri uri,
     final Object? body,
@@ -244,31 +331,57 @@ class DirectFetchers {
       throw ArgumentError('Unknown Spansh route request: $params');
     }
     final uri = Uri.https(spanshHost, path);
-    final start = await _plain
+    final start = await _spansh
         .post(
           uri,
           headers: _headers,
           body: {for (final e in form.entries) '${e.key}': '${e.value}'},
         )
         .timeout(const Duration(seconds: 30));
-    final started = jsonDecode(start.body);
+    final started = _tryJson(start.body);
     if (start.statusCode != 202 && start.statusCode != 200 ||
         started is! Map ||
         started['job'] is! String) {
       final reason = started is Map ? started['error'] : null;
       throw http.ClientException(
-        'Spansh refused the route${reason == null ? '' : ': $reason'}',
+        reason == null
+            ? '${uri.host} answered ${start.statusCode}'
+            : 'Spansh refused the route: $reason',
       );
     }
-    final deadline = DateTime.now().add(spanshJobTimeout);
+    final deadline = _clock().add(spanshJobTimeout);
     final job = Uri.https(spanshHost, '/api/results/${started['job']}');
+    var interval = spanshPollInterval;
+    var unknown = 0;
     while (true) {
-      await Future<void>.delayed(spanshPollInterval);
-      final response = await _plain
+      // Wait longer and longer, and as long as Spansh asked to.
+      var wait = interval;
+      interval = Duration(
+        microseconds: min(
+          interval.inMicroseconds * 3 ~/ 2,
+          spanshPollInterval.inMicroseconds * 5,
+        ),
+      );
+      final blocked = _spanshLimiter.blockedUntil;
+      if (blocked != null) {
+        if (blocked.isAfter(deadline)) throw RateLimited('Spansh', blocked);
+        final until = blocked.difference(_clock());
+        if (until > wait) wait = until;
+      }
+      await Future<void>.delayed(wait);
+      final response = await _spansh
           .get(job, headers: _headers)
           .timeout(const Duration(seconds: 30));
-      if (response.statusCode == 200 || response.statusCode == 202) {
-        final body = jsonDecode(response.body);
+      final status = response.statusCode;
+      if (status == 404) {
+        if (++unknown >= spanshUnknownJobPolls) {
+          throw http.ClientException('Spansh does not know the route job.');
+        }
+      } else if (status == 429 || status == 503) {
+        // Asked to wait: the throttle knows until when.
+      } else if (status == 200 || status == 202) {
+        unknown = 0;
+        final body = _tryJson(response.body);
         if (body is Map) {
           if (body['result'] != null) return body['result'];
           if (body['status'] == 'error' || body['error'] != null) {
@@ -277,14 +390,20 @@ class DirectFetchers {
             );
           }
         }
-      } else if (response.statusCode != 404) {
-        throw http.ClientException(
-          '${job.host} answered ${response.statusCode}',
-        );
+      } else {
+        throw http.ClientException('${job.host} answered $status');
       }
-      if (DateTime.now().isAfter(deadline)) {
+      if (_clock().isAfter(deadline)) {
         throw TimeoutException('Spansh did not finish the route in time.');
       }
+    }
+  }
+
+  static Object? _tryJson(final String body) {
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      return null;
     }
   }
 

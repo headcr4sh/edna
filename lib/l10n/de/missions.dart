@@ -1,8 +1,6 @@
 /// The German texts of the missions page.
 const Map<String, String> deMissions = {
   'Missions': 'Missionen',
-  'Destinations & Time Left': 'Ziele & Restzeit',
-  'Hunting Grounds (I.N.T.R.A.)': 'Jagdgründe (I.N.T.R.A.)',
   'No missions. Missions you accept show up here.':
       'Keine Missionen. Angenommene Missionen erscheinen hier.',
   '{count} missions · {credits}': '{count} Missionen · {credits}',

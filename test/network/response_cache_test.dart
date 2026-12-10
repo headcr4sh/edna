@@ -154,4 +154,38 @@ void main() {
       );
     },
   );
+
+  test('answers older than keepFor are deleted, younger ones kept', () async {
+    var now = DateTime(2026, 12, 10);
+    ResponseCache open() => ResponseCache(
+      file: () => File('${caches.directory.path}/kept.db'),
+      maxAge: const Duration(hours: 1),
+      keepFor: const Duration(days: 30),
+      clock: () => now,
+    );
+    var cache = open();
+    await cache.write('old', <String, Object?>{'a': 1});
+    now = now.add(const Duration(days: 20));
+    await cache.write('young', <String, Object?>{'b': 2});
+    await cache.close();
+
+    // Opened again 31 days after the first answer: that one goes.
+    now = now.add(const Duration(days: 11));
+    cache = open();
+    expect(await cache.keys(), <String>['young']);
+    expect(
+      await cache.read('young', maxAge: const Duration(days: 365)),
+      <String, Object?>{'b': 2},
+    );
+    await cache.close();
+  });
+
+  test('requests made at once share one connection', () async {
+    final cache = caches.of('shared');
+    await Future.wait([
+      for (var i = 0; i < 5; i++) cache.write('k$i', <String, Object?>{'i': i}),
+    ]);
+    expect((await cache.keys()).length, 5);
+    await cache.close();
+  });
 }

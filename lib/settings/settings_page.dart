@@ -26,6 +26,7 @@ import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:material_ui/material_ui.dart';
 import 'package:edna/help/third_party.dart' show ThirdPartyCredit, dataServices;
 import 'package:edna/settings/preference_widgets.dart';
+import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 import 'package:edna/theme/hud_colors.dart'
     show HudColorMatrix, HudColors, HudScheme;
@@ -262,24 +263,32 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.language_outlined),
             title: tr('Language'),
             description: Text(tr('Choose the app display language')),
-            trailing: _PreferenceDropdown<Locale>(
-              value:
-                  AppLocalizations.supportedLocales.contains(_settings.locale)
-                  ? _settings.locale
-                  : null,
-              onChanged: (final Locale? newValue) {
-                if (newValue != null) {
-                  setState(() => _settings.locale = newValue);
-                }
+            // The language code chosen, '' to follow the device.
+            trailing: _PreferenceDropdown<String>(
+              key: const ValueKey('language-dropdown'),
+              value: _settings.locale?.languageCode ?? '',
+              onChanged: (final String? code) {
+                if (code == null) return;
+                setState(
+                  () => _settings.locale = code.isEmpty ? null : Locale(code),
+                );
               },
-              items: AppLocalizations.supportedLocales
-                  .map<DropdownMenuItem<Locale>>(
-                    (final Locale value) => DropdownMenuItem<Locale>(
-                      value: value,
-                      child: Text(getDisplayLanguage(value)),
-                    ),
-                  )
-                  .toList(),
+              items: [
+                DropdownMenuItem<String>(
+                  value: '',
+                  child: Text(
+                    tr('Device settings ({language})', {
+                      'language': getDisplayLanguage(deviceLocale()),
+                    }),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                for (final locale in AppLocalizations.supportedLocales)
+                  DropdownMenuItem<String>(
+                    value: locale.languageCode,
+                    child: Text(getDisplayLanguage(locale)),
+                  ),
+              ],
             ),
           ),
           _SettingTile(
@@ -559,6 +568,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ];
 
   List<Widget> _frontierPanels() => [
+    const _NoCredentialStore(),
     PreferenceGroup(
       title: tr('Frontier Account'),
       children: [FrontierAccountTile()],
@@ -654,6 +664,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ];
 
   List<Widget> _inaraPanels() => [
+    const _NoCredentialStore(),
     PreferenceGroup(
       title: tr('Account'),
       children: [
@@ -741,6 +752,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ];
 
   List<Widget> _edsmPanels() => [
+    const _NoCredentialStore(),
     PreferenceGroup(
       title: tr('Account'),
       children: [
@@ -836,6 +848,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ];
 
   List<Widget> _aiPanels() => [
+    const _NoCredentialStore(),
     PreferenceGroup(
       title: tr('MCP Server'),
       children: [
@@ -1439,4 +1452,40 @@ class _SettingTile extends StatelessWidget {
       },
     );
   }
+}
+
+/// Said where logins, keys and tokens are entered, and only if no credential
+/// store of the system can be reached: what is entered is kept for this run
+/// only, see [Secrets].
+class _NoCredentialStore extends StatelessWidget {
+  const _NoCredentialStore();
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: Secrets.instance,
+    builder: (final context, _) => !Secrets.instance.unavailable
+        ? const SizedBox.shrink()
+        : Padding(
+            key: const ValueKey('prefs-no-credential-store'),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lock_open_outlined, size: 18, color: EdnaTheme.warn),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    tr(
+                      'No credential store of the system can be reached '
+                      '(on Linux: a keyring such as GNOME Keyring, KWallet or '
+                      'KeePassXC). Logins, API keys and tokens are kept until '
+                      'E.D.N.A. closes, never in plain text.',
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+  );
 }

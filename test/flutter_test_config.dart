@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:io' show Directory;
 
-import 'package:edna/edsm/edsm_throttle.dart' show EdsmThrottle;
-import 'package:edna/inara/inara_throttle.dart' show InaraThrottle;
+import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
+import 'package:edna/inara/inara_api.dart' show inaraLimiter;
 import 'package:edna/network/response_cache.dart' show mobileDataDirectory;
+import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:flutter_test/flutter_test.dart' show setUp;
+
+import 'secrets/memory_secret_store.dart' show MemorySecretStore;
 
 /// Runs before the tests of every file: the files E.D.N.A. keeps for itself
 /// (caches, visited systems, see `ednaDataFile`) go to a directory of the test
@@ -16,14 +19,18 @@ Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   mobileDataDirectory = dir.path;
   // Tests talk to fakes of EDSM: no pause between requests, and no 429 of
   // one test holds up the next.
-  EdsmThrottle.minGap = Duration.zero;
+  edsmLimiter.minGap = Duration.zero;
   // The HUD breathes forever: tests waiting for the screen to settle would
   // wait for ever.
   HudFx.still = true;
-  setUp(EdsmThrottle.instance.reset);
+  setUp(edsmLimiter.reset);
   // Likewise for Inara: no gap, and no pause one test leaves for the next.
-  InaraThrottle.minGap = Duration.zero;
-  setUp(InaraThrottle.instance.reset);
+  inaraLimiter.minGap = Duration.zero;
+  setUp(inaraLimiter.reset);
+  // Never the credential store of the player: each test has one of its own,
+  // empty, in memory.
+  Secrets.instance = Secrets(store: MemorySecretStore());
+  setUp(() => Secrets.instance = Secrets(store: MemorySecretStore()));
   try {
     await testMain();
   } finally {

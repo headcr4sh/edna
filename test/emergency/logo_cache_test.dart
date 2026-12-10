@@ -5,6 +5,8 @@ import 'dart:typed_data' show Uint8List;
 import 'package:edna/emergency/emergency_services.dart';
 import 'package:edna/emergency/logo_cache.dart';
 import 'package:edna/emergency/logo_server.dart';
+import 'package:edna/network/external_access.dart';
+import 'package:edna/version.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -44,6 +46,7 @@ void main() {
     expect(await cache().logo(rats), _png);
     expect(asked.single.url, rats.logo);
     expect(asked.single.headers.containsKey('If-None-Match'), isFalse);
+    expect(asked.single.headers['User-Agent'], ednaUserAgent);
 
     // Within the day, also after a restart: from disk, nobody asked.
     now = now.add(const Duration(hours: 23));
@@ -94,11 +97,41 @@ void main() {
     expect(File('${dir.path}/logos/fuelRats.img').existsSync(), isFalse);
   });
 
-  test('the server hands the web client the logos to keep for a day', () async {
+  test('asks no website without external access, keeps what it has', () async {
+    expect(await cache().logo(rats), _png);
+    addTearDown(() => ExternalAccess.allowed = true);
+    ExternalAccess.allowed = false;
+    now = now.add(const Duration(days: 2));
+    expect(await cache().logo(rats), _png);
+    expect(await cache().logo(emergencyServices.last), isNull);
+    expect(asked, hasLength(1));
+  });
+
+  test('a client asks its server, never the website', () async {
+    addTearDown(() => ExternalAccess.allowed = true);
+    ExternalAccess.allowed = false;
+    final c = cache()
+      ..useServer(
+        Uri.parse('https://192.168.1.2:7500'),
+        MockClient((request) async {
+          asked.add(request);
+          return answer(request);
+        }),
+      );
+    expect(await c.logo(rats), _png);
+    expect(
+      asked.single.url.toString(),
+      'https://192.168.1.2:7500/emergency/logos/fuelRats',
+    );
+    expect(asked.single.headers['User-Agent'], ednaUserAgent);
+  });
+
+  test('the server hands paired clients the logos to keep for a day', () async {
     final c = cache();
+    var paired = true;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
-      if (!await serveEmergencyLogo(request, cache: c)) {
+      if (!await serveEmergencyLogo(request, paired: () => paired, cache: c)) {
         request.response.statusCode = 418;
         await request.response.close();
       }
@@ -122,5 +155,10 @@ void main() {
     expect((await http.get(Uri.parse('$base/nobody'))).statusCode, 404);
     answer = (_) => http.Response('', 500);
     expect((await http.get(Uri.parse('$base/hullSeals'))).statusCode, 502);
+
+    paired = false;
+    final refused = await http.get(Uri.parse('$base/fuelRats'));
+    expect(refused.statusCode, 403);
+    expect(refused.bodyBytes, isEmpty);
   });
 }

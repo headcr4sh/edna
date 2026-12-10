@@ -1,17 +1,7 @@
-import 'dart:convert' show Codec, Converter, StringConversionSinkBase;
+import 'dart:convert' show Converter, StringConversionSinkBase;
 
 import './event_record/player_journal_event_record.dart'
     show PlayerJournalEventRecord;
-
-class PlayerJournalEventRecordCodec
-    extends Codec<PlayerJournalEventRecord, String> {
-  @override
-  Converter<String, PlayerJournalEventRecord> get decoder =>
-      PlayerJournalEventRecordDecoder();
-  @override
-  Converter<PlayerJournalEventRecord, String> get encoder =>
-      PlayerJournalEventRecordEncoder();
-}
 
 class PlayerJournalEventRecordConversionSink extends StringConversionSinkBase {
   final Sink<PlayerJournalEventRecord> _output;
@@ -48,10 +38,4 @@ class PlayerJournalEventRecordDecoder
   @override
   Sink<String> startChunkedConversion(Sink<PlayerJournalEventRecord> sink) =>
       PlayerJournalEventRecordConversionSink(sink);
-}
-
-class PlayerJournalEventRecordEncoder
-    extends Converter<PlayerJournalEventRecord, String> {
-  @override
-  String convert(PlayerJournalEventRecord input) => input.toString();
 }

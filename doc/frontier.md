@@ -12,6 +12,14 @@ The CAPI needs a client id, which a developer registers with Frontier
 (<https://auth.frontierstore.net/client/signup>, Frontier account needed).
 Each player logs in themselves; E.D.N.A. never sees their password.
 
+E.D.N.A. ships its client id in the app (`frontierBuiltInClientId` in
+`lib/frontier/frontier_oauth.dart`), registered for
+`https://localhost:7500/oauth/callback`. It has to: a player who installs the
+app cannot be asked to register an application with Frontier first. It is a
+public client - no secret, every login protected by PKCE - so the id alone
+logs nobody in. A player may enter a client id of their own in the settings
+instead.
+
 ## Where the rules are written down
 
 - **OAuth2 instructions** -
@@ -37,13 +45,15 @@ file.
 | Endpoint | For | Code |
 |---|---|---|
 | `auth.frontierstore.net` `/auth`, `/token`, `/decode`, `/me` | login, refresh, who is logged in | `lib/frontier/frontier_oauth.dart`, `lib/frontier/frontier_auth.dart` |
-| `companion.orerve.net` `/profile` (5 min), `/market` (2 min), `/fleetcarrier` (15 min), `/communitygoals` (30 min) | profile, market, carrier, goals - cached for the time given | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart` |
+| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/market` (2 min), `/fleetcarrier` (15 min), `/communitygoals` (30 min) | profile, market, carrier, goals - cached for the time given | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart` |
 | `ed-server-status.orerve.net` | server status | `lib/ed_server_status/ed_server_status.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/galnet_article` | Galnet news (cached 15 min) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/news_article`, filtered to the Elite Dangerous site | News > Frontier: announcements and dev logs (cached 1 h) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/game_update`, filtered to the game Elite Dangerous | News > Frontier: update notes (cached 1 h, 8 at a time: they are long) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 
-Only the instance in server mode talks to Frontier (`ExternalAccess`).
+Only the instance in server mode talks to Frontier (`ExternalAccess`). Every
+request carries the `User-Agent` of E.D.N.A. (`ednaUserAgent`,
+`lib/version.dart`).
 
 ## The rules, and where E.D.N.A. keeps them
 
@@ -52,7 +62,11 @@ Only the instance in server mode talks to Frontier (`ExternalAccess`).
 challenge `S256`) and no client secret; scopes `auth capi`.
 
 - `FrontierOAuth` uses PKCE with a fresh verifier and `state` per login; the
-  answer comes back to `https://localhost:7500/oauth/callback`.
+  answer comes back to `https://localhost:7500/oauth/callback`, the address
+  the client id is registered for. The server listens at port 7500 and no
+  other (`WebsocketServer.start`); if that port is taken, it does not run and
+  the login tells the player that port 7500 is in use.
+- The page the browser lands on shows its text HTML-escaped.
 
 ### Ask the CAPI rarely
 *Community notes.* The CAPI is slow and limited; ask an endpoint only when
@@ -60,34 +74,64 @@ something changed (e.g. the market after docking) and not more than needed.
 
 - Every answer is cached (`FrontierCache`); an endpoint is not asked again
   within a minute (`CapiService.minGap`); the market is asked 5 s after
-  docking; everything else every 30 minutes; nothing while the journal is
-  replayed.
+  docking; everything else every 30 minutes (`CapiService`, the only periodic
+  refresh); nothing while the journal is replayed.
+- The host is the one of the game the journal reports (`capiHostFor`, from
+  `gameversion` of `Fileheader` and `LoadGame`): Legacy (before 4.0) and beta
+  players are asked for at their own host.
+
+### Wait when Frontier asks to
+*HTTP.* `429 Too Many Requests` and `503 Service Unavailable` ask a client to
+wait, for as long as `Retry-After` says.
+
+- A `RateLimiter` (`lib/network/rate_limiter.dart`) each stops every request
+  to the CAPI, the Auth service and the server status for a pause doubling
+  from 1 minute to 1 hour - or for the time of `Retry-After` (seconds or HTTP
+  date, at most a day), if that is longer. A token
+  renewal Frontier postpones keeps the login.
+
+### No game account
+*Not in Frontier's documents.* E.D.N.A. takes a CAPI `422` as a Frontier
+account without an Elite Dangerous game account.
+
+- The login ends with that message for the player (`FrontierAuth
+  .endWithoutGameAccount`), shown once in the account settings; nothing is
+  asked again until they log in anew.
+
+### Keep only what is used of the player
+- Of `/me`, only the name to show is kept: in the session and, for 30
+  minutes, in `FrontierCache` as `{"name": ...}`. `/me` is asked at login and
+  at a token renewal whose cached name ran out, nothing else.
 
 ### Refresh the token, not the login
 *OAuth2 instructions.* Access tokens expire; the refresh token gets a new one.
+
+- The login - access and refresh token - is kept in the credential store of
+  the system (`Secrets`, `lib/secrets/`), like every secret of E.D.N.A.,
+  without third-party
+  plugins or system libraries:
+  - Linux: the Secret Service (GNOME Keyring, oo7, KWallet, KeePassXC),
+    spoken to over D-Bus directly (`secret_service.dart`, package `dbus`);
+    secrets travel encrypted (`dh-ietf1024-sha256-aes128-cbc-pkcs7`). The
+    Flatpak may talk to `org.freedesktop.secrets` for this.
+  - Windows: the Credential Manager (`credential_manager.dart`, package
+    `win32`), `com.cathive.edna/frontier.session`.
+  - macOS: the login keychain, through the runner
+    (`macos/Runner/MainFlutterWindow.swift`, channel `edna/keychain`).
+
+  Never written in plain text: where no store can be reached, the login is
+  kept for the run only and the player logs in again after a restart. A
+  login kept in the preferences by an older E.D.N.A. is moved to the store,
+  and taken out of the preferences once it is there.
+- Frontier replaces the refresh token with every renewal; the store writes
+  one after the other, so an older token never overwrites a newer one.
 
 - Refreshed before it runs out; a refresh which fails asks the player to log
   in again.
 
 ## Known gaps
 
-Found on 2026-12-09, not fixed yet:
-
-1. **A client id is shipped in the app** although the comment in
-   `lib/app_settings.dart` says Frontier asks developers not to do that.
-2. **A second, forced check every 30 minutes**: `FrontierAuth` asks `/me`
-   through `cachedGet` with `maxAge: Duration.zero`, beside the CAPI's own
-   refresh.
-3. **No `User-Agent`** on `/token`, `/me`, `cachedGet` and the server status.
-4. **No `429`/`Retry-After` handling**, and `422` (no game account) is not
-   told apart.
-5. **The whole `/me` answer** - personal data - is cached.
-6. **Legacy and beta players** get the Live host; `legacy-companion` and
-   `pts-companion` are not used.
-7. **The refresh token is stored in plain preferences.**
-8. **A random-port fallback** breaks the registered redirect address when
-   port 7500 is taken.
-9. **The callback page shows text without HTML escaping.**
+None known as of 2026-12-10.
 
 ## Changing anything here
 

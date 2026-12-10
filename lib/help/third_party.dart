@@ -155,6 +155,14 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://iniv.space',
   ),
+  // The projects of construction sites, on the colonisation page, see
+  // doc/ravencolonial.md.
+  ThirdPartyCredit(
+    name: 'Raven Colonial (colonisation projects)',
+    author: 'njthomson and the commanders who plan there',
+    license: 'API',
+    url: 'https://ravencolonial.com',
+  ),
   // The ship of the player, opened from the loadout, see Shipyard.
   ThirdPartyCredit(
     name: 'EDSY (loadout: link)',

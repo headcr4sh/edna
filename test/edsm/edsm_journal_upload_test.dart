@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart';
+import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
 import 'package:edna/edsm/edsm_account.dart';
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/player_journal/player_journal.dart';
@@ -34,6 +35,10 @@ void main() {
   final posted = <List<Map<String, dynamic>>>[];
   var keyOfAccount = 'right';
   var reachable = true;
+  var discardAsked = 0;
+
+  /// What EDSM answers to a batch, `null` for "all fine".
+  http.Response Function(List<Map<String, dynamic>> events)? journalAnswer;
 
   http.Client edsm() => MockClient((request) async {
     if (!reachable) return http.Response('', 503);
@@ -43,6 +48,7 @@ void main() {
       return http.Response(ok ? '{"msgnum":100}' : '{"msgnum":203}', 200);
     }
     if (path == '/api-journal-v1/discard') {
+      discardAsked++;
       return http.Response('["Music","ReceiveText"]', 200);
     }
     if (path == '/api-journal-v1') {
@@ -52,11 +58,13 @@ void main() {
       if (body['apiKey'] != keyOfAccount) {
         return http.Response('{"msgnum":203}', 200);
       }
-      posted.add([
+      final events = [
         for (final e in jsonDecode(body['message']!) as List)
           e as Map<String, dynamic>,
-      ]);
-      return http.Response('{"msgnum":100,"msg":"OK"}', 200);
+      ];
+      posted.add(events);
+      return journalAnswer?.call(events) ??
+          http.Response('{"msgnum":100,"msg":"OK"}', 200);
     }
     return http.Response('', 404);
   });
@@ -65,6 +73,8 @@ void main() {
     posted.clear();
     keyOfAccount = 'right';
     reachable = true;
+    discardAsked = 0;
+    journalAnswer = null;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     settings = await EdnaAppSettings().initialize();
     settings.edsmApiKey = 'right';
@@ -205,7 +215,9 @@ void main() {
     // Kept over a restart.
     expect(settings.edsmJournalQueue.length, 2);
 
+    // EDSM is back, and the pause its 503 asked for is over.
     reachable = true;
+    edsmLimiter.reset();
     keyOfAccount = 'other';
     await upload.flush();
     expect(posted, isEmpty);
@@ -223,5 +235,161 @@ void main() {
     await until(() => upload.queue.isEmpty);
     expect(upload.queue, isEmpty);
     expect(settings.edsmJournalQueue, isEmpty);
+  });
+
+  group('known gaps of 2026-12-09', () {
+    Future<void> on() async {
+      settings.edsmSendData = true;
+      await until(() => settings.edsmSendData);
+    }
+
+    EdsmJournalUpload again() => upload = EdsmJournalUpload(
+      client: edsm,
+      settings: settings,
+      account: account,
+      interval: const Duration(hours: 1),
+    );
+
+    List<PlayerJournalEventRecord> session1() => [
+      ev('Commander', {'Name': 'Telemund Ac'}, '2030-01-01T10:00:00Z'),
+      ev('Scan', {'BodyName': 'A'}, '2030-01-01T10:00:01Z'),
+      ev('Scan', {'BodyName': 'B'}, '2030-01-01T10:00:02Z'),
+    ];
+
+    test(
+      'what EDSM got is not sent again when the journal is replayed',
+      () async {
+        await on();
+        upload.listenTo(PlayerJournalEventRecordSource.empty());
+        session1().forEach(upload.onEvent);
+        await upload.flush();
+        expect(posted.single, hasLength(3));
+        expect(upload.sentUntil, DateTime.utc(2030, 1, 1, 10, 0, 2));
+        upload.stop();
+
+        // A restart: the session is replayed, and goes on.
+        again().listenTo(PlayerJournalEventRecordSource.empty());
+        session1().forEach(upload.onEvent);
+        upload.onEvent(ev('Scan', {'BodyName': 'C'}, '2030-01-01T10:00:03Z'));
+        expect(upload.queue.map((e) => e['BodyName']), ['C']);
+      },
+    );
+
+    test(
+      'what waited is not taken twice when the journal is replayed',
+      () async {
+        await on();
+        upload.listenTo(PlayerJournalEventRecordSource.empty());
+        session1().forEach(upload.onEvent);
+        reachable = false;
+        await upload.flush();
+        upload.stop();
+
+        reachable = true;
+        again().listenTo(PlayerJournalEventRecordSource.empty());
+        session1().forEach(upload.onEvent);
+        expect(upload.queue, hasLength(3));
+      },
+    );
+
+    test('nothing of the legacy game is sent', () async {
+      await on();
+      upload
+        ..onEvent(ev('Fileheader', {'gameversion': '3.8.0.407'}))
+        ..onEvent(ev('Commander', {'Name': 'Telemund Ac'}))
+        ..onEvent(ev('Scan', {'BodyName': 'B'}));
+      expect(upload.queue, isEmpty);
+    });
+
+    test('refused events are not tried again, the others count', () async {
+      await on();
+      journalAnswer = (events) => http.Response(
+        jsonEncode({
+          'msgnum': 100,
+          'msg': 'OK',
+          'events': [
+            {'msgnum': 100, 'msg': 'Message processed'},
+            {'msgnum': 402, 'msg': 'Item unknown'},
+            {'msgnum': 101, 'msg': 'Message already stored'},
+          ],
+        }),
+        200,
+      );
+      session1().forEach(upload.onEvent);
+      await upload.flush();
+      expect(upload.queue, isEmpty);
+      expect(upload.status.sent, 2);
+      expect(upload.status.result, EdsmUploadResult.ok);
+    });
+
+    test('a batch refused as a whole is dropped, not tried again', () async {
+      await on();
+      journalAnswer = (_) =>
+          http.Response('{"msgnum":204,"msg":"Software not found"}', 200);
+      session1().forEach(upload.onEvent);
+      await upload.flush();
+      expect(upload.queue, isEmpty);
+      expect(upload.status.sent, 0);
+    });
+
+    test('EDSM failing or busy: the batch is kept and tried again', () async {
+      await on();
+      journalAnswer = (_) => http.Response('busy', 503);
+      session1().forEach(upload.onEvent);
+      await upload.flush();
+      expect(upload.queue, hasLength(3));
+      expect(upload.status.result, EdsmUploadResult.failed);
+      expect(posted, hasLength(1));
+    });
+
+    test('the discard list is asked for again after a day', () async {
+      var now = DateTime(2030);
+      upload = EdsmJournalUpload(
+        client: edsm,
+        settings: settings,
+        account: account,
+        interval: const Duration(hours: 1),
+        clock: () => now,
+      );
+      await on();
+      upload.onEvent(ev('Commander', {'Name': 'Telemund Ac'}));
+      await upload.flush();
+      upload.onEvent(ev('Scan', {'BodyName': 'B'}));
+      await upload.flush();
+      expect(discardAsked, 1);
+      now = now.add(const Duration(hours: 25));
+      upload.onEvent(ev('Scan', {'BodyName': 'C'}));
+      await upload.flush();
+      expect(discardAsked, 2);
+      expect(posted, hasLength(3));
+    });
+
+    test('saved events go with their own commander, or not at all', () async {
+      await on();
+      String saved(final String commander, final String body) => jsonEncode({
+        'commander': commander,
+        'event': {
+          'timestamp': '2030-01-01T09:00:00Z',
+          'event': 'Scan',
+          'BodyName': body,
+        },
+      });
+      settings.edsmJournalQueue = [
+        saved('Someone Else', 'theirs'),
+        saved('Telemund Ac', 'mine'),
+        // Saved before the commander was kept: whose is not known.
+        jsonEncode({'timestamp': '2030-01-01T09:00:00Z', 'event': 'Scan'}),
+      ];
+      upload.listenTo(PlayerJournalEventRecordSource.empty());
+      expect(upload.queue, hasLength(2));
+      // The end of the (empty) journal sends what waits: first the events of
+      // the other commander, which are dropped, then the player's own.
+      await until(() => upload.status.result == EdsmUploadResult.notYours);
+      expect(posted, isEmpty);
+      expect(upload.queue.map((e) => e['BodyName']), ['mine']);
+      await upload.flush();
+      await until(() => posted.isNotEmpty);
+      expect(posted.single.single['BodyName'], 'mine');
+    });
   });
 }

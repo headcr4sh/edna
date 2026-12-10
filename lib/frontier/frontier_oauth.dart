@@ -1,6 +1,7 @@
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'dart:convert' show base64Url, jsonDecode, jsonEncode, utf8;
 import 'dart:math' show Random;
 
@@ -8,7 +9,8 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' show Client, Response;
 
-import 'frontier_cache.dart' show FrontierCache, frontierCacheTtl;
+import 'package:edna/network/rate_limiter.dart' show RateLimiter;
+import 'frontier_cache.dart' show FrontierCache;
 
 /// The base address of the Frontier Auth service, the OAuth2 provider of
 /// Frontier Developments, see
@@ -36,10 +38,14 @@ const String frontierBuiltInClientId = 'd24f7154-ba9d-452c-a1d2-3e57b75c9f97';
 /// The message is phrased for users of the app, as it is shown to them when a
 /// login stays broken.
 final class FrontierAuthException implements Exception {
-  const FrontierAuthException(this.message);
+  const FrontierAuthException(this.message, {this.temporary = false});
 
   /// What went wrong.
   final String message;
+
+  /// Whether Frontier only asked E.D.N.A. to wait (HTTP 429 or 503): the
+  /// login is not over, it is to be renewed later.
+  final bool temporary;
 
   @override
   String toString() => 'FrontierAuthException: $message';
@@ -140,15 +146,27 @@ class FrontierOAuth {
   /// Which stores a player may log in with.
   final String audience;
 
-  /// Where the answers of the Frontier APIs are kept between runs, `null` for
-  /// a client which asks Frontier on every request, see [cachedGet].
+  /// Where the name of the player is kept between runs, `null` for a client
+  /// which asks Frontier every time, see [displayName].
   final FrontierCache? cache;
 
   final Client _http;
 
-  /// The account details of the logged in player, the only answer of the
-  /// Frontier Auth service E.D.N.A. keeps, see [displayName].
+  /// Keeps E.D.N.A. away from the Frontier Auth service while it asks for a
+  /// pause.
+  final RateLimiter backoff = RateLimiter(
+    'Frontier login',
+    maxPause: const Duration(hours: 1),
+  );
+
+  /// The account details of the logged in player, of which E.D.N.A. keeps
+  /// only the name, see [displayName].
   static const String accountUrl = '$frontierAuthBaseUrl/me';
+
+  static const Map<String, String> _headers = {
+    'Accept': 'application/json',
+    'User-Agent': ednaUserAgent,
+  };
 
   /// Proof key of the login which is in progress, see [_challengeOf].
   String? _codeVerifier;
@@ -273,55 +291,41 @@ class FrontierOAuth {
   /// The name Frontier knows the holder of [accessToken] by, `null` if Frontier
   /// does not tell or says something this version does not understand.
   ///
-  /// The answer also carries personal data of the player - their address, their
-  /// given and family name - of which only the name to show is kept.
+  /// `/me` also carries personal data of the player - their address, their
+  /// e-mail, their given and family name - of which only the name to show is
+  /// kept, in [cache] for its time, so that a login renewed within it does not
+  /// ask again.
   Future<String?> displayName(final String accessToken) async {
-    final account = await cachedGet(accountUrl, accessToken);
-    if (account == null) {
+    ExternalAccess.require('Frontier');
+    final cached = await cache?.read(accountUrl);
+    if (cached?['name'] case final String name) {
+      return name;
+    }
+    if (backoff.waiting) {
       return null;
     }
-    final name = '${account['firstname'] ?? ''} ${account['lastname'] ?? ''}'
-        .trim();
-    return name.isEmpty ? account['customer_id']?.toString() : name;
-  }
-
-  /// What a `GET` of [url] answers with: straight out of [cache] as long as an
-  /// answer of less than [maxAge] is kept, from Frontier otherwise, in which
-  /// case it is stored in [cache] for the next [frontierCacheTtl].
-  ///
-  /// `null` if Frontier refuses the request or answers with something which is
-  /// no JSON object - the answer of a request which went wrong is worth neither
-  /// showing nor keeping.
-  Future<Map<String, Object?>?> cachedGet(
-    final String url,
-    final String accessToken, {
-    final Duration maxAge = frontierCacheTtl,
-  }) async {
-    ExternalAccess.require('Frontier');
-    final cached = await cache?.read(url, maxAge: maxAge);
-    if (cached != null) {
-      return cached;
-    }
+    final Map<String, Object?> account;
     try {
       final response = await _http.get(
-        Uri.parse(url),
-        headers: {
-          'Authorization': 'Bearer $accessToken',
-          'Accept': 'application/json',
-        },
+        Uri.parse(accountUrl),
+        headers: {..._headers, 'Authorization': 'Bearer $accessToken'},
       );
-      if (response.statusCode != 200) {
-        return null;
-      }
+      backoff.observe(response.statusCode, response.headers);
       final Object? json = jsonDecode(response.body);
-      if (json is! Map<String, Object?>) {
+      if (response.statusCode != 200 || json is! Map<String, Object?>) {
         return null;
       }
-      await cache?.write(url, json);
-      return json;
+      account = json;
     } on Object {
       return null;
     }
+    final full = '${account['firstname'] ?? ''} ${account['lastname'] ?? ''}'
+        .trim();
+    final name = full.isEmpty ? account['customer_id']?.toString() : full;
+    if (name != null) {
+      await cache?.write(accountUrl, <String, Object?>{'name': name});
+    }
+    return name;
   }
 
   void close() => _http.close();
@@ -330,15 +334,21 @@ class FrontierOAuth {
   /// needs.
   Future<FrontierSession> _token(final Map<String, String> parameters) async {
     ExternalAccess.require('Frontier');
+    if (backoff.waiting) {
+      throw FrontierAuthException(_busy, temporary: true);
+    }
     final response = await _http.post(
       Uri.parse('$frontierAuthBaseUrl/token'),
-      headers: const <String, String>{'Accept': 'application/json'},
+      headers: _headers,
       body: <String, String>{
         ...parameters,
         'client_id': clientId,
         if (clientSecret.isNotEmpty) 'client_secret': clientSecret,
       },
     );
+    if (backoff.observe(response.statusCode, response.headers)) {
+      throw FrontierAuthException(_busy, temporary: true);
+    }
     if (response.statusCode != 200) {
       throw FrontierAuthException(_errorOf(response));
     }
@@ -371,6 +381,12 @@ class FrontierOAuth {
       refreshToken: json['refresh_token'] as String?,
     );
   }
+
+  /// What a player reads while the Frontier Auth service asks for a pause.
+  static String get _busy => tr(
+    'Frontier is busy and asked E.D.N.A. to wait. Try again in a few '
+    'minutes.',
+  );
 
   /// What Frontier says about a failed request, phrased for players.
   static String _errorOf(final Response response) {

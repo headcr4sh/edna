@@ -735,6 +735,12 @@ enum DataKind {
   /// (`news`: announcements and dev logs, `updates`: the update notes),
   /// `offset`, `limit`; the answer is Frontier's.
   frontierNews,
+
+  /// The colonisation project at Raven Colonial for a construction site,
+  /// params `systemAddress` and `marketId`; the answer is the part of Raven
+  /// Colonial's `ProjectView` E.D.N.A. shows (see `ravenProjectFields`), or
+  /// `null` if no project is tracked there.
+  ravenProject,
 }
 
 /// A client asking its server for data of [kind], answered by the

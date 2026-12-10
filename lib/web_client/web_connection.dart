@@ -80,6 +80,9 @@ class WebClientConnection extends ChangeNotifier
   String get deviceName => _name;
 
   String? _token;
+
+  /// What this browser proves it was paired by, `null` before pairing.
+  String? get token => _token;
   WebSocketChannel? _channel;
   bool _closed = false;
   int _generation = 0;

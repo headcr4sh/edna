@@ -20,7 +20,12 @@ void main() {
     expect(fuelRatsNickname('CMDR Jean-Luc Picard'), 'JeanLuc_Picard');
     expect(fuelRatsNickname('Zoë St. Clair'), 'Zoe_St_Clair');
     expect(fuelRatsNickname('42 Squeaks'), 'c_42_Squeaks');
-    expect(fuelRatsNickname('A' * 40), 'A' * 30);
+    expect(fuelRatsNickname('A' * 40), 'A' * 29);
+    expect(fuelRatsNickname('9${'A' * 40}'), 'c_9${'A' * 26}');
+    // What is derived passes the check.
+    for (final cmdr in ['A' * 40, '9${'B' * 40}', 'CMDR ${'C' * 35}']) {
+      expect(nicknameProblem(fuelRatsNetwork, fuelRatsNickname(cmdr)!), isNull);
+    }
     expect(fuelRatsNickname('...'), isNull);
   });
 
@@ -28,6 +33,7 @@ void main() {
     expect(nicknameProblem(fuelRatsNetwork, 'Jameson[PC]'), isNull);
     expect(nicknameProblem(fuelRatsNetwork, ''), isNull);
     expect(nicknameProblem(fuelRatsNetwork, 'Jame-son'), isNotNull);
+    expect(nicknameProblem(fuelRatsNetwork, 'J' * 29), isNull);
     expect(nicknameProblem(fuelRatsNetwork, 'J' * 30), isNotNull);
     expect(nicknameProblem(hullSealsNetwork, 'Jame-son'), isNull);
     expect(nicknameProblem(hullSealsNetwork, '1Jameson'), isNotNull);

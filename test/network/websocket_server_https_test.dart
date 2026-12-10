@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as path;
 import 'package:edna/network/device_os.dart';
+import 'package:edna/network/external_access.dart';
 import 'package:edna/network/pairing.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/trust.dart';
@@ -12,6 +13,8 @@ import 'package:edna/player_journal/player_journal_event_record_source.dart'
     show PlayerJournalEventRecordSource;
 import 'package:edna/status/session_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:edna/secrets/secrets.dart' show Secrets;
+import '../secrets/memory_secret_store.dart' show MemorySecretStore;
 
 // Deliberately no TestWidgetsFlutterBinding: it replaces HttpClient with a mock
 // that answers every request with 400, which would break the TLS handshake.
@@ -23,9 +26,13 @@ void main() {
   late WebsocketServer server;
 
   setUpAll(() async {
+    // Test files run side by side: each server takes a free port.
+    WebsocketServer.listenPort = 0;
     SharedPreferences.setMockInitialValues({});
     serverTrust = await EdnaTrust().initialize();
-    clientTrust = EdnaTrust.separate();
+    clientTrust = EdnaTrust.separate(
+      secrets: Secrets(store: MemorySecretStore()),
+    );
     await clientTrust.initialize(preferences: await _emptyPreferences());
   });
 
@@ -338,6 +345,56 @@ void main() {
       client.close(force: true);
     },
   );
+
+  test('only paired apps get the logos, by their certificate', () async {
+    // The server has no logo to hand out without asking the websites; it
+    // must not, in a test.
+    ExternalAccess.allowed = false;
+    addTearDown(() => ExternalAccess.allowed = true);
+    final fp = serverTrust.identity.fingerprint;
+    Future<int> logo(final PinnedClient pinned) async {
+      try {
+        final request = await pinned.client.getUrl(
+          Uri.parse(
+            'https://127.0.0.1:${server.port}/emergency/logos/fuelRats',
+          ),
+        );
+        final response = await request.close();
+        await response.drain<void>();
+        return response.statusCode;
+      } finally {
+        pinned.client.close(force: true);
+      }
+    }
+
+    // Without a certificate (an unpaired one does not even get through TLS).
+    expect(await logo(PinnedClient(null, pinnedFingerprint: fp)), 403);
+    final session = server.startPairing();
+    final peer = await pairWithServer(
+      trust: clientTrust,
+      host: '127.0.0.1',
+      port: server.port!,
+      code: session.code,
+    );
+    expect(
+      await logo(PinnedClient(clientTrust.identity, pinnedFingerprint: fp)),
+      isNot(403),
+    );
+    await clientTrust.forgetServer(peer.id);
+  });
+
+  test('the page of the Frontier login shows text, not markup', () async {
+    server.onAuthCallback = (_) async => 'Logged in as <script>x</script>';
+    addTearDown(() => server.onAuthCallback = null);
+    final client = HttpClient()..badCertificateCallback = (_, _, _) => true;
+    addTearDown(() => client.close(force: true));
+    final request = await client.getUrl(
+      Uri.parse('https://127.0.0.1:${server.port}/oauth/callback?code=c'),
+    );
+    final page = await (await request.close()).transform(utf8.decoder).join();
+    expect(page, contains('Logged in as &lt;script&gt;x&lt;&#47;script&gt;'));
+    expect(page, isNot(contains('<script>')));
+  });
 
   test('plain http is not spoken', () async {
     final socket = await Socket.connect('127.0.0.1', server.port!);

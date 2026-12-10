@@ -28,6 +28,7 @@ const Map<String, String> deSettings = {
   'Appearance': 'Darstellung',
   'Language': 'Sprache',
   'Choose the app display language': 'Anzeigesprache der App auswählen',
+  'Device settings ({language})': 'Geräteeinstellung ({language})',
   'Behavior': 'Verhalten',
   'Device Name': 'Gerätename',
   ' (default)': ' (Standard)',
@@ -102,10 +103,7 @@ const Map<String, String> deSettings = {
       'Übergibt die Sprünge, Andockvorgänge, Ränge und Statistiken des Journals an inara.cz, gebündelt mit höchstens einer Anfrage pro Minute. Aus, bis es eingeschaltet wird.',
   'Inara Profile': 'Inara-Profil',
   'Not asked yet': 'Noch nicht abgefragt',
-  'What inara.cz knows about the commander of this journal. Tap to ask again - an answer is kept for ten minutes.':
-      'Was inara.cz über den Kommandanten dieses Journals weiß. Antippen, um erneut abzufragen - eine Antwort wird zehn Minuten lang behalten.',
   'Expert': 'Experte',
-  'Display': 'Anzeige',
   'HUD Effects': 'HUD-Effekte',
   'Lets the HUD glow and move like the one of the cockpit. Off, everything is still.':
       'Lässt das HUD leuchten und sich bewegen wie das des Cockpits. Aus, steht alles still.',
@@ -177,4 +175,11 @@ const Map<String, String> deSettings = {
   'White': 'Weiß',
   'Paused: game {version} is newer than this version of E.D.N.A. knows':
       'Pausiert: Spiel {version} ist neuer, als diese Version von E.D.N.A. kennt',
+  'No credential store of the system can be reached (on Linux: a keyring '
+          'such as GNOME Keyring, KWallet or KeePassXC). Logins, API keys and '
+          'tokens are kept until E.D.N.A. closes, never in plain text.':
+      'Kein Anmeldedatenspeicher des Systems erreichbar (unter Linux: ein '
+      'Schlüsselbund wie GNOME Keyring, KWallet oder KeePassXC). Anmeldungen, '
+      'API-Schlüssel und Tokens bleiben nur, bis E.D.N.A. schließt - nie im '
+      'Klartext.',
 };

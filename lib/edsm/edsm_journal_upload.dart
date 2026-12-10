@@ -3,14 +3,14 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
-import 'package:edna/commander_match.dart' show CommanderMatch;
+import 'package:edna/commander_match.dart' show CommanderMatch, sameCommander;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaUserAgent, ednaVersion;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueNotifier, debugPrint;
-import 'package:edna/edsm/edsm_throttle.dart';
+import 'package:edna/edsm/edsm_client.dart';
 import 'package:http/http.dart' as http;
 
 /// What became of the last attempt to send to EDSM.
@@ -83,12 +83,18 @@ final ValueNotifier<EdsmUploadStatus?> serverEdsmUploadStatus =
 /// Sends the journal to the EDSM travel log of the player
 /// (`api-journal-v1`), if they opted in (`EdnaAppSettings.edsmSendData`).
 ///
-/// * Only events from after the opt-in, and none of a beta of the game.
-/// * Only while EDSM confirmed that the key belongs to the commander of the
-///   journal, see `EdsmAccount`; a key of another commander drops what was
-///   collected.
+/// * Only events from after the opt-in, none of a beta or of the legacy game
+///   (before 4.0), and none EDSM got - or refused - before: the journal is
+///   replayed from the start of the session whenever E.D.N.A. starts, what
+///   is not newer than [sentUntil] (or than what waited when it started) is
+///   not taken again.
+/// * Every event is kept with its commander and sent only with the key EDSM
+///   confirmed is theirs, see `EdsmAccount`; events of a commander without
+///   such a key are dropped, never sent with another key.
 /// * Not the events EDSM does not want: its discard list is fetched before
-///   the first batch.
+///   the first batch and again after [discardMaxAge].
+/// * EDSM answers for every event: what it refuses is logged and not tried
+///   again, what could not be delivered at all is.
 /// * Every event carries the state EDSM asks for (`_systemAddress`,
 ///   `_systemName`, `_systemCoordinates`, `_marketId`, `_stationName`,
 ///   `_shipId`), as it was when the event happened.
@@ -104,7 +110,9 @@ class EdsmJournalUpload with ChangeNotifier {
     final EdnaAppSettings? settings,
     final EdsmAccount? account,
     this.interval = const Duration(seconds: 30),
-  }) : _client = (() => EdsmClient((client ?? http.Client.new)())),
+    final DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       _client = (() => EdsmClient((client ?? http.Client.new)())),
        _settingsOverride = settings,
        _accountOverride = account;
 
@@ -125,6 +133,7 @@ class EdsmJournalUpload with ChangeNotifier {
   static const int maxQueued = 2000;
 
   final http.Client Function() _client;
+  final DateTime Function() _clock;
   final String host;
   final Duration interval;
   final EdnaAppSettings? _settingsOverride;
@@ -138,10 +147,23 @@ class EdsmJournalUpload with ChangeNotifier {
   bool _sending = false;
   Duration _backoff = Duration.zero;
 
-  final List<Map<String, dynamic>> _queue = [];
+  final List<({String commander, Map<String, dynamic> event})> _queue = [];
+
+  /// The newest event EDSM got or refused: none up to it is sent again, not
+  /// even after a restart. Kept with the queue.
+  DateTime? get sentUntil => _sentUntil;
+  DateTime? _sentUntil;
+
+  /// Events up to this were handled before this run - sent, refused or
+  /// waiting in the saved queue - and are not taken again when replayed.
+  DateTime? _skipUntil;
 
   /// The events EDSM does not want, `null` until known.
   Set<String>? _discard;
+  DateTime? _discardAt;
+
+  /// How long the discard list is used before it is asked for again.
+  static const Duration discardMaxAge = Duration(hours: 24);
 
   // The state EDSM wants with every event.
   int? _systemAddress;
@@ -170,12 +192,12 @@ class EdsmJournalUpload with ChangeNotifier {
   bool get isRunning => _subscription != null;
 
   /// The events waiting, for tests.
-  List<Map<String, dynamic>> get queue => List.unmodifiable(_queue);
+  List<Map<String, dynamic>> get queue => [for (final e in _queue) e.event];
 
   /// Follows the journal of [source].
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
-    _queue.addAll([for (final s in _settings.edsmJournalQueue) ?_decode(s)]);
+    _restore();
     _settings.addListener(_onSettings);
     // Left over from the last run: sent with the first round.
     if (_queue.isNotEmpty) {
@@ -201,6 +223,7 @@ class EdsmJournalUpload with ChangeNotifier {
     _systemAddress = _systemName = _systemCoordinates = null;
     _marketId = _stationName = _shipId = null;
     _gameVersion = _gameBuild = _commander = null;
+    _sentUntil = _skipUntil = null;
   }
 
   void _onSettings() {
@@ -219,21 +242,29 @@ class EdsmJournalUpload with ChangeNotifier {
     if (!_settings.edsmSendData) return;
     final since = _settings.edsmSendDataSince;
     if (since != null && record.timestamp.isBefore(since)) return;
-    if (_isBeta) return;
+    final skip = _skipUntil;
+    if (skip != null && !record.timestamp.isAfter(skip)) return;
+    if (_isBeta || _isLegacy) return;
+    final commander = _commander ?? _account.commander;
+    // Whose it is cannot be told: it cannot be sent with anybody's key.
+    if (commander == null) return;
     final mismatch = switch (_account.state) {
       CommanderMatch.mismatch || CommanderMatch.unverifiable => true,
       _ => false,
     };
     if (mismatch) return;
-    _queue.add({
-      ...json,
-      '_systemAddress': ?_systemAddress,
-      '_systemName': ?_systemName,
-      '_systemCoordinates': ?_systemCoordinates,
-      '_marketId': ?_marketId,
-      '_stationName': ?_stationName,
-      '_shipId': ?_shipId,
-    });
+    _queue.add((
+      commander: commander,
+      event: {
+        ...json,
+        '_systemAddress': ?_systemAddress,
+        '_systemName': ?_systemName,
+        '_systemCoordinates': ?_systemCoordinates,
+        '_marketId': ?_marketId,
+        '_stationName': ?_stationName,
+        '_shipId': ?_shipId,
+      },
+    ));
     while (_queue.length > maxQueued) {
       _queue.removeAt(0);
     }
@@ -259,6 +290,12 @@ class EdsmJournalUpload with ChangeNotifier {
 
   bool get _isBeta => _gameVersion?.toLowerCase().contains('beta') ?? false;
 
+  /// The legacy game (Horizons 3.8, before 4.0), as EDDN tells it.
+  bool get _isLegacy {
+    final major = int.tryParse(_gameVersion?.split('.').first ?? '');
+    return major != null && major < 4;
+  }
+
   /// Keeps the state EDSM wants with every event up to date.
   void _track(final Map<String, dynamic> json) {
     int? integer(final String key) =>
@@ -269,6 +306,8 @@ class EdsmJournalUpload with ChangeNotifier {
       case 'Fileheader':
         _gameVersion = string('gameversion');
         _gameBuild = string('build');
+        // A new session: its commander is told next.
+        _commander = null;
       case 'LoadGame':
         _gameVersion = string('gameversion') ?? _gameVersion;
         _gameBuild = string('build') ?? _gameBuild;
@@ -306,22 +345,31 @@ class EdsmJournalUpload with ChangeNotifier {
     }
   }
 
-  /// Sends what is queued, as far as EDSM may get it now.
+  /// Sends what is queued, as far as EDSM may get it now: the oldest events
+  /// of one commander, with that commander's key.
   Future<void> flush() async {
     _timer?.cancel();
     _timer = null;
     if (_sending || _queue.isEmpty || !_settings.edsmSendData) return;
     if (!ExternalAccess.allowed) return;
-    final commander = _commander ?? _account.commander;
-    final key = commander == null ? null : _account.apiKeyFor(commander);
+    final commander = _queue.first.commander;
+    final key = _account.apiKeyFor(commander);
     if (key == null) {
-      if (_account.state == CommanderMatch.mismatch ||
-          _account.state == CommanderMatch.unverifiable ||
-          _account.state == CommanderMatch.notConfigured) {
-        // Never theirs to send: drop it, as with Inara.
-        _queue.clear();
-        _persist();
+      final current = _account.commander;
+      final never =
+          switch (_account.state) {
+            CommanderMatch.mismatch ||
+            CommanderMatch.unverifiable ||
+            CommanderMatch.notConfigured => true,
+            _ => false,
+          } ||
+          (current != null && !sameCommander(current, commander));
+      if (never) {
+        // No key of theirs: dropped, as with Inara - never sent with the key
+        // of another commander.
+        _drop(commander);
         _setResult(EdsmUploadResult.notYours);
+        _scheduleNext();
         return;
       }
       // Not checked yet, or EDSM is away: later.
@@ -333,50 +381,75 @@ class EdsmJournalUpload with ChangeNotifier {
     // goes.
     if (_persistTimer != null) _persist();
     try {
-      _discard ??= await _fetchDiscard();
-      final discard = _discard;
+      final discard = await _discardList();
       if (discard == null) {
         _retryLater();
         return;
       }
-      final take = _queue.length < batchSize ? _queue.length : batchSize;
-      final batch = _queue.sublist(0, take);
+      var take = 0;
+      while (take < _queue.length &&
+          take < batchSize &&
+          _queue[take].commander == commander) {
+        take++;
+      }
+      final batch = [for (final e in _queue.sublist(0, take)) e.event];
       final wanted = [
         for (final e in batch)
           if (!discard.contains(e['event'])) e,
       ];
-      if (wanted.isEmpty) {
-        _queue.removeRange(0, take);
-        _persist();
-      } else {
-        final ok = await _post(commander!, key, wanted);
+      if (wanted.isNotEmpty) {
+        final answer = await _post(commander, key, wanted);
         _lastSent = DateTime.now();
-        if (ok == null) {
-          _retryLater();
-          return;
-        }
-        _queue.removeRange(0, take);
-        _persist();
-        if (ok) {
-          _sent += wanted.length;
-          _backoff = Duration.zero;
-          _setResult(EdsmUploadResult.ok);
-        } else {
-          _setResult(EdsmUploadResult.notYours);
-          unawaited(_account.recheck());
-          _queue.clear();
-          _persist();
-          return;
+        switch (answer) {
+          case null:
+            _retryLater();
+            return;
+          case _NotYours():
+            _setResult(EdsmUploadResult.notYours);
+            unawaited(_account.recheck());
+            _drop(commander);
+            _scheduleNext();
+            return;
+          case _Taken(:final count):
+            _sent += count;
+            _backoff = Duration.zero;
+            _setResult(EdsmUploadResult.ok);
         }
       }
+      _queue.removeRange(0, take);
+      _markSent(batch);
+      _persist();
     } finally {
       _sending = false;
     }
-    if (_queue.isNotEmpty) {
-      _timer ??= Timer(
-        _queue.length >= batchSize ? batchGap : interval,
-        () => unawaited(flush()),
-      );
+    _scheduleNext();
+  }
+
+  void _scheduleNext() {
+    if (_queue.isEmpty) return;
+    _timer ??= Timer(
+      _queue.length >= batchSize ? batchGap : interval,
+      () => unawaited(flush()),
+    );
+  }
+
+  /// Drops what waits of [commander].
+  void _drop(final String commander) {
+    final before = _queue.length;
+    _queue.removeWhere((final e) => e.commander == commander);
+    debugPrint(
+      'E.D.N.A. EDSM: ${before - _queue.length} events of CMDR $commander '
+      'dropped: there is no key EDSM confirmed is theirs.',
+    );
+    _persist();
+  }
+
+  /// EDSM has [events] - or refused them: none of them is taken again.
+  void _markSent(final List<Map<String, dynamic>> events) {
+    for (final e in events) {
+      final at = DateTime.tryParse('${e['timestamp']}');
+      final until = _sentUntil;
+      if (at != null && (until == null || at.isAfter(until))) _sentUntil = at;
     }
   }
 
@@ -388,7 +461,7 @@ class EdsmJournalUpload with ChangeNotifier {
         : _backoff * 2;
     _setResult(EdsmUploadResult.failed);
     // After a 429 EDSM says when it is fine again.
-    final blocked = EdsmThrottle.instance.blockedUntil;
+    final blocked = edsmLimiter.blockedUntil;
     final wait = blocked == null
         ? Duration.zero
         : blocked.difference(DateTime.now());
@@ -402,29 +475,52 @@ class EdsmJournalUpload with ChangeNotifier {
     notifyListeners();
   }
 
+  /// The discard list, asked for again after [discardMaxAge]; while EDSM
+  /// cannot tell, the old list is used and asked for again an hour later.
+  Future<Set<String>?> _discardList() async {
+    final at = _discardAt;
+    final now = _clock();
+    if (_discard != null && at != null && now.difference(at) < discardMaxAge) {
+      return _discard;
+    }
+    final fresh = await _fetchDiscard();
+    if (fresh != null) {
+      _discard = fresh;
+      _discardAt = now;
+    } else if (_discard != null) {
+      _discardAt = now.subtract(discardMaxAge - const Duration(hours: 1));
+    }
+    return _discard;
+  }
+
   Future<Set<String>?> _fetchDiscard() async {
     final client = _client();
     try {
       final response = await client
           .get(
             Uri.https(host, '/api-journal-v1/discard'),
-            headers: {'User-Agent': 'E.D.N.A./$ednaVersion'},
+            headers: {'User-Agent': ednaUserAgent},
           )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
       return decoded is List ? {...decoded.whereType<String>()} : null;
     } on Object catch (error) {
-      debugPrint('E.D.N.A. EDSM: no discard list: $error');
+      debugPrint('E.D.N.A. EDSM: no discard list: ${redactError(error)}');
       return null;
     } finally {
       client.close();
     }
   }
 
-  /// `true` if EDSM took the batch, `false` if the key is not the
-  /// commander's, `null` if it should be tried again.
-  Future<bool?> _post(
+  /// What EDSM made of [events]; `null` if they should be tried again.
+  ///
+  /// `msgnum` of the answer, and of every event in its `events`: 1xx taken
+  /// (101-104: known already), 5xx taken and kept by EDSM for later; 2xx
+  /// refused as a whole (203: name and key do not belong together), 3xx and
+  /// 4xx the event refused. Refusals are logged and not tried again; HTTP
+  /// errors, `429` and answers which cannot be read are tried again.
+  Future<_Answer?> _post(
     final String commander,
     final String key,
     final List<Map<String, dynamic>> events,
@@ -434,7 +530,7 @@ class EdsmJournalUpload with ChangeNotifier {
       final response = await client
           .post(
             Uri.https(host, '/api-journal-v1'),
-            headers: {'User-Agent': 'E.D.N.A./$ednaVersion'},
+            headers: {'User-Agent': ednaUserAgent},
             body: {
               'commanderName': commander,
               'apiKey': key,
@@ -449,25 +545,80 @@ class EdsmJournalUpload with ChangeNotifier {
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
       final msgnum = decoded is Map ? decoded['msgnum'] : null;
-      // 100 OK; 203 is "Commander name/API Key not found".
-      if (msgnum == 100) return true;
-      if (msgnum == 203) return false;
-      // Anything else (software or event not accepted): not worth retrying,
-      // but logged.
-      debugPrint('E.D.N.A. EDSM: journal not taken: ${response.body}');
-      return true;
+      if (msgnum is! int) {
+        debugPrint('E.D.N.A. EDSM: journal answer not understood, tried again');
+        return null;
+      }
+      if (msgnum == 203) return const _NotYours();
+      switch (msgnum ~/ 100) {
+        case 1 || 5:
+          final results = (decoded as Map)['events'];
+          if (results is! List) return _Taken(events.length);
+          var taken = 0;
+          for (var i = 0; i < events.length; i++) {
+            final r = i < results.length ? results[i] : null;
+            final code = r is Map ? r['msgnum'] : null;
+            if (code is! int || code ~/ 100 == 1 || code ~/ 100 == 5) {
+              taken++;
+            } else {
+              debugPrint(
+                'E.D.N.A. EDSM: ${events[i]['event']} of '
+                '${events[i]['timestamp']} refused: $code ${(r as Map)['msg']}',
+              );
+            }
+          }
+          return _Taken(taken);
+        case 2:
+          debugPrint(
+            'E.D.N.A. EDSM: ${events.length} events refused: '
+            '$msgnum ${decoded['msg']}',
+          );
+          return const _Taken(0);
+        default:
+          debugPrint(
+            'E.D.N.A. EDSM: journal answer $msgnum ${decoded['msg']}, '
+            'tried again',
+          );
+          return null;
+      }
     } on Object catch (error) {
-      debugPrint('E.D.N.A. EDSM: journal upload failed: $error');
+      debugPrint('E.D.N.A. EDSM: journal upload failed: ${redactError(error)}');
       return null;
     } finally {
       client.close();
     }
   }
 
+  /// Saves the queue - every event with its commander - and [sentUntil].
   void _persist() {
     _persistTimer?.cancel();
     _persistTimer = null;
-    _settings.edsmJournalQueue = [for (final e in _queue) jsonEncode(e)];
+    if (_sentUntil case final until?) _settings.edsmSentUntil = until;
+    _settings.edsmJournalQueue = [
+      for (final e in _queue)
+        jsonEncode({'commander': e.commander, 'event': e.event}),
+    ];
+  }
+
+  /// Takes up what [_persist] saved. Events saved without their commander
+  /// (before E.D.N.A. kept it) are dropped: whose they are is not known.
+  void _restore() {
+    _sentUntil = _settings.edsmSentUntil;
+    for (final s in _settings.edsmJournalQueue) {
+      final d = _decode(s);
+      if (d == null) continue;
+      final commander = d['commander'];
+      final event = d['event'];
+      if (commander is String && event is Map<String, dynamic>) {
+        _queue.add((commander: commander, event: event));
+      }
+    }
+    _skipUntil = _sentUntil;
+    for (final e in _queue) {
+      final at = DateTime.tryParse('${e.event['timestamp']}');
+      final skip = _skipUntil;
+      if (at != null && (skip == null || at.isAfter(skip))) _skipUntil = at;
+    }
   }
 
   /// Saves the queue a moment later, once for a burst of events: saving it
@@ -486,4 +637,20 @@ class EdsmJournalUpload with ChangeNotifier {
       return null;
     }
   }
+}
+
+/// What EDSM made of a batch, see `EdsmJournalUpload._post`.
+sealed class _Answer {
+  const _Answer();
+}
+
+/// The key is not the one of the commander.
+final class _NotYours extends _Answer {
+  const _NotYours();
+}
+
+/// EDSM took [count] of the events, refused the others.
+final class _Taken extends _Answer {
+  const _Taken(this.count);
+  final int count;
 }

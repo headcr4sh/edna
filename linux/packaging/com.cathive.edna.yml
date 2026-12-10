@@ -29,6 +29,9 @@ finish-args:
   - --filesystem=/run/media:ro
   # Finding other instances on the network (mDNS through Avahi).
   - --system-talk-name=org.freedesktop.Avahi
+  # The Frontier login, kept in the keyring of the player (Secret Service:
+  # GNOME Keyring, KWallet, KeePassXC), see lib/secrets/secret_service.dart.
+  - --talk-name=org.freedesktop.secrets
 modules:
   - name: edna
     buildsystem: simple

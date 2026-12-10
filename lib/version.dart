@@ -23,3 +23,9 @@ const String? ednaCommit = bool.hasEnvironment('EDNA_COMMIT')
 const String ednaVersionDisplay = ednaCommit == null
     ? ednaVersion
     : '$ednaVersion ($ednaCommit)';
+
+/// The `User-Agent` E.D.N.A. sends to every service it talks to: its name,
+/// its version and where to reach its developers.
+const String ednaUserAgent =
+    'E.D.N.A./${ednaVersion == 'undefined' ? '0.0.0-dev' : ednaVersion} '
+    '(+https://github.com/headcr4sh/edna)';

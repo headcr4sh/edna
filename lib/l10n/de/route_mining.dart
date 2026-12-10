@@ -2,7 +2,6 @@
 const Map<String, String> deRouteMining = {
   // Route
   'Route': 'Route',
-  'Plotted Jumps & Fuel Stars': 'Geplante Sprünge & Tanksterne',
   'No route plotted. Plot one on the galaxy map of the game: it shows here, '
           'jump by jump.':
       'Keine Route geplant. Plane eine auf der Galaxiekarte des Spiels: Sie '
@@ -19,7 +18,6 @@ const Map<String, String> deRouteMining = {
   'Class {class}': 'Klasse {class}',
   'Fuel can be scooped': 'Treibstoff kann geschöpft werden',
   // Mining
-  'Prospector & Refinery': 'Prospektor & Raffinerie',
   'Nothing mined in this session yet. Launch a prospector limpet: its result '
           'shows here.':
       'In dieser Sitzung noch nichts abgebaut. Starte eine '
@@ -58,8 +56,6 @@ const Map<String, String> deRouteMining = {
       'Etwa gleich weit vom galaktischen Zentrum entfernt ({distance})',
   'Galactic centre: {now} ly now, {then} ly at the end':
       'Galaktisches Zentrum: jetzt {now} Lj, am Ziel {then} Lj',
-  '{distance} ly from the galactic centre':
-      '{distance} Lj vom galaktischen Zentrum',
   'in jump range': 'in Sprungreichweite',
   '{n} jumps at least': 'mindestens {n} Sprünge',
   '{distance} farther from {place}': '{distance} weiter entfernt von {place}',

@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/frontier/frontier_auth.dart'
     show AuthTransport, FrontierAuth;
 import 'package:edna/frontier/frontier_cache.dart'
@@ -27,7 +28,8 @@ const String _address = '192.168.1.7:7500';
 const String _otherRedirectUri =
     'https://edna.example:7500${Protocol.authCallbackPath}';
 
-/// A stored login of a player, as `EdnaAppSettings` keeps it.
+/// A stored login of a player, as E.D.N.A. kept it in the preferences before
+/// `Secrets` - every test also moves it over.
 String _stored({final bool expired = false}) => FrontierSession(
   accessToken: 'at-old',
   expiresAt: expired
@@ -36,6 +38,12 @@ String _stored({final bool expired = false}) => FrontierSession(
   refreshToken: 'rt-old',
   user: 'Hull Serena',
 ).toJsonString();
+
+/// The login kept, once it is.
+Future<String?> _kept() async {
+  await Secrets.instance.saved;
+  return Secrets.instance['frontier.session'];
+}
 
 void main() {
   late FrontierAuth auth;
@@ -107,7 +115,7 @@ void main() {
       expect(auth.state.user, 'Hull Serena');
       expect(await auth.accessToken(), 'at-1');
       // The login outlives this run of the app.
-      expect(EdnaAppSettings().frontierSession, contains('at-1'));
+      expect(await _kept(), contains('at-1'));
       // Clients learn the name of the player and nothing else: no token, no
       // refresh token, no account details.
       expect(broadcast.last.status, FrontierAuthStatus.loggedIn);
@@ -154,7 +162,7 @@ void main() {
       expect(frontier.tokenRequests.first['refresh_token'], 'rt-old');
       // Frontier replaced the refresh token, so the stored login has to be the
       // new one.
-      expect(EdnaAppSettings().frontierSession, contains('at-2'));
+      expect(await _kept(), contains('at-2'));
     });
 
     test('a login which cannot be renewed ends', () async {
@@ -174,7 +182,51 @@ void main() {
 
       expect(auth.state.status, FrontierAuthStatus.loggedOut);
       expect(await auth.accessToken(), isNull);
-      expect(EdnaAppSettings().frontierSession, isNull);
+      expect(await _kept(), isNull);
+    });
+
+    test('a renewal Frontier postpones keeps the login', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'frontier.clientId': 'edna-test',
+        'frontier.session': _stored(expired: true),
+      });
+      await EdnaAppSettings().initialize();
+      // A Frontier which asks for a pause.
+      final frontier = FakeFrontier(
+        tokenStatus: 429,
+        tokenHeaders: const {'retry-after': '600'},
+      );
+
+      startServer(frontier: frontier);
+      await settle();
+
+      expect(auth.state.status, FrontierAuthStatus.loggedIn);
+      expect(await _kept(), contains('rt-old'));
+      // No token now, and Frontier is not asked again during the pause.
+      expect(await auth.accessToken(), isNull);
+      expect(frontier.tokenRequests, hasLength(1));
+    });
+
+    test('an account without a game account ends the login once', () async {
+      final frontier = FakeFrontier(user: frontierAccount());
+      startServer(frontier: frontier);
+      await auth.login();
+      await auth.handleCallback({
+        'state': Uri.parse(auth.state.loginUrl!).queryParameters['state']!,
+        'code': 'code-1',
+      });
+
+      auth.endWithoutGameAccount();
+
+      expect(auth.state.status, FrontierAuthStatus.failed);
+      expect(auth.state.message, contains('no Elite Dangerous game account'));
+      expect(broadcast.last, auth.state);
+      expect(await auth.accessToken(), isNull);
+      expect(await _kept(), isNull);
+      // Said once: nothing changes when it comes again.
+      final told = broadcast.length;
+      auth.endWithoutGameAccount();
+      expect(broadcast, hasLength(told));
     });
 
     test('logging out throws the tokens away', () async {
@@ -189,7 +241,7 @@ void main() {
 
       expect(auth.state.status, FrontierAuthStatus.loggedOut);
       expect(await auth.accessToken(), isNull);
-      expect(EdnaAppSettings().frontierSession, isNull);
+      expect(await _kept(), isNull);
       expect(broadcast.last.status, FrontierAuthStatus.loggedOut);
     });
 
@@ -230,7 +282,8 @@ void main() {
       expect(frontier.received.length, askedSoFar);
       expect(
         await FrontierCache().read(FrontierOAuth.accountUrl),
-        containsPair('firstname', 'Hull'),
+        // Only the name: nothing else of the account details is kept.
+        <String, Object?>{'name': 'Hull Serena'},
       );
 
       await auth.logout();
@@ -297,13 +350,13 @@ void main() {
       );
     });
 
-    test('a server no browser can reach says so', () async {
+    test('a server which could not take port 7500 says so', () async {
       startServer(endpoints: const <String>[]);
 
       await auth.login();
 
       expect(auth.state.status, FrontierAuthStatus.failed);
-      expect(auth.state.message, contains('browser'));
+      expect(auth.state.message, contains('port 7500'));
     });
   });
 

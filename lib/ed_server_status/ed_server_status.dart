@@ -4,8 +4,10 @@ import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:convert' show jsonDecode;
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
+import 'package:edna/network/rate_limiter.dart' show RateLimiter;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:http/http.dart' as http;
 
 const url = 'https://ed-server-status.orerve.net/';
@@ -40,6 +42,12 @@ class ServerStatus with ChangeNotifier {
 
   Future<http.Response>? _refreshResponse;
   bool get isRefreshing => _refreshResponse != null;
+
+  /// Keeps E.D.N.A. from asking while Frontier asks for a pause.
+  final RateLimiter backoff = RateLimiter(
+    'Elite Dangerous server status',
+    maxPause: const Duration(hours: 1),
+  );
 
   ServerStatus({this._status, this._message, this._code, this._product});
 
@@ -105,7 +113,7 @@ class ServerStatus with ChangeNotifier {
       return;
     }
     app.log('Refresh of server status requested', name: 'ServerStatus');
-    if (_refreshResponse != null) {
+    if (_refreshResponse != null || backoff.waiting) {
       return;
     }
 
@@ -116,10 +124,11 @@ class ServerStatus with ChangeNotifier {
     try {
       _refreshResponse = _client.get(
         Uri.parse(url),
-        headers: {'Accept': 'application/json'},
+        headers: {'Accept': 'application/json', 'User-Agent': ednaUserAgent},
       );
       final response = await _refreshResponse;
-      if (response!.statusCode == 200) {
+      backoff.observe(response!.statusCode, response.headers);
+      if (response.statusCode == 200) {
         newStatus = ServerStatus.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>,
         );

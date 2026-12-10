@@ -95,8 +95,6 @@ const Map<String, String> deStatus = {
   'Empire Navy': 'Imperiale Marine',
   'Flight Statistics': 'Flugstatistik',
   'NO STATISTICS DATA RECEIVED YET.': 'NOCH KEINE STATISTIKDATEN EMPFANGEN.',
-  'Bounties Claimed': 'Eingelöste Kopfgelder',
-  'Systems Visited': 'Besuchte Systeme',
   'Current Wealth': 'Aktuelles Vermögen',
   '{amount} CR': '{amount} CR',
 
@@ -161,7 +159,6 @@ const Map<String, String> deStatus = {
   'Helpless': 'Hilflos',
   'Mostly Helpless': 'Größtenteils hilflos',
   'Amateur': 'Amateur',
-  'Semi-Professional': 'Halbprofi',
   'Professional': 'Profi',
   'Champion': 'Champion',
   'Hero': 'Held',

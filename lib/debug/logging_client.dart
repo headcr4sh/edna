@@ -37,13 +37,15 @@ class LoggingClient extends http.BaseClient {
       response = await _inner.send(request);
       bytes = await response.stream.toBytes();
     } on Object catch (error, stack) {
+      // Errors may name the address asked, secrets and all.
+      final text = redactText('$error');
       _store.add(
         stream,
-        '✕ $what failed after ${watch.elapsedMilliseconds} ms: $error',
+        '✕ $what failed after ${watch.elapsedMilliseconds} ms: $text',
         level: LogLevel.error,
       );
       ErrorLog.instance.record(
-        error,
+        text == '$error' ? error : text,
         stack,
         source: '${stream.label}: ${request.method} ${request.url.host}',
       );
@@ -154,6 +156,15 @@ class LoggingClient extends http.BaseClient {
     final base = '${url.replace(query: '')}'.replaceFirst(RegExp(r'\?$'), '');
     return '$base?$query';
   }
+
+  /// [text] - an error, say - with the values of secret query parameters of
+  /// any address in it replaced.
+  static String redactText(final String text) => text.replaceAllMapped(
+    RegExp(r'([?&])([^=&\s#?]+)=([^&\s#]*)'),
+    (final m) => _secretName.hasMatch(Uri.decodeQueryComponent(m[2]!))
+        ? '${m[1]}${m[2]}=***'
+        : m[0]!,
+  );
 
   /// [body] - JSON or a form - with the values of secret fields replaced.
   static String redactBody(final String body) {

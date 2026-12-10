@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:edna/data/remote_data.dart';
+import 'package:edna/network/external_access.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart';
@@ -23,6 +24,8 @@ void main() {
   late String origin;
 
   setUpAll(() async {
+    // Test files run side by side: each server takes a free port.
+    WebsocketServer.listenPort = 0;
     SharedPreferences.setMockInitialValues({});
     trust = await EdnaTrust().initialize();
   });
@@ -185,6 +188,32 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 500));
     expect(browser.closeCode, Protocol.unpairedCloseCode);
     expect(server.isClientConnected(peer.fingerprint), isFalse);
+  });
+
+  test('only a paired browser gets the logos, by its token', () async {
+    // The server has no logo to hand out without asking the websites; it
+    // must not, in a test.
+    ExternalAccess.allowed = false;
+    addTearDown(() => ExternalAccess.allowed = true);
+    Future<int> logo([final String? token]) async {
+      final request = await http.getUrl(
+        Uri.parse('$origin/emergency/logos/fuelRats'),
+      );
+      if (token != null) request.headers.set('authorization', 'Bearer $token');
+      final response = await request.close();
+      await response.drain<void>();
+      return response.statusCode;
+    }
+
+    expect(await logo(), 403);
+    expect(await logo('nope'), 403);
+    final session = server.startPairing();
+    final token = (await pair(session.code)).$2['token'] as String;
+    expect(await logo(token), isNot(403));
+    await trust.forgetClient(
+      trust.clients.firstWhere((c) => c.fingerprint.startsWith('web-')).id,
+    );
+    expect(await logo(token), 403);
   });
 
   test('a page of another site cannot open the socket', () async {

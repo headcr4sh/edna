@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' show Client, Response;
 
 import 'inara_cache.dart' show InaraCache;
-import 'inara_throttle.dart' show InaraThrottle;
+import 'package:edna/network/rate_limiter.dart';
 
 /// The one address the Inara API is used at, see
 /// <https://inara.cz/elite/inara-api-devguide/>.
@@ -96,6 +96,22 @@ final class InaraReply {
 /// way `frontierCacheFile` does it for the cache.
 Client Function() inaraHttpClient = Client.new;
 
+/// Keeps E.D.N.A. within what Inara asks of applications - all requests of
+/// E.D.N.A. share it: the uploads of the journal, the check of the key and
+/// whatever else asks Inara.
+///
+/// The developer guide of Inara (<https://inara.cz/elite/inara-api-devguide/>)
+/// asks applications to "be polite": to batch, to ask as rarely as they can,
+/// and - says its author - to send two requests a minute at the most. Keys of
+/// applications which push harder are invalidated. So: 30 s apart, and after
+/// a failure a pause from 5 minutes up to an hour, see [RateLimiter].
+final RateLimiter inaraLimiter = RateLimiter(
+  'Inara',
+  minGap: const Duration(seconds: 30),
+  firstPause: const Duration(minutes: 5),
+  maxPause: const Duration(hours: 1),
+);
+
 /// Client of the Inara API: one address, JSON in, JSON out.
 ///
 /// Every request carries the [apiKey] of the player - Inara hands keys out to
@@ -119,13 +135,13 @@ class InaraApi {
     this.cache,
     final Client? httpClient,
     this.isBeingDeveloped = kDebugMode,
-    final InaraThrottle? throttle,
+    final RateLimiter? limiter,
   }) : _http = LoggingClient(httpClient ?? inaraHttpClient()),
-       _throttle = throttle ?? InaraThrottle.instance;
+       _limiter = limiter ?? inaraLimiter;
 
   /// What keeps all of E.D.N.A. to two requests a minute at the most and
-  /// pauses after failures, see [InaraThrottle].
-  final InaraThrottle _throttle;
+  /// pauses after failures, see [inaraLimiter].
+  final RateLimiter _limiter;
 
   /// Whether Inara is told that the application is under development, see
   /// the developer guide linked at [inaraApiUrl]: in debug builds always, in
@@ -157,11 +173,13 @@ class InaraApi {
     }
     // Two requests a minute at the most, none at all while Inara is given a
     // rest after a failure: Inara asks applications to be polite.
-    if (!await _throttle.acquire()) {
+    try {
+      await _limiter.acquire();
+    } on RateLimited catch (paused) {
       debugPrint(
         'E.D.N.A. Inara: paused until '
-        '${_throttle.blockedUntil == null ? '?' : formatDateTime(_throttle.blockedUntil!, seconds: true)} after a '
-        'failure, ${events.length} events are not sent.',
+        '${formatDateTime(paused.until, seconds: true)} after a failure, '
+        '${events.length} events are not sent.',
       );
       return const <InaraReply>[];
     }
@@ -179,10 +197,8 @@ class InaraApi {
       );
       final (replies, refused) = _repliesOf(response);
       if (replies == null || refused) {
-        _throttle.failed(
-          retryAfter: InaraThrottle.retryAfterOf(
-            response.headers['retry-after'],
-          ),
+        _limiter.failed(
+          retryAfter: retryAfterOf(response.headers['retry-after']),
         );
         if (replies == null) {
           debugPrint(
@@ -192,10 +208,10 @@ class InaraApi {
         }
         return replies ?? const <InaraReply>[];
       }
-      _throttle.succeeded();
+      _limiter.succeeded();
       return replies;
     } on Object catch (error) {
-      _throttle.failed();
+      _limiter.failed();
       debugPrint('E.D.N.A. Inara: events cannot be sent: $error');
       return const <InaraReply>[];
     }

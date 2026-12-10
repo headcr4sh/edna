@@ -72,10 +72,14 @@ const hullSealsNetwork = RescueNetwork(
   nicknamePage: 'https://hullseals.space/cmdr-management/irc-names/',
 );
 
+/// The most characters of a nickname: the Fuel Rats take nicknames shorter
+/// than 30 characters (Account and Login FAQ of their knowledge base).
+const maxNicknameLength = 29;
+
 /// The nickname the Fuel Rats derive from a commander name: without a
 /// leading "CMDR", spaces as `_`, nothing but letters, digits and
-/// `|{}[]()_`, not starting with a digit, at most 30 characters. `null` if
-/// nothing is left of [cmdr].
+/// `|{}[]()_`, not starting with a digit, at most [maxNicknameLength]
+/// characters. `null` if nothing is left of [cmdr].
 String? fuelRatsNickname(final String cmdr) {
   var name = cmdr.trim().replaceFirst(
     RegExp(r'^cmdr\s+', caseSensitive: false),
@@ -85,13 +89,15 @@ String? fuelRatsNickname(final String cmdr) {
   name = name.replaceAll(RegExp(r'[^A-Za-z0-9|{}\[\]()_]'), '');
   if (name.isEmpty) return null;
   if (RegExp('^[0-9]').hasMatch(name)) name = 'c_$name';
-  return name.length > 30 ? name.substring(0, 30) : name;
+  return name.length > maxNicknameLength
+      ? name.substring(0, maxNicknameLength)
+      : name;
 }
 
 /// What is wrong with [nick] as a nickname at [network]; `null` if nothing.
 String? nicknameProblem(final RescueNetwork network, final String nick) {
   if (nick.isEmpty) return null;
-  if (nick.length >= 30) return tr('At most 29 characters');
+  if (nick.length > maxNicknameLength) return tr('At most 29 characters');
   final allowed = network.service == EmergencyServiceId.fuelRats
       ? RegExp(r'^[A-Za-z0-9|{}\[\]()_]+$')
       // The characters IRC allows in a nickname.
