@@ -63,6 +63,10 @@ flutter:
     - family: Oxanium
       fonts:
         - asset: assets/fonts/Oxanium.ttf
+    # The icons of ICARUS Terminal, see lib/theme/icarus_icons.dart.
+    - family: IcarusTerminal
+      fonts:
+        - asset: assets/fonts/IcarusTerminal.ttf
 
   assets:
   - assets/icons/
@@ -73,5 +77,6 @@ flutter:
   - assets/fonts/Oxanium-OFL.txt
   - assets/fonts/WebFallbackFonts-OFL.txt
   - assets/licenses/EDEngineer-MIT.txt
+  - assets/licenses/ICARUS-ISC.txt
   # E.D.N.A.'s own licence, shown under Status & information > License.
   - LICENSE

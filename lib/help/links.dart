@@ -139,6 +139,12 @@ const List<EdnaLinkSection> ednaLinks = [
       'https://github.com/EDDiscovery/EDDiscovery',
     ),
     EdnaLink(
+      'ICARUS Terminal',
+      'Ship, navigation and engineering panels in a window or on another '
+          'device, in the style of the game. E.D.N.A. uses its icons.',
+      'https://github.com/iaincollins/icarus',
+    ),
+    EdnaLink(
       'Elite Observatory',
       'Watches the journal for interesting finds and notifies about them.',
       'https://github.com/Xjph/ObservatoryCore',

@@ -195,12 +195,18 @@ const Map<String, String> deApp = {
       'Spiel {version}, älter als unterstützt',
   'Game {version}, newer than tested': 'Spiel {version}, neuer als getestet',
   'Status': 'Status',
-  'E.D.N.A. is built on the work of others. Thank you! '
-          'Elite Dangerous is a trademark of Frontier Developments '
-          'plc; E.D.N.A. is not made or endorsed by Frontier.':
-      'E.D.N.A. baut auf der Arbeit anderer auf. Danke! Elite Dangerous ist '
-      'eine Marke von Frontier Developments plc; E.D.N.A. stammt nicht von '
-      'Frontier und wird von Frontier nicht unterstützt.',
+  'E.D.N.A. is built on the work of others. Thank you! E.D.N.A. was '
+          'created using assets and imagery from Elite Dangerous, with the '
+          'permission of Frontier Developments plc, for non-commercial '
+          'purposes. It is not endorsed by nor reflects the views or opinions '
+          'of Frontier Developments and no employee of Frontier Developments '
+          'was involved in the making of it.':
+      'E.D.N.A. baut auf der Arbeit anderer auf. Danke! E.D.N.A. wurde mit '
+      'Grafiken und Bildern aus Elite Dangerous erstellt, mit Erlaubnis von '
+      'Frontier Developments plc, für nicht kommerzielle Zwecke. Es wird von '
+      'Frontier Developments nicht unterstützt, gibt nicht deren Ansichten '
+      'oder Meinungen wieder, und kein Mitarbeiter von Frontier Developments '
+      'war an seiner Entstehung beteiligt.',
   'Fonts, artwork and data': 'Schriften, Grafiken und Daten',
   'Licence: {license}': 'Lizenz: {license}',
   'Data services': 'Datendienste',
@@ -310,6 +316,8 @@ const Map<String, String> deApp = {
       'Teilt Märkte und Journaldaten mit EDDN, EDSM und Inara; durch viele Plugins erweiterbar.',
   'Journal browser, 3D galaxy map, exploration and route tools in one application.':
       'Journal-Browser, 3D-Galaxiekarte, Erkundungs- und Routenwerkzeuge in einer Anwendung.',
+  'Ship, navigation and engineering panels in a window or on another device, in the style of the game. E.D.N.A. uses its icons.':
+      'Schiffs-, Navigations- und Engineering-Panels in einem Fenster oder auf einem anderen Gerät, im Stil des Spiels. E.D.N.A. nutzt seine Icons.',
   'Watches the journal for interesting finds and notifies about them.':
       'Beobachtet das Journal auf interessante Funde und meldet sie.',
   'Tracks on-foot materials, engineering blueprints and wishlists.':

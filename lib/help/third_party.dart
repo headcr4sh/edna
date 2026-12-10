@@ -61,6 +61,18 @@ const List<ThirdPartyCredit> bundledAssets = [
     url:
         'https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png',
   ),
+  // The icons of ICARUS Terminal (lib/theme/icarus_icons.dart), imported by
+  // tool/update_icarus_icons.dart; part of them are based on the icons of
+  // the game, see doc/icarus.md.
+  ThirdPartyCredit(
+    name: 'ICARUS Terminal icons',
+    author:
+        'Iain Collins; partly based on edassets.org and the icons of Elite '
+        'Dangerous',
+    license: 'ISC',
+    url: 'https://github.com/iaincollins/icarus',
+    licenseAsset: 'assets/licenses/ICARUS-ISC.txt',
+  ),
   // Served to browsers by the web client itself, in place of Google Fonts:
   // the engine's default font and the fallbacks for characters the bundled
   // fonts lack, see tool/web_fallback_fonts.cmake.
@@ -280,8 +292,12 @@ class _LicensesViewState extends State<LicensesView> {
                     title: tr('Fonts, artwork and data'),
                     intro: tr(
                       'E.D.N.A. is built on the work of others. Thank you! '
-                      'Elite Dangerous is a trademark of Frontier Developments '
-                      'plc; E.D.N.A. is not made or endorsed by Frontier.',
+                      'E.D.N.A. was created using assets and imagery from '
+                      'Elite Dangerous, with the permission of Frontier '
+                      'Developments plc, for non-commercial purposes. It is '
+                      'not endorsed by nor reflects the views or opinions of '
+                      'Frontier Developments and no employee of Frontier '
+                      'Developments was involved in the making of it.',
                     ),
                   ),
                   for (final c in bundledAssets) _CreditTile(credit: c),

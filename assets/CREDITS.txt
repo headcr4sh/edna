@@ -6,6 +6,10 @@
   source: https://github.com/google/fonts/tree/main/ofl/oxanium
   author: Severin Meyer
   license: OFL-1.1 (see fonts/Oxanium-OFL.txt)
+- filename: fonts/IcarusTerminal.ttf, (generated) lib/theme/icarus_icons.dart, see doc/icarus.md
+  source: https://github.com/iaincollins/icarus (ICARUS Terminal)
+  author: Iain Collins; some icons inspired by those of Elite Dangerous or based on those of edassets.org
+  license: ISC (Copyright (c) 2021 Iain Collins; see licenses/ICARUS-ISC.txt). Imagery of Elite Dangerous is the intellectual property of Frontier Developments plc, used under Frontier's media usage rules for non-commercial purposes; E.D.N.A.'s MIT licence does not cover these icons
 - filename: (generated) lib/codex/coriolis_catalogue.dart
   source: https://github.com/EDCD/coriolis-data
   author: EDCD, Coriolis.io (Colin McLeod and contributors)

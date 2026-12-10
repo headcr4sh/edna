@@ -37,21 +37,25 @@ void main() {
       find.descendant(of: find.byType(AppBar), matching: find.text('LINKS')),
       findsOneWidget,
     );
-    for (final id in ['services', 'communities', 'companions', 'tools']) {
+    final list = find
+        .descendant(
+          of: find.byKey(const ValueKey('links-list')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (final key in [
+      'links-services',
+      'links-communities',
+      'links-companions',
+      'link-https://github.com/EDCD/EDDI',
+      'link-https://github.com/iaincollins/icarus',
+      'links-tools',
+    ]) {
       await tester.scrollUntilVisible(
-        find.byKey(ValueKey('links-$id')),
+        find.byKey(ValueKey(key)),
         200,
-        scrollable: find
-            .descendant(
-              of: find.byKey(const ValueKey('links-list')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+        scrollable: list,
       );
     }
-    expect(
-      find.byKey(const ValueKey('link-https://github.com/EDCD/EDDI')),
-      findsOneWidget,
-    );
   });
 }

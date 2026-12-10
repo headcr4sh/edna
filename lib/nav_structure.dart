@@ -1,3 +1,4 @@
+import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/widgets/hud_navigation.dart';
@@ -42,31 +43,31 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('pilot_information', Icons.person_outline, 'Pilot'),
     NavItem('missions', Icons.assignment_outlined, 'Missions'),
     NavItem('crime', Icons.gavel, 'Legal'),
-    NavItem('fleet', Icons.directions_boat_outlined, 'Fleet'),
+    NavItem('fleet', IcarusIcons.ship, 'Fleet'),
     NavItem('wing', Icons.groups, 'Wing'),
-    NavItem('powerplay', Icons.bolt, 'Powerplay'),
+    NavItem('powerplay', IcarusIcons.power, 'Powerplay'),
   ],
   NavSection.vehicle: [
     NavItem('ship_controls', Icons.tune, 'Controls'),
     NavItem('ship_status', Icons.dashboard_outlined, 'Status'),
-    NavItem('cargo', Icons.inventory_2_outlined, 'Cargo'),
-    NavItem('materials', Icons.science_outlined, 'Materials'),
-    NavItem('locker', Icons.luggage_outlined, 'Locker'),
+    NavItem('cargo', IcarusIcons.cargo, 'Cargo'),
+    NavItem('materials', IcarusIcons.materials, 'Materials'),
+    NavItem('locker', IcarusIcons.inventory, 'Locker'),
   ],
   NavSection.activities: [
-    NavItem('survey', Icons.travel_explore, 'Explore'),
+    NavItem('survey', IcarusIcons.scan, 'Explore'),
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
-    NavItem('carrier', Icons.directions_boat_outlined, 'Carrier'),
-    NavItem('earnings', Icons.payments_outlined, 'Earnings'),
-    NavItem('colonisation', Icons.construction, 'Colonies'),
+    NavItem('carrier', IcarusIcons.fleetCarrier, 'Carrier'),
+    NavItem('earnings', IcarusIcons.credits, 'Earnings'),
+    NavItem('colonisation', IcarusIcons.settlement, 'Colonies'),
   ],
   NavSection.nav: [
     NavItem('galaxy_map', Icons.blur_circular, 'Galaxy'),
-    NavItem('system_map', Icons.public, 'System'),
-    NavItem('route', Icons.route, 'Route'),
+    NavItem('system_map', IcarusIcons.systemOrbits, 'System'),
+    NavItem('route', IcarusIcons.route, 'Route'),
     NavItem('bookmarks', Icons.bookmarks_outlined, 'Bookmarks'),
-    NavItem('station', Icons.storefront_outlined, 'Station'),
+    NavItem('station', IcarusIcons.coriolisStarport, 'Station'),
   ],
   NavSection.comms: [
     NavItem('comms', Icons.forum_outlined, 'Messages'),
