@@ -10,6 +10,26 @@
   source: https://github.com/iaincollins/icarus (ICARUS Terminal)
   author: Iain Collins; some icons inspired by those of Elite Dangerous or based on those of edassets.org
   license: ISC (Copyright (c) 2021 Iain Collins; see licenses/ICARUS-ISC.txt). Imagery of Elite Dangerous is the intellectual property of Frontier Developments plc, used under Frontier's media usage rules for non-commercial purposes; E.D.N.A.'s MIT licence does not cover these icons
+- filename: books/*.jpg, books/books.json (Status & information > Books, see doc/books.md)
+  source: Open Library (https://openlibrary.org): the covers (https://covers.openlibrary.org/b/id/<id>-M.jpg, downloaded once) and the facts of the books; the source of each book is given in books.json; the covers of Elite: Reclamation, Elite: And Here the Wheel and Elite: Mostly Harmless from the store of their publisher, Fantastic Books Publishing (https://www.fantasticbooksstore.com), downloaded once and scaled down
+  author: the covers of Elite: Wanted (Gollancz), Elite: Docking is Difficult (Gollancz), Elite: Nemorensis (Gollancz), Elite: Reclamation, Elite: And Here the Wheel and Elite: Mostly Harmless (Fantastic Books Publishing) and Elite Dangerous: Premonition (Frontier Developments plc); descriptions written for E.D.N.A. from the publishers' blurbs
+  license: the covers are the intellectual property of their publishers and of Frontier Developments plc, shown to identify the books, under Frontier's media usage rules for non-commercial purposes; Open Library's data is free to use
+- filename: podcasts/lave-radio.jpg, podcasts/podcasts.json (Links > Podcasts, see doc/podcasts.md)
+  source: https://laveradio.com (logo https://laveradio.com/wp-content/uploads/2015/02/New-LR-Twitter-Icon.jpg, downloaded once; description after https://laveradio.com/about-lave-radio/)
+  author: Lave Radio
+  license: the logo is Lave Radio's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
+- filename: podcasts/loose-screws.jpg
+  source: https://loosescrewsed.com (the logo of the site, "LS Pod Logo", downloaded once)
+  author: Loose Screws - The Dangerousest
+  license: the logo is Loose Screws', shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
+- filename: podcasts/sagittarius-eye.png
+  source: https://podcast.sagittarius-eye.com (img/SAGI_logo_only_blue_smallGalaxy.png, downloaded once)
+  author: Sagittarius Eye
+  license: the logo is Sagittarius Eye's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
+- filename: podcasts/algorab-am.png
+  source: https://tunein.com/podcasts/Media--Entertainment-Podcasts/Algorab-AM-p1382710/ (the show's logo on its TuneIn page, downloaded once; description after that page)
+  author: Algorab AM, Sidewinder Syndicate Studios
+  license: the logo is Algorab AM's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
 - filename: (generated) lib/codex/coriolis_catalogue.dart
   source: https://github.com/EDCD/coriolis-data
   author: EDCD, Coriolis.io (Colin McLeod and contributors)

@@ -3,7 +3,19 @@ class Article {
   final String date;
   final String content;
 
-  Article({required this.title, required this.date, required this.content});
+  /// Where the article can be read on the web, if it can.
+  final String? url;
+
+  /// What kind of article it is, e.g. a game version (`4.5.0.0`).
+  final String? tag;
+
+  Article({
+    required this.title,
+    required this.date,
+    required this.content,
+    this.url,
+    this.tag,
+  });
 
   factory Article.fromJson(Map<String, dynamic> json) {
     return Article(

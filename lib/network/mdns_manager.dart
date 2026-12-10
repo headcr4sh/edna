@@ -143,6 +143,9 @@ class MdnsService {
   /// for servers which do not announce one.
   final String? deviceName;
 
+  /// The TXT record as the server broadcasts it, e.g. `version`, `os`, `game`.
+  final Map<String, String> attributes;
+
   /// How the server is shown: by its device name, else its instance name.
   String get displayName => deviceName ?? name;
 
@@ -157,6 +160,7 @@ class MdnsService {
     this.serverId,
     this.os,
     this.deviceName,
+    this.attributes = const <String, String>{},
   });
 
   /// Whether [host] can actually be used to open a connection.
@@ -180,6 +184,7 @@ class MdnsService {
     final String? serverId,
     final String? os,
     final String? deviceName,
+    final Map<String, String>? attributes,
   }) => MdnsService(
     name: name,
     host: host ?? this.host,
@@ -191,6 +196,7 @@ class MdnsService {
     serverId: serverId ?? this.serverId,
     os: os ?? this.os,
     deviceName: deviceName ?? this.deviceName,
+    attributes: attributes ?? this.attributes,
   );
 
   @override
@@ -206,7 +212,8 @@ class MdnsService {
           version == other.version &&
           serverId == other.serverId &&
           os == other.os &&
-          deviceName == other.deviceName;
+          deviceName == other.deviceName &&
+          mapEquals(attributes, other.attributes);
 
   @override
   int get hashCode =>
@@ -554,6 +561,7 @@ class _BonsoirMdnsManager extends MdnsManager {
         serverId: _idOf(service),
         os: normalizeOperatingSystem(service.attributes['os']),
         deviceName: _nameOf(service),
+        attributes: Map<String, String>.unmodifiable(service.attributes),
       );
       _notify();
       return true;
@@ -569,6 +577,10 @@ class _BonsoirMdnsManager extends MdnsManager {
       serverId: _idOf(service),
       os: normalizeOperatingSystem(service.attributes['os']),
       deviceName: _nameOf(service),
+      // A record found but not resolved yet may come without its TXT data.
+      attributes: service.attributes.isEmpty
+          ? null
+          : Map<String, String>.unmodifiable(service.attributes),
     );
     if (updated == existing) {
       return false;

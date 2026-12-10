@@ -172,7 +172,15 @@ const Map<String, String> deApp = {
       'Galnet konnte nicht geladen werden: {error}',
   'No Galnet dispatches found.': 'Keine Galnet-Meldungen gefunden.',
   'Galnet transmission': 'Galnet-Übertragung',
-  'Galnet • {date}': 'Galnet • {date}',
+  'News from Frontier': 'Neues von Frontier',
+  'Dev logs & update notes': 'Dev-Logs & Update-Hinweise',
+  'Loading the news of Frontier...': 'Lade die Nachrichten von Frontier...',
+  'Could not load the news of Frontier: {error}':
+      'Die Nachrichten von Frontier konnten nicht geladen werden: {error}',
+  'No news from Frontier found.': 'Keine Nachrichten von Frontier gefunden.',
+  'Community': 'Community',
+  'Store': 'Shop',
+  'Competition': 'Gewinnspiel',
   'About E.D.N.A.': 'Über E.D.N.A.',
   'Third Party': 'Drittanbieter',
   'License': 'Lizenz',
@@ -328,4 +336,49 @@ const Map<String, String> deApp = {
       'Schiffsplaner mit detailliertem Engineering und experimentellen Effekten.',
   'Maps and statistics drawn from the data of the community.':
       'Karten und Statistiken aus den Daten der Gemeinschaft.',
+  'Books': 'Bücher',
+  'Novels set in the galaxy of Elite Dangerous. The links are plain links to the shop: E.D.N.A. earns nothing from them.':
+      'Romane aus der Galaxie von Elite Dangerous. Die Links führen ohne '
+      'Partnerkennung zum Shop: E.D.N.A. verdient nichts daran.',
+  'Book data from Open Library (openlibrary.org); covers from Open Library and the publishers.':
+      'Buchdaten von Open Library (openlibrary.org); Cover von Open Library '
+      'und den Verlagen.',
+  'Cover of {title}': 'Cover von {title}',
+  'ISBN {isbn}': 'ISBN {isbn}',
+  'At {shop}': 'Bei {shop}',
+  '{n} pages': '{n} Seiten',
+  'Podcasts': 'Podcasts',
+  'Shows about Elite Dangerous, made by players. Each says which language it is in.':
+      'Sendungen über Elite Dangerous, von Spielern gemacht. Bei jeder steht, '
+      'in welcher Sprache sie ist.',
+  'Ended podcasts': 'Beendete Podcasts',
+  'These shows make no new episodes. The old ones can still be heard.':
+      'Diese Sendungen machen keine neuen Folgen mehr. Die alten sind weiterhin zu hören.',
+  'Ended {date}': 'Beendet {date}',
+  "Logos and descriptions from the podcasts' own pages.":
+      'Logos und Beschreibungen von den eigenen Seiten der Podcasts.',
+  'Logo of {name}': 'Logo von {name}',
+  'In {language}': 'Auf {language}',
+  'English': 'Englisch',
+  'German': 'Deutsch',
+  'French': 'Französisch',
+  'Spanish': 'Spanisch',
+  'Russian': 'Russisch',
+  'Portuguese': 'Portugiesisch',
+  'Bugs, wishes and requests': 'Fehler, Wünsche und Anliegen',
+  'Found a bug, missing a feature, or want something changed - your podcast added to the links or taken off them, your book linked to another bookstore, a description corrected? Open an issue on GitHub, where you can follow what becomes of it. A GitHub account is needed.':
+      'Einen Fehler gefunden, fehlt eine Funktion, oder soll sich etwas '
+      'ändern - dein Podcast in die Links aufgenommen oder daraus entfernt, '
+      'dein Buch mit einer anderen Buchhandlung verlinkt, eine Beschreibung '
+      'berichtigt? Eröffne ein Issue auf GitHub; dort kannst du verfolgen, '
+      'was daraus wird. Ein GitHub-Konto ist nötig.',
+  'Open the issue tracker': 'Zum Issue-Tracker',
+  'published {date}': 'erschienen {date}',
+  'Search title, author or ISBN': 'Titel, Autor oder ISBN suchen',
+  'By publication date': 'Nach Erscheinungsdatum',
+  'By title': 'Nach Titel',
+  'By author': 'Nach Autor',
+  'A to Z - show Z to A': 'A bis Z - Z bis A zeigen',
+  'Z to A - show A to Z': 'Z bis A - A bis Z zeigen',
+  'No book matches the search.': 'Kein Buch passt zur Suche.',
 };

@@ -1,7 +1,9 @@
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/debug/log_store.dart';
+import 'package:edna/debug/mdns_panel.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/network/mdns_manager.dart' show MdnsManager;
 import 'package:edna/settings/preference_widgets.dart'
     show PreferenceCategory, PreferenceConsole;
 import 'package:edna/theme/edna_theme.dart';
@@ -10,12 +12,16 @@ import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What helps to find out what went wrong: the logs and the errors of this
-/// run, in subsections like the preferences.
+/// run and the servers on the network, in subsections like the preferences.
 class DebugView extends StatelessWidget {
-  const DebugView({super.key, this.store, this.errors});
+  const DebugView({super.key, this.store, this.errors, this.mdns, this.ownId});
 
   final LogStore? store;
   final ErrorLog? errors;
+  final MdnsManager? mdns;
+
+  /// The server id of this instance; for tests, else read from the trust.
+  final String? ownId;
 
   @override
   Widget build(final BuildContext context) => PreferenceConsole(
@@ -25,7 +31,7 @@ class DebugView extends StatelessWidget {
         id: 'logs',
         icon: Icons.receipt_long_outlined,
         title: tr('Logs'),
-        subtitle: tr('What E.D.N.A. did and asked'),
+        subtitle: tr('Messages & requests'),
         explanation: tr(
           'What E.D.N.A. says, and every request to the services it talks '
           'to with the answer. API keys and tokens are never shown. The log '
@@ -37,12 +43,26 @@ class DebugView extends StatelessWidget {
         id: 'errors',
         icon: Icons.error_outline,
         title: tr('Errors'),
-        subtitle: tr('What went wrong since the start'),
+        subtitle: tr('Since launch'),
         explanation: tr(
           'The errors since E.D.N.A. was started, the latest first. An error '
           'which happened more than once is listed once, with how often.',
         ),
         body: () => ErrorsPanel(errors: errors ?? ErrorLog.instance),
+      ),
+      PreferenceCategory(
+        id: 'mdns',
+        icon: Icons.wifi_tethering,
+        title: tr('mDNS'),
+        subtitle: tr('Servers on the network'),
+        explanation: tr(
+          'The E.D.N.A. servers found on the local network by mDNS, this '
+          'one included, with what each announces about itself.',
+        ),
+        body: () => MdnsPanel(
+          mdns: mdns ?? MdnsManager.instance,
+          ownId: ownId ?? ownServerId(),
+        ),
       ),
     ],
   );

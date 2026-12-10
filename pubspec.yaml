@@ -74,6 +74,8 @@ flutter:
   - assets/icons/2.0x/
   - assets/icons/3.0x/
   - assets/icons/4.0x/
+  - assets/books/
+  - assets/podcasts/
   - assets/fonts/Oxanium-OFL.txt
   - assets/fonts/WebFallbackFonts-OFL.txt
   - assets/licenses/EDEngineer-MIT.txt

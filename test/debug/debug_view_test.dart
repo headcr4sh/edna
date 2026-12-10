@@ -1,6 +1,7 @@
 import 'package:edna/debug/debug_view.dart';
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/debug/log_store.dart';
+import 'package:edna/network/mdns_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -75,6 +76,75 @@ void main() {
     expect(find.byKey(const ValueKey('error-count')), findsOneWidget);
   });
 
+  testWidgets('mdns: the servers found, with what they announce', (
+    tester,
+  ) async {
+    final mdns = _FakeMdns()
+      ..found = {
+        const MdnsService(
+          name: 'Elite Dangerous Navigation Assistant',
+          host: '192.168.1.20',
+          port: 7500,
+          hostname: 'gamer.local',
+          addresses: ['192.168.1.20', 'fe80::1'],
+          resolved: true,
+          version: '1.2.3',
+          serverId: 'own-id',
+          os: 'linux',
+          deviceName: 'Gaming PC',
+          attributes: {'app': 'edna', 'game': '4.1.0.100', 'os': 'linux'},
+        ),
+      }
+      ..pending = {
+        const MdnsService(
+          name: 'Elite Dangerous Navigation Assistant #2',
+          host: '',
+          port: 7501,
+        ),
+      };
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DebugView(mdns: mdns, ownId: 'own-id'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('debug-mdns')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gaming PC'), findsOneWidget);
+    expect(find.text('192.168.1.20:7500'), findsOneWidget);
+    expect(find.text('This device'), findsOneWidget);
+    expect(find.text('gamer.local'), findsOneWidget);
+    expect(find.text('4.1.0.100'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('mdns-txt-Elite Dangerous Navigation Assistant'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Unresolved'), findsOneWidget);
+    expect(find.text('No address yet'), findsOneWidget);
+    expect(find.textContaining('Announced on port 7500'), findsOneWidget);
+    expect(find.textContaining('2 found'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('mdns-rescan')));
+    expect(mdns.rescans, 1);
+
+    mdns
+      ..found = {}
+      ..pending = {}
+      ..update();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No E.D.N.A. servers found on the network.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('logs: sorted by time either way, to the millisecond', (
     tester,
   ) async {
@@ -125,4 +195,37 @@ void main() {
       startsWith('2026-12-09T09:05:07.042009'),
     );
   });
+}
+
+class _FakeMdns extends MdnsManager {
+  Set<MdnsService> found = {};
+  Set<MdnsService> pending = {};
+  int rescans = 0;
+
+  void update() => notifyListeners();
+
+  @override
+  Set<MdnsService> get services => found;
+  @override
+  Set<MdnsService> get pendingServices => pending;
+  @override
+  bool get isDiscovering => true;
+  @override
+  bool get isAnnouncing => true;
+  @override
+  int? get announcedPort => 7500;
+  @override
+  String? get lastError => null;
+  @override
+  Future<void> startDiscovery() async {}
+  @override
+  Future<void> stopDiscovery() async {}
+  @override
+  Future<void> rescan() async => rescans++;
+  @override
+  Future<void> startAnnouncing(int port, {bool force = false}) async {}
+  @override
+  Future<void> stopAnnouncing() async {}
+  @override
+  Future<void> stop() async {}
 }

@@ -27,6 +27,7 @@ void main() {
       'Status',
       'Licenses',
       'Links',
+      'Books',
       'Debug',
     ]);
 
@@ -74,7 +75,7 @@ void main() {
     final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
     expect(bar.width, width);
     final tab = tester.getRect(find.byKey(const ValueKey('info-tab-debug')));
-    expect(tab.width, closeTo(width / 4, 1));
+    expect(tab.width, closeTo(width / 5, 1));
   });
 
   testWidgets('the licence view shows the licence text', (tester) async {

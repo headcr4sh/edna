@@ -200,7 +200,9 @@ const List<ThirdPartyCredit> dataServices = [
     url: 'https://hullseals.space',
   ),
   ThirdPartyCredit(
-    name: 'Frontier: account login, Companion API, Galnet, server status',
+    name:
+        'Frontier: account login, Companion API, Galnet, news and update '
+        'notes, server status',
     author: 'Frontier Developments',
     license: 'API',
     url: 'https://www.elitedangerous.com',

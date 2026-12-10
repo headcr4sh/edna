@@ -1,0 +1,79 @@
+{
+  "about": "The podcasts of Links > Podcasts. Texts are given per language, 'en' is required; 'language' is the language the podcast is spoken in (ISO 639-1). 'ended' is the month of the last episode (ISO 8601, e.g. 2021-07) of a podcast which has ended; those are listed apart, below the others. Links: the podcast's own website first, then where to listen. Logos come from the podcasts' own pages, downloaded once, credited in assets/CREDITS.txt. See doc/podcasts.md.",
+  "podcasts": [
+    {
+      "name": "Lave Radio",
+      "language": "en",
+      "logo": "assets/podcasts/lave-radio.jpg",
+      "about": {
+        "en": "An Elite Dangerous podcast on air since February 2013: about two hours of light-hearted news and opinion from the galaxy, often with guests from the community and from Frontier. Live on Twitch on Tuesdays from 20:30 UK time.",
+        "de": "Ein Podcast zu Elite Dangerous, auf Sendung seit Februar 2013: rund zwei Stunden lockere Neuigkeiten und Meinungen aus der Galaxie, oft mit Gästen aus der Community und von Frontier. Dienstags ab 20:30 Uhr britischer Zeit live auf Twitch."
+      },
+      "website": "https://laveradio.com",
+      "links": {
+        "Apple Podcasts": "https://podcasts.apple.com/gb/podcast/lave-radio-an-elite-dangerous-podcast/id607969824",
+        "Spotify": "https://open.spotify.com/show/7vxOhuV16CKWmHwsvuiGAA"
+      },
+      "source": "https://laveradio.com/about-lave-radio/"
+    },
+    {
+      "name": "Loose Screws - The Dangerousest",
+      "language": "en",
+      "logo": "assets/podcasts/loose-screws.jpg",
+      "about": {
+        "en": "The Elite Dangerous podcast from America: a weekly chat about the game, the player community and development news, with tips, guides and opinions. Also on YouTube.",
+        "de": "Der Elite-Dangerous-Podcast aus Amerika: eine wöchentliche Runde über das Spiel, die Community und Neuigkeiten zur Entwicklung, mit Tipps, Anleitungen und Meinungen. Auch auf YouTube."
+      },
+      "website": "https://loosescrewsed.com",
+      "links": {
+        "Apple Podcasts": "https://podcasts.apple.com/us/podcast/loose-screws-the-dangerousest/id1477688810",
+        "Spotify": "https://open.spotify.com/show/0wJ042KTHoSZikpo7oBfJx"
+      },
+      "source": "https://loosescrewsed.com"
+    },
+    {
+      "name": "Sagittarius Eye",
+      "language": "en",
+      "ended": "2021-07",
+      "logo": "assets/podcasts/sagittarius-eye.png",
+      "about": {
+        "en": "The audio edition of Sagittarius Eye, the Elite Dangerous magazine by commanders for commanders: news and stories from the galaxy. Issues 1 to 38, from September 2017 to July 2021; no new episodes since.",
+        "de": "Die Hörfassung von Sagittarius Eye, dem Elite-Dangerous-Magazin von Commandern für Commander: Nachrichten und Geschichten aus der Galaxie. Ausgaben 1 bis 38, von September 2017 bis Juli 2021; seitdem keine neuen Folgen."
+      },
+      "website": "https://podcast.sagittarius-eye.com",
+      "links": {
+        "Apple Podcasts": "https://podcasts.apple.com/us/podcast/sagittarius-eye-podcast-elite-dangerous-leading-news/id1450750269",
+        "Spotify": "https://open.spotify.com/show/4jWAJoM7Oi0uc9Yb9aCNuc"
+      },
+      "source": "https://podcast.sagittarius-eye.com"
+    },
+    {
+      "name": "Algorab AM",
+      "language": "en",
+      "ended": "2021-10",
+      "logo": "assets/podcasts/algorab-am.png",
+      "about": {
+        "en": "A radio show by Sidewinder Syndicate Studios, hosted by CMDR iflippadaswitch: news from the Sidewinder Syndicate, the Algorab system and Elite Dangerous, interviews with commanders and a look at other space sims. Two seasons in 2021, ending with episode 31 in October 2021; no new episodes since.",
+        "de": "Eine Radiosendung von Sidewinder Syndicate Studios, moderiert von CMDR iflippadaswitch: Neues aus dem Sidewinder Syndicate, dem Algorab-System und Elite Dangerous, Interviews mit Commandern und ein Blick auf andere Weltraumspiele. Zwei Staffeln im Jahr 2021, die mit Folge 31 im Oktober 2021 endeten; seitdem keine neuen Folgen."
+      },
+      "website": "https://www.youtube.com/channel/UCYN5j_I9BTbxCidqbg4X4Ew",
+      "links": {
+        "TuneIn": "https://tunein.com/podcasts/Media--Entertainment-Podcasts/Algorab-AM-p1382710/"
+      },
+      "source": "https://tunein.com/podcasts/Media--Entertainment-Podcasts/Algorab-AM-p1382710/"
+    },
+    {
+      "name": "Podcast Elite",
+      "language": "de",
+      "ended": "2015-12",
+      "logo": null,
+      "about": {
+        "en": "A German podcast about Elite Dangerous from maex.click, a German site with guides and videos about the game. Seven episodes and a special in 2015, the last in December 2015. In December 2026 the website did not answer.",
+        "de": "Ein deutscher Podcast zu Elite Dangerous von maex.click, einer deutschen Seite mit Anleitungen und Videos zum Spiel. Sieben Folgen und ein Spezial im Jahr 2015, die letzte im Dezember 2015. Im Dezember 2026 war die Website nicht erreichbar."
+      },
+      "website": "https://maex.click",
+      "links": {},
+      "source": "https://maex.click"
+    }
+  ]
+}

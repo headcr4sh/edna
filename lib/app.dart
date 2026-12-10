@@ -30,6 +30,7 @@ import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart'
     show InfoScreen, describeServerLink;
+import 'package:edna/news/frontier_news_page.dart' show FrontierNewsPage;
 import 'package:edna/news/news_page.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/mdns_manager.dart' show MdnsManager;
@@ -128,6 +129,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'crime': () => const CrimePage(),
     'fleet': () => const FleetPage(),
     'galnet_news': () => const GalnetNewsPage(),
+    'frontier_news': () => const FrontierNewsPage(),
     'local_news': () => const LocalNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
@@ -201,6 +203,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'crime',
     'fleet',
     'galnet_news',
+    'frontier_news',
     'local_news',
   };
 
@@ -326,6 +329,7 @@ class _EdnaAppState extends State<EdnaApp> {
     'crime' => tr('Vouchers & Legal'),
     'fleet' => tr('Fleet & Carrier'),
     'galnet_news' => tr('Galnet News'),
+    'frontier_news' => tr('News from Frontier'),
     'local_news' => tr('Local News'),
     _ => page,
   };

@@ -1,3 +1,7 @@
+import 'dart:async' show unawaited;
+
+import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/l10n/dates.dart' show formatDate;
 import 'package:edna/community/community_goals_panel.dart'
     show SessionCommunityGoals;
 import 'package:material_ui/material_ui.dart';
@@ -85,23 +89,68 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
     ],
   );
 
-  Widget _news(final BuildContext context) {
+  Widget _news(final BuildContext context) => ArticleList(
+    articles: _newsFuture,
+    loading: tr('Loading Galnet...'),
+    failed: (error) => tr('Could not load Galnet: {error}', {'error': error}),
+    empty: tr('No Galnet dispatches found.'),
+    icon: Icons.newspaper,
+    source: 'Galnet',
+    heading: tr('Galnet transmission'),
+  );
+}
+
+/// Articles, newest first; each opens in an [ArticleDetailPage].
+class ArticleList extends StatelessWidget {
+  const ArticleList({
+    super.key,
+    required this.articles,
+    required this.loading,
+    required this.failed,
+    required this.empty,
+    required this.icon,
+    this.iconOf,
+    required this.source,
+    required this.heading,
+    this.tagLabel,
+  });
+
+  final Future<List<Article>> articles;
+  final String loading;
+  final String Function(Object? error) failed;
+  final String empty;
+  final IconData icon;
+
+  /// The icon of one article, where they differ; else [icon].
+  final IconData Function(Article article)? iconOf;
+
+  /// Who wrote the articles, e.g. `Galnet`, shown on each.
+  final String source;
+
+  /// The title of the page of one article.
+  final String heading;
+
+  /// What [Article.tag] is shown as; as it is if `null`.
+  final String Function(String tag)? tagLabel;
+
+  @override
+  Widget build(final BuildContext context) {
     return FutureBuilder<List<Article>>(
-      future: _newsFuture,
+      future: articles,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return EliteSpinner(message: tr('Loading Galnet...').toUpperCase());
+          return EliteSpinner(message: loading.toUpperCase());
         } else if (snapshot.hasError) {
           return Center(
             child: Text(
-              tr('Could not load Galnet: {error}', {'error': snapshot.error}),
+              failed(snapshot.error),
               style: TextStyle(color: EdnaTheme.danger),
             ),
           );
         } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return Center(
             child: Text(
-              tr('No Galnet dispatches found.').toUpperCase(),
+              empty.toUpperCase(),
               style: TextStyle(color: EdnaTheme.orange),
             ),
           );
@@ -116,6 +165,7 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
             separatorBuilder: (context, index) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
               final article = articles[index];
+              final tag = article.tag;
               return Container(
                 decoration: BoxDecoration(
                   color: EdnaTheme.panelBg,
@@ -137,8 +187,11 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) =>
-                              ArticleDetailPage(article: article),
+                          builder: (context) => ArticleDetailPage(
+                            article: article,
+                            source: source,
+                            heading: heading,
+                          ),
                         ),
                       );
                     },
@@ -154,7 +207,7 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
                               border: Border.all(color: EdnaTheme.darkOrange),
                             ),
                             child: Icon(
-                              Icons.newspaper,
+                              iconOf?.call(article) ?? icon,
                               color: EdnaTheme.orange,
                               size: 22,
                             ),
@@ -164,14 +217,40 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  article.date.toUpperCase(),
-                                  style: TextStyle(
-                                    color: EdnaTheme.darkOrange,
-                                    fontSize: 10,
-                                    letterSpacing: 1.2,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                Row(
+                                  children: [
+                                    Text(
+                                      articleDate(article.date).toUpperCase(),
+                                      style: TextStyle(
+                                        color: EdnaTheme.darkOrange,
+                                        fontSize: 10,
+                                        letterSpacing: 1.2,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    if (tag != null) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          border: Border.all(
+                                            color: EdnaTheme.darkOrange,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          (tagLabel?.call(tag) ?? tag)
+                                              .toUpperCase(),
+                                          style: TextStyle(
+                                            color: EdnaTheme.orange,
+                                            fontSize: 10,
+                                            letterSpacing: 1.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
@@ -205,29 +284,53 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
   }
 }
 
+/// [date] as the player reads it: a timestamp as day, see [formatDate]; a
+/// date of the game ("08 DEC 3312") as it is.
+String articleDate(final String date) {
+  final t = DateTime.tryParse(date);
+  return t == null ? date : formatDate(t);
+}
+
+/// The text of the HTML of an article: paragraphs, headings and list items
+/// on lines of their own.
+String articleText(final String html) => html
+    .replaceAll(RegExp(r'<br\s*/?>'), '\n')
+    .replaceAll(RegExp(r'<li[^>]*>'), '\n• ')
+    .replaceAll(RegExp(r'</?(p|div|h[1-6]|ul|ol)[^>]*>'), '\n\n')
+    .replaceAll(RegExp(r'<[^>]*>'), '')
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&#039;', "'")
+    .replaceAll('&#39;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+    .replaceAll(RegExp(r'[ \t]+\n'), '\n')
+    .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+    .trim();
+
 class ArticleDetailPage extends StatelessWidget {
   final Article article;
 
-  const ArticleDetailPage({super.key, required this.article});
+  /// Who wrote it, e.g. `Galnet`.
+  final String source;
 
-  String _cleanContent(String html) {
-    return html
-        .replaceAll(RegExp(r'<br\s*/?>'), '\n')
-        .replaceAll(RegExp(r'</?(p|div)[^>]*>'), '\n\n')
-        .replaceAll(RegExp(r'<[^>]*>'), '')
-        .replaceAll('&#039;', "'")
-        .replaceAll('&quot;', '"')
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .trim();
-  }
+  /// The title of the page.
+  final String? heading;
+
+  const ArticleDetailPage({
+    super.key,
+    required this.article,
+    this.source = 'Galnet',
+    this.heading,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final url = article.url;
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('Galnet transmission').toUpperCase()),
+        title: Text((heading ?? tr('Galnet transmission')).toUpperCase()),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
@@ -246,15 +349,24 @@ class ArticleDetailPage extends StatelessWidget {
                 children: [
                   Icon(Icons.satellite_alt, color: EdnaTheme.orange, size: 18),
                   const SizedBox(width: 8),
-                  Text(
-                    tr('Galnet • {date}', {'date': article.date}).toUpperCase(),
-                    style: TextStyle(
-                      color: EdnaTheme.darkOrange,
-                      fontSize: 11,
-                      letterSpacing: 1.2,
-                      fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Text(
+                      '$source • ${articleDate(article.date)}'.toUpperCase(),
+                      style: TextStyle(
+                        color: EdnaTheme.darkOrange,
+                        fontSize: 11,
+                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
+                  if (url != null)
+                    TextButton.icon(
+                      key: const ValueKey('article-open'),
+                      onPressed: () => unawaited(openLink(Uri.parse(url))),
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: Text(Uri.parse(url).host),
+                    ),
                 ],
               ),
               Divider(color: EdnaTheme.panelBorder, height: 20),
@@ -268,8 +380,8 @@ class ArticleDetailPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Text(
-                _cleanContent(article.content),
+              SelectableText(
+                articleText(article.content),
                 style: const TextStyle(
                   color: EdnaTheme.textHighEmphasis,
                   fontSize: 14,

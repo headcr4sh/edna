@@ -1,0 +1,159 @@
+{
+  "about": "The books of the Books section (Status & information), oldest first. Facts and covers from Open Library (openlibrary.org), covers Open Library lacks from the publisher's own store; descriptions written for E.D.N.A. from the publishers' blurbs. Texts are given per language, 'en' is required. 'published' is an ISO 8601 date as precise as known (2014, 2014-05 or 2017-08-18); 'language' is the language of the title, for sorting. 'asin' is the Amazon item id (for printed books the ISBN-10); the app links to it in the Amazon store of the device's region, always as a plain link. See doc/books.md.",
+  "books": [
+    {
+      "title": "Elite: Wanted",
+      "language": "en",
+      "author": "Gavin Deas (Gavin G. Smith and Stephen Deas)",
+      "publisher": "Gollancz",
+      "published": "2014",
+      "pages": 264,
+      "isbn": "978-1-4732-0128-6",
+      "asin": "1473201284",
+      "cover": "assets/books/elite-wanted.jpg",
+      "about": {
+        "en": "One of the three Gollancz novels for the Kickstarter of Elite Dangerous: piracy and bounty hunting, told by the hunted and the hunter.",
+        "de": "Einer der drei Gollancz-Romane zum Kickstarter von Elite Dangerous: Piraterie und Kopfgeldjagd, erzählt von den Gejagten und der Jägerin."
+      },
+      "summary": {
+        "en": "A routine act of piracy goes wrong, and the crew of the Song of Stone find a bounty hunter on their tail who may finally outclass them. The Dragon Queen is feared across space - but she does not know what she was really hired for, or what is in the container she is to bring back. And she is not the only hunter in the game.",
+        "de": "Ein Routineüberfall geht schief, und der Crew der Song of Stone sitzt eine Kopfgeldjägerin im Nacken, die ihr endlich gewachsen sein könnte. Die Dragon Queen ist überall gefürchtet - doch sie weiß nicht, wofür sie wirklich angeheuert wurde und was in dem Container steckt, den sie zurückbringen soll. Und sie ist nicht die einzige Jägerin im Spiel."
+      },
+      "source": "https://openlibrary.org/works/OL19995274W"
+    },
+    {
+      "title": "Elite: Docking is Difficult",
+      "language": "en",
+      "author": "Gideon Defoe",
+      "publisher": "Gollancz",
+      "published": "2014",
+      "pages": 162,
+      "isbn": "978-1-4732-0130-9",
+      "asin": "1473201306",
+      "cover": "assets/books/elite-docking-is-difficult.jpg",
+      "about": {
+        "en": "The comic one of the three Gollancz novels for the Kickstarter of Elite Dangerous, by the author of The Pirates!",
+        "de": "Der komische unter den drei Gollancz-Romanen zum Kickstarter von Elite Dangerous, vom Autor von The Pirates!"
+      },
+      "summary": {
+        "en": "On what may be the worst planet in the universe, young Misha dreams of the stars and of becoming Elite - once he has done his chores and learned how to talk to Phoebe, the customs officer. The death of a famous author drags both into a conspiracy across the system, with smugglers, art thieves, corporations, canapés and exploding pigs.",
+        "de": "Auf dem vielleicht schlimmsten Planeten des Universums träumt der junge Misha von den Sternen und davon, Elite zu werden - sobald er seine Pflichten erledigt und gelernt hat, mit Phoebe vom Zoll zu reden. Der Tod eines berühmten Autors zieht beide in eine Verschwörung im ganzen System, mit Schmugglern, Kunstdieben, Konzernen, Kanapees und explodierenden Schweinen."
+      },
+      "source": "https://openlibrary.org/works/OL26197615W"
+    },
+    {
+      "title": "Elite: Nemorensis",
+      "language": "en",
+      "author": "Simon Spurrier",
+      "publisher": "Gollancz",
+      "published": "2014",
+      "pages": 176,
+      "isbn": "978-1-4732-0126-2",
+      "asin": "1473201268",
+      "cover": "assets/books/elite-nemorensis.jpg",
+      "about": {
+        "en": "The darkest of the three Gollancz novels for the Kickstarter of Elite Dangerous.",
+        "de": "Der düsterste der drei Gollancz-Romane zum Kickstarter von Elite Dangerous."
+      },
+      "summary": {
+        "en": "Two lovers steal a spaceship and go on the run, attacking at random and revelling in the fame their violence brings them among the jaded youth of the Federation. They know they will be caught before long. But someone is following them - someone who knows more about them than they do themselves, and has a plan of their own for their deaths.",
+        "de": "Zwei Liebende stehlen ein Raumschiff und fliehen, greifen wahllos an und genießen den Ruhm, den ihnen ihre Gewalt bei der übersättigten Jugend der Föderation einbringt. Sie wissen, dass man sie bald fassen wird. Doch jemand folgt ihnen - jemand, der mehr über sie weiß als sie selbst und eigene Pläne für ihren Tod hat."
+      },
+      "source": "https://openlibrary.org/works/OL20858115W"
+    },
+    {
+      "title": "Elite: Out of the Darkness",
+      "language": "en",
+      "author": "T. James",
+      "publisher": "CreateSpace",
+      "published": "2014",
+      "pages": 408,
+      "isbn": "978-1-5009-5071-2",
+      "asin": "1500950718",
+      "cover": null,
+      "about": {
+        "en": "A licensed Elite Dangerous novel, funded on Kickstarter.",
+        "de": "Ein lizenzierter Roman zu Elite Dangerous, finanziert über Kickstarter."
+      },
+      "summary": null,
+      "source": "https://openlibrary.org/works/OL41045939W"
+    },
+    {
+      "title": "Elite: Mostly Harmless",
+      "language": "en",
+      "author": "Kate Russell",
+      "publisher": "Fantastic Books Publishing (CreateSpace)",
+      "published": "2015",
+      "pages": 228,
+      "isbn": "978-1-5228-2275-2",
+      "asin": "1522822755",
+      "cover": "assets/books/elite-mostly-harmless.jpg",
+      "about": {
+        "en": "A licensed Elite Dangerous novel by Kate Russell of the BBC.",
+        "de": "Ein lizenzierter Roman zu Elite Dangerous von Kate Russell (BBC)."
+      },
+      "summary": {
+        "en": "Commander Angel Rose, forced into crime by circumstances beyond her control, sets out to survive in the void as a professional assassin - and if she fails to earn any credits that way, she may have to move back in with her parents.",
+        "de": "Commander Angel Rose, durch widrige Umstände in die Kriminalität gedrängt, will im All als Auftragsmörderin überleben - und wenn sie damit keine Credits verdient, muss sie womöglich wieder bei ihren Eltern einziehen."
+      },
+      "source": "https://openlibrary.org/isbn/9781522822752"
+    },
+    {
+      "title": "Elite: Reclamation",
+      "language": "en",
+      "author": "Drew Wagar",
+      "publisher": "Fantastic Books Publishing (CreateSpace)",
+      "published": "2015",
+      "pages": 404,
+      "isbn": "978-1-5228-1901-1",
+      "asin": "1522819010",
+      "cover": "assets/books/elite-reclamation.jpg",
+      "about": {
+        "en": "A licensed Elite Dangerous novel: the first story of Kahina Loren, later known as Salomé.",
+        "de": "Ein lizenzierter Roman zu Elite Dangerous: die erste Geschichte von Kahina Loren, später bekannt als Salomé."
+      },
+      "summary": {
+        "en": "Lady Kahina Loren, born into the ruling family of the Prism system, longs to throw off her privileged life - until she faces death at the hands of the one person she trusted. In the 34th century death is not always final, but when that technology fails, it may be the better option.",
+        "de": "Lady Kahina Loren, geboren in die herrschende Familie des Prism-Systems, will ihr privilegiertes Leben abschütteln - bis sie durch die Hand des einzigen Menschen, dem sie vertraute, dem Tod gegenübersteht. Im 34. Jahrhundert ist der Tod nicht immer endgültig, doch wenn diese Technik versagt, ist er vielleicht die bessere Wahl."
+      },
+      "source": "https://openlibrary.org/isbn/9781522819011"
+    },
+    {
+      "title": "Elite: And Here the Wheel",
+      "language": "en",
+      "author": "John Harper",
+      "publisher": "Fantastic Books Publishing (CreateSpace)",
+      "published": "2015",
+      "pages": 310,
+      "isbn": "978-1-5228-9530-5",
+      "asin": "1522895302",
+      "cover": "assets/books/elite-and-here-the-wheel.jpg",
+      "about": {
+        "en": "A licensed Elite Dangerous novel.",
+        "de": "Ein lizenzierter Roman zu Elite Dangerous."
+      },
+      "summary": null,
+      "source": "https://openlibrary.org/works/OL40956007W"
+    },
+    {
+      "title": "Elite Dangerous: Premonition",
+      "language": "en",
+      "author": "Drew Wagar",
+      "publisher": "Frontier Developments plc",
+      "published": "2017-08-18",
+      "pages": 472,
+      "isbn": "978-0-9931396-7-3",
+      "asin": "0993139671",
+      "cover": "assets/books/elite-dangerous-premonition.jpg",
+      "about": {
+        "en": "The official novel of the Thargoid story, and the sequel to Elite: Reclamation.",
+        "de": "Der offizielle Roman zur Geschichte der Thargoiden und die Fortsetzung von Elite: Reclamation."
+      },
+      "summary": {
+        "en": "The years 3302 and 3303. Senator Kahina Tijani Loren - Salomé - is wanted by the Empire, yet follows the echoes of Project Dynasty, the expeditions to the Formidine Rift, to the truth about a threat approaching humanity. Hassan, Raas, Tus and well-known characters of the galaxy are drawn in, and a secret group pulls the strings behind the scenes. Commanders shaped the story in the game: how Salomé's flight to Tionisla ended in January 3303 decided the end of the book.",
+        "de": "Die Jahre 3302 und 3303. Senatorin Kahina Tijani Loren - Salomé - wird vom Imperium gesucht und folgt doch den Spuren von Project Dynasty, den Expeditionen zum Formidine Rift, zur Wahrheit über eine Bedrohung, die auf die Menschheit zukommt. Hassan, Raas, Tus und bekannte Figuren der Galaxie werden hineingezogen, und eine geheime Gruppe zieht im Hintergrund die Fäden. Commander gestalteten die Geschichte im Spiel mit: Wie Salomés Flug nach Tionisla im Januar 3303 ausging, entschied über das Ende des Buches."
+      },
+      "source": "https://openlibrary.org/works/OL24735616W"
+    }
+  ]
+}

@@ -31,6 +31,8 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.spanshRoute => const Duration(hours: 6),
   // A photo does not change.
   DataKind.screenshot => const Duration(days: 30),
+  // Frontier posts a few times a month; update notes are long.
+  DataKind.frontierNews => const Duration(hours: 1),
 };
 
 /// Where data of the internet comes from, on servers and clients alike.

@@ -24,7 +24,10 @@ Each player logs in themselves; E.D.N.A. never sees their password.
   and the CAPI client of EDMarketConnector
   (<https://github.com/EDCD/EDMarketConnector/blob/main/companion.py>): the
   Live, Legacy and beta hosts, how often the endpoints are worth asking.
-- **Server status, Galnet** - no published rules.
+- **Server status, Galnet, news and update notes** - no published rules.
+  E.D.N.A. asks the CMS for one page at a time, caches it for an hour (the
+  news) or 15 minutes (Galnet), and links every article to its page on
+  elitedangerous.com.
 
 When the documents and this file disagree, the documents win: update this
 file.
@@ -37,6 +40,8 @@ file.
 | `companion.orerve.net` `/profile` (5 min), `/market` (2 min), `/fleetcarrier` (15 min), `/communitygoals` (30 min) | profile, market, carrier, goals - cached for the time given | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart` |
 | `ed-server-status.orerve.net` | server status | `lib/ed_server_status/ed_server_status.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/galnet_article` | Galnet news (cached 15 min) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
+| `cms.zaonce.net/<language>/jsonapi/node/news_article`, filtered to the Elite Dangerous site | News > Frontier: announcements and dev logs (cached 1 h) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
+| `cms.zaonce.net/<language>/jsonapi/node/game_update`, filtered to the game Elite Dangerous | News > Frontier: update notes (cached 1 h, 8 at a time: they are long) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 
 Only the instance in server mode talks to Frontier (`ExternalAccess`).
 

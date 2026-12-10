@@ -25,7 +25,8 @@ same data.
 - **Hostile commanders:** commanders who attacked you on purpose, as told by
   your journal, with a short warning while one is in your system. You can
   clear the list at any time; it is never uploaded.
-- **News:** Galnet, local news and community goals.
+- **News:** Galnet, Frontier's news, dev logs and update notes, local news
+  and community goals.
 - **Codex:** ships, modules, engineering, engineers, materials, on-foot
   items, commodities, the entries of the in-game codex, the terms of the
   galaxy and ranks. Ship and module stats and blueprints (with the materials

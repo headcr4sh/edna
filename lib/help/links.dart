@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/help/podcasts.dart' show PodcastsSection;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
@@ -199,6 +200,7 @@ class LinksView extends StatelessWidget {
             for (final link in section.links) LinkTile(link: link),
             const SizedBox(height: 12),
           ],
+          const PodcastsSection(),
         ],
       ),
     ),

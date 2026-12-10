@@ -360,6 +360,7 @@ const Map<String, String> navSubtitles = {
   'crime': 'Bounties, Bonds & Fines',
   'fleet': 'Ships, Carrier & Goals',
   'galnet_news': 'Latest Galnet Intel',
+  'frontier_news': 'Dev logs & update notes',
   'pilot_information': 'Ranks & Stats',
 };
 

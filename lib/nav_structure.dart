@@ -79,6 +79,7 @@ const Map<NavSection, List<NavItem>> navItems = {
   ],
   NavSection.news: [
     NavItem('galnet_news', Icons.newspaper, 'Galnet'),
+    NavItem('frontier_news', Icons.campaign_outlined, 'Frontier'),
     NavItem('local_news', Icons.location_city, 'Local'),
   ],
   NavSection.codex: [NavItem('codex', Icons.menu_book_outlined, 'Codex')],
@@ -155,7 +156,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
       NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),
-      NavSection.news => tr('Galnet & Local News'),
+      NavSection.news => tr('Galnet, Frontier & Local News'),
       NavSection.codex => tr('Ships, Engineers & the Wiki'),
       NavSection.emergency => tr('Fuel Rats & Hull Seals'),
     };

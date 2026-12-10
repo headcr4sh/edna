@@ -14,6 +14,31 @@ import 'package:http/http.dart' as http;
 const _galnet =
     'https://cms.zaonce.net/{{language}}/jsonapi/node/galnet_article';
 
+/// The Elite Dangerous website in Frontier's CMS, which also has the news of
+/// Frontier's other games.
+const _eliteSite = '79c77f84-e711-4897-bc3d-008af069ddbd';
+
+/// The game "Elite Dangerous: Odyssey" in Frontier's CMS: its update notes.
+const _eliteGame = '59e8f3e9-69a6-4b00-863c-da4bbb3667ac';
+
+/// The address of Frontier's Elite Dangerous news: [feed] `news` for the
+/// announcements and dev logs, `updates` for the update notes.
+String frontierNewsUrlFor(
+  final String language,
+  final String? country, {
+  final String feed = 'news',
+  final int offset = 0,
+  final int limit = 12,
+}) {
+  final updates = feed == 'updates';
+  final type = updates ? 'game_update' : 'news_article';
+  return 'https://cms.zaonce.net/${_cmsLanguage(language, country)}/jsonapi/'
+      'node/$type?sort=-published_at&page[offset]=$offset&page[limit]=$limit'
+      '${updates ? '&filter[field_game.id]=$_eliteGame' : '&filter[field_site.id]=$_eliteSite'}'
+      '&fields[node--$type]=title,published_at,body,'
+      '${updates ? 'field_extended_body,field_patch_notes,field_version' : 'field_category,field_slug'}';
+}
+
 /// The Galnet address for [locale].
 String galnetUrl(final Locale locale, {int offset = 0, int limit = 12}) =>
     galnetUrlFor(
@@ -29,8 +54,14 @@ String galnetUrlFor(
   final int offset = 0,
   final int limit = 12,
 }) {
+  return '${_galnet.replaceFirst('{{language}}', _cmsLanguage(language, country))}'
+      '?&sort=-published_at&page[offset]=$offset&page[limit]=$limit';
+}
+
+/// The language of Frontier's CMS for [language] and [country], `de-DE`.
+String _cmsLanguage(final String language, final String? country) {
   final lang = language.toLowerCase();
-  final fullLang = country != null && country.isNotEmpty
+  return country != null && country.isNotEmpty
       ? '$lang-${country.toUpperCase()}'
       : switch (lang) {
           'en' => 'en-US',
@@ -40,8 +71,6 @@ String galnetUrlFor(
           'ru' => 'ru-RU',
           _ => lang,
         };
-  return '${_galnet.replaceFirst('{{language}}', fullLang)}'
-      '?&sort=-published_at&page[offset]=$offset&page[limit]=$limit';
 }
 
 /// Fetches data from Galnet, EDSM, Spansh and I.N.T.R.A. Only servers do this, see
@@ -84,6 +113,7 @@ class DirectFetchers {
   ) async {
     ExternalAccess.require(switch (kind) {
       DataKind.galnet => 'Galnet',
+      DataKind.frontierNews => 'Frontier news',
       DataKind.intraSearch => 'I.N.T.R.A.',
       DataKind.spanshStations ||
       DataKind.spanshSystems ||
@@ -98,6 +128,19 @@ class DirectFetchers {
             galnetUrlFor(
               '${params['language'] ?? 'en'}',
               params['country'] as String?,
+              offset: (params['offset'] as num?)?.toInt() ?? 0,
+              limit: (params['limit'] as num?)?.toInt() ?? 12,
+            ),
+          ),
+          const Duration(seconds: 30),
+        );
+      case DataKind.frontierNews:
+        return _get(
+          Uri.parse(
+            frontierNewsUrlFor(
+              '${params['language'] ?? 'en'}',
+              params['country'] as String?,
+              feed: '${params['feed'] ?? 'news'}',
               offset: (params['offset'] as num?)?.toInt() ?? 0,
               limit: (params['limit'] as num?)?.toInt() ?? 12,
             ),

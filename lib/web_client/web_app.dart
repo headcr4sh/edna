@@ -40,6 +40,7 @@ import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/adaptive_shell.dart';
 import 'package:edna/nav_structure.dart';
 import 'package:edna/navigation.dart';
+import 'package:edna/news/frontier_news_page.dart' show FrontierNewsPage;
 import 'package:edna/news/news_page.dart' show GalnetNewsPage;
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart' show InfoScreen;
@@ -493,6 +494,12 @@ class _WebShellState extends State<WebShell> {
         tr('Feed'),
         Icons.notifications_none,
         () => const FeedPage(),
+      ),
+      'frontier_news' => _Page(
+        id,
+        tr('News from Frontier'),
+        Icons.campaign_outlined,
+        () => const FrontierNewsPage(),
       ),
       _ => _Page(
         id,

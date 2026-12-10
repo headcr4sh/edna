@@ -730,6 +730,11 @@ enum DataKind {
   /// pictures directory of the server) and `width`; the answer is
   /// `{'png': base64}`.
   screenshot,
+
+  /// Elite Dangerous news of Frontier, params `language`, `country`, `feed`
+  /// (`news`: announcements and dev logs, `updates`: the update notes),
+  /// `offset`, `limit`; the answer is Frontier's.
+  frontierNews,
 }
 
 /// A client asking its server for data of [kind], answered by the

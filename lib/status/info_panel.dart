@@ -1,5 +1,7 @@
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/debug/debug_view.dart' show DebugView;
+import 'package:edna/help/books.dart' show BooksView;
+import 'package:edna/help/feedback.dart' show EdnaFeedback;
 import 'package:edna/help/links.dart' show LinksView;
 import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
 import 'package:edna/help/mission.dart' show EdnaMission;
@@ -36,8 +38,9 @@ import 'package:qr_flutter/qr_flutter.dart'
 ///
 /// A bottom navigation bar switches between the status (the default), the
 /// licences - E.D.N.A.'s own and those of what it is built from (see
-/// [LicensesView]) -, the links to the ecosystem around it (see [LinksView])
-/// and what helps debugging (see [DebugView]).
+/// [LicensesView]) -, the links to the ecosystem around it (see [LinksView]),
+/// books of the galaxy (see [BooksView]) and what helps debugging (see
+/// [DebugView]).
 class InfoScreen extends StatefulWidget {
   const InfoScreen({
     super.key,
@@ -49,7 +52,8 @@ class InfoScreen extends StatefulWidget {
   final String Function()? connectionLine;
   final List<String> Function()? webAddresses;
 
-  /// 0 for the status, 1 for the licences, 2 for the links, 3 for debugging.
+  /// 0 for the status, 1 for the licences, 2 for the links, 3 for the books,
+  /// 4 for debugging.
   final int initialTab;
 
   @override
@@ -67,7 +71,8 @@ class _InfoScreenState extends State<InfoScreen> {
           switch (_tab) {
             1 => tr('Licenses'),
             2 => tr('Links'),
-            3 => tr('Debug'),
+            3 => tr('Books'),
+            4 => tr('Debug'),
             _ => tr('Status & Information'),
           }.toUpperCase(),
         ),
@@ -83,6 +88,7 @@ class _InfoScreenState extends State<InfoScreen> {
         ),
         const LicensesView(),
         const LinksView(),
+        const BooksView(),
         const DebugView(),
       ],
     ),
@@ -105,6 +111,11 @@ class _InfoScreenState extends State<InfoScreen> {
           key: const ValueKey('info-tab-links'),
           icon: Icons.link,
           label: tr('Links'),
+        ),
+        HudTab(
+          key: const ValueKey('info-tab-books'),
+          icon: Icons.menu_book_outlined,
+          label: tr('Books'),
         ),
         HudTab(
           key: const ValueKey('info-tab-debug'),
@@ -194,6 +205,7 @@ class InfoPage extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 EdnaMission(onShowLinks: onShowLinks),
+                const EdnaFeedback(),
                 _InfoCard(
                   icon: serverIcon,
                   title: tr('Elite Dangerous servers'),
