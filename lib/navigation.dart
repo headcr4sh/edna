@@ -1,3 +1,4 @@
+import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
@@ -185,7 +186,8 @@ class EdnaAppBarTitle extends StatelessWidget {
 ///
 /// Under the name it tells a [notice], such as a lost connection to the
 /// server, with an optional [noticeDetail]. The room for it is always kept, so
-/// that nothing moves or changes size when a notice comes or goes.
+/// that nothing moves or changes size when a notice comes or goes. Without a
+/// notice it names the services which do not answer, see [ServiceHealth].
 class EdnaDrawerHeader extends StatelessWidget {
   const EdnaDrawerHeader({super.key, this.notice, this.noticeDetail});
 
@@ -261,7 +263,24 @@ class EdnaDrawerHeader extends StatelessWidget {
               ),
               SizedBox(
                 height: _noticeHeight,
-                child: notice == null ? null : _notice(notice!),
+                child: notice != null
+                    ? _notice(notice!, noticeDetail)
+                    : ListenableBuilder(
+                        listenable: ServiceHealth.instance,
+                        builder: (final context, _) {
+                          final down = ServiceHealth.instance.troubles.keys;
+                          return down.isEmpty
+                              ? const SizedBox.shrink()
+                              : _notice(
+                                  tr('Not answering: {services}', {
+                                    'services': [
+                                      for (final s in down) s.label,
+                                    ].join(', '),
+                                  }),
+                                  tr('See Status & information'),
+                                );
+                        },
+                      ),
               ),
             ],
           ),
@@ -270,7 +289,7 @@ class EdnaDrawerHeader extends StatelessWidget {
     ),
   );
 
-  Widget _notice(final String text) {
+  Widget _notice(final String text, final String? detail) {
     final style = TextStyle(fontSize: 11, height: 1.3, color: EdnaTheme.warn);
     return Column(
       key: const ValueKey('nav-notice'),
@@ -290,9 +309,9 @@ class EdnaDrawerHeader extends StatelessWidget {
             ),
           ],
         ),
-        if (noticeDetail != null)
+        if (detail != null)
           Text(
-            noticeDetail!,
+            detail,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: style.copyWith(

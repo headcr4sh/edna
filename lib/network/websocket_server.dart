@@ -1,3 +1,4 @@
+import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/emergency/logo_server.dart';
 import 'package:edna/network/device_os.dart'
     show ednaOperatingSystem, normalizeOperatingSystem;
@@ -311,6 +312,7 @@ class WebsocketServer {
     SessionStorage().addListener(_broadcastGameState);
     HudColors().addListener(_broadcastGameState);
     ServerStatus.instance.addListener(_broadcastGameState);
+    ServiceHealth.instance.addListener(_broadcastGameState);
     _statusTimer = Timer.periodic(
       const Duration(minutes: 5),
       (final _) => ServerStatus.instance.refresh(),
@@ -1021,6 +1023,7 @@ class WebsocketServer {
     SessionStorage().removeListener(_broadcastGameState);
     HudColors().removeListener(_broadcastGameState);
     ServerStatus.instance.removeListener(_broadcastGameState);
+    ServiceHealth.instance.removeListener(_broadcastGameState);
     _statusTimer?.cancel();
     _statusTimer = null;
     PlayerJournal().removeListener(_broadcastGameState);

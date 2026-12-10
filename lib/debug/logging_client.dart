@@ -3,13 +3,15 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:edna/debug/error_log.dart' show ErrorLog;
 import 'package:edna/debug/log_store.dart';
+import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:http/http.dart' as http;
 
 /// An [http.Client] which logs every request it sends, and the answer, in
 /// the stream of the service asked (see [LogStream.ofHost]).
 ///
 /// Secrets - API keys, tokens, authorisation codes, cookies - are replaced
-/// by `***` before anything is logged; bodies are cut to [maxBody].
+/// by `***` before anything is logged; bodies are cut to [maxBody]. Whether
+/// the service answered goes to [ServiceHealth].
 class LoggingClient extends http.BaseClient {
   LoggingClient(this._inner, {final LogStore? store})
     : _store = store ?? LogStore.instance;
@@ -39,6 +41,7 @@ class LoggingClient extends http.BaseClient {
     } on Object catch (error, stack) {
       // Errors may name the address asked, secrets and all.
       final text = redactText('$error');
+      ServiceHealth.instance.observe(request.url.host, error: text);
       _store.add(
         stream,
         '✕ $what failed after ${watch.elapsedMilliseconds} ms: $text',
@@ -52,6 +55,7 @@ class LoggingClient extends http.BaseClient {
       rethrow;
     }
     final status = response.statusCode;
+    ServiceHealth.instance.observe(request.url.host, status: status);
     _store.add(
       stream,
       '← $status $what (${watch.elapsedMilliseconds} ms)',

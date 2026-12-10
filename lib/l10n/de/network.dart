@@ -6,6 +6,12 @@ const Map<String, String> deNetwork = {
       'Elite Dangerous läuft nicht. Die Ansicht öffnet sich wieder, sobald es läuft.',
   'The view is available again.': 'Die Ansicht ist wieder verfügbar.',
   'No connection to the server': 'Keine Verbindung zum Server',
+  'Not answering: {services}': 'Antworten nicht: {services}',
+  'See Status & information': 'Siehe Status & Informationen',
+  'Frontier Companion API': 'Frontier Companion API',
+  'Frontier login': 'Frontier-Anmeldung',
+  'Elite Dangerous server status': 'Status der Elite-Dangerous-Server',
+  'Maintenance (HTTP 418)': 'Wartung (HTTP 418)',
   // Pairing dialogs.
   'No device is paired yet. Only paired devices can connect to '
           'this E.D.N.A. server.':

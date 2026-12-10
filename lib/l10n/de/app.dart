@@ -58,6 +58,23 @@ const Map<String, String> deApp = {
   'Elite Dangerous servers': 'Elite-Dangerous-Server',
   'Message': 'Nachricht',
   'Checked': 'Geprüft',
+  'Answers': 'Antwortet',
+  'Not answering since {time}: {reason}':
+      'Antwortet seit {time} nicht: {reason}',
+  'While a service of Frontier does not answer, what '
+          'E.D.N.A. gets from it - the fleet, the fleet '
+          'carrier, markets, Galnet - is missing or out of '
+          'date. That is not a fault of E.D.N.A.':
+      'Solange ein Dienst von Frontier nicht antwortet, fehlt, was E.D.N.A. '
+      'von ihm bekommt - die Flotte, der Flottenträger, Märkte, Galnet - '
+      'oder ist veraltet. Das ist kein Fehler von E.D.N.A.',
+  'Community services': 'Dienste der Community',
+  '{n} not answering': '{n} antworten nicht',
+  'What E.D.N.A. gets from these services is missing or '
+          'out of date until they answer again. That is not a '
+          'fault of E.D.N.A.':
+      'Was E.D.N.A. von diesen Diensten bekommt, fehlt oder ist veraltet, '
+      'bis sie wieder antworten. Das ist kein Fehler von E.D.N.A.',
   'Frontier account': 'Frontier-Konto',
   'Log in and out in the preferences.':
       'Anmelden und Abmelden in den Einstellungen.',

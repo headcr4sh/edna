@@ -1,3 +1,4 @@
+import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
 
@@ -1022,6 +1023,13 @@ class SessionStorage with ChangeNotifier {
             : null,
         apply: (json) =>
             serverEdsmUploadStatus.value = EdsmUploadStatus.tryFromJson(json),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'serviceHealth',
+        produce: ServiceHealth.instance.toJson,
+        apply: ServiceHealth.instance.applyJson,
       ),
     );
     StateSections.instance.register(

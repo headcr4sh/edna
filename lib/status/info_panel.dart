@@ -11,7 +11,9 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
+import 'package:edna/frontier/capi_model.dart' show CapiStatus;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/network/service_health.dart';
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverConnectionIssue, serverLinkState;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
@@ -154,6 +156,7 @@ class InfoPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([
         ServerStatus.instance,
+        ServiceHealth.instance,
         auth,
         session,
         session.gameVersion,
@@ -166,6 +169,17 @@ class InfoPage extends StatelessWidget {
       ]),
       builder: (final context, _) {
         final status = ServerStatus.instance;
+        final troubles = ServiceHealth.instance.troubles;
+        // The status of the game servers is shown by itself.
+        troubles.remove(ExternalService.edServerStatus);
+        final frontierTroubles = {
+          for (final e in troubles.entries)
+            if (e.key.isFrontier) e.key: e.value,
+        };
+        final otherTroubles = {
+          for (final e in troubles.entries)
+            if (!e.key.isFrontier) e.key: e.value,
+        };
         final frontier = auth.state;
         final running = session.isGameRunning;
         final mode = kIsWeb ? EdnaAppMode.client : EdnaAppSettings().mode;
@@ -214,8 +228,40 @@ class InfoPage extends StatelessWidget {
                     if (status.hasMessage) (tr('Message'), status.message),
                     if (status.lastRefreshed != null)
                       (tr('Checked'), _time(status.lastRefreshed!)),
+                    for (final e in frontierTroubles.entries)
+                      (e.key.label, _trouble(e.value)),
+                    if (!frontierTroubles.containsKey(ExternalService.capi) &&
+                        session.capi?.status == CapiStatus.ok)
+                      (ExternalService.capi.label, tr('Answers')),
                   ],
+                  footnote: frontierTroubles.isEmpty
+                      ? null
+                      : tr(
+                          'While a service of Frontier does not answer, what '
+                          'E.D.N.A. gets from it - the fleet, the fleet '
+                          'carrier, markets, Galnet - is missing or out of '
+                          'date. That is not a fault of E.D.N.A.',
+                        ),
                 ),
+                if (otherTroubles.isNotEmpty)
+                  _InfoCard(
+                    key: const ValueKey('info-service-troubles'),
+                    icon: Icons.cloud_off_outlined,
+                    title: tr('Community services'),
+                    badge: _Badge(
+                      tr('{n} not answering', {'n': '${otherTroubles.length}'}),
+                      EdnaTheme.warn,
+                    ),
+                    rows: [
+                      for (final e in otherTroubles.entries)
+                        (e.key.label, _trouble(e.value)),
+                    ],
+                    footnote: tr(
+                      'What E.D.N.A. gets from these services is missing or '
+                      'out of date until they answer again. That is not a '
+                      'fault of E.D.N.A.',
+                    ),
+                  ),
                 _InfoCard(
                   icon: Icons.account_circle_outlined,
                   title: tr('Frontier account'),
@@ -342,10 +388,16 @@ class InfoPage extends StatelessWidget {
   };
 
   static String _time(final DateTime t) => formatClock(t);
+
+  static String _trouble(final ServiceTrouble t) => tr(
+    'Not answering since {time}: {reason}',
+    {'time': _time(t.since), 'reason': t.reason},
+  );
 }
 
 class _InfoCard extends StatelessWidget {
   const _InfoCard({
+    super.key,
     required this.icon,
     required this.title,
     this.badge,
