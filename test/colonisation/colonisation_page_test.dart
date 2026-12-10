@@ -238,6 +238,43 @@ void main() {
     expect(find.byKey(const ValueKey('nearby-copy-Galileo')), findsOneWidget);
   });
 
+  testWidgets('an opened commodity survives leaving the page and coming back', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      _host(
+        ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (_, show, _) => show
+              ? ColonisationView(
+                  state: ColonisationState(depots: [_site()]),
+                  nearby: (q) async => const [
+                    NearbyMarket(
+                      station: 'Galileo',
+                      system: 'Sol',
+                      price: 3767,
+                      distanceLy: 12.4,
+                    ),
+                  ],
+                )
+              : const SizedBox(),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('colonisation-need-steel')));
+    await tester.pumpAndSettle();
+    shown.value = false;
+    await tester.pumpAndSettle();
+    shown.value = true;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('nearby-Galileo')), findsOneWidget);
+  });
+
   testWidgets('a finished site and the claim', (tester) async {
     await tester.pumpWidget(
       _host(

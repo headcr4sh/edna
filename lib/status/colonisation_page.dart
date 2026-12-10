@@ -527,7 +527,7 @@ class ColonisationView extends StatelessWidget {
       pad: pad,
     );
     return ExpansionTile(
-      key: ValueKey('colonisation-where-${r.symbol}'),
+      key: PageStorageKey('colonisation-where-${r.symbol}'),
       dense: true,
       tilePadding: EdgeInsets.zero,
       title: need,

@@ -314,7 +314,7 @@ void main() {
     expect(find.text('9,500 CR/t at Lave Station'), findsOneWidget);
     expect(find.text('2 t  Tea  (mission)'), findsOneWidget);
     // The other offers show when the commodity is opened.
-    await tester.tap(find.byKey(const ValueKey('cargo-gold')));
+    await tester.tap(find.byKey(const PageStorageKey('cargo-gold')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Far Settlement'), findsOneWidget);
   });

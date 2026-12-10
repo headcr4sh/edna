@@ -154,7 +154,7 @@ class _ItemTile extends StatelessWidget {
         ? tr('No market of the system buys it.')
         : null;
     final tile = ExpansionTile(
-      key: ValueKey('cargo-${item.symbol}'),
+      key: PageStorageKey('cargo-${item.symbol}'),
       dense: true,
       tilePadding: EdgeInsets.zero,
       enabled: offers.length > 1,
