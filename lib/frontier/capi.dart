@@ -64,7 +64,8 @@ String capiHostFor(final String? gameVersion) {
 
 const String capiLiveHost = 'companion.orerve.net';
 
-typedef CapiAnswer = ({CapiOutcome outcome, Object? json});
+/// [at] is when an answer was fetched, from Frontier or into the cache.
+typedef CapiAnswer = ({CapiOutcome outcome, Object? json, DateTime? at});
 
 /// The Frontier Companion API (`companion.orerve.net`), asked with the tokens
 /// of the Frontier login of this server, see [FrontierAuth].
@@ -108,22 +109,31 @@ class CompanionApi {
     final Duration? maxAge,
   }) async {
     if (!ExternalAccess.allowed) {
-      return (outcome: CapiOutcome.unavailable, json: null);
+      return (outcome: CapiOutcome.unavailable, json: null, at: null);
     }
     final url = _url(endpoint);
     if (endpoint.cached) {
-      final cached = await _store.read(url, maxAge: maxAge ?? endpoint.maxAge);
-      if (cached != null) return (outcome: CapiOutcome.ok, json: cached);
+      final cached = await _store.readEntry(
+        url,
+        maxAge: maxAge ?? endpoint.maxAge,
+      );
+      if (cached != null) {
+        return (outcome: CapiOutcome.ok, json: cached.body, at: cached.at);
+      }
     }
     if (backoff.waiting) {
-      return (outcome: CapiOutcome.unavailable, json: null);
+      return (outcome: CapiOutcome.unavailable, json: null, at: null);
     }
     var token = await _token();
-    if (token == null) return (outcome: CapiOutcome.notLoggedIn, json: null);
+    if (token == null) {
+      return (outcome: CapiOutcome.notLoggedIn, json: null, at: null);
+    }
     var response = await _ask(url, token);
     if (response?.statusCode == 401) {
       token = await _renewToken();
-      if (token == null) return (outcome: CapiOutcome.notLoggedIn, json: null);
+      if (token == null) {
+        return (outcome: CapiOutcome.notLoggedIn, json: null, at: null);
+      }
       response = await _ask(url, token);
     }
     if (response != null) {
@@ -131,26 +141,26 @@ class CompanionApi {
     }
     switch (response?.statusCode) {
       case null || 418 || >= 500:
-        return (outcome: CapiOutcome.unavailable, json: null);
+        return (outcome: CapiOutcome.unavailable, json: null, at: null);
       case 401 || 403:
-        return (outcome: CapiOutcome.notLoggedIn, json: null);
+        return (outcome: CapiOutcome.notLoggedIn, json: null, at: null);
       case 422:
-        return (outcome: CapiOutcome.noGameAccount, json: null);
+        return (outcome: CapiOutcome.noGameAccount, json: null, at: null);
       case 204 || 404:
-        return (outcome: CapiOutcome.none, json: null);
+        return (outcome: CapiOutcome.none, json: null, at: null);
       case 200:
         final Object? json;
         try {
           json = jsonDecode(response!.body);
         } on FormatException {
-          return (outcome: CapiOutcome.unavailable, json: null);
+          return (outcome: CapiOutcome.unavailable, json: null, at: null);
         }
         if (endpoint.cached && json is Map<String, Object?>) {
           await _store.write(url, json);
         }
-        return (outcome: CapiOutcome.ok, json: json);
+        return (outcome: CapiOutcome.ok, json: json, at: DateTime.now());
     }
-    return (outcome: CapiOutcome.unavailable, json: null);
+    return (outcome: CapiOutcome.unavailable, json: null, at: null);
   }
 
   Future<http.Response?> _ask(final String url, final String token) async {

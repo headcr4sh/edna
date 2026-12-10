@@ -96,6 +96,12 @@ class ResponseCache {
   Future<Map<String, Object?>?> read(
     final String key, {
     final Duration? maxAge,
+  }) async => (await readEntry(key, maxAge: maxAge))?.body;
+
+  /// Like [read], with when the answer was fetched.
+  Future<({Map<String, Object?> body, DateTime at})?> readEntry(
+    final String key, {
+    final Duration? maxAge,
   }) async {
     final db = await _database();
     if (db == null) {
@@ -117,7 +123,10 @@ class ResponseCache {
       if (_clock().difference(fetchedAt) >= (maxAge ?? this.maxAge)) {
         return null;
       }
-      return jsonDecode(rows.first['body']! as String) as Map<String, Object?>;
+      return (
+        body: jsonDecode(rows.first['body']! as String) as Map<String, Object?>,
+        at: fetchedAt,
+      );
     } on Object catch (error) {
       debugPrint('E.D.N.A. cache: a cached answer cannot be read: $error');
       return null;

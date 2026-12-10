@@ -207,11 +207,15 @@ class CapiService {
         }
         return;
       case CapiOutcome.ok:
-        _take(endpoint, answer.json);
+        _take(endpoint, answer.json, answer.at);
     }
   }
 
-  void _take(final CapiEndpoint endpoint, final Object? json) {
+  void _take(
+    final CapiEndpoint endpoint,
+    final Object? json,
+    final DateTime? at,
+  ) {
     var state = _state.copyWith(status: CapiStatus.ok);
     switch (endpoint) {
       case CapiEndpoint.profile:
@@ -228,7 +232,7 @@ class CapiService {
           updated: DateTime.now(),
         );
       case CapiEndpoint.fleetCarrier:
-        final carrier = CapiCarrier.fromCapi(json);
+        final carrier = CapiCarrier.fromCapi(json, at: at);
         state = carrier == null
             ? state.copyWith(noCarrier: true)
             : state.copyWith(carrier: carrier);

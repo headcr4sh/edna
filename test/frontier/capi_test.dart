@@ -22,10 +22,12 @@ class MemoryCache extends ResponseCache {
   final Map<String, Map<String, Object?>> kept = {};
 
   @override
-  Future<Map<String, Object?>?> read(
+  Future<({Map<String, Object?> body, DateTime at})?> readEntry(
     final String key, {
     final Duration? maxAge,
-  }) async => maxAge == Duration.zero ? null : kept[key];
+  }) async => maxAge == Duration.zero || kept[key] == null
+      ? null
+      : (body: kept[key]!, at: DateTime.now());
 
   @override
   Future<void> write(final String key, final Map<String, Object?> body) async =>
@@ -77,6 +79,13 @@ const carrier = {
   'capacity': {'freeSpace': 20000},
   'dockingAccess': 'all',
   'state': 'normalOperation',
+  'market': {'id': 3700000001},
+  'cargo': [
+    {'commodity': 'Steel', 'qty': 500, 'mission': false},
+    {'commodity': 'Steel', 'qty': 250, 'mission': false},
+    {'commodity': 'CMMComposite', 'qty': 100, 'mission': false},
+    {'commodity': 'Gold', 'qty': 20, 'mission': true},
+  ],
 };
 
 void main() {
@@ -198,6 +207,9 @@ void main() {
       expect(c.balance, 5000000000);
       expect(c.reserved, 1000);
       expect(c.freeSpace, 20000);
+      expect(c.marketId, 3700000001);
+      // Summed by symbol, mission cargo left out.
+      expect(c.cargo, {'steel': 750, 'cmmcomposite': 100});
     });
 
     test('state survives the trip to clients', () {
@@ -205,7 +217,7 @@ void main() {
         status: CapiStatus.ok,
         commander: 'Jameson',
         ships: fleetFromProfile(profile),
-        carrier: CapiCarrier.fromCapi(carrier),
+        carrier: CapiCarrier.fromCapi(carrier, at: DateTime.utc(2026, 12, 8)),
       );
       final back = CapiState.tryFromJson(
         jsonDecode(jsonEncode(state.toJson())),

@@ -139,4 +139,73 @@ void main() {
     );
     expect(find.textContaining('No fleet carrier'), findsOneWidget);
   });
+
+  test('cargo moves at a carrier count on top of what CAPI told', () {
+    final t = CarrierTracker();
+    Map<String, dynamic> at(
+      final String time,
+      final String name, [
+      final Map<String, dynamic>? more,
+    ]) => {...ev(name, more), 'timestamp': '2026-12-08T$time:00Z'};
+    // Before what CAPI told: already counted there.
+    t.apply(
+      at('09:00', 'Docked', {'StationType': 'FleetCarrier', 'MarketID': 42}),
+    );
+    t.apply(
+      at('09:01', 'CargoTransfer', {
+        'Transfers': [
+          {'Type': 'steel', 'Count': 999, 'Direction': 'tocarrier'},
+        ],
+      }),
+    );
+    t.apply(
+      at('10:01', 'CargoTransfer', {
+        'Transfers': [
+          {'Type': 'steel', 'Count': 200, 'Direction': 'tocarrier'},
+          {'Type': 'water', 'Count': 50, 'Direction': 'toship'},
+          {'Type': 'steel', 'Count': 7, 'Direction': 'tosrv'},
+        ],
+      }),
+    );
+    t.apply(
+      at('10:02', 'MarketSell', {
+        'MarketID': 42,
+        'Type': 'aluminium',
+        'Count': 30,
+      }),
+    );
+    t.apply(
+      at('10:03', 'MarketBuy', {
+        'MarketID': 42,
+        'Type': 'titanium',
+        'Count': 10,
+      }),
+    );
+    t.apply(at('10:04', 'Undocked'));
+    // Elsewhere than at a carrier: not counted.
+    t.apply(at('10:05', 'Docked', {'StationType': 'Coriolis', 'MarketID': 7}));
+    t.apply(
+      at('10:06', 'MarketSell', {'MarketID': 7, 'Type': 'steel', 'Count': 5}),
+    );
+    t.apply(
+      at('10:07', 'CargoTransfer', {
+        'Transfers': [
+          {'Type': 'steel', 'Count': 5, 'Direction': 'tocarrier'},
+        ],
+      }),
+    );
+    final hold = t.state.cargoOf(42, const {
+      'steel': 1000,
+      'water': 60,
+      'titanium': 10,
+    }, DateTime.utc(2026, 12, 8, 10));
+    expect(hold, {'steel': 1200, 'water': 10, 'aluminium': 30});
+    // Another carrier: only what CAPI told.
+    expect(
+      t.state.cargoOf(43, const {'steel': 1}, DateTime.utc(2026, 12, 8, 10)),
+      {'steel': 1},
+    );
+    final back = CarrierState.tryFromJson(t.state.toJson())!;
+    expect(back.toJson(), t.state.toJson());
+  });
 }

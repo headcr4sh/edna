@@ -34,12 +34,20 @@ class ColonisationPage extends StatelessWidget {
         builder: (final context, _) {
           final cargo = session.cargo;
           final ship = session.ship?.ship;
+          final fc = session.capi?.carrier;
+          final fcAt = fc?.cargoAt;
+          final fcMarket = fc?.marketId;
           return ColonisationView(
             state: session.colonisation,
             hold: {
               for (final i in cargo?.items ?? const <CargoItem>[])
                 if (i.forSale) i.symbol: i.count,
             },
+            carrier: fc == null || fcAt == null || fcMarket == null
+                ? null
+                : session.carrier.cargoOf(fcMarket, fc.cargo, fcAt),
+            carrierUncounted:
+                session.carrier.isKnown && (fcAt == null || fcMarket == null),
             capacity: cargo?.capacity,
             pad: ship == null ? null : shipSpecOf(shipTypeName(ship))?.size,
             here: cargo?.system,
@@ -62,6 +70,8 @@ class ColonisationView extends StatelessWidget {
     super.key,
     required this.state,
     this.hold = const {},
+    this.carrier,
+    this.carrierUncounted = false,
     this.capacity,
     this.pad,
     this.here,
@@ -86,6 +96,14 @@ class ColonisationView extends StatelessWidget {
   /// Tons in the hold, by commodity symbol: the player's own, not mission
   /// cargo.
   final Map<String, int> hold;
+
+  /// Tons on the player's fleet carrier, by commodity symbol: what CAPI last
+  /// told, and what the journal saw moved since. `null` if not known.
+  final Map<String, int>? carrier;
+
+  /// The player has a carrier, but what it holds is not known: CAPI did
+  /// not tell.
+  final bool carrierUncounted;
 
   /// The cargo capacity of the ship.
   final int? capacity;
@@ -124,6 +142,18 @@ class ColonisationView extends StatelessWidget {
               ),
               key: const ValueKey('colonisation-empty'),
               textAlign: TextAlign.center,
+            ),
+          ),
+        if (carrierUncounted && state.depots.any((d) => d.active))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text(
+              tr(
+                'Log in at Frontier (settings) to count what your fleet '
+                'carrier holds as well.',
+              ),
+              key: const ValueKey('colonisation-carrier-uncounted'),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
         if (claim != null) _claim(context, claim),
@@ -265,23 +295,32 @@ class ColonisationView extends StatelessWidget {
     );
   }
 
-  /// What is still missing of [r] beyond what is in the hold already.
-  int _toBuy(final ConstructionResource r) {
-    final left = r.remaining - (hold[r.symbol] ?? 0);
-    return left < 0 ? 0 : left;
+  /// Tons of [r] in the hold, as far as the site still needs them.
+  int _aboard(final ConstructionResource r) {
+    final have = hold[r.symbol] ?? 0;
+    return have < r.remaining ? have : r.remaining;
   }
+
+  /// Tons of [r] on the carrier, as far as the site still needs them beyond
+  /// what is in the hold.
+  int _onCarrier(final ConstructionResource r) {
+    final have = carrier?[r.symbol] ?? 0;
+    final left = r.remaining - _aboard(r);
+    return have < left ? have : left;
+  }
+
+  /// What is still missing of [r] beyond what is in the hold and on the
+  /// carrier already.
+  int _toBuy(final ConstructionResource r) =>
+      r.remaining - _aboard(r) - _onCarrier(r);
 
   Widget _depot(final BuildContext context, final ConstructionDepot d) {
     final text = Theme.of(context).textTheme;
     final missing = d.missing;
-    final inHold = missing.fold(
-      0,
-      (a, r) =>
-          a +
-          ((hold[r.symbol] ?? 0) < r.remaining
-              ? hold[r.symbol] ?? 0
-              : r.remaining),
-    );
+    final inHold = missing.fold(0, (a, r) => a + _aboard(r));
+    final onCarrier = missing.fold(0, (a, r) => a + _onCarrier(r));
+    final toBuy = d.remaining - inHold - onCarrier;
+    final all = d.required;
     final cap = capacity;
     final trips = cap != null && cap > 0 && d.remaining > 0
         ? ((d.remaining - inHold) / cap).ceil()
@@ -322,11 +361,16 @@ class ColonisationView extends StatelessWidget {
       children: [
         if (d.system != null) Text(d.system!, style: text.bodySmall),
         const SizedBox(height: 6),
-        LinearProgressIndicator(
-          value: d.progress.clamp(0, 1).toDouble(),
-          minHeight: 6,
-          color: d.complete ? EdnaTheme.ok : EdnaTheme.orange,
-          backgroundColor: EdnaTheme.panelBorder.withValues(alpha: 0.3),
+        _StackedBar(
+          key: ValueKey('colonisation-bar-${d.marketId}'),
+          height: 6,
+          parts: [
+            (d.progress, d.complete ? EdnaTheme.ok : EdnaTheme.orange),
+            if (all > 0 && d.active) ...[
+              (inHold / all, EdnaTheme.ok),
+              (onCarrier / all, EdnaTheme.info),
+            ],
+          ],
         ),
         const SizedBox(height: 6),
         if (d.active)
@@ -337,6 +381,12 @@ class ColonisationView extends StatelessWidget {
                 tr('{tons} t of it in the hold', {
                   'tons': formatNumber(inHold),
                 }),
+              if (onCarrier > 0)
+                tr('{tons} t on the carrier', {
+                  'tons': formatNumber(onCarrier),
+                }),
+              if (inHold > 0 || onCarrier > 0)
+                tr('{tons} t to buy', {'tons': formatNumber(toBuy)}),
               if (trips != null)
                 trips == 1
                     ? tr('1 more trip')
@@ -387,6 +437,8 @@ class ColonisationView extends StatelessWidget {
     final String? near,
   ) {
     final have = hold[r.symbol] ?? 0;
+    final stored = carrier?[r.symbol] ?? 0;
+    final toBuy = _toBuy(r);
     final small = Theme.of(context).textTheme.bodySmall;
     final need = Padding(
       key: ValueKey('colonisation-need-${r.symbol}'),
@@ -407,33 +459,60 @@ class ColonisationView extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
               ],
+              if (stored > 0) ...[
+                Icon(
+                  Icons.directions_boat_outlined,
+                  size: 14,
+                  color: EdnaTheme.info,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  tr('{tons} t on the carrier', {'tons': formatNumber(stored)}),
+                  key: ValueKey('colonisation-carrier-${r.symbol}'),
+                  style: TextStyle(color: EdnaTheme.info),
+                ),
+                const SizedBox(width: 12),
+              ],
               Text(
-                tr('{left} t missing of {all} t', {
-                  'left': formatNumber(r.remaining),
-                  'all': formatNumber(r.required),
-                }),
+                toBuy > 0
+                    ? tr('{tons} t to buy', {'tons': formatNumber(toBuy)})
+                    : tr('nothing to buy'),
+                key: ValueKey('colonisation-tobuy-${r.symbol}'),
+                style: TextStyle(color: toBuy > 0 ? null : EdnaTheme.ok),
               ),
             ],
           ),
           const SizedBox(height: 2),
-          LinearProgressIndicator(
-            value: r.required == 0 ? 1 : r.provided / r.required,
-            minHeight: 3,
-            color: EdnaTheme.orange.withValues(alpha: 0.7),
-            backgroundColor: EdnaTheme.panelBorder.withValues(alpha: 0.3),
+          _StackedBar(
+            height: 3,
+            parts: [
+              (
+                r.required == 0 ? 1 : r.provided / r.required,
+                EdnaTheme.orange.withValues(alpha: 0.7),
+              ),
+              if (r.required > 0) ...[
+                (_aboard(r) / r.required, EdnaTheme.ok),
+                (_onCarrier(r) / r.required, EdnaTheme.info),
+              ],
+            ],
           ),
-          if (r.payment > 0)
-            Text(
-              tr('Pays {credits} per ton', {
-                'credits': formatCredits(r.payment),
+          Text(
+            [
+              tr('{left} t missing of {all} t', {
+                'left': formatNumber(r.remaining),
+                'all': formatNumber(r.required),
               }),
-              style: small,
-            ),
+              if (r.payment > 0)
+                tr('Pays {credits} per ton', {
+                  'credits': formatCredits(r.payment),
+                }),
+            ].join('  ·  '),
+            style: small,
+          ),
         ],
       ),
     );
     if (near == null) return need;
-    final toBuy = _toBuy(r);
     final cap = capacity;
     final query = NearbyQuery(
       commodityNameOf(r.symbol) ?? r.name,
@@ -475,6 +554,41 @@ class ColonisationView extends StatelessWidget {
   }
 
   static String _when(final DateTime at) => formatDateTime(at);
+}
+
+/// A bar of [parts] side by side, each a share of the whole and a colour:
+/// what was delivered, what is in the hold, what is on the carrier.
+class _StackedBar extends StatelessWidget {
+  const _StackedBar({super.key, required this.parts, required this.height});
+
+  final List<(double, Color)> parts;
+  final double height;
+
+  @override
+  Widget build(final BuildContext context) {
+    var end = 0.0;
+    final ends = [
+      for (final (share, color) in parts)
+        (end = (end + (share > 0 ? share : 0)).clamp(0.0, 1.0), color),
+    ];
+    return SizedBox(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: EdnaTheme.panelBorder.withValues(alpha: 0.3)),
+          // The longest first: each part shows where the next ends.
+          for (final (end, color) in ends.reversed)
+            if (end > 0)
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: end,
+                child: ColoredBox(color: color),
+              ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Asks once, when the tile is opened, and lists the answer.

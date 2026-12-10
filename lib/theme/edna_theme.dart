@@ -38,6 +38,9 @@ abstract final class EdnaTheme {
   static Color get warn => HudColors().status(const Color(0xFFFFC107));
   static Color get danger => HudColors().status(const Color(0xFFFF3B30));
 
+  /// What is elsewhere than the ship: on the fleet carrier.
+  static Color get info => HudColors().status(const Color(0xFF3FA9FF));
+
   // Text Colors
   static const Color textHighEmphasis = Color(0xF2FFFFFF);
   static const Color textMediumEmphasis = Color(0xB3FFFFFF);

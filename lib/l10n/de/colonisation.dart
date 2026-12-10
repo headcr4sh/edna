@@ -32,6 +32,13 @@ const Map<String, String> deColonisation = {
   '{done} of {all} commodities delivered in full':
       '{done} von {all} Waren vollständig geliefert',
   '{tons} t aboard': '{tons} t an Bord',
+  '{tons} t on the carrier': '{tons} t auf dem Flottenträger',
+  '{tons} t to buy': 'noch {tons} t zu kaufen',
+  'nothing to buy': 'nichts mehr zu kaufen',
+  'Log in at Frontier (settings) to count what your fleet carrier holds as '
+          'well.':
+      'Melde dich (in den Einstellungen) bei Frontier an, um auch zu zählen, '
+      'was dein Flottenträger geladen hat.',
   '{left} t missing of {all} t': '{left} t fehlen von {all} t',
   'Pays {credits} per ton': 'Zahlt {credits} pro Tonne',
   'Remove this site': 'Diese Baustelle entfernen',

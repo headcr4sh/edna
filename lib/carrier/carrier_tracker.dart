@@ -1,3 +1,5 @@
+import 'package:edna/cargo/cargo_model.dart' show commoditySymbol;
+
 /// A crew service of the carrier.
 class CarrierService {
   const CarrierService({
@@ -63,6 +65,50 @@ class CarrierJumpPlan {
   }
 }
 
+/// Tons the journal saw go into (positive) or out of (negative) the hold of
+/// a fleet carrier: a cargo transfer, or a trade at its market.
+class CarrierCargoMove {
+  const CarrierCargoMove({
+    required this.at,
+    required this.marketId,
+    required this.symbol,
+    required this.tons,
+  });
+
+  final DateTime at;
+
+  /// The market id of the carrier.
+  final int marketId;
+
+  /// See `commoditySymbol`.
+  final String symbol;
+  final int tons;
+
+  Map<String, Object?> toJson() => {
+    'at': at.toUtc().toIso8601String(),
+    'market': marketId,
+    'symbol': symbol,
+    'tons': tons,
+  };
+
+  static CarrierCargoMove? tryFromJson(final Object? json) {
+    if (json is! Map) return null;
+    final at = DateTime.tryParse('${json['at']}');
+    final market = json['market'];
+    final symbol = json['symbol'];
+    final tons = json['tons'];
+    if (at == null || market is! int || symbol is! String || tons is! int) {
+      return null;
+    }
+    return CarrierCargoMove(
+      at: at,
+      marketId: market,
+      symbol: symbol,
+      tons: tons,
+    );
+  }
+}
+
 /// The fleet carrier of the player as the journal tells it.
 class CarrierState {
   const CarrierState({
@@ -86,6 +132,7 @@ class CarrierState {
     this.pendingDecommission = false,
     this.jump,
     this.jumpedAt,
+    this.cargoMoves = const [],
   });
 
   final int? id;
@@ -117,6 +164,33 @@ class CarrierState {
 
   /// When the carrier last jumped (as the journal told).
   final DateTime? jumpedAt;
+
+  /// The latest cargo moves at carriers the player docked at, oldest first:
+  /// the journal tells no more than these about the hold of a carrier.
+  final List<CarrierCargoMove> cargoMoves;
+
+  /// The most [cargoMoves] kept.
+  static const int maxCargoMoves = 500;
+
+  /// The hold of the carrier [marketId]: [base], as CAPI told it [at], and
+  /// what the journal saw moved since.
+  Map<String, int> cargoOf(
+    final int marketId,
+    final Map<String, int> base,
+    final DateTime at,
+  ) {
+    final hold = {...base};
+    for (final m in cargoMoves) {
+      if (m.marketId != marketId || !m.at.isAfter(at)) continue;
+      final tons = (hold[m.symbol] ?? 0) + m.tons;
+      if (tons > 0) {
+        hold[m.symbol] = tons;
+      } else {
+        hold.remove(m.symbol);
+      }
+    }
+    return hold;
+  }
 
   bool get isKnown => id != null || callsign != null || name != null;
 
@@ -155,6 +229,7 @@ class CarrierState {
     final bool clearJump = false,
     final bool clearDecommission = false,
     final DateTime? jumpedAt,
+    final List<CarrierCargoMove>? cargoMoves,
   }) => CarrierState(
     id: id ?? this.id,
     callsign: callsign ?? this.callsign,
@@ -176,6 +251,7 @@ class CarrierState {
     pendingDecommission: pendingDecommission ?? this.pendingDecommission,
     jump: clearJump ? null : jump ?? this.jump,
     jumpedAt: jumpedAt ?? this.jumpedAt,
+    cargoMoves: cargoMoves ?? this.cargoMoves,
   );
 
   Map<String, Object?> toJson() => {
@@ -200,6 +276,8 @@ class CarrierState {
     if (pendingDecommission) 'pending': true,
     if (jump != null) 'jump': jump!.toJson(),
     if (jumpedAt != null) 'jumpedAt': jumpedAt!.toUtc().toIso8601String(),
+    if (cargoMoves.isNotEmpty)
+      'cargoMoves': [for (final m in cargoMoves) m.toJson()],
   };
 
   static CarrierState? tryFromJson(final Object? json) {
@@ -233,6 +311,11 @@ class CarrierState {
       pendingDecommission: json['pending'] == true,
       jump: CarrierJumpPlan.tryFromJson(json['jump']),
       jumpedAt: DateTime.tryParse('${json['jumpedAt']}'),
+      cargoMoves: [
+        if (json['cargoMoves'] is List)
+          for (final m in json['cargoMoves'] as List)
+            ?CarrierCargoMove.tryFromJson(m),
+      ],
     );
   }
 }
@@ -242,7 +325,13 @@ class CarrierTracker {
   CarrierState _state = const CarrierState();
   CarrierState get state => _state;
 
-  void clear() => _state = const CarrierState();
+  /// The market id of the fleet carrier the player is docked at.
+  int? _dockedCarrier;
+
+  void clear() {
+    _state = const CarrierState();
+    _dockedCarrier = null;
+  }
 
   static int? _int(final Object? v) => v is num ? v.toInt() : null;
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
@@ -255,6 +344,29 @@ class CarrierTracker {
     final before = _state.toJson().toString();
     final at = _time(json['timestamp']);
     switch (json['event']) {
+      case 'Docked' || 'Location':
+        final docked = json['event'] == 'Docked' || json['Docked'] == true;
+        _dockedCarrier = docked && json['StationType'] == 'FleetCarrier'
+            ? _int(json['MarketID'])
+            : null;
+      case 'Undocked' || 'FSDJump':
+        _dockedCarrier = null;
+      case 'CargoTransfer':
+        final transfers = json['Transfers'];
+        if (transfers is! List) break;
+        for (final t in transfers) {
+          if (t is! Map) continue;
+          final sign = switch (t['Direction']) {
+            'tocarrier' => 1,
+            'toship' => -1,
+            _ => 0,
+          };
+          _move(at, _dockedCarrier, t['Type'], _int(t['Count']), sign);
+        }
+      case 'MarketSell' when _int(json['MarketID']) == _dockedCarrier:
+        _move(at, _dockedCarrier, json['Type'], _int(json['Count']), 1);
+      case 'MarketBuy' when _int(json['MarketID']) == _dockedCarrier:
+        _move(at, _dockedCarrier, json['Type'], _int(json['Count']), -1);
       case 'CarrierStats':
         final fin = json['Finance'];
         final space = json['SpaceUsage'];
@@ -388,5 +500,30 @@ class CarrierTracker {
         );
     }
     return before != _state.toJson().toString();
+  }
+
+  void _move(
+    final DateTime? at,
+    final int? carrier,
+    final Object? type,
+    final int? count,
+    final int sign,
+  ) {
+    if (at == null || carrier == null || type is! String) return;
+    if (count == null || count <= 0 || sign == 0) return;
+    final moves = [
+      ..._state.cargoMoves,
+      CarrierCargoMove(
+        at: at,
+        marketId: carrier,
+        symbol: commoditySymbol(type),
+        tons: sign * count,
+      ),
+    ];
+    _state = _state.copyWith(
+      cargoMoves: moves.length > CarrierState.maxCargoMoves
+          ? moves.sublist(moves.length - CarrierState.maxCargoMoves)
+          : moves,
+    );
   }
 }

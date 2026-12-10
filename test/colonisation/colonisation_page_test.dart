@@ -92,6 +92,69 @@ void main() {
     expect(find.text('You delivered 300 t'), findsOneWidget);
   });
 
+  testWidgets('what is on the carrier counts, and what is left to buy', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site()]),
+          hold: const {'steel': 400},
+          // More water than the site needs: counts as much as it needs.
+          carrier: const {'steel': 1600, 'water': 500},
+          capacity: 720,
+        ),
+      ),
+    );
+    final summary = tester.widget<Text>(
+      find.byKey(const ValueKey('colonisation-summary-7')),
+    );
+    expect(summary.data, contains('400 t of it in the hold'));
+    // 1,600 t steel + 100 t water.
+    expect(summary.data, contains('1,700 t on the carrier'));
+    // 4,100 - 400 - 1,700.
+    expect(summary.data, contains('2,000 t to buy'));
+    expect(
+      find.byKey(const ValueKey('colonisation-carrier-steel')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('colonisation-tobuy-steel')))
+          .data,
+      '2,000 t to buy',
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('colonisation-tobuy-water')))
+          .data,
+      'nothing to buy',
+    );
+    expect(
+      find.byKey(const ValueKey('colonisation-carrier-uncounted')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a carrier whose hold is not known says how to count it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site()]),
+          carrierUncounted: true,
+        ),
+      ),
+    );
+    expect(
+      find.byKey(const ValueKey('colonisation-carrier-uncounted')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the docked market tells what to buy for the site', (
     tester,
   ) async {

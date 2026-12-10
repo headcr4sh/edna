@@ -3,6 +3,8 @@
 /// `CapiService`.
 library;
 
+import 'package:edna/cargo/cargo_model.dart' show commoditySymbol;
+
 /// One ship of the fleet (CAPI `/profile`, `ships`).
 final class CapiShip {
   const CapiShip({
@@ -97,6 +99,9 @@ final class CapiCarrier {
     this.dockingAccess,
     this.notoriousAccess = false,
     this.state,
+    this.marketId,
+    this.cargo = const {},
+    this.cargoAt,
   });
 
   final String callsign;
@@ -120,6 +125,16 @@ final class CapiCarrier {
   /// E.g. `normalOperation`, `pendingDecommission`.
   final String? state;
 
+  /// The market id of the carrier: its `MarketID` in the journal.
+  final int? marketId;
+
+  /// Tons in the hold by commodity symbol (see `commoditySymbol`), mission
+  /// cargo left out.
+  final Map<String, int> cargo;
+
+  /// When CAPI told [cargo].
+  final DateTime? cargoAt;
+
   Map<String, Object?> toJson() => {
     'callsign': callsign,
     'name': ?name,
@@ -131,6 +146,9 @@ final class CapiCarrier {
     'dockingAccess': ?dockingAccess,
     if (notoriousAccess) 'notoriousAccess': true,
     'state': ?state,
+    'marketId': ?marketId,
+    if (cargo.isNotEmpty) 'cargo': cargo,
+    'cargoAt': ?cargoAt?.toUtc().toIso8601String(),
   };
 
   static CapiCarrier? tryFromJson(final Object? json) {
@@ -147,17 +165,38 @@ final class CapiCarrier {
       dockingAccess: _str(json['dockingAccess']),
       notoriousAccess: json['notoriousAccess'] == true,
       state: _str(json['state']),
+      marketId: i('marketId'),
+      cargo: {
+        if (json['cargo'] is Map)
+          for (final e in (json['cargo'] as Map).entries)
+            if (e.key is String && e.value is int)
+              e.key as String: e.value as int,
+      },
+      cargoAt: DateTime.tryParse('${json['cargoAt']}'),
     );
   }
 
-  /// The answer of CAPI `/fleetcarrier`; `null` without a carrier.
-  static CapiCarrier? fromCapi(final Object? json) {
+  /// The answer of CAPI `/fleetcarrier`, fetched [at]; `null` without a
+  /// carrier.
+  static CapiCarrier? fromCapi(final Object? json, {final DateTime? at}) {
     if (json is! Map) return null;
     final names = json['name'];
     final callsign = names is Map ? _str(names['callsign']) : null;
     if (callsign == null) return null;
     final finance = json['finance'];
     final capacity = json['capacity'];
+    final market = json['market'];
+    final cargo = <String, int>{};
+    if (json['cargo'] is List) {
+      for (final c in json['cargo'] as List) {
+        if (c is! Map || c['mission'] == true) continue;
+        final name = _str(c['commodity']);
+        final tons = _int(c['qty']);
+        if (name == null || tons == null || tons <= 0) continue;
+        final symbol = commoditySymbol(name);
+        cargo[symbol] = (cargo[symbol] ?? 0) + tons;
+      }
+    }
     return CapiCarrier(
       callsign: callsign,
       name: names is Map ? _vanityName(names['vanityName']) : null,
@@ -171,6 +210,9 @@ final class CapiCarrier {
       dockingAccess: _str(json['dockingAccess']),
       notoriousAccess: json['notoriousAccess'] == true,
       state: _str(json['state']),
+      marketId: market is Map ? _int(market['id']) : null,
+      cargo: cargo,
+      cargoAt: json['cargo'] is List ? at : null,
     );
   }
 
