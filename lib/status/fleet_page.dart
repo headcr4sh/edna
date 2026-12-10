@@ -77,7 +77,7 @@ class FleetView extends StatelessWidget {
         if (!fleet.isEmpty) _Stored(fleet: fleet, onShowSystem: onShowSystem),
         if (s.status != CapiStatus.notLoggedIn) ...[
           _Ships(state: s, onShowSystem: onShowSystem),
-          _Carrier(carrier: s.carrier, onShowSystem: onShowSystem),
+          _Carrier(state: s, onShowSystem: onShowSystem),
           _Goals(goals: s.goals),
         ],
       ],
@@ -157,21 +157,28 @@ class _Ships extends StatelessWidget {
 }
 
 class _Carrier extends StatelessWidget {
-  const _Carrier({required this.carrier, this.onShowSystem});
+  const _Carrier({required this.state, this.onShowSystem});
 
-  final CapiCarrier? carrier;
+  final CapiState state;
   final void Function(String system)? onShowSystem;
 
   @override
   Widget build(final BuildContext context) {
-    final c = carrier;
+    final c = state.carrier;
     if (c == null) {
       return EdnaPanel(
         key: const ValueKey('fleet-carrier'),
         title: tr('Fleet carrier'),
         children: [
           Text(
-            tr('You do not own a fleet carrier.'),
+            state.noCarrier
+                ? tr('You do not own a fleet carrier.')
+                : state.status == CapiStatus.unavailable
+                ? tr(
+                    'Whether you own a fleet carrier cannot be determined: '
+                    'the Frontier Companion API does not answer.',
+                  )
+                : tr('Whether you own a fleet carrier is not known yet.'),
             style: TextStyle(color: EdnaTheme.label),
           ),
         ],

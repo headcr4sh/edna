@@ -255,7 +255,27 @@ void main() {
       expect(state.commander, 'Jameson');
       expect(state.ships, hasLength(2));
       expect(state.carrier, isNull);
+      expect(state.noCarrier, isTrue);
+      expect(CapiState.tryFromJson(state.toJson())!.noCarrier, isTrue);
     });
+
+    test(
+      'a carrier is not called missing while CAPI does not answer',
+      () async {
+        await CapiService(
+          session: session,
+          api: CompanionApi(
+            client: () => MockClient((_) async => http.Response('', 503)),
+            token: () async => 't',
+            cache: MemoryCache(),
+          ),
+        ).refreshAll();
+        final state = session.capi!;
+        expect(state.status, CapiStatus.unavailable);
+        expect(state.carrier, isNull);
+        expect(state.noCarrier, isFalse);
+      },
+    );
 
     test(
       'a docking brings the market of that station to the cargo page',
@@ -362,6 +382,19 @@ void main() {
       );
       expect(find.byKey(const ValueKey('capi-login')), findsOneWidget);
       expect(find.byKey(const ValueKey('fleet-ships')), findsNothing);
+    });
+
+    testWidgets('says no carrier only when CAPI said so', (tester) async {
+      Future<void> show(final CapiState state) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: FleetView(state: state)),
+        ),
+      );
+      await show(const CapiState(status: CapiStatus.ok, noCarrier: true));
+      expect(find.text('You do not own a fleet carrier.'), findsOneWidget);
+      await show(const CapiState(status: CapiStatus.unavailable));
+      expect(find.text('You do not own a fleet carrier.'), findsNothing);
+      expect(find.textContaining('cannot be determined'), findsOneWidget);
     });
 
     testWidgets('shows ships, carrier and goals', (tester) async {

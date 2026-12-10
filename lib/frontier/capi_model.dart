@@ -331,6 +331,7 @@ final class CapiState {
     this.credits,
     this.ships = const [],
     this.carrier,
+    this.noCarrier = false,
     this.goals = const [],
     this.updated,
   });
@@ -344,6 +345,11 @@ final class CapiState {
   /// The fleet, the current ship first.
   final List<CapiShip> ships;
   final CapiCarrier? carrier;
+
+  /// CAPI said that the commander has no fleet carrier. Without [carrier]
+  /// and this, whether they own one is not known: CAPI was not asked yet,
+  /// or did not answer.
+  final bool noCarrier;
   final List<CapiGoal> goals;
 
   /// When the profile was read.
@@ -364,6 +370,7 @@ final class CapiState {
     credits: credits ?? this.credits,
     ships: ships ?? this.ships,
     carrier: noCarrier ? null : carrier ?? this.carrier,
+    noCarrier: noCarrier || (carrier == null && this.noCarrier),
     goals: goals ?? this.goals,
     updated: updated ?? this.updated,
   );
@@ -374,6 +381,7 @@ final class CapiState {
     'credits': ?credits,
     if (ships.isNotEmpty) 'ships': [for (final s in ships) s.toJson()],
     'carrier': ?carrier?.toJson(),
+    if (noCarrier) 'noCarrier': true,
     if (goals.isNotEmpty) 'goals': [for (final g in goals) g.toJson()],
     'updated': ?updated?.toUtc().toIso8601String(),
   };
@@ -391,6 +399,7 @@ final class CapiState {
           for (final s in json['ships'] as List) ?CapiShip.tryFromJson(s),
       ],
       carrier: CapiCarrier.tryFromJson(json['carrier']),
+      noCarrier: json['noCarrier'] == true,
       goals: [
         if (json['goals'] is List)
           for (final g in json['goals'] as List) ?CapiGoal.tryFromJson(g),

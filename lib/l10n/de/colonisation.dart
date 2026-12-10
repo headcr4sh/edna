@@ -39,6 +39,14 @@ const Map<String, String> deColonisation = {
           'well.':
       'Melde dich (in den Einstellungen) bei Frontier an, um auch zu zählen, '
       'was dein Flottenträger geladen hat.',
+  'What your fleet carrier holds is not counted: the '
+          'Frontier Companion API does not answer.':
+      'Was dein Flottenträger geladen hat, wird nicht mitgezählt: Die '
+      'Frontier Companion API antwortet nicht.',
+  'What your fleet carrier holds is not counted: Frontier '
+          'did not tell it.':
+      'Was dein Flottenträger geladen hat, wird nicht mitgezählt: Frontier '
+      'hat es nicht mitgeteilt.',
   '{left} t missing of {all} t': '{left} t fehlen von {all} t',
   'Pays {credits} per ton': 'Zahlt {credits} pro Tonne',
   'Remove this site': 'Diese Baustelle entfernen',

@@ -17,6 +17,12 @@ const Map<String, String> deFleet = {
   'Current ship': 'Aktuelles Schiff',
   'Fleet carrier': 'Flottenträger',
   'You do not own a fleet carrier.': 'Du besitzt keinen Flottenträger.',
+  'Whether you own a fleet carrier cannot be determined: '
+          'the Frontier Companion API does not answer.':
+      'Ob du einen Flottenträger besitzt, lässt sich nicht feststellen: '
+      'Die Frontier Companion API antwortet nicht.',
+  'Whether you own a fleet carrier is not known yet.':
+      'Ob du einen Flottenträger besitzt, ist noch nicht bekannt.',
   'Show on galaxy map': 'Auf der Galaxiekarte zeigen',
   'System': 'System',
   'Tritium': 'Tritium',

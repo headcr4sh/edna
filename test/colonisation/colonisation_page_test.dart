@@ -1,3 +1,4 @@
+import 'package:edna/frontier/capi_model.dart' show CapiStatus;
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
@@ -153,6 +154,23 @@ void main() {
       find.byKey(const ValueKey('colonisation-carrier-uncounted')),
       findsOneWidget,
     );
+    expect(find.textContaining('Log in at Frontier'), findsOneWidget);
+  });
+
+  testWidgets('a carrier hold not counted while CAPI is down says so', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site()]),
+          carrierUncounted: true,
+          capiStatus: CapiStatus.unavailable,
+        ),
+      ),
+    );
+    expect(find.textContaining('Log in at Frontier'), findsNothing);
+    expect(find.textContaining('does not answer'), findsOneWidget);
   });
 
   testWidgets('the docked market tells what to buy for the site', (

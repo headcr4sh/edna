@@ -4,7 +4,7 @@ import 'package:edna/cargo/nearby_markets_list.dart';
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/codex/codex.dart' show commodityNameOf, shipSpecOf;
 import 'package:edna/codex/codex_detail_page.dart' show padSize;
-import 'package:edna/frontier/capi_model.dart' show shipTypeName;
+import 'package:edna/frontier/capi_model.dart' show CapiStatus, shipTypeName;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
@@ -48,6 +48,7 @@ class ColonisationPage extends StatelessWidget {
                 : session.carrier.cargoOf(fcMarket, fc.cargo, fcAt),
             carrierUncounted:
                 session.carrier.isKnown && (fcAt == null || fcMarket == null),
+            capiStatus: session.capi?.status ?? CapiStatus.notLoggedIn,
             capacity: cargo?.capacity,
             pad: ship == null ? null : shipSpecOf(shipTypeName(ship))?.size,
             here: cargo?.system,
@@ -72,6 +73,7 @@ class ColonisationView extends StatelessWidget {
     this.hold = const {},
     this.carrier,
     this.carrierUncounted = false,
+    this.capiStatus = CapiStatus.notLoggedIn,
     this.capacity,
     this.pad,
     this.here,
@@ -104,6 +106,9 @@ class ColonisationView extends StatelessWidget {
   /// The player has a carrier, but what it holds is not known: CAPI did
   /// not tell.
   final bool carrierUncounted;
+
+  /// How far CAPI could be asked: says why [carrierUncounted].
+  final CapiStatus capiStatus;
 
   /// The cargo capacity of the ship.
   final int? capacity;
@@ -148,10 +153,20 @@ class ColonisationView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Text(
-              tr(
-                'Log in at Frontier (settings) to count what your fleet '
-                'carrier holds as well.',
-              ),
+              switch (capiStatus) {
+                CapiStatus.notLoggedIn => tr(
+                  'Log in at Frontier (settings) to count what your fleet '
+                  'carrier holds as well.',
+                ),
+                CapiStatus.unavailable => tr(
+                  'What your fleet carrier holds is not counted: the '
+                  'Frontier Companion API does not answer.',
+                ),
+                CapiStatus.loading || CapiStatus.ok => tr(
+                  'What your fleet carrier holds is not counted: Frontier '
+                  'did not tell it.',
+                ),
+              },
               key: const ValueKey('colonisation-carrier-uncounted'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
