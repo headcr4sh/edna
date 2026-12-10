@@ -3,6 +3,7 @@ import 'dart:io'
     show InternetAddressType, NetworkInterface, Platform, SocketException;
 
 import 'package:bonsoir/bonsoir.dart';
+import 'package:dbus/dbus.dart';
 import 'package:edna/network/device_os.dart'
     show ednaOperatingSystem, normalizeOperatingSystem;
 import 'package:edna/network/trust.dart' show EdnaTrust;
@@ -104,6 +105,47 @@ String? _bestHostFrom(
     return null;
   }
   return name.endsWith('.') ? name.substring(0, name.length - 1) : name;
+}
+
+/// The IPv4 and IPv6 addresses Avahi knows for the mDNS [hostname].
+///
+/// bonsoir resolves a service on Linux for one protocol only, so a server
+/// would show either its IPv4 or its IPv6 address, depending on which record
+/// came in first. Ask Avahi for the host's address of each family instead.
+Future<List<String>> _avahiHostAddresses(final String hostname) async {
+  final bus = DBusClient.system();
+  try {
+    final server = DBusRemoteObject(
+      bus,
+      name: 'org.freedesktop.Avahi',
+      path: DBusObjectPath('/'),
+    );
+    final addresses = <String>[];
+    for (final protocol in const [0, 1]) {
+      // AVAHI_PROTO_INET, AVAHI_PROTO_INET6
+      try {
+        final reply = await server.callMethod(
+          'org.freedesktop.Avahi.Server',
+          'ResolveHostName',
+          [
+            const DBusInt32(-1), // any interface
+            const DBusInt32(-1), // over any protocol
+            DBusString(hostname),
+            DBusInt32(protocol),
+            const DBusUint32(0),
+          ],
+          replySignature: DBusSignature('iisisu'),
+        );
+        addresses.add((reply.returnValues[4] as DBusString).value);
+      } on DBusMethodResponseException catch (e) {
+        // No address of this family (Avahi times out), or no Avahi.
+        _log('No ${protocol == 0 ? 'IPv4' : 'IPv6'} address for $hostname: $e');
+      }
+    }
+    return addresses;
+  } finally {
+    await bus.close();
+  }
 }
 
 /// A known E.D.N.A. server endpoint.
@@ -208,6 +250,7 @@ class MdnsService {
           host == other.host &&
           port == other.port &&
           hostname == other.hostname &&
+          listEquals(addresses, other.addresses) &&
           resolved == other.resolved &&
           version == other.version &&
           serverId == other.serverId &&
@@ -323,6 +366,12 @@ class _BonsoirMdnsManager extends MdnsManager {
   final Map<String, MdnsService> _entries = <String, MdnsService>{};
   final Set<String> _resolveAttempts = <String>{};
 
+  /// Entries whose service was reported lost, until a resolve confirms them.
+  final Map<String, Timer> _lost = <String, Timer>{};
+
+  /// How long a lost service has to answer a new resolve before it goes.
+  static const Duration _lostGrace = Duration(seconds: 10);
+
   BonsoirDiscovery? _discovery;
   StreamSubscription<BonsoirDiscoveryEvent>? _discoverySubscription;
   bool _discovering = false;
@@ -411,6 +460,10 @@ class _BonsoirMdnsManager extends MdnsManager {
 
   Future<void> _teardownDiscovery() async {
     _discovering = false;
+    for (final timer in _lost.values) {
+      timer.cancel();
+    }
+    _lost.clear();
     final subscription = _discoverySubscription;
     final discovery = _discovery;
     _discoverySubscription = null;
@@ -450,16 +503,13 @@ class _BonsoirMdnsManager extends MdnsManager {
         '${event.service.hostAddresses} ${event.service.hostname ?? ''}',
       );
       _register(event.service, resolved: true);
+      _resolveAddresses(event.service);
     } else if (event is BonsoirDiscoveryServiceUpdatedEvent) {
       // Some platforms deliver addresses/TXT data *after* the initial
       // resolution through this event instead.
       _register(event.service, resolved: true);
     } else if (event is BonsoirDiscoveryServiceLostEvent) {
-      if (_entries.remove(event.service.name) != null) {
-        _resolveAttempts.remove(event.service.name);
-        _log('Lost `${event.service.name}`.');
-        _notify();
-      }
+      _onLost(event.service);
     } else if (event is BonsoirDiscoveryServiceResolveFailedEvent) {
       _log(
         'Could not resolve `${event.service?.name ?? '?'}`; '
@@ -476,6 +526,46 @@ class _BonsoirMdnsManager extends MdnsManager {
       _discovering = true;
       _notify();
     }
+  }
+
+  /// The responder withdraws a service once per interface and protocol:
+  /// losing its IPv6 record says nothing about the IPv4 one. Forget the
+  /// addresses and resolve again; whatever still answers keeps the entry,
+  /// otherwise it goes after [_lostGrace].
+  void _onLost(final BonsoirService service) {
+    final name = service.name;
+    final existing = _entries[name];
+    if (existing == null) return;
+    // Not notified: nothing to show until the resolve answers or times out.
+    _entries[name] = existing.copyWith(addresses: const <String>[]);
+    _lost[name]?.cancel();
+    _lost[name] = Timer(_lostGrace, () {
+      _lost.remove(name);
+      if (_entries.remove(name) != null) {
+        _resolveAttempts.remove(name);
+        _log('Lost `$name`.');
+        _notify();
+      }
+    });
+    _resolveAttempts.remove(name);
+    _resolve(service);
+  }
+
+  /// Adds the host addresses bonsoir leaves out (see [_avahiHostAddresses]).
+  void _resolveAddresses(final BonsoirService service) {
+    final hostname = service.hostname;
+    if (!Platform.isLinux || hostname == null || hostname.isEmpty) return;
+    unawaited(() async {
+      try {
+        final addresses = await _avahiHostAddresses(hostname);
+        final known = _entries[service.name]?.addresses;
+        if (known != null && addresses.any((final a) => !known.contains(a))) {
+          _register(service.copyWith(hostAddresses: addresses), resolved: true);
+        }
+      } catch (e) {
+        _log('Could not look up the addresses of $hostname: $e');
+      }
+    }());
   }
 
   void _resolve(final BonsoirService service) {
@@ -540,13 +630,14 @@ class _BonsoirMdnsManager extends MdnsManager {
     }
     // The responder reports one instance of a service per interface, and `lo`
     // is an interface: the same server is also seen with 127.0.0.1 only. Keep
-    // every address ever seen for a name and advertise the best of them, or a
-    // loop-back record overwrites the routable address and a client on another
-    // host ends up connecting to itself.
-    final addresses = <String>[
+    // every address seen for a name since it was last lost and advertise the
+    // best of them, or a loop-back record overwrites the routable address and
+    // a client on another host ends up connecting to itself.
+    final addresses = <String>{
       ...?existing?.addresses,
       ...service.hostAddresses,
-    ];
+    }.toList();
+    if (service.hostAddresses.isNotEmpty) _lost.remove(service.name)?.cancel();
     final host = _bestHostFrom(addresses, hostname: service.hostname);
 
     if (existing == null) {

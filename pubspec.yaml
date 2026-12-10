@@ -3,7 +3,7 @@ description: Elite Dangerous Navigation Assistant.
 
 publish_to: 'none'
 
-version: 0.12.0
+version: 0.13.0
 
 environment:
   sdk: ">=3.12.0 <4.0.0"
