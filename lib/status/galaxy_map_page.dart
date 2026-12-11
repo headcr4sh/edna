@@ -874,7 +874,9 @@ class GalaxyPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
+        // A canvas knows no theme: the font of the HUD is named.
         style: TextStyle(
+          fontFamily: EdnaTheme.fontFamily,
           color: (color ?? Colors.white).withValues(alpha: alpha),
           fontSize: fontSize,
         ),

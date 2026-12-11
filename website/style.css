@@ -1,0 +1,186 @@
+/* The look of the app: black, the orange of the HUD, Oxanium, panels with
+   corner brackets. See lib/theme/edna_theme.dart and lib/theme/hud_fx.dart. */
+
+@font-face {
+  font-family: "Oxanium";
+  src: url("assets/fonts/Oxanium.ttf") format("truetype");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --hud: #ff7100;
+  --hud-dim: rgba(255, 113, 0, 0.65);
+  --hud-faint: rgba(255, 113, 0, 0.18);
+  --bg: #070605;
+  --panel: #0e0b09;
+  --text: rgba(255, 255, 255, 0.95);
+  --text-dim: rgba(255, 255, 255, 0.7);
+  --ok: #4cd964;
+  --danger: #ff3b30;
+  --info: #3fa9ff;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Oxanium", system-ui, sans-serif;
+  line-height: 1.55;
+  letter-spacing: 0.02em;
+  /* A faint starfield and the glow of the HUD, like the backdrop of the app. */
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.35), transparent),
+    radial-gradient(1px 1px at 72% 34%, rgba(255,255,255,.25), transparent),
+    radial-gradient(1px 1px at 38% 76%, rgba(255,255,255,.3), transparent),
+    radial-gradient(1px 1px at 88% 82%, rgba(255,255,255,.2), transparent),
+    radial-gradient(ellipse at 50% -10%, rgba(255,113,0,.16), transparent 60%);
+  background-attachment: fixed;
+}
+
+a { color: var(--hud); }
+a:hover { text-shadow: 0 0 8px var(--hud); }
+
+h1, h2, h3 {
+  color: var(--hud);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  text-shadow: 0 0 12px rgba(255, 113, 0, 0.45);
+  margin: 0 0 0.6em;
+}
+h2 { font-size: clamp(1.3rem, 2.4vw, 1.8rem); }
+h3 { font-size: 1rem; letter-spacing: 0.14em; }
+
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+
+/* Top bar, like the app bar of E.D.N.A. */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(7, 6, 5, 0.92);
+  border-bottom: 1px solid var(--hud);
+  box-shadow: 0 2px 14px rgba(255, 113, 0, 0.25);
+  backdrop-filter: blur(6px);
+}
+.topbar .wrap { display: flex; align-items: center; gap: 16px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+.brand img {
+  width: 38px; height: 38px; border-radius: 50%;
+  box-shadow: 0 0 12px rgba(255, 113, 0, 0.6);
+  border: 1px solid var(--hud);
+}
+.brand span { font-weight: 700; letter-spacing: 0.3em; color: var(--hud); }
+.topbar nav { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
+.topbar nav a {
+  text-decoration: none; text-transform: uppercase; font-size: 0.78rem;
+  letter-spacing: 0.16em; padding: 8px 10px; color: var(--text-dim);
+}
+.topbar nav a:hover { color: var(--hud); }
+@media (max-width: 760px) { .topbar nav { display: none; } }
+
+/* Hero */
+.hero { padding: 48px 0 24px; text-align: center; }
+.hero h1 { font-size: clamp(2.2rem, 6vw, 4rem); letter-spacing: 0.35em; margin-bottom: 0.1em; }
+.hero .tagline {
+  text-transform: uppercase; letter-spacing: 0.25em; color: var(--hud-dim);
+  font-size: clamp(0.8rem, 1.6vw, 1rem); margin: 0 0 8px;
+}
+.hero .lead { max-width: 760px; margin: 0 auto 24px; color: var(--text-dim); font-size: 1.08rem; }
+.cockpit { width: 100%; height: auto; display: block; margin: 12px auto 0; max-width: 1400px; }
+.cockpit-note { color: var(--text-dim); font-size: 0.8rem; margin-top: 6px; }
+
+/* Buttons, like the HUD buttons of the app */
+.actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 8px 0 12px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 12px 22px; text-decoration: none; text-transform: uppercase;
+  letter-spacing: 0.18em; font-weight: 700; font-size: 0.85rem;
+  border: 1px solid var(--hud); color: var(--hud); background: var(--hud-faint);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  transition: background .15s, color .15s;
+}
+.btn:hover { background: var(--hud); color: #000; text-shadow: none; }
+.btn.primary { background: var(--hud); color: #000; box-shadow: 0 0 18px rgba(255,113,0,.5); }
+.btn.primary:hover { background: #ff8a2b; }
+
+/* Panels with the corner brackets of the app */
+.panel {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255,113,0,.10), rgba(255,113,0,.02) 40%), var(--panel);
+  border: 1px solid rgba(255, 113, 0, 0.45);
+  padding: 20px 22px;
+  box-shadow: inset 0 0 24px rgba(255, 113, 0, 0.06);
+}
+.panel::before, .panel::after {
+  content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--hud);
+}
+.panel::before { top: -2px; right: -2px; border-left: 0; border-bottom: 0; }
+.panel::after { bottom: -2px; left: -2px; border-right: 0; border-top: 0; }
+.panel h3 { border-left: 3px solid var(--hud); padding-left: 10px; }
+.panel p { margin: 0; color: var(--text-dim); }
+
+section { padding: 56px 0; }
+section > .wrap > p.intro { color: var(--text-dim); max-width: 800px; margin-top: 0; }
+
+.grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+
+/* Fitting in */
+.fit-in { border-color: var(--hud); }
+.fit-in .principles { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-top: 18px; }
+.fit-in .principles div { border-top: 1px solid var(--hud-faint); padding-top: 10px; }
+.fit-in .principles strong { color: var(--hud); text-transform: uppercase; letter-spacing: .12em; font-size: .85rem; }
+.fit-in .principles p { font-size: .95rem; }
+
+/* Screenshot viewer */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+.tabs button {
+  font: inherit; cursor: pointer; text-transform: uppercase; letter-spacing: 0.14em;
+  font-size: 0.78rem; padding: 9px 14px; color: var(--hud); background: transparent;
+  border: 1px solid rgba(255,113,0,.5);
+}
+.tabs button[aria-selected="true"] { background: var(--hud); color: #000; font-weight: 700; }
+.shots { display: grid; gap: 16px; }
+.shots.desktop, .shots.tablet_landscape { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.shots.phone_landscape { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.shots.tablet_portrait { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.shots.phone_portrait { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.shots figure { margin: 0; }
+.shots button.shot {
+  display: block; width: 100%; padding: 0; border: 1px solid rgba(255,113,0,.4);
+  background: #000; cursor: zoom-in;
+}
+.shots img { display: block; width: 100%; height: auto; }
+.shots figcaption {
+  font-size: .78rem; text-transform: uppercase; letter-spacing: .14em; color: var(--hud-dim); margin-top: 6px;
+}
+
+/* Full size view */
+dialog.lightbox {
+  border: 1px solid var(--hud); background: #000; padding: 0; max-width: 96vw; max-height: 94vh;
+  box-shadow: 0 0 40px rgba(255,113,0,.35);
+}
+dialog.lightbox::backdrop { background: rgba(0,0,0,.85); }
+dialog.lightbox img { display: block; max-width: 96vw; max-height: 94vh; width: auto; height: auto; }
+
+/* Lists of the community */
+.community { columns: 2 260px; column-gap: 28px; padding: 0; list-style: none; margin: 0; }
+.community li { break-inside: avoid; margin: 0 0 12px; color: var(--text-dim); }
+.community a { font-weight: 600; text-decoration: none; }
+
+/* Downloads */
+.downloads .grid a.panel { text-decoration: none; display: block; }
+.downloads .grid a.panel:hover { border-color: var(--hud); box-shadow: 0 0 18px rgba(255,113,0,.3); text-shadow: none; }
+
+footer {
+  border-top: 1px solid var(--hud); padding: 28px 0 40px; color: var(--text-dim); font-size: .85rem;
+}
+footer p { margin: 0 0 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cockpit .blink { animation: blink 2.4s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+}

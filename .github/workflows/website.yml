@@ -1,0 +1,65 @@
+name: Website
+
+# The web page of E.D.N.A. (website/) on GitHub Pages. The screenshots on it
+# are rendered again from the current app first, see
+# test/ui/screenshots_test.dart.
+#
+# Pages must use "GitHub Actions" as its source, in the settings of the
+# repository (Settings > Pages > Build and deployment).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "lib/**"
+      - "assets/**"
+      - "test/ui/screenshots_test.dart"
+      - "test/ui/testdata/**"
+      - ".github/workflows/website.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Render the screenshots
+        run: >-
+          flutter test --run-skipped --update-goldens
+          test/ui/screenshots_test.dart
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: website
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
