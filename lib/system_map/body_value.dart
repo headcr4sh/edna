@@ -28,7 +28,7 @@ double? _baseValue(final SystemBody b) {
     return 64831 + 116295;
   }
   if (t.contains('water world')) return 64831 + (terra ? 116295 : 0);
-  if (t.contains('ammonia')) return 96932;
+  if (t.contains('ammonia world')) return 96932;
   if (t.contains('metal-rich') || t.contains('metal rich')) return 21790;
   if (t.contains('high metal content')) return 9654 + (terra ? 100677 : 0);
   if (t.contains('class ii gas giant')) return 9654;
@@ -79,4 +79,11 @@ int? estimateMappingValue(
   var mapped = base * (firstMapped ? 3.699622554 : 3.3333333333);
   if (efficient) mapped *= 1.25;
   return mapped.round();
+}
+
+/// Whether a completed surface scan met the probe target, if logged.
+bool? mappingEfficiency(final Map<String, dynamic> event) {
+  final target = event['EfficiencyTarget'];
+  final used = event['ProbesUsed'];
+  return target is num && used is num ? used <= target : null;
 }

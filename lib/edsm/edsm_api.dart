@@ -16,6 +16,7 @@ import 'package:http/http.dart' as http;
 /// The bodies of a system hardly ever change - only when somebody scans one
 /// nobody did before - and EDSM asks to be spared needless requests.
 const Duration edsmCacheTtl = Duration(days: 7);
+const _incompleteBodiesTtl = Duration(minutes: 15);
 
 /// Where the file of [EdsmCache] is looked for; variable for tests.
 File Function() edsmCacheFile = () => ednaDataFile('edsm_cache.db');
@@ -75,9 +76,19 @@ class EdsmApi {
   Future<EdsmBodies> bodies(final String systemName) async {
     ExternalAccess.require('EDSM');
     final key = 'bodies:${systemName.toLowerCase()}';
-    final fresh = await _cache.read(key);
+    final fresh = await _cache.readEntry(key);
     if (fresh != null) {
-      return _parse(fresh, EdsmStatus.ok);
+      final cached = _parse(fresh.body, EdsmStatus.ok);
+      // An upload may fill a gap much sooner than a complete list changes.
+      final listed = cached.bodies.where((final b) => b.countsForDiscovery);
+      final incomplete =
+          cached.status == EdsmStatus.notKnown ||
+          (cached.bodyCount ?? 0) > listed.length;
+      if (cached.status != EdsmStatus.unavailable &&
+          (!incomplete ||
+              DateTime.now().difference(fresh.at) <= _incompleteBodiesTtl)) {
+        return cached;
+      }
     }
     try {
       final response = await _client
@@ -92,13 +103,18 @@ class EdsmApi {
       if (response.statusCode != 200) {
         throw http.ClientException('EDSM answered ${response.statusCode}');
       }
-      final decoded = jsonDecode(response.body);
       // Unknown systems are answered with `[]` or `{}`; remember that, too.
-      final body = decoded is Map<String, Object?>
-          ? decoded
-          : <String, Object?>{};
+      final body = switch (jsonDecode(response.body)) {
+        final Map<String, Object?> map => map,
+        final List<Object?> list when list.isEmpty => <String, Object?>{},
+        _ => throw const FormatException('Unexpected EDSM bodies response'),
+      };
+      final answer = _parse(body, EdsmStatus.ok);
+      if (answer.status == EdsmStatus.unavailable) {
+        throw const FormatException('Unexpected EDSM bodies response');
+      }
       await _cache.write(key, body);
-      return _parse(body, EdsmStatus.ok);
+      return answer;
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDSM: bodies of $systemName: ${redactError(error)}');
       final stale = await _cache.read(key, maxAge: const Duration(days: 3650));
@@ -246,14 +262,20 @@ class EdsmApi {
   }
 
   EdsmBodies _parse(final Map<String, Object?> body, final EdsmStatus status) {
-    final list = body['bodies'];
-    if (list is! List || body['name'] == null) {
-      return const EdsmBodies(EdsmStatus.notKnown);
+    if (body.isEmpty) {
+      return EdsmBodies(
+        status == EdsmStatus.ok ? EdsmStatus.notKnown : EdsmStatus.unavailable,
+      );
     }
+    final list = body['bodies'];
+    if (list is! List || body['name'] is! String) {
+      return const EdsmBodies(EdsmStatus.unavailable);
+    }
+    final count = body['bodyCount'];
     return EdsmBodies(status, [
       for (final b in list)
         if (b is Map<String, dynamic>) ?SystemBody.fromEdsm(b),
-    ], body['bodyCount'] as int?);
+    ], count is int && count > 0 ? count : null);
   }
 
   void close() => _client.close();

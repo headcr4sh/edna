@@ -8,7 +8,6 @@ const Map<String, String> deNavigation = {
   '{count} organisms analysed': '{count} Organismen analysiert',
   'sample {n} of 3': 'Probe {n} von 3',
   '{m} m between samples': '{m} m zwischen den Proben',
-  'mapped ≈ {credits}': 'kartiert ≈ {credits}',
   'Market': 'Markt',
   'Sells for': 'Zahlt',
   'Costs': 'Kostet',

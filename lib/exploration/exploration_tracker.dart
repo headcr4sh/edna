@@ -176,11 +176,9 @@ class ExplorationTracker {
         final key = _key(json);
         final body = _seen[key];
         if (body == null) break;
-        final target = json['EfficiencyTarget'];
-        final used = json['ProbesUsed'];
         final value = estimateMappingValue(
           body,
-          efficient: target is num && used is num ? used <= target : true,
+          efficient: mappingEfficiency(json) ?? true,
           firstMapped: body.wasMapped == false,
         );
         if (value != null) _mappings[key] = value;

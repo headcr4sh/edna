@@ -8,7 +8,6 @@ const Map<String, String> esNavigation = {
   '{count} organisms analysed': '{count} organismos analizados',
   'sample {n} of 3': 'muestra {n} de 3',
   '{m} m between samples': '{m} m entre muestras',
-  'mapped ≈ {credits}': 'cartografiado ≈ {credits}',
   'Market': 'Mercado',
   'Sells for': 'Se vende por',
   'Costs': 'Cuesta',

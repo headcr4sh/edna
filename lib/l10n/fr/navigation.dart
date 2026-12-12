@@ -9,7 +9,6 @@ const Map<String, String> frNavigation = {
   '{count} organisms analysed': '{count} organismes analysés',
   'sample {n} of 3': 'échantillon {n} sur 3',
   '{m} m between samples': '{m} m entre les échantillons',
-  'mapped ≈ {credits}': 'cartographié ≈ {credits}',
   'Market': 'Marché',
   'Sells for': 'Vente',
   'Costs': 'Achat',

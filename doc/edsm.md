@@ -28,7 +28,7 @@ file.
 
 | Endpoint | For | Code |
 |---|---|---|
-| `GET /api-system-v1/bodies` | system map | `lib/edsm/edsm_api.dart` |
+| `GET /api-system-v1/bodies` | system map and Explore | `lib/edsm/edsm_api.dart` |
 | `GET /api-v1/sphere-systems` | galaxy map, systems around the player | `lib/edsm/edsm_api.dart` |
 | `GET /api-system-v1/stations`, `/stations/market` | cargo prices (4 markets at most) | `lib/edsm/edsm_api.dart`, `lib/cargo/cargo_service.dart` |
 | `GET /api-v1/systems`, `/api-v1/system` | galaxy map search and details | `lib/data/direct_fetchers.dart` |
@@ -61,6 +61,7 @@ seconds; going over is answered with `429`. EDSM tells in
   `lib/data/remote_data.dart`). Stale answers are shown when EDSM fails.
 - Bodies and nearby systems are asked for once per system entered, not while
   the journal is replayed.
+- Body responses that report an unlisted system or an incomplete body list are reused for 15 minutes. Explore uses the same lookup as the system map. It detects gaps from the body count or from journal scans of bodies absent from the EDSM list.
 
 ### Journal API: skip what EDSM discards
 *Journal API page.* `GET /api-journal-v1/discard` lists the events EDSM does

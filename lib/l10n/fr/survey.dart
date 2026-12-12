@@ -2,16 +2,21 @@
 const Map<String, String> frSurvey = {
   'Jump to a system: its survey starts here.':
       'Sautez dans un système : son relevé commence ici.',
-  'Honk': 'Honk',
-  'Scan': 'Scanner',
-  'Map': 'Cartographier',
-  'Bio': 'Bio',
   'Honk!': 'Honk !',
   'Fire the discovery scanner to find out how many bodies the system has.':
       'Déclenchez le scanner de découverte pour savoir combien de corps '
       'compte le système.',
   'bodies': 'corps',
+  'Scanned value': 'Valeur des relevés',
+  'Known potential': 'Potentiel connu',
+  'Estimated total': 'Valeur totale estimée',
   'Bodies': 'Corps',
+  'Star {id}': 'Étoile {id}',
+  'Planet {id}': 'Planète {id}',
+  'Arrival star': 'Étoile d’arrivée',
+  '{name} · Predicted from a gap in the body names':
+      '{name} · Déduit d’un numéro ou d’une lettre manquante',
+  'Mapped': 'Cartographié',
   '{scanned} of {total} bodies': '{scanned} corps sur {total}',
   'All bodies found': 'Tous les corps trouvés',
   'Open the Full Spectrum Scanner and find the remaining bodies.':
@@ -20,6 +25,8 @@ const Map<String, String> frSurvey = {
   '{count} other signals': '{count} autres signaux',
   'Worth mapping': 'À cartographier',
   'Biological signals': 'Signaux biologiques',
+  'Geological signals': 'Signaux géologiques',
+  'Detected signals': 'Signaux détectés',
   '{done} of {total} logged in Codex':
       '{done} sur {total} enregistrés dans le Codex',
   'Possible species': 'Espèces possibles',
@@ -37,6 +44,13 @@ const Map<String, String> frSurvey = {
   '{done} of {total} analysed': '{done} sur {total} analysés',
   'Genera not known yet.': 'Genres pas encore connus.',
   'Map it to learn its genera.': 'Cartographiez-le pour connaître ses genres.',
+  'EDSM only lists {known} of {total} bodies for this system.':
+      'EDSM ne répertorie que {known} corps sur {total} dans ce système.',
+  'EDSM body data incomplete ({count} loaded)':
+      'Données EDSM incomplètes (corps chargés : {count})',
+  'EDSM bodies loaded: {count}': 'Corps chargés depuis EDSM : {count}',
+  'EDSM bodies loaded from cache: {count}':
+      'Corps chargés depuis le cache EDSM : {count}',
   'System surveyed: nothing left to do here.':
       'Système relevé : plus rien à faire ici.',
   'Mapping values are estimated using the community formula.':

@@ -11,6 +11,7 @@ class EdnaPanel extends StatelessWidget {
     super.key,
     this.title,
     this.trailing,
+    this.collapsible = false,
     required this.children,
   });
 
@@ -18,6 +19,9 @@ class EdnaPanel extends StatelessWidget {
 
   /// Shown at the end of the line of the [title].
   final Widget? trailing;
+
+  /// Whether the title can expand and collapse this panel's children.
+  final bool collapsible;
 
   final List<Widget> children;
 
@@ -30,44 +34,60 @@ class EdnaPanel extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (title != null) ...[
-              Row(
+        child: collapsible && title != null
+            ? ExpansionTile(
+                key: PageStorageKey(key ?? title!),
+                title: _heading(title!),
+                shape: const Border(),
+                collapsedShape: const Border(),
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(top: 4),
+                minTileHeight: 32,
+                initiallyExpanded: true,
+                maintainState: true,
+                expandedAlignment: Alignment.topLeft,
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                iconColor: EdnaTheme.orange,
+                collapsedIconColor: EdnaTheme.orange,
+                children: children,
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 3,
-                    height: 14,
-                    margin: const EdgeInsets.only(right: 8),
-                    decoration: BoxDecoration(
-                      color: EdnaTheme.orange,
-                      boxShadow: HudFx.bloom(EdnaTheme.orange, strength: 0.7),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      title!,
-                      style: TextStyle(
-                        color: EdnaTheme.orange,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.2,
-                        shadows: HudFx.textBloom(
-                          EdnaTheme.orange,
-                          strength: 0.6,
-                        ),
-                      ),
-                    ),
-                  ),
-                  ?trailing,
+                  if (title case final title?) ...[
+                    _heading(title),
+                    const SizedBox(height: 8),
+                  ],
+                  ...children,
                 ],
               ),
-              const SizedBox(height: 8),
-            ],
-            ...children,
-          ],
-        ),
       ),
     ),
+  );
+
+  Widget _heading(final String title) => Row(
+    children: [
+      Container(
+        width: 3,
+        height: 14,
+        margin: const EdgeInsets.only(right: 8),
+        decoration: BoxDecoration(
+          color: EdnaTheme.orange,
+          boxShadow: HudFx.bloom(EdnaTheme.orange, strength: 0.7),
+        ),
+      ),
+      Expanded(
+        child: Text(
+          title,
+          style: TextStyle(
+            color: EdnaTheme.orange,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1.2,
+            shadows: HudFx.textBloom(EdnaTheme.orange, strength: 0.6),
+          ),
+        ),
+      ),
+      ?trailing,
+    ],
   );
 }

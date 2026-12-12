@@ -8,7 +8,6 @@ const Map<String, String> itNavigation = {
   '{count} organisms analysed': '{count} organismi analizzati',
   'sample {n} of 3': 'campione {n} di 3',
   '{m} m between samples': '{m} m tra i campioni',
-  'mapped ≈ {credits}': 'mappato ≈ {credits}',
   'Market': 'Mercato',
   'Sells for': 'Si vende a',
   'Costs': 'Costa',

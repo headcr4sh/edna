@@ -96,8 +96,10 @@ class SurveyBody {
     this.scanValue,
     this.mapValue,
     this.mapped = false,
+    this.mappingEfficient,
     this.bio = 0,
     this.geo = 0,
+    this.geologicalFeatures = const {},
     this.genuses = const [],
     this.generaKnown = false,
     this.predictedSpecies = const [],
@@ -115,18 +117,30 @@ class SurveyBody {
 
   /// Whether a `Scan` told about it; signals may come first.
   final bool scanned;
+
+  /// Whether this body was already mapped before the current survey mapped it.
   final bool? wasMapped;
 
   /// What the scan and the mapping sell for, estimated, see `body_value.dart`.
   final int? scanValue;
   final int? mapValue;
 
+  /// The estimated combined scan and surface mapping payout.
+  int? get valueWhenMapped =>
+      mapValue == null ? null : mapValue! + (scanValue ?? 0);
+
   /// Whether the player mapped it (`SAAScanComplete`).
   final bool mapped;
+
+  /// Whether this mapping met the probe target, if reported by the journal.
+  final bool? mappingEfficient;
 
   /// Biological and geological signals (`FSSBodySignals`, `SAASignalsFound`).
   final int bio;
   final int geo;
+
+  /// Geological features logged for this body, by Codex symbol.
+  final Map<String, String> geologicalFeatures;
 
   /// The genera of the biological signals, known once the body is mapped.
   final List<SurveyGenus> genuses;
@@ -165,7 +179,7 @@ class SurveyBody {
       _class.contains('earth-like') ||
       _class.contains('earthlike') ||
       _class.contains('water world') ||
-      _class.contains('ammonia');
+      _class.contains('ammonia world');
 
   /// Whether mapping it pays, or is needed to find its organisms.
   bool get worthMapping => !star && (valuableClass || terraformable || bio > 0);
@@ -192,8 +206,10 @@ class SurveyBody {
     final int? scanValue,
     final int? mapValue,
     final bool? mapped,
+    final bool? mappingEfficient,
     final int? bio,
     final int? geo,
+    final Map<String, String>? geologicalFeatures,
     final List<SurveyGenus>? genuses,
     final bool? generaKnown,
     final List<String>? predictedSpecies,
@@ -210,8 +226,10 @@ class SurveyBody {
     scanValue: scanValue ?? this.scanValue,
     mapValue: mapValue ?? this.mapValue,
     mapped: mapped ?? this.mapped,
+    mappingEfficient: mappingEfficient ?? this.mappingEfficient,
     bio: bio ?? this.bio,
     geo: geo ?? this.geo,
+    geologicalFeatures: geologicalFeatures ?? this.geologicalFeatures,
     genuses: genuses ?? this.genuses,
     generaKnown: generaKnown ?? this.generaKnown,
     predictedSpecies: predictedSpecies ?? this.predictedSpecies,
@@ -230,8 +248,10 @@ class SurveyBody {
     'sv': ?scanValue,
     'mv': ?mapValue,
     if (mapped) 'mapped': true,
+    'mappingEfficient': ?mappingEfficient,
     if (bio > 0) 'bio': bio,
     if (geo > 0) 'geo': geo,
+    if (geologicalFeatures.isNotEmpty) 'geologicalFeatures': geologicalFeatures,
     if (genuses.isNotEmpty) 'genuses': [for (final g in genuses) g.toJson()],
     if (generaKnown) 'generaKnown': true,
     if (predictedSpecies.isNotEmpty) 'predictedSpecies': predictedSpecies,
@@ -242,6 +262,7 @@ class SurveyBody {
     int? i(final String k) => (j[k] as num?)?.toInt();
     final genuses = j['genuses'];
     final predicted = j['predictedSpecies'];
+    final geologicalFeatures = j['geologicalFeatures'];
     return SurveyBody(
       id: j['id'] as int,
       name: j['name'] as String,
@@ -255,8 +276,15 @@ class SurveyBody {
       scanValue: i('sv'),
       mapValue: i('mv'),
       mapped: j['mapped'] == true,
+      mappingEfficient: j['mappingEfficient'] as bool?,
       bio: i('bio') ?? 0,
       geo: i('geo') ?? 0,
+      geologicalFeatures: {
+        if (geologicalFeatures is Map)
+          for (final entry in geologicalFeatures.entries)
+            if (entry.key is String && entry.value is String)
+              entry.key as String: entry.value as String,
+      },
       genuses: [
         if (genuses is List)
           for (final g in genuses) ?SurveyGenus.tryFromJson(g),
@@ -270,6 +298,10 @@ class SurveyBody {
     );
   }
 }
+
+/// Whether the journal has revealed this body by a scan or surface mapping.
+bool hasBodyScan(final SystemBody body, final SurveyBody? survey) =>
+    body.scannedByPlayer || survey?.scanned == true || survey?.mapped == true;
 
 /// The survey of the system the player is in.
 class SystemSurvey {
@@ -303,28 +335,34 @@ class SystemSurvey {
 
   bool get isEmpty => system == null;
 
+  /// Whether this survey and [map] describe the same system.
+  bool matchesMap(final SystemMap map) =>
+      system == map.name &&
+      (address == null || map.address == null || address == map.address);
+
   /// Stars and planets scanned.
   int get scanned => bodies.where((final b) => b.scanned).length;
 
   bool get fssDone => allFound || (bodyCount != null && scanned >= bodyCount!);
 
-  /// The bodies worth mapping: not yet mapped first, then the nearest.
+  /// Bodies worth mapping, with open targets and larger payouts first.
   List<SurveyBody> get mapTargets =>
       bodies.where((final b) => b.worthMapping).toList()..sort((a, b) {
         if (a.mapped != b.mapped) return a.mapped ? 1 : -1;
-        return (a.distanceLs ?? double.infinity).compareTo(
-          b.distanceLs ?? double.infinity,
+        final value = (b.valueWhenMapped ?? -1).compareTo(
+          a.valueWhenMapped ?? -1,
         );
+        return value != 0 ? value : a.id.compareTo(b.id);
       });
 
-  /// The bodies with organisms: unfinished first, most signals first.
+  /// The bodies with organisms, in the order they were found.
   List<SurveyBody> get bioTargets =>
-      bodies.where((final b) => b.bio > 0).toList()..sort((a, b) {
-        if (a.bioDone != b.bioDone) return a.bioDone ? 1 : -1;
-        return b.bio.compareTo(a.bio);
-      });
+      bodies.where((final b) => b.bio > 0).toList();
 
-  SurveyStep get step {
+  SurveyStep get step => stepWithDiscovery(fssDone: fssDone);
+
+  /// The next step, using the discovery state from the available journal data.
+  SurveyStep stepWithDiscovery({required final bool fssDone}) {
     if (!honked && !fssDone) return SurveyStep.honk;
     if (!fssDone) return SurveyStep.fss;
     if (mapTargets.any((final b) => !b.mapped)) return SurveyStep.map;
@@ -371,10 +409,12 @@ class SurveyTracker {
 
   /// The bodies by id, in the order they were found.
   final Map<int, SurveyBody> _bodies = {};
+  final _scans = <int, SystemBody>{};
 
   void clear() {
     _survey = const SystemSurvey();
     _bodies.clear();
+    _scans.clear();
   }
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
@@ -498,6 +538,7 @@ class SurveyTracker {
         if (address != null && address == _survey.address) return false;
         if (address == null && name == _survey.system) return false;
         _bodies.clear();
+        _scans.clear();
         _survey = SystemSurvey(system: name, address: address);
         return true;
       case 'FSSDiscoveryScan':
@@ -509,20 +550,22 @@ class SurveyTracker {
         );
       case 'FSSAllBodiesFound':
         if (!_here(j)) return false;
-        _publish(allFound: true);
+        _publish(
+          allFound: true,
+          bodyCount: _survey.bodyCount ?? _i(j['Count']),
+        );
       case 'Scan':
         if (!_here(j) || j['ScanType'] == 'NavBeaconDetail') return false;
         final id = _i(j['BodyID']);
         final scan = SystemBody.fromScan(j);
-        // Belt clusters are no stars and no planets, and the honk does not
-        // count them.
-        if (id == null ||
-            scan == null ||
-            (_s(j['StarType']) == null && _s(j['PlanetClass']) == null)) {
-          return false;
-        }
+        if (id == null || scan == null) return false;
+        final details = _scans[id] = _scans[id]?.merge(scan) ?? scan;
         final firstDiscovered = j['WasDiscovered'] == false;
-        _bodies[id] = _body(id, scan.name).copyWith(
+        final body = _body(id, scan.name);
+        final wasMapped = body.mapped
+            ? body.wasMapped ?? scan.wasMapped
+            : scan.wasMapped ?? body.wasMapped;
+        _bodies[id] = body.copyWith(
           name: scan.name,
           star: scan.kind == BodyKind.star,
           subType: scan.subType,
@@ -530,11 +573,12 @@ class SurveyTracker {
           landable: scan.landable,
           distanceLs: scan.distanceLs,
           scanned: true,
-          wasMapped: scan.wasMapped,
+          wasMapped: wasMapped,
           scanValue: estimateScanValue(scan, firstDiscovered: firstDiscovered),
           mapValue: estimateMappingValue(
-            scan,
-            firstMapped: scan.wasMapped == false,
+            details,
+            efficient: body.mappingEfficient ?? true,
+            firstMapped: wasMapped == false,
           ),
           predictedSpecies: scan.atmosphere == null
               ? null
@@ -543,9 +587,12 @@ class SurveyTracker {
         _publish();
       case 'FSSBodySignals' || 'SAASignalsFound':
         final id = _i(j['BodyID']);
-        if (!_here(j) || id == null) return false;
+        final name = _s(j['BodyName']);
+        if (!_here(j) || id == null || ringOwnerName(name) != null) {
+          return false;
+        }
         final (bio, geo) = _signals(j['Signals']);
-        final body = _body(id, _s(j['BodyName']));
+        final body = _body(id, name);
         final genuses = j['Genuses'];
         final reported = [
           if (genuses is List)
@@ -563,7 +610,7 @@ class SurveyTracker {
             if (known.add(bioSymbol(g.id))) g,
         ];
         _bodies[id] = body.copyWith(
-          name: _s(j['BodyName']),
+          name: name,
           bio: bio < signals.length ? signals.length : bio,
           geo: geo,
           genuses: signals,
@@ -572,8 +619,24 @@ class SurveyTracker {
         _publish();
       case 'SAAScanComplete':
         final id = _i(j['BodyID']);
-        if (!_here(j) || id == null) return false;
-        _bodies[id] = _body(id, _s(j['BodyName'])).copyWith(mapped: true);
+        final name = _s(j['BodyName']);
+        if (!_here(j) || id == null || ringOwnerName(name) != null) {
+          return false;
+        }
+        final body = _body(id, name);
+        final efficient = mappingEfficiency(j) ?? body.mappingEfficient;
+        final scan = _scans[id];
+        _bodies[id] = body.copyWith(
+          mapped: true,
+          mappingEfficient: efficient,
+          mapValue: scan == null
+              ? null
+              : estimateMappingValue(
+                  scan,
+                  efficient: efficient ?? true,
+                  firstMapped: body.wasMapped == false,
+                ),
+        );
         _publish();
       case 'ScanOrganic':
         final id = _i(j['Body']);
@@ -619,6 +682,17 @@ class SurveyTracker {
             name: _s(j['Name_Localised']),
             codexScanned: true,
           );
+          break;
+        }
+        if (entry.category == 'Geology') {
+          final body = _body(id, null);
+          _bodies[id] = body.copyWith(
+            geologicalFeatures: Map.unmodifiable({
+              ...body.geologicalFeatures,
+              entry.symbol: _s(j['Name_Localised']) ?? entry.name,
+            }),
+          );
+          _publish();
           break;
         }
         if (!isSurfaceLife(entry)) return false;

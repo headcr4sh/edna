@@ -8,6 +8,8 @@
 /// distances to the star in light seconds or AU.
 library;
 
+import 'dart:math' as math;
+
 const double _metresPerKm = 1000;
 const double _gravityOfEarth = 9.80665;
 const double _pascalPerAtmosphere = 101325;
@@ -36,20 +38,71 @@ final class BodyParent {
 
 enum BodyKind { star, planet, barycentre }
 
+final _ringSuffix = RegExp(r' [a-z] Ring$', caseSensitive: false);
+final _shortRingName = RegExp(r'^[a-z] Ring$', caseSensitive: false);
+
+/// The planet or star named in a journal ring name such as `Colonia 1 A Ring`.
+String? ringOwnerName(final String? name) {
+  if (name == null) return null;
+  final suffix = _ringSuffix.firstMatch(name);
+  return suffix == null ? null : name.substring(0, suffix.start);
+}
+
 /// A ring or an asteroid belt of a body.
 final class BodyRing {
-  const BodyRing({required this.name, this.type});
+  const BodyRing({
+    required this.name,
+    this.type,
+    this.massMt,
+    this.innerRadiusKm,
+    this.outerRadiusKm,
+    this.isBelt = false,
+    this.mapped,
+  });
   final String name;
   final String? type;
+
+  /// Mass in megatonnes.
+  final double? massMt;
+  final double? innerRadiusKm;
+  final double? outerRadiusKm;
+  final bool isBelt;
+
+  /// Whether a ring scan or a surface mapping event established its status.
+  final bool? mapped;
+
+  /// Adds [other]'s measurements and preserves any confirmed mapping.
+  BodyRing merge(final BodyRing other) => BodyRing(
+    name: other.name,
+    type: other.type ?? type,
+    massMt: other.massMt ?? massMt,
+    innerRadiusKm: other.innerRadiusKm ?? innerRadiusKm,
+    outerRadiusKm: other.outerRadiusKm ?? outerRadiusKm,
+    isBelt: isBelt || other.isBelt,
+    mapped: mapped == true ? true : other.mapped ?? mapped,
+  );
 
   Map<String, Object?> toJson() => {
     'name': name,
     if (type != null) 'type': type,
+    if (massMt != null) 'massMt': massMt,
+    if (innerRadiusKm != null) 'innerRadiusKm': innerRadiusKm,
+    if (outerRadiusKm != null) 'outerRadiusKm': outerRadiusKm,
+    if (isBelt) 'isBelt': true,
+    if (mapped != null) 'mapped': mapped,
   };
 
   static BodyRing? tryFromJson(final Object? json) =>
       json is Map && json['name'] is String
-      ? BodyRing(name: json['name'] as String, type: json['type'] as String?)
+      ? BodyRing(
+          name: json['name'] as String,
+          type: json['type'] as String?,
+          massMt: _num(json['massMt']),
+          innerRadiusKm: _num(json['innerRadiusKm']),
+          outerRadiusKm: _num(json['outerRadiusKm']),
+          isBelt: json['isBelt'] == true || _beltName(json['name'] as String),
+          mapped: json['mapped'] as bool?,
+        )
       : null;
 }
 
@@ -82,6 +135,15 @@ final class SystemBody {
     this.rotationPeriodDays,
     this.semiMajorAxisAu,
     this.eccentricity,
+    this.absoluteMagnitude,
+    this.orbitalInclination,
+    this.argumentOfPeriapsis,
+    this.ascendingNode,
+    this.meanAnomaly,
+    this.axialTilt,
+    this.reserveLevel,
+    this.atmosphereComposition = const {},
+    this.solidComposition = const {},
     this.materials = const {},
     this.rings = const [],
     this.scannedByPlayer = false,
@@ -122,6 +184,22 @@ final class SystemBody {
   final double? semiMajorAxisAu;
   final double? eccentricity;
 
+  final double? absoluteMagnitude;
+
+  /// Orbital angles and axial tilt, in degrees.
+  final double? orbitalInclination;
+  final double? argumentOfPeriapsis;
+  final double? ascendingNode;
+  final double? meanAnomaly;
+  final double? axialTilt;
+  final String? reserveLevel;
+
+  /// Atmospheric constituents and their percentages by name.
+  final Map<String, double> atmosphereComposition;
+
+  /// Solid constituents and their percentages by name.
+  final Map<String, double> solidComposition;
+
   /// Percent of every material of the surface, by name.
   final Map<String, double> materials;
   final List<BodyRing> rings;
@@ -137,20 +215,36 @@ final class SystemBody {
   /// Whether EDSM knows the body.
   final bool knownToEdsm;
 
-  /// The body this one orbits for display, skipping barycentres; `null` for
-  /// bodies which orbit the system's centre.
-  BodyParent? get orbitedBody {
-    for (final parent in parents) {
-      if (parent.type != 'Null') return parent;
-    }
-    return null;
-  }
+  /// Whether this is a star or planet counted by the discovery scanner.
+  bool get countsForDiscovery =>
+      kind != BodyKind.barycentre &&
+      ringOwnerName(name) == null &&
+      !name.contains(' Belt Cluster ');
 
   bool get isTerraformable =>
       terraformState != null &&
-      terraformState!.isNotEmpty &&
-      terraformState!.toLowerCase() != 'terraformed' &&
-      terraformState!.toLowerCase() != 'none';
+      !const {
+        '',
+        'terraformed',
+        'none',
+        'not terraformable',
+      }.contains(terraformState!.toLowerCase());
+
+  /// Whether a planet with a surface has an observed atmosphere.
+  bool get hasSurfaceAtmosphere {
+    if (kind != BodyKind.planet ||
+        subType?.toLowerCase().contains('giant') == true) {
+      return false;
+    }
+    // The game can report a non-zero pressure even for atmosphere type None.
+    return switch (atmosphere?.trim().toLowerCase()) {
+      'none' || 'no atmosphere' => false,
+      null || '' || 'unknown' => atmosphereComposition.values.any(
+        (final percent) => percent > 0,
+      ),
+      _ => true,
+    };
+  }
 
   /// A body of the journal: `Scan` or `ScanBaryCentre`.
   static SystemBody? fromScan(final Map<String, dynamic> json) {
@@ -176,14 +270,10 @@ final class SystemBody {
     }
     if (name == null) return null;
     final starType = _asString(json['StarType']);
+    final planetClass = _asString(json['PlanetClass']);
+    if (starType == null && planetClass == null) return null;
     final isStar = starType != null;
     final radiusMetres = _num(json['Radius']);
-    final materials = <String, double>{
-      if (json['Materials'] is List)
-        for (final m in json['Materials'] as List)
-          if (m is Map && m['Name'] is String && m['Percent'] is num)
-            (m['Name'] as String): (m['Percent'] as num).toDouble(),
-    };
     final rings = <BodyRing>[
       if (json['Rings'] is List)
         for (final r in json['Rings'] as List)
@@ -191,6 +281,11 @@ final class SystemBody {
             BodyRing(
               name: r['Name'] as String,
               type: _ringClass(_asString(r['RingClass'])),
+              massMt: _num(r['MassMT']),
+              innerRadiusKm: _div(_num(r['InnerRad']), _metresPerKm),
+              outerRadiusKm: _div(_num(r['OuterRad']), _metresPerKm),
+              isBelt: _beltName(r['Name'] as String),
+              mapped: _asBool(r['WasMapped']),
             ),
     ];
     final distance = _num(json['DistanceFromArrivalLS']);
@@ -198,7 +293,7 @@ final class SystemBody {
       id: id,
       name: name,
       kind: isStar ? BodyKind.star : BodyKind.planet,
-      subType: isStar ? _starClass(starType) : _asString(json['PlanetClass']),
+      subType: isStar ? _starClass(starType) : planetClass,
       parents: BodyParent.listFrom(json['Parents']),
       distanceLs: distance,
       isMainStar: isStar && distance == 0,
@@ -214,14 +309,29 @@ final class SystemBody {
       pressureAtm: _div(_num(json['SurfacePressure']), _pascalPerAtmosphere),
       landable: _asBool(json['Landable']),
       atmosphere: _atmosphere(json),
-      volcanism: _emptyToNull(_asString(json['Volcanism'])),
+      volcanism: switch (_asString(json['Volcanism'])) {
+        final value? => _emptyToNull(value) ?? 'No volcanism',
+        null => null,
+      },
       terraformState: _emptyToNull(_asString(json['TerraformState'])),
       tidallyLocked: _asBool(json['TidalLock']),
       orbitalPeriodDays: _div(_num(json['OrbitalPeriod']), _secondsPerDay),
       rotationPeriodDays: _div(_num(json['RotationPeriod']), _secondsPerDay),
       semiMajorAxisAu: _div(_num(json['SemiMajorAxis']), _metresPerAu),
       eccentricity: _num(json['Eccentricity']),
-      materials: materials,
+      absoluteMagnitude: _num(json['AbsoluteMagnitude']),
+      orbitalInclination: _num(json['OrbitalInclination']),
+      argumentOfPeriapsis: _num(json['Periapsis']),
+      ascendingNode: _num(json['AscendingNode']),
+      meanAnomaly: _num(json['MeanAnomaly']),
+      axialTilt: _degrees(json['AxialTilt']),
+      reserveLevel: _asString(
+        json['ReserveLevel'],
+      )?.replaceFirst('Resources', ''),
+      atmosphereComposition: _percentList(json['AtmosphereComposition']),
+      // The journal reports solid composition as fractions.
+      solidComposition: _percentMap(json['Composition'], scale: 100),
+      materials: _percentList(json['Materials']),
       rings: rings,
       scannedByPlayer: true,
       wasDiscovered: _asBool(json['WasDiscovered']),
@@ -238,20 +348,24 @@ final class SystemBody {
   /// A body of an answer of the EDSM `bodies` API.
   static SystemBody? fromEdsm(final Map<String, dynamic> json) {
     final name = json['name'] as String?;
-    if (name == null) return null;
+    if (name == null || ringOwnerName(name) != null || json['type'] == 'Ring') {
+      return null;
+    }
     final isStar = json['type'] == 'Star';
     final rings = <BodyRing>[
       for (final key in const ['rings', 'belts'])
         if (json[key] is List)
           for (final r in json[key] as List)
             if (r is Map && r['name'] is String)
-              BodyRing(name: r['name'] as String, type: r['type'] as String?),
+              BodyRing(
+                name: _fullRingName(name, r['name'] as String),
+                type: _ringClass(_asString(r['type'])),
+                massMt: _num(r['mass']),
+                innerRadiusKm: _num(r['innerRadius']),
+                outerRadiusKm: _num(r['outerRadius']),
+                isBelt: key == 'belts',
+              ),
     ];
-    final materials = <String, double>{
-      if (json['materials'] is Map)
-        for (final m in (json['materials'] as Map).entries)
-          if (m.value is num) m.key.toString(): (m.value as num).toDouble(),
-    };
     return SystemBody(
       id: json['bodyId'] as int?,
       name: name,
@@ -272,7 +386,7 @@ final class SystemBody {
       temperatureK: _num(json['surfaceTemperature']),
       pressureAtm: _num(json['surfacePressure']),
       landable: json['isLandable'] as bool?,
-      atmosphere: _emptyToNull(json['atmosphereType'] as String?),
+      atmosphere: _atmosphereName(_asString(json['atmosphereType'])),
       volcanism: _emptyToNull(json['volcanismType'] as String?),
       terraformState: _emptyToNull(json['terraformingState'] as String?),
       tidallyLocked: json['rotationalPeriodTidallyLocked'] as bool?,
@@ -280,7 +394,16 @@ final class SystemBody {
       rotationPeriodDays: _num(json['rotationalPeriod']),
       semiMajorAxisAu: _num(json['semiMajorAxis']),
       eccentricity: _num(json['orbitalEccentricity']),
-      materials: materials,
+      absoluteMagnitude: _num(json['absoluteMagnitude']),
+      orbitalInclination: _num(json['orbitalInclination']),
+      argumentOfPeriapsis: _num(json['argOfPeriapsis']),
+      ascendingNode: _num(json['ascendingNode']),
+      meanAnomaly: _num(json['meanAnomaly']),
+      axialTilt: _degrees(json['axialTilt']),
+      reserveLevel: _asString(json['reserveLevel']),
+      atmosphereComposition: _percentMap(json['atmosphereComposition']),
+      solidComposition: _percentMap(json['solidComposition']),
+      materials: _percentMap(json['materials']),
       rings: rings,
       knownToEdsm: true,
     );
@@ -316,8 +439,21 @@ final class SystemBody {
     rotationPeriodDays: other.rotationPeriodDays ?? rotationPeriodDays,
     semiMajorAxisAu: other.semiMajorAxisAu ?? semiMajorAxisAu,
     eccentricity: other.eccentricity ?? eccentricity,
+    absoluteMagnitude: other.absoluteMagnitude ?? absoluteMagnitude,
+    orbitalInclination: other.orbitalInclination ?? orbitalInclination,
+    argumentOfPeriapsis: other.argumentOfPeriapsis ?? argumentOfPeriapsis,
+    ascendingNode: other.ascendingNode ?? ascendingNode,
+    meanAnomaly: other.meanAnomaly ?? meanAnomaly,
+    axialTilt: other.axialTilt ?? axialTilt,
+    reserveLevel: other.reserveLevel ?? reserveLevel,
+    atmosphereComposition: other.atmosphereComposition.isNotEmpty
+        ? other.atmosphereComposition
+        : atmosphereComposition,
+    solidComposition: other.solidComposition.isNotEmpty
+        ? other.solidComposition
+        : solidComposition,
     materials: other.materials.isNotEmpty ? other.materials : materials,
-    rings: other.rings.isNotEmpty ? other.rings : rings,
+    rings: _mergeRings(name, rings, other.rings),
     scannedByPlayer: other.scannedByPlayer || scannedByPlayer,
     wasDiscovered: other.wasDiscovered ?? wasDiscovered,
     wasMapped: other.wasMapped ?? wasMapped,
@@ -352,6 +488,16 @@ final class SystemBody {
     if (rotationPeriodDays != null) 'rotationPeriodDays': rotationPeriodDays,
     if (semiMajorAxisAu != null) 'semiMajorAxisAu': semiMajorAxisAu,
     if (eccentricity != null) 'eccentricity': eccentricity,
+    if (absoluteMagnitude != null) 'absoluteMagnitude': absoluteMagnitude,
+    if (orbitalInclination != null) 'orbitalInclination': orbitalInclination,
+    if (argumentOfPeriapsis != null) 'argumentOfPeriapsis': argumentOfPeriapsis,
+    if (ascendingNode != null) 'ascendingNode': ascendingNode,
+    if (meanAnomaly != null) 'meanAnomaly': meanAnomaly,
+    if (axialTilt != null) 'axialTilt': axialTilt,
+    if (reserveLevel != null) 'reserveLevel': reserveLevel,
+    if (atmosphereComposition.isNotEmpty)
+      'atmosphereComposition': atmosphereComposition,
+    if (solidComposition.isNotEmpty) 'solidComposition': solidComposition,
     if (materials.isNotEmpty) 'materials': materials,
     if (rings.isNotEmpty) 'rings': [for (final r in rings) r.toJson()],
     if (scannedByPlayer) 'scannedByPlayer': true,
@@ -393,11 +539,16 @@ final class SystemBody {
       rotationPeriodDays: _num(json['rotationPeriodDays']),
       semiMajorAxisAu: _num(json['semiMajorAxisAu']),
       eccentricity: _num(json['eccentricity']),
-      materials: {
-        if (json['materials'] is Map)
-          for (final m in (json['materials'] as Map).entries)
-            if (m.value is num) m.key.toString(): (m.value as num).toDouble(),
-      },
+      absoluteMagnitude: _num(json['absoluteMagnitude']),
+      orbitalInclination: _num(json['orbitalInclination']),
+      argumentOfPeriapsis: _num(json['argumentOfPeriapsis']),
+      ascendingNode: _num(json['ascendingNode']),
+      meanAnomaly: _num(json['meanAnomaly']),
+      axialTilt: _num(json['axialTilt']),
+      reserveLevel: _asString(json['reserveLevel']),
+      atmosphereComposition: _percentMap(json['atmosphereComposition']),
+      solidComposition: _percentMap(json['solidComposition']),
+      materials: _percentMap(json['materials']),
       rings: [
         if (json['rings'] is List)
           for (final r in json['rings'] as List) ?BodyRing.tryFromJson(r),
@@ -451,9 +602,8 @@ final class SystemMap {
   final List<SystemBody> bodies;
   final EdsmStatus edsm;
 
-  /// How many bodies (not counting barycentres) are known.
-  int get knownBodies =>
-      bodies.where((final b) => b.kind != BodyKind.barycentre).length;
+  /// How many stars and planets are known.
+  int get knownBodies => bodies.where((final b) => b.countsForDiscovery).length;
 
   Map<String, Object?> toJson() => {
     'name': name,
@@ -506,18 +656,48 @@ final class SystemMap {
         byKey[keyOf(existing)] = existing.merge(body);
       }
     }
-    final list = byKey.values.toList()
-      ..sort((final a, final b) {
-        final byDistance = (a.distanceLs ?? double.infinity).compareTo(
-          b.distanceLs ?? double.infinity,
-        );
-        return byDistance != 0 ? byDistance : (a.id ?? 0).compareTo(b.id ?? 0);
-      });
+    final list =
+        byKey.values
+            .where(
+              (final b) =>
+                  b.kind == BodyKind.barycentre || b.countsForDiscovery,
+            )
+            .toList()
+          ..sort((final a, final b) {
+            final byDistance = (a.distanceLs ?? double.infinity).compareTo(
+              b.distanceLs ?? double.infinity,
+            );
+            return byDistance != 0
+                ? byDistance
+                : (a.id ?? 0).compareTo(b.id ?? 0);
+          });
     return list;
   }
 }
 
-double? _num(final Object? value) => value is num ? value.toDouble() : null;
+double? _num(final Object? value) =>
+    value is num && value.isFinite ? value.toDouble() : null;
+
+// Both sources give axial tilt in radians and the orbital angles in degrees.
+double? _degrees(final Object? radians) {
+  final value = _num(radians);
+  return value == null ? null : value * 180 / math.pi;
+}
+
+Map<String, double> _percentList(final Object? json) => {
+  if (json is List)
+    for (final entry in json)
+      if (entry is Map && entry['Name'] is String)
+        (entry['Name'] as String): ?_num(entry['Percent']),
+};
+
+Map<String, double> _percentMap(final Object? json, {final double scale = 1}) =>
+    {
+      if (json is Map)
+        for (final entry in json.entries)
+          if (_num(entry.value) case final percent?)
+            entry.key.toString(): percent * scale,
+    };
 
 double? _div(final double? value, final double divisor) =>
     value == null ? null : value / divisor;
@@ -527,20 +707,52 @@ String? _emptyToNull(final String? value) =>
     ? null
     : value;
 
-/// `$:GasGiant_Class1;` style localisation keys and plain names both occur in
-/// the journal; only plain text is shown.
+String? _atmosphereName(final String? value) =>
+    switch (value?.trim().toLowerCase()) {
+      'none' || 'no atmosphere' => 'No atmosphere',
+      null || '' => null,
+      _ => value?.trim(),
+    };
+
+/// Prefer the journal's atmosphere type and keep explicit absence distinct
+/// from a basic scan without atmosphere data.
 String? _atmosphere(final Map<String, dynamic> json) {
-  final text =
-      (json['AtmosphereType'] as String?) ?? (json['Atmosphere'] as String?);
-  if (text == null || text.isEmpty || text.toLowerCase() == 'none') return null;
-  return text;
+  final type = SystemBody._asString(json['AtmosphereType']);
+  final text = SystemBody._asString(json['Atmosphere']);
+  return _atmosphereName(type) ??
+      _atmosphereName(text) ??
+      (type != null || text != null ? 'No atmosphere' : null);
 }
 
 String? _ringClass(final String? raw) {
   if (raw == null) return null;
   final match = RegExp(r'eRingClass_(\w+)').firstMatch(raw);
   final name = match?.group(1) ?? raw;
+  if (name == 'Metalic') return 'Metallic';
   return name.replaceAllMapped(RegExp(r'(?<=[a-z])(?=[A-Z])'), (_) => ' ');
+}
+
+bool _beltName(final String name) => name.toLowerCase().endsWith(' belt');
+
+String _fullRingName(final String body, final String ring) =>
+    _shortRingName.hasMatch(ring) ? '$body $ring' : ring;
+
+List<BodyRing> _mergeRings(
+  final String owner,
+  final List<BodyRing> before,
+  final List<BodyRing> after,
+) {
+  if (after.isEmpty) return before;
+  if (before.isEmpty) return after;
+  final rings = {
+    for (final ring in before)
+      _fullRingName(owner, ring.name).toLowerCase(): ring,
+  };
+  for (final ring in after) {
+    final key = _fullRingName(owner, ring.name).toLowerCase();
+    rings[key] = rings[key]?.merge(ring) ?? ring;
+  }
+  return rings.values.toList();
 }
 
 /// The journal names a star by its spectral letters (`F`, `M`, `TTS`,

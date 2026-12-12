@@ -1,0 +1,727 @@
+import 'dart:math' as math;
+
+import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/system_map/body_details.dart';
+import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_tree.dart';
+import 'package:edna/system_map/system_body.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:material_ui/material_ui.dart';
+
+const _junctionGap = 16.0;
+const _bodyPadding = 6.0;
+const _glyphScale = 1.5;
+const _labelGap = 6.0;
+const _bodyLabelStyle = TextStyle(
+  fontSize: 11,
+  shadows: [Shadow(color: EdnaTheme.panelBg, blurRadius: 3)],
+);
+
+/// The known orbits and inferred gaps of a system, with optional survey progress.
+class SystemOrbits extends StatefulWidget {
+  const SystemOrbits({
+    super.key,
+    required this.system,
+    required this.bodies,
+    this.bodyCount,
+    this.surveyBodies = const [],
+    this.showSurveyProgress = false,
+  });
+
+  /// The full system name, stripped from body labels in the diagram.
+  final String system;
+
+  /// The bodies and barycentres used to build the orbital hierarchy.
+  final Iterable<SystemBody> bodies;
+
+  /// Confirmed system body count, if reported by the discovery scanner or EDSM.
+  final int? bodyCount;
+
+  /// Survey observations available in body details.
+  final Iterable<SurveyBody> surveyBodies;
+
+  /// Whether to highlight scan and mapping progress in the diagram.
+  final bool showSurveyProgress;
+
+  @override
+  State<SystemOrbits> createState() => _SystemOrbitsState();
+}
+
+class _SystemOrbitsState extends State<SystemOrbits> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) {
+    final bodies = widget.bodies
+        .where(
+          (final body) =>
+              body.kind == BodyKind.barycentre || body.countsForDiscovery,
+        )
+        .toList();
+    final bodyCount = widget.bodyCount;
+    final incomplete =
+        bodyCount == null ||
+        bodies.where((final body) => body.countsForDiscovery).length <
+            bodyCount;
+    final tree = BodyTree.orbital(
+      bodies,
+      system: widget.system,
+      predictMissing: incomplete,
+    );
+    final layout = _OrbitLayout(tree.roots, widget.system, context);
+    final surveyById = {for (final body in widget.surveyBodies) body.id: body};
+    final surveyByName = {
+      for (final body in widget.surveyBodies) body.name: body,
+    };
+    final diagram = SizedBox(
+      width: layout.size.width,
+      height: layout.size.height,
+      child: CustomPaint(
+        painter: _OrbitLines(layout.lines),
+        child: Stack(
+          children: [
+            for (final MapEntry(key: node, value: cell) in layout.cells.entries)
+              Positioned(
+                left: cell.dx - layout.tiles[node]!.width / 2,
+                top: cell.dy - layout.tiles[node]!.above,
+                width: layout.tiles[node]!.width,
+                child: _OrbitBody(
+                  key: ValueKey(
+                    'orbit-body-${node.body.kind.name}-'
+                    '${node.body.id ?? node.body.name}',
+                  ),
+                  node: node,
+                  tile: layout.tiles[node]!,
+                  survey: surveyById[node.body.id] ?? surveyByName[node.name],
+                  showProgress: widget.showSurveyProgress,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (final context, final constraints) {
+        if (layout.size.width <= constraints.maxWidth) return diagram;
+        final behavior = ScrollConfiguration.of(context);
+        return ScrollConfiguration(
+          behavior: behavior.copyWith(
+            scrollbars: false,
+            dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
+          ),
+          child: Scrollbar(
+            controller: _scroll,
+            thumbVisibility: true,
+            interactive: true,
+            scrollbarOrientation: ScrollbarOrientation.bottom,
+            child: SingleChildScrollView(
+              key: PageStorageKey('system-orbits-scroll-${widget.system}'),
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(bottom: 12),
+              child: diagram,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+typedef _OrbitTile = ({
+  String label,
+  double size,
+  double radius,
+  double width,
+  double above,
+  double below,
+});
+typedef _Placement = ({Offset anchor, Offset near, Offset far, Offset end});
+typedef _Group = ({List<_Placement> items, Offset end});
+
+/// Places successive orbits on alternating axes. Barycentres group bodies
+/// on the same axis and give perpendicular orbits their own slot.
+class _OrbitLayout {
+  _OrbitLayout(final List<BodyNode> roots, this.system, this.context) {
+    final stars = _placeGroup(
+      roots.where(_stellar),
+      Offset.zero,
+      Axis.vertical,
+      0,
+    );
+    final otherRoots = roots.where((final node) => !_stellar(node));
+    final planets = _placeGroup(
+      otherRoots,
+      Offset(0, stars.end.dy + _horizontalAbove(otherRoots, 0)),
+      Axis.horizontal,
+      0,
+    );
+    size = Size(math.max(stars.end.dx, planets.end.dx), planets.end.dy);
+  }
+
+  final String system;
+  final BuildContext context;
+  final Map<BodyNode, Offset> cells = {};
+  final Map<BodyNode, _OrbitTile> tiles = {};
+  final List<Path> lines = [];
+  late final Size size;
+
+  static bool _stellar(final BodyNode node) =>
+      node.body.kind == BodyKind.star ||
+      (node.body.kind == BodyKind.barycentre && node.children.any(_stellar));
+
+  static bool _hasBody(final BodyNode node) =>
+      node.body.kind != BodyKind.barycentre || node.children.any(_hasBody);
+
+  static Axis _perpendicular(final Axis axis) =>
+      axis == Axis.horizontal ? Axis.vertical : Axis.horizontal;
+
+  static Offset _bounds(final Offset a, final Offset b) =>
+      Offset(math.max(a.dx, b.dx), math.max(a.dy, b.dy));
+
+  static Offset _next(final Offset origin, final Offset end, final Axis axis) =>
+      axis == Axis.horizontal
+      ? Offset(end.dx, origin.dy)
+      : Offset(origin.dx, end.dy);
+
+  _Group _placeGroup(
+    final Iterable<BodyNode> nodes,
+    final Offset origin,
+    final Axis axis,
+    final int depth, {
+    final double? columnWidth,
+  }) {
+    final sharedWidth = axis == Axis.vertical
+        ? columnWidth ?? _verticalWidth(nodes, depth)
+        : 0.0;
+    final items = <_Placement>[];
+    var end = origin;
+    for (final node in nodes) {
+      if (!_hasBody(node)) continue;
+      final width = axis == Axis.vertical
+          ? sharedWidth
+          : _horizontalWidth(node, depth);
+      final placement = _place(
+        node,
+        _next(origin, end, axis),
+        axis,
+        depth,
+        width,
+      );
+      items.add(placement);
+      end = _bounds(end, placement.end);
+    }
+    return (items: items, end: end);
+  }
+
+  Iterable<BodyNode> _satellites(final BodyNode node) => _stellar(node)
+      ? node.children.where((final child) => !_stellar(child))
+      : node.children;
+
+  double _horizontalWidth(final BodyNode node, final int depth) {
+    if (node.body.kind == BodyKind.barycentre) return 0;
+    return math.max(
+      _verticalWidth([node], depth),
+      _verticalWidth(_satellites(node), depth + 1),
+    );
+  }
+
+  // Keep a vertical orbit on one axis even when its labels have different widths.
+  double _verticalWidth(final Iterable<BodyNode> nodes, final int depth) {
+    var width = 0.0;
+    for (final node in nodes) {
+      if (!_hasBody(node)) continue;
+      final double next;
+      switch (node.body.kind) {
+        case BodyKind.barycentre:
+          final children = node.children.where(_hasBody).toList();
+          final satellites = _circumbaryOrbits(children).toSet();
+          next = _verticalWidth(
+            children.where((final child) => !satellites.contains(child)),
+            depth,
+          );
+        case BodyKind.star:
+          next = math.max(
+            _tile(node, depth).width,
+            _verticalWidth(node.children.where(_stellar), 0),
+          );
+        case BodyKind.planet:
+          next = _tile(node, depth).width;
+      }
+      width = math.max(width, next);
+    }
+    return width;
+  }
+
+  // A horizontal orbit shares its centre line, so its tallest glyph or
+  // bracket sets the clearance needed above the entire row.
+  double _horizontalAbove(final Iterable<BodyNode> nodes, final int depth) =>
+      nodes
+          .where(_hasBody)
+          .map((final node) {
+            if (node.body.kind != BodyKind.barycentre) {
+              return _tile(node, depth).above;
+            }
+            final children = node.children.where(_hasBody).toList();
+            final satellites = _circumbaryOrbits(children).toSet();
+            final members = children.where(
+              (final child) => !satellites.contains(child),
+            );
+            final membersAbove = _horizontalAbove(members, depth);
+            if (satellites.isEmpty && members.length == 1) return membersAbove;
+            final junctionClearance = satellites.isEmpty
+                ? 0.0
+                : _junctionGap / 2;
+            return _horizontalGutter(membersAbove) + junctionClearance;
+          })
+          .fold(0.0, math.max);
+
+  _OrbitTile _tile(final BodyNode node, final int depth) =>
+      tiles.putIfAbsent(node, () {
+        final label = _labelFor(node, system);
+        final size = _glyphSize(node.body, moon: depth > 0) * _glyphScale;
+        final radius = BodyGlyph.outlineRadius(
+          node.body.kind,
+          size,
+          hasAtmosphere: node.body.hasSurfaceAtmosphere,
+          landable: node.body.landable == true,
+        );
+        final style = DefaultTextStyle.of(context).style.merge(_bodyLabelStyle);
+        final painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: MediaQuery.boldTextOf(context)
+                ? style.copyWith(fontWeight: FontWeight.bold)
+                : style,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 2,
+        )..layout();
+        final width = math.max(
+          math.max(size, 2 * radius),
+          painter.width.ceilToDouble(),
+        );
+        final above = node.body.kind == BodyKind.star ? size / 2 : radius;
+        // Leave one blank line between this label and the next body.
+        final below =
+            radius + _labelGap + painter.height + painter.preferredLineHeight;
+        painter.dispose();
+        return (
+          label: label,
+          size: size,
+          radius: radius,
+          width: width + 2 * _bodyPadding,
+          above: above,
+          below: below,
+        );
+      });
+
+  _Placement _place(
+    final BodyNode node,
+    final Offset origin,
+    final Axis axis,
+    final int depth,
+    final double columnWidth,
+  ) {
+    if (node.body.kind == BodyKind.barycentre) {
+      return _placeBarycentre(node, origin, axis, depth, columnWidth);
+    }
+    final tile = _tile(node, depth);
+    final isStar = node.body.kind == BodyKind.star;
+    final satelliteDepth = isStar ? 0 : depth + 1;
+    final satellites = _satellites(node);
+    final orbitAxis = _perpendicular(axis);
+    final horizontalOrbit = orbitAxis == Axis.horizontal;
+    final rowAbove = horizontalOrbit
+        ? math.max(tile.above, _horizontalAbove(satellites, satelliteDepth))
+        : 0.0;
+    final anchor = origin.translate(columnWidth / 2, rowAbove);
+    cells[node] = anchor;
+    final bottom = anchor.dy + tile.below;
+    final children = _placeGroup(
+      satellites,
+      horizontalOrbit
+          ? Offset(origin.dx + columnWidth, anchor.dy)
+          : Offset(origin.dx, bottom),
+      orbitAxis,
+      satelliteDepth,
+      columnWidth: horizontalOrbit ? null : columnWidth,
+    );
+    var end = _bounds(Offset(origin.dx + columnWidth, bottom), children.end);
+    _linkOrbit(anchor, children, orbitAxis);
+    if (isStar) {
+      final companions = _placeGroup(
+        node.children.where(_stellar),
+        Offset(origin.dx, end.dy),
+        Axis.vertical,
+        0,
+        columnWidth: columnWidth,
+      );
+      _linkOrbit(anchor, companions, Axis.vertical);
+      end = _bounds(end, companions.end);
+    }
+    return (anchor: anchor, near: anchor, far: anchor, end: end);
+  }
+
+  // The number of suffixes after the planet number distinguishes bodies
+  // such as A 1, A 1 a and A 1 a a when the game uses numbered designations.
+  static final _planetNumber = RegExp(r'(?:^| )\d+(?= |$)');
+
+  int? _namedDepth(final BodyNode node) {
+    if (node.body.kind == BodyKind.barycentre) {
+      return node.children
+          .map(_namedDepth)
+          .nonNulls
+          .fold<int?>(
+            null,
+            (final low, final n) => low == null ? n : math.min(low, n),
+          );
+    }
+    final name = node.name;
+    if (!name.startsWith('$system ')) return null;
+    final designation = name.substring(system.length + 1);
+    final number = _planetNumber.firstMatch(designation);
+    if (number == null) return null;
+    final suffix = designation.substring(number.end).trim();
+    return suffix.isEmpty ? 0 : suffix.split(' ').length;
+  }
+
+  Iterable<BodyNode> _circumbaryOrbits(final List<BodyNode> children) {
+    if (children.any(_stellar)) {
+      return children.where((final n) => !_stellar(n));
+    }
+    final depths = {for (final child in children) child: _namedDepth(child)};
+    final known = depths.values.nonNulls;
+    if (known.isNotEmpty) {
+      final inner = known.reduce(math.min);
+      final outer = children.where(
+        (final child) => (depths[child] ?? inner) > inner,
+      );
+      if (outer.isNotEmpty) return outer;
+    }
+
+    // Named bodies can lack a numbered designation. The binary members
+    // share their orbital period and a circumbinary satellite orbits farther out.
+    final periods = {
+      for (final child in children)
+        if (child.body.orbitalPeriodDays case final p? when p.isFinite && p > 0)
+          child: p,
+    };
+    if (periods.length < 3 || periods.length != children.length) {
+      return const [];
+    }
+    final inner = periods.values.reduce(math.min);
+    if (periods.values.where((final p) => p == inner).length < 2) {
+      return const [];
+    }
+    return children.where((final child) => periods[child]! > inner);
+  }
+
+  // Leave each enclosing bracket a separate lane inside the glyph's slot.
+  static int _bracketDepth(final BodyNode node) =>
+      1 +
+      node.children
+          .where((final n) => n.body.kind == BodyKind.barycentre)
+          .map(_bracketDepth)
+          .fold(0, math.max);
+
+  static double _bracketGutter(final BodyNode node) =>
+      22.0 * _glyphScale + 7 * (_bracketDepth(node) - 1);
+
+  static double _horizontalGutter(final double membersAbove) =>
+      math.max(22.0, membersAbove + 4);
+
+  _Placement _placeBarycentre(
+    final BodyNode node,
+    final Offset origin,
+    final Axis axis,
+    final int depth,
+    final double columnWidth,
+  ) {
+    final children = node.children.where(_hasBody).toList();
+    final satellites = _circumbaryOrbits(children).toSet();
+    final members = children
+        .where((final n) => !satellites.contains(n))
+        .toList();
+    final split = satellites.isEmpty
+        ? members.length
+        : (members.length + 1) ~/ 2;
+    final first = _placeGroup(
+      members.take(split),
+      origin,
+      axis,
+      depth,
+      columnWidth: columnWidth,
+    );
+    if (satellites.isEmpty && first.items.length == 1) {
+      return first.items.single;
+    }
+
+    final horizontal = axis == Axis.horizontal;
+    final gutter = horizontal
+        ? _horizontalGutter(_horizontalAbove(members, depth))
+        : math.min(
+            _bracketGutter(node),
+            columnWidth / 2 - (satellites.isEmpty ? 4 : _junctionGap / 2 + 1),
+          );
+    final center = origin.translate(columnWidth / 2, 0);
+    Offset onBracket(final Offset p) => horizontal
+        ? Offset(p.dx, center.dy - gutter)
+        : Offset(center.dx - gutter, p.dy);
+
+    var end = first.end;
+    final junctions = [...first.items];
+    Offset? junction;
+    if (satellites.isNotEmpty) {
+      final gap = _next(origin, end, axis);
+      final orbitDepth = _stellar(node) ? 0 : depth + 1;
+      final gapWidth = horizontal
+          ? math.max(
+              _junctionGap + 2 * _bodyPadding,
+              _verticalWidth(satellites, orbitDepth),
+            )
+          : columnWidth;
+      final junctionAbove = horizontal
+          ? 0.0
+          : math.max(
+              _junctionGap / 2,
+              _horizontalAbove(satellites, orbitDepth),
+            );
+      junction = onBracket(gap.translate(gapWidth / 2, junctionAbove));
+      final orbitAxis = _perpendicular(axis);
+      final orbits = _placeGroup(
+        satellites,
+        horizontal
+            ? gap.translate(0, _junctionGap + _labelGap)
+            : gap.translate(gapWidth, junctionAbove),
+        orbitAxis,
+        orbitDepth,
+        columnWidth: horizontal ? gapWidth : null,
+      );
+      _linkOrbit(junction, orbits, orbitAxis);
+      final second = _placeGroup(
+        members.skip(split),
+        _next(origin, orbits.end, axis),
+        axis,
+        depth,
+        columnWidth: columnWidth,
+      );
+      junctions.addAll(second.items);
+      end = _bounds(end, _bounds(second.end, orbits.end));
+    }
+    final near = onBracket(junctions.first.anchor);
+    final far = onBracket(junctions.last.anchor);
+    final anchor = junction ?? Offset.lerp(near, far, 0.5)!;
+    _line(near, far);
+    if (junction != null) _line(far, junction);
+    for (final member in junctions) {
+      _line(onBracket(member.anchor), member.anchor);
+    }
+    // A group without a junction replaces only the links between its members.
+    return (
+      anchor: anchor,
+      near: junction == null ? junctions.first.near : near,
+      far: junction == null ? junctions.last.far : far,
+      end: end,
+    );
+  }
+
+  void _line(final Offset from, final Offset to) => lines.add(
+    Path()
+      ..moveTo(from.dx, from.dy)
+      ..lineTo(to.dx, to.dy),
+  );
+
+  void _linkOrbit(final Offset origin, final _Group group, final Axis axis) {
+    var from = origin;
+    for (final member in group.items) {
+      final to = member.near;
+      if (from.dx == to.dx || from.dy == to.dy) {
+        _line(from, to);
+      } else {
+        final middle = Offset.lerp(from, to, 0.5)!;
+        final horizontal = axis == Axis.horizontal;
+        final firstTurn = horizontal
+            ? Offset(middle.dx, from.dy)
+            : Offset(from.dx, middle.dy);
+        final secondTurn = horizontal
+            ? Offset(middle.dx, to.dy)
+            : Offset(to.dx, middle.dy);
+        lines.add(
+          Path()
+            ..moveTo(from.dx, from.dy)
+            ..lineTo(firstTurn.dx, firstTurn.dy)
+            ..lineTo(secondTurn.dx, secondTurn.dy)
+            ..lineTo(to.dx, to.dy),
+        );
+      }
+      from = member.far;
+    }
+  }
+}
+
+class _OrbitLines extends CustomPainter {
+  const _OrbitLines(this.lines);
+
+  final List<Path> lines;
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    final paint = Paint()
+      ..color = EdnaTheme.panelBorder
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    for (final line in lines) {
+      canvas.drawPath(line, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(final _OrbitLines oldDelegate) =>
+      oldDelegate.lines != lines;
+}
+
+class _OrbitBody extends StatelessWidget {
+  const _OrbitBody({
+    super.key,
+    required this.node,
+    required this.tile,
+    required this.showProgress,
+    this.survey,
+  });
+
+  final BodyNode node;
+  final _OrbitTile tile;
+  final bool showProgress;
+  final SurveyBody? survey;
+
+  @override
+  Widget build(final BuildContext context) {
+    final body = node.body;
+    final unknown =
+        node.predicted || node.placeholder && body.kind == BodyKind.planet;
+    final mapped = survey?.mapped == true;
+    final scanned = hasBodyScan(body, survey);
+    final cell = Opacity(
+      opacity: !unknown && (node.placeholder || showProgress && !scanned)
+          ? 0.6
+          : 1,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _bodyPadding),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              top: tile.above - (unknown ? tile.radius : tile.size / 2),
+              left: 0,
+              right: 0,
+              child: Center(
+                child: unknown
+                    ? SizedBox.square(
+                        dimension: tile.radius * 2,
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: EdnaTheme.bgBlack,
+                            shape: BoxShape.circle,
+                            border: Border.fromBorderSide(
+                              BorderSide(color: EdnaTheme.textDisabled),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.question_mark,
+                            color: EdnaTheme.textMediumEmphasis,
+                            size: tile.radius * 1.15,
+                          ),
+                        ),
+                      )
+                    : BodyGlyph(
+                        kind: body.kind,
+                        subType: body.subType,
+                        hasAtmosphere: body.hasSurfaceAtmosphere,
+                        landable: body.landable == true,
+                        rings: body.rings,
+                        size: tile.size,
+                      ),
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: tile.above + tile.radius + _labelGap),
+                Text(
+                  tile.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: _bodyLabelStyle.copyWith(
+                    color: unknown
+                        ? EdnaTheme.textDisabled
+                        : showProgress && mapped
+                        ? EdnaTheme.ok
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (node.predicted) {
+      return Tooltip(
+        message: tr('{name} · Predicted from a gap in the body names', {
+          'name': node.name,
+        }),
+        child: cell,
+      );
+    }
+    return BodyDetails(
+      body: body,
+      name: node.name.isEmpty ? tile.label : node.name,
+      survey: survey,
+      child: cell,
+    );
+  }
+}
+
+// The radius ranges of stars and planets use separate logarithmic scales
+// so very small bodies and very large ones are both legible.
+double _glyphSize(final SystemBody body, {required final bool moon}) {
+  if (body.kind == BodyKind.star) {
+    final radius = body.solarRadii;
+    return radius != null && radius.isFinite && radius > 0
+        ? (54 + 10 * math.log(radius) / math.ln10).clamp(26.0, 64.0)
+        : 52;
+  }
+  final radius = body.radiusKm;
+  if (radius != null && radius.isFinite && radius > 0) {
+    return (18 + 14 * math.log(radius / 1500) / math.ln10).clamp(14.0, 52.0);
+  }
+  if (body.subType?.toLowerCase().contains('giant') == true) return 42;
+  return moon ? 22 : 30;
+}
+
+String _labelFor(final BodyNode node, final String system) {
+  final body = node.body;
+  final id = body.id;
+  final name = node.name;
+  return switch (body.kind) {
+    BodyKind.star when node.placeholder && name.isEmpty => tr('Star {id}', {
+      'id': id,
+    }),
+    BodyKind.planet when node.placeholder && name.isEmpty => tr('Planet {id}', {
+      'id': id,
+    }),
+    BodyKind.star when name == system => tr('Arrival star'),
+    _ => name.startsWith('$system ') ? name.substring(system.length + 1) : name,
+  };
+}

@@ -5,16 +5,17 @@ import 'package:edna/system_map/system_body.dart';
 /// What the player journal says about the bodies of the system the player is in:
 /// `Location`, `FSDJump` and `CarrierJump` say which system that is, `Scan` and
 /// `ScanBaryCentre` describe a body, `FSSDiscoveryScan` how many there are and
-/// `FSSAllBodiesFound` that all were scanned.
+/// `FSSAllBodiesFound` that all were scanned. Surface mapping events update rings.
 ///
 /// The journal is replayed from its start, so a jump to another system
-/// forgets what was collected for the system before.
+/// forgets the previous system's bodies. Ring mappings survive a revisit.
 class SystemTracker {
   String? _name;
   int? _address;
   int? _bodyCount;
   bool _allBodiesFound = false;
   final Map<String, SystemBody> _bodies = {};
+  final _observedRings = <(String, String), Map<String, BodyRing>>{};
 
   /// The name of the current system, `null` while no event told.
   String? get systemName => _name;
@@ -49,6 +50,7 @@ class SystemTracker {
         _bodies.clear();
         return true;
       case 'FSSDiscoveryScan':
+        if (!_inSystem(json)) return false;
         final count = (json['BodyCount'] is int
             ? json['BodyCount'] as int
             : null);
@@ -56,21 +58,19 @@ class SystemTracker {
         _bodyCount = count;
         return true;
       case 'FSSAllBodiesFound':
-        if (_allBodiesFound) return false;
+        if (!_inSystem(json) || _allBodiesFound) return false;
         _allBodiesFound = true;
+        if (json['Count'] case final int count) _bodyCount ??= count;
         return true;
+      case 'SAAScanComplete' || 'SAASignalsFound':
+        return _observeRing(json, true);
       case 'Scan' || 'ScanBaryCentre':
-        final scanned = {
-          ...json,
-          // A scan of a system which is not the current one (the journal
-          // names it) is not part of the map.
-        };
-        final system = (json['StarSystem'] is String
-            ? json['StarSystem'] as String
-            : null);
-        if (system != null && _name != null && system != _name) return false;
-        final body = SystemBody.fromScan(scanned);
-        if (body == null) return false;
+        if (!_inSystem(json)) return false;
+        final body = SystemBody.fromScan(json);
+        if (body == null) {
+          final mapped = json['WasMapped'];
+          return _observeRing(json, mapped is bool ? mapped : null);
+        }
         final key = body.id != null ? '#${body.id}' : body.name;
         // A body scanned again - detailed surface scan after the discovery scan -
         // adds to what the first scan told.
@@ -82,17 +82,66 @@ class SystemTracker {
     }
   }
 
-  /// The tracked state as a system map without EDSM, `null` if the system is
-  /// not known.
-  SystemMap? toMap() => _name == null
-      ? null
-      : SystemMap(
-          name: _name!,
-          address: _address,
-          bodyCount: _bodyCount,
-          allBodiesFound: _allBodiesFound,
-          bodies: SystemMap.mergeBodies(const [], _bodies.values),
-        );
+  bool _inSystem(final Map<String, dynamic> json) =>
+      (json['StarSystem'] == null ||
+          _name == null ||
+          json['StarSystem'] == _name) &&
+      (json['SystemAddress'] == null ||
+          _address == null ||
+          json['SystemAddress'] == _address);
+
+  bool _observeRing(final Map<String, dynamic> json, final bool? mapped) {
+    if (_name == null || !_inSystem(json)) return false;
+    final name = json['BodyName'];
+    if (name is! String) return false;
+    final owner = ringOwnerName(name);
+    if (owner == null) return false;
+    final rings = _observedRings.putIfAbsent((
+      _name!,
+      owner.toLowerCase(),
+    ), () => {});
+    final key = name.toLowerCase();
+    final previous = rings[key];
+    if (previous != null &&
+        (mapped == null ||
+            previous.mapped == mapped ||
+            previous.mapped == true)) {
+      return false;
+    }
+    rings[key] = BodyRing(name: name, mapped: mapped);
+    return true;
+  }
+
+  /// The current journal data augmented by the available EDSM bodies.
+  SystemMap? toMap({
+    final Iterable<SystemBody> edsmBodies = const [],
+    final int? edsmBodyCount,
+    final EdsmStatus edsm = EdsmStatus.unknown,
+  }) {
+    final name = _name;
+    if (name == null) return null;
+    return SystemMap(
+      name: name,
+      address: _address,
+      bodyCount: _bodyCount ?? edsmBodyCount,
+      allBodiesFound: _allBodiesFound,
+      bodies: [
+        for (final body in SystemMap.mergeBodies(edsmBodies, _bodies.values))
+          if (_observedRings[(name, body.name.toLowerCase())] case final rings?)
+            body.merge(
+              SystemBody(
+                id: body.id,
+                name: body.name,
+                kind: body.kind,
+                rings: rings.values.toList(),
+              ),
+            )
+          else
+            body,
+      ],
+      edsm: edsm,
+    );
+  }
 
   void clear() {
     _name = null;
@@ -100,5 +149,6 @@ class SystemTracker {
     _bodyCount = null;
     _allBodiesFound = false;
     _bodies.clear();
+    _observedRings.clear();
   }
 }

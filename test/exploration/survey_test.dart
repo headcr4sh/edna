@@ -1,12 +1,23 @@
 import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/exploration/survey_value.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_page.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_value.dart';
+import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_orbits.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _address = 1234;
 
@@ -147,6 +158,16 @@ void main() {
 
     test('scans fill the list; mapping and organics follow', () {
       final t = surveyed();
+      expect(
+        t.apply(
+          ev('SAAScanComplete', {
+            'BodyID': 18,
+            'BodyName': '$_sys 3 B Ring',
+            'SystemAddress': _address,
+          }),
+        ),
+        isFalse,
+      );
       final s = t.survey;
       expect(s.scanned, 4, reason: 'the belt cluster is not a body');
       expect(s.fssDone, isTrue);
@@ -226,6 +247,119 @@ void main() {
       expect(body().genuses.single.species?.value, 19010800);
       expect(body().genuses.single.codexScanned, isFalse);
     });
+
+    test('ammonia-bearing gas giants use the gas giant valuation', () {
+      SystemBody planet(final String type) => SystemBody(
+        id: 1,
+        name: '$_sys 1',
+        kind: BodyKind.planet,
+        subType: type,
+        earthMasses: 120,
+      );
+      final gas = planet('Gas giant with ammonia based life');
+      expect(
+        estimateScanValue(gas),
+        estimateScanValue(planet('Class I gas giant')),
+      );
+      expect(
+        estimateMappingValue(gas)!,
+        lessThan(estimateMappingValue(planet('Ammonia world'))!),
+      );
+    });
+
+    test('system values narrow on identification and count completed work', () {
+      final t = SurveyTracker()
+        ..apply(ev('FSDJump', {'StarSystem': _sys, 'SystemAddress': _address}))
+        ..apply(
+          ev('FSSDiscoveryScan', {'BodyCount': 1, 'SystemAddress': _address}),
+        )
+        ..apply(oxygenWorld());
+      final body = t.survey.bodies.single;
+      final cartographics = body.scanValue! + body.mapValue!;
+      SurveyPayout estimate() => SurveyPayout.estimate(t.survey);
+      expect(estimate().scanned, body.scanValue);
+      expect(estimate().potential, (low: cartographics, high: cartographics));
+
+      t.apply(signals(2, 2));
+      final both = cartographics + 7774700 + 19010800;
+      expect(estimate().potential, (low: both, high: both));
+
+      t.apply(signals(2, 1));
+      expect(estimate().potential, (
+        low: cartographics + 7774700,
+        high: cartographics + 19010800,
+      ));
+      t.apply({...organic(2, 'Stratum', 'Log'), 'Species': _tectonicas});
+      final identified = cartographics + 19010800;
+      expect(estimate().potential, (low: identified, high: identified));
+      expect(estimate().scanned, body.scanValue);
+
+      t.apply({...organic(2, 'Stratum', 'Analyse'), 'Species': _tectonicas});
+      expect(estimate().scanned, body.scanValue! + 19010800);
+      t.apply(
+        ev('SAAScanComplete', {
+          'BodyID': 2,
+          'SystemAddress': _address,
+          'ProbesUsed': 5,
+          'EfficiencyTarget': 4,
+        }),
+      );
+      final mappedValue = estimateMappingValue(
+        SystemBody.fromScan(oxygenWorld())!,
+        efficient: false,
+        firstMapped: true,
+      )!;
+      final achieved = body.scanValue! + mappedValue + 19010800;
+      expect(estimate().scanned, achieved);
+      expect(estimate().potential, (low: achieved, high: achieved));
+      t.apply({...oxygenWorld(), 'WasMapped': true});
+      expect(estimate().scanned, achieved);
+      expect(
+        SurveyPayout.estimate(
+          SystemSurvey.tryFromJson(t.survey.toJson()),
+        ).scanned,
+        achieved,
+      );
+    });
+
+    test(
+      'EDSM bodies contribute to potential once, with unpriced signals marked partial',
+      () {
+        final t = SurveyTracker()
+          ..apply(
+            ev('FSDJump', {'StarSystem': _sys, 'SystemAddress': _address}),
+          )
+          ..apply(
+            ev('FSSDiscoveryScan', {'BodyCount': 2, 'SystemAddress': _address}),
+          )
+          ..apply(oxygenWorld())
+          ..apply(signals(2, 3));
+        const remote = SystemBody(
+          id: 1,
+          name: _sys,
+          kind: BodyKind.star,
+          solarMasses: 1,
+          knownToEdsm: true,
+        );
+        final estimate = SurveyPayout.estimate(
+          t.survey,
+          SystemMap(
+            name: _sys,
+            bodies: [remote, SystemBody.fromScan(oxygenWorld())!],
+          ),
+        );
+        final progress = t.survey.bodies.single;
+        final potential =
+            progress.scanValue! +
+            progress.mapValue! +
+            estimateScanValue(remote)! +
+            7774700 +
+            19010800;
+        expect(estimate.scanned, progress.scanValue);
+        expect(estimate.potential, (low: potential, high: potential));
+        expect(estimate.partial, isTrue);
+      },
+    );
 
     test('Codex can identify a variant before the DSS and genetic sampler', () {
       final t = surveyed()..apply(signals(2, 1));
@@ -335,6 +469,8 @@ void main() {
   });
 
   group('page', () {
+    setUpAll(PlayerJournal.new);
+
     final vertical = find.byWidgetPredicate(
       (final widget) =>
           widget is Scrollable && widget.axisDirection == AxisDirection.down,
@@ -344,13 +480,16 @@ void main() {
       final WidgetTester tester,
       final SystemSurvey s, {
       final Size size = const Size(360, 640),
+      final SystemMap? map,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: SurveyView(survey: s)),
+          home: Scaffold(
+            body: SurveyView(survey: s, systemMap: map),
+          ),
         ),
       );
       // The honk pulse repeats: no pumpAndSettle.
@@ -366,9 +505,301 @@ void main() {
       expect(find.text('Honk!'), findsOneWidget);
     });
 
+    testWidgets('body scans keep updating the ring while Bodies is collapsed', (
+      tester,
+    ) async {
+      final survey = SystemSurvey(
+        system: _sys,
+        address: _address,
+        honked: true,
+        bodyCount: 27,
+        bodies: [
+          for (var id = 1; id <= 12; id++)
+            SurveyBody(id: id, name: '$_sys $id', scanned: true),
+        ],
+      );
+      final panel = find.byKey(const ValueKey('survey-bodies'));
+      final diagram = find.byType(SystemOrbits);
+      final heading = find.descendant(of: panel, matching: find.text('Bodies'));
+      await show(tester, survey);
+      expect(find.text('12/27'), findsOneWidget);
+      expect(diagram, findsOneWidget);
+      final expandedHeight = tester.getSize(panel).height;
+
+      await tester.tap(heading);
+      await tester.pumpAndSettle();
+      expect(diagram, findsNothing);
+      expect(tester.getSize(panel).height, lessThan(expandedHeight));
+
+      const newScan = SystemBody(
+        id: 13,
+        name: '$_sys 13',
+        kind: BodyKind.planet,
+        scannedByPlayer: true,
+      );
+      const edsmOnly = SystemBody(
+        id: 14,
+        name: '$_sys 14',
+        kind: BodyKind.planet,
+        knownToEdsm: true,
+      );
+      const observed = SystemMap(
+        name: _sys,
+        address: _address,
+        bodies: [newScan, edsmOnly],
+      );
+      await show(tester, survey, map: observed);
+      expect(find.text('13/27'), findsOneWidget);
+      expect(diagram, findsNothing);
+
+      await tester.tap(heading);
+      await tester.pumpAndSettle();
+      expect(diagram, findsOneWidget);
+      expect(find.text('13/27'), findsOneWidget);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(
+        tester.getCenter(find.byKey(const ValueKey('orbit-body-planet-1'))),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('orbit-body-details')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+
+      final orbitScroller = find.descendant(
+        of: diagram,
+        matching: find.byType(Scrollable),
+      );
+      await show(tester, survey, map: observed, size: const Size(2000, 640));
+      expect(orbitScroller, findsNothing);
+      await show(tester, survey, map: observed);
+      expect(orbitScroller, findsOneWidget);
+
+      await show(
+        tester,
+        survey,
+        map: const SystemMap(
+          name: _sys,
+          address: _address,
+          bodies: [newScan, edsmOnly],
+          allBodiesFound: true,
+        ),
+      );
+      expect(find.text('27/27'), findsOneWidget);
+      expect(find.text('All bodies found'), findsOneWidget);
+    });
+
+    testWidgets('the EDSM status stays below the current progress prompt', (
+      tester,
+    ) async {
+      final session = SessionStorage();
+      addTearDown(() => session.applyServerState(null));
+      const arrived = SystemSurvey(system: _sys, address: _address);
+      const unknownToEdsm = SystemMap(
+        name: _sys,
+        address: _address,
+        edsm: EdsmStatus.notKnown,
+      );
+      void publish(final SystemSurvey survey, final SystemMap map) {
+        session.applyServerState(
+          GameStateMessage(
+            loading: false,
+            running: true,
+            status: Status.fromServer(
+              online: true,
+              flags: 0,
+              flags2: 0,
+              guiFocus: 0,
+            ),
+            journal: const {},
+            system: map.toJson(),
+            sections: {'survey': survey.toJson()},
+          ),
+        );
+      }
+
+      publish(arrived, const SystemMap(name: _sys, address: _address));
+      await tester.pumpWidget(const MaterialApp(home: SurveyPage()));
+      final notice = find.byKey(const ValueKey('survey-edsm'));
+      expect(notice, findsNothing);
+      publish(arrived, unknownToEdsm);
+      await tester.pump();
+      expect(find.text('EDSM does not know this system.'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('survey-honk')),
+          matching: notice,
+        ),
+        findsOneWidget,
+      );
+      final prompt = find.text(
+        'Fire the discovery scanner to find out how many bodies the system has.',
+      );
+      expect(tester.getTopLeft(notice).dx, tester.getTopLeft(prompt).dx);
+      expect(
+        tester.getTopLeft(notice).dy,
+        greaterThan(tester.getBottomLeft(prompt).dy),
+      );
+
+      publish(
+        const SystemSurvey(system: 'Sol', address: 10477373803),
+        unknownToEdsm,
+      );
+      await tester.pump();
+      expect(notice, findsNothing);
+
+      publish(
+        const SystemSurvey(
+          system: _sys,
+          address: _address,
+          honked: true,
+          allFound: true,
+        ),
+        unknownToEdsm,
+      );
+      await tester.pump();
+      final count = find.byKey(const ValueKey('survey-count'));
+      expect(
+        tester.getTopLeft(notice).dx,
+        greaterThan(tester.getTopRight(count).dx),
+      );
+      expect(
+        tester.getTopLeft(notice).dy,
+        greaterThan(tester.getBottomLeft(find.text('All bodies found')).dy),
+      );
+      expect(find.byKey(const ValueKey('survey-done')), findsOneWidget);
+    });
+
+    testWidgets('EDSM status counts bodies from the service and its cache', (
+      tester,
+    ) async {
+      const arrived = SystemSurvey(system: _sys, address: _address);
+      const listed = [
+        SystemBody(
+          id: 0,
+          name: _sys,
+          kind: BodyKind.star,
+          solarMasses: 1,
+          knownToEdsm: true,
+        ),
+        SystemBody(
+          id: 1,
+          name: '$_sys A Belt Cluster 1',
+          kind: BodyKind.planet,
+          knownToEdsm: true,
+        ),
+      ];
+      const missing = SystemBody(
+        id: 2,
+        name: '$_sys 2',
+        kind: BodyKind.planet,
+        subType: 'Icy body',
+        scannedByPlayer: true,
+      );
+      await show(
+        tester,
+        arrived,
+        map: const SystemMap(
+          name: _sys,
+          address: _address,
+          edsm: EdsmStatus.ok,
+          bodyCount: 3,
+          bodies: [...listed, missing],
+        ),
+      );
+      final partial = find.text(
+        'EDSM only lists 1 of 3 bodies for this system.',
+      );
+      final pulse = find.descendant(
+        of: find.byKey(const ValueKey('survey-honk')),
+        matching: find.byType(CustomPaint),
+      );
+      expect(
+        tester.getTopLeft(partial).dx,
+        greaterThan(tester.getTopRight(pulse).dx),
+      );
+      await show(
+        tester,
+        arrived,
+        map: const SystemMap(
+          name: _sys,
+          address: _address,
+          edsm: EdsmStatus.ok,
+          bodies: [...listed, missing],
+        ),
+      );
+      expect(find.text('EDSM body data incomplete (1 loaded)'), findsOneWidget);
+      await show(
+        tester,
+        arrived,
+        map: const SystemMap(
+          name: _sys,
+          address: _address,
+          edsm: EdsmStatus.ok,
+          bodyCount: 1,
+          bodies: listed,
+        ),
+      );
+      expect(find.text('EDSM bodies loaded: 1'), findsOneWidget);
+      await show(
+        tester,
+        arrived,
+        map: const SystemMap(
+          name: _sys,
+          address: _address,
+          edsm: EdsmStatus.stale,
+          bodyCount: 3,
+          bodies: listed,
+        ),
+      );
+      expect(find.text('EDSM bodies loaded from cache: 1'), findsOneWidget);
+    });
+
+    testWidgets(
+      'values sit beside the progress ring and update as samples are analysed',
+      (tester) async {
+        final t = surveyed()
+          ..apply(oxygenWorld())
+          ..apply(signals(2, 1));
+        final potential = find.byKey(const ValueKey('survey-potential-value'));
+        final scanned = find.byKey(const ValueKey('survey-scanned-value'));
+        final count = find.byKey(const ValueKey('survey-count'));
+        await show(tester, t.survey, size: const Size(920, 660));
+        expect(tester.widget<Text>(potential).data, contains(' – '));
+        expect(
+          tester.widget<Text>(potential).style!.fontSize,
+          tester.widget<Text>(count).style!.fontSize,
+        );
+        expect(
+          tester.getTopRight(potential).dx,
+          tester.getTopRight(scanned).dx,
+        );
+        expect(
+          tester.getTopLeft(potential).dx,
+          greaterThan(tester.getTopRight(count).dx),
+        );
+
+        final before = SurveyPayout.estimate(t.survey).scanned;
+        t.apply({...organic(2, 'Stratum', 'Analyse'), 'Species': _tectonicas});
+        await show(tester, t.survey);
+        expect(tester.widget<Text>(potential).data, isNot(contains(' – ')));
+        expect(
+          tester.widget<Text>(scanned).data,
+          '≈ ${formatCredits(before + 19010800)}',
+        );
+      },
+    );
+
     testWidgets('progress, mapping targets and organisms', (tester) async {
       final t = surveyed()
         ..apply(ev('SAAScanComplete', {'BodyID': 2, 'SystemAddress': _address}))
+        ..apply({
+          ...scan(2, '$_sys 2', planet: 'Icy body', landable: true, ls: 900),
+          'WasMapped': true,
+        })
         ..apply(
           signals(2, 2, [
             {
@@ -382,7 +813,13 @@ void main() {
       expect(find.text('4/4'), findsOneWidget);
       expect(find.text('All bodies found'), findsOneWidget);
       expect(find.byKey(const ValueKey('survey-map-1')), findsOneWidget);
-      final bodies = find.byKey(const ValueKey('survey-bodies'));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('survey-map-2')),
+          matching: find.text('First to map'),
+        ),
+        findsOneWidget,
+      );
       final progress = find.byKey(const ValueKey('survey-progress'));
       final ring = find.descendant(
         of: progress,
@@ -396,10 +833,6 @@ void main() {
       expect(
         find.descendant(of: progress, matching: find.text('bodies')),
         findsNothing,
-      );
-      expect(
-        tester.getTopLeft(bodies).dy,
-        greaterThan(tester.getTopLeft(progress).dy),
       );
       final map = find.byKey(const ValueKey('survey-map'));
       final bio = find.byKey(const ValueKey('survey-bio'));
@@ -416,41 +849,463 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('wide layout puts bodies and targets side by side', (
-      tester,
-    ) async {
-      final t = surveyed()..apply(oxygenWorld());
-      await show(tester, t.survey, size: const Size(920, 640));
-      final bodies = find.byKey(const ValueKey('survey-bodies'));
-      final progress = find.byKey(const ValueKey('survey-progress'));
-      final hero = find.byKey(const ValueKey('survey-hero'));
-      expect(find.descendant(of: hero, matching: bodies), findsOneWidget);
-      expect(
-        tester.getTopLeft(bodies).dx,
-        greaterThan(tester.getTopRight(progress).dx),
+    testWidgets(
+      'wide layout puts bodies before the targets and estimates last',
+      (tester) async {
+        final t = surveyed()..apply(oxygenWorld());
+        await show(tester, t.survey, size: const Size(920, 960));
+        expect(find.text(_sys.toUpperCase()), findsNothing);
+        final bodies = find.byKey(const ValueKey('survey-bodies'));
+        final map = find.byKey(const ValueKey('survey-map'));
+        final bio = find.byKey(const ValueKey('survey-bio'));
+        expect(find.byKey(const ValueKey('survey-step-bio')), findsNothing);
+        expect(
+          tester.getTopLeft(map).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(bodies).dy),
+        );
+        expect(tester.getTopLeft(bio).dy, tester.getTopLeft(map).dy);
+        expect(
+          tester.getTopLeft(bio).dx,
+          greaterThan(tester.getTopRight(map).dx),
+        );
+        final estimates = find.byKey(const ValueKey('survey-estimates'));
+        expect(
+          tester.getTopLeft(estimates).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(bio).dy),
+        );
+        expect(
+          tester.getTopLeft(estimates).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(map).dy),
+        );
+        final text = tester.widget<Text>(estimates).data;
+        expect(text, contains('Mapping values are estimated'));
+        expect(text, contains('Canonn provides base payouts'));
+        expect(
+          tester.getTopLeft(estimates).dy,
+          greaterThan(tester.getBottomLeft(bodies).dy),
+        );
+        expect(find.text('Arrival star'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'targets sort by completion and maximum value and slide into their new order',
+      (tester) async {
+        tester.view.physicalSize = const Size(1000, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        const first = SurveyBody(
+          id: 1,
+          name: '$_sys 1',
+          scanned: true,
+          scanValue: 400,
+          mapValue: 700,
+          distanceLs: 900,
+          bio: 1,
+          predictedSpecies: ['Bacterium Volu'],
+        );
+        const second = SurveyBody(
+          id: 2,
+          name: '$_sys 2',
+          scanned: true,
+          scanValue: 400,
+          mapValue: 200,
+          distanceLs: 30,
+          bio: 1,
+          predictedSpecies: ['Bacterium Aurasus', 'Bacterium Informem'],
+        );
+        const complete = SurveyBody(
+          id: 3,
+          name: '$_sys 3',
+          scanned: true,
+          mapped: true,
+          scanValue: 250,
+          mapValue: 2000,
+          bio: 1,
+          genuses: [
+            SurveyGenus(
+              id: _stratum,
+              name: 'Stratum',
+              symbol: _tectonicas,
+              samples: 3,
+              codexScanned: true,
+            ),
+          ],
+        );
+
+        Future<void> render(final SurveyBody updated) => tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SurveyView(
+                survey: SystemSurvey(
+                  system: _sys,
+                  honked: true,
+                  bodyCount: 3,
+                  bodies: [second, complete, updated],
+                ),
+              ),
+            ),
+          ),
+        );
+        double y(final String panel, final int id) =>
+            tester.getTopLeft(find.byKey(ValueKey('survey-$panel-$id'))).dy;
+
+        await render(first);
+        final beforeMapping = y('map', 1);
+        final beforeBio = y('bio', 1);
+        expect(beforeMapping, lessThan(y('map', 2)));
+        expect(y('map', 2), lessThan(y('map', 3)));
+        expect(y('bio', 2), lessThan(beforeBio));
+        expect(beforeBio, lessThan(y('bio', 3)));
+
+        await render(
+          first.copyWith(
+            mapped: true,
+            genuses: const [
+              SurveyGenus(
+                id: r'$Codex_Ent_Bacterial_Genus_Name;',
+                name: 'Bacterium',
+                symbol: r'$Codex_Ent_Bacterial_09_Technetium_Name;',
+                samples: 3,
+                codexScanned: true,
+              ),
+            ],
+          ),
+        );
+        expect(y('map', 1), closeTo(beforeMapping, 0.001));
+        expect(y('bio', 1), closeTo(beforeBio, 0.001));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final duringMapping = y('map', 1);
+        final duringBio = y('bio', 1);
+        expect(duringMapping, greaterThan(beforeMapping));
+        expect(duringBio, greaterThan(beforeBio));
+        await tester.pumpAndSettle();
+        expect(y('map', 1), greaterThan(duringMapping));
+        expect(y('bio', 1), greaterThan(duringBio));
+        for (final panel in ['map', 'bio']) {
+          expect(y(panel, 2), lessThan(y(panel, 3)));
+          expect(y(panel, 3), lessThan(y(panel, 1)));
+        }
+      },
+    );
+
+    testWidgets(
+      'the combined credits remain visible without biological signals',
+      (tester) async {
+        await show(
+          tester,
+          const SystemSurvey(
+            system: _sys,
+            honked: true,
+            bodies: [SurveyBody(id: 1, name: '$_sys 1', scanned: true)],
+          ),
+        );
+        expect(find.byKey(const ValueKey('survey-bio')), findsNothing);
+        final footer = find.byKey(const ValueKey('survey-estimates'));
+        final text = tester.widget<Text>(footer).data;
+        expect(text, contains('community formula'));
+        expect(text, contains('Deep Space Network'));
+        expect(text, contains('Canonn'));
+        expect(
+          tester.getTopLeft(footer).dy,
+          greaterThan(
+            tester
+                .getBottomLeft(find.byKey(const ValueKey('survey-bodies')))
+                .dy,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'the orbital tree keeps axes aligned and scrolls with a mouse',
+      (tester) async {
+        const survey = SystemSurvey(
+          system: _sys,
+          address: _address,
+          honked: true,
+          bodyCount: 30,
+          bodies: [
+            SurveyBody(
+              id: 101,
+              name: '$_sys A 1',
+              mapped: true,
+              wasMapped: false,
+              bio: 2,
+            ),
+          ],
+        );
+        final map = SystemMap(
+          name: _sys,
+          address: _address,
+          bodies: [
+            for (var n = 26; n > 0; n--)
+              SystemBody(
+                id: 100 + n,
+                name: '$_sys A $n',
+                kind: BodyKind.planet,
+                radiusKm: n == 1 ? 1700 : 68000,
+                parents: [
+                  if (n <= 2) const BodyParent('Null', 90),
+                  const BodyParent('Star', 1),
+                  const BodyParent('Null', 0),
+                ],
+              ),
+            const SystemBody(
+              id: 1,
+              name: '$_sys A',
+              kind: BodyKind.star,
+              parents: [BodyParent('Null', 0)],
+            ),
+            const SystemBody(
+              id: 2,
+              name: '$_sys B',
+              kind: BodyKind.star,
+              parents: [BodyParent('Null', 0)],
+            ),
+            const SystemBody(
+              id: 50,
+              name: '$_sys A 1 a',
+              kind: BodyKind.planet,
+              parents: [BodyParent('Planet', 101), BodyParent('Star', 1)],
+            ),
+            const SystemBody(
+              id: 51,
+              name: '$_sys A 1 a a',
+              kind: BodyKind.planet,
+              parents: [BodyParent('Planet', 50), BodyParent('Planet', 101)],
+            ),
+          ],
+        );
+        await show(tester, survey, size: const Size(920, 640), map: map);
+        Finder body(final String kind, final int id) =>
+            find.byKey(ValueKey('orbit-body-$kind-$id'));
+        Finder glyph(final String kind, final int id) => find.descendant(
+          of: body(kind, id),
+          matching: find.byType(BodyGlyph),
+        );
+        Offset axis(final String kind, final int id) =>
+            tester.getCenter(glyph(kind, id));
+        final bar = find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollbar &&
+              widget.scrollbarOrientation == ScrollbarOrientation.bottom,
+        );
+        final scrollbar = tester.widget<Scrollbar>(bar);
+        final scroll = scrollbar.controller!;
+        expect(scrollbar.scrollbarOrientation, ScrollbarOrientation.bottom);
+        expect(scroll.position.maxScrollExtent, greaterThan(400));
+        expect(body('barycentre', 0), findsNothing);
+        expect(body('barycentre', 90), findsNothing);
+        expect(axis('star', 1).dx, axis('star', 2).dx);
+        expect(axis('star', 2).dy, greaterThan(axis('star', 1).dy));
+        expect(axis('planet', 101).dx, greaterThan(axis('star', 1).dx));
+        expect(axis('planet', 101).dy, closeTo(axis('planet', 102).dy, 0.001));
+        expect(tester.getSize(glyph('star', 1)).width, 78);
+        expect(tester.getSize(glyph('planet', 50)).width, 33);
+        expect(
+          tester.getSize(glyph('planet', 102)).width,
+          greaterThan(tester.getSize(glyph('planet', 101)).width),
+        );
+        expect(axis('planet', 102).dx, lessThan(axis('planet', 110).dx));
+        expect(axis('planet', 50).dx, axis('planet', 101).dx);
+        expect(axis('planet', 50).dy, greaterThan(axis('planet', 101).dy));
+        expect(axis('planet', 51).dx, greaterThan(axis('planet', 50).dx));
+        expect(axis('planet', 51).dy, closeTo(axis('planet', 50).dy, 0.001));
+
+        final target = body('planet', 101);
+        expect(
+          find.descendant(of: target, matching: find.byType(Icon)),
+          findsNothing,
+        );
+        final label = find.descendant(of: target, matching: find.text('A 1'));
+        expect(tester.widget<Text>(label).style!.color, EdnaTheme.ok);
+        final dimmed = find.descendant(
+          of: body('planet', 102),
+          matching: find.byType(Opacity),
+        );
+        expect(tester.widget<Opacity>(dimmed).opacity, 0.6);
+        expect(
+          find.descendant(of: dimmed, matching: find.text('A 2')),
+          findsOneWidget,
+        );
+        final radius = BodyGlyph.discRadius(
+          BodyKind.planet,
+          tester.getSize(glyph('planet', 101)).width,
+        );
+        expect(
+          tester.getTopLeft(label).dy - axis('planet', 101).dy - radius,
+          closeTo(6, 0.1),
+        );
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        final details = find.byKey(const ValueKey('orbit-body-details'));
+        expect(
+          find.descendant(
+            of: details,
+            matching: find.text('Mapped · First to map'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: details,
+            matching: find.text('0 of 2 logged in Codex'),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+
+        final start = tester.getTopLeft(bar) + const Offset(450, 30);
+        Future<void> wheel(final Offset delta) async {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              kind: PointerDeviceKind.mouse,
+              position: start,
+              scrollDelta: delta,
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await wheel(const Offset(0, 200));
+        expect(scroll.offset, 0);
+        await wheel(const Offset(120, 0));
+        expect(scroll.offset, 120);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await wheel(const Offset(0, 120));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        expect(scroll.offset, 240);
+        for (var drag = 0; drag < 8; drag++) {
+          await tester.dragFrom(
+            start,
+            const Offset(-380, 0),
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(scroll.offset, scroll.position.maxScrollExtent);
+        expect(axis('planet', 126).dx, lessThan(tester.getTopRight(bar).dx));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('mixed barycentres branch through lines alone', (tester) async {
+      const survey = SystemSurvey(
+        system: _sys,
+        address: _address,
+        honked: true,
       );
-      final map = find.byKey(const ValueKey('survey-map'));
-      final bio = find.byKey(const ValueKey('survey-bio'));
-      expect(tester.getTopLeft(bio).dy, tester.getTopLeft(map).dy);
-      expect(
-        tester.getTopLeft(bio).dx,
-        greaterThan(tester.getTopRight(map).dx),
+      final map = SystemMap(
+        name: _sys,
+        address: _address,
+        bodies: [
+          const SystemBody(
+            id: 1,
+            name: '$_sys A',
+            kind: BodyKind.star,
+            parents: [BodyParent('Null', 0)],
+          ),
+          const SystemBody(
+            id: 2,
+            name: '$_sys B',
+            kind: BodyKind.star,
+            parents: [BodyParent('Null', 0)],
+          ),
+          for (var n = 1; n <= 22; n++)
+            SystemBody(
+              id: 100 + n,
+              name: '$_sys A $n',
+              kind: BodyKind.planet,
+              parents: const [BodyParent('Star', 1), BodyParent('Null', 0)],
+            ),
+          const SystemBody(
+            id: 10,
+            name: '$_sys AB 1',
+            kind: BodyKind.planet,
+            parents: [BodyParent('Null', 20), BodyParent('Null', 0)],
+          ),
+          const SystemBody(
+            id: 11,
+            name: '$_sys AB 2',
+            kind: BodyKind.planet,
+            parents: [BodyParent('Null', 20), BodyParent('Null', 0)],
+          ),
+          const SystemBody(
+            id: 12,
+            name: '$_sys AB 1 a',
+            kind: BodyKind.planet,
+            parents: [BodyParent('Null', 20), BodyParent('Null', 0)],
+          ),
+        ],
       );
-      final estimates = find.byKey(const ValueKey('survey-estimates'));
-      expect(
-        tester.getTopLeft(estimates).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(bio).dy),
+      await show(tester, survey, size: const Size(920, 640), map: map);
+      Finder body(final String kind, final int id) =>
+          find.byKey(ValueKey('orbit-body-$kind-$id'));
+      Offset axis(final String kind, final int id) => tester.getCenter(
+        find.descendant(of: body(kind, id), matching: find.byType(BodyGlyph)),
       );
-      expect(
-        tester.getTopLeft(estimates).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(map).dy),
+      final diagram = find.descendant(
+        of: find.byType(SystemOrbits),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.child is Stack,
+        ),
       );
-      final text = tester.widget<Text>(estimates).data;
-      expect(text, contains('Mapping values are estimated'));
-      expect(text, contains('Canonn provides base payouts'));
+      final origin = tester.getTopLeft(diagram);
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(diagram)
+          .painter!
+          .paint(canvas, tester.getSize(diagram));
+      final lines = [
+        for (final record in canvas.invocations)
+          if (record.invocation.memberName == #drawPath)
+            for (final metric
+                in (record.invocation.positionalArguments.first as Path)
+                    .computeMetrics())
+              (
+                origin + metric.getTangentForOffset(0)!.position,
+                origin + metric.getTangentForOffset(metric.length)!.position,
+              ),
+      ];
+      final stellarJunction = lines
+          .singleWhere(
+            (line) =>
+                line.$1.dx < axis('star', 1).dx &&
+                (line.$1.dy - axis('planet', 10).dy).abs() < 0.001 &&
+                line.$2.dx > axis('star', 1).dx,
+          )
+          .$1;
+      final planetaryJunction = lines
+          .singleWhere(
+            (line) => (line.$2 - axis('planet', 12)).distance < 0.001,
+          )
+          .$1;
+      expect(stellarJunction.dy, greaterThan(axis('star', 1).dy));
+      expect(stellarJunction.dy, lessThan(axis('star', 2).dy));
+      expect(axis('star', 1).dx, axis('star', 2).dx);
+      expect(axis('planet', 10).dy, closeTo(stellarJunction.dy, 0.001));
+      expect(axis('planet', 10).dy, closeTo(axis('planet', 11).dy, 0.001));
+      expect(planetaryJunction.dx, greaterThan(axis('planet', 10).dx));
+      expect(planetaryJunction.dx, lessThan(axis('planet', 11).dx));
+      expect(axis('planet', 12).dx, closeTo(planetaryJunction.dx, 0.001));
+      expect(axis('planet', 12).dy, greaterThan(axis('planet', 10).dy));
+      final bar = find.byType(Scrollbar);
+      final scroll = tester.widget<Scrollbar>(bar).controller!;
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(axis('planet', 122).dx, lessThan(tester.getTopRight(bar).dx));
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is BodyGlyph && widget.kind == BodyKind.barycentre,
+        ),
+        findsNothing,
+      );
     });
 
-    testWidgets('predictions and progress show the species and base payouts', (
+    testWidgets('bio predictions belong to their signal and sort by payout', (
       tester,
     ) async {
       final t = surveyed()..apply(oxygenWorld());
@@ -460,17 +1315,41 @@ void main() {
         160,
         scrollable: vertical,
       );
-      expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsOneWidget);
-      t.apply(codex(_tectonicasLime));
-      await show(tester, t.survey);
-      await tester.scrollUntilVisible(
-        find.text('Stratum Tectonicas - Lime'),
-        160,
-        scrollable: vertical,
+      final stratumPrediction = find.text('Stratum Tectonicas · 19,010,800 CR');
+      final bacteriumPrediction = find.text('Bacterium Volu · 7,774,700 CR');
+      expect(
+        tester.getTopLeft(stratumPrediction).dy,
+        lessThan(tester.getTopLeft(bacteriumPrediction).dy),
       );
+      t
+        ..apply(
+          signals(2, 2, [
+            {
+              'Genus': r'$Codex_Ent_Bacterial_Genus_Name;',
+              'Genus_Localised': 'Bacterium',
+            },
+            {'Genus': _stratum, 'Genus_Localised': 'Stratum'},
+          ]),
+        )
+        ..apply(codex(_tectonicasLime));
+      await show(tester, t.survey);
+      final stratum = find.text('Stratum Tectonicas - Lime');
+      await tester.scrollUntilVisible(stratum, 160, scrollable: vertical);
+      final bacterium = find.byKey(
+        const ValueKey(r'survey-genus-2-$Codex_Ent_Bacterial_Genus_Name;'),
+      );
+      expect(
+        tester.getTopLeft(stratum).dy,
+        lessThan(tester.getTopLeft(bacterium).dy),
+      );
+      expect(
+        find.descendant(of: bacterium, matching: bacteriumPrediction),
+        findsOneWidget,
+      );
+      expect(stratumPrediction, findsNothing);
       expect(find.text('19,010,800 CR'), findsOneWidget);
       expect(find.byTooltip('Codex logged'), findsOneWidget);
-      expect(find.byTooltip('0/3 samples'), findsOneWidget);
+      expect(find.byTooltip('0/3 samples'), findsNWidgets(2));
       expect(find.text('1 of 2 logged in Codex'), findsOneWidget);
       expect(find.text('0 of 2 analysed'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -484,7 +1363,10 @@ void main() {
         ..apply(ev('FSDJump', {'StarSystem': _sys, 'SystemAddress': _address}));
       await show(tester, t.survey);
       expect(find.text('Honken!'), findsOneWidget);
-      expect(find.text('Kartieren'), findsOneWidget);
+      expect(
+        find.textContaining('Löse den Entdeckungsscanner aus'),
+        findsOneWidget,
+      );
     });
   });
 }

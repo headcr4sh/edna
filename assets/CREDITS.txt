@@ -58,6 +58,10 @@
   source: https://github.com/kayahr/exploration-helper
   author: Klaus Reimer
   license: MIT upstream; inspiration
+- filename: lib/system_map/body_value.dart (cartographics payout estimates)
+  source: https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/
+  author: MattG and contributors to the Exploration value formulae thread
+  license: no licence stated. E.D.N.A. implements the formulas independently
 - filename: (web client) fonts/fallback/**, fetched at build time by tool/web_fallback_fonts.cmake
   source: https://fonts.google.com (Noto fonts, Roboto)
   author: The Noto Project Authors, Adobe, Google, The Roboto Project Authors

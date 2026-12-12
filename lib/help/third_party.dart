@@ -111,6 +111,13 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://canonn.science',
   ),
   ThirdPartyCredit(
+    name: 'Exploration value formulae',
+    author: 'MattG and Frontier Forums contributors',
+    license: 'Community research, no licence stated',
+    url:
+        'https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/',
+  ),
+  ThirdPartyCredit(
     name: 'Exobiology habitat observations',
     author: 'Deep Space Network',
     license: 'Website',

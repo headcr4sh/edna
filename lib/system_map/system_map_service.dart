@@ -41,27 +41,25 @@ class SystemMapService {
   void _update() {
     final session = _session;
     if (session == null) return;
-    final tracked = session.tracker.toMap();
-    if (tracked == null) {
+    final tracker = session.tracker;
+    final name = tracker.systemName;
+    if (name == null) {
       session.setSystemMap(null);
       return;
     }
     // EDSM is asked once for every system the player enters - not for
     // those the start replays of the journal passes on the way.
-    if (_requestedSystem != tracked.name && !session.isLoading) {
-      _requestedSystem = tracked.name;
+    if (_requestedSystem != name && !session.isLoading) {
+      _requestedSystem = name;
       _edsm = null;
       _edsmSystem = null;
-      unawaited(_fetch(tracked.name));
+      unawaited(_fetch(name));
     }
-    final edsm = _edsmSystem == tracked.name ? _edsm : null;
+    final edsm = _edsmSystem == name ? _edsm : null;
     session.setSystemMap(
-      SystemMap(
-        name: tracked.name,
-        address: tracked.address,
-        bodyCount: tracked.bodyCount ?? edsm?.bodyCount,
-        allBodiesFound: tracked.allBodiesFound,
-        bodies: SystemMap.mergeBodies(edsm?.bodies ?? const [], tracked.bodies),
+      tracker.toMap(
+        edsmBodyCount: edsm?.bodyCount,
+        edsmBodies: edsm?.bodies ?? const [],
         edsm: edsm?.status ?? EdsmStatus.unknown,
       ),
     );

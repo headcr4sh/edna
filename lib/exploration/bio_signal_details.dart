@@ -1,0 +1,237 @@
+import 'package:edna/exploration/bio_catalogue.dart';
+import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/exploration/survey_value.dart';
+import 'package:edna/l10n/numbers.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Survey progress, identified organisms and habitat matches for one body.
+class BioSignalDetails extends StatelessWidget {
+  const BioSignalDetails({
+    super.key,
+    required this.body,
+    this.inlineStatus = false,
+  });
+
+  final SurveyBody body;
+
+  /// Shows the Codex and sampling status as text inside a body card.
+  final bool inlineStatus;
+
+  @override
+  Widget build(final BuildContext context) {
+    final b = body;
+    final small = Theme.of(context).textTheme.bodySmall;
+    final candidates = b.possibleSpecies
+      ..sort((a, b) {
+        final byValue = b.value.compareTo(a.value);
+        return byValue != 0 ? byValue : a.name.compareTo(b.name);
+      });
+    final knownGenera = {
+      for (final g in b.genuses) g.species?.genus ?? bioSymbol(g.id),
+    };
+    final signals =
+        [
+          for (final (index, g) in b.genuses.indexed)
+            (
+              index: index,
+              organism: g,
+              payout: bioSignalPayout(g, candidates),
+              candidates: [
+                if (g.symbol == null)
+                  for (final candidate in candidates)
+                    if (candidate.genus == bioSymbol(g.id)) candidate,
+              ],
+            ),
+        ]..sort((a, b) {
+          final byValue = (b.payout?.high ?? -1).compareTo(
+            a.payout?.high ?? -1,
+          );
+          return byValue != 0 ? byValue : a.index.compareTo(b.index);
+        });
+    final unassigned = candidates.where((c) => !knownGenera.contains(c.genus));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 12,
+          children: [
+            Text(
+              tr('{done} of {total} analysed', {
+                'done': b.analysed,
+                'total': b.bio,
+              }),
+              style: TextStyle(
+                color: b.analysed >= b.bio ? EdnaTheme.ok : EdnaTheme.orange,
+                fontSize: 12,
+              ),
+            ),
+            Text(
+              tr('{done} of {total} logged in Codex', {
+                'done': b.codexScanned,
+                'total': b.bio,
+              }),
+              style: TextStyle(
+                color: b.codexScanned >= b.bio
+                    ? EdnaTheme.ok
+                    : EdnaTheme.orange,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+        if (b.genuses.isEmpty)
+          Text(
+            b.mapped
+                ? tr('Genera not known yet.')
+                : tr('Map it to learn its genera.'),
+            style: small,
+          ),
+        for (final (:organism, :candidates, :payout, index: _) in signals)
+          _BioSignal(
+            key: ValueKey(
+              'survey-genus-${b.id}-${organism.id}${organism.symbol ?? ''}',
+            ),
+            organism: organism,
+            candidates: candidates,
+            payout: payout,
+            inlineStatus: inlineStatus,
+          ),
+        if (unassigned.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          _PossibleSpecies(candidates: unassigned),
+        ],
+      ],
+    );
+  }
+}
+
+class _PossibleSpecies extends StatelessWidget {
+  const _PossibleSpecies({required this.candidates});
+
+  final Iterable<BioSpecies> candidates;
+
+  @override
+  Widget build(final BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          tr('Possible species'),
+          style: small?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        for (final s in candidates)
+          Text('${s.name} · ${formatCredits(s.value)}', style: small),
+      ],
+    );
+  }
+}
+
+class _BioSignal extends StatelessWidget {
+  const _BioSignal({
+    super.key,
+    required this.organism,
+    required this.candidates,
+    required this.payout,
+    required this.inlineStatus,
+  });
+
+  final SurveyGenus organism;
+  final List<BioSpecies> candidates;
+  final PayoutRange? payout;
+  final bool inlineStatus;
+
+  String? get _payoutText {
+    if (organism.species case final species?) {
+      return formatCredits(species.value);
+    }
+    final range = payout;
+    if (range == null || candidates.length == 1) return null;
+    final (low: low, high: high) = range;
+    return low == high
+        ? tr('≈ {credits}', {'credits': formatCredits(low)})
+        : '${formatNumber(low)}–${formatCredits(high)}';
+  }
+
+  @override
+  Widget build(final BuildContext context) {
+    final g = organism;
+    final color = g.done ? EdnaTheme.ok : EdnaTheme.orange;
+    final codex = g.codexScanned ? tr('Codex logged') : tr('Codex pending');
+    final samples = tr('{count}/3 samples', {'count': g.samples});
+    final small = Theme.of(context).textTheme.bodySmall;
+    final payout = _payoutText;
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(g.identifiedName ?? g.species?.name ?? g.name),
+                if (payout != null) Text(payout, style: small),
+                if (candidates.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: _PossibleSpecies(candidates: candidates),
+                  ),
+                if (inlineStatus)
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Text(
+                        codex,
+                        style: small?.copyWith(
+                          color: g.codexScanned
+                              ? EdnaTheme.ok
+                              : EdnaTheme.label,
+                        ),
+                      ),
+                      Text(samples, style: small?.copyWith(color: color)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          if (!inlineStatus)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Tooltip(
+                  message: codex,
+                  child: Icon(
+                    g.codexScanned ? Icons.menu_book : Icons.menu_book_outlined,
+                    size: 16,
+                    color: g.codexScanned ? EdnaTheme.ok : EdnaTheme.label,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Tooltip(
+                  message: samples,
+                  child: Row(
+                    children: [
+                      for (var i = 1; i <= 3; i++)
+                        Container(
+                          width: 10,
+                          height: 10,
+                          margin: const EdgeInsets.only(left: 4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: g.samples >= i ? color : Colors.transparent,
+                            border: Border.all(color: color),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
