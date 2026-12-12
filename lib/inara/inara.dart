@@ -139,6 +139,16 @@ class Inara with ChangeNotifier {
   String? _commanderFrontierId;
   bool _isSending = false;
 
+  /// When the last batch went: the next one waits [inaraUploadInterval],
+  /// however many events are waiting - when E.D.N.A. starts with a long
+  /// session to catch up on, too.
+  DateTime? _lastSent;
+  bool get _recentlySent {
+    final last = _lastSent;
+    return last != null &&
+        DateTime.now().difference(last) < inaraUploadInterval;
+  }
+
   /// What Inara knows about the commander of this journal, `null` as long as
   /// nothing was asked or nothing is known, see [refreshProfile].
   String? profile;
@@ -196,6 +206,7 @@ class Inara with ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _pending.clear();
+    _lastSent = null;
     _commanderName = null;
     _commanderFrontierId = null;
     _checked = null;
@@ -348,9 +359,9 @@ class Inara with ChangeNotifier {
       _pending.add(event);
     }
     // A session which ends is reported at once, everything else waits for the
-    // rest of the batch.
+    // rest of the batch - and a full batch for the minute since the last.
     if (record is PlayerJournalShutdownEventRecord ||
-        _pending.length >= inaraBatchSize) {
+        (_pending.length >= inaraBatchSize && !_recentlySent)) {
       unawaited(_flush());
       return;
     }
@@ -365,6 +376,21 @@ class Inara with ChangeNotifier {
     if (_isSending || _pending.isEmpty) {
       return;
     }
+    // Taken before the first pause: events arriving meanwhile start no second
+    // flush, which would send the same events again.
+    _isSending = true;
+    try {
+      await _sendBatch();
+    } finally {
+      _isSending = false;
+    }
+    if (_pending.isNotEmpty) {
+      _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
+    }
+  }
+
+  /// Sends the oldest [inaraBatchSize] events of [_pending], see [_flush].
+  Future<void> _sendBatch() async {
     final api = await _apiFromSettings();
     if (api == null) {
       // The key is gone, so nothing of these events will ever be sent.
@@ -395,24 +421,20 @@ class Inara with ChangeNotifier {
     api
       ..commanderName = _commanderName
       ..commanderFrontierId = _commanderFrontierId;
-    final batch = List<InaraEvent>.of(_pending);
-    _pending.clear();
-    _isSending = true;
-    try {
-      // `InaraApi.send` reports what went wrong itself: events which Inara did
-      // not take are not tried again, Inara asks for that.
-      final replies = await api.send(batch);
-      if (replies.isNotEmpty) {
-        // Inara has them: never again, not even after a restart.
-        EdnaAppSettings().inaraSentUntil = batch
-            .map((final e) => e.timestamp)
-            .reduce((final a, final b) => a.isAfter(b) ? a : b);
-      }
-    } finally {
-      _isSending = false;
-    }
-    if (_pending.isNotEmpty) {
-      _timer ??= Timer(inaraUploadInterval, () => unawaited(_flush()));
+    final take = _pending.length < inaraBatchSize
+        ? _pending.length
+        : inaraBatchSize;
+    final batch = _pending.sublist(0, take);
+    _pending.removeRange(0, take);
+    _lastSent = DateTime.now();
+    // `InaraApi.send` reports what went wrong itself: events which Inara did
+    // not take are not tried again, Inara asks for that.
+    final replies = await api.send(batch);
+    if (replies.isNotEmpty) {
+      // Inara has them: never again, not even after a restart.
+      EdnaAppSettings().inaraSentUntil = batch
+          .map((final e) => e.timestamp)
+          .reduce((final a, final b) => a.isAfter(b) ? a : b);
     }
   }
 
