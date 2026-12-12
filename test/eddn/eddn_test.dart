@@ -591,12 +591,12 @@ void main() {
     test('nothing of a game newer than E.D.N.A. knows', () async {
       await enable();
       final u = upload();
-      play(u, version: '4.5.0.0');
+      play(u, version: '4.6.0.0');
       expect(u.queue, isEmpty);
-      expect(u.status.heldBack, '4.5.0.0');
+      expect(u.status.heldBack, '4.6.0.0');
       expect(
         EddnUploadStatus.tryFromJson(u.status.toJson())!.heldBack,
-        '4.5.0.0',
+        '4.6.0.0',
         reason: 'clients see it too',
       );
       play(u);

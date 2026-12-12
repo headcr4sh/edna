@@ -114,7 +114,7 @@ const Map<String, String> esNavigation = {
       '{type} ({status}): {a} contra {b}, {wa}:{wb} días ganados',
   'Find nearest…': 'Buscar el más cercano…',
   'Nearest station': 'Estación más cercana',
-  'Interstellar Factors': 'Interstellar Factors',
+  'Record Cleaner': 'Record Cleaner',
   'Material trader (raw)': 'Comerciante de materiales (materias primas)',
   'Material trader (manufactured)':
       'Comerciante de materiales (manufacturados)',
@@ -131,7 +131,7 @@ const Map<String, String> esNavigation = {
   'large pad': 'plataforma grande',
   'planetary': 'planetario',
   'ls': 'sl',
-  'Nearest Interstellar Factors': 'Interstellar Factors más cercano',
+  'Nearest Record Cleaner': 'Record Cleaner más cercano',
   'Locker': 'Taquilla',
   'Ship locker': 'Taquilla de la nave',
   'Backpack': 'Mochila',

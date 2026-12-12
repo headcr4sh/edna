@@ -27,7 +27,7 @@ enum JournalFormat {
 const (int, int) oldestSupportedGame = (4, 0);
 
 /// The newest game version whose journals E.D.N.A. was tested with.
-const (int, int) newestTestedGame = (4, 4);
+const (int, int) newestTestedGame = (4, 5);
 
 /// Major and minor of a `gameversion` like `4.4.2.1`, `3.8.0.404` or
 /// `4.0.0.1904 (beta)`; `null` if it does not start with two numbers.

@@ -6,8 +6,10 @@ enum ServiceKind {
   /// The nearest station of any kind.
   nearest,
 
-  /// Interstellar Factors Contact: pays off fines and bounties.
-  interstellarFactors,
+  /// Record Cleaner (`UnderworldContact`): pays off fines and bounties. Since
+  /// game 4.5 it replaces the Interstellar Factors Contact, and only some
+  /// criminal systems have one.
+  recordCleaner,
   materialTraderRaw,
   materialTraderManufactured,
   materialTraderEncoded,
@@ -98,9 +100,9 @@ class ServiceQuery {
         'comparison': '<=>',
       };
       switch (kind) {
-        case ServiceKind.interstellarFactors:
+        case ServiceKind.recordCleaner:
           filters['services'] = [
-            {'name': 'Interstellar Factors Contact'},
+            {'name': 'UnderworldContact'},
           ];
         case ServiceKind.materialTraderRaw:
           filters['material_trader'] = {
