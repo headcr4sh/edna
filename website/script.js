@@ -20,9 +20,14 @@
   ];
 
   const shots = document.getElementById("shots");
-  const tabs = document.querySelectorAll('.tabs [role="tab"]');
+  const tabs = document.querySelectorAll(".tabs button");
   const lightbox = document.getElementById("lightbox");
   const big = lightbox.querySelector("img");
+
+  function deviceName(device) {
+    const tab = document.querySelector('.tabs [data-device="' + device + '"]');
+    return tab ? tab.textContent : device;
+  }
 
   function show(device) {
     shots.className = "shots " + device;
@@ -36,12 +41,12 @@
         button.setAttribute("aria-label", label + ", full size");
         const img = document.createElement("img");
         img.src = src;
-        img.alt = label;
+        img.alt = label + " (" + deviceName(device) + ")";
         img.loading = "lazy";
         button.append(img);
         button.addEventListener("click", () => {
           big.src = src;
-          big.alt = label;
+          big.alt = img.alt;
           lightbox.showModal();
         });
         const caption = document.createElement("figcaption");
@@ -51,7 +56,7 @@
       }),
     );
     tabs.forEach((t) =>
-      t.setAttribute("aria-selected", String(t.dataset.device === device)),
+      t.setAttribute("aria-pressed", String(t.dataset.device === device)),
     );
   }
 

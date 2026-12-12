@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#top">Skip to content</a>
 
 <header class="topbar">
   <div class="wrap">
@@ -27,7 +28,7 @@
   </div>
 </header>
 
-<main id="top">
+<main id="top" tabindex="-1">
 
 <section class="hero">
   <div class="wrap">
@@ -210,7 +211,7 @@
       </g>
 
       <!-- Callouts -->
-      <g font-family="Oxanium, sans-serif" font-size="15" letter-spacing="3" fill="#ff7100">
+      <g font-family="Oxanium, sans-serif" font-size="21" letter-spacing="2" fill="#ff7100">
         <text x="48" y="200">TABLET · SHIP CONTROLS</text>
         <text x="1214" y="168">PHONE · GALAXY MAP</text>
         <text x="452" y="78">PC · ELITE DANGEROUS + E.D.N.A. SERVER</text>
@@ -243,7 +244,7 @@
       </div>
     </div>
 
-    <h3 style="margin-top:36px">Services and groups E.D.N.A. works with</h3>
+    <h3 class="spaced">Services and groups E.D.N.A. works with</h3>
     <ul class="community">
       <li><a href="https://www.edsm.net">EDSM</a> – the bodies and stations of systems; your travel log, if you want.</li>
       <li><a href="https://inara.cz">Inara</a> – commander profiles; your journal, if you want.</li>
@@ -312,14 +313,14 @@
     <h2>Screenshots</h2>
     <p class="intro">From an invented commander's session: missions from Lave, mining and pirate
       hunting at Leesti, and a route to Shinrarta Dezhra. Choose a device:</p>
-    <div class="tabs" role="tablist" aria-label="Device">
-      <button role="tab" data-device="desktop" aria-selected="true">Desktop</button>
-      <button role="tab" data-device="tablet_landscape" aria-selected="false">Tablet landscape</button>
-      <button role="tab" data-device="tablet_portrait" aria-selected="false">Tablet portrait</button>
-      <button role="tab" data-device="phone_portrait" aria-selected="false">Phone portrait</button>
-      <button role="tab" data-device="phone_landscape" aria-selected="false">Phone landscape</button>
+    <div class="tabs" role="group" aria-label="Device">
+      <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+      <button type="button" data-device="tablet_landscape" aria-pressed="false">Tablet landscape</button>
+      <button type="button" data-device="tablet_portrait" aria-pressed="false">Tablet portrait</button>
+      <button type="button" data-device="phone_portrait" aria-pressed="false">Phone portrait</button>
+      <button type="button" data-device="phone_landscape" aria-pressed="false">Phone landscape</button>
     </div>
-    <div class="shots desktop" id="shots" role="tabpanel"></div>
+    <div class="shots desktop" id="shots"></div>
     <noscript><p>Browse the screenshots in the
       <a href="https://github.com/headcr4sh/edna/tree/main/website/screenshots">repository</a>.</p></noscript>
   </div>
@@ -348,6 +349,7 @@
 </main>
 
 <dialog class="lightbox" id="lightbox" aria-label="Screenshot">
+  <button type="button" class="close">Close</button>
   <img alt="">
 </dialog>
 
