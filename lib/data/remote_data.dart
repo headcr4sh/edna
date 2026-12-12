@@ -45,26 +45,32 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
 /// WebSocket connection ([remote]) and never anybody else. Both keep what they
 /// got in SQLite (see [ResponseCache]), so that an answer is looked up there
 /// first and an outdated one still beats no answer when the source cannot be
-/// reached. Browsers have no SQLite and keep answers for the page's lifetime.
+/// reached. Browsers have no SQLite and keep answers in memory, for the
+/// page's lifetime, believed as long as they would be there.
 class RemoteData {
-  RemoteData({this.direct, ResponseCache? cache, bool persist = true})
-    : cache =
-          cache ??
-          (kIsWeb || !persist
-              ? null
-              : ResponseCache(
-                  file: () => ednaDataFile('remote_data.db'),
-                  // Each read names its own age, see [dataTtl]; what is
-                  // older than the oldest believed goes, see `keepFor`.
-                  maxAge: const Duration(days: 30),
-                  keepFor: const Duration(days: 30),
-                  table: 'remote_data',
-                ));
+  RemoteData({
+    this.direct,
+    this.scope,
+    ResponseCache? cache,
+    bool persist = true,
+  }) : cache =
+           cache ??
+           (kIsWeb || !persist
+               ? null
+               : ResponseCache(
+                   file: () => ednaDataFile('remote_data.db'),
+                   // Each read names its own age, see [dataTtl]; what is
+                   // older than the oldest believed goes, see `keepFor`.
+                   maxAge: const Duration(days: 30),
+                   keepFor: const Duration(days: 30),
+                   table: 'remote_data',
+                 ));
 
   static final RemoteData instance = RemoteData(
     direct: (kind, params) => kind == DataKind.screenshot
         ? readThumbnail(params)
         : _fetchers.fetch(kind, params),
+    scope: DirectFetchers.cacheScope,
   );
   static final DirectFetchers _fetchers = DirectFetchers();
 
@@ -74,8 +80,15 @@ class RemoteData {
   /// How a client gets data from its server; `null` while it has none.
   DataFetcher? remote;
 
+  /// What, besides [DataKind] and params, an answer depends on - the key it
+  /// was asked with, say - so that it is kept apart; `null` for nothing.
+  final String? Function(DataKind kind, Map<String, Object?> params)? scope;
+
   final ResponseCache? cache;
-  final Map<String, Object?> _memory = <String, Object?>{};
+
+  /// What browsers keep, with when it was got: believed as long as an answer
+  /// kept in SQLite would be.
+  final Map<String, ({DateTime at, Object? value})> _memory = {};
 
   static const _forever = Duration(days: 36500);
 
@@ -87,7 +100,9 @@ class RemoteData {
   /// otherwise from the source - and from an outdated cache entry if the
   /// source cannot be reached. Throws if there is nothing at all.
   Future<Object?> get(final DataKind kind, final Map<String, Object?> params) {
-    final key = '${kind.name}:${jsonEncode(params)}';
+    final within = scope?.call(kind, params);
+    final key =
+        '${kind.name}:${jsonEncode(params)}${within == null ? '' : ':$within'}';
     return _inFlight[key] ??= _get(key, kind, params).whenComplete(() {
       // Not `=>`: the removed future would be waited for - by itself.
       _inFlight.remove(key);
@@ -147,7 +162,10 @@ class RemoteData {
   Future<({Object? value})?> _read(final String key, final Duration age) async {
     final db = cache;
     if (db == null) {
-      return _memory.containsKey(key) ? (value: _memory[key]) : null;
+      final kept = _memory[key];
+      return kept == null || DateTime.now().difference(kept.at) > age
+          ? null
+          : (value: kept.value);
     }
     final row = await db.read(key, maxAge: age);
     return row == null ? null : (value: row['data']);
@@ -156,7 +174,7 @@ class RemoteData {
   Future<void> _write(final String key, final Object? data) async {
     final db = cache;
     if (db == null) {
-      _memory[key] = jsonDecode(jsonEncode(data));
+      _memory[key] = (at: DateTime.now(), value: jsonDecode(jsonEncode(data)));
       return;
     }
     await db.write(key, <String, Object?>{'data': data});

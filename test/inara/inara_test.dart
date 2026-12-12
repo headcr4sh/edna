@@ -252,6 +252,49 @@ void main() {
       expect(sent, hasLength(2));
     });
 
+    test(
+      'a batch carries the commander of the moment it was handed over',
+      () async {
+        answers = <Map<String, Object?>>[
+          <String, Object?>{'eventStatus': 200},
+        ];
+        final api = InaraApi(apiKey: 'key-a', commanderName: 'Telemund Ac');
+        // Handed over, then another commander - and an anonymous question -
+        // while it waits for its turn.
+        final upload = api.send(<InaraEvent>[
+          InaraEvent('addCommanderTravelFSDJump', {}),
+        ]);
+        api.commanderName = 'Hull Serena';
+        final check = api.query(
+          'getCommanderProfile',
+          <String, Object?>{},
+          anonymous: true,
+        );
+        await Future.wait<Object?>([upload, check]);
+
+        final headers = [for (final b in sent) b['header']! as Map];
+        expect(headers.first['commanderName'], 'Telemund Ac');
+        expect(headers.last.containsKey('commanderName'), isFalse);
+        expect(api.commanderName, 'Hull Serena');
+      },
+    );
+
+    test('the same question asked twice at once is sent once', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 200, 'eventData': <String, Object?>{}},
+      ];
+      final api = InaraApi(apiKey: 'key-a', cache: InaraCache());
+      await Future.wait([
+        for (var i = 0; i < 2; i++)
+          api.query(
+            'getCommanderProfile',
+            <String, Object?>{},
+            anonymous: true,
+          ),
+      ]);
+      expect(sent, hasLength(1));
+    });
+
     test('without a key nothing leaves the machine', () async {
       final api = InaraApi(apiKey: '');
 

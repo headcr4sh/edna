@@ -168,11 +168,19 @@ class InaraApi {
   final Client _http;
 
   /// Sends [events] as one batch, answering what Inara said about each of them
-  /// - an empty list when Inara did not take the batch at all.
-  Future<List<InaraReply>> send(final List<InaraEvent> events) async {
+  /// - an empty list when Inara did not take the batch at all. [anonymous]
+  /// batches carry no commander in the header.
+  ///
+  /// The header is the one of the moment of the call: the commander may be
+  /// another by the time it is the batch's turn.
+  Future<List<InaraReply>> send(
+    final List<InaraEvent> events, {
+    final bool anonymous = false,
+  }) async {
     if (events.isEmpty || apiKey.isEmpty || !ExternalAccess.allowed) {
       return const <InaraReply>[];
     }
+    final header = _header(anonymous: anonymous);
     // Two requests a minute at the most, none at all while Inara is given a
     // rest after a failure: Inara asks applications to be polite.
     try {
@@ -186,17 +194,20 @@ class InaraApi {
       return const <InaraReply>[];
     }
     try {
-      final response = await _http.post(
-        Uri.parse(inaraApiUrl),
-        headers: const <String, String>{
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode(<String, Object?>{
-          'header': _header(),
-          'events': events.map((final event) => event.toJson()).toList(),
-        }),
-      );
+      final response = await _http
+          .post(
+            Uri.parse(inaraApiUrl),
+            headers: const <String, String>{
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(<String, Object?>{
+              'header': header,
+              'events': events.map((final event) => event.toJson()).toList(),
+            }),
+          )
+          // A request which hangs would hold up every upload after it.
+          .timeout(const Duration(seconds: 30));
       final (replies, refused) = _repliesOf(response);
       if (replies == null || refused) {
         _limiter.failed(
@@ -230,33 +241,40 @@ class InaraApi {
   ///
   /// [anonymous] questions carry no commander in the header: Inara then
   /// answers about the account the key belongs to.
+  ///
+  /// The same question asked again while it is under way waits for its
+  /// answer instead of being sent once more.
   Future<InaraReply?> query(
     final String eventName,
     final Object? data, {
     final bool anonymous = false,
-  }) async {
+  }) {
     // Under the key it was asked with - by a hash of it: an answer about
     // the commander of one key is never one for another.
     final key =
         '${sha256.convert(utf8.encode(apiKey))}:'
         '${anonymous ? 'anonymous:' : ''}$eventName:${jsonEncode(data)}';
+    return _inFlight[key] ??= _query(key, eventName, data, anonymous)
+        .whenComplete(() {
+          _inFlight.remove(key);
+        });
+  }
+
+  final Map<String, Future<InaraReply?>> _inFlight = {};
+
+  Future<InaraReply?> _query(
+    final String key,
+    final String eventName,
+    final Object? data,
+    final bool anonymous,
+  ) async {
     final cached = await cache?.read(key);
     if (cached != null) {
       return InaraReply.fromJson(cached);
     }
-    final name = commanderName;
-    final id = commanderFrontierId;
-    if (anonymous) {
-      commanderName = null;
-      commanderFrontierId = null;
-    }
-    final List<InaraReply> replies;
-    try {
-      replies = await send(<InaraEvent>[InaraEvent(eventName, data)]);
-    } finally {
-      commanderName = name;
-      commanderFrontierId = id;
-    }
+    final replies = await send(<InaraEvent>[
+      InaraEvent(eventName, data),
+    ], anonymous: anonymous);
     final reply = replies.firstOrNull;
     if (reply != null) await cache?.write(key, reply.toJson());
     return reply;
@@ -265,16 +283,18 @@ class InaraApi {
   void close() => _http.close();
 
   /// Who asks: the application, the key and the commander everything is about.
-  Map<String, Object?> _header() => <String, Object?>{
-    'appName': inaraAppName,
-    'appVersion': inaraAppVersion,
-    if (isBeingDeveloped) 'isBeingDeveloped': true,
-    // Spelled this way in the documentation of the Inara API.
-    'APIkey': apiKey,
-    if (commanderName?.isNotEmpty == true) 'commanderName': commanderName,
-    if (commanderFrontierId?.isNotEmpty == true)
-      'commanderFrontierID': commanderFrontierId,
-  };
+  Map<String, Object?> _header({final bool anonymous = false}) =>
+      <String, Object?>{
+        'appName': inaraAppName,
+        'appVersion': inaraAppVersion,
+        if (isBeingDeveloped) 'isBeingDeveloped': true,
+        // Spelled this way in the documentation of the Inara API.
+        'APIkey': apiKey,
+        if (!anonymous && commanderName?.isNotEmpty == true)
+          'commanderName': commanderName,
+        if (!anonymous && commanderFrontierId?.isNotEmpty == true)
+          'commanderFrontierID': commanderFrontierId,
+      };
 
   /// What [response] says about the events of the batch - `null` if it is
   /// nothing Inara had to say about them - and whether Inara refused the

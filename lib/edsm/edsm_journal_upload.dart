@@ -5,6 +5,7 @@ import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/commander_match.dart' show CommanderMatch, sameCommander;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/network/response_cache.dart' show isRefusal;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 import 'package:edna/version.dart' show ednaServiceVersion, ednaUserAgent;
@@ -372,7 +373,12 @@ class EdsmJournalUpload with ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     if (_sending || _queue.isEmpty || !_settings.edsmSendData) return;
-    if (!ExternalAccess.allowed) return;
+    if (!ExternalAccess.allowed) {
+      // Not yet - the mode of this instance may not be known: looked at
+      // again later, not only with the next event.
+      _timer = Timer(interval, () => unawaited(flush()));
+      return;
+    }
     final commander = _queue.first.commander;
     final key = _account.apiKeyFor(commander);
     if (key == null) {
@@ -414,6 +420,9 @@ class EdsmJournalUpload with ChangeNotifier {
         take++;
       }
       final batch = [for (final e in _queue.sublist(0, take)) e.event];
+      // The queue may change while EDSM is asked - emptied, its oldest
+      // dropped: what went is taken out of it by itself, not by place.
+      final sent = Set<Map<String, dynamic>>.identity()..addAll(batch);
       final wanted = [
         for (final e in batch)
           if (!discard.contains(e['event'])) e,
@@ -438,7 +447,7 @@ class EdsmJournalUpload with ChangeNotifier {
             _setResult(EdsmUploadResult.ok);
         }
       }
-      _queue.removeRange(0, take);
+      _queue.removeWhere((final e) => sent.contains(e.event));
       _markSent(batch);
       _persist();
     } finally {
@@ -574,8 +583,23 @@ class EdsmJournalUpload with ChangeNotifier {
         );
         return const _Taken(0);
       }
+      // Refused otherwise (but for 408 and 429): sent again, it would be
+      // refused again - believed when it keeps coming. 5xx: EDSM failing,
+      // waited for.
+      if (isRefusal(response.statusCode)) {
+        return _unclear(
+          events.length,
+          'journal upload answered '
+          'HTTP ${response.statusCode}',
+        );
+      }
       if (response.statusCode != 200) return null;
-      final decoded = jsonDecode(response.body);
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(response.body);
+      } on FormatException {
+        return _unclear(events.length, 'journal answer is no JSON');
+      }
       final msgnum = decoded is Map ? decoded['msgnum'] : null;
       if (msgnum is! int) {
         return _unclear(events.length, 'journal answer not understood');
@@ -602,7 +626,7 @@ class EdsmJournalUpload with ChangeNotifier {
         case 2:
           debugPrint(
             'E.D.N.A. EDSM: ${events.length} events refused: '
-            '$msgnum ${decoded['msg']}',
+            '$msgnum ${(decoded as Map)['msg']}',
           );
           return const _Taken(0);
         default:

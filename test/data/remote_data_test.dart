@@ -28,6 +28,36 @@ void main() {
     expect(answers[0], answers[1]);
   });
 
+  test('without SQLite, an answer is believed only for its time', () async {
+    var asked = 0;
+    final data = RemoteData(
+      persist: false,
+      direct: (kind, params) async => {'n': ++asked},
+    );
+    // The log is never kept: asked anew each time.
+    await data.get(DataKind.logs, {});
+    await data.get(DataKind.logs, {});
+    expect(asked, 2);
+    // Systems are, for a day.
+    await data.get(DataKind.spanshSystems, {});
+    await data.get(DataKind.spanshSystems, {});
+    expect(asked, 3);
+  });
+
+  test('answers of another scope - another key - are kept apart', () async {
+    var asked = 0;
+    var scope = 'a';
+    final data = RemoteData(
+      persist: false,
+      scope: (kind, params) => scope,
+      direct: (kind, params) async => {'n': ++asked},
+    );
+    expect(await data.get(DataKind.edsmCommander, {'name': 'X'}), {'n': 1});
+    expect(await data.get(DataKind.edsmCommander, {'name': 'X'}), {'n': 1});
+    scope = 'b';
+    expect(await data.get(DataKind.edsmCommander, {'name': 'X'}), {'n': 2});
+  });
+
   test('errors name the host, never the address with its key', () async {
     final fetchers = DirectFetchers(
       client: MockClient(

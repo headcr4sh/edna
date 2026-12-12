@@ -400,9 +400,13 @@ class FrontierAuth with ChangeNotifier {
     }
     try {
       final renewed = await oauth.refresh(session);
+      // Logged out, or in anew, meanwhile: the renewal is of a login which
+      // is over, and must not take the place of what came after it.
+      if (!identical(_session, session)) return _session;
       _saveSession(renewed);
       return renewed;
     } on Object catch (error) {
+      if (!identical(_session, session)) return _session;
       if (error is FrontierAuthException && error.temporary) {
         // Frontier asked for a pause: the login stays, it is renewed later.
         debugPrint('E.D.N.A. Frontier: renewal postponed: ${error.message}');

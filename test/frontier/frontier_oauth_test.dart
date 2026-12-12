@@ -154,31 +154,34 @@ void main() {
       expect(frontier.tokenRequests, hasLength(1));
     });
 
-    test('a failure of Frontier itself is a pause, not a failed login', () async {
-      for (final client in <Client>[
-        FakeFrontier(tokenStatus: 502).client(),
-        MockClient((_) async => throw ClientException('no route')),
-      ]) {
-        final oauth = _oauth(httpClient: client);
-        final session = FrontierSession(
-          accessToken: 'at-old',
-          expiresAt: DateTime.now(),
-          refreshToken: 'rt-old',
-        );
+    test(
+      'a failure of Frontier itself is a pause, not a failed login',
+      () async {
+        for (final client in <Client>[
+          FakeFrontier(tokenStatus: 502).client(),
+          MockClient((_) async => throw ClientException('no route')),
+        ]) {
+          final oauth = _oauth(httpClient: client);
+          final session = FrontierSession(
+            accessToken: 'at-old',
+            expiresAt: DateTime.now(),
+            refreshToken: 'rt-old',
+          );
 
-        await expectLater(
-          oauth.refresh(session),
-          throwsA(
-            isA<FrontierAuthException>().having(
-              (e) => e.temporary,
-              'temporary',
-              isTrue,
+          await expectLater(
+            oauth.refresh(session),
+            throwsA(
+              isA<FrontierAuthException>().having(
+                (e) => e.temporary,
+                'temporary',
+                isTrue,
+              ),
             ),
-          ),
-        );
-        expect(oauth.backoff.waiting, isTrue);
-      }
-    });
+          );
+          expect(oauth.backoff.waiting, isTrue);
+        }
+      },
+    );
 
     test(
       'keeps nothing but the name of the account details Frontier sends',

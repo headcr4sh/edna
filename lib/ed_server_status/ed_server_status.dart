@@ -146,8 +146,9 @@ class ServerStatus with ChangeNotifier {
           'code': response.statusCode,
         });
       }
-    } on Exception catch (e) {
-      // Not reached, or no answer in time: asked again after a pause.
+    } on Object catch (e) {
+      // Not reached, no answer in time, or one that cannot be read: asked
+      // again after a pause.
       backoff.failed();
       newStatus._message = e.toString();
     } finally {

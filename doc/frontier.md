@@ -74,8 +74,9 @@ something changed (e.g. the market after docking) and not more than needed.
 
 - Every answer but the market's is cached (`FrontierCache`), "nothing
   there" (204, 404) and "no game account" (422) as well, for the age of the
-  endpoint; no endpoint is asked again within a minute
-  (`CapiService.minGap`); the market - only of use while docked there - is
+  endpoint; no endpoint is asked at Frontier again within a minute
+  (`CompanionApi.minGap`: within it the cache answers, however old), and
+  one asked again while a request to it is under way waits for its answer; the market - only of use while docked there - is
   asked 5 s after a live docking, and not cached; everything else every 30 minutes (`CapiService`, the only periodic
   refresh); nothing while the journal is replayed.
 - The host is the one of the game the journal reports (`capiHostFor`, from
@@ -95,8 +96,9 @@ wait, for as long as `Retry-After` says.
   (30 s) and when they cannot be reached. A token renewal Frontier postpones
   keeps the login.
 - Galnet and the news of Frontier's CMS are asked only when their page is
-  opened, through `RemoteData` (15 minutes, 1 hour); a failure is not
-  cached, nor waited out.
+  opened, through `RemoteData` (15 minutes, 1 hour); a refusal (4xx) is
+  cached as long as an answer, other failures are neither cached nor
+  waited out.
 
 ### No game account
 *Not in Frontier's documents.* E.D.N.A. takes a CAPI `422` as a Frontier
@@ -137,7 +139,8 @@ account without an Elite Dangerous game account.
 - Renewed a minute before it runs out (`FrontierSession.isExpired`), once
   however many requests want it at the same time (`FrontierAuth._renew`):
   a second renewal with the same refresh token would fail. A renewal
-  Frontier refuses asks the player to log in again.
+  Frontier refuses asks the player to log in again; one which comes back
+  after the player logged out, or in anew, is thrown away.
 
 ## Known gaps
 

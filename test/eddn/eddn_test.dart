@@ -611,6 +611,25 @@ void main() {
       u.stop();
     });
 
+    test('switched off while a message is sent: nothing breaks', () async {
+      await enable();
+      final u = EddnUpload(
+        client: () => MockClient((request) async {
+          settings.eddnSendData = false;
+          while (settings.eddnSendData) {
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
+          return http.Response('OK', 200);
+        }),
+        settings: settings,
+      )..listenTo(PlayerJournalEventRecordSource.empty());
+      play(u);
+      expect(u.queue, hasLength(1));
+      await u.flush();
+      expect(u.queue, isEmpty);
+      u.stop();
+    });
+
     test('kept when EDDN is away, dropped when it refuses', () async {
       await enable();
       final u = upload();

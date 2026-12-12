@@ -56,7 +56,8 @@ that is added later as an opt-in with its own rules here.
   not asked again for at least its `Retry-After` (a day at most), at least
   1 min, doubling up to 30 min while it keeps answering so; the same after
   any other 5xx (`RateLimiter`, `lib/network/rate_limiter.dart`,
-  `DirectFetchers._ravenProject`).
+  `DirectFetchers._ravenProject`). An answer - a project, or `404` for
+  none - ends the doubling.
 - What it shows is named as Raven Colonial's count, next to the game's own
   figures, and links to the project.
 

@@ -150,6 +150,29 @@ void main() {
       expect(asked, hasLength(1));
     });
 
+    test('an endpoint is asked at Frontier once a minute at most', () async {
+      var asked = 0;
+      final api = CompanionApi(
+        client: () => MockClient((request) async {
+          asked++;
+          return http.Response(jsonEncode(profile), 200);
+        }),
+        token: () async => 't',
+        cache: MemoryCache(),
+      );
+      // Asked twice at once: one request, one answer for both.
+      final both = await Future.wait([
+        api.get(CapiEndpoint.profile, maxAge: Duration.zero),
+        api.get(CapiEndpoint.profile, maxAge: Duration.zero),
+      ]);
+      expect(both.map((a) => a.outcome), everyElement(CapiOutcome.ok));
+      expect(asked, 1);
+      // Asked anew a moment later: the cache answers.
+      final again = await api.get(CapiEndpoint.profile, maxAge: Duration.zero);
+      expect(again.outcome, CapiOutcome.ok);
+      expect(asked, 1);
+    });
+
     test('tells an account without a game account apart', () async {
       final answer = await CompanionApi(
         client: () => MockClient((_) async => http.Response('', 422)),
@@ -173,6 +196,8 @@ void main() {
           }),
           token: () async => 't',
           cache: MemoryCache(),
+          // Asked anew at once: the gap between requests is another test.
+          minGap: Duration.zero,
         );
         expect((await api.get(CapiEndpoint.fleetCarrier)).outcome, outcome);
         expect((await api.get(CapiEndpoint.fleetCarrier)).outcome, outcome);
@@ -199,6 +224,8 @@ void main() {
         }),
         token: () async => 't',
         cache: MemoryCache(),
+        // Asked anew at once: the gap between requests is another test.
+        minGap: Duration.zero,
       );
       await api.get(CapiEndpoint.fleetCarrier);
       await api.get(CapiEndpoint.fleetCarrier);

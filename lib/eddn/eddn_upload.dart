@@ -305,7 +305,12 @@ class EddnUpload with ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     if (_sending || _queue.isEmpty || !_settings.eddnSendData) return;
-    if (!ExternalAccess.allowed) return;
+    if (!ExternalAccess.allowed) {
+      // Not yet - the mode of this instance may not be known: looked at
+      // again later, not only with the next event.
+      _timer = Timer(const Duration(minutes: 1), () => unawaited(flush()));
+      return;
+    }
     _sending = true;
     if (_persistTimer != null) _persist();
     try {
@@ -323,12 +328,12 @@ class EddnUpload with ChangeNotifier {
             _retryLater(pause: blockedPause);
             return;
           case _Outcome.sent:
-            _queue.removeAt(0);
+            _remove(message);
             _sent++;
             _backoff = Duration.zero;
             _setResult(EddnUploadResult.ok);
           case _Outcome.refused:
-            _queue.removeAt(0);
+            _remove(message);
             _refused++;
             _setResult(EddnUploadResult.refused);
         }
@@ -338,6 +343,11 @@ class EddnUpload with ChangeNotifier {
       _sending = false;
     }
   }
+
+  /// Takes [message] out of the queue - by itself, not by its place: while
+  /// it was sent, the queue may have been emptied or lost its oldest.
+  void _remove(final Map<String, dynamic> message) =>
+      _queue.removeWhere((final m) => identical(m, message));
 
   /// Whether [message] is older than [maxDelay], by the time of its event.
   static bool _stale(final Map<String, dynamic> message) {
@@ -357,6 +367,9 @@ class EddnUpload with ChangeNotifier {
             ? const Duration(minutes: 15)
             : _backoff * 2);
     _setResult(EddnUploadResult.failed);
+    // An event while the message was sent may have set a timer of its own,
+    // with the pause before this one: it would cut this one short.
+    _timer?.cancel();
     _timer = Timer(_backoff, () => unawaited(flush()));
   }
 
