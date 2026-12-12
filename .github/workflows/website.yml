@@ -54,33 +54,32 @@ jobs:
       - name: Name the latest release in the list of versions
         env:
           GH_TOKEN: ${{ github.token }}
+        # Without a stable release, `latest` is left out: nothing to download.
         run: |
           file=website/.well-known/edna/client-versions.json
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
-            --jq '.tag_name' 2>/dev/null | sed 's/^v//') || latest=""
-          if [ -n "$latest" ]; then
-            jq --arg v "$latest" '.latest = $v' "$file" > "$file.new"
-            mv "$file.new" "$file"
+          if tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq '.tag_name' 2>/dev/null); then
+            latest=${tag#v}
+          else
+            latest=""
           fi
+          if [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            jq --arg v "$latest" '.latest = $v' "$file" > "$file.new"
+          else
+            jq 'del(.latest)' "$file" > "$file.new"
+          fi
+          mv "$file.new" "$file"
           cat "$file"
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
-      # Packed here, not by actions/upload-pages-artifact, which leaves out
-      # dot folders: .well-known/edna/client-versions.json is the kill switch
-      # of the app, see lib/network/client_versions.dart. GitHub Pages builds
-      # nothing with Jekyll from an artifact, so the folder is served as is.
-      - name: Pack the website
-        run: >-
-          tar --dereference --hard-dereference --directory website
-          -cvf "$RUNNER_TEMP/artifact.tar" --exclude=.git --exclude=.github .
-
-      - uses: actions/upload-artifact@v4
+      # With the dot folders: .well-known/edna/client-versions.json is the
+      # kill switch of the app, see lib/network/client_versions.dart. GitHub
+      # Pages builds nothing with Jekyll from an artifact: served as it is.
+      - uses: actions/upload-pages-artifact@v5
         with:
-          name: github-pages
-          path: ${{ runner.temp }}/artifact.tar
-          retention-days: 1
-          if-no-files-found: error
+          path: website
+          include-hidden-files: true
 
   deploy:
     name: Deploy to GitHub Pages
@@ -91,4 +90,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
