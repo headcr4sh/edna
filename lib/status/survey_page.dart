@@ -278,13 +278,17 @@ class SurveyView extends StatelessWidget {
     if (map.edsm == EdsmStatus.notKnown) {
       return tr('This system is not listed in EDSM.');
     }
-    if (map.edsm == EdsmStatus.unavailable) {
-      return tr('Could not check whether EDSM lists this system.');
-    }
     final bodies = map.bodies.where((final b) => b.countsForDiscovery);
     final listed = bodies.where((final b) => b.knownToEdsm).length;
+    final stale = map.edsm == EdsmStatus.stale;
+    if (map.edsm == EdsmStatus.unavailable || (stale && listed == 0)) {
+      return tr('Could not check whether EDSM lists this system.');
+    }
+    if (listed == 0) {
+      return tr('EDSM has no body scans for this system yet.');
+    }
     final count = formatNumber(listed);
-    if (map.edsm == EdsmStatus.stale) {
+    if (stale) {
       return tr('EDSM bodies loaded from cache: {count}', {'count': count});
     }
     final total = survey.bodyCount ?? map.bodyCount;

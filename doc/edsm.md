@@ -67,7 +67,7 @@ seconds; going over is answered with `429`. EDSM tells in
 - Bodies and nearby systems are asked for once per system entered, not while
   the journal is replayed. With the star catalogue downloaded, nearby systems
   are not asked for at all.
-- Body responses that report an unlisted system or an incomplete body list are reused for 15 minutes. Explore uses the same lookup as the system map. It detects gaps from the body count or from journal scans of bodies absent from the EDSM list.
+- Empty and incomplete body lists are reused for 15 minutes. Explore uses the same lookup as the system map. It distinguishes an unlisted system from a listed system with no body scans and detects gaps from the body count or from journal scans of bodies absent from the EDSM list.
 
 ### Nightly dumps: download once, then only what is new
 *Nightly dumps page.* EDSM publishes the systems it knows as files made once

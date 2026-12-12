@@ -722,6 +722,23 @@ void main() {
           name: _sys,
           address: _address,
           edsm: EdsmStatus.ok,
+          bodyCount: 21,
+          bodies: [missing],
+        ),
+      );
+      expect(
+        find.text('EDSM has no body scans for this system yet.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('EDSM only lists'), findsNothing);
+      expect(find.text('This system is not listed in EDSM.'), findsNothing);
+      await show(
+        tester,
+        arrived,
+        map: const SystemMap(
+          name: _sys,
+          address: _address,
+          edsm: EdsmStatus.ok,
           bodyCount: 3,
           bodies: [...listed, missing],
         ),

@@ -49,6 +49,8 @@ const Map<String, String> deSurvey = {
   'Genera not known yet.': 'Gattungen noch nicht bekannt.',
   'Map it to learn its genera.':
       'Kartiere ihn, um seine Gattungen zu erfahren.',
+  'EDSM has no body scans for this system yet.':
+      'Für dieses System liegen bei EDSM noch keine Scans von Himmelskörpern vor.',
   'EDSM only lists {known} of {total} bodies for this system.':
       'EDSM listet nur {known} von {total} Körpern in diesem System.',
   'EDSM body data incomplete ({count} loaded)':

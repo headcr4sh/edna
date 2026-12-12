@@ -51,6 +51,8 @@ const Map<String, String> esSurvey = {
   '{done} of {total} analysed': '{done} de {total} analizados',
   'Genera not known yet.': 'Aún no se conocen los géneros.',
   'Map it to learn its genera.': 'Cartografíalo para conocer sus géneros.',
+  'EDSM has no body scans for this system yet.':
+      'EDSM aún no tiene escaneos de cuerpos de este sistema.',
   'EDSM only lists {known} of {total} bodies for this system.':
       'EDSM solo tiene registrados {known} de {total} cuerpos en este sistema.',
   'EDSM body data incomplete ({count} loaded)':

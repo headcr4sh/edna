@@ -386,7 +386,7 @@ void main() {
   );
 
   test(
-    'an expired negative EDSM answer is refreshed on the next visit',
+    'expired EDSM answers without bodies are refreshed on the next visit',
     () async {
       final dir = Directory.systemTemp.createTempSync('edna_edsm_missing');
       final now = DateTime.now();
@@ -419,6 +419,16 @@ void main() {
         expect(refreshed.status, EdsmStatus.ok);
         expect(refreshed.bodyCount, 32);
         expect(requests, 3);
+
+        clock = now.subtract(const Duration(minutes: 16));
+        await cache.write('bodies:colonia', const {
+          'name': 'Colonia',
+          'bodyCount': null,
+          'bodies': [],
+        });
+        clock = now;
+        expect((await api.bodies('Colonia')).bodyCount, 32);
+        expect(requests, 4);
       } finally {
         api.close();
         await cache.close();

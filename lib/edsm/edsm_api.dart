@@ -83,8 +83,7 @@ class EdsmApi {
       // An upload may fill a gap much sooner than a complete list changes.
       final listed = cached.bodies.where((final b) => b.countsForDiscovery);
       final incomplete =
-          cached.status == EdsmStatus.notKnown ||
-          (cached.bodyCount ?? 0) > listed.length;
+          listed.isEmpty || (cached.bodyCount ?? 0) > listed.length;
       if (cached.status != EdsmStatus.unavailable &&
           (!incomplete ||
               DateTime.now().difference(fresh.at) <= _incompleteBodiesTtl)) {

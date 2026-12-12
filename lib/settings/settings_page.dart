@@ -395,8 +395,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: tr('HUD Effects'),
             description: Text(
               tr(
-                'Lets the HUD glow and move like the one of the '
-                'cockpit. Off, everything is still.',
+                'Adds glow to the HUD and animates the backdrop and page transitions.',
               ),
             ),
             trailing: Switch(

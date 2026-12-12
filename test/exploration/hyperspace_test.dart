@@ -11,6 +11,8 @@ import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_fx.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -153,6 +155,10 @@ void main() {
       source.controller.add(_start(time.add(const Duration(seconds: 1))));
       await tester.pump();
       expect(find.byType(FrameshiftView), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('frameshift-background'))),
+        tester.getRect(find.byType(SurveyPage)),
+      );
       expect(find.text('Sol'), findsOneWidget);
       expect(find.text('Alpha Test'), findsOneWidget);
       expect(find.text('5 ly'), findsOneWidget);
@@ -223,6 +229,83 @@ void main() {
       expect(find.text('Honk!'), findsOneWidget);
     },
   );
+
+  testWidgets('Explore animates the tunnel with HUD effects switched off', (
+    tester,
+  ) async {
+    final oldStill = HudFx.still;
+    final oldEnabled = HudFx.enabled.value;
+    HudFx.still = false;
+    HudFx.enabled.value = false;
+    addTearDown(() {
+      HudFx.enabled.value = oldEnabled;
+      HudFx.still = oldStill;
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+
+    final leg = HyperspaceLeg(
+      startedAt: DateTime.utc(2026, 12, 12),
+      origin: 'Outopps BT-U d2-9',
+      destination: 'Outopps LO-K c8-0',
+      distanceLy: 38,
+      starClass: 'K',
+    );
+    final state = GameStateMessage(
+      loading: false,
+      running: true,
+      status: Status.fromServer(
+        online: true,
+        flags: 1 << 30,
+        flags2: 0,
+        guiFocus: 0,
+      ),
+      journal: const {},
+      sections: {'hyperspace': leg.toJson()},
+    );
+    final session = SessionStorage()..applyServerState(state);
+    final journal = PlayerJournal()..followServer(state);
+    addTearDown(() {
+      journal.followLocal();
+      session.applyServerState(null);
+    });
+
+    Future<void> show({required final bool reduceMotion}) => tester.pumpWidget(
+      MaterialApp(
+        theme: EdnaTheme.darkTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reduceMotion),
+          child: child!,
+        ),
+        home: const SurveyPage(),
+      ),
+    );
+
+    Future<List<int>> frame() async => (await tester.runAsync(() async {
+      final tunnel = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const ValueKey('frameshift-background')),
+      );
+      final image = await tunnel.toImage(pixelRatio: 0.25);
+      try {
+        return (await image.toByteData())!.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    }))!;
+
+    await show(reduceMotion: false);
+    final first = await frame();
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(await frame(), isNot(orderedEquals(first)));
+
+    await show(reduceMotion: true);
+    final still = await frame();
+    await tester.pump(const Duration(milliseconds: 520));
+    expect(await frame(), orderedEquals(still));
+  });
 
   test('arrival ends the hyperspace record', () {
     final time = DateTime.now().toUtc();

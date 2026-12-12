@@ -156,10 +156,8 @@ const Map<String, String> itSettings = {
   'Not asked yet': 'Non ancora richiesto',
   'Expert': 'Esperto',
   'HUD Effects': 'Effetti HUD',
-  'Lets the HUD glow and move like the one of the cockpit. Off, everything is '
-          'still.':
-      "Fa brillare e muovere l'HUD come quello del cockpit. Se disattivato, "
-      'tutto resta fermo.',
+  'Adds glow to the HUD and animates the backdrop and page transitions.':
+      "Fa brillare l'HUD e anima lo sfondo e le transizioni tra le pagine.",
   'Expert Settings': 'Impostazioni avanzate',
   'Shows the settings which rarely need a change, like the Frontier login of '
           'a server.':

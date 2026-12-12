@@ -165,10 +165,8 @@ const Map<String, String> esSettings = {
   'Not asked yet': 'Aún no consultado',
   'Expert': 'Experto',
   'HUD Effects': 'Efectos del HUD',
-  'Lets the HUD glow and move like the one of the cockpit. Off, '
-          'everything is still.':
-      'Hace que el HUD brille y se mueva como el de la cabina. Desactivado, '
-      'todo queda quieto.',
+  'Adds glow to the HUD and animates the backdrop and page transitions.':
+      'Hace brillar el HUD y anima el fondo y las transiciones entre páginas.',
   'Expert Settings': 'Ajustes avanzados',
   'Shows the settings which rarely need a change, like the Frontier '
           'login of a server.':

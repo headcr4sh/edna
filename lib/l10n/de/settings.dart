@@ -105,8 +105,8 @@ const Map<String, String> deSettings = {
   'Not asked yet': 'Noch nicht abgefragt',
   'Expert': 'Experte',
   'HUD Effects': 'HUD-Effekte',
-  'Lets the HUD glow and move like the one of the cockpit. Off, everything is still.':
-      'Lässt das HUD leuchten und sich bewegen wie das des Cockpits. Aus, steht alles still.',
+  'Adds glow to the HUD and animates the backdrop and page transitions.':
+      'Lässt das HUD leuchten und animiert den Hintergrund und die Seitenübergänge.',
   'Expert Settings': 'Experteneinstellungen',
   'Shows the settings which rarely need a change, like the Frontier login of a server.':
       'Zeigt Einstellungen, die selten geändert werden müssen, etwa die Frontier-Anmeldung eines Servers.',

@@ -133,9 +133,8 @@ const Map<String, String> frSettings = {
   'Not asked yet': 'Pas encore demandé',
   'Expert': 'Expert',
   'HUD Effects': 'Effets du HUD',
-  'Lets the HUD glow and move like the one of the cockpit. Off, everything is still.':
-      'Fait briller et bouger le HUD comme celui du cockpit. Désactivé, '
-      'tout reste immobile.',
+  'Adds glow to the HUD and animates the backdrop and page transitions.':
+      'Fait briller le HUD et anime l’arrière-plan et les transitions entre les pages.',
   'Expert Settings': 'Paramètres experts',
   'Shows the settings which rarely need a change, like the Frontier login of a server.':
       'Affiche les paramètres rarement modifiés, comme la connexion '
