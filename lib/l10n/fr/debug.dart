@@ -29,11 +29,14 @@ const Map<String, String> frDebug = {
   'No address yet': 'Pas encore d’adresse',
   'This device': 'Cet appareil',
   'Unresolved': 'Non résolu',
-  'What E.D.N.A. says, and every request to the services it talks to with the answer. API keys and tokens are never shown. The log is kept for a while, but never takes more than 100 MB.':
+  'What E.D.N.A. says, and every request to the services it talks to '
+          'with the answer. API keys and tokens are never shown. The log is '
+          'kept for a while, but never takes more than 100 MB. A client talks '
+          'to its server alone and shows the log of its server too.':
       'Ce qu’E.D.N.A. signale, et chaque requête aux services avec lesquels '
       'il communique, avec la réponse. Les clés API et les jetons ne sont '
       'jamais affichés. Le journal est conservé un certain temps, sans '
-      'jamais dépasser 100 Mo.',
+      'jamais dépasser 100 Mo. Un client ne communique qu’avec son serveur et affiche aussi le journal de celui-ci.',
   'The errors since E.D.N.A. was started, the latest first. An error which happened more than once is listed once, with how often.':
       'Les erreurs depuis le démarrage d’E.D.N.A., les plus récentes '
       'd’abord. Une erreur survenue plusieurs fois n’est listée qu’une '
@@ -77,4 +80,10 @@ const Map<String, String> frDebug = {
   'Newest first - show the oldest first':
       'Plus récentes d’abord - afficher les plus anciennes d’abord',
   'The newest {n} entries.': 'Les {n} entrées les plus récentes.',
+  'The E.D.N.A. server': 'Le serveur E.D.N.A.',
+  'Read the log of the server again': 'Relire le journal du serveur',
+  'The log of the E.D.N.A. server, as it sends it.':
+      'Le journal du serveur E.D.N.A., tel qu’il l’envoie.',
+  'The log of the server cannot be read: {error}':
+      'Le journal du serveur ne peut pas être lu : {error}',
 };

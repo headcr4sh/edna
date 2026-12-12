@@ -1,4 +1,4 @@
-import 'package:edna/l10n/dates.dart' show TimeDisplay;
+import 'package:edna/l10n/dates.dart' show TimeDisplay, formatDate;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -13,6 +13,9 @@ import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/frontier/frontier_oauth.dart' show frontierBuiltInClientId;
 import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
+import 'package:edna/galaxy_map/star_catalogue.dart'
+    show StarCatalogue, StarCatalogueState, StarCatalogueTask;
+import 'package:edna/l10n/numbers.dart' show formatDecimal, formatNumber;
 import 'package:edna/mcp/mcp_server.dart' show McpServer;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/inara/inara.dart' show Inara;
@@ -698,30 +701,26 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         ListenableBuilder(
           listenable: Inara(),
-          builder: (final BuildContext context, final Widget? _) =>
-              _SettingTile(
-                leading: _matchIcon(Inara().commanderMatch),
-                title: tr('Inara Profile'),
-                value:
-                    Inara().profile ??
-                    Inara().profileError ??
-                    tr('Not asked yet'),
-                description: _MatchNote(
-                  match: Inara().commanderMatch,
-                  text: Inara().commanderMatch.describe(
-                    'Inara',
-                    journal: Inara().commanderName,
-                    account: Inara().accountCommander,
-                  ),
-                  hint: tr(
-                    'The account the key belongs to. Its commander '
-                    'has to be the one of the journal, or nothing '
-                    'is sent. Tap to ask again - an answer is kept '
-                    'for ten minutes.',
-                  ),
-                ),
-                onTap: () => unawaited(Inara().refreshProfile()),
+          builder: (final BuildContext context, final Widget? _) => _SettingTile(
+            leading: _matchIcon(Inara().commanderMatch),
+            title: tr('Inara Profile'),
+            value:
+                Inara().profile ?? Inara().profileError ?? tr('Not asked yet'),
+            description: _MatchNote(
+              match: Inara().commanderMatch,
+              text: Inara().commanderMatch.describe(
+                'Inara',
+                journal: Inara().commanderName,
+                account: Inara().accountCommander,
               ),
+              hint: tr(
+                'The account the key belongs to. Its commander '
+                'has to be the one of the journal, or nothing '
+                'is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.',
+              ),
+            ),
+            onTap: () => unawaited(Inara().refreshProfile()),
+          ),
         ),
       ],
     ),
@@ -848,7 +847,95 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
     ),
+    PreferenceGroup(
+      title: tr('Star catalogue'),
+      children: [
+        ValueListenableBuilder<StarCatalogueState>(
+          valueListenable: StarCatalogue.instance.state,
+          builder: (final context, final catalogue, _) =>
+              _starCatalogueTile(catalogue),
+        ),
+      ],
+    ),
   ];
+
+  /// The catalogue of all systems EDSM knows, see [StarCatalogue].
+  Widget _starCatalogueTile(final StarCatalogueState c) {
+    final stars = StarCatalogue.instance;
+    final percent = c.progress == null
+        ? ''
+        : ' ${formatDecimal(c.progress! * 100, digits: 1)} %';
+    final value = switch (c.task) {
+      StarCatalogueTask.downloading => tr('Downloading…') + percent,
+      StarCatalogueTask.importing => tr('Importing…') + percent,
+      StarCatalogueTask.updating => tr('Updating…') + percent,
+      StarCatalogueTask.idle when c.installed =>
+        tr('{systems} systems, as of {date}', {
+          'systems': formatNumber(c.systems),
+          'date': c.dumpOf == null ? '?' : formatDate(c.dumpOf!),
+        }),
+      StarCatalogueTask.idle => tr('Not downloaded'),
+    };
+    final busy = c.task != StarCatalogueTask.idle;
+    return _SettingTile(
+      leading: const Icon(Icons.scatter_plot_outlined),
+      title: tr('All systems of EDSM'),
+      value: value,
+      description: Text(
+        [
+          tr(
+            'The place of every system EDSM knows, from its nightly dump: '
+            'the galaxy map then shows the systems around you without '
+            'asking EDSM. The download is about 4 GB; the catalogue takes '
+            'about 7 GB on disk, and building it takes up to half an hour. '
+            'Once there, it is brought up to date once a day with the '
+            'systems of the last seven days (a few MB).',
+          ),
+          if (c.dumpOf case final of?
+              when c.installed &&
+                  DateTime.now().difference(of) > const Duration(days: 7))
+            tr(
+              'Not brought up to date for more than seven days: the systems '
+              'EDSM learned since {date} and more than seven days ago are '
+              'missing until it is downloaded again.',
+              {'date': formatDate(of)},
+            ),
+          if (c.error != null) tr('Failed: {error}', {'error': c.error!}),
+        ].join('\n\n'),
+      ),
+      trailingWidth: 200,
+      trailing: Wrap(
+        spacing: 8,
+        alignment: WrapAlignment.end,
+        children: [
+          if (busy)
+            TextButton(
+              key: const ValueKey('stars-cancel'),
+              onPressed: stars.cancel,
+              child: Text(tr('Stop')),
+            )
+          else if (!c.installed)
+            TextButton(
+              key: const ValueKey('stars-install'),
+              onPressed: () => unawaited(stars.install()),
+              child: Text(tr('Download')),
+            )
+          else ...[
+            TextButton(
+              key: const ValueKey('stars-update'),
+              onPressed: () => unawaited(stars.updateIfDue(force: true)),
+              child: Text(tr('Update')),
+            ),
+            TextButton(
+              key: const ValueKey('stars-remove'),
+              onPressed: () => unawaited(stars.remove()),
+              child: Text(tr('Delete')),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   List<Widget> _aiPanels() => [
     const _NoCredentialStore(),

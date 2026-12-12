@@ -741,6 +741,11 @@ enum DataKind {
   /// Colonial's `ProjectView` E.D.N.A. shows (see `ravenProjectFields`), or
   /// `null` if no project is tracked there.
   ravenProject,
+
+  /// The log of the server itself, params `stream` (a `LogStream` name),
+  /// `search`, `limit` and `ascending`; the answer is a list of entries, see
+  /// `LogEntry.toJson`. Never cached, never fetched from the internet.
+  logs,
 }
 
 /// A client asking its server for data of [kind], answered by the

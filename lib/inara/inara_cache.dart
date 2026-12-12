@@ -3,12 +3,12 @@ import 'dart:io' show File;
 import 'package:edna/network/response_cache.dart'
     show ResponseCache, ednaDataFile;
 
-/// How long an answer of the Inara API is believed.
+/// How long an answer of the Inara API is believed - also over a restart, so
+/// that a start with a warm cache asks nothing.
 ///
-/// Inara asks applications to fetch as rarely as they can stand and its data
-/// moves with the game, so this is the shortest time E.D.N.A. waits between two
-/// questions about the same thing.
-const Duration inaraCacheTtl = Duration(minutes: 10);
+/// Inara asks applications to fetch as rarely as they can stand. What
+/// E.D.N.A. asks - whose the key is - hardly ever changes: eight hours.
+const Duration inaraCacheTtl = Duration(hours: 8);
 
 /// Where the file of `InaraCache` is looked for.
 ///

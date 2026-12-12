@@ -62,7 +62,10 @@ class LogoCache {
     _server?.client.close();
     _server = origin == null
         ? null
-        : (origin: origin, client: LoggingClient(client ?? http.Client()));
+        : (
+            origin: origin,
+            client: LoggingClient(client ?? http.Client(), ownServer: true),
+          );
     _failed.clear();
   }
 

@@ -12,6 +12,26 @@ val keyProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// The versionCode of Android, derived from the version of pubspec.yaml
+// (versionName): ((major * 1000 + minor) * 1000 + patch) * 100 + stage, the
+// stage being 99 for a release and the number of a pre-release (0.19.0-beta.2:
+// 2) - so every version is above the one before it, and a pre-release below its
+// release: 0.18.0 is 1800099. Not the build number, which counts commits (see
+// .github/workflows/build.yml) and is shown in the app. With --split-per-abi,
+// Flutter adds 1000 times the number of the ABI to it.
+fun versionCodeOf(versionName: String?): Int {
+    val match = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-([^+]+))?(?:\+.*)?$""")
+        .find(versionName ?: "") ?: return 1
+    val (major, minor, patch) = match.destructured
+    val pre = match.groupValues[4]
+    val stage = if (pre.isEmpty()) {
+        99
+    } else {
+        Regex("""(\d+)$""").find(pre)?.value?.toIntOrNull()?.coerceIn(0, 98) ?: 0
+    }
+    return ((major.toInt() * 1000 + minor.toInt()) * 1000 + patch.toInt()) * 100 + stage
+}
+
 android {
     namespace = "com.cathive.edna"
     compileSdk = flutter.compileSdkVersion
@@ -29,7 +49,7 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
+        versionCode = versionCodeOf(flutter.versionName)
         versionName = flutter.versionName
     }
 

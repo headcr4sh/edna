@@ -55,20 +55,20 @@ class CrimeView extends StatelessWidget {
               style: TextStyle(color: EdnaTheme.label),
             ),
           ),
-        // Fines and bounties are paid at Interstellar Factors.
+        // Fines and bounties are paid at a Record Cleaner (game 4.5).
         if (s.totalFines > 0 || s.totalBounties > 0)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
-                key: const ValueKey('nearest-factors'),
+                key: const ValueKey('nearest-record-cleaner'),
                 icon: const Icon(Icons.travel_explore),
-                label: Text(tr('Nearest Interstellar Factors')),
+                label: Text(tr('Nearest Record Cleaner')),
                 onPressed: () => showServiceSearch(
                   context,
                   reference: SessionStorage().galaxyMap?.current?.name,
-                  initial: ServiceKind.interstellarFactors,
+                  initial: ServiceKind.recordCleaner,
                 ),
               ),
             ),

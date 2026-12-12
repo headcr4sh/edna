@@ -1,4 +1,7 @@
+import 'package:edna/data/remote_data.dart' show DataFetcher, RemoteData;
 import 'package:edna/l10n/dates.dart';
+import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/debug/log_store.dart';
 import 'package:edna/debug/mdns_panel.dart';
@@ -35,9 +38,16 @@ class DebugView extends StatelessWidget {
         explanation: tr(
           'What E.D.N.A. says, and every request to the services it talks '
           'to with the answer. API keys and tokens are never shown. The log '
-          'is kept for a while, but never takes more than 100 MB.',
+          'is kept for a while, but never takes more than 100 MB. A client '
+          'talks to its server alone and shows the log of its server too.',
         ),
-        body: () => LogsPanel(store: store ?? LogStore.instance),
+        body: () => LogsPanel(
+          store: store ?? LogStore.instance,
+          server: RemoteData.instance.remote,
+          localStreams: ExternalAccess.allowed
+              ? LogStream.values
+              : const [LogStream.app],
+        ),
       ),
       PreferenceCategory(
         id: 'errors',
@@ -70,9 +80,22 @@ class DebugView extends StatelessWidget {
 
 /// The newest entries of one log stream, with a search.
 class LogsPanel extends StatefulWidget {
-  const LogsPanel({super.key, required this.store});
+  const LogsPanel({
+    super.key,
+    required this.store,
+    this.server,
+    this.localStreams = LogStream.values,
+  });
 
   final LogStore store;
+
+  /// How a client asks its server, for the log of the server; `null` on an
+  /// instance which follows no server.
+  final DataFetcher? server;
+
+  /// The streams of this instance shown: a client talks to nobody but its
+  /// server and only has the log of the app.
+  final List<LogStream> localStreams;
 
   /// The most entries shown.
   static const int limit = 500;
@@ -84,6 +107,15 @@ class LogsPanel extends StatefulWidget {
 class _LogsPanelState extends State<LogsPanel> {
   final TextEditingController _search = TextEditingController();
   LogStream _stream = LogStream.app;
+
+  /// Whether the log of the server is shown, see [LogsPanel.server].
+  bool _fromServer = false;
+
+  /// Why the log of the server could not be read.
+  String? _serverError;
+
+  List<LogStream> get _streams =>
+      _fromServer ? LogStream.values : widget.localStreams;
 
   /// Oldest first; else, as by default, newest first.
   bool _ascending = false;
@@ -115,14 +147,38 @@ class _LogsPanelState extends State<LogsPanel> {
     try {
       do {
         _again = false;
-        final entries = await widget.store.query(
-          _stream,
-          search: _search.text.trim(),
-          limit: LogsPanel.limit,
-          ascending: _ascending,
-        );
+        final server = widget.server;
+        List<LogEntry> entries;
+        String? error;
+        if (_fromServer && server != null) {
+          try {
+            final answer = await server(DataKind.logs, {
+              'stream': _stream.name,
+              'search': _search.text.trim(),
+              'limit': LogsPanel.limit,
+              'ascending': _ascending,
+            });
+            entries = [
+              if (answer is List)
+                for (final e in answer) ?LogEntry.fromJson(e),
+            ];
+          } on Object catch (e) {
+            entries = const [];
+            error = '$e';
+          }
+        } else {
+          entries = await widget.store.query(
+            _stream,
+            search: _search.text.trim(),
+            limit: LogsPanel.limit,
+            ascending: _ascending,
+          );
+        }
         if (!mounted) return;
-        setState(() => _entries = entries);
+        setState(() {
+          _entries = entries;
+          _serverError = error;
+        });
       } while (_again);
     } finally {
       _loading = false;
@@ -140,7 +196,7 @@ class _LogsPanelState extends State<LogsPanel> {
     final choice = HudDropdown<LogStream>(
       key: const ValueKey('log-stream'),
       value: _stream,
-      items: LogStream.values,
+      items: _streams,
       labelOf: (final s) => s.label,
       icon: Icons.filter_list,
       onChanged: (final s) {
@@ -159,9 +215,64 @@ class _LogsPanelState extends State<LogsPanel> {
         _reload();
       },
     );
+    final server = widget.server;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (server != null)
+          Padding(
+            padding: HudSearch.padding,
+            child: Row(
+              spacing: HudSearch.gap,
+              children: [
+                Expanded(
+                  child: HudDropdown<bool>(
+                    key: const ValueKey('log-source'),
+                    value: _fromServer,
+                    items: const [false, true],
+                    labelOf: (final s) =>
+                        s ? tr('The E.D.N.A. server') : tr('This device'),
+                    icon: _fromServer ? Icons.dns_outlined : Icons.devices,
+                    onChanged: (final s) {
+                      setState(() {
+                        _fromServer = s;
+                        if (!_streams.contains(_stream)) {
+                          _stream = LogStream.app;
+                        }
+                      });
+                      _reload();
+                    },
+                  ),
+                ),
+                // The log of the server is read when asked, not as it grows.
+                if (_fromServer)
+                  HudToolButton(
+                    key: const ValueKey('log-refresh'),
+                    icon: Icons.refresh,
+                    tooltip: tr('Read the log of the server again'),
+                    onPressed: _reload,
+                  ),
+              ],
+            ),
+          ),
+        if (_fromServer)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+            child: Text(
+              _serverError == null
+                  ? tr('The log of the E.D.N.A. server, as it sends it.')
+                  : tr('The log of the server cannot be read: {error}', {
+                      'error': _serverError,
+                    }),
+              key: const ValueKey('log-server-note'),
+              style: TextStyle(
+                fontSize: 12,
+                color: _serverError == null
+                    ? EdnaTheme.label
+                    : EdnaTheme.danger,
+              ),
+            ),
+          ),
         Padding(
           padding: HudSearch.padding,
           child: LayoutBuilder(

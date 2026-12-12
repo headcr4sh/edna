@@ -220,6 +220,12 @@ const Map<String, String> itApp = {
   'Community': 'Community',
   'Store': 'Store',
   'Competition': 'Concorso',
+  'Elite © 1984 David Braben & Ian Bell. Frontier © 1993 David Braben, Frontier: First Encounters © 1995 David Braben and Elite: Dangerous © 2012, 2013 Frontier Developments plc. All rights reserved.':
+      'Elite © 1984 David Braben & Ian Bell. Frontier © 1993 David Braben, Frontier: First Encounters © 1995 David Braben ed Elite: Dangerous © 2012, 2013 Frontier Developments plc. Tutti i diritti riservati.',
+  '\'Elite\', the Elite logo, the Elite: Dangerous logo, \'Frontier\' and the Frontier logo are registered trademarks of Frontier Developments plc. All rights reserved. All other trademarks and copyrights are acknowledged as the property of their respective owners.':
+      '\'Elite\', il logo di Elite, il logo di Elite: Dangerous, \'Frontier\' e il logo di Frontier sono marchi registrati di Frontier Developments plc. Tutti i diritti riservati. Tutti gli altri marchi e diritti d\'autore sono riconosciuti come proprietà dei rispettivi titolari.',
+  'E.D.N.A. is a tool of the community, not affiliated with or endorsed by Frontier Developments plc.':
+      'E.D.N.A. è uno strumento della community, non affiliato a Frontier Developments plc né approvato da essa.',
   'About E.D.N.A.': 'Informazioni su E.D.N.A.',
   'The licence could not be read.': 'Impossibile leggere la licenza.',
   'The journal is from game version {version}, older than E.D.N.A. supports. '
@@ -419,6 +425,10 @@ const Map<String, String> itApp = {
       'Ship builder con engineering dettagliato ed effetti sperimentali.',
   'Maps and statistics drawn from the data of the community.':
       'Mappe e statistiche tratte dai dati della community.',
+  'Galaxy database from the journals of commanders and EDDN: markets, '
+          'modules, factions, exobiology and trade routes. Supported by the '
+          'squadron Legion LXVI.':
+      'Database della galassia dai journal dei commander e da EDDN: market, moduli, fazioni, esobiologia e rotte commerciali. Supportato dallo squadron Legion LXVI.',
   'Books': 'Libri',
   'Novels set in the galaxy of Elite Dangerous. The links are plain links to '
           'the shop: E.D.N.A. earns nothing from them.':

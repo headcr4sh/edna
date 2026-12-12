@@ -159,6 +159,29 @@ void main() {
       expect(answer.outcome, CapiOutcome.noGameAccount);
     });
 
+    test('no carrier and no game account are kept like answers', () async {
+      for (final (status, outcome) in [
+        (204, CapiOutcome.none),
+        (404, CapiOutcome.none),
+        (422, CapiOutcome.noGameAccount),
+      ]) {
+        var asked = 0;
+        final api = CompanionApi(
+          client: () => MockClient((_) async {
+            asked++;
+            return http.Response('', status);
+          }),
+          token: () async => 't',
+          cache: MemoryCache(),
+        );
+        expect((await api.get(CapiEndpoint.fleetCarrier)).outcome, outcome);
+        expect((await api.get(CapiEndpoint.fleetCarrier)).outcome, outcome);
+        expect(asked, 1, reason: '$status is believed like an answer');
+        await api.get(CapiEndpoint.fleetCarrier, maxAge: Duration.zero);
+        expect(asked, 2, reason: 'and for as long as one');
+      }
+    });
+
     test('picks the host of the game the journal reports', () {
       expect(capiHostFor(null), 'companion.orerve.net');
       expect(capiHostFor('4.0.0.1904'), 'companion.orerve.net');

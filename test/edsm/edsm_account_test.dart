@@ -103,4 +103,50 @@ void main() {
     expect(offline.state, CommanderMatch.unavailable);
     expect(offline.apiKeyFor('Telemund Ac'), isNull);
   });
+
+  test('the answer is kept for eight hours: a restart asks nothing', () async {
+    settings.edsmApiKey = 'right';
+    commander('Telemund Ac');
+    await until(() => account.state == CommanderMatch.match);
+    expect(asked, hasLength(1));
+    account.stop();
+
+    // The next run, the same key and commander.
+    final next = EdsmAccount(client: edsm)..start(session, settings);
+    addTearDown(next.stop);
+    await until(() => next.state == CommanderMatch.match);
+    expect(next.state, CommanderMatch.match);
+    expect(asked, hasLength(1), reason: 'the answer of the last run is kept');
+    expect(EdsmAccount.checkTtl, const Duration(hours: 8));
+
+    // Asked to, EDSM is asked whatever is kept.
+    await next.recheck();
+    expect(asked, hasLength(2));
+  });
+
+  for (final (what, answer) in [
+    ('an error of EDSM', http.Response('{"msgnum":201,"msg":"no name"}', 200)),
+    ('an HTTP refusal', http.Response('', 403)),
+  ]) {
+    test('$what is kept, and nothing shared', () async {
+      var count = 0;
+      http.Client refusing() => MockClient((_) async {
+        count++;
+        return answer;
+      });
+      final first = EdsmAccount(client: refusing)..start(session, settings);
+      settings.edsmApiKey = 'right';
+      commander('Telemund Ac');
+      await until(() => first.state == CommanderMatch.mismatch);
+      expect(first.state, CommanderMatch.mismatch);
+      expect(first.apiKeyFor('Telemund Ac'), isNull);
+      first.stop();
+
+      final next = EdsmAccount(client: refusing)..start(session, settings);
+      addTearDown(next.stop);
+      await until(() => next.state == CommanderMatch.mismatch);
+      expect(next.state, CommanderMatch.mismatch);
+      expect(count, 1);
+    });
+  }
 }

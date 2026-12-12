@@ -313,14 +313,16 @@ void main() {
         entries.where((e) => e.kind == CodexKind.galaxy && e.name == 'None'),
         isEmpty,
       );
-      // Anarchy is a government and a security level.
-      expect(
-        searchCodex(
-          entries,
-          'Anarchy',
-        ).where((e) => e.kind == CodexKind.galaxy),
-        hasLength(2),
+      // Since game 4.5, the government Anarchy is called Criminal and the
+      // security level Anarchy Un-Policed.
+      bool listed(final String name, final String detail) => entries.any(
+        (e) =>
+            e.kind == CodexKind.galaxy && e.name == name && e.detail == detail,
       );
+      expect(listed('Criminal', 'Government'), isTrue);
+      expect(listed('Anarchy', 'Government'), isFalse);
+      expect(listed('Un-Policed', 'Security'), isTrue);
+      expect(listed('High Criminal', 'Security'), isTrue);
       final stratum = entries.singleWhere(
         (e) =>
             e.kind == CodexKind.codex &&

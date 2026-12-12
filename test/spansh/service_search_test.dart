@@ -40,11 +40,11 @@ void main() {
     );
     expect(
       const ServiceQuery(
-        ServiceKind.interstellarFactors,
+        ServiceKind.recordCleaner,
         'Sol',
       ).toRequest()['filters'],
       containsPair('services', [
-        {'name': 'Interstellar Factors Contact'},
+        {'name': 'UnderworldContact'},
       ]),
     );
     expect(
@@ -122,7 +122,7 @@ void main() {
     expect(find.text('From Sol'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('service-kind')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Interstellar Factors').last);
+    await tester.tap(find.text('Record Cleaner').last);
     await tester.pumpAndSettle();
     expect(asked, hasLength(2));
     await tester.tap(

@@ -1,3 +1,4 @@
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:io' show Directory, File, Platform;
 
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -46,7 +47,7 @@ File inputBindingsCustomFile() {
   }
   final String edCustomBindingsPath;
   if (Platform.isWindows) {
-    final userHomePath = Platform.environment['USERPROFILE'];
+    final userHomePath = HostEnvironment.variables()['USERPROFILE'];
     if (userHomePath == null || userHomePath.isEmpty) {
       throw Exception('Variable %USERPROFILE% has not been set');
     }
@@ -61,7 +62,7 @@ File inputBindingsCustomFile() {
       'Custom.4.2.binds',
     );
   } else if (Platform.isLinux) {
-    final userHomePath = Platform.environment['HOME'];
+    final userHomePath = HostEnvironment.variables()['HOME'];
     if (userHomePath == null || userHomePath.isEmpty) {
       throw Exception('Variable \$HOME has not been set');
     }

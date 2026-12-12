@@ -72,7 +72,9 @@ challenge `S256`) and no client secret; scopes `auth capi`.
 *Community notes.* The CAPI is slow and limited; ask an endpoint only when
 something changed (e.g. the market after docking) and not more than needed.
 
-- Every answer is cached (`FrontierCache`); an endpoint is not asked again
+- Every answer is cached (`FrontierCache`), "nothing there" (204, 404) and
+  "no game account" (422) as well, for the age of the endpoint; an endpoint
+  is not asked again
   within a minute (`CapiService.minGap`); the market is asked 5 s after
   docking; everything else every 30 minutes (`CapiService`, the only periodic
   refresh); nothing while the journal is replayed.

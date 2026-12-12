@@ -289,4 +289,18 @@ const Map<String, String> frNetwork = {
           'device is created':
       'le périphérique est occupé, les codes de touches ne peuvent être '
       'enregistrés qu’avant la création du périphérique',
+  // The kill switch, see `ClientVersions`.
+  'E.D.N.A. {version} has been switched off.':
+      'E.D.N.A. {version} a été désactivé.',
+  'Its developers found a fault in this version and switched it off. '
+          'It sends nothing to any service any more. Please install a newer '
+          'version.':
+      'Ses développeurs ont trouvé un défaut dans cette version et l’ont '
+      'désactivée. Elle n’envoie plus rien à aucun service. Veuillez '
+      'installer une version plus récente.',
+  'Download E.D.N.A.': 'Télécharger E.D.N.A.',
+  // A newer version, see `UpdateBanner`.
+  'E.D.N.A. {latest} is available; this is {version}.':
+      'E.D.N.A. {latest} est disponible ; cette version est la {version}.',
+  'Dismiss': 'Masquer',
 };

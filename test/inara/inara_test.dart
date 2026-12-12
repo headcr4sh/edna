@@ -12,7 +12,8 @@ import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/inara/inara.dart' show Inara, inaraEventOf;
 import 'package:edna/inara/inara_api.dart'
     show InaraApi, InaraEvent, inaraApiUrl, inaraHttpClient;
-import 'package:edna/inara/inara_cache.dart' show InaraCache, inaraCacheFile;
+import 'package:edna/inara/inara_cache.dart'
+    show InaraCache, inaraCacheFile, inaraCacheTtl;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 
@@ -177,6 +178,11 @@ void main() {
       expect(header.containsKey('isBeingDeveloped'), isFalse);
     });
 
+    test('what Inara answers is believed for eight hours', () {
+      expect(inaraCacheTtl, const Duration(hours: 8));
+      expect(InaraCache().maxAge, inaraCacheTtl);
+    });
+
     test('an answer is asked for once and kept', () async {
       answers = <Map<String, Object?>>[
         <String, Object?>{
@@ -205,23 +211,20 @@ void main() {
         reason: 'the second question is answered out of SQLite',
       );
 
-      // And what Inara refused is not believed: it is asked again.
+      // What Inara refused is kept as well: asked again, it would refuse
+      // again.
       answers = <Map<String, Object?>>[
         <String, Object?>{'eventStatus': 400, 'eventStatusText': 'bad key'},
       ];
-      expect(
-        await api.query('getCommanderProfile', <String, Object?>{
-          'searchName': 'Nobody',
-        }),
-        isNull,
-      );
-      expect(
-        await api.query('getCommanderProfile', <String, Object?>{
-          'searchName': 'Nobody',
-        }),
-        isNull,
-      );
-      expect(sent, hasLength(3));
+      for (var i = 0; i < 2; i++) {
+        final refused = await api.query(
+          'getCommanderProfile',
+          <String, Object?>{'searchName': 'Nobody'},
+        );
+        expect(refused?.status, 400);
+        expect(refused?.isOk, isFalse);
+      }
+      expect(sent, hasLength(2));
     });
 
     test('without a key nothing leaves the machine', () async {
@@ -376,22 +379,9 @@ void main() {
 
       journal.emit(_commander);
       journal.emit(_jump);
-      // The match a test before left behind is no answer: wait for the
-      // question, too.
-      await until(
-        () => sent.isNotEmpty && Inara().commanderMatch == CommanderMatch.match,
-      );
-      // The key is checked as soon as the journal names its commander, so
-      // that a wrong key is reported early - but nothing of the journal goes.
-      expect(
-        [
-          for (final batch in sent)
-            for (final event in batch['events']! as List)
-              (event as Map)['eventName'],
-        ],
-        ['getCommanderProfile'],
-        reason: 'uploads are off until the player says otherwise',
-      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // Without uploads Inara is not asked at all, not even whose the key is.
+      expect(sent, isEmpty, reason: 'uploads are off until the player says so');
 
       EdnaAppSettings().inaraSendData = true;
       // The journal of the test is older than the test: the player said yes

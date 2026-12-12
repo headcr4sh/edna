@@ -36,9 +36,31 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Nothing is built which does not pass the analyzer and the tests. The
+  # tests are self-contained (see test/flutter_test_config.dart): they need
+  # nothing but the checkout (SQLite comes with the sqlite3 package).
+  test:
+    name: Analyze and test
+    needs: check
+    if: needs.check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter analyze
+
+      - run: flutter test
+
   build:
     name: ${{ matrix.name }}
-    needs: check
+    needs: [check, test]
     if: needs.check.outputs.exists == 'false'
     runs-on: ${{ matrix.os }}
     defaults:
@@ -80,6 +102,8 @@ jobs:
           echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           # The build number is the number of commits up to this one, so it
           # grows with every commit as long as the history is not rewritten.
+          # It is shown in the app; the versionCode of Android is derived from
+          # the version instead, see android/app/build.gradle.kts.
           echo "number=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v6
@@ -87,6 +111,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Gradle's downloads are kept between runs: Maven Central is not
+          # asked for all of them again (it answers 429 to busy runners).
+          cache: gradle
 
       # flutter-action unpacks the SDK with `unzip`, which the
       # windows-2025-vs2026 runner image no longer ships.
@@ -235,6 +262,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # To start the website again, see below.
+      actions: write
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -270,4 +299,14 @@ jobs:
           case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
           gh release create "v${VERSION}" release/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "E.D.N.A. ${VERSION}" --generate-notes $prerelease
+            --title "${VERSION}" --generate-notes $prerelease
+
+      # The website names the latest release in the list of versions the app
+      # reads (.well-known/edna/client-versions.json): published again now
+      # that the downloads exist. Releases made with the token of a workflow
+      # start no workflow by themselves; a dispatch does.
+      - name: Publish the website again
+        if: ${{ !contains(needs.check.outputs.version, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run website.yml --repo "$GITHUB_REPOSITORY" --ref main

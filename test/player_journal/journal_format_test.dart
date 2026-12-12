@@ -16,12 +16,13 @@ void main() {
     expect(journalFormatOf('4.0.0.1904'), JournalFormat.supported);
     expect(journalFormatOf('3.8.0.404'), JournalFormat.outdated);
     expect(journalFormatOf('2.4'), JournalFormat.outdated);
-    expect(journalFormatOf('4.5.0.0'), JournalFormat.newer);
+    expect(journalFormatOf('4.5.0.0'), JournalFormat.supported);
+    expect(journalFormatOf('4.6.0.0'), JournalFormat.newer);
     expect(journalFormatOf('5.0.0.0 (beta)'), JournalFormat.newer);
     expect(journalFormatOf(''), JournalFormat.unknown);
     expect(journalFormatOf(null), JournalFormat.unknown);
     expect(journalFormatNotice('4.4.2.1'), isNull);
-    expect(journalFormatNotice('4.5.0.0'), contains('4.5.0.0'));
+    expect(journalFormatNotice('4.6.0.0'), contains('4.6.0.0'));
     expect(journalFormatNotice('3.8.0.404'), contains('older'));
   });
 
@@ -40,7 +41,7 @@ void main() {
     final reports = <String>[];
     PlayerJournalEventRecord.reportProblem = reports.add;
     currentJournalFormat = JournalFormat.newer;
-    currentJournalGameVersion = '4.5.0.0';
+    currentJournalGameVersion = '4.6.0.0';
     // A known event in a shape E.D.N.A. cannot read.
     PlayerJournalEventRecord.fromJson({
       'timestamp': '2026-12-08T12:00:00Z',
@@ -49,7 +50,7 @@ void main() {
     });
     expect(reports, hasLength(1));
     expect(reports.single, contains('expected'));
-    expect(reports.single, contains('4.5.0.0'));
+    expect(reports.single, contains('4.6.0.0'));
   });
 
   test('a Fileheader sets the format as it is parsed, told once', () {
@@ -60,12 +61,12 @@ void main() {
         'timestamp': '2026-12-08T12:00:00Z',
         'event': 'Fileheader',
         'part': 1,
-        'gameversion': '4.5.0.0',
+        'gameversion': '4.6.0.0',
         'build': 'r1 ',
       });
     }
     expect(currentJournalFormat, JournalFormat.newer);
-    expect(currentJournalGameVersion, '4.5.0.0');
+    expect(currentJournalGameVersion, '4.6.0.0');
     expect(reports, hasLength(1));
     expect(reports.single, contains('newer than E.D.N.A. knows'));
     // Told once, not twice over.
@@ -78,7 +79,7 @@ void main() {
       'MusicTrack': {'changed': true},
     });
     expect(reports, hasLength(2));
-    expect(reports.last, contains('4.5.0.0, newer than E.D.N.A. knows'));
+    expect(reports.last, contains('4.6.0.0, newer than E.D.N.A. knows'));
 
     // A supported journal: nothing is told, and the format is reset.
     PlayerJournalEventRecord.fromJson({

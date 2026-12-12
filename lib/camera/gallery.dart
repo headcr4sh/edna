@@ -1,3 +1,4 @@
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:convert' show base64Encode;
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -67,7 +68,8 @@ Directory? picturesDirectory([final Directory? journal]) {
     );
   }
   final home =
-      Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+      HostEnvironment.variables()['HOME'] ??
+      HostEnvironment.variables()['USERPROFILE'];
   return home == null
       ? null
       : Directory(

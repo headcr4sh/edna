@@ -70,6 +70,19 @@ flutter run        # or: make linux, make webclient
 flutter test
 ```
 
+## Android
+
+From 0.18.0 on, the APKs of the releases are signed with the release key of
+E.D.N.A., whose certificate has this SHA-256 fingerprint:
+
+```
+90:3D:02:39:E9:97:89:53:AC:BE:B4:9E:A3:48:EE:C6:E5:4F:D8:C4:09:EA:1B:37:75:D6:BF:17:B1:FF:79:5C
+```
+
+Check a download with `apksigner verify --print-certs edna-android-….apk`.
+Earlier APKs were signed with a key of their build only: uninstall such a
+version before installing 0.18.0 or later.
+
 ## Links
 
 - [Elite Dangerous Player Journal](https://elite-journal.readthedocs.io/en/latest/)

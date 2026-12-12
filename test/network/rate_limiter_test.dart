@@ -180,4 +180,25 @@ void main() {
     expect(inaraLimiter.firstPause, const Duration(minutes: 5));
     expect(inaraLimiter.maxPause, const Duration(hours: 1));
   });
+
+  test('a pause is told, and one of an earlier run kept', () {
+    fakeAsync((async) {
+      final told = <DateTime?>[];
+      final l = limiter(async)..onBlocked = told.add;
+      l.failed(retryAfter: const Duration(hours: 1));
+      expect(told.single, start.add(const Duration(hours: 1)));
+
+      // The next run starts with what was told.
+      final next = limiter(async)..blockUntil(told.single!);
+      expect(next.waiting, isTrue);
+      expect(next.acquire, throwsA(isA<RateLimited>()));
+      async.elapse(const Duration(hours: 1));
+      expect(next.waiting, isFalse);
+
+      // A pause over is no pause; a new key ends one.
+      limiter(async).blockUntil(start);
+      l.reset();
+      expect(told.last, isNull);
+    });
+  });
 }

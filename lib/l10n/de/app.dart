@@ -219,6 +219,12 @@ const Map<String, String> deApp = {
   'Community': 'Community',
   'Store': 'Shop',
   'Competition': 'Gewinnspiel',
+  'Elite © 1984 David Braben & Ian Bell. Frontier © 1993 David Braben, Frontier: First Encounters © 1995 David Braben and Elite: Dangerous © 2012, 2013 Frontier Developments plc. All rights reserved.':
+      'Elite © 1984 David Braben & Ian Bell. Frontier © 1993 David Braben, Frontier: First Encounters © 1995 David Braben und Elite: Dangerous © 2012, 2013 Frontier Developments plc. Alle Rechte vorbehalten.',
+  '\'Elite\', the Elite logo, the Elite: Dangerous logo, \'Frontier\' and the Frontier logo are registered trademarks of Frontier Developments plc. All rights reserved. All other trademarks and copyrights are acknowledged as the property of their respective owners.':
+      '„Elite“, das Elite-Logo, das Elite: Dangerous-Logo, „Frontier“ und das Frontier-Logo sind eingetragene Marken von Frontier Developments plc. Alle Rechte vorbehalten. Alle anderen Marken und Urheberrechte werden als Eigentum ihrer jeweiligen Inhaber anerkannt.',
+  'E.D.N.A. is a tool of the community, not affiliated with or endorsed by Frontier Developments plc.':
+      'E.D.N.A. ist ein Werkzeug der Community, nicht mit Frontier Developments plc verbunden und nicht von ihr unterstützt.',
   'About E.D.N.A.': 'Über E.D.N.A.',
   'The licence could not be read.': 'Die Lizenz konnte nicht gelesen werden.',
   'The journal is from game version {version}, older than E.D.N.A. '
@@ -376,6 +382,10 @@ const Map<String, String> deApp = {
       'Schiffsplaner mit detailliertem Engineering und experimentellen Effekten.',
   'Maps and statistics drawn from the data of the community.':
       'Karten und Statistiken aus den Daten der Gemeinschaft.',
+  'Galaxy database from the journals of commanders and EDDN: markets, '
+          'modules, factions, exobiology and trade routes. Supported by the '
+          'squadron Legion LXVI.':
+      'Galaxie-Datenbank aus den Journalen der Commander und EDDN: Märkte, Module, Fraktionen, Exobiologie und Handelsrouten. Unterstützt vom Geschwader Legion LXVI.',
   'Books': 'Bücher',
   'Novels set in the galaxy of Elite Dangerous. The links are plain links to the shop: E.D.N.A. earns nothing from them.':
       'Romane aus der Galaxie von Elite Dangerous. Die Links führen ohne '

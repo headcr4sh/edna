@@ -25,12 +25,14 @@ import 'package:edna/version.dart' show ednaVersion;
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/state_sections.dart' show StateSections;
+import 'package:edna/debug/log_store.dart' show LogStore;
 import 'package:edna/network/protocol.dart'
     show
         HostileRequestMessage,
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
+        DataKind,
         DataRequestMessage,
         DataResultMessage,
         DeviceNameMessage,
@@ -185,6 +187,10 @@ class WebsocketServer {
   @visibleForTesting
   static int listenPort = ednaPreferredPort;
 
+  /// The address listened at; `null` for all interfaces, IPv4 and IPv6. The
+  /// tests listen at the loop-back interface alone.
+  static InternetAddress? bindAddress;
+
   bool get isRunning => _server != null;
   int? get port => _server?.port;
 
@@ -258,22 +264,32 @@ class WebsocketServer {
       _tlsContext = context;
       // Dual-stack, so that IPv4 and IPv6 clients can both connect; hosts
       // without IPv6 only listen on IPv4.
-      try {
+      final only = bindAddress;
+      if (only != null) {
         server = await HttpServer.bindSecure(
-          InternetAddress.anyIPv6,
-          listenPort,
-          context,
-          requestClientCertificate: true,
-          v6Only: false,
-        );
-      } on SocketException catch (e) {
-        debugPrint('E.D.N.A. WS: no IPv6 on port $listenPort ($e).');
-        server = await HttpServer.bindSecure(
-          InternetAddress.anyIPv4,
+          only,
           listenPort,
           context,
           requestClientCertificate: true,
         );
+      } else {
+        try {
+          server = await HttpServer.bindSecure(
+            InternetAddress.anyIPv6,
+            listenPort,
+            context,
+            requestClientCertificate: true,
+            v6Only: false,
+          );
+        } on SocketException catch (e) {
+          debugPrint('E.D.N.A. WS: no IPv6 on port $listenPort ($e).');
+          server = await HttpServer.bindSecure(
+            InternetAddress.anyIPv4,
+            listenPort,
+            context,
+            requestClientCertificate: true,
+          );
+        }
       }
     } catch (e) {
       // The player reads about it at the Frontier login, which needs this
@@ -297,7 +313,8 @@ class WebsocketServer {
     _advertisedAddresses = await MdnsManager.localHostAddresses();
     _ipv6Addresses = await MdnsManager.localHostIpv6Addresses();
     debugPrint(
-      'E.D.N.A. WS: listening on https://0.0.0.0:${server.port}; '
+      'E.D.N.A. WS: listening on https://${server.address.address}:'
+      '${server.port}; '
       'manual endpoints: '
       '${reachableEndpoints.isEmpty ? '<none detected>' : reachableEndpoints.join(', ')}',
     );
@@ -884,7 +901,10 @@ class WebsocketServer {
     try {
       result = DataResultMessage(
         request.id,
-        data: await RemoteData.instance.get(request.kind, request.params),
+        // The log of this server is no data of the internet: never cached.
+        data: request.kind == DataKind.logs
+            ? await LogStore.instance.answer(request.params)
+            : await RemoteData.instance.get(request.kind, request.params),
       );
     } on Object catch (error) {
       result = DataResultMessage(request.id, error: '$error');

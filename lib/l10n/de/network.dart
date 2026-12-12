@@ -283,4 +283,18 @@ const Map<String, String> deNetwork = {
           'device is created':
       'das Gerät ist belegt, Tastencodes können nur registriert werden, '
       'bevor das Gerät erstellt wird',
+  // The kill switch, see `ClientVersions`.
+  'E.D.N.A. {version} has been switched off.':
+      'E.D.N.A. {version} wurde abgeschaltet.',
+  'Its developers found a fault in this version and switched it off. '
+          'It sends nothing to any service any more. Please install a newer '
+          'version.':
+      'Die Entwickler haben einen Fehler in dieser Version gefunden und sie '
+      'abgeschaltet. Sie sendet nichts mehr an irgendeinen Dienst. Bitte '
+      'installiere eine neuere Version.',
+  'Download E.D.N.A.': 'E.D.N.A. herunterladen',
+  // A newer version, see `UpdateBanner`.
+  'E.D.N.A. {latest} is available; this is {version}.':
+      'E.D.N.A. {latest} ist verfügbar; dies ist {version}.',
+  'Dismiss': 'Ausblenden',
 };

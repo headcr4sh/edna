@@ -101,11 +101,9 @@ const Map<String, String> itSettings = {
       'inviato nulla.',
   'Inara API Key': 'Chiave API di Inara',
   'The account the key belongs to. Its commander has to be the one of the '
-          'journal, or nothing is sent. Tap to ask again - an answer is kept '
-          'for ten minutes.':
+          'journal, or nothing is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.':
       "L'account a cui appartiene la chiave. Il suo commander deve essere "
-      'quello del journal, altrimenti non viene inviato nulla. Tocca per '
-      'chiedere di nuovo - una risposta vale per dieci minuti.',
+      'quello del journal, altrimenti non viene inviato nulla. Inara viene interrogato finché l\'invio è attivo, o toccando qui; una risposta vale per otto ore.',
   'edsm.net hands out an API key on its settings page. E.D.N.A. uses it only '
           'once EDSM confirmed it belongs to the commander of the journal. '
           'System data of EDSM is shown without a key, too.':
@@ -284,4 +282,20 @@ const Map<String, String> itSettings = {
       'Linux: un portachiavi come GNOME Keyring, KWallet o KeePassXC). '
       'Accessi, chiavi API e token vengono conservati solo finché E.D.N.A. '
       'resta aperto, mai in chiaro.',
+  'Star catalogue': 'Catalogo stellare',
+  'Downloading…': 'Download in corso…',
+  'Importing…': 'Importazione in corso…',
+  'Updating…': 'Aggiornamento in corso…',
+  '{systems} systems, as of {date}': '{systems} sistemi, aggiornati al {date}',
+  'Not downloaded': 'Non scaricato',
+  'All systems of EDSM': 'Tutti i sistemi di EDSM',
+  'The place of every system EDSM knows, from its nightly dump: the galaxy map then shows the systems around you without asking EDSM. The download is about 4 GB; the catalogue takes about 7 GB on disk, and building it takes up to half an hour. Once there, it is brought up to date once a day with the systems of the last seven days (a few MB).':
+      'La posizione di ogni sistema noto a EDSM, dal suo dump notturno: la mappa della galassia mostra così i sistemi intorno a te senza chiedere a EDSM. Il download è di circa 4 GB; il catalogo occupa circa 7 GB su disco e costruirlo richiede fino a mezz’ora. Poi viene aggiornato una volta al giorno con i sistemi degli ultimi sette giorni (pochi MB).',
+  'Failed: {error}': 'Non riuscito: {error}',
+  'Stop': 'Interrompi',
+  'Download': 'Scarica',
+  'Update': 'Aggiorna',
+  'Delete': 'Elimina',
+  'Not brought up to date for more than seven days: the systems EDSM learned since {date} and more than seven days ago are missing until it is downloaded again.':
+      'Non aggiornato da più di sette giorni: i sistemi che EDSM ha conosciuto dal {date} a più di sette giorni fa mancano finché non viene scaricato di nuovo.',
 };

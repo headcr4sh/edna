@@ -29,3 +29,6 @@ const String ednaVersionDisplay = ednaCommit == null
 const String ednaUserAgent =
     'E.D.N.A./${ednaVersion == 'undefined' ? '0.0.0-dev' : ednaVersion} '
     '(+https://github.com/headcr4sh/edna)';
+
+/// Where the releases of E.D.N.A. are downloaded.
+final Uri ednaReleasesUrl = Uri.https('github.com', '/headcr4sh/edna/releases');

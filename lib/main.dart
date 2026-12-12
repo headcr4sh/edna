@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/debug/log_capture.dart'
     show installLogCapture, useLogDatabase;
@@ -17,7 +18,12 @@ import './init_nonweb.dart'
     if (dart.library.html) 'init_web.dart'
     show configureApp;
 import './app.dart' show EdnaApp;
+import './app_blocked.dart' show EdnaBlockedApp;
+import './l10n/tr.dart' show TrLocale;
+import './network/client_versions.dart' show ClientVersions;
+import './network/network.dart' show MdnsManager;
 import './network/trust.dart' show EdnaTrust;
+import './network/websocket_server.dart' show WebsocketServer;
 
 Future<void> main(final List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,11 +31,6 @@ Future<void> main(final List<String> args) async {
   installLogCapture();
   // Who this instance is has to be known before any server or client starts.
   await EdnaTrust().initialize();
-  app.log(
-    'Performing platform-specific pre-launch configuration',
-    name: 'main',
-  );
-  configureApp();
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
     // Where the SQLite caches of a client live.
     mobileDataDirectory = await getDatabasesPath();
@@ -38,6 +39,27 @@ Future<void> main(final List<String> args) async {
   // smaller default would cut down a larger log.
   final settings = await EdnaAppSettings().initialize();
   await useLogDatabase(maxBytes: settings.logMaxBytes);
+  // Before anything talks to anybody: whether this version may run at all.
+  final versions = ClientVersions.instance;
+  await versions.check();
+  // Switched off while running: the services of this instance stop too.
+  versions.blocked.addListener(() {
+    if (!versions.blocked.value) return;
+    runApp(const EdnaBlockedApp());
+    unawaited(WebsocketServer().stop());
+    unawaited(MdnsManager.instance.stop());
+  });
+  versions.watch();
+  if (versions.blocked.value) {
+    TrLocale.language = settings.locale?.languageCode;
+    runApp(const EdnaBlockedApp());
+    return;
+  }
+  app.log(
+    'Performing platform-specific pre-launch configuration',
+    name: 'main',
+  );
+  configureApp();
   // Phones and tablets: hide status and navigation bars. Swiping from the
   // screen edge reveals them temporarily.
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {

@@ -44,6 +44,7 @@ class PlayerJournalLoadoutEventRecord extends PlayerJournalEventRecord {
   final int? _rebuy;
   int? get rebuy => _rebuy;
 
+  /// Missing since game 4.5: ships can no longer be hot.
   final bool? _hot;
   bool? get hot => _hot;
 

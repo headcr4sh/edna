@@ -30,13 +30,14 @@ const Map<String, String> itDebug = {
   'No address yet': 'Ancora nessun indirizzo',
   'This device': 'Questo dispositivo',
   'Unresolved': 'Non risolto',
-  'What E.D.N.A. says, and every request to the services it talks to with the '
-          'answer. API keys and tokens are never shown. The log is kept for a '
-          'while, but never takes more than 100 MB.':
+  'What E.D.N.A. says, and every request to the services it talks to '
+          'with the answer. API keys and tokens are never shown. The log is '
+          'kept for a while, but never takes more than 100 MB. A client talks '
+          'to its server alone and shows the log of its server too.':
       'Ciò che E.D.N.A. segnala, e ogni richiesta ai servizi con cui '
       'comunica, con la risposta. Chiavi API e token non vengono mai '
       "mostrati. Il log viene conservato per un po', ma non occupa mai più di "
-      '100 MB.',
+      '100 MB. Un client comunica solo con il suo server e mostra anche il log del server.',
   'The errors since E.D.N.A. was started, the latest first. An error which '
           'happened more than once is listed once, with how often.':
       "Gli errori dall'avvio di E.D.N.A., i più recenti per primi. Un errore "
@@ -81,4 +82,10 @@ const Map<String, String> itDebug = {
   'Newest first - show the oldest first':
       'Prima i più recenti - mostra prima i più vecchi',
   'The newest {n} entries.': 'Le {n} voci più recenti.',
+  'The E.D.N.A. server': 'Il server E.D.N.A.',
+  'Read the log of the server again': 'Rileggi il log del server',
+  'The log of the E.D.N.A. server, as it sends it.':
+      'Il log del server E.D.N.A., così come lo invia.',
+  'The log of the server cannot be read: {error}':
+      'Il log del server non può essere letto: {error}',
 };

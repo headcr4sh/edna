@@ -12,6 +12,7 @@ import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:edna/network/rate_limiter.dart';
+import 'package:edna/network/response_cache.dart' show Refused, failureOf;
 import 'package:edna/edsm/edsm_client.dart' show EdsmClient;
 import 'package:http/http.dart' as http;
 
@@ -152,6 +153,10 @@ class DirectFetchers {
   ) async {
     try {
       return await _fetch(kind, params);
+    } on Refused catch (e) {
+      final uri = e.uri;
+      if (uri == null) rethrow;
+      throw Refused(e.status, '${uri.host}: ${e.message}');
     } on http.ClientException catch (e) {
       // Not [RateLimited] either: it names no address.
       final uri = e.uri;
@@ -172,6 +177,7 @@ class DirectFetchers {
       DataKind.spanshSystems ||
       DataKind.spanshRoute => 'Spansh',
       DataKind.screenshot => 'photos',
+      DataKind.logs => 'the log',
       DataKind.ravenProject => 'Raven Colonial',
       _ => 'EDSM',
     });
@@ -269,6 +275,9 @@ class DirectFetchers {
         );
       case DataKind.ravenProject:
         return _ravenProject(params);
+      case DataKind.logs:
+        // Read from the log of the server, see `LogStore.answer`.
+        throw UnsupportedError('The log is not fetched from the internet.');
     }
   }
 
@@ -288,7 +297,7 @@ class DirectFetchers {
     if (response.statusCode == 404) return null;
     final body = response.statusCode == 200 ? _tryJson(response.body) : null;
     if (body is! Map) {
-      throw http.ClientException('${uri.host} answered ${response.statusCode}');
+      throw failureOf(uri, response.statusCode);
     }
     final carriers = body['linkedFC'];
     return {
@@ -319,7 +328,7 @@ class DirectFetchers {
         )
         .timeout(timeout);
     if (response.statusCode != 200) {
-      throw http.ClientException('${uri.host} answered ${response.statusCode}');
+      throw failureOf(uri, response.statusCode);
     }
     return jsonDecode(response.body);
   }
@@ -345,10 +354,10 @@ class DirectFetchers {
         started is! Map ||
         started['job'] is! String) {
       final reason = started is Map ? started['error'] : null;
-      throw http.ClientException(
-        reason == null
-            ? '${uri.host} answered ${start.statusCode}'
-            : 'Spansh refused the route: $reason',
+      throw failureOf(
+        uri,
+        start.statusCode,
+        reason == null ? null : 'Spansh refused the route: $reason',
       );
     }
     final deadline = _clock().add(spanshJobTimeout);
@@ -412,7 +421,7 @@ class DirectFetchers {
   Future<Object?> _get(final Uri uri, final Duration timeout) async {
     final response = await _client.get(uri, headers: _headers).timeout(timeout);
     if (response.statusCode != 200) {
-      throw http.ClientException('${uri.host} answered ${response.statusCode}');
+      throw failureOf(uri, response.statusCode);
     }
     return jsonDecode(response.body);
   }

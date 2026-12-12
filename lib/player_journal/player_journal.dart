@@ -10,6 +10,7 @@ export './player_journal_event_record_source.dart';
 export './player_journal_event_type.dart';
 export './status.dart';
 
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io';
@@ -34,8 +35,8 @@ class PlayerJournal with ChangeNotifier {
     // A browser has no files: the web client follows a server.
     if (kIsWeb) return null;
     final String edJournalPath;
-    final ednaJournalDirEnv = Platform.environment['EDNA_JOURNAL_DIR'];
-    final edJournalDirEnv = Platform.environment['ED_JOURNAL_DIR'];
+    final ednaJournalDirEnv = HostEnvironment.variables()['EDNA_JOURNAL_DIR'];
+    final edJournalDirEnv = HostEnvironment.variables()['ED_JOURNAL_DIR'];
     final configOverride = EdnaAppSettings().journalDirOverride;
 
     if (configOverride != null && configOverride.isNotEmpty) {
@@ -45,7 +46,7 @@ class PlayerJournal with ChangeNotifier {
     } else if (edJournalDirEnv != null) {
       edJournalPath = edJournalDirEnv;
     } else if (Platform.isWindows) {
-      final userHomePath = Platform.environment['USERPROFILE'];
+      final userHomePath = HostEnvironment.variables()['USERPROFILE'];
       if (userHomePath == null || userHomePath.isEmpty) {
         return null;
       }
@@ -56,7 +57,7 @@ class PlayerJournal with ChangeNotifier {
         'Elite Dangerous',
       );
     } else if (Platform.isLinux) {
-      final userHomePath = Platform.environment['HOME'];
+      final userHomePath = HostEnvironment.variables()['HOME'];
       if (userHomePath == null || userHomePath.isEmpty) {
         return null;
       }

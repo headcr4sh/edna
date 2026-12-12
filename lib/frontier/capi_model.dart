@@ -464,7 +464,7 @@ Iterable<String> get shipTypeNames => _shipNames.values.toSet();
 
 /// The names of the ship types, by journal symbol (lower case). Checked
 /// against EDCD's FDevIDs `shipyard.csv` (https://github.com/EDCD/FDevIDs) on
-/// 2026-12-08: all 49 ships; written `Mk III` as the game shows it.
+/// 2026-12-12: all 50 ships; written `Mk III` as the game shows it.
 const Map<String, String> _shipNames = {
   'adder': 'Adder',
   'anaconda': 'Anaconda',
@@ -498,6 +498,7 @@ const Map<String, String> _shipNames = {
   'mamba': 'Mamba',
   'mediumtransport01': 'Lynx Highliner',
   'mandalay': 'Mandalay',
+  'mediumsmuggler01': 'Copperhead',
   'orca': 'Orca',
   'panthermkii': 'Panther Clipper Mk II',
   'python': 'Python',

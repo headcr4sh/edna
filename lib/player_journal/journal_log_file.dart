@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data' show Uint8List;
 import 'package:path/path.dart' as path;
 
 /// Regular expression to match the format of Journal files as we know them.
@@ -107,4 +108,27 @@ Future<File?> nextJournalLogFile({
     return newest.file.path != currentJournalFile.path ? newest.file : null;
   }
   return newest.isNewerThan(current) ? newest.file : null;
+}
+
+/// Where the last complete line of [file] ends: a line the game is still
+/// writing is left for later.
+Future<int> endOfLastLine(final File file) async {
+  RandomAccessFile? handle;
+  try {
+    handle = await file.open();
+    var end = await handle.length();
+    final buf = Uint8List(8192);
+    while (end > 0) {
+      final start = end > buf.length ? end - buf.length : 0;
+      await handle.setPosition(start);
+      final read = await handle.readInto(buf, 0, end - start);
+      for (var i = read - 1; i >= 0; i--) {
+        if (buf[i] == 0x0A) return start + i + 1;
+      }
+      end = start;
+    }
+    return 0;
+  } finally {
+    await handle?.close();
+  }
 }

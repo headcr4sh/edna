@@ -1,3 +1,4 @@
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:async' show Completer, Stream, Timer, unawaited;
 import 'dart:io' show Directory, File, FileSystemException, WebSocket;
 import 'dart:convert' show LineSplitter, Utf8Decoder;
@@ -144,7 +145,8 @@ class EmptyPlayerJournalEventRecordSource
 ///
 /// Like EDDI's journal monitor, the source
 ///
-/// * replays the newest log file from its start, then follows it;
+/// * replays the newest log file from its start in one go - its last event
+///   marked [PlayerJournalEventRecord.endsReplay] - then follows it;
 /// * moves on to the next log file after `Shutdown` or `Continued`, and also
 ///   when a newer log file appears without either - the game crashed or was
 ///   killed, and a new session started;
@@ -228,17 +230,55 @@ class LocalPlayerJournalEventRecordSource
     while (true) {
       final journalFile = await _waitForJournalLogFile(after: finished);
       _currentJournalFile = journalFile;
-      yield* _followFile(journalFile);
+      yield* _followFile(journalFile, catchUp: finished == null);
       finished = journalFile;
       _currentJournalFile = null;
     }
   }
 
   /// The events of [journalFile], from its start until the session ends.
-  Stream<PlayerJournalEventRecord> _followFile(final File journalFile) async* {
-    final tailer = FileTailer.fromStart(
+  ///
+  /// With [catchUp] - the file of the session running when E.D.N.A. started
+  /// - what is in the file already is read in one go, and its last event is
+  /// marked [PlayerJournalEventRecord.endsReplay]; then the file is followed
+  /// from there.
+  Stream<PlayerJournalEventRecord> _followFile(
+    final File journalFile, {
+    final bool catchUp = false,
+  }) async* {
+    var from = 0;
+    if (catchUp) {
+      try {
+        from = await journal_log_file.endOfLastLine(journalFile);
+      } on FileSystemException {
+        from = 0;
+      }
+      PlayerJournalEventRecord? held;
+      var ended = false;
+      final lines = journalFile
+          .openRead(0, from)
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter());
+      await for (final line in lines) {
+        final record = await _record(line, journalFile);
+        if (record == null) continue;
+        if (held != null) yield held;
+        held = record;
+        if (_endsSession(record)) {
+          ended = true;
+          break;
+        }
+      }
+      if (held != null) {
+        held.endsReplay = true;
+        yield held;
+      }
+      if (ended) return;
+    }
+    final tailer = FileTailer(
       journalFile,
       follow: true,
+      bytes: '+$from',
       bufferSize: 8192,
       readTimeout: pollInterval,
     );
@@ -273,26 +313,9 @@ class LocalPlayerJournalEventRecordSource
         .transform(const LineSplitter());
     try {
       await for (final line in lines) {
-        final record = PlayerJournalEventRecord.tryParse(line);
-        if (record == null) {
-          // Cut short by a crash, or garbled: skipped, and told once a file.
-          if (line.trim().isNotEmpty) {
-            PlayerJournalEventRecord.warnOnce(
-              'malformed:${journalFile.path}',
-              'Skipping malformed lines of ${journalFile.path}, the first: '
-                  '${line.length > 200 ? '${line.substring(0, 200)}...' : line}',
-            );
-          }
-          continue;
-        }
-        // An event E.D.N.A. does not know - new with an update of the game -
-        // is dropped: nothing reading the journal has to cope with it. Its
-        // name was reported once when it was parsed.
-        if (!record.isKnown) continue;
-        await companionFiles?.attach(record);
-        final ends =
-            record.event == PlayerJournalContinuedEventRecord.type ||
-            record.event == PlayerJournalShutdownEventRecord.type;
+        final record = await _record(line, journalFile);
+        if (record == null) continue;
+        final ends = _endsSession(record);
         if (ends) {
           // Stop the tailer first: leaving the loop waits for it to stop.
           unawaited(tailer.cancel());
@@ -304,6 +327,36 @@ class LocalPlayerJournalEventRecordSource
       newFileCheck.cancel();
       unawaited(tailer.cancel());
     }
+  }
+
+  static bool _endsSession(final PlayerJournalEventRecord record) =>
+      record.event == PlayerJournalContinuedEventRecord.type ||
+      record.event == PlayerJournalShutdownEventRecord.type;
+
+  /// The record of [line] of [journalFile], with its companion file; `null`
+  /// for lines which are no event E.D.N.A. knows.
+  Future<PlayerJournalEventRecord?> _record(
+    final String line,
+    final File journalFile,
+  ) async {
+    final record = PlayerJournalEventRecord.tryParse(line);
+    if (record == null) {
+      // Cut short by a crash, or garbled: skipped, and told once a file.
+      if (line.trim().isNotEmpty) {
+        PlayerJournalEventRecord.warnOnce(
+          'malformed:${journalFile.path}',
+          'Skipping malformed lines of ${journalFile.path}, the first: '
+              '${line.length > 200 ? '${line.substring(0, 200)}...' : line}',
+        );
+      }
+      return null;
+    }
+    // An event E.D.N.A. does not know - new with an update of the game - is
+    // dropped: nothing reading the journal has to cope with it. Its name was
+    // reported once when it was parsed.
+    if (!record.isKnown) return null;
+    await companionFiles?.attach(record);
+    return record;
   }
 
   @override
@@ -481,7 +534,8 @@ class WebsocketPlayerJournalEventRecordSource
   /// Keeps a connection to the server open until [close] is called, and
   /// reconnects after it went down.
   Future<void> _connectWhileOpen() async {
-    while (!_closed) {
+    // A version switched off talks to nobody, see `ClientVersions`.
+    while (!_closed && !ExternalAccess.disabled) {
       // A failed attempt stays shown as failed while the next one is made.
       if (serverLinkState.value != ServerLinkState.failed) {
         serverLinkState.value = ServerLinkState.connecting;

@@ -830,11 +830,16 @@ class SessionStorage with ChangeNotifier {
   bool get isLoading => _isLoading;
 
   /// Ends [_isLoading] once the journal stopped coming in a burst: the replay
-  /// of the log file is over, see [_onEvent].
+  /// of the log file is over, see [_applyEvent].
   Timer? _settleTimer;
 
   /// Whether the source sent any event since [listenTo].
   bool _anyEvent = false;
+
+  /// Whether the source marks the last event of its replay, see
+  /// [PlayerJournalEventRecord.endsReplay]; for other sources the end of the
+  /// replay is when the burst of events is over, see [_settleDelay].
+  bool _replayMarked = false;
 
   /// The version of the running game as the journal's file header names it,
   /// `null` while the game is not known to run. Announced via mDNS.
@@ -1201,6 +1206,8 @@ class SessionStorage with ChangeNotifier {
     _isLoading = true;
     _isGameRunning = true;
     _anyEvent = false;
+    _replayMarked = source is LocalPlayerJournalEventRecordSource;
+    _deferred.clear();
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -1213,11 +1220,10 @@ class SessionStorage with ChangeNotifier {
       _onEvent,
       onError: (error) {
         debugPrint('Error in SessionStorage stream: $error');
-        _isLoading = false;
-        notifyListeners();
+        if (_isLoading) _finishLoading();
       },
       onDone: () {
-        _settleTimer?.cancel();
+        if (_isLoading) _finishLoading();
         _processCheck?.cancel();
         _processCheck = null;
         _isLoading = false;
@@ -1313,6 +1319,8 @@ class SessionStorage with ChangeNotifier {
   /// reached, which leaves no session known at all.
   void applyServerState(GameStateMessage? state) {
     PlayerJournal().removeListener(_onStatus);
+    _deferred.clear();
+    _anyEvent = false;
     _missionCheck?.cancel();
     _settleTimer?.cancel();
     _processCheck?.cancel();
@@ -1366,31 +1374,18 @@ class SessionStorage with ChangeNotifier {
 
   void _applyEvent(final PlayerJournalEventRecord event) {
     _anyEvent = true;
-    // The log is replayed from its start in one burst: the state is known once
-    // the burst is over - not with its first events, the game might have
-    // ended since.
-    if (_isLoading) {
+    // Sources which do not mark the end of the replay: the state is known
+    // once the burst of the replay is over - not with its first events, the
+    // game might have ended since.
+    if (_isLoading && !_replayMarked) {
       _settleTimer?.cancel();
       _settleTimer = Timer(_settleDelay, () {
-        if (!_isLoading) return;
-        _isLoading = false;
-        _onStatus();
-        _checkMissions();
-        // What waited for the replay to end - the EDSM look-ups of the
-        // system, galaxy and cargo services - goes now.
-        trackerChanges.value++;
-        jumpLogChanges.value++;
-        cargoChanges.value++;
-        notifyListeners();
-        // The replayed log may be the one of a game which crashed.
-        _watchGameProcess();
-        unawaited(_checkGameAlive());
+        if (_isLoading) _finishLoading();
       });
     }
     // Shutdown event indicates session end; disable controls & reset session
     if (event is PlayerJournalShutdownEventRecord) {
-      _settleTimer?.cancel();
-      _isLoading = false;
+      if (_isLoading) _finishLoading();
       _endSession();
       return;
     }
@@ -1404,26 +1399,32 @@ class SessionStorage with ChangeNotifier {
       gameVersion.value = event.gameVersion;
     }
 
-    if (tracker.apply(event)) {
+    // While catching up, those listening hear of it once at the end, see
+    // [_finishLoading].
+    if (tracker.apply(event) && !_isLoading) {
       trackerChanges.value++;
     }
-    if (jumpLog.apply(event)) {
+    if (jumpLog.apply(event) && !_isLoading) {
       jumpLogChanges.value++;
     }
-    if (cargoTracker.apply(event.rawJson, companion: event.companion)) {
+    if (cargoTracker.apply(event.rawJson, companion: event.companion) &&
+        !_isLoading) {
       cargoChanges.value++;
     }
     if (_store(event)) updated = true;
     if (commanderTracker.apply(event.rawJson)) {
-      _setCmdr(commanderTracker.commander);
+      _publish(_setCmdr, () => _setCmdr(commanderTracker.commander));
       updated = true;
     }
     if (carrierTracker.apply(event.rawJson)) {
-      _setCarrier(carrierTracker.state);
+      _publish(_setCarrier, () => _setCarrier(carrierTracker.state));
       updated = true;
     }
     if (plannedTracker.apply(event.rawJson)) {
-      _setPlanned(plannedTracker.route, error: plannerError);
+      _publish(
+        _setPlanned,
+        () => _setPlanned(plannedTracker.route, error: plannerError),
+      );
       updated = true;
     }
     if (galleryNotes.apply(event.rawJson)) {
@@ -1431,86 +1432,98 @@ class SessionStorage with ChangeNotifier {
       Future<void>.delayed(const Duration(seconds: 3), refreshGallery);
     }
     if (localNewsTracker.apply(event.rawJson)) {
-      _setLocalNews(localNewsTracker.state);
+      _publish(_setLocalNews, () => _setLocalNews(localNewsTracker.state));
       updated = true;
     }
     if (lockerTracker.apply(event.rawJson, companion: event.companion)) {
-      _setLocker(lockerTracker.state);
+      _publish(_setLocker, () => _setLocker(lockerTracker.state));
       updated = true;
     }
     if (materialTracker.apply(event.rawJson)) {
-      _setShipMaterials(materialTracker.stacks);
+      _publish(
+        _setShipMaterials,
+        () => _setShipMaterials(materialTracker.stacks),
+      );
       updated = true;
     }
     if (surveyTracker.apply(event.rawJson)) {
-      _setSurvey(surveyTracker.survey);
+      _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
       updated = true;
     }
     if (earningsTracker.apply(event.rawJson)) {
-      _setEarnings(earningsTracker.state);
+      _publish(_setEarnings, () => _setEarnings(earningsTracker.state));
       updated = true;
     }
     if (colonisationTracker.apply(event.rawJson)) {
-      _setColonisation(colonisationTracker.state);
+      _publish(
+        _setColonisation,
+        () => _setColonisation(colonisationTracker.state),
+      );
       updated = true;
     }
     if (powerplayTracker.apply(event.rawJson)) {
-      _setPowerplay(powerplayTracker.state);
+      _publish(_setPowerplay, () => _setPowerplay(powerplayTracker.state));
       updated = true;
     }
     if (_factionChanges(factionWatch.apply(event.rawJson))) updated = true;
     if (explorationTracker.apply(event.rawJson)) {
-      _setExploration(explorationTracker.state);
+      _publish(
+        _setExploration,
+        () => _setExploration(explorationTracker.state),
+      );
       updated = true;
     }
     if (codexTracker.apply(event.rawJson)) {
-      _setCodexLog(codexTracker.log);
+      _publish(_setCodexLog, () => _setCodexLog(codexTracker.log));
       updated = true;
     }
     if (stationTracker.apply(event.rawJson, companion: event.companion)) {
-      _setStation(stationTracker.state);
+      _publish(_setStation, () => _setStation(stationTracker.state));
       updated = true;
     }
     if (fleetTracker.apply(event.rawJson)) {
-      _setFleet(fleetTracker.state);
+      _publish(_setFleet, () => _setFleet(fleetTracker.state));
       updated = true;
     }
     if (shipTracker.apply(event.rawJson, companion: event.companion)) {
-      _setShip(shipTracker.ship);
+      _publish(_setShip, () => _setShip(shipTracker.ship));
       updated = true;
     }
     if (missionTracker.apply(event.rawJson)) {
-      _setMissions(missionTracker.missions);
+      _publish(_setMissions, () => _setMissions(missionTracker.missions));
       _watchMissions();
       updated = true;
     }
     if (crimeTracker.apply(event.rawJson)) {
-      _setCrime(crimeTracker.sheet);
+      _publish(_setCrime, () => _setCrime(crimeTracker.sheet));
       updated = true;
     }
     if (hostileTracker.apply(event.rawJson)) {
-      _setHostiles(hostileTracker.report);
+      _publish(_setHostiles, () => _setHostiles(hostileTracker.report));
       updated = true;
     }
     if (navRouteTracker.apply(event.rawJson, companion: event.companion)) {
-      _setNavRoute(navRouteTracker.route);
+      _publish(_setNavRoute, () => _setNavRoute(navRouteTracker.route));
       updated = true;
     }
     if (miningTracker.apply(event.rawJson)) {
-      _setMining(miningTracker.session);
+      _publish(_setMining, () => _setMining(miningTracker.session));
       updated = true;
     }
     if (communityGoalTracker.apply(event.rawJson)) {
-      _setCommunityGoals(communityGoalTracker.goals);
+      _publish(
+        _setCommunityGoals,
+        () => _setCommunityGoals(communityGoalTracker.goals),
+      );
       updated = true;
     }
     if (feedTracker.apply(event.rawJson)) {
-      _setFeed(feedTracker.entries);
+      _publish(_setFeed, () => _setFeed(feedTracker.entries));
       updated = true;
     }
     final said = chatLog.apply(event);
     if (said != null) {
-      _setChat(chatLog.messages);
+      _publish(_setChat, () => _setChat(chatLog.messages));
       updated = true;
       // A commander who writes right now is worth knowing: ask EDSM (servers
       // only, and the answer is kept for an hour) so that the chat shows
@@ -1524,13 +1537,62 @@ class SessionStorage with ChangeNotifier {
       }
     }
     if (wingTracker.apply(event)) {
-      _setWing(wingTracker.wing);
+      _publish(_setWing, () => _setWing(wingTracker.wing));
       updated = true;
     }
 
     if (updated) {
       notifyListeners();
     }
+    if (event.endsReplay && _isLoading) _finishLoading();
+  }
+
+  /// The journal written before E.D.N.A. started has been read: what was put
+  /// off while catching up on it ([_publish], the change notifications) is
+  /// done now, once.
+  void _finishLoading() {
+    _settleTimer?.cancel();
+    final deferred = _deferred.values.toList();
+    _deferred.clear();
+    for (final set in deferred) {
+      set();
+    }
+    _isLoading = false;
+    _watchMissions();
+    _onStatus();
+    _checkMissions();
+    // What waited for the replay to end - the EDSM look-ups of the system,
+    // galaxy and cargo services - goes now.
+    trackerChanges.value++;
+    jumpLogChanges.value++;
+    cargoChanges.value++;
+    notifyListeners();
+    // The replayed log may be the one of a game which crashed.
+    _watchGameProcess();
+    unawaited(_checkGameAlive());
+  }
+
+  /// What the session shows of a tracker is set by [set] - right away, or
+  /// once at the end while the journal is caught up on: the state shown is
+  /// the one at its end, and working out each one in between only cost time.
+  /// [setter] names what is set; only its last [set] counts.
+  void _publish(final Function setter, final VoidCallback set) {
+    if (_isLoading) {
+      _deferred[setter] = set;
+    } else {
+      set();
+    }
+  }
+
+  final Map<Function, VoidCallback> _deferred = {};
+
+  /// While the journal is caught up on, the listeners hear nothing: they are
+  /// told once, at its end. Before the first event they are, so that they
+  /// show that the state is being loaded.
+  @override
+  void notifyListeners() {
+    if (_isLoading && _anyEvent) return;
+    super.notifyListeners();
   }
 
   /// Keeps [event] if it is part of the session state, returns whether it was.
@@ -1570,6 +1632,7 @@ class SessionStorage with ChangeNotifier {
 
   void clear() {
     PlayerJournal().removeListener(_onStatus);
+    _deferred.clear();
     _missionCheck?.cancel();
     feedTracker.clear();
     crimeTracker.clear();

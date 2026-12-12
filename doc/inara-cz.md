@@ -46,8 +46,13 @@ working.
 - Events collected from the journal are sent in batches, at most one upload a
   minute (`inaraUploadInterval`), right away only at the end of a session or
   when a batch is full (`inaraBatchSize`) - `lib/inara/inara.dart`.
-- Answers to questions (the profile of the key) are cached for ten minutes -
-  `lib/inara/inara_cache.dart`.
+- The one question E.D.N.A. asks - whose the key is (`getCommanderProfile`,
+  without a commander) - is asked only while sending is on, or when the
+  player asks in the preferences. Nothing that the journal tells (ranks,
+  location, ...) is ever fetched from Inara - `lib/inara/inara.dart`.
+- Every answer Inara gives to it, a refusal or "no results" included, is
+  cached for eight hours, also over a restart: a start with a warm cache asks
+  nothing - `inaraCacheTtl`, `lib/inara/inara_cache.dart`.
 
 ### At most two requests per minute
 *Forum thread, by the author of Inara.* Applications make two requests per
@@ -64,8 +69,12 @@ reasonable timeouts and retry rates; no retries every second.
 
 - After an HTTP error, no answer, or a batch refused as a whole (e.g. an
   invalid key), nothing goes to Inara for 5 min, doubling up to 1 h; a
-  `Retry-After` of Inara is honoured (up to a day). A new key lifts the
-  pause - `inaraLimiter`.
+  `Retry-After` of Inara is honoured (up to a day). The pause is kept over a
+  restart (`EdnaAppSettings.inaraPausedUntil`, preference
+  `inara.pausedUntil`). A new key lifts the pause - `inaraLimiter`.
+- A refused key check is not asked again until the cached answer is old;
+  events of a commander whose key cannot be checked are dropped -
+  `Inara._askWhoseKey`.
 - Events Inara did not take are dropped, not sent again - `Inara._flush`.
 
 ### Events are not the journal one to one; nothing twice

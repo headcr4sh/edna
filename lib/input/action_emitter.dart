@@ -95,9 +95,18 @@ final class LocalActionEmitter implements ActionEmitter {
   /// Emits key presses using [bindings].
   ///
   /// [pressKey] defaults to a [KeyEventEmitter] of the current platform and can
-  /// be replaced for testing.
-  LocalActionEmitter(this.bindings, {final KeyPresser? pressKey})
-    : _pressKey = pressKey ?? const KeyEventEmitter().pressKey;
+  /// be replaced for testing. [availability] tells why keys cannot be pressed,
+  /// `null` if they can: by default the [KeyEventEmitter] is asked, and a
+  /// replaced [pressKey] is taken to be always available, so that tests do not
+  /// depend on the machine they run on.
+  LocalActionEmitter(
+    this.bindings, {
+    final KeyPresser? pressKey,
+    final String? Function()? availability,
+  }) : _pressKey = pressKey ?? const KeyEventEmitter().pressKey,
+       _availability =
+           availability ??
+           (pressKey == null ? _keyEventAvailability : _alwaysAvailable);
 
   /// Emits key presses using the bindings file of the local Elite Dangerous
   /// installation, see `InputBindings.custom`.
@@ -108,6 +117,13 @@ final class LocalActionEmitter implements ActionEmitter {
   final InputBindings bindings;
 
   final KeyPresser _pressKey;
+
+  final String? Function() _availability;
+
+  static String? _keyEventAvailability() =>
+      const KeyEventEmitter().availabilityError;
+
+  static String? _alwaysAvailable() => null;
 
   /// The names of the devices whose inputs E.D.N.A. can press, without braces.
   static const _emittableDevices = <String>{'keyboard', 'mouse'};
@@ -128,7 +144,7 @@ final class LocalActionEmitter implements ActionEmitter {
 
   @override
   String? get unavailableReason {
-    final keyError = const KeyEventEmitter().availabilityError;
+    final keyError = _availability();
     if (keyError != null) {
       return keyError;
     }
@@ -174,7 +190,7 @@ final class LocalActionEmitter implements ActionEmitter {
 
   @override
   Future<void> emit(final GameAction action) async {
-    final keyError = const KeyEventEmitter().availabilityError;
+    final keyError = _availability();
     if (keyError != null) {
       throw ActionException(keyError);
     }

@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 /// The name of [kind] for the player.
 String serviceKindTitle(final ServiceKind kind) => switch (kind) {
   ServiceKind.nearest => tr('Nearest station'),
-  ServiceKind.interstellarFactors => tr('Interstellar Factors'),
+  ServiceKind.recordCleaner => tr('Record Cleaner'),
   ServiceKind.materialTraderRaw => tr('Material trader (raw)'),
   ServiceKind.materialTraderManufactured => tr(
     'Material trader (manufactured)',

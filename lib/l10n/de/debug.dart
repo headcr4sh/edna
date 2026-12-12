@@ -28,8 +28,11 @@ const Map<String, String> deDebug = {
   'No address yet': 'Noch keine Adresse',
   'This device': 'Dieses Gerät',
   'Unresolved': 'Nicht aufgelöst',
-  'What E.D.N.A. says, and every request to the services it talks to with the answer. API keys and tokens are never shown. The log is kept for a while, but never takes more than 100 MB.':
-      'Was E.D.N.A. meldet, und jede Anfrage an die Dienste, mit denen es spricht, samt Antwort. API-Schlüssel und Tokens werden nie angezeigt. Das Protokoll wird eine Weile aufbewahrt, belegt aber nie mehr als 100 MB.',
+  'What E.D.N.A. says, and every request to the services it talks to '
+          'with the answer. API keys and tokens are never shown. The log is '
+          'kept for a while, but never takes more than 100 MB. A client talks '
+          'to its server alone and shows the log of its server too.':
+      'Was E.D.N.A. meldet, und jede Anfrage an die Dienste, mit denen es spricht, samt Antwort. API-Schlüssel und Tokens werden nie angezeigt. Das Protokoll wird eine Weile aufbewahrt, belegt aber nie mehr als 100 MB. Ein Client spricht nur mit seinem Server und zeigt auch dessen Protokoll.',
   'The errors since E.D.N.A. was started, the latest first. An error which happened more than once is listed once, with how often.':
       'Die Fehler seit dem Start von E.D.N.A., die neuesten zuerst. Ein Fehler, der mehrmals auftrat, wird einmal aufgeführt, mit seiner Anzahl.',
   'Search the log': 'Protokoll durchsuchen',
@@ -65,4 +68,10 @@ const Map<String, String> deDebug = {
   'Newest first - show the oldest first':
       'Neueste zuerst - die ältesten zuerst zeigen',
   'The newest {n} entries.': 'Die neuesten {n} Einträge.',
+  'The E.D.N.A. server': 'Der E.D.N.A.-Server',
+  'Read the log of the server again': 'Protokoll des Servers neu lesen',
+  'The log of the E.D.N.A. server, as it sends it.':
+      'Das Protokoll des E.D.N.A.-Servers, wie er es sendet.',
+  'The log of the server cannot be read: {error}':
+      'Das Protokoll des Servers kann nicht gelesen werden: {error}',
 };

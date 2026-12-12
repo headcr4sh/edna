@@ -1,5 +1,5 @@
 import 'dart:async' show Timer, unawaited;
-import 'dart:convert' show jsonDecode;
+import 'dart:convert' show jsonDecode, utf8;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart';
@@ -7,7 +7,10 @@ import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:edna/edsm/edsm_api.dart' show EdsmCache;
 import 'package:edna/edsm/edsm_client.dart';
+import 'package:edna/network/response_cache.dart' show ResponseCache, isRefusal;
 import 'package:http/http.dart' as http;
 
 /// The account of the player at EDSM, as far as E.D.N.A. uses it: the API key
@@ -26,12 +29,26 @@ class EdsmAccount with ChangeNotifier {
   EdsmAccount({
     final http.Client Function()? client,
     this._host = 'www.edsm.net',
-  }) : _client = (() => EdsmClient((client ?? http.Client.new)()));
+    final ResponseCache? cache,
+  }) : _client = (() => EdsmClient((client ?? http.Client.new)())),
+       _cache = cache ?? EdsmCache();
 
   static final EdsmAccount instance = EdsmAccount();
 
   final http.Client Function() _client;
   final String _host;
+
+  /// Where what EDSM said about a key and a commander is kept, see
+  /// [checkTtl].
+  final ResponseCache _cache;
+
+  /// How long what EDSM said about a key and a commander - yes, no, or a
+  /// refusal - is believed, also over a restart: a start with a warm cache
+  /// asks nothing.
+  static const Duration checkTtl = Duration(hours: 8);
+
+  /// Whether the next check asks EDSM, whatever is kept, see [recheck].
+  bool _askAgain = false;
 
   SessionStorage? _session;
   EdnaAppSettings? _settings;
@@ -92,10 +109,12 @@ class EdsmAccount with ChangeNotifier {
   /// Whether data of the player may go to EDSM: the key is theirs.
   bool get mayShare => _state.allowsSharing;
 
-  /// Checks the key again, e.g. after EDSM could not be reached.
+  /// Checks the key again, e.g. after EDSM could not be reached or refused
+  /// an upload: EDSM is asked, whatever answer is kept.
   Future<void> recheck() async {
     _checked = null;
     _retryAt = null;
+    _askAgain = true;
     await _verify();
   }
 
@@ -138,7 +157,27 @@ class EdsmAccount with ChangeNotifier {
     _set(result);
   }
 
+  /// Where the answer about [key] and [name] is kept: under a hash of the
+  /// key, never the key itself.
+  static String _keptAs(final String key, final String name) =>
+      'account:${sha256.convert(utf8.encode(key))}:${name.toLowerCase()}';
+
   Future<CommanderMatch> _ask(final String key, final String name) async {
+    final keptAs = _keptAs(key, name);
+    if (!_askAgain) {
+      final kept = await _cache.read(keptAs, maxAge: checkTtl);
+      final match = CommanderMatch.values.asNameMap()[kept?['match']];
+      if (match != null) return match;
+    }
+    _askAgain = false;
+    final match = await _askEdsm(key, name);
+    if (match != CommanderMatch.unavailable) {
+      await _cache.write(keptAs, <String, Object?>{'match': match.name});
+    }
+    return match;
+  }
+
+  Future<CommanderMatch> _askEdsm(final String key, final String name) async {
     final client = _client();
     try {
       final response = await client
@@ -151,13 +190,28 @@ class EdsmAccount with ChangeNotifier {
           )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
+        // A refusal is an answer: the key is not confirmed, and asking again
+        // would bring the same.
+        if (isRefusal(response.statusCode)) {
+          debugPrint(
+            'E.D.N.A. EDSM: the key check was refused '
+            '(${response.statusCode})',
+          );
+          return CommanderMatch.mismatch;
+        }
         throw http.ClientException('EDSM answered ${response.statusCode}');
       }
       final decoded = jsonDecode(response.body);
       final msgnum = decoded is Map ? decoded['msgnum'] : null;
-      // 100 is "OK"; 203 is "Commander name/API Key not found".
+      // 100 is "OK"; 203 is "Commander name/API Key not found"; any other
+      // 2xx refuses the request as it is.
       if (msgnum == 100) return CommanderMatch.match;
-      if (msgnum == 203) return CommanderMatch.mismatch;
+      if (msgnum is int && msgnum ~/ 100 == 2) {
+        if (msgnum != 203) {
+          debugPrint('E.D.N.A. EDSM: the key check was refused ($msgnum)');
+        }
+        return CommanderMatch.mismatch;
+      }
       throw http.ClientException('EDSM answered msgnum $msgnum');
     } on Object catch (error) {
       debugPrint(

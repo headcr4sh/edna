@@ -241,7 +241,7 @@ void main() {
     );
     // Nothing is asked before the player opens it.
     expect(asked, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('colonisation-need-steel')));
+    await tester.tap(_needOf('steel'));
     await tester.pumpAndSettle();
     final q = asked.single;
     expect(q.commodity, 'Steel');
@@ -283,7 +283,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('colonisation-need-steel')));
+    await tester.tap(_needOf('steel'));
     await tester.pumpAndSettle();
     shown.value = false;
     await tester.pumpAndSettle();
@@ -460,3 +460,12 @@ void main() {
     });
   });
 }
+
+/// The name of the commodity [symbol] in the list of what the site needs:
+/// where the player taps to open it.
+Finder _needOf(final String symbol) => find
+    .descendant(
+      of: find.byKey(ValueKey('colonisation-need-$symbol')),
+      matching: find.byType(Text),
+    )
+    .first;

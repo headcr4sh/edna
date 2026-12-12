@@ -38,6 +38,28 @@ void main() {
     });
   });
 
+  test('a replay marked at its end is known at once, told only then', () {
+    fakeAsync((async) {
+      final session = SessionStorage();
+      final source = _Source();
+      session.listenTo(source);
+      // What the start loads besides the journal (bookmarks, ...) is in.
+      async.flushMicrotasks();
+      final told = <bool>[];
+      session.addListener(() => told.add(session.isLoading));
+      source.controller
+        ..add(_event('Commander'))
+        ..add(_event('Music')..endsReplay = true);
+      async.flushMicrotasks();
+      expect(session.isLoading, isFalse);
+      expect(session.cmdr?.name, 'Jameson');
+      // Not for each event of the replay: only once it is over.
+      expect(told, isNotEmpty);
+      expect(told, everyElement(isFalse));
+      session.clear();
+    });
+  });
+
   test('a replay ending in Shutdown is not a running game', () {
     fakeAsync((async) {
       final session = SessionStorage();
