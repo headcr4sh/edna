@@ -186,6 +186,12 @@ const List<EdnaLinkSection> ednaLinks = [
       'https://edcas.de/',
     ),
     EdnaLink(
+      'ED Server Tick',
+      'Live countdown to the next BGS tick of any system, with its tick '
+          'history. From the data of EDCAS.',
+      'https://edservertick.de/',
+    ),
+    EdnaLink(
       'Raven Colonial',
       'Plans colonised systems and tracks construction sites and fleet '
           'carrier cargo, together with other commanders.',

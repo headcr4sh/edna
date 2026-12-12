@@ -432,6 +432,9 @@ const Map<String, String> itApp = {
           'modules, factions, exobiology and trade routes. Supported by the '
           'squadron Legion LXVI.':
       'Database della galassia dai journal dei commander e da EDDN: market, moduli, fazioni, esobiologia e rotte commerciali. Supportato dallo squadron Legion LXVI.',
+  'Live countdown to the next BGS tick of any system, with its tick '
+          'history. From the data of EDCAS.':
+      'Conto alla rovescia in diretta al prossimo BGS tick di qualsiasi sistema, con la cronologia dei suoi tick. Dai dati di EDCAS.',
   'Books': 'Libri',
   'Novels set in the galaxy of Elite Dangerous. The links are plain links to '
           'the shop: E.D.N.A. earns nothing from them.':

@@ -447,6 +447,9 @@ const Map<String, String> esApp = {
           'modules, factions, exobiology and trade routes. Supported by the '
           'squadron Legion LXVI.':
       'Base de datos de la galaxia a partir de los diarios de los comandantes y de EDDN: mercados, módulos, facciones, exobiología y rutas comerciales. Con el apoyo del escuadrón Legion LXVI.',
+  'Live countdown to the next BGS tick of any system, with its tick '
+          'history. From the data of EDCAS.':
+      'Cuenta atrás en directo hasta el próximo tick del BGS de cualquier sistema, con su historial de ticks. Con los datos de EDCAS.',
   'Books': 'Libros',
   'Novels set in the galaxy of Elite Dangerous. The links are plain '
           'links to the shop: E.D.N.A. earns nothing from them.':

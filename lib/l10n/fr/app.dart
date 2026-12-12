@@ -421,6 +421,9 @@ const Map<String, String> frApp = {
           'modules, factions, exobiology and trade routes. Supported by the '
           'squadron Legion LXVI.':
       'Base de données de la galaxie, tirée des journaux des commandants et d’EDDN : marchés, modules, factions, exobiologie et routes commerciales. Soutenue par l’escadron Legion LXVI.',
+  'Live countdown to the next BGS tick of any system, with its tick '
+          'history. From the data of EDCAS.':
+      'Compte à rebours en direct jusqu’au prochain tick BGS de n’importe quel système, avec l’historique de ses ticks. À partir des données d’EDCAS.',
   'Books': 'Livres',
   'Novels set in the galaxy of Elite Dangerous. The links are plain links to the shop: E.D.N.A. earns nothing from them.':
       'Romans situés dans la galaxie d’Elite Dangerous. Les liens mènent '

@@ -7,7 +7,9 @@ supported by the squadron Legion LXVI: <https://edcas.de/>.
 
 On the local news page E.D.N.A. shows, if the player allowed it, when the
 system they are in ticked last and when EDCAS expects its next tick. The
-links page (Help > Links, `lib/help/links.dart`) points players to the site.
+links page (Help > Links, `lib/help/links.dart`) points players to the site,
+and to EDCAS's per-system tick countdown <https://edservertick.de/> (made by
+EDCAS from its data and EDDN; link only, nothing is fetched from it).
 This file records how E.D.N.A. uses it and the rules it keeps.
 
 ## Registration
