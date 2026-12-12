@@ -59,7 +59,9 @@ with the messages you send."
 `gamebuild` from their `build` field, else `""`.
 
 - Taken from `Fileheader`/`LoadGame` (`EddnMessageBuilder`); messages are not
-  sent while the game version is unknown.
+  sent while the game version is unknown, nor while it is newer than the one
+  E.D.N.A. was checked against (it may write personal fields E.D.N.A. does
+  not know to remove); the settings say so.
 
 ### A sensible uploaderID, nothing else about the commander
 *Developers.md.* Send a sensible `uploaderID` (the relay obfuscates it);
@@ -145,11 +147,14 @@ others. Other statuses are not documented.
 ### Only with consent, only what is fresh
 - Off until the player switches "Send data to EDDN" on; only events after
   that moment (`eddn.sendDataSince`) and of the last 5 minutes (`maxAge`) -
-  what the replay of the journal at start brings is old news.
+  what the replay of the journal at start brings is old news. A run of
+  signals with replayed ones in it is not sent with the live event ending
+  it either.
 - The queue (500 messages at most) is kept over a restart. A message whose
   event is more than an hour old when its turn comes (`maxDelay`) is
   dropped, not sent. EDDN sets no limit itself; this is E.D.N.A.'s own
-  choice, because what waited that long is old news.
+  choice, because what waited that long is old news. Switched off, the
+  queue is emptied.
 
 ## Known gaps
 

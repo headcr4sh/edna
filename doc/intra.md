@@ -44,7 +44,8 @@ instance in server mode asks (`ExternalAccess`).
   `lib/network/rate_limiter.dart`, the one limiter of every service).
 - After `429` or `503` I.N.T.R.A. is not asked again for at least the time
   of its `Retry-After` (seconds or an HTTP date); at least 1 min, doubling up
-  to 30 min while it keeps answering so. Requests meanwhile fail at once and
+  to 30 min while it keeps answering so, and for a `Retry-After` of a day
+  at most. Requests meanwhile fail at once and
   fall back to the cache.
 
 ## Known gaps

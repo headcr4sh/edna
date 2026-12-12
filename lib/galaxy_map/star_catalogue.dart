@@ -17,7 +17,8 @@ import 'package:edna/debug/log_store.dart' show LogLevel, LogStore, LogStream;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
+import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
 
@@ -172,23 +173,55 @@ class StarCatalogue {
 
   /// Takes in the dump of the systems of the last seven days, if the last
   /// one is a day old - or with [force].
+  ///
+  /// EDSM is asked only whether it made a newer one (`If-Modified-Since`):
+  /// until it did, nothing is downloaded. After a failure the next try waits
+  /// an hour, then twice as long each time, up to [updateEvery].
   Future<void> updateIfDue({final bool force = false}) async {
     final s = state.value;
     if (!s.installed || s.task != StarCatalogueTask.idle) return;
     final dumpOf = s.dumpOf;
+    final now = DateTime.now();
     if (!force &&
-        dumpOf != null &&
-        DateTime.now().difference(dumpOf) < updateEvery) {
+        (dumpOf != null && now.difference(dumpOf) < updateEvery ||
+            _retryAt != null && now.isBefore(_retryAt!))) {
       return;
     }
+    var failed = false;
     await _run(StarCatalogueTask.updating, () async {
       final gz = File('${_file().path}.update.gz');
-      final made = await _download(weekDump, gz, resume: false);
-      if (made == null) return;
-      await importDump(gz, full: false, dumpOf: made);
-      if (gz.existsSync()) gz.deleteSync();
+      try {
+        final made = await _download(
+          weekDump,
+          gz,
+          resume: false,
+          newerThan: dumpOf,
+        );
+        if (made == null || made == dumpOf) return;
+        await importDump(gz, full: false, dumpOf: made);
+      } on Object {
+        failed = true;
+        rethrow;
+      } finally {
+        if (gz.existsSync()) gz.deleteSync();
+      }
     });
+    if (failed) {
+      _retryPause = _retryPause == Duration.zero
+          ? const Duration(hours: 1)
+          : _retryPause * 2 > updateEvery
+          ? updateEvery
+          : _retryPause * 2;
+      _retryAt = DateTime.now().add(_retryPause);
+    } else {
+      _retryPause = Duration.zero;
+      _retryAt = null;
+    }
   }
+
+  /// Not to try [updateIfDue] again before, after it failed.
+  DateTime? _retryAt;
+  Duration _retryPause = Duration.zero;
 
   /// Stops what is being done; a download goes on where it stopped next time.
   void cancel() {
@@ -254,19 +287,25 @@ class StarCatalogue {
   }
 
   /// Downloads [url] to [to] - going on with what is there with [resume] -
-  /// and returns when EDSM made it; `null` if it was cancelled.
+  /// and returns when EDSM made it; `null` if it was cancelled, [newerThan]
+  /// itself if EDSM made none since.
+  ///
+  /// Goes through [edsmLimiter], like every request to EDSM.
   Future<DateTime?> _download(
     final Uri url,
     final File to, {
     required final bool resume,
+    final DateTime? newerThan,
   }) async {
     ExternalAccess.check(url);
+    await edsmLimiter.acquire();
     final log = LogStore.instance;
     final stream = LogStream.ofHost(url.host);
-    final http = _http = HttpClient()..userAgent = 'E.D.N.A./$ednaVersion';
+    final http = _http = HttpClient()..userAgent = ednaUserAgent;
     final have = resume && to.existsSync() ? to.lengthSync() : 0;
     final request = await http.getUrl(url);
     if (have > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
+    if (newerThan != null) request.headers.ifModifiedSince = newerThan;
     log.add(stream, '→ GET $url${have > 0 ? ' from byte $have' : ''}');
     final HttpClientResponse response;
     try {
@@ -276,11 +315,19 @@ class StarCatalogue {
       rethrow;
     }
     final status = response.statusCode;
+    edsmLimiter.observe(status, {
+      for (final name in const ['retry-after', 'x-rate-limit-reset'])
+        if (response.headers.value(name) case final String value) name: value,
+    });
     log.add(
       stream,
       '← $status GET $url',
       level: status >= 400 ? LogLevel.error : LogLevel.info,
     );
+    if (status == HttpStatus.notModified && newerThan != null) {
+      await response.drain<void>();
+      return newerThan;
+    }
     if (status == HttpStatus.requestedRangeNotSatisfiable && have > 0) {
       // All of it is there already.
       await response.drain<void>();

@@ -74,7 +74,12 @@ reasonable timeouts and retry rates; no retries every second.
   invalid key), nothing goes to Inara for 5 min, doubling up to 1 h; a
   `Retry-After` of Inara is honoured (up to a day). The pause is kept over a
   restart (`EdnaAppSettings.inaraPausedUntil`, preference
-  `inara.pausedUntil`). A new key lifts the pause - `inaraLimiter`.
+  `inara.pausedUntil`). A key changed while E.D.N.A. runs lifts the pause -
+  `inaraLimiter`; one changed while uploads were off keeps the pause of the
+  old key until it is over.
+- Answers are cached under a hash of the key they were asked with
+  (`InaraApi.query`): an answer about the commander of one key is never
+  taken for another.
 - A refused key check is not asked again until the cached answer is old;
   events of a commander whose key cannot be checked are dropped -
   `Inara._askWhoseKey`.

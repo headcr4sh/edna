@@ -79,8 +79,11 @@ final class FrontierSession {
   /// details Frontier sends, see [FrontierOAuth.displayName].
   final String? user;
 
-  /// Whether [accessToken] is past the point Frontier told us it would work.
-  bool get isExpired => !DateTime.now().isBefore(expiresAt);
+  /// Whether [accessToken] is past the point Frontier told us it would work,
+  /// or a minute from it: renewed before it runs out, a request does not
+  /// go with a token which runs out on the way and is refused.
+  bool get isExpired =>
+      !DateTime.now().add(const Duration(minutes: 1)).isBefore(expiresAt);
 
   String toJsonString() => jsonEncode(<String, Object?>{
     'accessToken': accessToken,
@@ -306,10 +309,12 @@ class FrontierOAuth {
     }
     final Map<String, Object?> account;
     try {
-      final response = await _http.get(
-        Uri.parse(accountUrl),
-        headers: {..._headers, 'Authorization': 'Bearer $accessToken'},
-      );
+      final response = await _http
+          .get(
+            Uri.parse(accountUrl),
+            headers: {..._headers, 'Authorization': 'Bearer $accessToken'},
+          )
+          .timeout(_timeout);
       backoff.observe(response.statusCode, response.headers);
       final Object? json = jsonDecode(response.body);
       if (response.statusCode != 200 || json is! Map<String, Object?>) {
@@ -337,16 +342,36 @@ class FrontierOAuth {
     if (backoff.waiting) {
       throw FrontierAuthException(_busy, temporary: true);
     }
-    final response = await _http.post(
-      Uri.parse('$frontierAuthBaseUrl/token'),
-      headers: _headers,
-      body: <String, String>{
-        ...parameters,
-        'client_id': clientId,
-        if (clientSecret.isNotEmpty) 'client_secret': clientSecret,
-      },
-    );
+    final Response response;
+    try {
+      response = await _http
+          .post(
+            Uri.parse('$frontierAuthBaseUrl/token'),
+            headers: _headers,
+            body: <String, String>{
+              ...parameters,
+              'client_id': clientId,
+              if (clientSecret.isNotEmpty) 'client_secret': clientSecret,
+            },
+          )
+          .timeout(_timeout);
+    } on Object {
+      // Not reached, or no answer in time: no reason to end a login, but
+      // one to wait before asking again.
+      backoff.failed();
+      throw FrontierAuthException(_busy, temporary: true);
+    }
     if (backoff.observe(response.statusCode, response.headers)) {
+      throw FrontierAuthException(_busy, temporary: true);
+    }
+    // Frontier names what it refused, at times with a 5xx; a 5xx naming
+    // nothing, or a failure of its own (RFC 6749, 5.2), is over in a while.
+    if (response.statusCode >= 500 &&
+        switch (_oauthErrorCodeOf(response)) {
+          null || 'server_error' || 'temporarily_unavailable' => true,
+          _ => false,
+        }) {
+      backoff.failed();
       throw FrontierAuthException(_busy, temporary: true);
     }
     if (response.statusCode != 200) {
@@ -383,29 +408,36 @@ class FrontierOAuth {
   }
 
   /// What a player reads while the Frontier Auth service asks for a pause.
+  /// How long Frontier Auth is waited for.
+  static const Duration _timeout = Duration(seconds: 30);
+
   static String get _busy => tr(
     'Frontier is busy and asked E.D.N.A. to wait. Try again in a few '
     'minutes.',
   );
 
   /// What Frontier says about a failed request, phrased for players.
-  static String _errorOf(final Response response) {
+  static String _errorOf(final Response response) =>
+      _oauthField(response, 'error_description') ??
+      _oauthErrorCodeOf(response) ??
+      tr('Frontier answered with HTTP {status}.', {
+        'status': response.statusCode,
+      });
+
+  /// The OAuth2 error code of [response], `null` if it has none.
+  static String? _oauthErrorCodeOf(final Response response) =>
+      _oauthField(response, 'error');
+
+  static String? _oauthField(final Response response, final String field) {
     try {
       final json = jsonDecode(response.body) as Map<String, Object?>;
-      final description = json['error_description'];
-      if (description is String && description.isNotEmpty) {
-        return description;
-      }
-      final error = json['error'];
-      if (error is String && error.isNotEmpty) {
-        return error;
+      if (json[field] case final String text when text.isNotEmpty) {
+        return text;
       }
     } on Object {
-      // Anything which is no error JSON at all ends up below.
+      // No error JSON at all.
     }
-    return tr('Frontier answered with HTTP {status}.', {
-      'status': response.statusCode,
-    });
+    return null;
   }
 
   /// When the tokens of a response stop being valid.

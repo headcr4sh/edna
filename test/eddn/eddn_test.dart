@@ -584,6 +584,33 @@ void main() {
       u.stop();
     });
 
+    test('no signals of the replay with the first live event', () async {
+      await enable();
+      final u = upload();
+      play(u, replayed: true);
+      PlayerJournalEventRecord signal({final bool replayed = false}) =>
+          PlayerJournalEventRecord.fromJson(
+            e('FSSSignalDiscovered', {
+              'SystemAddress': sol['SystemAddress'],
+              'SignalName': 'Alpha',
+            }),
+          )..replayed = replayed;
+      u
+        ..onEvent(signal(replayed: true))
+        ..onEvent(PlayerJournalEventRecord.fromJson(e('FSDJump', {...sol})));
+      expect(u.queue.map((m) => m[r'$schemaRef']), [EddnSchema.journal]);
+      // A live run is sent.
+      u
+        ..onEvent(signal())
+        ..onEvent(PlayerJournalEventRecord.fromJson(e('FSDJump', {...sol})));
+      expect(u.queue.map((m) => m[r'$schemaRef']), [
+        EddnSchema.journal,
+        EddnSchema.fssSignalDiscovered,
+        EddnSchema.journal,
+      ]);
+      u.stop();
+    });
+
     test('kept when EDDN is away, dropped when it refuses', () async {
       await enable();
       final u = upload();

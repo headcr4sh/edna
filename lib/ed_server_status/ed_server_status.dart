@@ -122,12 +122,21 @@ class ServerStatus with ChangeNotifier {
       message: tr('Refreshing...'),
     );
     try {
-      _refreshResponse = _client.get(
-        Uri.parse(url),
-        headers: {'Accept': 'application/json', 'User-Agent': ednaUserAgent},
-      );
+      _refreshResponse = _client
+          .get(
+            Uri.parse(url),
+            headers: {
+              'Accept': 'application/json',
+              'User-Agent': ednaUserAgent,
+            },
+          )
+          // A request which hangs would keep every later one from starting.
+          .timeout(const Duration(seconds: 30));
       final response = await _refreshResponse;
-      backoff.observe(response!.statusCode, response.headers);
+      if (!backoff.observe(response!.statusCode, response.headers) &&
+          response.statusCode >= 500) {
+        backoff.failed();
+      }
       if (response.statusCode == 200) {
         newStatus = ServerStatus.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>,
@@ -138,6 +147,8 @@ class ServerStatus with ChangeNotifier {
         });
       }
     } on Exception catch (e) {
+      // Not reached, or no answer in time: asked again after a pause.
+      backoff.failed();
       newStatus._message = e.toString();
     } finally {
       _refreshResponse = null;

@@ -295,6 +295,10 @@ class DirectFetchers {
         .get(uri, headers: {..._headers, 'Accept': 'application/json'})
         .timeout(const Duration(seconds: 15));
     if (response.statusCode == 404) return null;
+    // Raven Colonial failing is a reason to ask it less, not again soon;
+    // a 503 the limiter saw itself.
+    final status = response.statusCode;
+    if (status >= 500 && status != 503) _ravenLimiter.failed();
     final body = response.statusCode == 200 ? _tryJson(response.body) : null;
     if (body is! Map) {
       throw failureOf(uri, response.statusCode);

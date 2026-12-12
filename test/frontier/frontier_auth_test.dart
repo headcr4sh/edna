@@ -165,6 +165,37 @@ void main() {
       expect(await _kept(), contains('at-2'));
     });
 
+    test('renewals asked for at once ask Frontier once', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'frontier.clientId': 'edna-test',
+        'frontier.session': _stored(),
+      });
+      await EdnaAppSettings().initialize();
+      final frontier = FakeFrontier(
+        tokens: const <Map<String, Object?>>[
+          <String, Object?>{
+            'access_token': 'at-2',
+            'refresh_token': 'rt-2',
+            'expiry': 4102444800,
+          },
+        ],
+      );
+
+      startServer(frontier: frontier);
+      await settle();
+
+      // Frontier replaces the refresh token with each renewal: a second one
+      // sent along would fail and end the login.
+      final tokens = await Future.wait([
+        auth.renewedAccessToken(),
+        auth.renewedAccessToken(),
+        auth.renewedAccessToken(),
+      ]);
+      expect(tokens, ['at-2', 'at-2', 'at-2']);
+      expect(frontier.tokenRequests, hasLength(1));
+      expect(auth.state.status, FrontierAuthStatus.loggedIn);
+    });
+
     test('a login which cannot be renewed ends', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'frontier.clientId': 'edna-test',

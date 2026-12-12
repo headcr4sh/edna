@@ -44,8 +44,8 @@ file.
 
 | Endpoint | For | Code |
 |---|---|---|
-| `auth.frontierstore.net` `/auth`, `/token`, `/decode`, `/me` | login, refresh, who is logged in | `lib/frontier/frontier_oauth.dart`, `lib/frontier/frontier_auth.dart` |
-| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/market` (2 min), `/fleetcarrier` (15 min), `/communitygoals` (30 min) | profile, market, carrier, goals - cached for the time given | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart` |
+| `auth.frontierstore.net` `/auth`, `/token`, `/me` | login, refresh, who is logged in | `lib/frontier/frontier_oauth.dart`, `lib/frontier/frontier_auth.dart` |
+| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier` (15 min), `/communitygoals` (30 min), `/market` | profile, carrier, goals - cached for the time given; the market of the station docked at, not cached | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart` |
 | `ed-server-status.orerve.net` | server status | `lib/ed_server_status/ed_server_status.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/galnet_article` | Galnet news (cached 15 min) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/news_article`, filtered to the Elite Dangerous site | News > Frontier: announcements and dev logs (cached 1 h) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
@@ -72,11 +72,11 @@ challenge `S256`) and no client secret; scopes `auth capi`.
 *Community notes.* The CAPI is slow and limited; ask an endpoint only when
 something changed (e.g. the market after docking) and not more than needed.
 
-- Every answer is cached (`FrontierCache`), "nothing there" (204, 404) and
-  "no game account" (422) as well, for the age of the endpoint; an endpoint
-  is not asked again
-  within a minute (`CapiService.minGap`); the market is asked 5 s after
-  docking; everything else every 30 minutes (`CapiService`, the only periodic
+- Every answer but the market's is cached (`FrontierCache`), "nothing
+  there" (204, 404) and "no game account" (422) as well, for the age of the
+  endpoint; no endpoint is asked again within a minute
+  (`CapiService.minGap`); the market - only of use while docked there - is
+  asked 5 s after a live docking, and not cached; everything else every 30 minutes (`CapiService`, the only periodic
   refresh); nothing while the journal is replayed.
 - The host is the one of the game the journal reports (`capiHostFor`, from
   `gameversion` of `Fileheader` and `LoadGame`): Legacy (before 4.0) and beta
@@ -89,8 +89,14 @@ wait, for as long as `Retry-After` says.
 - A `RateLimiter` (`lib/network/rate_limiter.dart`) each stops every request
   to the CAPI, the Auth service and the server status for a pause doubling
   from 1 minute to 1 hour - or for the time of `Retry-After` (seconds or HTTP
-  date, at most a day), if that is longer. A token
-  renewal Frontier postpones keeps the login.
+  date, at most a day), if that is longer. The server status and the Auth
+  service also pause for an answer of 5xx (Auth: one which names no OAuth2
+  error but `server_error` or `temporarily_unavailable`), for a timeout
+  (30 s) and when they cannot be reached. A token renewal Frontier postpones
+  keeps the login.
+- Galnet and the news of Frontier's CMS are asked only when their page is
+  opened, through `RemoteData` (15 minutes, 1 hour); a failure is not
+  cached, nor waited out.
 
 ### No game account
 *Not in Frontier's documents.* E.D.N.A. takes a CAPI `422` as a Frontier
@@ -128,12 +134,18 @@ account without an Elite Dangerous game account.
 - Frontier replaces the refresh token with every renewal; the store writes
   one after the other, so an older token never overwrites a newer one.
 
-- Refreshed before it runs out; a refresh which fails asks the player to log
-  in again.
+- Renewed a minute before it runs out (`FrontierSession.isExpired`), once
+  however many requests want it at the same time (`FrontierAuth._renew`):
+  a second renewal with the same refresh token would fail. A renewal
+  Frontier refuses asks the player to log in again.
 
 ## Known gaps
 
-None known as of 2026-12-10.
+As of 2026-12-12:
+
+1. **Galnet and news without back-off**: Frontier's CMS failing (5xx,
+   timeouts) is asked again each time the page is opened; it publishes no
+   rules for this, and the pages are opened by the player only.
 
 ## Changing anything here
 
