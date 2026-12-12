@@ -145,8 +145,9 @@ should not:
 - A batch EDSM refuses - `msgnum` 2xx, or HTTP 400 and 413 - is dropped, not
   sent again (`EdsmJournalUpload._post`).
 - Nothing of a beta or of the legacy game (before 4.0), as with EDDN.
-- Batches of at most 50 events of one commander, 30 s apart, at most one at a
-  time.
+- Batches of at most 50 events of one commander, at most one at a time: 30 s
+  apart, 10 s while full batches wait (`batchGap`) - also for what E.D.N.A.
+  catches up on when it starts during a session.
 
 ### Keep the key safe, and out of logs
 - The key is kept in the credential store of the system, never in plain

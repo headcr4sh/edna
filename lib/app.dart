@@ -235,6 +235,12 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   // The galaxy map is not among them: it shows what is known of the galaxy
   // with or without a running game, see `GalaxyMapView`.
 
+  /// Pages which are no status page but ask other services about what the
+  /// journal says (where the player is, their depots): shown only once the
+  /// journal has been caught up on, or they would ask about places passed
+  /// long ago.
+  static const _journalPages = {'bounty_hunting', 'colonisation'};
+
   /// The control pages of the ship, of an SRV and on foot. They are mutually
   /// exclusive: only the one of the location the player is at is shown, see
   /// [_effectivePage].
@@ -249,11 +255,12 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
       return _linkSettled ? _connectionLostPage : _startingPage;
     }
+    if (_sessionStorage.isLoading &&
+        (_statusPages.contains(page) || _journalPages.contains(page))) {
+      return _startingPage;
+    }
     if (!_statusPages.contains(page)) {
       return page;
-    }
-    if (_sessionStorage.isLoading) {
-      return _startingPage;
     }
     if (!_sessionStorage.isGameRunning) {
       return _gameNotRunningPage;

@@ -366,6 +366,57 @@ void main() {
       expect(uploaded(), ['Deciat', 'Shinrarta Dezhra']);
     });
 
+    // E.D.N.A. starts during a long session: what Inara did not get yet is
+    // sent, but batched like any other - not in one request, and not in
+    // several at once while the replay is still coming in.
+    test('a long replay goes in batches, each event once', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+        },
+      ];
+      EdnaAppSettings()
+        ..inaraSendData = true
+        ..inaraSentUntil = DateTime.utc(2026, 1, 1, 9);
+      final journal = _FakeJournal();
+      Inara().listenTo(journal);
+      journal.emit(_commander);
+      for (var i = 0; i < 120; i++) {
+        journal.emit({
+          ..._jump,
+          'timestamp': DateTime.utc(
+            2026,
+            1,
+            1,
+            10,
+          ).add(Duration(seconds: i)).toIso8601String(),
+          'StarSystem': 'System $i',
+        });
+        // The replay comes in while the first batch is on its way.
+        await Future<void>.delayed(Duration.zero);
+      }
+      await until(() => sent.length >= 2);
+      await settle();
+
+      final batches = [
+        for (final request in sent)
+          if (((request['events']! as List).first as Map)['eventName'] !=
+              'getCommanderProfile')
+            request['events']! as List,
+      ];
+      expect(batches, hasLength(1), reason: 'the next one waits a minute');
+      expect(batches.single, hasLength(50));
+      expect(
+        [
+          for (final e in batches.single)
+            (e as Map)['eventData']['starsystemName'],
+        ],
+        [for (var i = 0; i < 50; i++) 'System $i'],
+      );
+      journal.dispose();
+    });
+
     test('nothing leaves the machine until the player allows it', () async {
       final journal = _FakeJournal();
       // The account of the key is the commander of the journal.

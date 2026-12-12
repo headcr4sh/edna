@@ -98,10 +98,12 @@ class CapiService {
     final json = record.rawJson;
     final event = json['event'];
     // The journal is replayed at the start: old events are no news, but
-    // where the player is docked is.
+    // where the player is docked is. What E.D.N.A. saw before it was
+    // restarted was asked for then.
     final live =
+        !record.replayed &&
         DateTime.now().difference(record.timestamp) <
-        const Duration(minutes: 2);
+            const Duration(minutes: 2);
     // Live, Legacy and beta players each have a CAPI host of their own.
     if ((event == 'Fileheader' || event == 'LoadGame') &&
         json['gameversion'] is String) {

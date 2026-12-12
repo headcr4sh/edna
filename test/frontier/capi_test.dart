@@ -394,6 +394,26 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(asked, 0);
     });
+
+    // A restart within a minute of docking: E.D.N.A. asked when it docked.
+    test('recent events of the replay ask nothing either', () async {
+      var asked = 0;
+      final s = CapiService(
+        session: session,
+        api: CompanionApi(
+          client: () => MockClient((_) async {
+            asked++;
+            return http.Response('{}', 200);
+          }),
+          token: () async => 't',
+          cache: MemoryCache(),
+        ),
+      );
+      s.onEvent(ev('Docked', {'MarketID': 1})..replayed = true);
+      s.onEvent(ev('LoadGame')..replayed = true);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(asked, 0);
+    });
   });
 
   group('FleetView', () {

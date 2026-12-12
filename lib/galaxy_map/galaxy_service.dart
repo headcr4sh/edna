@@ -105,9 +105,8 @@ class GalaxyService {
   Future<void> _run() async {
     final session = _session;
     if (session == null) return;
-    final jumps = session.jumpLog.jumps;
-    final current = session.jumpLog.current;
-    if (current == null) {
+    final before = session.jumpLog.current;
+    if (before == null) {
       session.setGalaxyMap(null);
       return;
     }
@@ -124,12 +123,22 @@ class GalaxyService {
           shown = p.done;
           if (_session != session) return;
           session.setGalaxyMap(
-            _map(jumps, current, session.galaxyMap?.visited ?? const [], p),
+            _map(
+              session.jumpLog.jumps,
+              before,
+              session.galaxyMap?.visited ?? const [],
+              p,
+            ),
           );
         },
       );
     }
     if (_session != session) return;
+    // The first import takes minutes: the replay of the journal may have
+    // ended meanwhile, and the system it was passing then is long left.
+    final jumps = session.jumpLog.jumps;
+    final current = session.jumpLog.current;
+    if (current == null) return;
     final commander = session.commander?.rawJson['FID'] as String?;
     Future<List<GalaxySystem>> visited() => _visited.all(commander: commander);
     // Not for every system the start replays of the journal passes.

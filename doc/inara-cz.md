@@ -43,9 +43,12 @@ batched and requests kept as few as possible. Excessive requests in a short
 time can get the API key invalidated, and the application simply stops
 working.
 
-- Events collected from the journal are sent in batches, at most one upload a
-  minute (`inaraUploadInterval`), right away only at the end of a session or
-  when a batch is full (`inaraBatchSize`) - `lib/inara/inara.dart`.
+- Events collected from the journal are sent in batches of at most
+  `inaraBatchSize` events, at most one upload a minute
+  (`inaraUploadInterval`), one at a time; right away only at the end of a
+  session or when a batch is full and the last went a minute ago. What E.D.N.A.
+  catches up on when it starts during a session goes the same way, batch by
+  batch - `lib/inara/inara.dart`.
 - The one question E.D.N.A. asks - whose the key is (`getCommanderProfile`,
   without a commander) - is asked only while sending is on, or when the
   player asks in the preferences. Nothing that the journal tells (ranks,

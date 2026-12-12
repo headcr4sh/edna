@@ -507,6 +507,7 @@ void main() {
       final EddnUpload u, {
       final String version = '4.0.0.1904',
       final String? at,
+      final bool replayed = false,
     }) {
       for (final ev in [
         e('Fileheader', {'gameversion': version, 'build': 'r1'}),
@@ -520,7 +521,7 @@ void main() {
           'timestamp': at ?? now(),
         },
       ]) {
-        u.onEvent(PlayerJournalEventRecord.fromJson(ev));
+        u.onEvent(PlayerJournalEventRecord.fromJson(ev)..replayed = replayed);
       }
     }
 
@@ -569,6 +570,17 @@ void main() {
             .toIso8601String(),
       );
       expect(u.queue, isEmpty);
+      u.stop();
+    });
+
+    // A restart within minutes of a jump: it was sent when it happened.
+    test('nothing of the replay, however recent', () async {
+      await enable();
+      final u = upload();
+      play(u, replayed: true);
+      expect(u.queue, isEmpty);
+      play(u);
+      expect(u.queue, hasLength(1));
       u.stop();
     });
 

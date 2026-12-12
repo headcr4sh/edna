@@ -1532,6 +1532,8 @@ class SessionStorage with ChangeNotifier {
       final name = said.commander;
       if (name != null &&
           ExternalAccess.allowed &&
+          !event.replayed &&
+          !_isLoading &&
           DateTime.now().difference(said.at) < const Duration(minutes: 5)) {
         unawaited(CommanderDirectory().lookup(name));
       }

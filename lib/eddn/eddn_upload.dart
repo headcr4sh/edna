@@ -235,6 +235,9 @@ class EddnUpload with ChangeNotifier {
       companion: record.companion,
     );
     if (messages.isEmpty || !_settings.eddnSendData) return;
+    // What was played before E.D.N.A. started was sent then, or is too old
+    // for EDDN now; what is left of it waits in the saved queue.
+    if (record.replayed) return;
     final since = _settings.eddnSendDataSince;
     if (since != null && record.timestamp.isBefore(since)) return;
     if (DateTime.now().difference(record.timestamp) > maxAge) return;
