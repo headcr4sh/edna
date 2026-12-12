@@ -38,6 +38,7 @@ class SurveyPage extends StatelessWidget {
               key: ValueKey((leg.startedAt, leg.destination)),
               leg: leg,
               status: journal.status,
+              ship: ship,
               fuelCapacity: ship?.fuelMain ?? session.cmdr?.ship?.fuelCapacity,
               hasFuelScoop:
                   ship?.modules.any(

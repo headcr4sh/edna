@@ -19,6 +19,7 @@ import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/system_map/system_tracker.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -97,6 +98,22 @@ final planetScan = {
   ],
   'WasDiscovered': false,
 };
+
+List<Rect> _orbitSegments(final WidgetTester tester, final Finder diagram) {
+  final canvas = TestRecordingCanvas();
+  tester
+      .widget<CustomPaint>(diagram)
+      .painter!
+      .paint(canvas, tester.getSize(diagram));
+  final draw = canvas.invocations.singleWhere(
+    (final record) => record.invocation.memberName == #drawPath,
+  );
+  final path = draw.invocation.positionalArguments.first as Path;
+  return [
+    for (final segment in path.computeMetrics())
+      segment.extractPath(0, segment.length).getBounds(),
+  ];
+}
 
 void main() {
   test('journal scans become bodies in the units of the game', () {
@@ -776,16 +793,7 @@ void main() {
           closeTo(label.height, 1),
         );
       }
-      final canvas = TestRecordingCanvas();
-      tester
-          .widget<CustomPaint>(diagram)
-          .painter!
-          .paint(canvas, tester.getSize(diagram));
-      final lines = [
-        for (final record in canvas.invocations)
-          if (record.invocation.memberName == #drawPath)
-            (record.invocation.positionalArguments.first as Path).getBounds(),
-      ];
+      final lines = _orbitSegments(tester, diagram);
       final bracket = lines.singleWhere(
         (line) => line.left == first.dx && line.right == second.dx,
       );
@@ -815,6 +823,247 @@ void main() {
       );
     },
   );
+
+  for (final (kind, axis) in [
+    (BodyKind.star, Axis.vertical),
+    (BodyKind.planet, Axis.horizontal),
+  ]) {
+    testWidgets('nested ${axis.name} brackets each get their own lane', (
+      tester,
+    ) async {
+      final vertical = axis == Axis.vertical;
+      Future<void> show(final int levels) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SystemOrbits(
+                system: 'Colonia',
+                bodyCount: 4,
+                bodies: [
+                  for (var index = 0; index < 4; index++)
+                    SystemBody(
+                      id: 10 + index,
+                      name: 'Colonia ${vertical ? 'ABCD'[index] : index + 1}',
+                      kind: kind,
+                      parents: [
+                        for (
+                          var level = math.max(0, index - 1);
+                          level < levels;
+                          level++
+                        )
+                          BodyParent('Null', level),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final diagram = find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.child is Stack,
+      );
+      double clearance() {
+        final size = tester.getSize(diagram);
+        return vertical ? size.width : size.height;
+      }
+
+      await show(0);
+      final noBracketSize = clearance();
+      await show(1);
+      final oneBracketSize = clearance();
+      expect(oneBracketSize, greaterThan(noBracketSize));
+      await show(3);
+      expect(clearance() - oneBracketSize, closeTo(16, 0.001));
+
+      final centers = tester
+          .widgetList<BodyGlyph>(find.byType(BodyGlyph))
+          .map((glyph) => tester.getCenter(find.byWidget(glyph)))
+          .toList();
+      final bodyAxis = vertical ? centers.first.dx : centers.first.dy;
+      for (final center in centers) {
+        expect(vertical ? center.dx : center.dy, bodyAxis);
+      }
+
+      final lanes = <double>[];
+      for (final line in _orbitSegments(tester, diagram)) {
+        if (vertical && line.width == 0 && line.height > 0) {
+          lanes.add(line.left);
+        }
+        if (!vertical && line.height == 0 && line.width > 0) {
+          lanes.add(line.top);
+        }
+      }
+      lanes.sort();
+      expect(lanes, hasLength(3));
+      expect(lanes.first, greaterThanOrEqualTo(0));
+      for (var index = 1; index < lanes.length; index++) {
+        expect(lanes[index] - lanes[index - 1], closeTo(8, 0.001));
+      }
+    });
+  }
+
+  testWidgets('a circumbary branch joins a single uninterrupted bracket', (
+    tester,
+  ) async {
+    const snapshotKey = ValueKey('circumbary-orbits');
+    const outerParents = [BodyParent('Null', 0)];
+    const innerParents = [BodyParent('Null', 2), ...outerParents];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: snapshotKey,
+              child: SystemOrbits(
+                system: 'Colonia',
+                bodyCount: 5,
+                bodies: [
+                  for (final (id, suffix) in [(1, 'A'), (3, 'B'), (4, 'C')])
+                    SystemBody(
+                      id: id,
+                      name: 'Colonia $suffix',
+                      kind: BodyKind.star,
+                      parents: id == 1 ? outerParents : innerParents,
+                    ),
+                  for (final planet in [1, 2])
+                    SystemBody(
+                      id: 4 + planet,
+                      name: 'Colonia ABC $planet',
+                      kind: BodyKind.planet,
+                      parents: outerParents,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final diagram = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.child is Stack,
+    );
+    final lines = _orbitSegments(tester, diagram);
+    final rails = lines.where((line) => line.width == 0).toList()
+      ..sort((a, b) => a.left.compareTo(b.left));
+    expect(rails, hasLength(2));
+    final outer = rails.first;
+    final inner = rails.last;
+    final topLeft = tester.getTopLeft(diagram);
+    Offset center(final String key) =>
+        tester.getCenter(
+          find.descendant(
+            of: find.byKey(ValueKey('orbit-body-$key')),
+            matching: find.byType(BodyGlyph),
+          ),
+        ) -
+        topLeft;
+    final planet = center('planet-5');
+    expect(outer.top, closeTo(center('star-1').dy, 0.001));
+    expect(outer.bottom, closeTo(inner.center.dy, 0.001));
+    expect(
+      lines,
+      contains(
+        rectMoreOrLessEquals(
+          Rect.fromPoints(Offset(outer.left, planet.dy), planet),
+          epsilon: 0.001,
+        ),
+      ),
+    );
+
+    await tester.runAsync(() async {
+      final image = await tester
+          .renderObject<RenderRepaintBoundary>(find.byKey(snapshotKey))
+          .toImage();
+      try {
+        final bytes = (await image.toByteData())!;
+        final x = outer.left.floor();
+        final y = planet.dy.floor();
+        List<int> railCoverage(final int row) => [
+          for (final column in [x - 1, x])
+            bytes.getUint8(4 * (row * image.width + column) + 3),
+        ];
+        final before = railCoverage(y - 12);
+        expect(before.any((alpha) => alpha > 0), isTrue);
+        expect(railCoverage(y + 12), before);
+      } finally {
+        image.dispose();
+      }
+    });
+  });
+
+  testWidgets('unscanned discs are darker and still cover their orbit lines', (
+    tester,
+  ) async {
+    const snapshotKey = ValueKey('orbit-snapshot');
+    Future<void> show(final bool showSurveyProgress) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: Colors.black,
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: snapshotKey,
+              child: SystemOrbits(
+                system: 'Colonia',
+                bodyCount: 2,
+                showSurveyProgress: showSurveyProgress,
+                bodies: const [
+                  SystemBody(
+                    id: 1,
+                    name: 'Colonia 1',
+                    kind: BodyKind.planet,
+                    parents: [BodyParent('Null', 0)],
+                  ),
+                  SystemBody(
+                    id: 2,
+                    name: 'Colonia 2',
+                    kind: BodyKind.planet,
+                    parents: [BodyParent('Null', 0)],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<List<int>> discPixel() async => (await tester.runAsync(() async {
+      final boundary = find.byKey(snapshotKey);
+      final center =
+          tester.getCenter(find.byType(BodyGlyph).first) -
+          tester.getTopLeft(boundary);
+      final image = await tester
+          .renderObject<RenderRepaintBoundary>(boundary)
+          .toImage();
+      try {
+        // The bracket connects to the centre of the disc from above.
+        final pixel =
+            4 * ((center.dy - 6).floor() * image.width + center.dx.floor());
+        final bytes = (await image.toByteData())!;
+        return [
+          for (var index = 0; index < 4; index++) bytes.getUint8(pixel + index),
+        ];
+      } finally {
+        image.dispose();
+      }
+    }))!;
+
+    await show(false);
+    final ordinary = await discPixel();
+    await show(true);
+    final dimmed = await discPixel();
+    expect(ordinary.last, 255);
+    expect(dimmed.last, 255);
+    for (var channel = 0; channel < 3; channel++) {
+      expect(dimmed[channel], closeTo(ordinary[channel] * 0.6, 2));
+    }
+  });
 
   testWidgets('ringed glyphs share the same drawing and hover data', (
     tester,

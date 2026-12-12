@@ -5,6 +5,16 @@ const Map<String, String> frSurvey = {
   'Arrival': 'Arrivée',
   'Jump distance': 'Distance du saut',
   'Scoop fuel on arrival': 'Récupérez du carburant à l’arrivée',
+  '1 jump left': '1 saut restant',
+  '{count} jumps left': '{count} sauts restants',
+  'Supercharge needed': 'Surcharge du FSD nécessaire',
+  '… {count} more jumps …': '… {count} sauts de plus …',
+  'Scoop fuel before the next jump':
+      'Récupérez du carburant avant le prochain saut',
+  'About {fuel} t left after the next jump. Its arrival star cannot be scooped.':
+      'Il restera environ {fuel} t après le prochain saut. Son étoile d’arrivée ne permet pas de récupérer du carburant.',
+  'Fuel estimate from the jump distances, FSD and loaded ship mass.':
+      'Estimation basée sur les distances de saut, le réacteur FSD et la masse du vaisseau chargé.',
   'Refuel as soon as possible': 'Ravitaillez-vous dès que possible',
   'Jump to a system: its survey starts here.':
       'Sautez dans un système : son relevé commence ici.',

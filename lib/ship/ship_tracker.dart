@@ -155,6 +155,13 @@ class ShipTracker {
     final item = _string(m['Item']);
     if (slot == null || item == null) return null;
     final eng = m['Engineering'];
+    final modifiers = eng is Map ? eng['Modifiers'] : null;
+    final maxFuel = modifiers is List
+        ? modifiers
+              .whereType<Map<Object?, Object?>>()
+              .where((entry) => entry['Label'] == 'MaxFuelPerJump')
+              .firstOrNull
+        : null;
     return ShipModule(
       slot: slot,
       item: item,
@@ -163,6 +170,7 @@ class ShipTracker {
       priority: _int(m['Priority']),
       blueprint: eng is Map ? _string(eng['BlueprintName']) : null,
       grade: eng is Map ? _int(eng['Level']) : null,
+      maxFuelPerJump: _double(maxFuel?['Value']),
     );
   }
 

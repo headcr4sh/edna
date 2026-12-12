@@ -34,3 +34,5 @@ page.
   anywhere until the player opens a link.
 
 Showing articles inside E.D.N.A. would need Fandom's permission.
+
+Explore uses the wiki's [hyperspace fuel equation](https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive#Hyperspace_Fuel_Equation), [SCO fuel limits](https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive_(SCO)) and [Guardian booster ranges](https://elite-dangerous.fandom.com/wiki/Guardian_Frame_Shift_Drive_Booster) as reference game facts for the pre-emptive fuel warning. The estimate uses the journal's maximum jump range, the loaded mass and the two planned distances. It assumes no fuel is added between the jumps or one-off boost is used. It runs locally with no network calls.

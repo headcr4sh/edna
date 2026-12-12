@@ -9,6 +9,7 @@ class ShipModule {
     this.power,
     this.blueprint,
     this.grade,
+    this.maxFuelPerJump,
   });
 
   /// The slot, e.g. `FrameShiftDrive` or `MediumHardpoint2`.
@@ -29,6 +30,9 @@ class ShipModule {
   final String? blueprint;
   final int? grade;
 
+  /// The engineered FSD fuel limit in tons, where the journal specifies it.
+  final double? maxFuelPerJump;
+
   ShipModule copyWith({
     final double? health,
     final int? priority,
@@ -42,6 +46,7 @@ class ShipModule {
     power: power ?? this.power,
     blueprint: blueprint,
     grade: grade,
+    maxFuelPerJump: maxFuelPerJump,
   );
 
   Map<String, Object?> toJson() => {
@@ -53,6 +58,7 @@ class ShipModule {
     'power': ?power,
     'blueprint': ?blueprint,
     'grade': ?grade,
+    'maxFuelPerJump': ?maxFuelPerJump,
   };
 
   static ShipModule? tryFromJson(final Object? json) {
@@ -70,6 +76,9 @@ class ShipModule {
           ? json['blueprint'] as String
           : null,
       grade: json['grade'] is int ? json['grade'] as int : null,
+      maxFuelPerJump: json['maxFuelPerJump'] is num
+          ? (json['maxFuelPerJump'] as num).toDouble()
+          : null,
     );
   }
 }

@@ -7,9 +7,12 @@ import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/ship/ship_model.dart';
+import 'package:edna/status/frameshift_route.dart';
 import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_page.dart';
+import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -25,7 +28,14 @@ const _arrival = <String, dynamic>{
 const _departure = <String, dynamic>{
   'StarSystem': 'Sol',
   'SystemAddress': 1,
+  'StarClass': 'G',
   'StarPos': [0, 0, 0],
+};
+const _following = <String, dynamic>{
+  'StarSystem': 'Beta Test',
+  'SystemAddress': 43,
+  'StarClass': 'N',
+  'StarPos': [33, 0, 4],
 };
 
 PlayerJournalEventRecord _event(
@@ -127,15 +137,28 @@ void main() {
       source.controller
         ..add(_event('Location', time, _departure))
         ..add(
-          _event('NavRoute', time, {
-            'Route': [_departure, _arrival],
-          }),
+          _event('NavRoute', time)
+            ..companion = {
+              'Route': [_departure, _arrival, _following],
+            },
         )
         ..add(
           _event('Loadout', time, {
-            'Ship': 'SideWinder',
+            'Ship': 'krait_mkii',
+            'UnladenMass': 200,
+            'MaxJumpRange': 32,
             'FuelCapacity': {'Main': 32},
             'Modules': [
+              {
+                'Slot': 'FrameShiftDrive',
+                'Item': 'int_hyperdrive_overcharge_size5_class5',
+                'On': true,
+                'Engineering': {
+                  'Modifiers': [
+                    {'Label': 'MaxFuelPerJump', 'Value': 5.8},
+                  ],
+                },
+              },
               {
                 'Slot': 'Slot01_Size1',
                 'Item': 'int_fuelscoop_size1_class5',
@@ -159,8 +182,10 @@ void main() {
         tester.getRect(find.byKey(const ValueKey('frameshift-background'))),
         tester.getRect(find.byType(SurveyPage)),
       );
-      expect(find.text('Sol'), findsOneWidget);
-      expect(find.text('Alpha Test'), findsOneWidget);
+      expect(find.text('Sol'), findsNWidgets(2));
+      expect(find.text('Alpha Test'), findsNWidgets(2));
+      expect(find.text('Beta Test'), findsOneWidget);
+      expect(find.text('2 jumps left'), findsOneWidget);
       expect(find.text('5 ly'), findsOneWidget);
       expect(find.text('K (Yellow-Orange) Star'), findsOneWidget);
       expect(find.text('Scoopable'), findsOneWidget);
@@ -175,7 +200,8 @@ void main() {
         )
         ..add(_event('NavRouteClear', time.add(const Duration(seconds: 3))));
       await tester.pump();
-      expect(find.text('Alpha Test'), findsOneWidget);
+      expect(find.text('Alpha Test'), findsNWidgets(2));
+      expect(find.text('Beta Test'), findsOneWidget);
       expect(find.text('5 ly'), findsOneWidget);
       expect(find.text('Scoop fuel on arrival'), findsNothing);
 
@@ -205,11 +231,40 @@ void main() {
         session.applyServerState(state);
       }
 
-      mirror(sections);
+      const forecast = 'Scoop fuel before the next jump';
+      mirror(sections, fuel: 20);
       await tester.pump();
-      expect(find.text('Alpha Test'), findsOneWidget);
+      expect(find.text(forecast), findsNothing);
+      mirror(sections, fuel: 10);
+      await tester.pump();
+      expect(find.text('Alpha Test'), findsNWidgets(2));
       expect(find.text('5 ly'), findsOneWidget);
+      expect(find.text(forecast), findsOneWidget);
+      expect(
+        find.textContaining('Its arrival star cannot be scooped.'),
+        findsOneWidget,
+      );
+
+      mirror({
+        ...sections,
+        'hyperspace': {
+          ...(sections['hyperspace']! as Map<String, Object?>),
+          'nextScoopable': true,
+        },
+      });
+      await tester.pump();
+      expect(find.text(forecast), findsNothing);
       expect(find.text('Scoop fuel on arrival'), findsOneWidget);
+
+      mirror({
+        ...sections,
+        'hyperspace': {
+          ...(sections['hyperspace']! as Map<String, Object?>),
+          'nextScoopable': null,
+        },
+      }, fuel: 10);
+      await tester.pump();
+      expect(find.text(forecast), findsNothing);
 
       mirror({
         ...sections,
@@ -229,6 +284,130 @@ void main() {
       expect(find.text('Honk!'), findsOneWidget);
     },
   );
+
+  testWidgets('a long route keeps the active jump and its final stop visible', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(960, 760);
+    addTearDown(tester.view.reset);
+    final leg = HyperspaceLeg(
+      startedAt: DateTime.utc(2026, 12, 12),
+      origin: 'Departure System',
+      destination: 'Arrival System',
+      originStarClass: 'G',
+      distanceLy: 20,
+      itinerary: [
+        const RouteStop(
+          system: 'Arrival System',
+          starClass: 'K',
+          x: 20,
+          y: 0,
+          z: 0,
+        ),
+        const RouteStop(
+          system: 'Waypoint 1',
+          starClass: 'N',
+          x: 70,
+          y: 0,
+          z: 0,
+        ),
+        const RouteStop(
+          system: 'Waypoint 2',
+          starClass: 'H',
+          x: 71,
+          y: 0,
+          z: 0,
+        ),
+        for (var i = 3; i <= 50; i++)
+          RouteStop(system: 'Waypoint $i', x: 69 + i.toDouble(), y: 0, z: 0),
+        const RouteStop(
+          system: 'Final System',
+          starClass: 'M',
+          x: 120,
+          y: 0,
+          z: 0,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: EdnaTheme.darkTheme,
+        home: Scaffold(
+          body: FrameshiftView(
+            leg: HyperspaceLeg.tryFromJson(leg.toJson())!,
+            ship: const ShipLoadout(ship: 'krait_mkii', maxJumpRange: 40),
+            status: Status.fromServer(
+              online: true,
+              flags: (1 << 30) | (1 << 19),
+              flags2: 0,
+              guiFocus: 0,
+            ),
+          ),
+        ),
+      ),
+    );
+    final rail = find.byType(FrameshiftRoute);
+    Finder inRail(final Finder matching) =>
+        find.descendant(of: rail, matching: matching);
+    final summary = find.descendant(
+      of: rail,
+      matching: find.textContaining('more jumps'),
+    );
+    expect(tester.getTopLeft(rail).dx, greaterThan(400));
+    final arrivalHeading = tester.getRect(find.text('Arrival'));
+    final fuelDetail = tester.getRect(find.text('Fuel scoop'));
+    final routeBounds = tester.getRect(rail);
+    expect(arrivalHeading.right, closeTo(routeBounds.right, 1));
+    expect(fuelDetail.right, closeTo(routeBounds.right, 1));
+    expect(routeBounds.top, greaterThan(arrivalHeading.bottom));
+    expect(
+      routeBounds.bottom,
+      lessThan(tester.getTopLeft(find.text('Refuel as soon as possible')).dy),
+    );
+    expect(inRail(find.text('52 jumps left')), findsOneWidget);
+    final departure = inRail(find.text('Departure System'));
+    final arrival = inRail(find.text('Arrival System'));
+    final arrow = inRail(find.byIcon(Icons.arrow_downward));
+    expect(
+      tester.getCenter(arrow).dy,
+      greaterThan(tester.getCenter(departure).dy),
+    );
+    expect(tester.getCenter(arrow).dy, lessThan(tester.getCenter(arrival).dy));
+    expect(inRail(find.byIcon(Icons.flag_outlined)), findsNothing);
+    final glyphs = tester.widgetList<BodyGlyph>(inRail(find.byType(BodyGlyph)));
+    expect(
+      glyphs.map((g) => g.subType),
+      containsAll(['Neutron Star', 'Black Hole', 'M (Red dwarf) Star']),
+    );
+    final boost = inRail(find.byTooltip('Supercharge needed'));
+    expect(boost, findsOneWidget);
+    expect(tester.getCenter(boost).dy, tester.getCenter(arrival).dy);
+    expect(
+      tester.getCenter(boost).dx,
+      greaterThan(tester.getCenter(arrival).dx),
+    );
+    expect(inRail(find.byTooltip('Scoopable')), findsNWidgets(3));
+    expect(
+      find.descendant(of: rail, matching: find.text('Departure System')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: rail, matching: find.text('Arrival System')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getBottomLeft(summary).dy,
+      lessThan(tester.getTopLeft(find.text('Final System')).dy),
+    );
+    final text = tester.widget<Text>(summary).data!;
+    final hidden = int.parse(RegExp(r'\d+').firstMatch(text)!.group(0)!);
+    final visible = find
+        .descendant(of: rail, matching: find.textContaining('Waypoint '))
+        .evaluate()
+        .length;
+    expect(hidden + visible, 50);
+  });
 
   testWidgets('Explore animates the tunnel with HUD effects switched off', (
     tester,

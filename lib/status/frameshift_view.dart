@@ -5,6 +5,8 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/ship/ship_fuel.dart';
+import 'package:edna/ship/ship_model.dart' show ShipLoadout;
+import 'package:edna/status/frameshift_route.dart';
 import 'package:edna/system_map/system_body.dart' show starClassName;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
@@ -18,12 +20,14 @@ class FrameshiftView extends StatefulWidget {
     required this.status,
     this.fuelCapacity,
     this.hasFuelScoop = false,
+    this.ship,
   });
 
   final HyperspaceLeg leg;
   final Status status;
   final double? fuelCapacity;
   final bool hasFuelScoop;
+  final ShipLoadout? ship;
 
   @override
   State<FrameshiftView> createState() => _FrameshiftViewState();
@@ -64,12 +68,33 @@ class _FrameshiftViewState extends State<FrameshiftView>
     final fuel = status.online ? status.fuelMain : null;
     final capacity = widget.fuelCapacity;
     final share = fuelTankShare(fuel, capacity);
-    final warn =
+    final ownShip =
         status.online &&
         !leg.taxi &&
         !status.inTaxi &&
-        !status.telepresenceMulticrew &&
-        needsRefuelling(lowFuel: status.lowFuel, tankShare: share);
+        !status.telepresenceMulticrew;
+    final projected =
+        ownShip &&
+            widget.hasFuelScoop &&
+            scoopable == true &&
+            leg.nextScoopable == false
+        ? estimateFuelAfterTwoJumps(
+            ship: widget.ship,
+            fuel: fuel,
+            currentDistance: distance,
+            nextDistance: leg.nextDistanceLy,
+            cargo: status.cargoTons,
+            reservoir: status.fuelReservoir,
+          )
+        : null;
+    final scoopBeforeNext =
+        projected != null &&
+        needsRefuelling(
+          lowFuel: false,
+          tankShare: fuelTankShare(projected, capacity),
+        );
+    final warn =
+        ownShip && needsRefuelling(lowFuel: status.lowFuel, tankShare: share);
     final accent = EdnaTheme.orange;
     return Stack(
       fit: StackFit.expand,
@@ -104,6 +129,16 @@ class _FrameshiftViewState extends State<FrameshiftView>
               );
               final edge = (bounds.maxHeight * 0.055).clamp(12.0, 40.0);
               final width = bounds.maxWidth - inset * 2;
+              final route = leg.itinerary.isEmpty
+                  ? null
+                  : FrameshiftRoute(
+                      leg: leg,
+                      jumpRange: widget.ship?.maxJumpRange,
+                    );
+              final railWidth = bounds.maxWidth >= 630
+                  ? (width * 0.28).clamp(210.0, 330.0)
+                  : math.min(245.0, width * 0.78);
+              const routeGutter = 12.0;
               final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
               final routeStyle =
                   (width >= 580 ? theme.headlineSmall : theme.titleLarge)
@@ -139,109 +174,163 @@ class _FrameshiftViewState extends State<FrameshiftView>
                   color: scoopable == true ? EdnaTheme.ok : null,
                 ),
               ];
-              return SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: inset,
-                  vertical: edge,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(0, bounds.maxHeight - edge * 2),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Column(
+              return CustomScrollView(
+                slivers: [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: inset,
+                        vertical: edge,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            tr('Hyperspace jump'),
-                            textAlign: TextAlign.center,
-                            style: theme.labelLarge?.copyWith(
-                              color: accent,
-                              letterSpacing: 2,
-                              shadows: HudFx.textBloom(accent),
-                            ),
-                          ),
-                          const SizedBox(height: 15),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          Column(
                             children: [
-                              Expanded(
-                                child: _JumpDetail(
-                                  label: tr('Departure'),
-                                  value: leg.origin ?? tr('Unknown'),
-                                  style: routeStyle,
-                                  align: TextAlign.start,
+                              Text(
+                                tr('Hyperspace jump'),
+                                textAlign: TextAlign.center,
+                                style: theme.labelLarge?.copyWith(
+                                  color: accent,
+                                  letterSpacing: 2,
+                                  shadows: HudFx.textBloom(accent),
                                 ),
                               ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
-                                child: Icon(Icons.arrow_forward, color: accent),
+                              const SizedBox(height: 15),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: _JumpDetail(
+                                      label: tr('Departure'),
+                                      value: leg.origin ?? tr('Unknown'),
+                                      style: routeStyle,
+                                      align: TextAlign.start,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      8,
+                                      14,
+                                      8,
+                                      0,
+                                    ),
+                                    child: Icon(
+                                      Icons.arrow_forward,
+                                      color: accent,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _JumpDetail(
+                                      label: tr('Arrival'),
+                                      value: leg.destination,
+                                      style: routeStyle,
+                                      align: TextAlign.end,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Expanded(
-                                child: _JumpDetail(
-                                  label: tr('Arrival'),
-                                  value: leg.destination,
-                                  style: routeStyle,
-                                  align: TextAlign.end,
-                                ),
+                              const SizedBox(height: 10),
+                              Divider(
+                                height: 1,
+                                color: accent.withValues(alpha: 0.28),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          Divider(
-                            height: 1,
-                            color: accent.withValues(alpha: 0.28),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 54),
-                      Column(
-                        children: [
-                          if (warn) ...[
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 540),
-                              child: _RefuelWarning(
-                                animation: _animation,
-                                title: scoopable == true && widget.hasFuelScoop
-                                    ? tr('Scoop fuel on arrival')
-                                    : tr('Refuel as soon as possible'),
-                                reason:
-                                    share != null &&
-                                        fuel != null &&
-                                        capacity != null
-                                    ? tr('Fuel low: {fuel} t of {capacity} t', {
-                                        'fuel': formatDecimal(fuel, digits: 1),
-                                        'capacity': formatDecimal(
-                                          capacity,
-                                          digits: 1,
+                          Expanded(
+                            child: SizedBox(
+                              // The sliver measures this minimum before the
+                              // column gives the route its remaining space.
+                              height: route == null
+                                  ? 54
+                                  : route.minimumHeight(context) +
+                                        routeGutter * 2,
+                              child: route == null
+                                  ? null
+                                  : Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: routeGutter,
+                                      ),
+                                      child: Align(
+                                        alignment: AlignmentDirectional.topEnd,
+                                        child: SizedBox(
+                                          width: railWidth,
+                                          height: double.infinity,
+                                          child: route,
                                         ),
-                                      })
-                                    : tr('Fuel low'),
-                              ),
+                                      ),
+                                    ),
                             ),
-                            const SizedBox(height: 18),
-                          ],
-                          Divider(
-                            height: 1,
-                            color: accent.withValues(alpha: 0.28),
                           ),
-                          const SizedBox(height: 14),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 8,
-                            runSpacing: 12,
+                          Column(
                             children: [
-                              for (final fact in metrics)
-                                SizedBox(width: factWidth, child: fact),
+                              if (warn || scoopBeforeNext) ...[
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 540,
+                                  ),
+                                  child: _RefuelWarning(
+                                    animation: _animation,
+                                    urgent: scoopBeforeNext,
+                                    title: scoopBeforeNext
+                                        ? tr('Scoop fuel before the next jump')
+                                        : scoopable == true &&
+                                              widget.hasFuelScoop
+                                        ? tr('Scoop fuel on arrival')
+                                        : tr('Refuel as soon as possible'),
+                                    reason: scoopBeforeNext
+                                        ? tr(
+                                            'About {fuel} t left after the next jump. Its arrival star cannot be scooped.',
+                                            {
+                                              'fuel': formatDecimal(
+                                                projected,
+                                                digits: 1,
+                                              ),
+                                            },
+                                          )
+                                        : share != null &&
+                                              fuel != null &&
+                                              capacity != null
+                                        ? tr(
+                                            'Fuel low: {fuel} t of {capacity} t',
+                                            {
+                                              'fuel': formatDecimal(
+                                                fuel,
+                                                digits: 1,
+                                              ),
+                                              'capacity': formatDecimal(
+                                                capacity,
+                                                digits: 1,
+                                              ),
+                                            },
+                                          )
+                                        : tr('Fuel low'),
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+                              ],
+                              Divider(
+                                height: 1,
+                                color: accent.withValues(alpha: 0.28),
+                              ),
+                              const SizedBox(height: 14),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 8,
+                                runSpacing: 12,
+                                children: [
+                                  for (final fact in metrics)
+                                    SizedBox(width: factWidth, child: fact),
+                                ],
+                              ),
                             ],
                           ),
                         ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               );
             },
           ),
@@ -299,11 +388,13 @@ class _RefuelWarning extends StatelessWidget {
     required this.animation,
     required this.title,
     required this.reason,
+    required this.urgent,
   });
 
   final Animation<double> animation;
   final String title;
   final String reason;
+  final bool urgent;
 
   @override
   Widget build(final BuildContext context) => Semantics(
@@ -328,7 +419,15 @@ class _RefuelWarning extends StatelessWidget {
                       letterSpacing: 0.5,
                     ),
                   ),
-                  Text(reason),
+                  if (urgent)
+                    Tooltip(
+                      message: tr(
+                        'Fuel estimate from the jump distances, FSD and loaded ship mass.',
+                      ),
+                      child: Text(reason),
+                    )
+                  else
+                    Text(reason),
                 ],
               ),
             ),
@@ -336,16 +435,23 @@ class _RefuelWarning extends StatelessWidget {
         ),
       ),
       builder: (final context, final child) {
-        final pulse = (1 + math.cos(animation.value * 4 * math.pi)) / 2;
+        final pulse =
+            (1 + math.cos(animation.value * (urgent ? 8 : 4) * math.pi)) / 2;
         return DecoratedBox(
           decoration: ShapeDecoration(
             color: Color.alphaBlend(
-              EdnaTheme.warn.withValues(alpha: 0.12 + pulse * 0.16),
+              EdnaTheme.warn.withValues(
+                alpha: 0.12 + pulse * (urgent ? 0.27 : 0.16),
+              ),
               const Color(0xED0B0910),
             ),
+            shadows: urgent
+                ? HudFx.bloom(EdnaTheme.warn, strength: 0.55 + pulse * 0.5)
+                : null,
             shape: EdnaTheme.panelShape(
               color: EdnaTheme.warn.withValues(alpha: 0.60 + pulse * 0.40),
               holo: false,
+              width: urgent ? 2 : 1.2,
             ),
           ),
           child: child,

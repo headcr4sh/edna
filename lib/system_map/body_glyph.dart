@@ -80,7 +80,7 @@ class _GlyphPainter extends CustomPainter {
 
   static Color _starColour(final String t) {
     if (t.contains('black hole')) return const Color(0xFF111111);
-    if (t.contains('neutron')) return const Color(0xFF7FE7FF);
+    if (t.contains('neutron')) return const Color(0xFFE6FAFF);
     if (t.contains('white dwarf')) return const Color(0xFFF4F7FF);
     return switch (t.isEmpty ? '' : t[0]) {
       'o' => const Color(0xFF9BB0FF),
@@ -90,6 +90,7 @@ class _GlyphPainter extends CustomPainter {
       'g' => const Color(0xFFFFF1C9),
       'k' => const Color(0xFFFFC98A),
       'm' => const Color(0xFFFF9C5B),
+      '' => const Color(0xFF8F9DA8),
       _ => const Color(0xFFE06040),
     };
   }
@@ -129,12 +130,13 @@ class _GlyphPainter extends CustomPainter {
     final r = BodyGlyph.discRadius(kind, size.shortestSide);
     if (kind == BodyKind.star) {
       final colour = _starColour(t);
+      final glow = t.contains('neutron') ? const Color(0xFF7FE7FF) : colour;
       canvas.drawCircle(
         c,
         r * 1.6,
         Paint()
-          ..color = colour.withValues(alpha: 0.35)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+          ..color = glow.withValues(alpha: 0.35)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r / 2),
       );
       canvas.drawCircle(c, r, Paint()..color = colour);
       if (t.contains('black hole')) {
@@ -143,7 +145,7 @@ class _GlyphPainter extends CustomPainter {
           r * 1.15,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
+            ..strokeWidth = math.min(2, r / 6)
             ..color = EdnaTheme.orange,
         );
       }

@@ -9,9 +9,13 @@ class HyperspaceLeg {
     required this.startedAt,
     required this.destination,
     this.origin,
+    this.originStarClass,
     this.distanceLy,
     this.starClass,
     this.taxi = false,
+    this.itinerary = const [],
+    this.nextDistanceLy,
+    this.nextScoopable,
   });
 
   /// Resolves the jump distance from the plotted route or known coordinates.
@@ -25,28 +29,57 @@ class HyperspaceLeg {
     final destination = jump.starSystem;
     if (destination == null || destination.isEmpty) return null;
     final fromName = origin ?? current?.name ?? galaxy?.current?.name;
-    final target = route.stops.where((s) {
+    bool matchesTarget(final RouteStop stop) {
       final address = jump.systemAddress;
-      return address != null && s.address != null
-          ? s.address == address
-          : s.system == destination;
-    }).firstOrNull;
+      return address != null && stop.address != null
+          ? stop.address == address
+          : stop.system == destination;
+    }
+
+    final stops = route.stops;
+    final position = route.position;
+    final originIndex =
+        position >= 0 &&
+            position < stops.length &&
+            (fromName == null || stops[position].system == fromName)
+        ? position
+        : stops.indexWhere((stop) => stop.system == fromName);
+    final arrivalIndex = originIndex + 1;
+    final onRoute =
+        arrivalIndex < stops.length && matchesTarget(stops[arrivalIndex]);
+    final target = onRoute
+        ? stops[arrivalIndex]
+        : stops.where(matchesTarget).firstOrNull;
+    final departure = originIndex < 0 ? null : stops[originIndex];
+    final next = onRoute && arrivalIndex + 1 < stops.length
+        ? stops[arrivalIndex + 1]
+        : null;
     final from = current != null && current.name == fromName
         ? current
-        : _positionOf(
-                route.stops.where((s) => s.system == fromName).firstOrNull,
-              ) ??
-              _knownPosition(fromName, galaxy);
+        : _positionOf(departure) ?? _knownPosition(fromName, galaxy);
     final to = _positionOf(target) ?? _knownPosition(destination, galaxy);
     final distance = from == null || to == null ? null : from.distanceTo(to);
     final starClass = (jump.starClass ?? target?.starClass)?.trim();
+    final nextPosition =
+        _positionOf(next) ?? _knownPosition(next?.system, galaxy);
+    final nextDistance = to == null || nextPosition == null
+        ? null
+        : to.distanceTo(nextPosition);
+    final nextClass = next?.starClass?.trim();
     return HyperspaceLeg(
       startedAt: jump.timestamp,
-      origin: fromName,
+      origin: fromName ?? departure?.system,
+      originStarClass: departure?.starClass,
       destination: destination,
       distanceLy: distance?.isFinite == true ? distance : null,
       starClass: starClass?.isNotEmpty == true ? starClass : null,
       taxi: jump.taxi == true,
+      itinerary: [if (onRoute) ...stops.skip(arrivalIndex)],
+      nextDistanceLy: nextDistance?.isFinite == true ? nextDistance : null,
+      nextScoopable:
+          nextClass == null || nextClass.isEmpty || nextClass == 'Unknown'
+          ? null
+          : isScoopableStarClass(nextClass),
     );
   }
 
@@ -55,6 +88,9 @@ class HyperspaceLeg {
 
   /// The system the jump started from, if known.
   final String? origin;
+
+  /// The departure system's main star, if the plotted route names its class.
+  final String? originStarClass;
 
   /// The destination of this jump, as given by `StartJump`.
   final String destination;
@@ -68,6 +104,13 @@ class HyperspaceLeg {
   /// Whether this trip is in a taxi.
   final bool taxi;
 
+  /// The rest of the plotted route, starting at this jump's arrival system.
+  final List<RouteStop> itinerary;
+
+  /// Distance and fuel scoop availability on the leg after this one.
+  final double? nextDistanceLy;
+  final bool? nextScoopable;
+
   /// Whether the arrival star can be scooped, if its class is known.
   bool? get scoopable =>
       starClass == null ? null : isScoopableStarClass(starClass);
@@ -76,10 +119,15 @@ class HyperspaceLeg {
   Map<String, Object?> toJson() => {
     'startedAt': startedAt.toIso8601String(),
     'origin': ?origin,
+    'originStarClass': ?originStarClass,
     'destination': destination,
     'distanceLy': ?distanceLy,
     'starClass': ?starClass,
     if (taxi) 'taxi': true,
+    if (itinerary.isNotEmpty)
+      'itinerary': [for (final stop in itinerary) stop.toJson()],
+    'nextDistanceLy': ?nextDistanceLy,
+    'nextScoopable': ?nextScoopable,
   };
 
   /// Restores an active jump sent by the server.
@@ -92,9 +140,14 @@ class HyperspaceLeg {
     final startedAt = DateTime.tryParse(json['startedAt'] as String);
     if (startedAt == null) return null;
     final distance = json['distanceLy'];
+    final nextDistance = json['nextDistanceLy'];
+    final itinerary = json['itinerary'];
     return HyperspaceLeg(
       startedAt: startedAt,
       origin: json['origin'] is String ? json['origin'] as String : null,
+      originStarClass: json['originStarClass'] is String
+          ? json['originStarClass'] as String
+          : null,
       destination: json['destination'] as String,
       distanceLy: distance is num && distance.isFinite
           ? distance.toDouble()
@@ -103,6 +156,20 @@ class HyperspaceLeg {
           ? json['starClass'] as String
           : null,
       taxi: json['taxi'] == true,
+      itinerary: [
+        if (itinerary is List)
+          for (final stop in itinerary)
+            if (stop is String)
+              RouteStop(system: stop)
+            else
+              ?RouteStop.tryFromJson(stop),
+      ],
+      nextDistanceLy: nextDistance is num && nextDistance.isFinite
+          ? nextDistance.toDouble()
+          : null,
+      nextScoopable: json['nextScoopable'] is bool
+          ? json['nextScoopable'] as bool
+          : null,
     );
   }
 

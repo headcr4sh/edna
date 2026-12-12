@@ -118,6 +118,13 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/',
   ),
   ThirdPartyCredit(
+    name: 'Hyperspace fuel equation and FSD specifications',
+    author: 'Elite Dangerous Wiki contributors',
+    license: 'Community research and game data',
+    url:
+        'https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive#Hyperspace_Fuel_Equation',
+  ),
+  ThirdPartyCredit(
     name: 'Exobiology habitat observations',
     author: 'Deep Space Network',
     license: 'Website',

@@ -5,6 +5,15 @@ const Map<String, String> deSurvey = {
   'Arrival': 'Ankunft',
   'Jump distance': 'Sprungdistanz',
   'Scoop fuel on arrival': 'Bei Ankunft Treibstoff schöpfen',
+  '1 jump left': '1 Sprung offen',
+  '{count} jumps left': '{count} Sprünge offen',
+  'Supercharge needed': 'FSD-Aufladung nötig',
+  '… {count} more jumps …': '… {count} weitere Sprünge …',
+  'Scoop fuel before the next jump': 'Vor dem nächsten Sprung auftanken',
+  'About {fuel} t left after the next jump. Its arrival star cannot be scooped.':
+      'Nach dem nächsten Sprung bleiben etwa {fuel} t. Am Zielstern kann kein Treibstoff geschöpft werden.',
+  'Fuel estimate from the jump distances, FSD and loaded ship mass.':
+      'Treibstoffschätzung aus den Sprungdistanzen, dem FSD und der beladenen Schiffsmasse.',
   'Refuel as soon as possible': 'So bald wie möglich auftanken',
   'Jump to a system: its survey starts here.':
       'Springe in ein System: Seine Erkundung beginnt hier.',

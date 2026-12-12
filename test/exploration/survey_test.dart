@@ -1156,9 +1156,9 @@ void main() {
         expect(tester.widget<Text>(label).style!.color, EdnaTheme.ok);
         final dimmed = find.descendant(
           of: body('planet', 102),
-          matching: find.byType(Opacity),
+          matching: find.byType(ColorFiltered),
         );
-        expect(tester.widget<Opacity>(dimmed).opacity, 0.6);
+        expect(dimmed, findsOneWidget);
         expect(
           find.descendant(of: dimmed, matching: find.text('A 2')),
           findsOneWidget,
