@@ -135,6 +135,45 @@ void main() {
       expect(tracker.ship!.modules.first.power, 0.6);
       expect(tracker.ship!.modules.first.priority, 2);
     });
+
+    test('FSD reports stay exact across jet-cone events and repairs', () {
+      const fsd = r'$Int_Hyperdrive_Size5_Class5_name;';
+      tracker.apply(ev('JetConeDamage', {'Module': 'PowerPlant'}));
+      expect(tracker.ship!.fsdHealthStale, isFalse);
+      tracker.apply(ev('JetConeDamage', {'Module': fsd}));
+      expect(tracker.ship!.fsdHealthStale, isTrue);
+      tracker.apply(ev('JetConeBoost', {'BoostValue': 4}));
+      tracker.apply(ev('FSDJump', {'BoostUsed': 4}));
+      final mirrored = ShipLoadout.tryFromJson(tracker.ship!.toJson())!;
+      expect(mirrored.frameShiftDrive!.health, 0.5);
+      expect(mirrored.fsdHealthStale, isTrue);
+      expect(mirrored.fsdSuperchargesSinceReport, 1);
+
+      tracker.apply(ev('AfmuRepairs', {'Module': fsd, 'Health': 0.85}));
+      expect(tracker.ship!.frameShiftDrive!.health, 0.85);
+      expect(tracker.ship!.fsdHealthStale, isFalse);
+      expect(tracker.ship!.fsdSuperchargesSinceReport, 0);
+      tracker.apply(
+        ev('RebootRepair', {
+          'Modules': ['FrameShiftDrive'],
+        }),
+      );
+      expect(tracker.ship!.frameShiftDrive!.health, 0.85);
+      expect(tracker.ship!.fsdHealthStale, isTrue);
+      tracker.apply(
+        ev('Repair', {
+          'Items': [fsd],
+        }),
+      );
+      expect(tracker.ship!.frameShiftDrive!.health, 1);
+      expect(tracker.ship!.fsdHealthStale, isFalse);
+
+      tracker.apply(ev('JetConeBoost'));
+      tracker.apply(loadout);
+      expect(tracker.ship!.frameShiftDrive!.health, 0.5);
+      expect(tracker.ship!.fsdSuperchargesSinceReport, 0);
+      expect(tracker.ship!.fsdHealthStale, isFalse);
+    });
   });
 
   test('module names', () {

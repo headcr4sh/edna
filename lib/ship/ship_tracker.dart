@@ -7,7 +7,8 @@ import 'package:edna/ship/ship_model.dart';
 /// `SetUserShipName` change which ship it is and what it is called, until the
 /// next `Loadout` arrives. `HullDamage`, `Repair`, `RepairAll` and
 /// `AfmuRepairs` change health. `ModuleInfo` (with `ModulesInfo.json` as the
-/// companion) adds the power draw per module.
+/// companion) adds the power draw per module. Jet-cone and reboot events can
+/// make the last FSD health report stale.
 class ShipTracker {
   ShipLoadout? _ship;
 
@@ -88,6 +89,8 @@ class ShipTracker {
         _ship = ship.copyWith(
           hullHealth: 1,
           modules: [for (final m in ship.modules) m.copyWith(health: 1)],
+          fsdHealthStale: false,
+          fsdSuperchargesSinceReport: 0,
         );
       case 'Repair':
         if (ship == null) return;
@@ -96,31 +99,55 @@ class ShipTracker {
           if (json['Items'] is List)
             for (final i in json['Items'] as List)
               if (i is String) i,
-        ].map((final i) => i.toLowerCase()).toSet();
+        ].map(_moduleKey).toSet();
         if (items.isEmpty) return;
         final all = items.contains('all');
+        final fsd = ship.frameShiftDrive;
+        final repairedFsd = all || (fsd != null && _matchesModule(items, fsd));
         _ship = ship.copyWith(
           hullHealth: all || items.contains('hull') ? 1 : null,
           modules: [
             for (final m in ship.modules)
-              all || items.contains(m.item.toLowerCase())
-                  ? m.copyWith(health: 1)
-                  : m,
+              all || _matchesModule(items, m) ? m.copyWith(health: 1) : m,
           ],
+          fsdHealthStale: repairedFsd ? false : null,
+          fsdSuperchargesSinceReport: repairedFsd ? 0 : null,
         );
       case 'AfmuRepairs':
         if (ship == null) return;
-        final name = _string(json['Module'])?.toLowerCase();
+        final name = _string(json['Module']);
         final health =
             _double(json['Health']) ??
             (json['FullyRepaired'] == true ? 1.0 : null);
         if (name == null || health == null) return;
+        final items = {_moduleKey(name)};
+        final fsd = ship.frameShiftDrive;
+        final repairedFsd = fsd != null && _matchesModule(items, fsd);
         _ship = ship.copyWith(
           modules: [
             for (final m in ship.modules)
-              m.item.toLowerCase() == name ? m.copyWith(health: health) : m,
+              _matchesModule(items, m) ? m.copyWith(health: health) : m,
           ],
+          fsdHealthStale: repairedFsd ? false : null,
+          fsdSuperchargesSinceReport: repairedFsd ? 0 : null,
         );
+      case 'JetConeBoost':
+        if (ship == null) return;
+        _ship = ship.copyWith(
+          fsdHealthStale: true,
+          fsdSuperchargesSinceReport: ship.fsdSuperchargesSinceReport + 1,
+        );
+      case 'JetConeDamage' || 'RebootRepair':
+        final fsd = ship?.frameShiftDrive;
+        if (ship == null || fsd == null || ship.fsdHealthStale) return;
+        final targets = <String>[
+          ?_string(json['Module']),
+          if (json['Modules'] is List)
+            for (final m in json['Modules'] as List) ?_string(m),
+        ].map(_moduleKey).toSet();
+        if (_matchesModule(targets, fsd)) {
+          _ship = ship.copyWith(fsdHealthStale: true);
+        }
       case 'ModuleInfo':
         if (ship == null ||
             companion is! Map ||
@@ -148,6 +175,13 @@ class ShipTracker {
         if (changed) _ship = ship.copyWith(modules: modules);
     }
   }
+
+  static String _moduleKey(final String name) =>
+      name.toLowerCase().replaceAll(RegExp(r'^\$|(?:_name)?;$'), '');
+
+  static bool _matchesModule(final Set<String> keys, final ShipModule module) =>
+      keys.contains(_moduleKey(module.item)) ||
+      keys.contains(module.slot.toLowerCase());
 
   static ShipModule? _module(final Object? m) {
     if (m is! Map) return null;

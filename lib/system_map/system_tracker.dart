@@ -4,8 +4,8 @@ import 'package:edna/system_map/system_body.dart';
 
 /// What the player journal says about the bodies of the system the player is in:
 /// `Location`, `FSDJump` and `CarrierJump` say which system that is, `Scan` and
-/// `ScanBaryCentre` describe a body, `FSSDiscoveryScan` how many there are and
-/// `FSSAllBodiesFound` that all were scanned. Surface mapping events update rings.
+/// `ScanBaryCentre` describe a body. The honk and `FSSAllBodiesFound` report
+/// the system's body count and whether all bodies are known. Mapping updates rings.
 ///
 /// The journal is replayed from its start, so a jump to another system
 /// forgets the previous system's bodies. Ring mappings survive a revisit.
@@ -49,18 +49,17 @@ class SystemTracker {
         _allBodiesFound = false;
         _bodies.clear();
         return true;
-      case 'FSSDiscoveryScan':
+      case 'FSSDiscoveryScan' || 'FSSAllBodiesFound':
         if (!_inSystem(json)) return false;
-        final count = (json['BodyCount'] is int
-            ? json['BodyCount'] as int
-            : null);
-        if (count == null || count == _bodyCount) return false;
+        final finished = event.event == 'FSSAllBodiesFound';
+        final reportedCount = json[finished ? 'Count' : 'BodyCount'];
+        final count = reportedCount is int && (!finished || _bodyCount == null)
+            ? reportedCount
+            : _bodyCount;
+        final allFound = _allBodiesFound || finished || json['Progress'] == 1;
+        if (count == _bodyCount && allFound == _allBodiesFound) return false;
         _bodyCount = count;
-        return true;
-      case 'FSSAllBodiesFound':
-        if (!_inSystem(json) || _allBodiesFound) return false;
-        _allBodiesFound = true;
-        if (json['Count'] case final int count) _bodyCount ??= count;
+        _allBodiesFound = allFound;
         return true;
       case 'SAAScanComplete' || 'SAASignalsFound':
         return _observeRing(json, true);

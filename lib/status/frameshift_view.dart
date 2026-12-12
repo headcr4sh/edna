@@ -10,6 +10,7 @@ import 'package:edna/status/frameshift_route.dart';
 import 'package:edna/system_map/system_body.dart' show starClassName;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
+import 'package:edna/widgets/edna_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Explore's display while the ship is making a hyperspace jump.
@@ -69,10 +70,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
     final capacity = widget.fuelCapacity;
     final share = fuelTankShare(fuel, capacity);
     final ownShip =
-        status.online &&
-        !leg.taxi &&
-        !status.inTaxi &&
-        !status.telepresenceMulticrew;
+        !leg.taxi && !status.inTaxi && !status.telepresenceMulticrew;
     final projected =
         ownShip &&
             widget.hasFuelScoop &&
@@ -94,7 +92,9 @@ class _FrameshiftViewState extends State<FrameshiftView>
           tankShare: fuelTankShare(projected, capacity),
         );
     final warn =
-        ownShip && needsRefuelling(lowFuel: status.lowFuel, tankShare: share);
+        ownShip &&
+        status.online &&
+        needsRefuelling(lowFuel: status.lowFuel, tankShare: share);
     final accent = EdnaTheme.orange;
     return Stack(
       fit: StackFit.expand,
@@ -140,6 +140,29 @@ class _FrameshiftViewState extends State<FrameshiftView>
                   : math.min(245.0, width * 0.78);
               const routeGutter = 12.0;
               final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              final stackPanels = width < 500 * scale;
+              final shipPanel = ownShip
+                  ? SizedBox(
+                      width: stackPanels ? width : railWidth,
+                      child: _JumpShipStatus(
+                        ship: widget.ship,
+                        tankShare: share,
+                      ),
+                    )
+                  : null;
+              final routePanel = route == null
+                  ? const SizedBox(height: 54)
+                  : SizedBox(
+                      height: route.minimumHeight(context),
+                      child: Align(
+                        alignment: AlignmentDirectional.topEnd,
+                        child: SizedBox(
+                          width: railWidth,
+                          height: double.infinity,
+                          child: route,
+                        ),
+                      ),
+                    );
               final routeStyle =
                   (width >= 580 ? theme.headlineSmall : theme.titleLarge)
                       ?.copyWith(
@@ -239,27 +262,33 @@ class _FrameshiftViewState extends State<FrameshiftView>
                             ],
                           ),
                           Expanded(
-                            child: SizedBox(
-                              // The sliver measures this minimum before the
-                              // column gives the route its remaining space.
-                              height: route == null
-                                  ? 54
-                                  : route.minimumHeight(context) +
-                                        routeGutter * 2,
-                              child: route == null
-                                  ? null
-                                  : Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: routeGutter,
-                                      ),
-                                      child: Align(
-                                        alignment: AlignmentDirectional.topEnd,
-                                        child: SizedBox(
-                                          width: railWidth,
-                                          height: double.infinity,
-                                          child: route,
-                                        ),
-                                      ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: routeGutter,
+                              ),
+                              child: stackPanels
+                                  ? Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        ?shipPanel,
+                                        Expanded(child: routePanel),
+                                      ],
+                                    )
+                                  : Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        if (shipPanel != null)
+                                          Align(
+                                            alignment:
+                                                AlignmentDirectional.topStart,
+                                            child: SingleChildScrollView(
+                                              primary: false,
+                                              child: shipPanel,
+                                            ),
+                                          ),
+                                        routePanel,
+                                      ],
                                     ),
                             ),
                           ),
@@ -335,6 +364,80 @@ class _FrameshiftViewState extends State<FrameshiftView>
             },
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _JumpShipStatus extends StatelessWidget {
+  const _JumpShipStatus({required this.ship, required this.tankShare});
+
+  final ShipLoadout? ship;
+  final double? tankShare;
+
+  @override
+  Widget build(final BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final range = ship?.maxJumpRange;
+    final health = ship?.frameShiftDrive?.health;
+    final boosts = ship?.fsdSuperchargesSinceReport ?? 0;
+    String percent(final double? share) => share == null || !share.isFinite
+        ? tr('Unknown')
+        : '${formatDecimal(share * 100, digits: 1)}%';
+    final stale = health != null && ship?.fsdHealthStale == true;
+    final facts = [
+      (tr('Fuel'), percent(tankShare)),
+      (tr('Hull'), percent(ship?.hullHealth)),
+      (
+        stale ? tr('Last reported FSD integrity') : tr('FSD integrity'),
+        percent(health),
+      ),
+      (
+        tr('Maximum jump range'),
+        range == null || !range.isFinite || range <= 0
+            ? tr('Unknown')
+            : tr('{distance} ly', {'distance': formatDecimal(range)}),
+      ),
+    ];
+    return EdnaPanel(
+      key: const ValueKey('frameshift-ship'),
+      title: tr('Ship condition'),
+      children: [
+        Table(
+          columnWidths: const {0: FlexColumnWidth(), 1: IntrinsicColumnWidth()},
+          children: [
+            for (final (label, value) in facts)
+              TableRow(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Text(label, style: theme.bodySmall),
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(8, 3, 0, 3),
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style: theme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        if (boosts > 0) ...[
+          const SizedBox(height: 6),
+          Text(
+            boosts == 1
+                ? tr('1 supercharge since last report')
+                : tr('{count} supercharges since last report', {
+                    'count': formatNumber(boosts),
+                  }),
+            style: theme.labelSmall?.copyWith(color: EdnaTheme.orange),
+          ),
+        ],
       ],
     );
   }

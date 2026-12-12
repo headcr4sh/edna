@@ -1,3 +1,4 @@
+import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -143,6 +144,189 @@ void main() {
   tearDown(() => TrLocale.language = null);
 
   group('SurveyTracker', () {
+    testWidgets(
+      'Explore lists noteworthy signals below Bodies for the active system',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(900, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final tracker = SurveyTracker();
+        Map<String, dynamic> discovered(
+          final String name, {
+          final String? type,
+          final int address = _address,
+          final bool? station,
+          final int? expiry,
+        }) => ev('FSSSignalDiscovered', {
+          'SignalName': name,
+          'SignalType': ?type,
+          'SystemAddress': address,
+          'IsStation': ?station,
+          'TimeRemaining': ?expiry,
+        });
+
+        tracker.apply(
+          ev('Location', {'StarSystem': 'Departure', 'SystemAddress': 42}),
+        );
+        tracker.apply(
+          discovered('Beacon Elsewhere', type: 'TouristBeacon', address: 7),
+        );
+        tracker.apply(discovered('Exploration One ABC-123', station: true));
+        tracker.apply(discovered(r'$Fixed_Event_Life_Cloud;'));
+        expect(tracker.survey.systemSignals, isEmpty);
+
+        tracker.apply(
+          ev('FSDJump', {'StarSystem': _sys, 'SystemAddress': _address}),
+        );
+        tracker.apply(scan(0, _sys, star: 'G'));
+        tracker.apply(scan(1, '$_sys 1', planet: 'Earthlike body'));
+        tracker.apply(
+          discovered('Exploration One ABC-123', type: 'FleetCarrier'),
+        );
+        tracker.apply(discovered('Gagarin Gate', type: 'StationAsteroid'));
+        tracker.apply(discovered('Guardian Beacon', type: 'Generic'));
+        tracker.apply(discovered('Guardian Beacon', type: 'Generic'));
+        tracker.apply(
+          discovered('Unidentified signal source', type: 'USS', expiry: 180),
+        );
+        tracker.apply(
+          discovered('Resource Extraction Site', type: 'ResourceExtraction'),
+        );
+        tracker.apply(discovered('Nav Beacon', type: 'NavBeacon'));
+
+        final survey = SystemSurvey.tryFromJson(tracker.survey.toJson());
+        expect(
+          survey.systemSignals.map((signal) => signal.kind),
+          unorderedEquals([
+            SystemSignalKind.fleetCarrier,
+            SystemSignalKind.station,
+            SystemSignalKind.stellarPhenomena,
+            SystemSignalKind.guardianBeacon,
+          ]),
+        );
+        await tester.pumpWidget(MaterialApp(home: SurveyView(survey: survey)));
+        final box = find.byKey(const ValueKey('survey-system-signals'));
+        final bodies = find.byKey(const ValueKey('survey-bodies'));
+        final mapping = find.byKey(const ValueKey('survey-map'));
+        expect(
+          tester.getTopLeft(box).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(bodies).dy),
+        );
+        expect(
+          tester.getBottomLeft(box).dy,
+          lessThanOrEqualTo(tester.getTopLeft(mapping).dy),
+        );
+        expect(
+          find.text(
+            'Exploration One ABC-123 · Fleet Carrier',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Gagarin Gate · Station', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Notable stellar phenomena', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Guardian Beacon', findRichText: true),
+          findsOneWidget,
+        );
+
+        tracker.apply(
+          ev('FSDJump', {'StarSystem': 'Next', 'SystemAddress': 7}),
+        );
+        tracker.apply(
+          ev('FSSDiscoveryScan', {
+            'SystemAddress': 7,
+            'BodyCount': 1,
+            'NonBodyCount': 2,
+          }),
+        );
+        tracker.apply(discovered('Nav Beacon', type: 'NavBeacon', address: 7));
+        tracker.apply(
+          discovered('Unidentified signal source', type: 'USS', address: 7),
+        );
+        expect(tracker.survey.nonBodyCount, 2);
+        expect(tracker.survey.systemSignals, isEmpty);
+        await tester.pumpWidget(
+          MaterialApp(home: SurveyView(survey: tracker.survey)),
+        );
+        expect(box, findsNothing);
+      },
+    );
+
+    testWidgets('non-routine body signals make a mapping target', (
+      tester,
+    ) async {
+      final tracker = surveyed();
+      Map<String, dynamic> surface(
+        final String event,
+        final int id,
+        final List<(String, int)> types, {
+        final String suffix = '',
+      }) => ev(event, {
+        'BodyName': '$_sys $id$suffix',
+        'BodyID': id,
+        'SystemAddress': _address,
+        'Signals': [
+          for (final (type, count) in types) {'Type': type, 'Count': count},
+        ],
+      });
+      const guardian = r'$SAA_SignalType_Guardian;';
+      tracker.apply(
+        surface('FSSBodySignals', 4, const [
+          (r'$SAA_SignalType_Geological;', 3),
+          (r'$PlanetaryMiningLocation_Name;', 2),
+        ]),
+      );
+      expect(
+        tracker.apply(
+          surface('FSSBodySignals', 6, const [
+            (r'$PlanetaryMiningLocation_Name;', 2),
+          ]),
+        ),
+        isFalse,
+      );
+      tracker.apply(
+        surface('SAASignalsFound', 5, const [
+          ('Platinum', 1),
+        ], suffix: ' A Ring'),
+      );
+      expect(tracker.survey.mapTargets.map((b) => b.id), [1, 2]);
+
+      tracker.apply(surface('FSSBodySignals', 3, const [(guardian, 1)]));
+      tracker.apply(signals(3, 1));
+      tracker.apply(
+        surface('SAASignalsFound', 3, const [
+          (guardian, 2),
+          (r'$SAA_SignalType_Thargoid;', 1),
+          (r'$SAA_SignalType_Human;', 1),
+          (r'$SAA_SignalType_Other;', 1),
+        ]),
+      );
+      // An FSS update may omit the surface signals the DSS has already seen.
+      tracker.apply(
+        surface('FSSBodySignals', 3, const [
+          (r'$SAA_SignalType_Geological;', 1),
+        ]),
+      );
+      final survey = SystemSurvey.tryFromJson(tracker.survey.toJson());
+      expect(survey.mapTargets.map((b) => b.id), [3, 1, 2]);
+      expect(survey.mapTargets.first.bio, 1);
+      expect(
+        survey.mapTargets.first.surfaceSignals.map((s) => (s.type, s.count)),
+        [('guardian', 2), ('thargoid', 1), ('human', 1), ('other', 1)],
+      );
+      await tester.pumpWidget(MaterialApp(home: SurveyView(survey: survey)));
+      expect(find.text('Guardian signals · 2'), findsOneWidget);
+      expect(find.text('Thargoid signals · 1'), findsOneWidget);
+      expect(find.text('Human signals · 1'), findsOneWidget);
+      expect(find.text('Other surface signals · 1'), findsOneWidget);
+    });
+
     test('arriving asks for the honk, the honk tells the count', () {
       final t = SurveyTracker()
         ..apply(ev('FSDJump', {'StarSystem': _sys, 'SystemAddress': _address}));
@@ -503,6 +687,40 @@ void main() {
       await show(tester, t.survey);
       expect(find.byKey(const ValueKey('survey-honk')), findsOneWidget);
       expect(find.text('Honk!'), findsOneWidget);
+    });
+
+    testWidgets('a complete honk shows all bodies found without new scans', (
+      tester,
+    ) async {
+      final arrival = ev('FSDJump', {
+        'StarSystem': _sys,
+        'SystemAddress': _address,
+      });
+      Map<String, dynamic> honk(final double progress) => ev(
+        'FSSDiscoveryScan',
+        {'SystemAddress': _address, 'BodyCount': 10, 'Progress': progress},
+      );
+      final tracker = SurveyTracker()..apply(arrival);
+
+      tracker.apply(honk(0.99));
+      await show(tester, tracker.survey);
+      expect(find.text('All bodies found'), findsNothing);
+      tracker.apply(
+        ev('FSSAllBodiesFound', {'SystemAddress': _address, 'Count': 10}),
+      );
+      await show(tester, tracker.survey);
+      expect(find.text('10/10'), findsOneWidget);
+      expect(find.text('All bodies found'), findsOneWidget);
+
+      tracker
+        ..clear()
+        ..apply(arrival)
+        ..apply(honk(1));
+      expect(tracker.survey.bodies, isEmpty);
+      await show(tester, tracker.survey);
+      expect(find.text('10/10'), findsOneWidget);
+      expect(find.text('All bodies found'), findsOneWidget);
+      expect(find.byKey(const ValueKey('survey-done')), findsNothing);
     });
 
     testWidgets('body scans keep updating the ring while Bodies is collapsed', (

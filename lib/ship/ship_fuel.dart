@@ -59,9 +59,7 @@ double? estimateFuelAfterTwoJumps({
     return null;
   }
 
-  final fsd = ship.modules
-      .where((m) => m.slot.toLowerCase() == 'frameshiftdrive')
-      .firstOrNull;
+  final fsd = ship.frameShiftDrive;
   final symbol = fsd?.item.toLowerCase();
   final info = fdevModules[symbol];
   if (info == null) return null;

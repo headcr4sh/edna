@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
+import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -118,7 +119,8 @@ class SurveyView extends StatelessWidget {
     final fssDone =
         s.allFound || mapComplete || (total != null && found >= total);
     final step = s.stepWithDiscovery(fssDone: fssDone);
-    final done = step == SurveyStep.done;
+    // The FSS can be complete after a revisit without any body scan data.
+    final done = step == SurveyStep.done && (total == null || found >= total);
     final edsmStatus = _edsmStatus(map);
     final mapTargets = s.mapTargets;
     final payout = SurveyPayout.estimate(s, map);
@@ -233,6 +235,8 @@ class SurveyView extends StatelessWidget {
               ),
             ],
           ),
+        if (s.systemSignals.isNotEmpty)
+          _SystemSignals(key: systemKey, signals: s.systemSignals),
         if (panels.length == 2)
           LayoutBuilder(
             builder: (final context, final constraints) {
@@ -699,6 +703,93 @@ class _RingPainter extends CustomPainter {
 
 // --- Bodies ---
 
+class _SystemSignals extends StatelessWidget {
+  const _SystemSignals({super.key, required this.signals});
+
+  final List<SurveySystemSignal> signals;
+
+  @override
+  Widget build(final BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final ordered = [...signals]
+      ..sort((a, b) {
+        final kind = a.kind.index.compareTo(b.kind.index);
+        return kind != 0
+            ? kind
+            : (a.name ?? a.label).toLowerCase().compareTo(
+                (b.name ?? b.label).toLowerCase(),
+              );
+      });
+    return EdnaPanel(
+      key: const ValueKey('survey-system-signals'),
+      title: tr('Noteworthy system signals'),
+      collapsible: true,
+      trailing: Text(
+        formatNumber(signals.length),
+        style: TextStyle(color: EdnaTheme.orange),
+      ),
+      children: [
+        LayoutBuilder(
+          builder: (final context, final bounds) {
+            const gap = 16.0;
+            final width = bounds.maxWidth < 680
+                ? bounds.maxWidth
+                : (bounds.maxWidth - gap) / 2;
+            return Wrap(
+              spacing: gap,
+              runSpacing: 4,
+              children: [
+                for (final signal in ordered)
+                  SizedBox(
+                    width: width,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          switch (signal.kind) {
+                            SystemSignalKind.station ||
+                            SystemSignalKind.installation => Icons.apartment,
+                            SystemSignalKind.fleetCarrier ||
+                            SystemSignalKind.squadronCarrier ||
+                            SystemSignalKind.megaship => Icons.rocket_launch,
+                            SystemSignalKind.stellarPhenomena ||
+                            SystemSignalKind.anomaly => Icons.auto_awesome,
+                            _ => Icons.radar,
+                          },
+                          size: 15,
+                          color: EdnaTheme.orange,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              text: signal.name ?? signal.label,
+                              children: [
+                                if (signal.name != null &&
+                                    signal.name != signal.label)
+                                  TextSpan(
+                                    text: ' · ${signal.label}',
+                                    style: TextStyle(
+                                      color: EdnaTheme.textMediumEmphasis,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            style: theme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
 class _Tag extends StatelessWidget {
   const _Tag(this.text, this.colour, {this.icon});
 
@@ -793,6 +884,17 @@ class _MapTarget extends StatelessWidget {
                     shortBodyName(b, system),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
+                  if (b.surfaceSignals.isNotEmpty)
+                    Wrap(
+                      children: [
+                        for (final signal in b.surfaceSignals)
+                          _Tag(
+                            '${signal.label} · ${formatNumber(signal.count)}',
+                            EdnaTheme.warn,
+                            icon: Icons.radar,
+                          ),
+                      ],
+                    ),
                   Text(
                     [
                       ?b.subType,

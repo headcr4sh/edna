@@ -233,15 +233,26 @@ void main() {
     final tracker = SystemTracker();
     expect(tracker.apply(ev(jump)), isTrue);
     expect(
-      tracker.apply(ev({'event': 'FSSDiscoveryScan', 'BodyCount': 32})),
+      tracker.apply(
+        ev({'event': 'FSSDiscoveryScan', 'BodyCount': 32, 'Progress': 0.99}),
+      ),
       isTrue,
     );
+    expect(tracker.allBodiesFound, isFalse);
+    expect(
+      tracker.apply(
+        ev({'event': 'FSSDiscoveryScan', 'BodyCount': 32, 'Progress': 1.0}),
+      ),
+      isTrue,
+    );
+    expect(tracker.allBodiesFound, isTrue);
     expect(tracker.apply(ev(starScan)), isTrue);
     expect(tracker.apply(ev(planetScan)), isTrue);
     // The detailed scan of a body adds to the body, no second entry.
     expect(tracker.apply(ev({...planetScan, 'Landable': true})), isTrue);
     final map = tracker.toMap()!;
     expect(map.bodyCount, 32);
+    expect(map.allBodiesFound, isTrue);
     expect(map.bodies, hasLength(2));
     expect(map.bodies.last.landable, isTrue);
 

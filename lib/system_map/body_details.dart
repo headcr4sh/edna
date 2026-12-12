@@ -238,6 +238,14 @@ class _BodyCardState extends State<_BodyCard> {
                   _SectionTitle(tr('Biological signals')),
                   BioSignalDetails(body: survey, inlineStatus: true),
                 ],
+                if (survey != null && survey.surfaceSignals.isNotEmpty)
+                  _Facts(
+                    title: tr('Noteworthy surface signals'),
+                    facts: [
+                      for (final signal in survey.surfaceSignals)
+                        (signal.label, formatNumber(signal.count)),
+                    ],
+                  ),
                 if (hasGeology)
                   _Facts(
                     title: tr('Geological signals'),

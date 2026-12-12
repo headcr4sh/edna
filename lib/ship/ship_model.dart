@@ -101,6 +101,8 @@ class ShipLoadout {
     this.cargoCapacity,
     this.modules = const [],
     this.buildCode,
+    this.fsdHealthStale = false,
+    this.fsdSuperchargesSinceReport = 0,
   });
 
   /// The internal ship type, e.g. `typex_3`.
@@ -125,6 +127,17 @@ class ShipLoadout {
   final int? cargoCapacity;
   final List<ShipModule> modules;
 
+  /// The fitted FSD, across drive variants.
+  ShipModule? get frameShiftDrive => modules
+      .where((m) => m.slot.toLowerCase() == 'frameshiftdrive')
+      .firstOrNull;
+
+  /// Whether an event may have changed the FSD without reporting its health.
+  final bool fsdHealthStale;
+
+  /// Successful jet-cone supercharges since the last FSD condition report.
+  final int fsdSuperchargesSinceReport;
+
   /// The last `Loadout` of the ship as EDSY and Coriolis read it, see
   /// `Shipyard`; `null` until the game wrote one for this ship.
   final String? buildCode;
@@ -137,6 +150,8 @@ class ShipLoadout {
     final double? hullHealth,
     final List<ShipModule>? modules,
     final bool clearModules = false,
+    final bool? fsdHealthStale,
+    final int? fsdSuperchargesSinceReport,
   }) => ShipLoadout(
     ship: ship ?? this.ship,
     shipId: shipId ?? this.shipId,
@@ -153,6 +168,10 @@ class ShipLoadout {
     cargoCapacity: clearModules ? null : cargoCapacity,
     modules: clearModules ? const [] : (modules ?? this.modules),
     buildCode: clearModules ? null : buildCode,
+    fsdHealthStale: !clearModules && (fsdHealthStale ?? this.fsdHealthStale),
+    fsdSuperchargesSinceReport: clearModules
+        ? 0
+        : fsdSuperchargesSinceReport ?? this.fsdSuperchargesSinceReport,
   );
 
   Map<String, Object?> toJson() => {
@@ -171,6 +190,9 @@ class ShipLoadout {
     'cargoCapacity': ?cargoCapacity,
     'modules': [for (final m in modules) m.toJson()],
     'buildCode': ?buildCode,
+    if (fsdHealthStale) 'fsdHealthStale': true,
+    if (fsdSuperchargesSinceReport > 0)
+      'fsdSuperchargesSinceReport': fsdSuperchargesSinceReport,
   };
 
   static ShipLoadout? tryFromJson(final Object? json) {
@@ -198,6 +220,8 @@ class ShipLoadout {
           for (final m in json['modules'] as List) ?ShipModule.tryFromJson(m),
       ],
       buildCode: s('buildCode'),
+      fsdHealthStale: json['fsdHealthStale'] == true,
+      fsdSuperchargesSinceReport: i('fsdSuperchargesSinceReport') ?? 0,
     );
   }
 }

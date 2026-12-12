@@ -147,12 +147,14 @@ void main() {
             'Ship': 'krait_mkii',
             'UnladenMass': 200,
             'MaxJumpRange': 32,
+            'HullHealth': 0.95,
             'FuelCapacity': {'Main': 32},
             'Modules': [
               {
                 'Slot': 'FrameShiftDrive',
                 'Item': 'int_hyperdrive_overcharge_size5_class5',
                 'On': true,
+                'Health': 0.91,
                 'Engineering': {
                   'Modifiers': [
                     {'Label': 'MaxFuelPerJump', 'Value': 5.8},
@@ -167,6 +169,7 @@ void main() {
             ],
           }),
         )
+        ..add(_event('JetConeBoost', time, {'BoostValue': 4}))
         ..add(
           _event('Music', time, {'MusicTrack': 'Supercruise'})
             ..endsReplay = true,
@@ -235,6 +238,15 @@ void main() {
       mirror(sections, fuel: 20);
       await tester.pump();
       expect(find.text(forecast), findsNothing);
+      final ship = find.byKey(const ValueKey('frameshift-ship'));
+      Finder inShip(final String label) =>
+          find.descendant(of: ship, matching: find.text(label));
+      expect(inShip('62.5%'), findsOneWidget);
+      expect(inShip('95%'), findsOneWidget);
+      expect(inShip('Last reported FSD integrity'), findsOneWidget);
+      expect(inShip('91%'), findsOneWidget);
+      expect(inShip('32 ly'), findsOneWidget);
+      expect(inShip('1 supercharge since last report'), findsOneWidget);
       mirror(sections, fuel: 10);
       await tester.pump();
       expect(find.text('Alpha Test'), findsNWidgets(2));
@@ -355,6 +367,11 @@ void main() {
       matching: find.textContaining('more jumps'),
     );
     expect(tester.getTopLeft(rail).dx, greaterThan(400));
+    final shipPanel = find.byKey(const ValueKey('frameshift-ship'));
+    expect(
+      tester.getRect(shipPanel).right,
+      lessThan(tester.getRect(rail).left),
+    );
     final arrivalHeading = tester.getRect(find.text('Arrival'));
     final fuelDetail = tester.getRect(find.text('Fuel scoop'));
     final routeBounds = tester.getRect(rail);
@@ -407,6 +424,14 @@ void main() {
         .evaluate()
         .length;
     expect(hidden + visible, 50);
+
+    tester.view.physicalSize = const Size(420, 690);
+    await tester.pump();
+    expect(
+      tester.getRect(shipPanel).bottom,
+      lessThanOrEqualTo(tester.getRect(rail).top),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Explore animates the tunnel with HUD effects switched off', (

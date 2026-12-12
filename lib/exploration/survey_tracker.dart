@@ -1,6 +1,8 @@
 import 'package:edna/codex/canonn_catalogue.dart';
 import 'package:edna/exploration/bio_catalogue.dart';
 import 'package:edna/exploration/bio_prediction.dart';
+import 'package:edna/exploration/survey_system_signal.dart';
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
 
@@ -81,6 +83,52 @@ class SurveyGenus {
       : null;
 }
 
+/// A surface signal reported separately from biology, geology and mining.
+class SurveySurfaceSignal {
+  const SurveySurfaceSignal({
+    required this.type,
+    required this.count,
+    this.name,
+  });
+
+  /// The canonical journal signal type.
+  final String type;
+
+  /// The reported number of sites of this type.
+  final int count;
+
+  /// The game's localised name for a signal type the app does not translate.
+  final String? name;
+
+  String get label => switch (type) {
+    'guardian' => tr('Guardian signals'),
+    'thargoid' => tr('Thargoid signals'),
+    'human' => tr('Human signals'),
+    'other' => tr('Other surface signals'),
+    _ => name ?? type,
+  };
+
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'count': count,
+    'name': ?name,
+  };
+
+  static SurveySurfaceSignal? tryFromJson(final Object? json) {
+    if (json is! Map ||
+        json['type'] is! String ||
+        json['count'] is! int ||
+        (json['count'] as int) <= 0) {
+      return null;
+    }
+    return SurveySurfaceSignal(
+      type: json['type'] as String,
+      count: json['count'] as int,
+      name: json['name'] is String ? json['name'] as String : null,
+    );
+  }
+}
+
 /// A star or planet of the surveyed system, as far as the scans told.
 class SurveyBody {
   const SurveyBody({
@@ -100,6 +148,7 @@ class SurveyBody {
     this.bio = 0,
     this.geo = 0,
     this.geologicalFeatures = const {},
+    this.surfaceSignals = const [],
     this.genuses = const [],
     this.generaKnown = false,
     this.predictedSpecies = const [],
@@ -142,6 +191,9 @@ class SurveyBody {
   /// Geological features logged for this body, by Codex symbol.
   final Map<String, String> geologicalFeatures;
 
+  /// Other features that warrant a closer look, such as Guardian sites.
+  final List<SurveySurfaceSignal> surfaceSignals;
+
   /// The genera of the biological signals, known once the body is mapped.
   final List<SurveyGenus> genuses;
 
@@ -181,8 +233,10 @@ class SurveyBody {
       _class.contains('water world') ||
       _class.contains('ammonia world');
 
-  /// Whether mapping it pays, or is needed to find its organisms.
-  bool get worthMapping => !star && (valuableClass || terraformable || bio > 0);
+  /// Whether mapping it pays or reveals noteworthy features.
+  bool get worthMapping =>
+      !star &&
+      (valuableClass || terraformable || bio > 0 || surfaceSignals.isNotEmpty);
 
   /// Every biological signal has its Codex scan and its analysis.
   bool get bioDone =>
@@ -210,6 +264,7 @@ class SurveyBody {
     final int? bio,
     final int? geo,
     final Map<String, String>? geologicalFeatures,
+    final List<SurveySurfaceSignal>? surfaceSignals,
     final List<SurveyGenus>? genuses,
     final bool? generaKnown,
     final List<String>? predictedSpecies,
@@ -230,6 +285,7 @@ class SurveyBody {
     bio: bio ?? this.bio,
     geo: geo ?? this.geo,
     geologicalFeatures: geologicalFeatures ?? this.geologicalFeatures,
+    surfaceSignals: surfaceSignals ?? this.surfaceSignals,
     genuses: genuses ?? this.genuses,
     generaKnown: generaKnown ?? this.generaKnown,
     predictedSpecies: predictedSpecies ?? this.predictedSpecies,
@@ -252,6 +308,8 @@ class SurveyBody {
     if (bio > 0) 'bio': bio,
     if (geo > 0) 'geo': geo,
     if (geologicalFeatures.isNotEmpty) 'geologicalFeatures': geologicalFeatures,
+    if (surfaceSignals.isNotEmpty)
+      'surfaceSignals': [for (final signal in surfaceSignals) signal.toJson()],
     if (genuses.isNotEmpty) 'genuses': [for (final g in genuses) g.toJson()],
     if (generaKnown) 'generaKnown': true,
     if (predictedSpecies.isNotEmpty) 'predictedSpecies': predictedSpecies,
@@ -263,6 +321,7 @@ class SurveyBody {
     final genuses = j['genuses'];
     final predicted = j['predictedSpecies'];
     final geologicalFeatures = j['geologicalFeatures'];
+    final surfaceSignals = j['surfaceSignals'];
     return SurveyBody(
       id: j['id'] as int,
       name: j['name'] as String,
@@ -285,6 +344,11 @@ class SurveyBody {
             if (entry.key is String && entry.value is String)
               entry.key as String: entry.value as String,
       },
+      surfaceSignals: [
+        if (surfaceSignals is List)
+          for (final signal in surfaceSignals)
+            ?SurveySurfaceSignal.tryFromJson(signal),
+      ],
       genuses: [
         if (genuses is List)
           for (final g in genuses) ?SurveyGenus.tryFromJson(g),
@@ -313,6 +377,7 @@ class SystemSurvey {
     this.nonBodyCount,
     this.allFound = false,
     this.bodies = const [],
+    this.systemSignals = const [],
   });
 
   final String? system;
@@ -327,11 +392,14 @@ class SystemSurvey {
   /// Signals which are not bodies: stations, USS, ...
   final int? nonBodyCount;
 
-  /// `FSSAllBodiesFound`.
+  /// Complete according to the honk or `FSSAllBodiesFound`.
   final bool allFound;
 
   /// In the order they were found.
   final List<SurveyBody> bodies;
+
+  /// The noteworthy destinations and signals reported for the whole system.
+  final List<SurveySystemSignal> systemSignals;
 
   bool get isEmpty => system == null;
 
@@ -345,10 +413,13 @@ class SystemSurvey {
 
   bool get fssDone => allFound || (bodyCount != null && scanned >= bodyCount!);
 
-  /// Bodies worth mapping, with open targets and larger payouts first.
+  /// Bodies worth mapping, ordered by progress, surface signals and payout.
   List<SurveyBody> get mapTargets =>
       bodies.where((final b) => b.worthMapping).toList()..sort((a, b) {
         if (a.mapped != b.mapped) return a.mapped ? 1 : -1;
+        if (a.surfaceSignals.isNotEmpty != b.surfaceSignals.isNotEmpty) {
+          return a.surfaceSignals.isNotEmpty ? -1 : 1;
+        }
         final value = (b.valueWhenMapped ?? -1).compareTo(
           a.valueWhenMapped ?? -1,
         );
@@ -378,11 +449,14 @@ class SystemSurvey {
     'nonBodyCount': ?nonBodyCount,
     if (allFound) 'allFound': true,
     'bodies': [for (final b in bodies) b.toJson()],
+    if (systemSignals.isNotEmpty)
+      'systemSignals': [for (final signal in systemSignals) signal.toJson()],
   };
 
   static SystemSurvey tryFromJson(final Object? j) {
     if (j is! Map) return const SystemSurvey();
     final bodies = j['bodies'];
+    final signals = j['systemSignals'];
     return SystemSurvey(
       system: j['system'] is String ? j['system'] as String : null,
       address: (j['address'] as num?)?.toInt(),
@@ -394,6 +468,10 @@ class SystemSurvey {
         if (bodies is List)
           for (final b in bodies) ?SurveyBody.tryFromJson(b),
       ],
+      systemSignals: [
+        if (signals is List)
+          for (final signal in signals) ?SurveySystemSignal.tryFromJson(signal),
+      ],
     );
   }
 }
@@ -401,8 +479,8 @@ class SystemSurvey {
 /// Folds the exploration events of the system the player is in into a
 /// [SystemSurvey]: `FSDJump`, `CarrierJump` and `Location` start a new one for
 /// another system; `FSSDiscoveryScan` (the honk), `Scan`, `FSSAllBodiesFound`,
-/// `FSSBodySignals`, `SAAScanComplete`, `SAASignalsFound`, `CodexEntry` and `ScanOrganic`
-/// fill it. Events of other systems (by `SystemAddress`) are left out.
+/// `FSSBodySignals`, `FSSSignalDiscovered`, `SAAScanComplete`,
+/// `SAASignalsFound`, `CodexEntry` and `ScanOrganic` fill it.
 class SurveyTracker {
   SystemSurvey _survey = const SystemSurvey();
   SystemSurvey get survey => _survey;
@@ -410,11 +488,16 @@ class SurveyTracker {
   /// The bodies by id, in the order they were found.
   final Map<int, SurveyBody> _bodies = {};
   final _scans = <int, SystemBody>{};
+  final _systemSignals = <(SystemSignalKind, String), SurveySystemSignal>{};
+  final _pendingSignals =
+      <int, Map<(SystemSignalKind, String), SurveySystemSignal>>{};
 
   void clear() {
     _survey = const SystemSurvey();
     _bodies.clear();
     _scans.clear();
+    _systemSignals.clear();
+    _pendingSignals.clear();
   }
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
@@ -442,24 +525,49 @@ class SurveyTracker {
       nonBodyCount: nonBodyCount ?? s.nonBodyCount,
       allFound: allFound ?? s.allFound,
       bodies: List.unmodifiable(_bodies.values),
+      systemSignals: List.unmodifiable(_systemSignals.values),
     );
   }
 
   SurveyBody _body(final int id, final String? name) =>
       _bodies[id] ?? SurveyBody(id: id, name: name ?? '#$id');
 
-  static (int bio, int geo) _signals(final Object? list) {
-    var bio = 0, geo = 0;
+  static (int? bio, int? geo, List<SurveySurfaceSignal>) _signals(
+    final Object? list,
+  ) {
+    int? bio, geo;
+    final surface = <SurveySurfaceSignal>[];
     if (list is List) {
       for (final s in list) {
         if (s is! Map) continue;
-        final type = '${s['Type']}'.toLowerCase();
-        final count = _i(s['Count']) ?? 0;
-        if (type.contains('biological')) bio += count;
-        if (type.contains('geological')) geo += count;
+        final rawType = _s(s['Type']);
+        final count = _i(s['Count']);
+        if (rawType == null || count == null || count < 0) continue;
+        final type = rawType
+            .toLowerCase()
+            .replaceFirst(r'$saa_signaltype_', '')
+            .replaceFirst(RegExp(r';$'), '');
+        switch (type) {
+          case 'biological':
+            bio = (bio ?? 0) + count;
+          case 'geological':
+            geo = (geo ?? 0) + count;
+          case r'$planetarymininglocation_name' || 'planetary mining location':
+            break;
+          default:
+            if (count > 0) {
+              surface.add(
+                SurveySurfaceSignal(
+                  type: type,
+                  count: count,
+                  name: _s(s['Type_Localised']) ?? rawType,
+                ),
+              );
+            }
+        }
       }
     }
-    return (bio, geo);
+    return (bio, geo, surface);
   }
 
   void _recordOrganism(
@@ -539,14 +647,38 @@ class SurveyTracker {
         if (address == null && name == _survey.system) return false;
         _bodies.clear();
         _scans.clear();
-        _survey = SystemSurvey(system: name, address: address);
+        _systemSignals.clear();
+        if (_pendingSignals[address] case final signals?) {
+          _systemSignals.addAll(signals);
+        }
+        _pendingSignals.clear();
+        _survey = SystemSurvey(
+          system: name,
+          address: address,
+          systemSignals: List.unmodifiable(_systemSignals.values),
+        );
         return true;
+      case 'FSSSignalDiscovered':
+        final address = _i(j['SystemAddress']);
+        final signal = SurveySystemSignal.fromDiscovery(j);
+        if (address == null || signal == null) return false;
+        final key = (signal.kind, signal.id);
+        // Arrival signals can be written just before Location or FSDJump.
+        if (address != _survey.address) {
+          _pendingSignals.putIfAbsent(address, () => {})[key] = signal;
+          return false;
+        }
+        final previous = _systemSignals[key];
+        if (previous != null && previous.name == signal.name) return false;
+        _systemSignals[key] = signal;
+        _publish();
       case 'FSSDiscoveryScan':
         if (!_here(j)) return false;
         _publish(
           honked: true,
           bodyCount: _i(j['BodyCount']),
           nonBodyCount: _i(j['NonBodyCount']),
+          allFound: j['Progress'] == 1 ? true : null,
         );
       case 'FSSAllBodiesFound':
         if (!_here(j)) return false;
@@ -591,7 +723,7 @@ class SurveyTracker {
         if (!_here(j) || id == null || ringOwnerName(name) != null) {
           return false;
         }
-        final (bio, geo) = _signals(j['Signals']);
+        final (bio, geo, surface) = _signals(j['Signals']);
         final body = _body(id, name);
         final genuses = j['Genuses'];
         final reported = [
@@ -601,6 +733,9 @@ class SurveyTracker {
                 if (_s(g['Genus']) case final id?)
                   SurveyGenus(id: id, name: _s(g['Genus_Localised']) ?? id),
         ];
+        if (bio == null && geo == null && surface.isEmpty && reported.isEmpty) {
+          return false;
+        }
         final known = {
           for (final g in body.genuses) g.species?.genus ?? bioSymbol(g.id),
         };
@@ -609,10 +744,17 @@ class SurveyTracker {
           for (final g in reported)
             if (known.add(bioSymbol(g.id))) g,
         ];
+        // The FSS and DSS can report different subsets of the same signals.
+        final mergedSurface = {
+          for (final signal in body.surfaceSignals) signal.type: signal,
+          for (final signal in surface) signal.type: signal,
+        };
+        final bioCount = bio ?? body.bio;
         _bodies[id] = body.copyWith(
           name: name,
-          bio: bio < signals.length ? signals.length : bio,
+          bio: bioCount < signals.length ? signals.length : bioCount,
           geo: geo,
+          surfaceSignals: List.unmodifiable(mergedSurface.values),
           genuses: signals,
           generaKnown: reported.isNotEmpty ? true : null,
         );
