@@ -469,6 +469,19 @@ class _GalaxyMapViewState extends State<GalaxyMapView> {
             bottom: 12,
             child: _ScaleBar(pixelsPerLy: view.pixelsPerLy),
           ),
+          if (widget.map.importing case final i?)
+            Positioned(
+              right: 12,
+              bottom: 12,
+              child: Text(
+                tr('Reading the journal: {done} of {files} log files', {
+                  'done': formatNumber(i.done),
+                  'files': formatNumber(i.files),
+                }),
+                key: const ValueKey('galaxy-importing'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           if (_selected != null)
             Positioned(
               left: 12,

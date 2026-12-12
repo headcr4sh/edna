@@ -204,7 +204,7 @@ void main() {
         readCompanionFiles: false,
       );
       final seen = <String>[];
-      source.stream().listen((r) => seen.add(r.event));
+      final watch = source.stream().listen((r) => seen.add(r.event));
       session.listenTo(source);
       for (var t = 0; t < 400 && session.commander?.name != 'Jameson'; t++) {
         await Future<void>.delayed(const Duration(milliseconds: 25));
@@ -219,6 +219,8 @@ void main() {
       expect(reports.where((r) => r.contains('malformed')), hasLength(1));
       final broken = reports.where((r) => r.contains('into the session'));
       expect(broken, isEmpty, reason: broken.join('\n\n'));
+      // Done reading before the directory goes.
+      await watch.cancel();
       source.close();
     } finally {
       PlayerJournalEventRecord.reportProblem = original;

@@ -190,6 +190,12 @@ const Map<String, String> frApp = {
   'Community': 'Communauté',
   'Store': 'Boutique',
   'Competition': 'Concours',
+  'Elite © 1984 David Braben & Ian Bell. Frontier © 1993 David Braben, Frontier: First Encounters © 1995 David Braben and Elite: Dangerous © 2012, 2013 Frontier Developments plc. All rights reserved.':
+      'Elite © 1984 David Braben & Ian Bell. Frontier © 1993 David Braben, Frontier: First Encounters © 1995 David Braben et Elite: Dangerous © 2012, 2013 Frontier Developments plc. Tous droits réservés.',
+  '\'Elite\', the Elite logo, the Elite: Dangerous logo, \'Frontier\' and the Frontier logo are registered trademarks of Frontier Developments plc. All rights reserved. All other trademarks and copyrights are acknowledged as the property of their respective owners.':
+      '« Elite », le logo Elite, le logo Elite: Dangerous, « Frontier » et le logo Frontier sont des marques déposées de Frontier Developments plc. Tous droits réservés. Toutes les autres marques et tous les autres droits d’auteur sont reconnus comme la propriété de leurs détenteurs respectifs.',
+  'E.D.N.A. is a tool of the community, not affiliated with or endorsed by Frontier Developments plc.':
+      'E.D.N.A. est un outil de la communauté, sans lien avec Frontier Developments plc ni approuvé par elle.',
   'About E.D.N.A.': 'À propos d’E.D.N.A.',
   'The licence could not be read.': 'La licence n’a pas pu être lue.',
   'The journal is from game version {version}, older than E.D.N.A. '

@@ -298,4 +298,20 @@ const Map<String, String> esSettings = {
       'Linux: un llavero como GNOME Keyring, KWallet o KeePassXC). Los '
       'inicios de sesión, las claves de API y los tokens se guardan hasta '
       'que se cierra E.D.N.A., nunca en texto plano.',
+  'Star catalogue': 'Catálogo estelar',
+  'Downloading…': 'Descargando…',
+  'Importing…': 'Importando…',
+  'Updating…': 'Actualizando…',
+  '{systems} systems, as of {date}': '{systems} sistemas, a fecha de {date}',
+  'Not downloaded': 'No descargado',
+  'All systems of EDSM': 'Todos los sistemas de EDSM',
+  'The place of every system EDSM knows, from its nightly dump: the galaxy map then shows the systems around you without asking EDSM. The download is about 4 GB; the catalogue takes about 7 GB on disk, and building it takes up to half an hour. Once there, it is brought up to date once a day with the systems of the last seven days (a few MB).':
+      'La posición de cada sistema que conoce EDSM, de su volcado nocturno: el mapa de la galaxia muestra entonces los sistemas a tu alrededor sin preguntar a EDSM. La descarga ocupa unos 4 GB; el catálogo ocupa unos 7 GB en disco y crearlo tarda hasta media hora. Después se actualiza una vez al día con los sistemas de los últimos siete días (unos pocos MB).',
+  'Failed: {error}': 'Error: {error}',
+  'Stop': 'Detener',
+  'Download': 'Descargar',
+  'Update': 'Actualizar',
+  'Delete': 'Eliminar',
+  'Not brought up to date for more than seven days: the systems EDSM learned since {date} and more than seven days ago are missing until it is downloaded again.':
+      'Sin actualizar desde hace más de siete días: los sistemas que EDSM conoció desde el {date} y hace más de siete días faltan hasta que se descargue de nuevo.',
 };

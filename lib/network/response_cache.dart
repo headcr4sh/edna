@@ -1,3 +1,4 @@
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show File, Platform;
 
@@ -65,16 +66,18 @@ File ednaDataFile(final String name) {
     return File(join(mobile, name));
   }
   final home =
-      Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+      HostEnvironment.variables()[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
   if (home == null || home.isEmpty) {
     throw Exception('Home directory of the player cannot be determined');
   }
   // The platforms keep application data of their own in their own place.
   final data = Platform.isWindows
-      ? Platform.environment['LOCALAPPDATA'] ?? join(home, 'AppData', 'Local')
+      ? HostEnvironment.variables()['LOCALAPPDATA'] ??
+            join(home, 'AppData', 'Local')
       : Platform.isMacOS
       ? join(home, 'Library', 'Application Support')
-      : Platform.environment['XDG_DATA_HOME'] ?? join(home, '.local', 'share');
+      : HostEnvironment.variables()['XDG_DATA_HOME'] ??
+            join(home, '.local', 'share');
   return File(join(data, 'edna', name));
 }
 

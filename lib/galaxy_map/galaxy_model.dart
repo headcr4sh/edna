@@ -106,21 +106,9 @@ class JumpLog {
         event.event != 'Location') {
       return false;
     }
-    final json = event.rawJson;
-    final name = json['StarSystem'];
-    final pos = json['StarPos'];
-    if (name is! String ||
-        pos is! List ||
-        pos.length != 3 ||
-        pos.any((final v) => v is! num)) {
-      return false;
-    }
-    final system = GalaxySystem(
-      name: name,
-      x: (pos[0] as num).toDouble(),
-      y: (pos[1] as num).toDouble(),
-      z: (pos[2] as num).toDouble(),
-    );
+    final system = systemOf(event.rawJson);
+    if (system == null) return false;
+    final name = system.name;
     // A `Location` of the system the player is in anyway adds nothing.
     if (_jumps.isNotEmpty && _jumps.last.system.name == name) return false;
     _jumps.add(Jump(system, event.timestamp));
@@ -128,6 +116,25 @@ class JumpLog {
   }
 
   void clear() => _jumps.clear();
+
+  /// The system of a jump (or `Location`) event [json] with its place,
+  /// `null` if the event does not tell both.
+  static GalaxySystem? systemOf(final Map<String, dynamic> json) {
+    final name = json['StarSystem'];
+    final pos = json['StarPos'];
+    if (name is! String ||
+        pos is! List ||
+        pos.length != 3 ||
+        pos.any((final v) => v is! num)) {
+      return null;
+    }
+    return GalaxySystem(
+      name: name,
+      x: (pos[0] as num).toDouble(),
+      y: (pos[1] as num).toDouble(),
+      z: (pos[2] as num).toDouble(),
+    );
+  }
 }
 
 /// Everything the galaxy map shows.
@@ -137,6 +144,7 @@ final class GalaxyMap {
     this.trail = const [],
     this.visited = const [],
     this.nearby = const [],
+    this.importing,
   });
 
   /// Where the player is.
@@ -151,11 +159,16 @@ final class GalaxyMap {
   /// Systems around [current] which EDSM knows.
   final List<GalaxySystem> nearby;
 
+  /// How far reading the journal of earlier sessions got, while it is read
+  /// (see `VisitedSystems.importJournals`); `null` when it is done.
+  final ({int done, int files})? importing;
+
   Map<String, Object?> toJson() => {
     if (current != null) 'current': current!.toJson(),
     'trail': [for (final s in trail) s.toJson()],
     'visited': [for (final s in visited) s.toJson()],
     'nearby': [for (final s in nearby) s.toJson()],
+    if (importing case final i?) 'importing': [i.done, i.files],
   };
 
   static GalaxyMap? tryFromJson(final Object? json) {
@@ -169,6 +182,10 @@ final class GalaxyMap {
       trail: list(json['trail']),
       visited: list(json['visited']),
       nearby: list(json['nearby']),
+      importing: switch (json['importing']) {
+        [final int done, final int files] => (done: done, files: files),
+        _ => null,
+      },
     );
   }
 }

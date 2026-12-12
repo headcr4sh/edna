@@ -1,6 +1,6 @@
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:async';
-import 'dart:io'
-    show InternetAddressType, NetworkInterface, Platform, SocketException;
+import 'dart:io' show InternetAddressType, Platform, SocketException;
 
 import 'package:bonsoir/bonsoir.dart';
 import 'package:dbus/dbus.dart';
@@ -276,6 +276,10 @@ abstract class MdnsManager extends ChangeNotifier {
 
   static MdnsManager get instance => _instance ??= _BonsoirMdnsManager();
 
+  /// Puts [value] in place of the manager of the system's mDNS responder.
+  @visibleForTesting
+  static set instance(final MdnsManager value) => _instance = value;
+
   static Future<void> initialize() async {
     await instance.startDiscovery();
   }
@@ -322,9 +326,8 @@ abstract class MdnsManager extends ChangeNotifier {
   /// neither loop-back nor link-local (those need a zone to be usable).
   static Future<List<String>> localHostIpv6Addresses() async {
     try {
-      final interfaces = await NetworkInterface.list(
-        type: InternetAddressType.IPv6,
-        includeLoopback: false,
+      final interfaces = await HostEnvironment.networkInterfaces(
+        InternetAddressType.IPv6,
       );
       return <String>[
         for (final interface in interfaces)
@@ -343,9 +346,8 @@ abstract class MdnsManager extends ChangeNotifier {
   /// All routable, non-loop-back IPv4 addresses of this host.
   static Future<List<String>> localHostAddresses() async {
     try {
-      final interfaces = await NetworkInterface.list(
-        type: InternetAddressType.IPv4,
-        includeLoopback: false,
+      final interfaces = await HostEnvironment.networkInterfaces(
+        InternetAddressType.IPv4,
       );
       return <String>[
         for (final interface in interfaces)

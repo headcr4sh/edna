@@ -332,4 +332,6 @@ const Map<String, String> frStatus = {
   'Camera yaw right': 'Caméra lacet droite',
   'Camera roll left': 'Caméra roulis gauche',
   'Camera roll right': 'Caméra roulis droite',
+  'Reading the journal: {done} of {files} log files':
+      'Lecture du journal : {done} fichiers sur {files}',
 };

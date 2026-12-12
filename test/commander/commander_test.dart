@@ -312,8 +312,10 @@ void main() {
     for (final e in startup) {
       source.controller.add(PlayerJournalEventRecord.fromJson(e));
     }
+    // The last event the source caught up on: then the session is known.
     source.controller.add(
-      PlayerJournalEventRecord.fromJson(_e('Promotion', {'Trade': 8})),
+      PlayerJournalEventRecord.fromJson(_e('Promotion', {'Trade': 8}))
+        ..endsReplay = true,
     );
     await pumpEventQueue();
     final cmdr = session.cmdr!;

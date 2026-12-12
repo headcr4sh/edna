@@ -182,4 +182,20 @@ const Map<String, String> deSettings = {
       'Schlüsselbund wie GNOME Keyring, KWallet oder KeePassXC). Anmeldungen, '
       'API-Schlüssel und Tokens bleiben nur, bis E.D.N.A. schließt - nie im '
       'Klartext.',
+  'Star catalogue': 'Sternkatalog',
+  'Downloading…': 'Wird heruntergeladen…',
+  'Importing…': 'Wird eingelesen…',
+  'Updating…': 'Wird aktualisiert…',
+  '{systems} systems, as of {date}': '{systems} Systeme, Stand {date}',
+  'Not downloaded': 'Nicht heruntergeladen',
+  'All systems of EDSM': 'Alle Systeme von EDSM',
+  'The place of every system EDSM knows, from its nightly dump: the galaxy map then shows the systems around you without asking EDSM. The download is about 4 GB; the catalogue takes about 7 GB on disk, and building it takes up to half an hour. Once there, it is brought up to date once a day with the systems of the last seven days (a few MB).':
+      'Der Ort jedes Systems, das EDSM kennt, aus seinem nächtlichen Dump: Die Galaxiekarte zeigt dann die Systeme um dich herum, ohne EDSM zu fragen. Der Download ist etwa 4 GB groß; der Katalog belegt etwa 7 GB auf der Festplatte, und ihn aufzubauen dauert bis zu einer halben Stunde. Danach wird er einmal am Tag mit den Systemen der letzten sieben Tage (wenige MB) aktualisiert.',
+  'Failed: {error}': 'Fehlgeschlagen: {error}',
+  'Stop': 'Anhalten',
+  'Download': 'Herunterladen',
+  'Update': 'Aktualisieren',
+  'Delete': 'Löschen',
+  'Not brought up to date for more than seven days: the systems EDSM learned since {date} and more than seven days ago are missing until it is downloaded again.':
+      'Seit mehr als sieben Tagen nicht aktualisiert: Die Systeme, die EDSM seit {date} und vor mehr als sieben Tagen kennengelernt hat, fehlen, bis er neu heruntergeladen wird.',
 };

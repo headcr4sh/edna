@@ -235,9 +235,12 @@ void main() {
       second.clearAll(DateTime.now().toUtc());
       await Future<void>.delayed(const Duration(milliseconds: 50));
       await again.close();
+      final last = await open();
       final third = HostileTracker();
-      await third.attach((await open()));
+      await third.attach(last);
       expect(third.report.hostiles, []);
+      // What attaching writes is done before the directory goes.
+      await last.close();
     });
   });
 

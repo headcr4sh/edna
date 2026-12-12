@@ -1,5 +1,6 @@
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:convert' show base64, utf8;
-import 'dart:io' show Platform, SecurityContext;
+import 'dart:io' show SecurityContext;
 import 'dart:isolate' show Isolate;
 import 'dart:typed_data' show Uint8List;
 
@@ -51,7 +52,7 @@ final class EdnaIdentity {
 
   static String _defaultName() {
     try {
-      return Platform.localHostname;
+      return HostEnvironment.hostname();
     } on Object {
       return 'E.D.N.A.';
     }

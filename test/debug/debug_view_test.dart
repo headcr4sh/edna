@@ -6,6 +6,8 @@ import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../network/fake_mdns.dart' show FakeMdns;
+
 void main() {
   setUp(() async {
     await LogStore.instance.reset();
@@ -80,7 +82,7 @@ void main() {
   testWidgets('mdns: the servers found, with what they announce', (
     tester,
   ) async {
-    final mdns = _FakeMdns()
+    final mdns = FakeMdns()
       ..found = {
         const MdnsService(
           name: 'Elite Dangerous Navigation Assistant',
@@ -274,37 +276,4 @@ void main() {
     expect(back.at.isAtSameMomentAs(entry.at), isTrue);
     expect(LogEntry.fromJson({'message': 1}), isNull);
   });
-}
-
-class _FakeMdns extends MdnsManager {
-  Set<MdnsService> found = {};
-  Set<MdnsService> pending = {};
-  int rescans = 0;
-
-  void update() => notifyListeners();
-
-  @override
-  Set<MdnsService> get services => found;
-  @override
-  Set<MdnsService> get pendingServices => pending;
-  @override
-  bool get isDiscovering => true;
-  @override
-  bool get isAnnouncing => true;
-  @override
-  int? get announcedPort => 7500;
-  @override
-  String? get lastError => null;
-  @override
-  Future<void> startDiscovery() async {}
-  @override
-  Future<void> stopDiscovery() async {}
-  @override
-  Future<void> rescan() async => rescans++;
-  @override
-  Future<void> startAnnouncing(int port, {bool force = false}) async {}
-  @override
-  Future<void> stopAnnouncing() async {}
-  @override
-  Future<void> stop() async {}
 }

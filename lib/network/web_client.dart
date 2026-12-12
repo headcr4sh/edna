@@ -1,3 +1,4 @@
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/l10n/tr.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -52,13 +53,7 @@ class WebClientAssets {
   /// the executable (also `data/webclient`, `lib/webclient`), or `build/web`
   /// of the working directory - the last one is for development.
   static WebClientAssets? locate() {
-    final candidates = <String>[
-      ?Platform.environment['EDNA_WEB_DIR'],
-      ..._besideExecutable(),
-      'build/webclient',
-      'build/web',
-    ];
-    for (final path in candidates) {
+    for (final path in places()) {
       final dir = Directory(path);
       if (File('${dir.path}/index.html').existsSync()) {
         return WebClientAssets(dir.absolute);
@@ -66,6 +61,14 @@ class WebClientAssets {
     }
     return null;
   }
+
+  /// Where [locate] looks, first come first served; the tests look nowhere.
+  static List<String> Function() places = () => [
+    ?HostEnvironment.variables()['EDNA_WEB_DIR'],
+    ..._besideExecutable(),
+    'build/webclient',
+    'build/web',
+  ];
 
   static List<String> _besideExecutable() {
     try {

@@ -97,6 +97,12 @@ abstract class PlayerJournalEventRecord {
   /// Only the source reading the journal sets it.
   Map<String, dynamic>? companion;
 
+  /// Whether this is the last event the source had to catch up on when it
+  /// started: the journal written before E.D.N.A. started has been read up
+  /// to its end, what follows happens now. Only the source reading the
+  /// journal sets it, see `LocalPlayerJournalEventRecordSource`.
+  bool endsReplay = false;
+
   /// Safe typed access to the fields of [rawJson], see [JournalFields].
   JournalFields get fields => JournalFields(_rawJson);
 

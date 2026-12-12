@@ -20,6 +20,7 @@ log kept enter their own API key from <https://www.edsm.net/en/settings/api>.
   - Logs API (with the published rate limit): <https://www.edsm.net/en/api-logs-v1>
   - Journal API: <https://www.edsm.net/en/api-journal-v1>
 - **How EDSM handles each journal event** - <https://github.com/EDSM-NET/Journal-Events>
+- **Nightly dumps** - <https://www.edsm.net/en/nightly-dumps>
 
 When the documents and this file disagree, the documents win: update this
 file.
@@ -35,6 +36,7 @@ file.
 | `GET /api-commander-v1/get-ranks`, `/api-logs-v1/get-position` | commander look-ups, only of a commander the player opens (not of everyone in chat) | `lib/data/direct_fetchers.dart`, `lib/chat/commander_info.dart` |
 | `GET /api-commander-v1/get-credits` | checking that the key is the player's | `lib/edsm/edsm_account.dart` |
 | `GET /api-journal-v1/discard`, `POST /api-journal-v1` | journal upload | `lib/edsm/edsm_journal_upload.dart` |
+| `GET /dump/systemsWithCoordinates.json.gz` (about 4 GB), `/dump/systemsWithCoordinates7days.json.gz` | the star catalogue: systems around the player without API requests | `lib/galaxy_map/star_catalogue.dart` |
 
 Only the instance in server mode talks to EDSM (`ExternalAccess`); clients ask
 their server.
@@ -67,7 +69,21 @@ seconds; going over is answered with `429`. EDSM tells in
   2xx) alike (`EdsmAccount.checkTtl`). The player tapping the check, or EDSM
   refusing an upload as not the commander's, asks again.
 - Bodies and nearby systems are asked for once per system entered, not while
-  the journal is replayed.
+  the journal is replayed. With the star catalogue downloaded, nearby systems
+  are not asked for at all.
+
+### Nightly dumps: download once, then only what is new
+*Nightly dumps page.* EDSM publishes the systems it knows as files made once
+a night, for tools which would otherwise ask the API again and again.
+
+- The dump of all systems is downloaded only when the player asks for it in
+  the settings (EDSM > Star catalogue), once; a download cut short goes on
+  with a `Range` request where it stopped instead of starting over
+  (`StarCatalogue.install`).
+- Afterwards only the dump of the last seven days, a few MB, at most once a
+  day - checked at the start and every hour, taken when the newest dump in
+  the catalogue is a day old (`StarCatalogue.updateIfDue`).
+- Only the place and name of systems are kept, no bodies or stations.
 
 ### Journal API: skip what EDSM discards
 *Journal API page.* `GET /api-journal-v1/discard` lists the events EDSM does
@@ -142,10 +158,12 @@ should not:
 
 ## Known gaps
 
-As of 2026-12-10:
+As of 2026-12-12:
 
 1. **Refusals are only logged**: the player sees nothing of events or
    batches EDSM refused, only the count of those it took.
+2. **Star catalogue gaps**: a catalogue not updated for more than seven days
+   misses the systems EDSM learned in between, until it is downloaded anew.
 
 ## Changing anything here
 

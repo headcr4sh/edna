@@ -3,7 +3,7 @@ description: Elite Dangerous Navigation Assistant.
 
 publish_to: 'none'
 
-version: 0.20.0
+version: 0.21.0
 
 environment:
   sdk: ">=3.12.0 <4.0.0"
@@ -24,6 +24,7 @@ dependencies:
   pub_semver: ^2.2.1
   sqflite: ^2.4.4
   sqflite_common_ffi: ^2.4.3
+  sqlite3: ^3.9.3
   shared_preferences: ^2.5.5
   win32: ^6.4.0
   bonsoir: ^7.1.6

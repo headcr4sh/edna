@@ -238,4 +238,20 @@ const Map<String, String> frSettings = {
       'un trousseau comme GNOME Keyring, KWallet ou KeePassXC). Connexions, '
       'clés API et jetons sont conservés jusqu’à la fermeture d’E.D.N.A., '
       'jamais en clair.',
+  'Star catalogue': 'Catalogue d’étoiles',
+  'Downloading…': 'Téléchargement…',
+  'Importing…': 'Importation…',
+  'Updating…': 'Mise à jour…',
+  '{systems} systems, as of {date}': '{systems} systèmes, au {date}',
+  'Not downloaded': 'Non téléchargé',
+  'All systems of EDSM': 'Tous les systèmes d’EDSM',
+  'The place of every system EDSM knows, from its nightly dump: the galaxy map then shows the systems around you without asking EDSM. The download is about 4 GB; the catalogue takes about 7 GB on disk, and building it takes up to half an hour. Once there, it is brought up to date once a day with the systems of the last seven days (a few MB).':
+      'La position de chaque système connu d’EDSM, d’après son export nocturne : la carte de la galaxie montre alors les systèmes autour de vous sans interroger EDSM. Le téléchargement fait environ 4 Go ; le catalogue occupe environ 7 Go sur le disque et sa construction prend jusqu’à une demi-heure. Ensuite, il est mis à jour une fois par jour avec les systèmes des sept derniers jours (quelques Mo).',
+  'Failed: {error}': 'Échec : {error}',
+  'Stop': 'Arrêter',
+  'Download': 'Télécharger',
+  'Update': 'Mettre à jour',
+  'Delete': 'Supprimer',
+  'Not brought up to date for more than seven days: the systems EDSM learned since {date} and more than seven days ago are missing until it is downloaded again.':
+      'Pas mis à jour depuis plus de sept jours : les systèmes qu’EDSM a appris depuis le {date} et il y a plus de sept jours manquent jusqu’à un nouveau téléchargement.',
 };

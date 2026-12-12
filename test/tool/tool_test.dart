@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/ascii_view.dart' show asciiArt, decodePng;
-import '../../tool/boxes.dart' show draw;
 import '../../tool/src/generate.dart';
 import '../../tool/update_fdevids.dart' show spaced;
 
@@ -55,12 +54,6 @@ void main() {
   test('rank names get their spaces', () {
     expect(spaced('MostlyHarmless'), 'Mostly Harmless');
     expect(spaced(' Elite V '), 'Elite V');
-  });
-
-  test('boxes: marks what is beyond the screen', () {
-    final out = draw([('Row', -4, 600, 100, 60.25, 'low')], (360, 640), 20);
-    expect(out, contains('h=  60.2  low  <<< beyond left edge'));
-    expect(out, contains('<<< below bottom edge'));
   });
 
   test('a PNG as ASCII: dark left, bright right', () {

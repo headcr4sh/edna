@@ -36,9 +36,31 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Nothing is built which does not pass the analyzer and the tests. The
+  # tests are self-contained (see test/flutter_test_config.dart): they need
+  # nothing but the checkout (SQLite comes with the sqlite3 package).
+  test:
+    name: Analyze and test
+    needs: check
+    if: needs.check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter analyze
+
+      - run: flutter test
+
   build:
     name: ${{ matrix.name }}
-    needs: check
+    needs: [check, test]
     if: needs.check.outputs.exists == 'false'
     runs-on: ${{ matrix.os }}
     defaults:

@@ -198,6 +198,35 @@ void main() {
       await events.cancel();
     });
 
+    test('marks the end of what it caught up on, then follows', () async {
+      final current =
+          File(path.join(dir.path, 'Journal.2023-01-01T000000.01.log'))
+            ..writeAsStringSync(
+              [
+                _line('00:00:00Z', 'Fileheader', ', "part":1'),
+                _line('00:00:01Z', 'Music', ', "MusicTrack":"MainMenu"'),
+                // Not an event E.D.N.A. knows: the one before ends the replay.
+                _line('00:00:02Z', 'NewInV9'),
+                // The game is still writing this line.
+                '{ "timestamp":"2023-01-01T00:00:03Z", "ev',
+              ].join(),
+            );
+      final events = StreamIterator(_source(dir).stream());
+      final header = await _next(events);
+      expect(header.endsReplay, isFalse);
+      final music = await _next(events);
+      expect(music.event, 'Music');
+      expect(music.endsReplay, isTrue);
+      current.writeAsStringSync(
+        'ent":"Music", "MusicTrack":"Exploration" }\n',
+        mode: FileMode.append,
+      );
+      final live = await _next(events);
+      expect(live.string('MusicTrack'), 'Exploration');
+      expect(live.endsReplay, isFalse);
+      await events.cancel();
+    });
+
     test(
       'switches to a newer file when a session ends without Shutdown',
       () async {

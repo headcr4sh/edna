@@ -1,3 +1,4 @@
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:io' show Platform;
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -29,7 +30,7 @@ Future<String> defaultDeviceName() async {
     // No plugin (tests) or the platform refuses: fall back to the host name.
   }
   try {
-    candidates.add(Platform.localHostname);
+    candidates.add(HostEnvironment.hostname());
   } on Object {
     // Some containers have none.
   }

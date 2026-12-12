@@ -3,7 +3,7 @@ library;
 
 import 'dart:async' show StreamController;
 import 'dart:convert' show jsonDecode, jsonEncode;
-import 'dart:io' show File, Platform;
+import 'dart:io' show Directory, File, Platform;
 import 'dart:math' show Random, cos, pi, sin;
 import 'dart:typed_data' show ByteData;
 
@@ -11,9 +11,10 @@ import 'package:edna/adaptive_shell.dart' show AdaptiveShell;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/cargo/cargo_service.dart' show CargoService;
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi, EdsmBodies, EdsmStation;
-import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem, Jump;
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/galaxy_service.dart' show GalaxyService;
-import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
+import 'package:edna/galaxy_map/visited_systems.dart'
+    show JournalImport, VisitedSystems;
 import 'package:edna/input/action_emitter.dart' show ActionTransport;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/input/game_action.dart' show GameAction;
@@ -170,10 +171,16 @@ const List<GalaxySystem> _visited = [
 
 class _OfflineVisits extends VisitedSystems {
   @override
-  Future<void> record(final Iterable<Jump> jumps) async {}
+  Future<int> importJournals(
+    final Directory directory, {
+    final void Function(JournalImport progress)? progress,
+  }) async => 0;
 
   @override
-  Future<List<GalaxySystem>> all({final int limit = 5000}) async => _visited;
+  Future<List<GalaxySystem>> all({
+    final String? commander,
+    final int limit = 5000,
+  }) async => _visited;
 }
 
 /// Takes every action, as a connected server would.
@@ -360,9 +367,7 @@ void main() {
         await tester.pump();
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile(
-            '../../build/screenshots/${device.name}/$page.png',
-          ),
+          matchesGoldenFile('../../build/screenshots/${device.name}/$page.png'),
         );
         await tester.pumpWidget(const SizedBox.shrink());
         session.clear();

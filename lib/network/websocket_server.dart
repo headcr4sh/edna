@@ -187,6 +187,10 @@ class WebsocketServer {
   @visibleForTesting
   static int listenPort = ednaPreferredPort;
 
+  /// The address listened at; `null` for all interfaces, IPv4 and IPv6. The
+  /// tests listen at the loop-back interface alone.
+  static InternetAddress? bindAddress;
+
   bool get isRunning => _server != null;
   int? get port => _server?.port;
 
@@ -260,22 +264,32 @@ class WebsocketServer {
       _tlsContext = context;
       // Dual-stack, so that IPv4 and IPv6 clients can both connect; hosts
       // without IPv6 only listen on IPv4.
-      try {
+      final only = bindAddress;
+      if (only != null) {
         server = await HttpServer.bindSecure(
-          InternetAddress.anyIPv6,
-          listenPort,
-          context,
-          requestClientCertificate: true,
-          v6Only: false,
-        );
-      } on SocketException catch (e) {
-        debugPrint('E.D.N.A. WS: no IPv6 on port $listenPort ($e).');
-        server = await HttpServer.bindSecure(
-          InternetAddress.anyIPv4,
+          only,
           listenPort,
           context,
           requestClientCertificate: true,
         );
+      } else {
+        try {
+          server = await HttpServer.bindSecure(
+            InternetAddress.anyIPv6,
+            listenPort,
+            context,
+            requestClientCertificate: true,
+            v6Only: false,
+          );
+        } on SocketException catch (e) {
+          debugPrint('E.D.N.A. WS: no IPv6 on port $listenPort ($e).');
+          server = await HttpServer.bindSecure(
+            InternetAddress.anyIPv4,
+            listenPort,
+            context,
+            requestClientCertificate: true,
+          );
+        }
       }
     } catch (e) {
       // The player reads about it at the Frontier login, which needs this
@@ -299,7 +313,8 @@ class WebsocketServer {
     _advertisedAddresses = await MdnsManager.localHostAddresses();
     _ipv6Addresses = await MdnsManager.localHostIpv6Addresses();
     debugPrint(
-      'E.D.N.A. WS: listening on https://0.0.0.0:${server.port}; '
+      'E.D.N.A. WS: listening on https://${server.address.address}:'
+      '${server.port}; '
       'manual endpoints: '
       '${reachableEndpoints.isEmpty ? '<none detected>' : reachableEndpoints.join(', ')}',
     );

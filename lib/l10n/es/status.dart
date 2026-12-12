@@ -328,4 +328,6 @@ const Map<String, String> esStatus = {
   'Camera yaw right': 'Cámara guiñada derecha',
   'Camera roll left': 'Cámara alabeo izquierda',
   'Camera roll right': 'Cámara alabeo derecha',
+  'Reading the journal: {done} of {files} log files':
+      'Leyendo el diario: {done} de {files} archivos',
 };
