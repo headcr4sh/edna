@@ -252,6 +252,9 @@ class _SettingsPageState extends State<SettingsPage> {
     String getDisplayLanguage(final Locale locale) {
       if (locale.languageCode == 'en') return 'English';
       if (locale.languageCode == 'de') return 'Deutsch';
+      if (locale.languageCode == 'fr') return 'Français';
+      if (locale.languageCode == 'es') return 'Español';
+      if (locale.languageCode == 'it') return 'Italiano';
       return locale.languageCode.toUpperCase();
     }
 

@@ -30,6 +30,10 @@
   source: https://tunein.com/podcasts/Media--Entertainment-Podcasts/Algorab-AM-p1382710/ (the show's logo on its TuneIn page, downloaded once; description after that page)
   author: Algorab AM, Sidewinder Syndicate Studios
   license: the logo is Algorab AM's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
+- filename: podcasts/galnet-news-digest.jpg
+  source: https://www.youtube.com/@GalnetDigest (the show's avatar on its YouTube channel, downloaded once at 256x256; description after https://open.spotify.com/show/07f3yYarr2XdYjcLQBsZJo)
+  author: Galnet News Digest, CMDRs Wotherspoon and Beetlejude
+  license: the logo is Galnet News Digest's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
 - filename: (generated) lib/codex/coriolis_catalogue.dart
   source: https://github.com/EDCD/coriolis-data
   author: EDCD, Coriolis.io (Colin McLeod and contributors)

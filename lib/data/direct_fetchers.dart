@@ -73,6 +73,8 @@ String _cmsLanguage(final String language, final String? country) {
           'fr' => 'fr-FR',
           'es' => 'es-ES',
           'ru' => 'ru-RU',
+          // Answers, with the articles in English: Galnet has no Italian.
+          'it' => 'it-IT',
           _ => lang,
         };
 }

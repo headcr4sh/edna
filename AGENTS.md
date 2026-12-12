@@ -31,8 +31,10 @@ This rule comes first and overrides every other one.
 
 - Keep it small. Before adding code, look for something that already does
   the job, and remove code that is no longer used.
-- User-facing text goes through `tr()`; add the German translation in
-  `lib/l10n/de/`.
+- User-facing text goes through `tr()`; add the German, French, Spanish and
+  Italian translations in `lib/l10n/de/`, `fr/`, `es/` and `it/`, and in the
+  `about` texts of the JSON assets. The game has no Italian localisation:
+  Italian keeps the game's English terms.
 - Only the server instance talks to external services (`ExternalAccess`);
   clients ask their server.
 - Run `flutter analyze` and `flutter test` before you finish.

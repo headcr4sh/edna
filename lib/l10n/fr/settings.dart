@@ -1,0 +1,242 @@
+/// French texts, see `tr`.
+const Map<String, String> frSettings = {
+  'Logged in as {user}': 'Connecté en tant que {user}',
+  'Log out': 'Se déconnecter',
+  'Waiting for the login at Frontier': 'En attente de la connexion à Frontier',
+  'Open this address in a browser on the machine the E.D.N.A. server runs on:\n{url}\nThe login is performed by the server, so this device never sees your Frontier password. The browser will warn about the self-signed certificate of the server: accept it to continue.':
+      'Ouvrez cette adresse dans un navigateur sur la machine où tourne le '
+      'serveur E.D.N.A. :\n{url}\nLa connexion est effectuée par le '
+      'serveur, cet appareil ne voit donc jamais votre mot de passe '
+      'Frontier. Le navigateur vous avertira du certificat auto-signé du '
+      'serveur : acceptez-le pour continuer.',
+  'Do it later': 'Plus tard',
+  'The login at Frontier did not work': 'La connexion à Frontier a échoué',
+  'Try again': 'Réessayer',
+  'Not logged in': 'Non connecté',
+  'E.D.N.A. needs to know which player it is reading the journal of and may ask Frontier for information about the galaxy.':
+      'E.D.N.A. doit savoir de quel joueur il lit le journal et peut '
+      'demander à Frontier des informations sur la galaxie.',
+  'Log in with Frontier': 'Se connecter avec Frontier',
+  'Dates and times': 'Dates et heures',
+  "Local time, or the game's: UTC, in the year of the game (3312 for 2026).":
+      'L’heure locale, ou celle du jeu : UTC, dans l’année du jeu (3312 '
+      'pour 2026).',
+  'Local time': 'Heure locale',
+  'Game time': 'Heure du jeu',
+  'Reads the journal and presses keys in Elite Dangerous':
+      'Lit le journal et appuie sur des touches dans Elite Dangerous',
+  'Shows the journal of the server and sends key presses to it':
+      'Affiche le journal du serveur et lui envoie des appuis de touches',
+  'Preferences': 'Préférences',
+  'Reset and restart event source':
+      'Réinitialiser et relancer la source d’événements',
+  'Appearance': 'Apparence',
+  'Language': 'Langue',
+  'Choose the app display language': 'Choisir la langue de l’application',
+  'Device settings ({language})': 'Paramètres de l’appareil ({language})',
+  'Behavior': 'Comportement',
+  'Device Name': 'Nom de l’appareil',
+  ' (default)': ' (par défaut)',
+  'How this device is shown on the devices it is paired with. Leave empty to use the name of the device.':
+      'Comment cet appareil apparaît sur les appareils avec lesquels il est '
+      'appairé. Laissez vide pour utiliser le nom de l’appareil.',
+  'Name of this device': 'Nom de cet appareil',
+  'Operation Mode': 'Mode de fonctionnement',
+  'E.D.N.A Servers': 'Serveurs E.D.N.A',
+  'Servers are paired once and then trusted by their certificate. Tap a server to use it.':
+      'Les serveurs sont appairés une fois, puis reconnus par leur '
+      'certificat. Touchez un serveur pour l’utiliser.',
+  'Paired Devices': 'Appareils appairés',
+  'Only paired devices can connect to this server.':
+      'Seuls les appareils appairés peuvent se connecter à ce serveur.',
+  'Player Journal Location': 'Emplacement du journal du joueur',
+  'Not found': 'Introuvable',
+  'Frontier Account': 'Compte Frontier',
+  'Frontier Login': 'Connexion Frontier',
+  'Client Id': 'ID client',
+  'Not configured': 'Non configuré',
+  'E.D.N.A. logs players into Frontier on this machine: they enter their Frontier account in a browser, this instance receives the answer. Empty uses the client id built into E.D.N.A.':
+      'E.D.N.A. connecte les joueurs à Frontier sur cette machine : ils '
+      'saisissent leur compte Frontier dans un navigateur, cette instance '
+      'reçoit la réponse. Vide, l’ID client intégré à E.D.N.A. est utilisé.',
+  'Frontier Client Id': 'ID client Frontier',
+  'Id issued by the Frontier Auth service':
+      'ID délivré par le service Frontier Auth',
+  'Client Secret': 'Secret client',
+  'None, E.D.N.A. logs in without one':
+      'Aucun, E.D.N.A. se connecte sans secret',
+  'Configured': 'Configuré',
+  'Only needed for client ids which require one. It never leaves this machine.':
+      'Nécessaire uniquement pour les ID client qui l’exigent. Il ne quitte '
+      'jamais cette machine.',
+  'Frontier Client Secret': 'Secret client Frontier',
+  'Leave empty to log in without a secret':
+      'Laissez vide pour vous connecter sans secret',
+  'Redirect URI': 'URI de redirection',
+  'Not reachable until the server runs':
+      'Injoignable tant que le serveur ne fonctionne pas',
+  'Where Frontier sends the player back to: HTTPS with the self-signed certificate of E.D.N.A. Register this address for your client id there. Change it only if you registered another HTTPS address.':
+      'Où Frontier renvoie le joueur : HTTPS avec le certificat auto-signé '
+      'd’E.D.N.A. Enregistrez cette adresse là-bas pour votre ID client. Ne '
+      'la changez que si vous avez enregistré une autre adresse HTTPS.',
+  'Frontier Redirect URI': 'URI de redirection Frontier',
+  'Empty to use the address of this server on localhost':
+      'Vide pour utiliser l’adresse de ce serveur sur localhost',
+  'API Key': 'Clé API',
+  'inara.cz hands out an API key on the account page there. E.D.N.A. asks and reports with that key - it has nothing to do with the Frontier login. Without a key nothing is fetched and nothing is sent.':
+      'inara.cz délivre une clé API sur la page de votre compte. E.D.N.A. '
+      'interroge et transmet avec cette clé - elle n’a rien à voir avec la '
+      'connexion Frontier. Sans clé, rien n’est récupéré ni envoyé.',
+  'Inara API Key': 'Clé API Inara',
+  'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Tap to ask again - an answer is kept for ten minutes.':
+      'Le compte auquel appartient la clé. Son commandant doit être celui du '
+      'journal, sinon rien n’est envoyé. Touchez pour redemander - une '
+      'réponse est conservée dix minutes.',
+  'edsm.net hands out an API key on its settings page. E.D.N.A. uses it only once EDSM confirmed it belongs to the commander of the journal. System data of EDSM is shown without a key, too.':
+      'edsm.net délivre une clé API sur sa page de paramètres. E.D.N.A. ne '
+      'l’utilise qu’une fois qu’EDSM a confirmé qu’elle appartient au '
+      'commandant du journal. Les données système d’EDSM s’affichent aussi '
+      'sans clé.',
+  'EDSM API Key': 'Clé API EDSM',
+  'Key from www.edsm.net/en/settings/api':
+      'Clé de www.edsm.net/en/settings/api',
+  'EDSM Commander': 'Commandant EDSM',
+  'Whether the key belongs to the commander of the journal. Tap to ask EDSM again.':
+      'Si la clé appartient au commandant du journal. Touchez pour '
+      'redemander à EDSM.',
+  'No API key configured.': 'Aucune clé API configurée.',
+  'Waiting for the journal to name the commander.':
+      'En attente du nom du commandant dans le journal.',
+  'Checking the API key…': 'Vérification de la clé API…',
+  'The key belongs to CMDR {name}.': 'La clé appartient à CMDR {name}.',
+  'The key does not belong to CMDR {name}. Nothing is shared with {service}.':
+      'La clé n’appartient pas à CMDR {name}. Rien n’est partagé avec '
+      '{service}.',
+  'The key belongs to CMDR {account}, the journal to CMDR {name}. Nothing is shared with {service}.':
+      'La clé appartient à CMDR {account}, le journal à CMDR {name}. Rien '
+      'n’est partagé avec {service}.',
+  'No commander name is set in your {service} account, so E.D.N.A. cannot tell whether the key is yours. Set the name of your commander in the settings of your account at {service}. Until then nothing is shared with {service}.':
+      'Aucun nom de commandant n’est défini dans votre compte {service}, '
+      'E.D.N.A. ne peut donc pas savoir si la clé est la vôtre. Indiquez le '
+      'nom de votre commandant dans les paramètres de votre compte '
+      '{service}. D’ici là, rien n’est partagé avec {service}.',
+  '{service} cannot be reached to check the key. Nothing is shared until it can.':
+      '{service} est injoignable pour vérifier la clé. Rien n’est partagé '
+      'tant que ce n’est pas possible.',
+  'Key from your account page at inara.cz':
+      'Clé de la page de votre compte sur inara.cz',
+  'Send Data to Inara': 'Envoyer des données à Inara',
+  'Hands the jumps, dockings, ranks and statistics of the journal over to inara.cz, in batches of at most one request per minute. Off until you say otherwise.':
+      'Transmet à inara.cz les sauts, amarrages, rangs et statistiques du '
+      'journal, par lots d’au plus une requête par minute. Désactivé tant '
+      'que vous n’en décidez pas autrement.',
+  'Inara Profile': 'Profil Inara',
+  'Not asked yet': 'Pas encore demandé',
+  'Expert': 'Expert',
+  'HUD Effects': 'Effets du HUD',
+  'Lets the HUD glow and move like the one of the cockpit. Off, everything is still.':
+      'Fait briller et bouger le HUD comme celui du cockpit. Désactivé, '
+      'tout reste immobile.',
+  'Expert Settings': 'Paramètres experts',
+  'Shows the settings which rarely need a change, like the Frontier login of a server.':
+      'Affiche les paramètres rarement modifiés, comme la connexion '
+      'Frontier d’un serveur.',
+  'Player Journal is Online': 'Le journal du joueur est en ligne',
+  'Player Journal is Offline': 'Le journal du joueur est hors ligne',
+  'Save': 'Enregistrer',
+  'Override Journal Directory': 'Remplacer le dossier du journal',
+  'Leave empty for defaults': 'Laissez vide pour les valeurs par défaut',
+  'Provided by {author} - thank you!': 'Fourni par {author} - merci !',
+  'Account': 'Compte',
+  'Account & Companion API': 'Compte et Companion API',
+  'Devices': 'Appareils',
+  'E.D.N.A. runs next to the game and shows it on your other devices: phones, tablets, browsers. Devices are paired once and then trust each other by their certificates - nothing unknown gets in.':
+      'E.D.N.A. tourne à côté du jeu et l’affiche sur vos autres appareils : '
+      'téléphones, tablettes, navigateurs. Les appareils sont appairés une '
+      'fois, puis se font confiance grâce à leurs certificats - rien '
+      'd’inconnu n’entre.',
+  'Frontier': 'Frontier',
+  'General': 'Général',
+  'How E.D.N.A. looks, which language it speaks, what it does on this device and where it finds the journal of the game.':
+      'L’apparence d’E.D.N.A., la langue qu’il parle, ce qu’il fait sur cet '
+      'appareil et où il trouve le journal du jeu.',
+  'Inara is the companion website of many commanders: profiles, squadrons, engineers and markets. With your API key E.D.N.A. shows your profile and can keep your log there up to date.':
+      'Inara est le site compagnon de nombreux commandants : profils, '
+      'escadrons, ingénieurs et marchés. Avec votre clé API, E.D.N.A. '
+      'affiche votre profil et peut y tenir votre journal à jour.',
+  'Language, Mode & Display': 'Langue, mode et affichage',
+  'Pairing & Trust': 'Appairage et confiance',
+  'Profile & Commander Log': 'Profil et journal du commandant',
+  'Share With the Community': 'Partager avec la communauté',
+  'Sharing': 'Partage',
+  'Star Map & Travel Log': 'Carte stellaire et journal de voyage',
+  'The Elite Dangerous Data Network passes what commanders find on to the tools of the community. Sharing is anonymous and keeps markets, systems and routes up to date for everyone.':
+      'L’Elite Dangerous Data Network transmet ce que les commandants '
+      'trouvent aux outils de la communauté. Le partage est anonyme et '
+      'tient à jour marchés, systèmes et itinéraires pour tous.',
+  'The Elite Dangerous Star Map knows the systems commanders have visited. E.D.N.A. shows its data without a key; with yours it can keep your travel log there.':
+      'L’Elite Dangerous Star Map connaît les systèmes visités par les '
+      'commandants. E.D.N.A. affiche ses données sans clé ; avec la vôtre, '
+      'il peut y tenir votre journal de voyage.',
+  'The login at Frontier tells E.D.N.A. who you are and lets it ask the Companion API for your fleet, your carrier and the market you are docked at. You log in on the website of Frontier; E.D.N.A. never sees your password.':
+      'La connexion à Frontier indique à E.D.N.A. qui vous êtes et lui '
+      'permet de demander à la Companion API votre flotte, votre '
+      'porte-vaisseaux et le marché où vous êtes amarré. Vous vous '
+      'connectez sur le site de Frontier ; E.D.N.A. ne voit jamais votre mot '
+      'de passe.',
+  'This Device': 'Cet appareil',
+  'Volunteers who come to your aid: the Fuel Rats bring fuel when your tank runs dry, the Hull Seals repair hulls. Set up your accounts here to call them quickly.':
+      'Des bénévoles qui viennent à votre aide : les Fuel Rats apportent du '
+      'carburant quand votre réservoir est vide, les Hull Seals réparent les '
+      'coques. Configurez vos comptes ici pour les appeler rapidement.',
+  'AI': 'IA',
+  'Model Context Protocol': 'Model Context Protocol',
+  'Lets an AI assistant on this computer, such as Claude, read what E.D.N.A. knows about your game through the Model Context Protocol (MCP). It can only read: it presses no keys and changes nothing. Off until you switch it on.':
+      'Permet à un assistant IA sur cet ordinateur, comme Claude, de lire ce '
+      'qu’E.D.N.A. sait de votre partie via le Model Context Protocol (MCP). '
+      'Il peut seulement lire : il n’appuie sur aucune touche et ne modifie '
+      'rien. Désactivé tant que vous ne l’activez pas.',
+  'MCP Server': 'Serveur MCP',
+  'Allow AI assistants': 'Autoriser les assistants IA',
+  'Could not start: {error}': 'Démarrage impossible : {error}',
+  'Only programs on this computer can connect, and only with the token below. Web pages cannot. What the assistant reads goes to the AI service it uses.':
+      'Seuls les programmes de cet ordinateur peuvent se connecter, et '
+      'uniquement avec le jeton ci-dessous. Les pages web ne le peuvent '
+      'pas. Ce que l’assistant lit part vers le service d’IA qu’il utilise.',
+  'Token': 'Jeton',
+  'The assistant sends it as a bearer token in the Authorization header. A new token shuts out every assistant which has the old one.':
+      'L’assistant l’envoie comme jeton bearer dans l’en-tête '
+      'Authorization. Un nouveau jeton exclut tout assistant qui possède '
+      'l’ancien.',
+  'New token': 'Nouveau jeton',
+  'Claude Code': 'Claude Code',
+  'Copies the command which adds E.D.N.A. to Claude Code, token included. Other assistants take the same address and header.':
+      'Copie la commande qui ajoute E.D.N.A. à Claude Code, jeton compris. '
+      'Les autres assistants utilisent la même adresse et le même en-tête.',
+  'Colours': 'Couleurs',
+  'The colours of the HUD as set in the game, or one of your own. Your other devices show the same.':
+      'Les couleurs du HUD telles que réglées dans le jeu, ou les vôtres. '
+      'Vos autres appareils affichent les mêmes.',
+  'Chosen on the E.D.N.A. server this device is paired with.':
+      'Choisies sur le serveur E.D.N.A. avec lequel cet appareil est '
+      'appairé.',
+  'As in the game': 'Comme dans le jeu',
+  'Elite orange': 'Orange Elite',
+  'Green': 'Vert',
+  'Cyan': 'Cyan',
+  'Magenta': 'Magenta',
+  'Purple': 'Violet',
+  'Brown': 'Marron',
+  'Blue': 'Bleu',
+  'White': 'Blanc',
+  'Paused: game {version} is newer than this version of E.D.N.A. knows':
+      'En pause : le jeu {version} est plus récent que ce que connaît cette '
+      'version d’E.D.N.A.',
+  'No credential store of the system can be reached (on Linux: a keyring '
+          'such as GNOME Keyring, KWallet or KeePassXC). Logins, API keys and '
+          'tokens are kept until E.D.N.A. closes, never in plain text.':
+      'Aucun magasin d’identifiants du système n’est joignable (sous Linux : '
+      'un trousseau comme GNOME Keyring, KWallet ou KeePassXC). Connexions, '
+      'clés API et jetons sont conservés jusqu’à la fermeture d’E.D.N.A., '
+      'jamais en clair.',
+};

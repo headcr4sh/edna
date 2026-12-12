@@ -1,0 +1,80 @@
+/// French texts, see `tr`.
+const Map<String, String> frDebug = {
+  'Debug': 'Débogage',
+  'Logs': 'Journaux',
+  'Errors': 'Erreurs',
+  'Messages & requests': 'Messages et requêtes',
+  'Since launch': 'Depuis le lancement',
+  'mDNS': 'mDNS',
+  'Servers on the network': 'Serveurs sur le réseau',
+  'The E.D.N.A. servers found on the local network by mDNS, this one included, with what each announces about itself.':
+      'Les serveurs E.D.N.A. trouvés sur le réseau local par mDNS, celui-ci '
+      'compris, avec ce que chacun annonce sur lui-même.',
+  'No E.D.N.A. servers found on the network.':
+      'Aucun serveur E.D.N.A. trouvé sur le réseau.',
+  'Searching': 'Recherche en cours',
+  'Not searching': 'Pas de recherche',
+  'Announced on port {port}': 'Annoncé sur le port {port}',
+  'Not announced': 'Non annoncé',
+  '{n} found': '{n} trouvés',
+  'Search again': 'Chercher à nouveau',
+  'Instance': 'Instance',
+  'Host name': 'Nom d’hôte',
+  'Addresses': 'Adresses',
+  'Operating system': 'Système d’exploitation',
+  'E.D.N.A. version': 'Version d’E.D.N.A.',
+  'Game version': 'Version du jeu',
+  'Server id': 'ID du serveur',
+  'TXT record': 'Enregistrement TXT',
+  'No address yet': 'Pas encore d’adresse',
+  'This device': 'Cet appareil',
+  'Unresolved': 'Non résolu',
+  'What E.D.N.A. says, and every request to the services it talks to with the answer. API keys and tokens are never shown. The log is kept for a while, but never takes more than 100 MB.':
+      'Ce qu’E.D.N.A. signale, et chaque requête aux services avec lesquels '
+      'il communique, avec la réponse. Les clés API et les jetons ne sont '
+      'jamais affichés. Le journal est conservé un certain temps, sans '
+      'jamais dépasser 100 Mo.',
+  'The errors since E.D.N.A. was started, the latest first. An error which happened more than once is listed once, with how often.':
+      'Les erreurs depuis le démarrage d’E.D.N.A., les plus récentes '
+      'd’abord. Une erreur survenue plusieurs fois n’est listée qu’une '
+      'fois, avec son nombre.',
+  'Search the log': 'Rechercher dans le journal',
+  'Nothing logged yet.': 'Rien de journalisé pour le moment.',
+  'No entry matches the search.': 'Aucune entrée ne correspond à la recherche.',
+  'No errors since the start. o7': 'Aucune erreur depuis le démarrage. o7',
+  '{source} · {time}': '{source} · {time}',
+  '{source} · first {first}, last {last}':
+      '{source} · première {first}, dernière {last}',
+  'App logs': 'Journal de l’application',
+  'Inara API': 'API Inara',
+  'EDSM API': 'API EDSM',
+  'Spansh API': 'API Spansh',
+  'Frontier API': 'API Frontier',
+  'I.N.T.R.A. API': 'API I.N.T.R.A.',
+  'Rescue groups': 'Groupes de sauvetage',
+  'Other requests': 'Autres requêtes',
+  // The licences, see lib/help/license_view.dart.
+  'Licenses': 'Licences',
+  'SPDX: {id}': 'SPDX : {id}',
+  "E.D.N.A.'s licence": 'La licence d’E.D.N.A.',
+  'E.D.N.A. is free and open source software under the MIT License: anyone may use, copy, change, merge, publish, distribute, sublicense and sell it, as long as the copyright and permission notice go with it. It comes without any warranty.':
+      'E.D.N.A. est un logiciel libre et open source sous licence MIT : '
+      'chacun peut l’utiliser, le copier, le modifier, le fusionner, le '
+      'publier, le distribuer, le sous-licencier et le vendre, tant que la '
+      'mention de copyright et d’autorisation l’accompagne. Il est fourni '
+      'sans aucune garantie.',
+  // The size of the log, see lib/settings/settings_page.dart.
+  'Diagnostics': 'Diagnostic',
+  'Log size': 'Taille du journal',
+  'How large the log of the debug page (Status & Information) may grow on disk. Once it is close to full, the oldest entries make room.':
+      'Taille maximale du journal de la page de débogage (État et '
+      'informations) sur le disque. Quand il est presque plein, les entrées '
+      'les plus anciennes font place.',
+  '{n} MB': '{n} Mo',
+  '{n} GB': '{n} Go',
+  'Oldest first - show the newest first':
+      'Plus anciennes d’abord - afficher les plus récentes d’abord',
+  'Newest first - show the oldest first':
+      'Plus récentes d’abord - afficher les plus anciennes d’abord',
+  'The newest {n} entries.': 'Les {n} entrées les plus récentes.',
+};

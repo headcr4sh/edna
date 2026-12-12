@@ -40,6 +40,10 @@ String materialTitle(final MaterialStack stack) {
     // the language of the game - German, more likely than not.
     return stack.info?.german ?? stack.localised ?? stack.title;
   }
+  // The game speaks French and Spanish, but not Italian.
+  if (TrLocale.language case 'fr' || 'es') {
+    return stack.localised ?? stack.title;
+  }
   return stack.title;
 }
 

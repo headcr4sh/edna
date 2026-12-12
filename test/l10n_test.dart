@@ -1,7 +1,6 @@
 import 'dart:convert' show jsonDecode;
 import 'dart:io';
 
-import 'package:edna/l10n/de/all.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,21 +40,24 @@ String? _literal(String s) {
 }
 
 void main() {
-  test('every tr() text has a German translation', () {
+  test('every tr() text has a translation in every language', () {
     final missing = <String>[];
     for (final file in _sources()) {
       final source = file.readAsStringSync();
       for (final m in RegExp(r'\btr\(').allMatches(source)) {
         final text = _literal(source.substring(m.end));
-        if (text != null && !germanStrings.containsKey(text)) {
-          missing.add('${file.path}: $text');
-        }
+        if (text == null) continue;
+        translations.forEach((language, strings) {
+          if (!strings.containsKey(text)) {
+            missing.add('$language ${file.path}: $text');
+          }
+        });
       }
     }
     expect(missing, isEmpty, reason: missing.join('\n'));
   });
 
-  test('every German translation is of a text still used', () {
+  test('every translation is of a text still used', () {
     // Every string literal of the code (adjacent ones joined, comments left
     // out) and every string of the data files: tr() may be given either.
     final used = <String>{};
@@ -67,7 +69,7 @@ void main() {
         .listSync(recursive: true)
         .whereType<File>()
         .where((f) => f.path.endsWith('.dart'))
-        .where((f) => !f.path.startsWith('lib/l10n/de/'));
+        .where((f) => !RegExp(r'^lib/l10n/[a-z]{2}/').hasMatch(f.path));
     for (final file in files) {
       final source = file
           .readAsLinesSync()
@@ -92,17 +94,29 @@ void main() {
         strings(jsonDecode(file.readAsStringSync()));
       }
     }
-    final unused = germanStrings.keys.where((k) => !used.contains(k)).toList();
+    final unused = [
+      for (final MapEntry(key: language, value: strings)
+          in translations.entries)
+        for (final k in strings.keys)
+          if (!used.contains(k)) '$language: $k',
+    ];
     expect(unused, isEmpty, reason: unused.join('\n'));
   });
 
   test('translations keep their placeholders', () {
     final wrong = <String>[];
     final placeholder = RegExp(r'\{(\w+)\}');
-    germanStrings.forEach((en, de) {
-      final a = placeholder.allMatches(en).map((m) => m.group(1)).toSet();
-      final b = placeholder.allMatches(de).map((m) => m.group(1)).toSet();
-      if (a.length != b.length || !a.containsAll(b)) wrong.add(en);
+    translations.forEach((language, strings) {
+      strings.forEach((en, translated) {
+        final a = placeholder.allMatches(en).map((m) => m.group(1)).toSet();
+        final b = placeholder
+            .allMatches(translated)
+            .map((m) => m.group(1))
+            .toSet();
+        if (a.length != b.length || !a.containsAll(b)) {
+          wrong.add('$language: $en');
+        }
+      });
     });
     expect(wrong, isEmpty);
   });

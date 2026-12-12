@@ -1,0 +1,89 @@
+/// Spanish texts, see `tr`.
+const Map<String, String> esDebug = {
+  'Debug': 'Depuración',
+  'Logs': 'Registros',
+  'Errors': 'Errores',
+  'Messages & requests': 'Mensajes y solicitudes',
+  'Since launch': 'Desde el inicio',
+  'mDNS': 'mDNS',
+  'Servers on the network': 'Servidores en la red',
+  'The E.D.N.A. servers found on the local network by mDNS, this one '
+          'included, with what each announces about itself.':
+      'Los servidores de E.D.N.A. que mDNS encuentra en la red local, '
+      'incluido este, con lo que cada uno anuncia de sí mismo.',
+  'No E.D.N.A. servers found on the network.':
+      'No se han encontrado servidores de E.D.N.A. en la red.',
+  'Searching': 'Buscando',
+  'Not searching': 'Sin buscar',
+  'Announced on port {port}': 'Anunciado en el puerto {port}',
+  'Not announced': 'No anunciado',
+  '{n} found': '{n} encontrados',
+  'Search again': 'Buscar de nuevo',
+  'Instance': 'Instancia',
+  'Host name': 'Nombre de host',
+  'Addresses': 'Direcciones',
+  'Operating system': 'Sistema operativo',
+  'E.D.N.A. version': 'Versión de E.D.N.A.',
+  'Game version': 'Versión del juego',
+  'Server id': 'ID del servidor',
+  'TXT record': 'Registro TXT',
+  'No address yet': 'Aún sin dirección',
+  'This device': 'Este dispositivo',
+  'Unresolved': 'Sin resolver',
+  'What E.D.N.A. says, and every request to the services it talks to '
+          'with the answer. API keys and tokens are never shown. The log is '
+          'kept for a while, but never takes more than 100 MB.':
+      'Lo que dice E.D.N.A., y cada solicitud a los servicios con los que '
+      'habla, con la respuesta. Las claves de API y los tokens nunca se '
+      'muestran. El registro se guarda durante un tiempo, pero nunca ocupa '
+      'más de 100 MB.',
+  'The errors since E.D.N.A. was started, the latest first. An error '
+          'which happened more than once is listed once, with how often.':
+      'Los errores desde que se inició E.D.N.A., los más recientes primero. '
+      'Un error que ocurrió más de una vez aparece una sola vez, con cuántas '
+      'veces ocurrió.',
+  'Search the log': 'Buscar en el registro',
+  'Nothing logged yet.': 'Aún no hay nada registrado.',
+  'No entry matches the search.': 'Ninguna entrada coincide con la búsqueda.',
+  'No errors since the start. o7': 'Ningún error desde el inicio. o7',
+  '{source} · {time}': '{source} · {time}',
+  '{source} · first {first}, last {last}':
+      '{source} · primero {first}, último {last}',
+  'App logs': 'Registros de la app',
+  'Inara API': 'API de Inara',
+  'EDSM API': 'API de EDSM',
+  'Spansh API': 'API de Spansh',
+  'Frontier API': 'API de Frontier',
+  'I.N.T.R.A. API': 'API de I.N.T.R.A.',
+  'Rescue groups': 'Grupos de rescate',
+  'Other requests': 'Otras solicitudes',
+  // The licences, see lib/help/license_view.dart.
+  'Licenses': 'Licencias',
+  'SPDX: {id}': 'SPDX: {id}',
+  "E.D.N.A.'s licence": 'La licencia de E.D.N.A.',
+  'E.D.N.A. is free and open source software under the MIT License: '
+          'anyone may use, copy, change, merge, publish, distribute, '
+          'sublicense and sell it, as long as the copyright and permission '
+          'notice go with it. It comes without any warranty.':
+      'E.D.N.A. es software libre y de código abierto bajo la licencia MIT: '
+      'cualquiera puede usarlo, copiarlo, modificarlo, fusionarlo, '
+      'publicarlo, distribuirlo, sublicenciarlo y venderlo, siempre que lo '
+      'acompañen el aviso de copyright y el de permiso. Se ofrece sin '
+      'ninguna garantía.',
+  // The size of the log, see lib/settings/settings_page.dart.
+  'Diagnostics': 'Diagnóstico',
+  'Log size': 'Tamaño del registro',
+  'How large the log of the debug page (Status & Information) may '
+          'grow on disk. Once it is close to full, the oldest entries make '
+          'room.':
+      'Cuánto puede crecer en disco el registro de la página de depuración '
+      '(Estado e información). Cuando está casi lleno, las entradas más '
+      'antiguas dejan sitio.',
+  '{n} MB': '{n} MB',
+  '{n} GB': '{n} GB',
+  'Oldest first - show the newest first':
+      'Más antiguos primero - mostrar los más recientes primero',
+  'Newest first - show the oldest first':
+      'Más recientes primero - mostrar los más antiguos primero',
+  'The newest {n} entries.': 'Las {n} entradas más recientes.',
+};

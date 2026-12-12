@@ -13,11 +13,17 @@
       "cover": "assets/books/elite-wanted.jpg",
       "about": {
         "en": "One of the three Gollancz novels for the Kickstarter of Elite Dangerous: piracy and bounty hunting, told by the hunted and the hunter.",
-        "de": "Einer der drei Gollancz-Romane zum Kickstarter von Elite Dangerous: Piraterie und Kopfgeldjagd, erzählt von den Gejagten und der Jägerin."
+        "de": "Einer der drei Gollancz-Romane zum Kickstarter von Elite Dangerous: Piraterie und Kopfgeldjagd, erzählt von den Gejagten und der Jägerin.",
+        "fr": "L’un des trois romans Gollancz liés au Kickstarter d’Elite Dangerous : piraterie et chasse aux primes, racontées par les traqués et par la chasseuse.",
+        "es": "Una de las tres novelas de Gollancz para el Kickstarter de Elite Dangerous: piratería y caza de recompensas, contadas por los perseguidos y por la cazadora.",
+        "it": "Uno dei tre romanzi Gollancz per il Kickstarter di Elite Dangerous: pirateria e caccia alle taglie, raccontate dai braccati e dalla cacciatrice."
       },
       "summary": {
         "en": "A routine act of piracy goes wrong, and the crew of the Song of Stone find a bounty hunter on their tail who may finally outclass them. The Dragon Queen is feared across space - but she does not know what she was really hired for, or what is in the container she is to bring back. And she is not the only hunter in the game.",
-        "de": "Ein Routineüberfall geht schief, und der Crew der Song of Stone sitzt eine Kopfgeldjägerin im Nacken, die ihr endlich gewachsen sein könnte. Die Dragon Queen ist überall gefürchtet - doch sie weiß nicht, wofür sie wirklich angeheuert wurde und was in dem Container steckt, den sie zurückbringen soll. Und sie ist nicht die einzige Jägerin im Spiel."
+        "de": "Ein Routineüberfall geht schief, und der Crew der Song of Stone sitzt eine Kopfgeldjägerin im Nacken, die ihr endlich gewachsen sein könnte. Die Dragon Queen ist überall gefürchtet - doch sie weiß nicht, wofür sie wirklich angeheuert wurde und was in dem Container steckt, den sie zurückbringen soll. Und sie ist nicht die einzige Jägerin im Spiel.",
+        "fr": "Un acte de piraterie ordinaire tourne mal, et l’équipage du Song of Stone se retrouve avec aux trousses une chasseuse de primes qui pourrait enfin les surpasser. La Dragon Queen est redoutée dans tout l’espace - mais elle ignore pourquoi on l’a vraiment engagée, et ce que contient le conteneur qu’elle doit rapporter. Et elle n’est pas la seule chasseuse dans la partie.",
+        "es": "Un acto rutinario de piratería sale mal, y la tripulación del Song of Stone se encuentra con una cazarrecompensas pisándole los talones que quizá por fin la supere. La Reina Dragón es temida en todo el espacio, pero no sabe para qué la han contratado en realidad ni qué hay en el contenedor que debe traer de vuelta. Y no es la única cazadora en juego.",
+        "it": "Un normale atto di pirateria va storto, e l'equipaggio della Song of Stone si ritrova alle calcagna una cacciatrice di taglie che potrebbe finalmente superarli. La Dragon Queen è temuta in tutto lo spazio - ma non sa per cosa sia stata davvero ingaggiata, né cosa ci sia nel container che deve riportare. E non è l'unica cacciatrice in gioco."
       },
       "source": "https://openlibrary.org/works/OL19995274W"
     },
@@ -33,11 +39,17 @@
       "cover": "assets/books/elite-docking-is-difficult.jpg",
       "about": {
         "en": "The comic one of the three Gollancz novels for the Kickstarter of Elite Dangerous, by the author of The Pirates!",
-        "de": "Der komische unter den drei Gollancz-Romanen zum Kickstarter von Elite Dangerous, vom Autor von The Pirates!"
+        "de": "Der komische unter den drei Gollancz-Romanen zum Kickstarter von Elite Dangerous, vom Autor von The Pirates!",
+        "fr": "Le comique des trois romans Gollancz liés au Kickstarter d’Elite Dangerous, par l’auteur de The Pirates!",
+        "es": "La cómica de las tres novelas de Gollancz para el Kickstarter de Elite Dangerous, del autor de The Pirates!",
+        "it": "Il più comico dei tre romanzi Gollancz per il Kickstarter di Elite Dangerous, dell'autore di The Pirates!"
       },
       "summary": {
         "en": "On what may be the worst planet in the universe, young Misha dreams of the stars and of becoming Elite - once he has done his chores and learned how to talk to Phoebe, the customs officer. The death of a famous author drags both into a conspiracy across the system, with smugglers, art thieves, corporations, canapés and exploding pigs.",
-        "de": "Auf dem vielleicht schlimmsten Planeten des Universums träumt der junge Misha von den Sternen und davon, Elite zu werden - sobald er seine Pflichten erledigt und gelernt hat, mit Phoebe vom Zoll zu reden. Der Tod eines berühmten Autors zieht beide in eine Verschwörung im ganzen System, mit Schmugglern, Kunstdieben, Konzernen, Kanapees und explodierenden Schweinen."
+        "de": "Auf dem vielleicht schlimmsten Planeten des Universums träumt der junge Misha von den Sternen und davon, Elite zu werden - sobald er seine Pflichten erledigt und gelernt hat, mit Phoebe vom Zoll zu reden. Der Tod eines berühmten Autors zieht beide in eine Verschwörung im ganzen System, mit Schmugglern, Kunstdieben, Konzernen, Kanapees und explodierenden Schweinen.",
+        "fr": "Sur ce qui est peut-être la pire planète de l’univers, le jeune Misha rêve des étoiles et de devenir Elite - une fois ses corvées faites et quand il saura parler à Phoebe, l’agente des douanes. La mort d’un auteur célèbre les entraîne tous deux dans une conspiration à travers le système, avec contrebandiers, voleurs d’art, corporations, canapés apéritifs et cochons qui explosent.",
+        "es": "En el que quizá sea el peor planeta del universo, el joven Misha sueña con las estrellas y con llegar a ser Élite, en cuanto haya hecho sus tareas y aprendido a hablar con Phoebe, la agente de aduanas. La muerte de un autor famoso arrastra a ambos a una conspiración que recorre el sistema, con contrabandistas, ladrones de arte, corporaciones, canapés y cerdos que explotan.",
+        "it": "Su quello che forse è il pianeta peggiore dell'universo, il giovane Misha sogna le stelle e di diventare Elite - una volta finite le faccende e imparato a parlare con Phoebe, la doganiera. La morte di un autore famoso trascina entrambi in una cospirazione che attraversa il sistema, con contrabbandieri, ladri d'arte, corporazioni, tartine e maiali che esplodono."
       },
       "source": "https://openlibrary.org/works/OL26197615W"
     },
@@ -53,11 +65,17 @@
       "cover": "assets/books/elite-nemorensis.jpg",
       "about": {
         "en": "The darkest of the three Gollancz novels for the Kickstarter of Elite Dangerous.",
-        "de": "Der düsterste der drei Gollancz-Romane zum Kickstarter von Elite Dangerous."
+        "de": "Der düsterste der drei Gollancz-Romane zum Kickstarter von Elite Dangerous.",
+        "fr": "Le plus sombre des trois romans Gollancz liés au Kickstarter d’Elite Dangerous.",
+        "es": "La más oscura de las tres novelas de Gollancz para el Kickstarter de Elite Dangerous.",
+        "it": "Il più cupo dei tre romanzi Gollancz per il Kickstarter di Elite Dangerous."
       },
       "summary": {
         "en": "Two lovers steal a spaceship and go on the run, attacking at random and revelling in the fame their violence brings them among the jaded youth of the Federation. They know they will be caught before long. But someone is following them - someone who knows more about them than they do themselves, and has a plan of their own for their deaths.",
-        "de": "Zwei Liebende stehlen ein Raumschiff und fliehen, greifen wahllos an und genießen den Ruhm, den ihnen ihre Gewalt bei der übersättigten Jugend der Föderation einbringt. Sie wissen, dass man sie bald fassen wird. Doch jemand folgt ihnen - jemand, der mehr über sie weiß als sie selbst und eigene Pläne für ihren Tod hat."
+        "de": "Zwei Liebende stehlen ein Raumschiff und fliehen, greifen wahllos an und genießen den Ruhm, den ihnen ihre Gewalt bei der übersättigten Jugend der Föderation einbringt. Sie wissen, dass man sie bald fassen wird. Doch jemand folgt ihnen - jemand, der mehr über sie weiß als sie selbst und eigene Pläne für ihren Tod hat.",
+        "fr": "Deux amants volent un vaisseau spatial et prennent la fuite, attaquant au hasard et se délectant de la célébrité que leur violence leur vaut auprès de la jeunesse blasée de la Fédération. Ils savent qu’ils seront bientôt pris. Mais quelqu’un les suit - quelqu’un qui en sait plus sur eux qu’eux-mêmes, et qui a ses propres projets pour leur mort.",
+        "es": "Dos amantes roban una nave espacial y se dan a la fuga, atacando al azar y deleitándose en la fama que su violencia les da entre la juventud hastiada de la Federación. Saben que no tardarán en atraparlos. Pero alguien los sigue: alguien que sabe más de ellos que ellos mismos y que tiene sus propios planes para su muerte.",
+        "it": "Due amanti rubano un'astronave e si danno alla fuga, attaccando a caso e godendosi la fama che la loro violenza porta loro tra la gioventù annoiata della Federation. Sanno che presto verranno presi. Ma qualcuno li segue - qualcuno che sa di loro più di quanto sappiano loro stessi, e che ha un proprio piano per la loro morte."
       },
       "source": "https://openlibrary.org/works/OL20858115W"
     },
@@ -73,7 +91,10 @@
       "cover": null,
       "about": {
         "en": "A licensed Elite Dangerous novel, funded on Kickstarter.",
-        "de": "Ein lizenzierter Roman zu Elite Dangerous, finanziert über Kickstarter."
+        "de": "Ein lizenzierter Roman zu Elite Dangerous, finanziert über Kickstarter.",
+        "fr": "Un roman sous licence Elite Dangerous, financé sur Kickstarter.",
+        "es": "Una novela con licencia de Elite Dangerous, financiada en Kickstarter.",
+        "it": "Un romanzo su licenza di Elite Dangerous, finanziato su Kickstarter."
       },
       "summary": null,
       "source": "https://openlibrary.org/works/OL41045939W"
@@ -90,11 +111,17 @@
       "cover": "assets/books/elite-mostly-harmless.jpg",
       "about": {
         "en": "A licensed Elite Dangerous novel by Kate Russell of the BBC.",
-        "de": "Ein lizenzierter Roman zu Elite Dangerous von Kate Russell (BBC)."
+        "de": "Ein lizenzierter Roman zu Elite Dangerous von Kate Russell (BBC).",
+        "fr": "Un roman sous licence Elite Dangerous de Kate Russell, de la BBC.",
+        "es": "Una novela con licencia de Elite Dangerous, de Kate Russell, de la BBC.",
+        "it": "Un romanzo su licenza di Elite Dangerous di Kate Russell della BBC."
       },
       "summary": {
         "en": "Commander Angel Rose, forced into crime by circumstances beyond her control, sets out to survive in the void as a professional assassin - and if she fails to earn any credits that way, she may have to move back in with her parents.",
-        "de": "Commander Angel Rose, durch widrige Umstände in die Kriminalität gedrängt, will im All als Auftragsmörderin überleben - und wenn sie damit keine Credits verdient, muss sie womöglich wieder bei ihren Eltern einziehen."
+        "de": "Commander Angel Rose, durch widrige Umstände in die Kriminalität gedrängt, will im All als Auftragsmörderin überleben - und wenn sie damit keine Credits verdient, muss sie womöglich wieder bei ihren Eltern einziehen.",
+        "fr": "La commandante Angel Rose, poussée au crime par des circonstances qui la dépassent, entreprend de survivre dans le vide comme assassin professionnelle - et si elle n’en tire aucun crédit, elle devra peut-être retourner vivre chez ses parents.",
+        "es": "La comandante Angel Rose, empujada al delito por circunstancias ajenas a ella, se propone sobrevivir en el vacío como asesina profesional; y si no consigue ganar créditos así, quizá tenga que volver a vivir con sus padres.",
+        "it": "La commander Angel Rose, spinta al crimine da circostanze fuori dal suo controllo, cerca di sopravvivere nel vuoto come assassina professionista - e se non riuscirà a guadagnare crediti in quel modo, potrebbe dover tornare a vivere con i suoi genitori."
       },
       "source": "https://openlibrary.org/isbn/9781522822752"
     },
@@ -110,11 +137,17 @@
       "cover": "assets/books/elite-reclamation.jpg",
       "about": {
         "en": "A licensed Elite Dangerous novel: the first story of Kahina Loren, later known as Salomé.",
-        "de": "Ein lizenzierter Roman zu Elite Dangerous: die erste Geschichte von Kahina Loren, später bekannt als Salomé."
+        "de": "Ein lizenzierter Roman zu Elite Dangerous: die erste Geschichte von Kahina Loren, später bekannt als Salomé.",
+        "fr": "Un roman sous licence Elite Dangerous : la première histoire de Kahina Loren, connue plus tard sous le nom de Salomé.",
+        "es": "Una novela con licencia de Elite Dangerous: la primera historia de Kahina Loren, más tarde conocida como Salomé.",
+        "it": "Un romanzo su licenza di Elite Dangerous: la prima storia di Kahina Loren, poi conosciuta come Salomé."
       },
       "summary": {
         "en": "Lady Kahina Loren, born into the ruling family of the Prism system, longs to throw off her privileged life - until she faces death at the hands of the one person she trusted. In the 34th century death is not always final, but when that technology fails, it may be the better option.",
-        "de": "Lady Kahina Loren, geboren in die herrschende Familie des Prism-Systems, will ihr privilegiertes Leben abschütteln - bis sie durch die Hand des einzigen Menschen, dem sie vertraute, dem Tod gegenübersteht. Im 34. Jahrhundert ist der Tod nicht immer endgültig, doch wenn diese Technik versagt, ist er vielleicht die bessere Wahl."
+        "de": "Lady Kahina Loren, geboren in die herrschende Familie des Prism-Systems, will ihr privilegiertes Leben abschütteln - bis sie durch die Hand des einzigen Menschen, dem sie vertraute, dem Tod gegenübersteht. Im 34. Jahrhundert ist der Tod nicht immer endgültig, doch wenn diese Technik versagt, ist er vielleicht die bessere Wahl.",
+        "fr": "Lady Kahina Loren, née dans la famille régnante du système Prism, rêve de rejeter sa vie de privilèges - jusqu’à ce qu’elle affronte la mort des mains de la seule personne en qui elle avait confiance. Au XXXIVe siècle, la mort n’est pas toujours définitive, mais quand cette technologie échoue, elle peut être la meilleure option.",
+        "es": "Lady Kahina Loren, nacida en la familia gobernante del sistema Prism, ansía librarse de su vida privilegiada, hasta que se enfrenta a la muerte a manos de la única persona en quien confiaba. En el siglo XXXIV la muerte no siempre es definitiva, pero cuando esa tecnología falla, quizá sea la mejor opción.",
+        "it": "Lady Kahina Loren, nata nella famiglia regnante del sistema Prism, desidera liberarsi della sua vita privilegiata - finché non si trova di fronte alla morte per mano dell'unica persona di cui si fidava. Nel XXXIV secolo la morte non è sempre definitiva, ma quando quella tecnologia fallisce, potrebbe essere l'opzione migliore."
       },
       "source": "https://openlibrary.org/isbn/9781522819011"
     },
@@ -130,7 +163,10 @@
       "cover": "assets/books/elite-and-here-the-wheel.jpg",
       "about": {
         "en": "A licensed Elite Dangerous novel.",
-        "de": "Ein lizenzierter Roman zu Elite Dangerous."
+        "de": "Ein lizenzierter Roman zu Elite Dangerous.",
+        "fr": "Un roman sous licence Elite Dangerous.",
+        "es": "Una novela con licencia de Elite Dangerous.",
+        "it": "Un romanzo su licenza di Elite Dangerous."
       },
       "summary": null,
       "source": "https://openlibrary.org/works/OL40956007W"
@@ -147,11 +183,17 @@
       "cover": "assets/books/elite-dangerous-premonition.jpg",
       "about": {
         "en": "The official novel of the Thargoid story, and the sequel to Elite: Reclamation.",
-        "de": "Der offizielle Roman zur Geschichte der Thargoiden und die Fortsetzung von Elite: Reclamation."
+        "de": "Der offizielle Roman zur Geschichte der Thargoiden und die Fortsetzung von Elite: Reclamation.",
+        "fr": "Le roman officiel de l’histoire des Thargoïdes, et la suite d’Elite: Reclamation.",
+        "es": "La novela oficial de la historia de los thargoides, y la continuación de Elite: Reclamation.",
+        "it": "Il romanzo ufficiale della storia dei Thargoid, e il seguito di Elite: Reclamation."
       },
       "summary": {
         "en": "The years 3302 and 3303. Senator Kahina Tijani Loren - Salomé - is wanted by the Empire, yet follows the echoes of Project Dynasty, the expeditions to the Formidine Rift, to the truth about a threat approaching humanity. Hassan, Raas, Tus and well-known characters of the galaxy are drawn in, and a secret group pulls the strings behind the scenes. Commanders shaped the story in the game: how Salomé's flight to Tionisla ended in January 3303 decided the end of the book.",
-        "de": "Die Jahre 3302 und 3303. Senatorin Kahina Tijani Loren - Salomé - wird vom Imperium gesucht und folgt doch den Spuren von Project Dynasty, den Expeditionen zum Formidine Rift, zur Wahrheit über eine Bedrohung, die auf die Menschheit zukommt. Hassan, Raas, Tus und bekannte Figuren der Galaxie werden hineingezogen, und eine geheime Gruppe zieht im Hintergrund die Fäden. Commander gestalteten die Geschichte im Spiel mit: Wie Salomés Flug nach Tionisla im Januar 3303 ausging, entschied über das Ende des Buches."
+        "de": "Die Jahre 3302 und 3303. Senatorin Kahina Tijani Loren - Salomé - wird vom Imperium gesucht und folgt doch den Spuren von Project Dynasty, den Expeditionen zum Formidine Rift, zur Wahrheit über eine Bedrohung, die auf die Menschheit zukommt. Hassan, Raas, Tus und bekannte Figuren der Galaxie werden hineingezogen, und eine geheime Gruppe zieht im Hintergrund die Fäden. Commander gestalteten die Geschichte im Spiel mit: Wie Salomés Flug nach Tionisla im Januar 3303 ausging, entschied über das Ende des Buches.",
+        "fr": "Les années 3302 et 3303. La sénatrice Kahina Tijani Loren - Salomé - est recherchée par l’Empire, mais suit les échos du Project Dynasty, les expéditions vers la Formidine Rift, jusqu’à la vérité sur une menace qui approche de l’humanité. Hassan, Raas, Tus et des personnages bien connus de la galaxie sont entraînés dans l’affaire, et un groupe secret tire les ficelles en coulisses. Les commandants ont façonné l’histoire dans le jeu : l’issue du vol de Salomé vers Tionisla en janvier 3303 a décidé de la fin du livre.",
+        "es": "Los años 3302 y 3303. La senadora Kahina Tijani Loren, Salomé, está buscada por el Imperio, pero sigue los ecos del Proyecto Dinastía, las expediciones a la Grieta de Formidine, hasta la verdad sobre una amenaza que se acerca a la humanidad. Hassan, Raas, Tus y personajes conocidos de la galaxia se ven arrastrados, y un grupo secreto mueve los hilos entre bastidores. Los comandantes dieron forma a la historia en el juego: cómo terminó la huida de Salomé a Tionisla en enero de 3303 decidió el final del libro.",
+        "it": "Gli anni 3302 e 3303. La senatrice Kahina Tijani Loren - Salomé - è ricercata dall'Empire, eppure segue gli echi del Project Dynasty, le spedizioni verso il Formidine Rift, fino alla verità su una minaccia che si avvicina all'umanità. Hassan, Raas, Tus e personaggi noti della galassia vengono coinvolti, e un gruppo segreto tira i fili dietro le quinte. I commander hanno plasmato la storia nel gioco: il modo in cui si è conclusa a gennaio 3303 la fuga di Salomé verso Tionisla ha deciso il finale del libro."
       },
       "source": "https://openlibrary.org/works/OL24735616W"
     }

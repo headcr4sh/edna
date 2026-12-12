@@ -1,0 +1,11 @@
+{
+    "@@locale": "it",
+    "@@context": "edna",
+    "@@author": "Benjamin P. Jung <headcr4sh@gmail.com>",
+
+    "appTitle": "E.D.N.A.",
+    "appName": "Assistente di navigazione di Elite Dangerous",
+
+    "appModeServerTitle": "Server",
+    "appModeClientTitle": "Client"
+}

@@ -1,0 +1,84 @@
+/// Italian texts, see `tr`.
+const Map<String, String> itDebug = {
+  'Debug': 'Debug',
+  'Logs': 'Log',
+  'Errors': 'Errori',
+  'Messages & requests': 'Messaggi e richieste',
+  'Since launch': "Dall'avvio",
+  'mDNS': 'mDNS',
+  'Servers on the network': 'Server in rete',
+  'The E.D.N.A. servers found on the local network by mDNS, this one '
+          'included, with what each announces about itself.':
+      'I server E.D.N.A. trovati via mDNS nella rete locale, compreso questo, '
+      'con ciò che ciascuno annuncia di sé.',
+  'No E.D.N.A. servers found on the network.':
+      'Nessun server E.D.N.A. trovato in rete.',
+  'Searching': 'Ricerca in corso',
+  'Not searching': 'Ricerca ferma',
+  'Announced on port {port}': 'Annunciato sulla porta {port}',
+  'Not announced': 'Non annunciato',
+  '{n} found': '{n} trovati',
+  'Search again': 'Cerca di nuovo',
+  'Instance': 'Istanza',
+  'Host name': 'Nome host',
+  'Addresses': 'Indirizzi',
+  'Operating system': 'Sistema operativo',
+  'E.D.N.A. version': 'Versione di E.D.N.A.',
+  'Game version': 'Versione del gioco',
+  'Server id': 'ID del server',
+  'TXT record': 'Record TXT',
+  'No address yet': 'Ancora nessun indirizzo',
+  'This device': 'Questo dispositivo',
+  'Unresolved': 'Non risolto',
+  'What E.D.N.A. says, and every request to the services it talks to with the '
+          'answer. API keys and tokens are never shown. The log is kept for a '
+          'while, but never takes more than 100 MB.':
+      'Ciò che E.D.N.A. segnala, e ogni richiesta ai servizi con cui '
+      'comunica, con la risposta. Chiavi API e token non vengono mai '
+      "mostrati. Il log viene conservato per un po', ma non occupa mai più di "
+      '100 MB.',
+  'The errors since E.D.N.A. was started, the latest first. An error which '
+          'happened more than once is listed once, with how often.':
+      "Gli errori dall'avvio di E.D.N.A., i più recenti per primi. Un errore "
+      'avvenuto più volte è elencato una sola volta, con quante volte è '
+      'successo.',
+  'Search the log': 'Cerca nel log',
+  'Nothing logged yet.': 'Ancora niente nel log.',
+  'No entry matches the search.': 'Nessuna voce corrisponde alla ricerca.',
+  'No errors since the start. o7': "Nessun errore dall'avvio. o7",
+  '{source} · {time}': '{source} · {time}',
+  '{source} · first {first}, last {last}':
+      '{source} · primo {first}, ultimo {last}',
+  'App logs': "Log dell'app",
+  'Inara API': 'API di Inara',
+  'EDSM API': 'API di EDSM',
+  'Spansh API': 'API di Spansh',
+  'Frontier API': 'API di Frontier',
+  'I.N.T.R.A. API': 'API di I.N.T.R.A.',
+  'Rescue groups': 'Gruppi di soccorso',
+  'Other requests': 'Altre richieste',
+  'Licenses': 'Licenze',
+  'SPDX: {id}': 'SPDX: {id}',
+  "E.D.N.A.'s licence": 'La licenza di E.D.N.A.',
+  'E.D.N.A. is free and open source software under the MIT License: anyone '
+          'may use, copy, change, merge, publish, distribute, sublicense and '
+          'sell it, as long as the copyright and permission notice go with '
+          'it. It comes without any warranty.':
+      'E.D.N.A. è software libero e open source sotto licenza MIT: chiunque '
+      'può usarlo, copiarlo, modificarlo, unirlo, pubblicarlo, distribuirlo, '
+      'concederlo in sublicenza e venderlo, purché la nota di copyright e di '
+      'permesso lo accompagni. Viene fornito senza alcuna garanzia.',
+  'Diagnostics': 'Diagnostica',
+  'Log size': 'Dimensione del log',
+  'How large the log of the debug page (Status & Information) may grow on '
+          'disk. Once it is close to full, the oldest entries make room.':
+      'Quanto può crescere su disco il log della pagina di debug (Stato e '
+      'informazioni). Quando è quasi pieno, le voci più vecchie fanno posto.',
+  '{n} MB': '{n} MB',
+  '{n} GB': '{n} GB',
+  'Oldest first - show the newest first':
+      'Prima i più vecchi - mostra prima i più recenti',
+  'Newest first - show the oldest first':
+      'Prima i più recenti - mostra prima i più vecchi',
+  'The newest {n} entries.': 'Le {n} voci più recenti.',
+};

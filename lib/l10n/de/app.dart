@@ -373,6 +373,7 @@ const Map<String, String> deApp = {
   'Spanish': 'Spanisch',
   'Russian': 'Russisch',
   'Portuguese': 'Portugiesisch',
+  'Italian': 'Italienisch',
   'Bugs, wishes and requests': 'Fehler, Wünsche und Anliegen',
   'Found a bug, missing a feature, or want something changed - your podcast added to the links or taken off them, your book linked to another bookstore, a description corrected? Open an issue on GitHub, where you can follow what becomes of it. A GitHub account is needed.':
       'Einen Fehler gefunden, fehlt eine Funktion, oder soll sich etwas '

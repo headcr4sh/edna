@@ -1,8 +1,21 @@
 import 'package:edna/l10n/tr.dart';
 
-/// 1234567 as `1,234,567` (`1.234.567` in German).
+/// The thousands separator of the language of the app: `1.234.567` in
+/// German, Spanish and Italian, `1 234 567` (a narrow no-break space) in
+/// French.
+String get _thousands => switch (TrLocale.language) {
+  'de' || 'es' || 'it' => '.',
+  'fr' => '\u202f',
+  _ => ',',
+};
+
+/// Whether the language of the app writes `1,5` rather than `1.5`.
+bool get _decimalComma =>
+    const {'de', 'fr', 'es', 'it'}.contains(TrLocale.language);
+
+/// 1234567 as `1,234,567` (`1.234.567` in German), see [_thousands].
 String formatNumber(final int value) {
-  final separator = TrLocale.language == 'de' ? '.' : ',';
+  final separator = _thousands;
   final digits = value.abs().toString().replaceAllMapped(
     RegExp(r'\B(?=(\d{3})+(?!\d))'),
     (_) => separator,
@@ -41,7 +54,7 @@ String formatLightYears(final double ly) {
   return '${ly.toStringAsFixed(2)} ly';
 }
 
-/// 1234.5 as `1,234.5` (`1.234,5` in German), with at most [digits]
+/// 1234.5 as `1,234.5` (`1.234,5` in German, French, Spanish and Italian), with at most [digits]
 /// decimals and no trailing zeros.
 String formatDecimal(final double value, {final int digits = 2}) {
   final rounded = double.parse(value.toStringAsFixed(digits));
@@ -54,6 +67,6 @@ String formatDecimal(final double value, {final int digits = 2}) {
       .replaceFirst(RegExp(r'0+$'), '');
   final sign = rounded < 0 && whole == 0 ? '-' : '';
   if (fraction.isEmpty) return '$sign${formatNumber(whole)}';
-  return '$sign${formatNumber(whole)}${TrLocale.language == 'de' ? ',' : '.'}'
+  return '$sign${formatNumber(whole)}${_decimalComma ? ',' : '.'}'
       '$fraction';
 }

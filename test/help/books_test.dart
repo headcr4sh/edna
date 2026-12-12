@@ -1,6 +1,7 @@
 import 'dart:io' show File;
 
 import 'package:edna/help/books.dart';
+import 'package:edna/l10n/tr.dart' show translations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,8 +17,12 @@ void main() {
       if (b.cover case final cover?) {
         expect(File(cover).existsSync(), isTrue, reason: b.name);
       }
-      expect(b.about['de'], isNotNull, reason: b.name);
-      if (b.summary.isNotEmpty) expect(b.summary['de'], isNotNull);
+      for (final language in translations.keys) {
+        expect(b.about[language], isNotNull, reason: '${b.name} $language');
+        if (b.summary.isNotEmpty) {
+          expect(b.summary[language], isNotNull, reason: '${b.name} $language');
+        }
+      }
       final digits = b.isbn.replaceAll('-', '');
       expect(digits, hasLength(13), reason: b.name);
       var sum = 0;
@@ -44,7 +49,8 @@ void main() {
     for (final country in ['DE', 'GB', 'US', 'FR', 'JP']) {
       expect(amazonLink(book, country).query, isEmpty);
     }
-    expect(json, isNot(contains('tag')));
+    // Amazon's referral parameter; "tag" alone is a word, Italian "taglia".
+    expect(json, isNot(contains(RegExp(r'[?&]tag='))));
   });
 
   EdnaBook book(

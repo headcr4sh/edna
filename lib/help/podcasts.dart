@@ -86,6 +86,7 @@ String languageName(final String code) => switch (code) {
   'es' => tr('Spanish'),
   'ru' => tr('Russian'),
   'pt' => tr('Portuguese'),
+  'it' => tr('Italian'),
   _ => code.toUpperCase(),
 };
 
@@ -258,7 +259,13 @@ class _PodcastTile extends StatelessWidget {
                         ),
                         for (final MapEntry(key: name, value: url)
                             in p.links.entries)
-                          link(name, url, Icons.headphones_outlined),
+                          link(
+                            name,
+                            url,
+                            name == 'YouTube'
+                                ? Icons.smart_display_outlined
+                                : Icons.headphones_outlined,
+                          ),
                       ],
                     ),
                   ],

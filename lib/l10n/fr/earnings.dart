@@ -1,0 +1,29 @@
+/// The French texts of the earnings page.
+const Map<String, String> frEarnings = {
+  'Earnings': 'Gains',
+  'This session': 'Cette session',
+  'Earned {income} · spent {costs}': 'Gagné {income} · dépensé {costs}',
+  '{credits}/h': '{credits}/h',
+  'Income': 'Revenus',
+  'Expenses': 'Dépenses',
+  'Latest payments': 'Derniers paiements',
+  'Profit over the average price paid': 'Bénéfice sur le prix moyen payé',
+  'Nothing earned in this session yet. Sell cargo or data, redeem vouchers or '
+          'complete a mission: it shows here.':
+      'Rien gagné pendant cette session pour le moment. Vendez une '
+      'cargaison ou des données, encaissez des bons ou terminez une '
+      'mission : cela s’affiche ici.',
+  'Your unsold exploration data (estimated {data}) is worth more than your rebuy '
+          '({rebuy}): it is lost if the ship is destroyed.':
+      'Vos données d’exploration invendues (estimées à {data}) valent plus '
+      'que votre franchise de rachat ({rebuy}) : elles sont perdues si le '
+      'vaisseau est détruit.',
+  // Kinds of payments
+  'Exploration data': 'Données d’exploration',
+  'Mining & salvage': 'Minage et récupération',
+  'Bounties & bonds': 'Primes et obligations',
+  'Other income': 'Autres revenus',
+  'Repairs': 'Réparations',
+  'Ammo, limpets & restock': 'Munitions, drones et réapprovisionnement',
+  'Fines & bounties paid': 'Amendes et primes payées',
+};

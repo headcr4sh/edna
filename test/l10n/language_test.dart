@@ -12,13 +12,14 @@ void main() {
 
   test('the device language is the first one the app has', () {
     expect(deviceLocale(const [Locale('de', 'AT')]), const Locale('de'));
-    // French first, German second: German, not English.
+    expect(deviceLocale(const [Locale('it', 'IT')]), const Locale('it'));
+    // Japanese first, French second: French, not English.
     expect(
-      deviceLocale(const [Locale('fr', 'FR'), Locale('de', 'DE')]),
-      const Locale('de'),
+      deviceLocale(const [Locale('ja', 'JP'), Locale('fr', 'FR')]),
+      const Locale('fr'),
     );
     // Nothing the app has: English.
-    expect(deviceLocale(const [Locale('fr', 'FR')]), const Locale('en'));
+    expect(deviceLocale(const [Locale('ja', 'JP')]), const Locale('en'));
   });
 
   test('tr follows the language set, else the device', () {
@@ -42,7 +43,7 @@ void main() {
     expect(settings.locale, const Locale('de'));
 
     SharedPreferences.setMockInitialValues(<String, Object>{
-      'app.locale': 'fr',
+      'app.locale': 'ja',
     });
     settings = await EdnaAppSettings().initialize();
     expect(settings.locale, isNull);

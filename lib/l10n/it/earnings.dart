@@ -1,0 +1,26 @@
+/// The Italian texts of the earnings page.
+const Map<String, String> itEarnings = {
+  'Earnings': 'Guadagni',
+  'This session': 'Questa sessione',
+  'Earned {income} · spent {costs}': 'Guadagnati {income} · spesi {costs}',
+  '{credits}/h': '{credits}/h',
+  'Income': 'Entrate',
+  'Expenses': 'Uscite',
+  'Latest payments': 'Ultimi pagamenti',
+  'Profit over the average price paid': 'Profitto sul prezzo medio pagato',
+  'Nothing earned in this session yet. Sell cargo or data, redeem vouchers or '
+          'complete a mission: it shows here.':
+      'Ancora nessun guadagno in questa sessione. Vendi merci o dati, '
+      'riscuoti voucher o completa una missione: lo vedrai qui.',
+  'Your unsold exploration data (estimated {data}) is worth more than your '
+          'rebuy ({rebuy}): it is lost if the ship is destroyed.':
+      'I tuoi dati di esplorazione non venduti (stimati {data}) valgono più '
+      'del tuo rebuy ({rebuy}): vanno persi se la nave viene distrutta.',
+  'Exploration data': 'Dati di esplorazione',
+  'Mining & salvage': 'Mining e recupero',
+  'Bounties & bonds': 'Bounty e combat bond',
+  'Other income': 'Altre entrate',
+  'Repairs': 'Riparazioni',
+  'Ammo, limpets & restock': 'Munizioni, limpet e rifornimento',
+  'Fines & bounties paid': 'Multe e taglie pagate',
+};

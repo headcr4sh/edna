@@ -1,6 +1,7 @@
 import 'dart:io' show File;
 
 import 'package:edna/help/podcasts.dart';
+import 'package:edna/l10n/tr.dart' show translations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,7 +16,9 @@ void main() {
       if (p.logo case final logo?) {
         expect(File(logo).existsSync(), isTrue, reason: p.name);
       }
-      expect(p.about['de'], isNotNull, reason: p.name);
+      for (final language in translations.keys) {
+        expect(p.about[language], isNotNull, reason: '${p.name} $language');
+      }
       expect(p.language, matches(RegExp(r'^[a-z]{2}$')), reason: p.name);
       for (final url in [p.website, ...p.links.values]) {
         expect(Uri.parse(url).scheme, 'https', reason: '${p.name}: $url');

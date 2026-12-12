@@ -7,7 +7,10 @@
       "logo": "assets/podcasts/lave-radio.jpg",
       "about": {
         "en": "An Elite Dangerous podcast on air since February 2013: about two hours of light-hearted news and opinion from the galaxy, often with guests from the community and from Frontier. Live on Twitch on Tuesdays from 20:30 UK time.",
-        "de": "Ein Podcast zu Elite Dangerous, auf Sendung seit Februar 2013: rund zwei Stunden lockere Neuigkeiten und Meinungen aus der Galaxie, oft mit Gästen aus der Community und von Frontier. Dienstags ab 20:30 Uhr britischer Zeit live auf Twitch."
+        "de": "Ein Podcast zu Elite Dangerous, auf Sendung seit Februar 2013: rund zwei Stunden lockere Neuigkeiten und Meinungen aus der Galaxie, oft mit Gästen aus der Community und von Frontier. Dienstags ab 20:30 Uhr britischer Zeit live auf Twitch.",
+        "fr": "Un podcast sur Elite Dangerous à l’antenne depuis février 2013 : environ deux heures d’actualités et d’opinions de la galaxie, sur un ton léger, souvent avec des invités de la communauté et de Frontier. En direct sur Twitch le mardi à partir de 20 h 30, heure britannique.",
+        "es": "Un pódcast de Elite Dangerous en antena desde febrero de 2013: unas dos horas de noticias y opiniones desenfadadas sobre la galaxia, a menudo con invitados de la comunidad y de Frontier. En directo en Twitch los martes desde las 20:30, hora del Reino Unido.",
+        "it": "Un podcast su Elite Dangerous in onda da febbraio 2013: circa due ore di notizie e opinioni dalla galassia in tono leggero, spesso con ospiti dalla community e da Frontier. In diretta su Twitch il martedì dalle 20:30 ora del Regno Unito."
       },
       "website": "https://laveradio.com",
       "links": {
@@ -22,7 +25,10 @@
       "logo": "assets/podcasts/loose-screws.jpg",
       "about": {
         "en": "The Elite Dangerous podcast from America: a weekly chat about the game, the player community and development news, with tips, guides and opinions. Also on YouTube.",
-        "de": "Der Elite-Dangerous-Podcast aus Amerika: eine wöchentliche Runde über das Spiel, die Community und Neuigkeiten zur Entwicklung, mit Tipps, Anleitungen und Meinungen. Auch auf YouTube."
+        "de": "Der Elite-Dangerous-Podcast aus Amerika: eine wöchentliche Runde über das Spiel, die Community und Neuigkeiten zur Entwicklung, mit Tipps, Anleitungen und Meinungen. Auch auf YouTube.",
+        "fr": "Le podcast Elite Dangerous venu d’Amérique : une discussion hebdomadaire sur le jeu, la communauté des joueurs et les nouvelles du développement, avec astuces, guides et opinions. Aussi sur YouTube.",
+        "es": "El pódcast de Elite Dangerous desde Estados Unidos: una charla semanal sobre el juego, la comunidad de jugadores y las novedades del desarrollo, con consejos, guías y opiniones. También en YouTube.",
+        "it": "Il podcast su Elite Dangerous dall'America: una chiacchierata settimanale sul gioco, sulla community dei giocatori e sulle novità dello sviluppo, con consigli, guide e opinioni. Anche su YouTube."
       },
       "website": "https://loosescrewsed.com",
       "links": {
@@ -32,13 +38,34 @@
       "source": "https://loosescrewsed.com"
     },
     {
+      "name": "Galnet News Digest",
+      "language": "en",
+      "logo": "assets/podcasts/galnet-news-digest.jpg",
+      "about": {
+        "en": "News from the Elite Dangerous galaxy by CMDRs Wotherspoon and Beetlejude: what Galnet, events and other sources tell, with the key points for commanders, tongue in cheek - \"guaranteed to be mostly accurate\". Also as videos on YouTube.",
+        "de": "Neues aus der Galaxie von Elite Dangerous von den CMDRs Wotherspoon und Beetlejude: was Galnet, Events und andere Quellen berichten, mit dem Wichtigsten für Commander, augenzwinkernd - \"garantiert größtenteils zutreffend\". Auch als Videos auf YouTube.",
+        "fr": "Les nouvelles de la galaxie d’Elite Dangerous par les CMDR Wotherspoon et Beetlejude : ce que rapportent Galnet, les événements et d’autres sources, avec l’essentiel pour les commandants, non sans humour - « garanti en grande partie exact ». Aussi en vidéos sur YouTube.",
+        "es": "Noticias de la galaxia de Elite Dangerous de los CMDR Wotherspoon y Beetlejude: lo que cuentan Galnet, los eventos y otras fuentes, con los puntos clave para los comandantes y en tono burlón, «garantizado que es casi todo correcto». También en vídeo en YouTube.",
+        "it": "Notizie dalla galassia di Elite Dangerous dei CMDR Wotherspoon e Beetlejude: ciò che raccontano Galnet, gli eventi e altre fonti, con i punti chiave per i commander, con ironia - \"garantito per lo più accurato\". Anche in video su YouTube."
+      },
+      "website": "https://open.spotify.com/show/07f3yYarr2XdYjcLQBsZJo",
+      "links": {
+        "Apple Podcasts": "https://podcasts.apple.com/us/podcast/galnet-news-digest/id1206342194",
+        "YouTube": "https://www.youtube.com/@GalnetDigest"
+      },
+      "source": "https://open.spotify.com/show/07f3yYarr2XdYjcLQBsZJo"
+    },
+    {
       "name": "Sagittarius Eye",
       "language": "en",
       "ended": "2021-07",
       "logo": "assets/podcasts/sagittarius-eye.png",
       "about": {
         "en": "The audio edition of Sagittarius Eye, the Elite Dangerous magazine by commanders for commanders: news and stories from the galaxy. Issues 1 to 38, from September 2017 to July 2021; no new episodes since.",
-        "de": "Die Hörfassung von Sagittarius Eye, dem Elite-Dangerous-Magazin von Commandern für Commander: Nachrichten und Geschichten aus der Galaxie. Ausgaben 1 bis 38, von September 2017 bis Juli 2021; seitdem keine neuen Folgen."
+        "de": "Die Hörfassung von Sagittarius Eye, dem Elite-Dangerous-Magazin von Commandern für Commander: Nachrichten und Geschichten aus der Galaxie. Ausgaben 1 bis 38, von September 2017 bis Juli 2021; seitdem keine neuen Folgen.",
+        "fr": "La version audio de Sagittarius Eye, le magazine d’Elite Dangerous fait par des commandants pour des commandants : nouvelles et récits de la galaxie. Numéros 1 à 38, de septembre 2017 à juillet 2021 ; plus de nouveaux épisodes depuis.",
+        "es": "La edición en audio de Sagittarius Eye, la revista de Elite Dangerous hecha por comandantes para comandantes: noticias e historias de la galaxia. Números 1 a 38, de septiembre de 2017 a julio de 2021; desde entonces no hay episodios nuevos.",
+        "it": "L'edizione audio di Sagittarius Eye, la rivista di Elite Dangerous fatta da commander per commander: notizie e storie dalla galassia. Numeri da 1 a 38, da settembre 2017 a luglio 2021; da allora nessun nuovo episodio."
       },
       "website": "https://podcast.sagittarius-eye.com",
       "links": {
@@ -54,7 +81,10 @@
       "logo": "assets/podcasts/algorab-am.png",
       "about": {
         "en": "A radio show by Sidewinder Syndicate Studios, hosted by CMDR iflippadaswitch: news from the Sidewinder Syndicate, the Algorab system and Elite Dangerous, interviews with commanders and a look at other space sims. Two seasons in 2021, ending with episode 31 in October 2021; no new episodes since.",
-        "de": "Eine Radiosendung von Sidewinder Syndicate Studios, moderiert von CMDR iflippadaswitch: Neues aus dem Sidewinder Syndicate, dem Algorab-System und Elite Dangerous, Interviews mit Commandern und ein Blick auf andere Weltraumspiele. Zwei Staffeln im Jahr 2021, die mit Folge 31 im Oktober 2021 endeten; seitdem keine neuen Folgen."
+        "de": "Eine Radiosendung von Sidewinder Syndicate Studios, moderiert von CMDR iflippadaswitch: Neues aus dem Sidewinder Syndicate, dem Algorab-System und Elite Dangerous, Interviews mit Commandern und ein Blick auf andere Weltraumspiele. Zwei Staffeln im Jahr 2021, die mit Folge 31 im Oktober 2021 endeten; seitdem keine neuen Folgen.",
+        "fr": "Une émission de radio de Sidewinder Syndicate Studios, animée par CMDR iflippadaswitch : nouvelles du Sidewinder Syndicate, du système Algorab et d’Elite Dangerous, entretiens avec des commandants et un regard sur d’autres simulations spatiales. Deux saisons en 2021, achevées avec l’épisode 31 en octobre 2021 ; plus de nouveaux épisodes depuis.",
+        "es": "Un programa de radio de Sidewinder Syndicate Studios, presentado por CMDR iflippadaswitch: noticias del Sidewinder Syndicate, del sistema Algorab y de Elite Dangerous, entrevistas con comandantes y un vistazo a otros simuladores espaciales. Dos temporadas en 2021, que terminaron con el episodio 31 en octubre de 2021; desde entonces no hay episodios nuevos.",
+        "it": "Uno show radiofonico di Sidewinder Syndicate Studios, condotto dal CMDR iflippadaswitch: notizie dal Sidewinder Syndicate, dal sistema Algorab e da Elite Dangerous, interviste a commander e uno sguardo ad altri simulatori spaziali. Due stagioni nel 2021, concluse con l'episodio 31 a ottobre 2021; da allora nessun nuovo episodio."
       },
       "website": "https://www.youtube.com/channel/UCYN5j_I9BTbxCidqbg4X4Ew",
       "links": {
@@ -69,7 +99,10 @@
       "logo": null,
       "about": {
         "en": "A German podcast about Elite Dangerous from maex.click, a German site with guides and videos about the game. Seven episodes and a special in 2015, the last in December 2015. In December 2026 the website did not answer.",
-        "de": "Ein deutscher Podcast zu Elite Dangerous von maex.click, einer deutschen Seite mit Anleitungen und Videos zum Spiel. Sieben Folgen und ein Spezial im Jahr 2015, die letzte im Dezember 2015. Im Dezember 2026 war die Website nicht erreichbar."
+        "de": "Ein deutscher Podcast zu Elite Dangerous von maex.click, einer deutschen Seite mit Anleitungen und Videos zum Spiel. Sieben Folgen und ein Spezial im Jahr 2015, die letzte im Dezember 2015. Im Dezember 2026 war die Website nicht erreichbar.",
+        "fr": "Un podcast allemand sur Elite Dangerous de maex.click, un site allemand de guides et de vidéos sur le jeu. Sept épisodes et un spécial en 2015, le dernier en décembre 2015. En décembre 2026, le site ne répondait pas.",
+        "es": "Un pódcast alemán sobre Elite Dangerous de maex.click, una web alemana con guías y vídeos sobre el juego. Siete episodios y un especial en 2015, el último en diciembre de 2015. En diciembre de 2026 la web no respondía.",
+        "it": "Un podcast tedesco su Elite Dangerous di maex.click, un sito tedesco con guide e video sul gioco. Sette episodi e uno speciale nel 2015, l'ultimo a dicembre 2015. A dicembre 2026 il sito web non rispondeva."
       },
       "website": "https://maex.click",
       "links": {},

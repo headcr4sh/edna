@@ -1,0 +1,28 @@
+/// The Spanish texts of the earnings page.
+const Map<String, String> esEarnings = {
+  'Earnings': 'Ganancias',
+  'This session': 'Esta sesión',
+  'Earned {income} · spent {costs}': 'Ganado {income} · gastado {costs}',
+  '{credits}/h': '{credits}/h',
+  'Income': 'Ingresos',
+  'Expenses': 'Gastos',
+  'Latest payments': 'Últimos pagos',
+  'Profit over the average price paid':
+      'Beneficio sobre el precio medio pagado',
+  'Nothing earned in this session yet. Sell cargo or data, redeem '
+          'vouchers or complete a mission: it shows here.':
+      'Aún no has ganado nada en esta sesión. Vende carga o datos, canjea '
+      'vales o completa una misión: aparecerá aquí.',
+  'Your unsold exploration data (estimated {data}) is worth more '
+          'than your rebuy ({rebuy}): it is lost if the ship is destroyed.':
+      'Tus datos de exploración sin vender (estimados en {data}) valen más '
+      'que tu coste de reposición ({rebuy}): se pierden si destruyen la nave.',
+  // Kinds of payments
+  'Exploration data': 'Datos de exploración',
+  'Mining & salvage': 'Minería y rescate',
+  'Bounties & bonds': 'Recompensas y bonos',
+  'Other income': 'Otros ingresos',
+  'Repairs': 'Reparaciones',
+  'Ammo, limpets & restock': 'Munición, drones y reabastecimiento',
+  'Fines & bounties paid': 'Multas y recompensas pagadas',
+};
