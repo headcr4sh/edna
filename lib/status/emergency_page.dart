@@ -3,6 +3,7 @@ import 'package:edna/emergency/emergency_services.dart';
 import 'package:edna/emergency/open_link.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/ship/ship_fuel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -41,13 +42,11 @@ final class EmergencyVitals {
   /// Health of the hull, 0 to 1.
   final double? hull;
 
-  double? get fuelShare => fuel != null && (fuelCapacity ?? 0) > 0
-      ? (fuel! / fuelCapacity!).clamp(0, 1).toDouble()
-      : null;
+  double? get fuelShare => fuelTankShare(fuel, fuelCapacity);
 
   // E.D.N.A.'s own suggestions, not rules of the game or of the groups: see
   // [suggestionRule].
-  bool get needsFuel => lowFuel || (fuelShare != null && fuelShare! < 0.25);
+  bool get needsFuel => needsRefuelling(lowFuel: lowFuel, tankShare: fuelShare);
   bool get needsRepairs => hull != null && hull! < 0.5;
 
   /// When E.D.N.A. suggests calling [id]: its own rule of thumb, shown with

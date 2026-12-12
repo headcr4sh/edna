@@ -625,9 +625,25 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: SurveyPage()));
       final notice = find.byKey(const ValueKey('survey-edsm'));
       expect(notice, findsNothing);
+      final unlisted = find.text('This system is not listed in EDSM.');
+      final lookupFailed = find.text(
+        'Could not check whether EDSM lists this system.',
+      );
+      publish(
+        arrived,
+        const SystemMap(
+          name: _sys,
+          address: _address,
+          edsm: EdsmStatus.unavailable,
+        ),
+      );
+      await tester.pump();
+      expect(lookupFailed, findsOneWidget);
+      expect(unlisted, findsNothing);
       publish(arrived, unknownToEdsm);
       await tester.pump();
-      expect(find.text('EDSM does not know this system.'), findsOneWidget);
+      expect(unlisted, findsOneWidget);
+      expect(lookupFailed, findsNothing);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('survey-honk')),

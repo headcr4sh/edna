@@ -1,5 +1,11 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
+  'Hyperspace jump': 'Hyperraumsprung',
+  'Departure': 'Abflug',
+  'Arrival': 'Ankunft',
+  'Jump distance': 'Sprungdistanz',
+  'Scoop fuel on arrival': 'Bei Ankunft Treibstoff schöpfen',
+  'Refuel as soon as possible': 'So bald wie möglich auftanken',
   'Jump to a system: its survey starts here.':
       'Springe in ein System: Seine Erkundung beginnt hier.',
   'Honk!': 'Honken!',

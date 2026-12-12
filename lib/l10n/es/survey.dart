@@ -1,5 +1,11 @@
 /// The Spanish texts of the exploration helper (survey page).
 const Map<String, String> esSurvey = {
+  'Hyperspace jump': 'Salto al hiperespacio',
+  'Departure': 'Salida',
+  'Arrival': 'Llegada',
+  'Jump distance': 'Distancia del salto',
+  'Scoop fuel on arrival': 'Recoge combustible al llegar',
+  'Refuel as soon as possible': 'Reposta cuanto antes',
   'Jump to a system: its survey starts here.':
       'Salta a un sistema: aquí empieza su reconocimiento.',
   'Honk!': '¡Honk!',

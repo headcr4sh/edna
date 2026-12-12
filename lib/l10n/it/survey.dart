@@ -1,5 +1,11 @@
 /// The Italian texts of the exploration helper (survey page).
 const Map<String, String> itSurvey = {
+  'Hyperspace jump': 'Hyperspace jump',
+  'Departure': 'Partenza',
+  'Arrival': 'Arrivo',
+  'Jump distance': 'Distanza del salto',
+  'Scoop fuel on arrival': 'Raccogli carburante all’arrivo',
+  'Refuel as soon as possible': 'Fai rifornimento appena possibile',
   'Jump to a system: its survey starts here.':
       'Salta in un sistema: la sua esplorazione inizia qui.',
   'Honk!': 'Honk!',

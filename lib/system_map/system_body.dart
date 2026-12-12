@@ -293,7 +293,7 @@ final class SystemBody {
       id: id,
       name: name,
       kind: isStar ? BodyKind.star : BodyKind.planet,
-      subType: isStar ? _starClass(starType) : planetClass,
+      subType: isStar ? starClassName(starType) : planetClass,
       parents: BodyParent.listFrom(json['Parents']),
       distanceLs: distance,
       isMainStar: isStar && distance == 0,
@@ -575,7 +575,7 @@ enum EdsmStatus {
   /// EDSM knows nothing about the system.
   notKnown,
 
-  /// EDSM could not be reached and nothing is cached.
+  /// The lookup did not yield an answer and no cached bodies are available.
   unavailable,
 }
 
@@ -757,7 +757,8 @@ List<BodyRing> _mergeRings(
 
 /// The journal names a star by its spectral letters (`F`, `M`, `TTS`,
 /// `H`, `N` ...), EDSM by a description; this gives the former a description.
-String _starClass(final String type) => switch (type) {
+/// The display name of a stellar class as reported in the journal.
+String starClassName(final String type) => switch (type) {
   'O' => 'O (Blue-White) Star',
   'B' => 'B (Blue-White) Star',
   'A' => 'A (Blue-White) Star',

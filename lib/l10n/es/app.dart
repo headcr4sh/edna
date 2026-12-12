@@ -151,7 +151,9 @@ const Map<String, String> esApp = {
   'Asking EDSM…': 'Consultando a EDSM…',
   'EDSM could not be reached, showing what it said before.':
       'No se pudo contactar con EDSM; se muestra lo que dijo antes.',
-  'EDSM does not know this system.': 'EDSM no conoce este sistema.',
+  'This system is not listed in EDSM.': 'Este sistema no figura en EDSM.',
+  'Could not check whether EDSM lists this system.':
+      'No se pudo comprobar si este sistema figura en EDSM.',
   'EDSM could not be reached, showing only what you scanned.':
       'No se pudo contactar con EDSM; se muestra solo lo que has escaneado.',
   'Landable': 'Aterrizable',

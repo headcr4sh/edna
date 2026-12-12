@@ -39,6 +39,8 @@ import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/powerplay/faction_watch.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
+import 'package:edna/exploration/hyperspace_leg.dart';
+import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/station/station_services.dart';
@@ -91,6 +93,11 @@ class SessionStorage with ChangeNotifier {
   PlayerJournalDockedEventRecord? docked;
   PlayerJournalFSDJumpEventRecord? fsdJump;
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
+
+  final _hyperspace = HyperspaceTracker();
+
+  /// The current hyperspace countdown or jump, also relayed to clients.
+  HyperspaceLeg? get hyperspaceJump => _hyperspace.jump;
 
   /// What the journal says about the bodies of the current system, see
   /// [SystemTracker]. Only filled where the journal is read.
@@ -877,6 +884,13 @@ class SessionStorage with ChangeNotifier {
   SessionStorage._internal() {
     StateSections.instance.register(
       StateSection(
+        name: 'hyperspace',
+        produce: () => hyperspaceJump?.toJson(),
+        apply: (json) => _hyperspace.jump = HyperspaceLeg.tryFromJson(json),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'missions',
         produce: () => [for (final m in missions) m.toJson()],
         apply: (json) => _setMissions(Mission.listFromJson(json)),
@@ -1133,6 +1147,7 @@ class SessionStorage with ChangeNotifier {
   /// Folds the events of [source] into the state of the session.
   void listenTo(PlayerJournalEventRecordSource source) {
     _subscription?.cancel();
+    _hyperspace.clear();
     tracker.clear();
     jumpLog.clear();
     cargoTracker.clear();
@@ -1228,6 +1243,7 @@ class SessionStorage with ChangeNotifier {
         _processCheck = null;
         _isLoading = false;
         _isGameRunning = false;
+        _hyperspace.clear();
         gameVersion.value = null;
         notifyListeners();
       },
@@ -1249,6 +1265,7 @@ class SessionStorage with ChangeNotifier {
     _processCheck?.cancel();
     _processCheck = null;
     _isGameRunning = false;
+    _hyperspace.clear();
     gameVersion.value = null;
     wingTracker.clear();
     _setWing(null);
@@ -1295,10 +1312,13 @@ class SessionStorage with ChangeNotifier {
   /// it was read up to its end.
   void _onStatus() {
     final journal = PlayerJournal();
-    if (_subscription == null || _isLoading || !journal.hasLocalStatus) return;
+    if (_subscription == null || _isLoading) return;
     final status = journal.status;
-    if (!status.online) return;
-    var changed = false;
+    var changed = _hyperspace.applyStatus(status);
+    if (!journal.hasLocalStatus || !status.online) {
+      if (changed) notifyListeners();
+      return;
+    }
     if (wingTracker.applyStatus(inWing: status.inWing)) {
       _setWing(wingTracker.wing);
       changed = true;
@@ -1411,6 +1431,7 @@ class SessionStorage with ChangeNotifier {
         !_isLoading) {
       cargoChanges.value++;
     }
+    if (_hyperspace.apply(event, _resolveHyperspaceLeg)) updated = true;
     if (_store(event)) updated = true;
     if (commanderTracker.apply(event.rawJson)) {
       _publish(_setCmdr, () => _setCmdr(commanderTracker.commander));
@@ -1588,6 +1609,16 @@ class SessionStorage with ChangeNotifier {
 
   final Map<Function, VoidCallback> _deferred = {};
 
+  HyperspaceLeg? _resolveHyperspaceLeg(
+    final PlayerJournalStartJumpEventRecord jump,
+  ) => HyperspaceLeg.fromJournal(
+    jump,
+    origin: tracker.systemName,
+    route: navRouteTracker.route,
+    current: jumpLog.current,
+    galaxy: galaxyMap,
+  );
+
   /// While the journal is caught up on, the listeners hear nothing: they are
   /// told once, at its end. Before the first event they are, so that they
   /// show that the state is being loaded.
@@ -1630,6 +1661,7 @@ class SessionStorage with ChangeNotifier {
     location = null;
     docked = null;
     fsdJump = null;
+    _hyperspace.clear();
   }
 
   void clear() {

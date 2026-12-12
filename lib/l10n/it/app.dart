@@ -143,7 +143,10 @@ const Map<String, String> itApp = {
   'Asking EDSM…': 'Chiedo a EDSM…',
   'EDSM could not be reached, showing what it said before.':
       'EDSM non è raggiungibile, mostro ciò che aveva detto prima.',
-  'EDSM does not know this system.': 'EDSM non conosce questo sistema.',
+  'This system is not listed in EDSM.':
+      'Questo sistema non è presente in EDSM.',
+  'Could not check whether EDSM lists this system.':
+      'Impossibile verificare se questo sistema è presente in EDSM.',
   'EDSM could not be reached, showing only what you scanned.':
       'EDSM non è raggiungibile, mostro solo ciò che hai scansionato.',
   'Landable': 'Atterrabile',

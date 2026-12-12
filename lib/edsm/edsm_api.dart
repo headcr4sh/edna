@@ -4,7 +4,8 @@ import 'dart:io' show File;
 
 import 'package:edna/network/response_cache.dart'
     show Refused, ResponseCache, ednaDataFile, failureOf;
-import 'package:edna/edsm/edsm_client.dart' show EdsmClient, redactError;
+import 'package:edna/edsm/edsm_client.dart'
+    show EdsmClient, edsmNearbyPath, redactError;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/version.dart' show ednaUserAgent;
@@ -150,7 +151,7 @@ class EdsmApi {
       final decoded = await _fetch(
         key,
         edsmCacheTtl,
-        Uri.https(_host, '/api-v1/sphere-systems', {
+        Uri.https(_host, edsmNearbyPath, {
           'systemName': systemName,
           'radius': '$radius',
           'showCoordinates': '1',

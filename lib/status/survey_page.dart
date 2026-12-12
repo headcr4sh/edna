@@ -5,6 +5,8 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -23,12 +25,35 @@ class SurveyPage extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final session = SessionStorage();
+    final journal = PlayerJournal();
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) =>
-            SurveyView(survey: session.survey, systemMap: session.systemMap),
+        listenable: Listenable.merge([session, journal]),
+        builder: (final context, _) {
+          if (session.hyperspaceJump case final leg?
+              when session.isGameRunning && !session.isLoading) {
+            final ship = session.ship;
+            return FrameshiftView(
+              key: ValueKey((leg.startedAt, leg.destination)),
+              leg: leg,
+              status: journal.status,
+              fuelCapacity: ship?.fuelMain ?? session.cmdr?.ship?.fuelCapacity,
+              hasFuelScoop:
+                  ship?.modules.any(
+                    (module) =>
+                        module.item.toLowerCase().contains('int_fuelscoop_') &&
+                        module.on != false &&
+                        (module.health ?? 1) > 0,
+                  ) ??
+                  false,
+            );
+          }
+          return SurveyView(
+            survey: session.survey,
+            systemMap: session.systemMap,
+          );
+        },
       ),
     );
   }
@@ -251,9 +276,11 @@ class SurveyView extends StatelessWidget {
   String? _edsmStatus(final SystemMap? map) {
     if (map == null || map.edsm == EdsmStatus.unknown) return null;
     if (map.edsm == EdsmStatus.notKnown) {
-      return tr('EDSM does not know this system.');
+      return tr('This system is not listed in EDSM.');
     }
-    if (map.edsm == EdsmStatus.unavailable) return tr('EDSM not reachable');
+    if (map.edsm == EdsmStatus.unavailable) {
+      return tr('Could not check whether EDSM lists this system.');
+    }
     final bodies = map.bodies.where((final b) => b.countsForDiscovery);
     final listed = bodies.where((final b) => b.knownToEdsm).length;
     final count = formatNumber(listed);

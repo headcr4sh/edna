@@ -196,7 +196,7 @@ class SystemMapView extends StatelessWidget {
     EdsmStatus.stale => tr(
       'EDSM could not be reached, showing what it said before.',
     ),
-    EdsmStatus.notKnown => tr('EDSM does not know this system.'),
+    EdsmStatus.notKnown => tr('This system is not listed in EDSM.'),
     EdsmStatus.unavailable => tr(
       'EDSM could not be reached, showing only what you scanned.',
     ),

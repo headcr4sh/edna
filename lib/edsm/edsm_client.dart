@@ -6,26 +6,43 @@ import 'package:http/http.dart' as http;
 /// of the player - replaced.
 String redactError(final Object error) => LoggingClient.redactText('$error');
 
-/// Keeps E.D.N.A. within what EDSM allows - all of E.D.N.A.: the system and
-/// galaxy maps, cargo prices, commander look-ups, the key check and the
-/// journal upload share it. A second apart; EDSM's `X-Rate-Limit-*` headers
-/// spread the rest; a request which would wait longer than 15 s is not sent
-/// but answered from the cache, see [RateLimiter].
+/// Keeps regular EDSM requests within the limits the service reports.
 final RateLimiter edsmLimiter = RateLimiter(
   'EDSM',
   minGap: const Duration(seconds: 1),
   maxWait: const Duration(seconds: 15),
 );
 
-/// An [http.Client] which sends requests to EDSM through [edsmLimiter], and
-/// anything else straight away.
-class EdsmClient extends RateLimitedClient {
+/// The endpoint for systems near the player's position in the galaxy map.
+const edsmNearbyPath = '/api-v1/sphere-systems';
+
+/// The nearby-system search has its own rate limit and can pause independently.
+final RateLimiter edsmNearbyLimiter = RateLimiter(
+  'EDSM nearby systems',
+  minGap: const Duration(seconds: 1),
+  maxWait: const Duration(seconds: 15),
+);
+
+/// Applies the EDSM rate limit for the requested endpoint.
+class EdsmClient extends http.BaseClient {
   EdsmClient([final http.Client? inner, final RateLimiter? limiter])
-    : super(
-        LoggingClient(inner ?? http.Client()),
-        limiter ?? edsmLimiter,
-        applies: isEdsm,
-      );
+    : _inner = LoggingClient(inner ?? http.Client()),
+      _limiter = limiter ?? edsmLimiter;
+
+  final http.Client _inner;
+  final RateLimiter _limiter;
+
+  @override
+  Future<http.StreamedResponse> send(final http.BaseRequest request) {
+    if (!isEdsm(request.url)) return _inner.send(request);
+    final limiter = request.url.path == edsmNearbyPath
+        ? edsmNearbyLimiter
+        : _limiter;
+    return limiter.send(request, _inner.send);
+  }
+
+  @override
+  void close() => _inner.close();
 
   static bool isEdsm(final Uri url) =>
       url.host == 'edsm.net' || url.host.endsWith('.edsm.net');

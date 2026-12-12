@@ -49,12 +49,8 @@ limited per user - the documented figure is 360 an hour, about one every ten
 seconds; going over is answered with `429`. EDSM tells in
 `X-Rate-Limit-Limit`, `-Remaining` and `-Reset` how much is left.
 
-- `edsmLimiter` (`lib/edsm/edsm_client.dart`, a `RateLimiter`) takes every
-  request of E.D.N.A. to `*.edsm.net`: at least 1 s apart, the rest spread
-  over the reset time once 20 or fewer are left, nothing after a `429` or
-  `503` for a pause of 1 min doubling to 30 min - or until `Retry-After` (else
-  the reset), if that is later. Requests which
-  would wait longer than 15 s fail at once and fall back to the cache.
+- `edsmNearbyLimiter` handles `/api-v1/sphere-systems` and `edsmLimiter` handles other EDSM API requests. Each tracks its own rate and pauses. A `503` during the nearby search therefore pauses only that search.
+- Each limiter spaces requests at least 1 s apart and spreads them over the reset time once 20 or fewer are left. A `429` or `503` starts a pause of 1 min that doubles up to 30 min, with a later `Retry-After` or reset taking precedence. Requests that would wait longer than 15 s fall back to the cache.
 
 ### Spare EDSM needless requests
 - Answers are cached: bodies and nearby systems 7 days, stations 1 day,

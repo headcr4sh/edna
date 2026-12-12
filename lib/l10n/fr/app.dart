@@ -145,7 +145,9 @@ const Map<String, String> frApp = {
   'Asking EDSM…': 'Interrogation d’EDSM…',
   'EDSM could not be reached, showing what it said before.':
       'EDSM est injoignable, affichage de ce qu’il a indiqué auparavant.',
-  'EDSM does not know this system.': 'EDSM ne connaît pas ce système.',
+  'This system is not listed in EDSM.': 'Ce système ne figure pas dans EDSM.',
+  'Could not check whether EDSM lists this system.':
+      'Impossible de vérifier si ce système figure dans EDSM.',
   'EDSM could not be reached, showing only what you scanned.':
       'EDSM est injoignable, affichage de vos seuls scans.',
   'Landable': 'Atterrissable',

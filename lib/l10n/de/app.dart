@@ -141,7 +141,10 @@ const Map<String, String> deApp = {
   'Asking EDSM…': 'Frage EDSM ab…',
   'EDSM could not be reached, showing what it said before.':
       'EDSM ist nicht erreichbar, es wird gezeigt, was zuvor gemeldet wurde.',
-  'EDSM does not know this system.': 'EDSM kennt dieses System nicht.',
+  'This system is not listed in EDSM.':
+      'Dieses System ist nicht bei EDSM gelistet.',
+  'Could not check whether EDSM lists this system.':
+      'Es konnte nicht geprüft werden, ob dieses System bei EDSM gelistet ist.',
   'EDSM could not be reached, showing only what you scanned.':
       'EDSM ist nicht erreichbar, es wird nur gezeigt, was du gescannt hast.',
   'Landable': 'Landbar',

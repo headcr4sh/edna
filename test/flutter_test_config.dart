@@ -10,7 +10,7 @@ import 'dart:io'
         pid;
 
 import 'package:edna/edsm/edsm_api.dart' show EdsmCache;
-import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
+import 'package:edna/edsm/edsm_client.dart' show edsmLimiter, edsmNearbyLimiter;
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/inara/inara_api.dart' show inaraLimiter;
 import 'package:edna/network/mdns_manager.dart' show MdnsManager;
@@ -53,10 +53,12 @@ Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   // Tests talk to fakes of EDSM: no pause between requests, and no 429 of
   // one test holds up the next.
   edsmLimiter.minGap = Duration.zero;
+  edsmNearbyLimiter.minGap = Duration.zero;
   // The HUD breathes forever: tests waiting for the screen to settle would
   // wait for ever.
   HudFx.still = true;
   setUp(edsmLimiter.reset);
+  setUp(edsmNearbyLimiter.reset);
   // What EDSM said in one test - whose a key is, a refusal - is no answer
   // in the next.
   setUp(() => EdsmCache().clear());

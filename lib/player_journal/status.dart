@@ -367,6 +367,9 @@ class Status with ChangeNotifier {
   /// How long ago the game wrote this status.
   Duration get age => DateTime.now().difference(_timestamp);
 
+  /// When the local status was written. Relayed statuses have no timestamp.
+  DateTime get timestamp => _timestamp;
+
   bool get online => _online ?? age < staleAfter;
   bool get offline => !online;
 
