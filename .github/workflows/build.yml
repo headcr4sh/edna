@@ -88,6 +88,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # flutter-action unpacks the SDK with `unzip`, which the
+      # windows-2025-vs2026 runner image no longer ships.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: choco install unzip -y --no-progress
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
