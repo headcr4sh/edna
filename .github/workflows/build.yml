@@ -89,6 +89,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Gradle's downloads are kept between runs: Maven Central is not
+          # asked for all of them again (it answers 429 to busy runners).
+          cache: gradle
 
       # flutter-action unpacks the SDK with `unzip`, which the
       # windows-2025-vs2026 runner image no longer ships.
