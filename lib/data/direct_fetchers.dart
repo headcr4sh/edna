@@ -1,7 +1,9 @@
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:async' show TimeoutException;
 import 'dart:math' show min;
-import 'dart:convert' show jsonDecode, jsonEncode;
+import 'dart:convert' show jsonDecode, jsonEncode, utf8;
+
+import 'package:crypto/crypto.dart' show sha256;
 import 'dart:ui' show Locale;
 
 import 'package:edna/colonisation/raven_colonial.dart'
@@ -144,6 +146,21 @@ class DirectFetchers {
   };
 
   Map<String, String> get _headers => {'User-Agent': ednaUserAgent};
+
+  /// What EDSM answers about a commander depends on whether the key of the
+  /// player went along (see [_fetch]): answers with and without it, or with
+  /// another key, are kept apart - by a hash of the key, never the key.
+  static String? cacheScope(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) {
+    if (kind != DataKind.edsmCommander &&
+        kind != DataKind.edsmCommanderPosition) {
+      return null;
+    }
+    final key = EdsmAccount.instance.apiKeyFor('${params['name']}');
+    return key == null ? null : 'key:${sha256.convert(utf8.encode(key))}';
+  }
 
   /// Fetches [kind] for [params]. Errors name the host asked, never the
   /// whole address: EDSM requests carry the player's API key in theirs.
@@ -294,7 +311,11 @@ class DirectFetchers {
     final response = await _raven
         .get(uri, headers: {..._headers, 'Accept': 'application/json'})
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode == 404) return null;
+    if (response.statusCode == 404) {
+      // Its answer for "no project here": Raven Colonial is well.
+      _ravenLimiter.succeeded();
+      return null;
+    }
     // Raven Colonial failing is a reason to ask it less, not again soon;
     // a 503 the limiter saw itself.
     final status = response.statusCode;

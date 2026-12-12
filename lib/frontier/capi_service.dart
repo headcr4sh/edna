@@ -17,7 +17,7 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 /// when the journal says that something CAPI knows changed: a docking (the
 /// market, and where the ships are), a change of ships, carrier events,
 /// community goal events. Every half hour it asks again. Frontier wants CAPI
-/// asked rarely: no endpoint is asked anew within [minGap].
+/// asked rarely: no endpoint is asked anew within [CompanionApi.minGap].
 ///
 /// Runs where the journal is read only; clients see the `capi` section.
 class CapiService {
@@ -26,10 +26,6 @@ class CapiService {
       _sessionOverride = session;
 
   static final CapiService instance = CapiService();
-
-  /// The least time between two questions to one endpoint which are not
-  /// answered from the cache.
-  static const Duration minGap = Duration(minutes: 1);
 
   /// How long after a docking the market is asked for: CAPI needs a moment.
   static Duration dockDelay = const Duration(seconds: 5);
@@ -41,7 +37,6 @@ class CapiService {
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
   Timer? _periodic;
   final Map<CapiEndpoint, Timer> _pending = {};
-  final Map<CapiEndpoint, DateTime> _asked = {};
   FrontierAuthStatus? _auth;
 
   /// The market the player docked at, as the journal says.
@@ -172,7 +167,7 @@ class CapiService {
   }
 
   /// Asks [endpoint]; with [fresh] past the cache, unless it was asked less
-  /// than [minGap] ago.
+  /// than [CompanionApi.minGap] ago.
   Future<void> refresh(
     final CapiEndpoint endpoint, {
     final bool fresh = false,
@@ -181,11 +176,11 @@ class CapiService {
         _sessionOverride == null) {
       return;
     }
-    final last = _asked[endpoint];
-    final mayAsk = last == null || DateTime.now().difference(last) >= minGap;
+    final last = _api.askedAt(endpoint);
+    final mayAsk =
+        last == null || DateTime.now().difference(last) >= _api.minGap;
     // What is not cached cannot be answered from the cache: not asked at all.
     if (!mayAsk && !endpoint.cached) return;
-    if (fresh && mayAsk) _asked[endpoint] = DateTime.now();
     if (_state.status == CapiStatus.notLoggedIn) {
       _session.setCapi(_state.copyWith(status: CapiStatus.loading));
     }

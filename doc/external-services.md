@@ -26,7 +26,11 @@ the gaps known.
 | Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |
 
 Only the instance in server mode talks to them (`ExternalAccess`); clients ask
-their server.
+their server. Uploads queued before the mode of the instance is known wait
+for it, and are sent once it is.
+
+Answers are cached in SQLite (`ResponseCache`), in a browser in memory -
+each believed for its own time (`dataTtl`), there as here.
 
 What a service refuses (HTTP 4xx, but 408 and 429) is cached like an answer,
 for as long as one, and not asked again meanwhile (`isRefusal`, `Refused`,

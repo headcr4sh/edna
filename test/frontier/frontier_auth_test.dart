@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:io' show Directory, File;
 
 import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
@@ -194,6 +195,27 @@ void main() {
       expect(tokens, ['at-2', 'at-2', 'at-2']);
       expect(frontier.tokenRequests, hasLength(1));
       expect(auth.state.status, FrontierAuthStatus.loggedIn);
+    });
+
+    test('a renewal which comes back after a logout is thrown away', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'frontier.clientId': 'edna-test',
+        'frontier.session': _stored(),
+      });
+      await EdnaAppSettings().initialize();
+      final gate = Completer<void>();
+      final frontier = FakeFrontier(tokenGate: gate.future);
+
+      startServer(frontier: frontier);
+      await settle();
+
+      final renewal = auth.renewedAccessToken();
+      await auth.logout();
+      gate.complete();
+      expect(await renewal, isNull);
+      expect(auth.state.status, FrontierAuthStatus.loggedOut);
+      expect(await auth.accessToken(), isNull);
+      expect(await _kept(), isNull);
     });
 
     test('a login which cannot be renewed ends', () async {

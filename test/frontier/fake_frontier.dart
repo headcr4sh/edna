@@ -24,7 +24,12 @@ class FakeFrontier {
     this.tokenError,
     this.tokenErrorDescription,
     this.tokenHeaders = const {},
+    this.tokenGate,
   }) : _tokens = [...tokens];
+
+  /// Token requests are answered only once it completes, if given: what
+  /// happens while Frontier is still busy with one.
+  final Future<void>? tokenGate;
 
   final List<Map<String, Object?>> _tokens;
   final Map<String, Object?>? user;
@@ -48,6 +53,7 @@ class FakeFrontier {
     received.add(request);
     switch (request.url.path) {
       case '/token':
+        await tokenGate;
         if (tokenStatus == 200) {
           return Response(
             jsonEncode(

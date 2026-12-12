@@ -57,6 +57,9 @@ seconds; going over is answered with `429`. EDSM tells in
   markets 1 hour (`EdsmCache`, `lib/edsm/edsm_api.dart`); searches 1 day,
   system details 7 days, commanders 1 hour, positions 5 min (`RemoteData`,
   `lib/data/remote_data.dart`). Stale answers are shown when EDSM fails.
+  What EDSM says of the player's own commander depends on whether their
+  key went along: answers with it are kept apart from those without, under
+  a hash of the key (`DirectFetchers.cacheScope`).
 - Refusals (HTTP 4xx but 408 and 429) are cached like answers, for as long,
   and the request is not sent again meanwhile (`ResponseCache.refuse`,
   `Refused`, `lib/network/response_cache.dart`).
@@ -66,7 +69,7 @@ seconds; going over is answered with `429`. EDSM tells in
   refusing an upload as not the commander's, asks again.
 - Bodies and nearby systems are asked for once per system entered, not while
   the journal is replayed. With the star catalogue downloaded, nearby systems
-  are not asked for at all.
+  are asked for only if the catalogue cannot be read.
 - Empty and incomplete body lists are reused for 15 minutes. Explore uses the same lookup as the system map. It distinguishes an unlisted system from a listed system with no body scans and detects gaps from the body count or from journal scans of bodies absent from the EDSM list.
 
 ### Nightly dumps: download once, then only what is new
@@ -75,8 +78,11 @@ a night, for tools which would otherwise ask the API again and again.
 
 - The dump of all systems is downloaded only when the player asks for it in
   the settings (EDSM > Star catalogue), once; a download cut short goes on
-  with a `Range` request where it stopped instead of starting over
-  (`StarCatalogue.install`).
+  with a `Range` request where it stopped instead of starting over - only
+  if it is still the same dump (`If-Range`, with the date EDSM gave when the
+  download started); a newer one is downloaded whole. A download which
+  stalls for a minute is given up, and gone on with next time; a dump which
+  cannot be read is downloaded anew (`StarCatalogue.install`).
 - Afterwards only the dump of the last seven days, a few MB, at most once a
   day - checked at the start and every hour, once the newest dump in the
   catalogue is a day old, with `If-Modified-Since`: until EDSM made a newer
@@ -108,10 +114,14 @@ the event refused, 5xx taken and kept by EDSM for later.
 - HTTP errors, `429`, timeouts and answers that cannot be read keep the batch;
   it is tried again with a pause of 30 s doubling to 15 min (longer if EDSM
   said so in a `429`).
-- An answer of EDSM's own which is no verdict on the batch - a `msgnum` 3xx
-  or 4xx for all of it, or one that cannot be read - is believed after
+- An answer which is no verdict on the batch, but would come again - a
+  `msgnum` 3xx or 4xx for all of it, an answer that is no JSON or has no
+  `msgnum`, an HTTP 4xx but 400, 408, 413 and 429 - is believed after
   `maxUnclearAnswers` (5) in a row: the batch is dropped instead of holding
   up all after it. EDSM not reached, or failing (HTTP 5xx), is waited for.
+- What was sent is taken out of the queue by itself, not by its place: the
+  queue may be emptied (switched off) or lose its oldest while EDSM is
+  asked.
 
 ### Journal API: identify the software and the game
 *Journal API page.* `fromSoftware`, `fromSoftwareVersion` (and the game's

@@ -142,9 +142,27 @@ class StarCatalogue {
     final dumpOf = await _download(fullDump, gz, resume: true);
     if (dumpOf == null) return;
     _set(task: StarCatalogueTask.importing, progress: 0);
-    await importDump(gz, full: true, dumpOf: dumpOf);
-    if (!_cancelled) gz.deleteSync();
+    try {
+      await importDump(gz, full: true, dumpOf: dumpOf);
+    } on Object {
+      // A dump which cannot be read is not gone on with next time, but
+      // downloaded anew.
+      if (!_cancelled) _forget(gz);
+      rethrow;
+    }
+    if (!_cancelled) _forget(gz);
   });
+
+  /// When EDSM made the dump which is being downloaded to [gz], as it said
+  /// when the download started: a download is only gone on with if the dump
+  /// is still that one (`If-Range`).
+  static File _madeFile(final File gz) => File('${gz.path}.made');
+
+  static void _forget(final File gz) {
+    for (final f in [gz, _madeFile(gz)]) {
+      if (f.existsSync()) f.deleteSync();
+    }
+  }
 
   /// Takes the dump [gz], which EDSM made at [dumpOf], into the catalogue:
   /// as all of it with [full], else as what is new.
@@ -203,7 +221,7 @@ class StarCatalogue {
         failed = true;
         rethrow;
       } finally {
-        if (gz.existsSync()) gz.deleteSync();
+        _forget(gz);
       }
     });
     if (failed) {
@@ -240,7 +258,9 @@ class StarCatalogue {
       '-shm',
       '.new',
       '.download.gz',
+      '.download.gz.made',
       '.update.gz',
+      '.update.gz.made',
     ]) {
       final f = File('$path$suffix');
       if (f.existsSync()) await f.delete();
@@ -301,22 +321,38 @@ class StarCatalogue {
     await edsmLimiter.acquire();
     final log = LogStore.instance;
     final stream = LogStream.ofHost(url.host);
-    final http = _http = HttpClient()..userAgent = ednaUserAgent;
-    final have = resume && to.existsSync() ? to.lengthSync() : 0;
-    final request = await http.getUrl(url);
-    if (have > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
-    if (newerThan != null) request.headers.ifModifiedSince = newerThan;
-    log.add(stream, '→ GET $url${have > 0 ? ' from byte $have' : ''}');
+    final http = _http = HttpClient()
+      ..userAgent = ednaUserAgent
+      ..connectionTimeout = const Duration(seconds: 30);
+    final madeFile = _madeFile(to);
+    // Gone on with only if it is known which dump the bytes there are of.
+    final made = resume && to.existsSync() && madeFile.existsSync()
+        ? madeFile.readAsStringSync()
+        : null;
+    final have = made != null ? to.lengthSync() : 0;
     final HttpClientResponse response;
     try {
-      response = await request.close();
+      final request = await http.getUrl(url);
+      if (have > 0) {
+        request.headers
+          ..set(HttpHeaders.rangeHeader, 'bytes=$have-')
+          ..set('If-Range', made!);
+      }
+      if (newerThan != null) request.headers.ifModifiedSince = newerThan;
+      log.add(stream, '→ GET $url${have > 0 ? ' from byte $have' : ''}');
+      response = await request.close().timeout(const Duration(minutes: 1));
     } on Object {
+      http.close(force: true);
       if (_cancelled) return null;
       rethrow;
     }
     final status = response.statusCode;
     edsmLimiter.observe(status, {
-      for (final name in const ['retry-after', 'x-rate-limit-reset'])
+      for (final name in const [
+        'retry-after',
+        'x-rate-limit-remaining',
+        'x-rate-limit-reset',
+      ])
         if (response.headers.value(name) case final String value) name: value,
     });
     log.add(
@@ -329,25 +365,36 @@ class StarCatalogue {
       return newerThan;
     }
     if (status == HttpStatus.requestedRangeNotSatisfiable && have > 0) {
-      // All of it is there already.
+      // All of it is there already - of the dump it was started with, or
+      // EDSM would have sent the new one whole.
       await response.drain<void>();
-      return _madeAt(response);
+      try {
+        return HttpDate.parse(made!);
+      } on FormatException {
+        _forget(to);
+        rethrow;
+      }
     }
     if (status != HttpStatus.ok && status != HttpStatus.partialContent) {
       await response.drain<void>();
       throw Exception('EDSM answered $status for ${url.path}');
     }
-    final append = status == HttpStatus.partialContent;
+    final append = status == HttpStatus.partialContent && have > 0;
+    if (!append) {
+      madeFile.writeAsStringSync(HttpDate.format(_madeAt(response)));
+    }
     final total = (append ? have : 0) + response.contentLength;
     var got = append ? have : 0;
     final sink = to.openWrite(mode: append ? FileMode.append : FileMode.write);
     try {
-      await for (final chunk in response) {
+      // A download which stalls is given up, and gone on with next time.
+      await for (final chunk in response.timeout(const Duration(minutes: 1))) {
         sink.add(chunk);
         got += chunk.length;
         if (total > 0) _set(progress: got / total);
       }
     } on Object {
+      http.close(force: true);
       if (_cancelled) return null;
       rethrow;
     } finally {

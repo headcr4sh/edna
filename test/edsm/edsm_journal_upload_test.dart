@@ -63,8 +63,14 @@ void main() {
           e as Map<String, dynamic>,
       ];
       posted.add(events);
-      return journalAnswer?.call(events) ??
+      final answer =
+          journalAnswer?.call(events) ??
           http.Response('{"msgnum":100,"msg":"OK"}', 200);
+      // Whatever the answer changed - the settings - takes effect first.
+      while (!settings.edsmSendData && upload.queue.isNotEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      return answer;
     }
     return http.Response('', 404);
   });
@@ -344,6 +350,41 @@ void main() {
       await upload.flush();
       expect(upload.queue, isEmpty);
       expect(posted, hasLength(EdsmJournalUpload.maxUnclearAnswers));
+    });
+
+    test(
+      'a refusal or a page that is no JSON drops it in the end too',
+      () async {
+        for (final answer in [
+          http.Response('Forbidden', 403),
+          http.Response('<html>Oops</html>', 200),
+        ]) {
+          await on();
+          posted.clear();
+          journalAnswer = (_) => answer;
+          session1().forEach(upload.onEvent);
+          for (var i = 1; i < EdsmJournalUpload.maxUnclearAnswers; i++) {
+            await upload.flush();
+            expect(upload.queue, hasLength(3), reason: '${answer.statusCode}');
+          }
+          await upload.flush();
+          expect(upload.queue, isEmpty, reason: '${answer.statusCode}');
+          upload.stop();
+          again();
+        }
+      },
+    );
+
+    test('switched off while a batch is sent: nothing breaks', () async {
+      await on();
+      journalAnswer = (_) {
+        settings.edsmSendData = false;
+        return http.Response('{"msgnum":100,"msg":"OK"}', 200);
+      };
+      upload.listenTo(PlayerJournalEventRecordSource.empty());
+      session1().forEach(upload.onEvent);
+      await upload.flush();
+      expect(upload.queue, isEmpty);
     });
 
     test('EDSM failing or busy: the batch is kept and tried again', () async {

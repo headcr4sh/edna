@@ -2,12 +2,13 @@ import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/version.dart' show ednaUserAgent;
+import 'dart:async' show TimeoutException;
 import 'dart:convert' show base64Url, jsonDecode, jsonEncode, utf8;
 import 'dart:math' show Random;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:http/http.dart' show Client, Response;
+import 'package:http/http.dart' show Client, ClientException, Response;
 
 import 'package:edna/network/rate_limiter.dart' show RateLimiter;
 import 'frontier_cache.dart' show FrontierCache;
@@ -315,12 +316,22 @@ class FrontierOAuth {
             headers: {..._headers, 'Authorization': 'Bearer $accessToken'},
           )
           .timeout(_timeout);
-      backoff.observe(response.statusCode, response.headers);
+      if (!backoff.observe(response.statusCode, response.headers) &&
+          response.statusCode >= 500) {
+        backoff.failed();
+      }
       final Object? json = jsonDecode(response.body);
       if (response.statusCode != 200 || json is! Map<String, Object?>) {
         return null;
       }
       account = json;
+    } on TimeoutException {
+      backoff.failed();
+      return null;
+    } on ClientException {
+      // Not reached: no reason to ask again soon.
+      backoff.failed();
+      return null;
     } on Object {
       return null;
     }

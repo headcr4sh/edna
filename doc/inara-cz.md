@@ -70,6 +70,7 @@ the same profile.
 *API documentation.* On empty or failed answers, try again later, with
 reasonable timeouts and retry rates; no retries every second.
 
+- Every request is given up after 30 s.
 - After an HTTP error, no answer, or a batch refused as a whole (e.g. an
   invalid key), nothing goes to Inara for 5 min, doubling up to 1 h; a
   `Retry-After` of Inara is honoured (up to a day). The pause is kept over a
@@ -81,8 +82,12 @@ reasonable timeouts and retry rates; no retries every second.
   (`InaraApi.query`): an answer about the commander of one key is never
   taken for another.
 - A refused key check is not asked again until the cached answer is old;
-  events of a commander whose key cannot be checked are dropped -
-  `Inara._askWhoseKey`.
+  events of a commander whose key is not theirs, or cannot be checked, are
+  dropped; while Inara does not answer, they wait and the check is tried
+  again a minute later - `Inara._askWhoseKey`.
+- The header of a batch is made when it is handed over, not when its turn
+  comes: the key check, which names no commander, and an upload waiting
+  at the same time never take each other's commander - `InaraApi.send`.
 - Events Inara did not take are dropped, not sent again - `Inara._flush`.
 
 ### Events are not the journal one to one; nothing twice

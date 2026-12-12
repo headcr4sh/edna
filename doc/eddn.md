@@ -154,7 +154,8 @@ others. Other statuses are not documented.
   event is more than an hour old when its turn comes (`maxDelay`) is
   dropped, not sent. EDDN sets no limit itself; this is E.D.N.A.'s own
   choice, because what waited that long is old news. Switched off, the
-  queue is emptied.
+  queue is emptied; a message being sent meanwhile is taken out of it by
+  itself, never another in its place.
 
 ## Known gaps
 

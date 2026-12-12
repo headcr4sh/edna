@@ -80,6 +80,7 @@ class CompanionApi {
     final Future<String?> Function()? renewToken,
     final ResponseCache? cache,
     this.host = capiLiveHost,
+    this.minGap = const Duration(minutes: 1),
   }) : _client = (() => LoggingClient((client ?? http.Client.new)())),
        _token = token ?? (() => FrontierAuth().accessToken()),
        _renewToken = renewToken ?? (() => FrontierAuth().renewedAccessToken()),
@@ -102,16 +103,37 @@ class CompanionApi {
 
   String _url(final CapiEndpoint e) => 'https://$host${e.path}';
 
+  /// The least time between two requests to one endpoint: within it, the
+  /// cache answers however old its answer, or nothing does.
+  final Duration minGap;
+
+  final Map<String, DateTime> _askedAt = {};
+  final Map<String, Future<CapiAnswer>> _inFlight = {};
+
+  /// When [endpoint] was last asked at Frontier, `null` if not in this run.
+  DateTime? askedAt(final CapiEndpoint endpoint) => _askedAt[_url(endpoint)];
+
   /// Asks [endpoint]; an answer of less than [maxAge] (by default the one of
-  /// the endpoint) is taken from the cache.
+  /// the endpoint) is taken from the cache. Asked again while a request to
+  /// it is under way, it waits for that one's answer.
   Future<CapiAnswer> get(
     final CapiEndpoint endpoint, {
     final Duration? maxAge,
-  }) async {
+  }) {
+    final url = _url(endpoint);
+    return _inFlight[url] ??= _get(endpoint, url, maxAge).whenComplete(() {
+      _inFlight.remove(url);
+    });
+  }
+
+  Future<CapiAnswer> _get(
+    final CapiEndpoint endpoint,
+    final String url,
+    final Duration? maxAge,
+  ) async {
     if (!ExternalAccess.allowed) {
       return (outcome: CapiOutcome.unavailable, json: null, at: null);
     }
-    final url = _url(endpoint);
     if (endpoint.cached) {
       final cached = await _store.readEntry(
         url,
@@ -133,6 +155,21 @@ class CompanionApi {
     if (backoff.waiting) {
       return (outcome: CapiOutcome.unavailable, json: null, at: null);
     }
+    final last = _askedAt[url];
+    if (last != null && DateTime.now().difference(last) < minGap) {
+      const any = Duration(days: 36500);
+      final kept = endpoint.cached
+          ? await _store.readEntry(url, maxAge: any)
+          : null;
+      if (kept != null) {
+        return (outcome: CapiOutcome.ok, json: kept.body, at: kept.at);
+      }
+      final refused = await _store.refusal(url, maxAge: any);
+      return refused == null
+          ? (outcome: CapiOutcome.unavailable, json: null, at: null)
+          : (outcome: _refusalOutcome(refused), json: null, at: null);
+    }
+    _askedAt[url] = DateTime.now();
     var token = await _token();
     if (token == null) {
       return (outcome: CapiOutcome.notLoggedIn, json: null, at: null);
