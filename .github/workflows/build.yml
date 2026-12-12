@@ -80,6 +80,8 @@ jobs:
           echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           # The build number is the number of commits up to this one, so it
           # grows with every commit as long as the history is not rewritten.
+          # It is shown in the app; the versionCode of Android is derived from
+          # the version instead, see android/app/build.gradle.kts.
           echo "number=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v6
