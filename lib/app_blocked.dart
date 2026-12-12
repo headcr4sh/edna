@@ -1,11 +1,8 @@
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/tr.dart' show tr;
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaReleasesUrl, ednaVersion;
 import 'package:material_ui/material_ui.dart';
-
-/// Where newer versions of E.D.N.A. are found.
-final Uri _releases = Uri.https('github.com', '/headcr4sh/edna/releases');
 
 /// All a version of E.D.N.A. which its developers switched off shows, see
 /// `ClientVersions`: that it is, and where a newer one is.
@@ -54,7 +51,7 @@ class EdnaBlockedApp extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 TextButton.icon(
-                  onPressed: () => openLink(_releases),
+                  onPressed: () => openLink(ednaReleasesUrl),
                   icon: const Icon(Icons.open_in_new),
                   label: Text(tr('Download E.D.N.A.')),
                 ),

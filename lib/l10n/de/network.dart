@@ -293,4 +293,8 @@ const Map<String, String> deNetwork = {
       'abgeschaltet. Sie sendet nichts mehr an irgendeinen Dienst. Bitte '
       'installiere eine neuere Version.',
   'Download E.D.N.A.': 'E.D.N.A. herunterladen',
+  // A newer version, see `UpdateBanner`.
+  'E.D.N.A. {latest} is available; this is {version}.':
+      'E.D.N.A. {latest} ist verfügbar; dies ist {version}.',
+  'Dismiss': 'Ausblenden',
 };

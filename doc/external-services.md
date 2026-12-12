@@ -38,7 +38,7 @@ Not a service: the website of E.D.N.A. publishes which versions may run,
 (`website/.well-known/edna/client-versions.json`):
 
 ```json
-{"minimum": "0.18.0", "disabled": []}
+{"minimum": "0.18.0", "latest": "0.18.0", "disabled": []}
 ```
 
 Every instance, client or server, asks for it at startup - before anything
@@ -47,6 +47,14 @@ hours (`ClientVersions`, `lib/network/client_versions.dart`). A version below
 `minimum` (Semantic Versioning) or listed in `disabled` shows that it is
 switched off, starts nothing and sends nothing (`ExternalAccess.disabled`).
 Requests to it are logged in the app log, not as a service of their own.
+
+`latest` is the newest stable release: when it is newer than the running
+version, the app shows a banner with the download link (`UpdateBanner`).
+Dismissed, it stays away while E.D.N.A. runs, but is back at the next
+start, so that no update is missed (`ClientVersions.dismissed`, not kept). It comes with the same answer, cached the same way. The
+website workflow writes it from the latest GitHub release, whatever the file
+in the repository says, and the build publishes the website again after each
+stable release - so the banner never names a version without downloads.
 
 Apart from that list, clients send requests to their E.D.N.A. server alone:
 every request of a `LoggingClient` passes `ExternalAccess.check`.

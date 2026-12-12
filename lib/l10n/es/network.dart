@@ -296,4 +296,8 @@ const Map<String, String> esNetwork = {
       'desactivaron. Ya no envía nada a ningún servicio. Instala una '
       'versión más reciente.',
   'Download E.D.N.A.': 'Descargar E.D.N.A.',
+  // A newer version, see `UpdateBanner`.
+  'E.D.N.A. {latest} is available; this is {version}.':
+      'E.D.N.A. {latest} está disponible; esta es la {version}.',
+  'Dismiss': 'Descartar',
 };

@@ -299,4 +299,8 @@ const Map<String, String> frNetwork = {
       'désactivée. Elle n’envoie plus rien à aucun service. Veuillez '
       'installer une version plus récente.',
   'Download E.D.N.A.': 'Télécharger E.D.N.A.',
+  // A newer version, see `UpdateBanner`.
+  'E.D.N.A. {latest} is available; this is {version}.':
+      'E.D.N.A. {latest} est disponible ; cette version est la {version}.',
+  'Dismiss': 'Masquer',
 };

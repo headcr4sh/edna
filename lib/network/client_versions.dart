@@ -11,7 +11,8 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:pub_semver/pub_semver.dart' show Version;
 
-/// The kill switch: which versions of E.D.N.A. may run at all.
+/// The kill switch: which versions of E.D.N.A. may run at all - and which is
+/// the latest stable one, see [newer].
 ///
 /// The developers publish the lowest version allowed (`minimum`, compared by
 /// [Semantic Versioning](https://semver.org)) and versions switched off
@@ -49,6 +50,15 @@ class ClientVersions {
   /// Whether this version is switched off.
   final ValueNotifier<bool> blocked = ValueNotifier(false);
 
+  /// The latest stable version (`latest`), if it is newer than this one;
+  /// `null` otherwise, see `UpdateBanner`.
+  final ValueNotifier<String?> newer = ValueNotifier(null);
+
+  /// The newer version whose banner the player dismissed while E.D.N.A.
+  /// runs: not kept, so that the next start tells again and no update is
+  /// missed.
+  final ValueNotifier<String?> dismissed = ValueNotifier(null);
+
   Timer? _timer;
 
   /// Reads the answer kept on disk, fetches a new one if it is older than
@@ -59,6 +69,7 @@ class ClientVersions {
     if (fetchedAt == null || _now().difference(fetchedAt) >= maxAge) {
       kept = await _fetch() ?? kept;
     }
+    if (kept != null) newer.value = newerThan(kept, version);
     if (kept != null && isBlocked(kept, version) && !blocked.value) {
       app.log(
         'E.D.N.A. $version is switched off by its developers.',
@@ -127,6 +138,21 @@ class ClientVersions {
     if (minimum != null && current < minimum) return true;
     final disabled = answer['disabled'];
     return disabled is List && disabled.any((final v) => _parse(v) == current);
+  }
+
+  /// The `latest` version of [answer], if it is newer than [version] by
+  /// Semantic Versioning; `null` otherwise, and for a [version] which is
+  /// none (a build without a version).
+  @visibleForTesting
+  static String? newerThan(
+    final Map<String, dynamic> answer,
+    final String version,
+  ) {
+    final current = _parse(version);
+    final latest = _parse(answer['latest']);
+    return current != null && latest != null && latest > current
+        ? '$latest'
+        : null;
   }
 
   static Version? _parse(final Object? value) {

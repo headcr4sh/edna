@@ -42,6 +42,7 @@ import 'package:edna/network/websocket_server.dart';
 import 'package:edna/mcp/mcp_server.dart' show McpServer;
 import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/update_banner.dart' show UpdateBanner;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
@@ -802,9 +803,17 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
                     const FullscreenButton(),
                   ],
                 ),
-                body: _pages.containsKey(_effectivePage(_currentPage))
-                    ? _pages[_effectivePage(_currentPage)]!()
-                    : Center(child: Text(tr("Page Not Found"))),
+                body: Column(
+                  children: [
+                    // A newer version, told once, see `ClientVersions`.
+                    const UpdateBanner(),
+                    Expanded(
+                      child: _pages.containsKey(_effectivePage(_currentPage))
+                          ? _pages[_effectivePage(_currentPage)]!()
+                          : Center(child: Text(tr("Page Not Found"))),
+                    ),
+                  ],
+                ),
                 bottomNavigationBar: subNavigationBar(
                   currentPage: _currentPage,
                   location: _location,

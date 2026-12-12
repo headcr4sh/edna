@@ -281,4 +281,8 @@ const Map<String, String> itNetwork = {
       'l’hanno disattivata. Non invia più nulla ad alcun servizio. '
       'Installa una versione più recente.',
   'Download E.D.N.A.': 'Scarica E.D.N.A.',
+  // A newer version, see `UpdateBanner`.
+  'E.D.N.A. {latest} is available; this is {version}.':
+      'E.D.N.A. {latest} è disponibile; questa è la {version}.',
+  'Dismiss': 'Ignora',
 };

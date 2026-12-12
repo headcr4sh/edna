@@ -17,6 +17,7 @@ on:
       - "test/ui/screenshots_test.dart"
       - "test/ui/testdata/**"
       - ".github/workflows/website.yml"
+  # Also started by the build after it published a release, see build.yml.
   workflow_dispatch:
 
 permissions:
@@ -46,6 +47,22 @@ jobs:
         run: >-
           flutter test --run-skipped --update-goldens
           test/ui/screenshots_test.dart
+
+      # `latest` names the newest stable release - one whose downloads
+      # exist - whatever the file in the repository says; the app shows a
+      # banner when it is newer than itself, see lib/widgets/update_banner.dart.
+      - name: Name the latest release in the list of versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=website/.well-known/edna/client-versions.json
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq '.tag_name' 2>/dev/null | sed 's/^v//') || latest=""
+          if [ -n "$latest" ]; then
+            jq --arg v "$latest" '.latest = $v' "$file" > "$file.new"
+            mv "$file.new" "$file"
+          fi
+          cat "$file"
 
       - uses: actions/configure-pages@v5
 
