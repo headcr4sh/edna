@@ -13,6 +13,7 @@ enum ExternalService {
   eddn,
   intra,
   ravenColonial,
+  edcas,
   rescue;
 
   /// The service at [host]; `null` for hosts which are not followed.
@@ -31,6 +32,7 @@ enum ExternalService {
     if (at('ravencolonial.com') || at('ravencolonial.net')) {
       return ravenColonial;
     }
+    if (at('edcas.de')) return edcas;
     if (at('fuelrats.com') || at('hullseals.space')) return rescue;
     return null;
   }
@@ -53,6 +55,7 @@ enum ExternalService {
     eddn => 'EDDN',
     intra => 'I.N.T.R.A.',
     ravenColonial => 'Raven Colonial',
+    edcas => 'EDCAS',
     rescue => tr('Rescue groups'),
   };
 }

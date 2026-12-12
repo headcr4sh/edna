@@ -129,6 +129,7 @@ void main() {
       'Galnet',
       'EDSM',
       'EDDN',
+      'EDCAS',
       'Inara',
       'Frontier',
       'SRV',
