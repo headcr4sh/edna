@@ -344,6 +344,10 @@ const Map<String, String> deApp = {
       'Schiffsplaner mit detailliertem Engineering und experimentellen Effekten.',
   'Maps and statistics drawn from the data of the community.':
       'Karten und Statistiken aus den Daten der Gemeinschaft.',
+  'Galaxy database from the journals of commanders and EDDN: markets, '
+          'modules, factions, exobiology and trade routes. Supported by the '
+          'squadron Legion LXVI.':
+      'Galaxie-Datenbank aus den Journalen der Commander und EDDN: Märkte, Module, Fraktionen, Exobiologie und Handelsrouten. Unterstützt vom Geschwader Legion LXVI.',
   'Books': 'Bücher',
   'Novels set in the galaxy of Elite Dangerous. The links are plain links to the shop: E.D.N.A. earns nothing from them.':
       'Romane aus der Galaxie von Elite Dangerous. Die Links führen ohne '

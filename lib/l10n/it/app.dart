@@ -387,6 +387,10 @@ const Map<String, String> itApp = {
       'Ship builder con engineering dettagliato ed effetti sperimentali.',
   'Maps and statistics drawn from the data of the community.':
       'Mappe e statistiche tratte dai dati della community.',
+  'Galaxy database from the journals of commanders and EDDN: markets, '
+          'modules, factions, exobiology and trade routes. Supported by the '
+          'squadron Legion LXVI.':
+      'Database della galassia dai journal dei commander e da EDDN: market, moduli, fazioni, esobiologia e rotte commerciali. Supportato dallo squadron Legion LXVI.',
   'Books': 'Libri',
   'Novels set in the galaxy of Elite Dangerous. The links are plain links to '
           'the shop: E.D.N.A. earns nothing from them.':

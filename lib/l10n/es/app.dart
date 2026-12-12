@@ -403,6 +403,10 @@ const Map<String, String> esApp = {
       'Diseñador de naves con ingeniería detallada y efectos experimentales.',
   'Maps and statistics drawn from the data of the community.':
       'Mapas y estadísticas a partir de los datos de la comunidad.',
+  'Galaxy database from the journals of commanders and EDDN: markets, '
+          'modules, factions, exobiology and trade routes. Supported by the '
+          'squadron Legion LXVI.':
+      'Base de datos de la galaxia a partir de los diarios de los comandantes y de EDDN: mercados, módulos, facciones, exobiología y rutas comerciales. Con el apoyo del escuadrón Legion LXVI.',
   'Books': 'Libros',
   'Novels set in the galaxy of Elite Dangerous. The links are plain '
           'links to the shop: E.D.N.A. earns nothing from them.':

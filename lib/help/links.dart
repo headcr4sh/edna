@@ -179,6 +179,13 @@ const List<EdnaLinkSection> ednaLinks = [
       'https://edastro.com',
     ),
     EdnaLink(
+      'EDCAS - Elite Dangerous Commander Assistant System',
+      'Galaxy database from the journals of commanders and EDDN: markets, '
+          'modules, factions, exobiology and trade routes. Supported by the '
+          'squadron Legion LXVI.',
+      'https://edcas.de/',
+    ),
+    EdnaLink(
       'Raven Colonial',
       'Plans colonised systems and tracks construction sites and fleet '
           'carrier cargo, together with other commanders.',

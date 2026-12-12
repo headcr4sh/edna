@@ -16,6 +16,7 @@ the gaps known.
 | The Fuel Rats | [fuel-rats.md](fuel-rats.md) |
 | The Hull Seals | [hull-seals.md](hull-seals.md) |
 | gankers.org (link only) | [gankers-org.md](gankers-org.md) |
+| EDCAS (link only) | [edcas.md](edcas.md) |
 | EDSY (link only) | [edsy.md](edsy.md) |
 | Coriolis (link; coriolis-data generated into the app) | [coriolis.md](coriolis.md) |
 | EDEngineer (data generated into the app) | [edengineer.md](edengineer.md) |
