@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:edna/input/action_emitter.dart';
-import 'package:edna/input/key_event_emitter.dart' show KeyEventEmitter;
 import 'package:edna/input/game_action.dart';
 import 'package:edna/input/input_bindings.dart';
 
@@ -69,15 +68,26 @@ void main() {
     });
 
     test('reports that keys cannot be pressed on this platform', () async {
-      final emitter = LocalActionEmitter(
-        await _bindings(''),
-        pressKey: _KeyPressRecorder().press,
-      );
       // E.g. the `uinput` kernel module is not loaded on Linux.
-      final keyError = const KeyEventEmitter().availabilityError;
+      const keyError = 'Cannot open /dev/uinput.';
+      final presses = _KeyPressRecorder();
+      final emitter = LocalActionEmitter(
+        await _bindings('''
+        <LandingGearToggle>
+          <Primary Device="Keyboard" Key="Key_T" />
+        </LandingGearToggle>
+      '''),
+        pressKey: presses.press,
+        availability: () => keyError,
+      );
 
-      expect(emitter.isReady, keyError == null);
+      expect(emitter.isReady, isFalse);
       expect(emitter.unavailableReason, keyError);
+      await expectLater(
+        emitter.emit(GameAction.landingGear),
+        throwsA(isA<ActionException>()),
+      );
+      expect(presses.keys, isEmpty);
     });
 
     test('presses the key of a bound action', () async {
@@ -222,8 +232,10 @@ void main() {
     });
 
     test('explains where the key bindings are missing', () async {
+      final directory = Directory.systemTemp.createTempSync('edna_no_binds');
+      addTearDown(() => directory.deleteSync(recursive: true));
       final bindings = InputBindings(
-        file: File('/definitely/not/here/Custom.4.2.binds'),
+        file: File('${directory.path}/missing/Custom.4.2.binds'),
         syncDebounce: const Duration(milliseconds: 10),
       );
       addTearDown(bindings.close);

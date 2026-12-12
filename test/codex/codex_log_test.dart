@@ -156,6 +156,8 @@ void main() {
       journal('Journal.2026-01-04T100000.01.log', [_commander('Jameson')]);
       expect(await next.readJournals(journals), isTrue);
       expect(next.log.finds.keys, unorderedEquals([1, 3]));
+      // Written before the folder is deleted again.
+      await next.saved;
     });
   });
 }

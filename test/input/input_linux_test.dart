@@ -38,11 +38,13 @@ void main() {
 
   group('UinputDevice.open', () {
     test('fails with a UinputException if the device node is missing', () {
+      final dir = Directory.systemTemp.createTempSync('edna_uinput');
+      addTearDown(() => dir.deleteSync(recursive: true));
       expect(
         () => UinputDevice.open(
           name: 'E.D.N.A. Test Device',
           keyCodes: const <int>[1],
-          devicePath: '/definitely/not/uinput',
+          devicePath: '${dir.path}/uinput',
         ),
         throwsA(isA<UinputException>()),
       );
