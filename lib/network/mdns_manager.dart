@@ -593,11 +593,18 @@ class _BonsoirMdnsManager extends MdnsManager {
   /// network announces under the same name; by name for announcements
   /// without id.
   bool _isOwn(final BonsoirService service) {
-    if (service.port != _announcedPort) return false;
+    return _isOwnAnnouncement(service.name, service.port, _idOf(service));
+  }
+
+  /// Whether the discovered [entry] is this instance's own announcement.
+  bool _isOwnEntry(final MdnsService entry) =>
+      _isOwnAnnouncement(entry.name, entry.port, entry.serverId);
+
+  bool _isOwnAnnouncement(final String name, final int port, final String? id) {
+    if (port != _announcedPort) return false;
     final own = EdnaTrust().isInitialized ? EdnaTrust().identity.id : null;
-    final id = _idOf(service);
     if (own != null && id != null) return id == own;
-    return service.name == ednaAdvertisedServiceName();
+    return name == ednaAdvertisedServiceName();
   }
 
   static String? _nameOf(final BonsoirService service) {
@@ -797,6 +804,13 @@ class _BonsoirMdnsManager extends MdnsManager {
       if (port == null || _broadcast == null) {
         return;
       }
+      // A steady announcement sends no events: it is seen as long as the
+      // browser still lists it.
+      if (_entries.values.any(
+        (final s) => _isOwnEntry(s) && !_lost.containsKey(s.name),
+      )) {
+        _lastSeenOwnAnnouncement = DateTime.now();
+      }
       if (DateTime.now().difference(_lastSeenOwnAnnouncement) <
           announcementGracePeriod) {
         return;
@@ -806,10 +820,9 @@ class _BonsoirMdnsManager extends MdnsManager {
       // the same pace instead of on every tick.
       _lastSeenOwnAnnouncement = DateTime.now();
       unawaited(() async {
-        // The entry group this broadcast points at may well be the thing that
-        // is gone, so drop it rather than trying to stop it.
-        _broadcast = null;
-        await startAnnouncing(port);
+        // The entry group this broadcast points at may well be the thing
+        // that is gone; stopping it then fails, which stopAnnouncing ignores.
+        await startAnnouncing(port, force: true);
         // The browser may be the dead half, and a fresh one also re-announces
         // our presence to everybody on the network.
         await rescan();
