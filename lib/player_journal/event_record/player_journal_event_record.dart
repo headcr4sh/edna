@@ -103,6 +103,12 @@ abstract class PlayerJournalEventRecord {
   /// journal sets it, see `LocalPlayerJournalEventRecordSource`.
   bool endsReplay = false;
 
+  /// Whether this event was written before E.D.N.A. started and is only
+  /// caught up on: it is history, not news. Nothing that asks or tells
+  /// another service is done for it (see `AGENTS.md`, "Don't bully"). Only
+  /// the source reading the journal sets it.
+  bool replayed = false;
+
   /// Safe typed access to the fields of [rawJson], see [JournalFields].
   JournalFields get fields => JournalFields(_rawJson);
 

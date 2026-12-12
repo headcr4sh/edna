@@ -1,0 +1,124 @@
+import 'dart:async';
+import 'dart:io' show Directory, File;
+
+import 'package:edna/cargo/cargo_service.dart';
+import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
+import 'package:edna/galaxy_map/galaxy_service.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
+import 'package:edna/network/response_cache.dart' show ResponseCache;
+import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:edna/system_map/system_map_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+class _Source extends PlayerJournalEventRecordSource {
+  final controller = StreamController<PlayerJournalEventRecord>.broadcast();
+
+  @override
+  Stream<PlayerJournalEventRecord> stream() => controller.stream;
+}
+
+PlayerJournalEventRecord _event(final Map<String, dynamic> json) =>
+    PlayerJournalEventRecord.fromJson({
+      'timestamp': '2026-12-08T12:00:00Z',
+      ...json,
+    });
+
+PlayerJournalEventRecord _jump(final String system, final double x) => _event({
+  'event': 'FSDJump',
+  'StarSystem': system,
+  'SystemAddress': system.hashCode,
+  'StarPos': [x, 0.0, 0.0],
+});
+
+/// Waits until [done], for at most five seconds of real time: the caches are
+/// SQLite, which does real I/O.
+Future<void> _until(final bool Function() done) async {
+  for (var i = 0; i < 500 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
+void main() {
+  // The journal of the session is replayed whenever E.D.N.A. starts: the
+  // systems passed on the way are history, and asking EDSM about each of
+  // them would put load on it for nothing. Only where the player is now is
+  // looked up, once the replay is over.
+  test('the replay of the journal asks EDSM about the current system '
+      'only', () async {
+    final dir = Directory.systemTemp.createTempSync('edna_replay');
+    final cache = ResponseCache(
+      file: () => File('${dir.path}/edsm.db'),
+      maxAge: const Duration(days: 1),
+    );
+    final asked = <String>{};
+    final api = EdsmApi(
+      cache: cache,
+      client: MockClient((final request) async {
+        final q = request.url.queryParameters;
+        asked.add('${request.url.path} ${q['systemName']}');
+        return http.Response('{}', 200);
+      }),
+    );
+    final visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    final session = SessionStorage()..clear();
+    final source = _Source();
+    final systemMap = SystemMapService(api: api)..start(session);
+    final galaxy = GalaxyService(
+      api: api,
+      visited: visited,
+      journalDirectory: () => null,
+    )..start(session);
+    final cargo = CargoService(api: api)..start(session);
+    addTearDown(() async {
+      systemMap.stop();
+      galaxy.stop();
+      cargo.stop();
+      session.clear();
+      await visited.close();
+      await cache.close();
+      dir.deleteSync(recursive: true);
+    });
+
+    session.listenTo(source);
+    source.controller
+      ..add(_event({'event': 'Commander', 'FID': 'F1', 'Name': 'Jameson'}))
+      // Something to sell: the cargo service asks for prices.
+      ..add(
+        _event({
+          'event': 'Cargo',
+          'Vessel': 'Ship',
+          'Count': 4,
+          'Inventory': [
+            {'Name': 'gold', 'Count': 4, 'Stolen': 0},
+          ],
+        }),
+      );
+    for (var i = 0; i < 20; i++) {
+      source.controller.add(_jump('Passed $i', i.toDouble()));
+    }
+    source.controller.add(_jump('Here', 99)..endsReplay = true);
+
+    await _until(() => asked.length >= 3);
+    // Room for any request too many.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(session.isLoading, isFalse);
+    expect(asked, {
+      '/api-system-v1/bodies Here',
+      '/api-v1/sphere-systems Here',
+      '/api-system-v1/stations Here',
+    });
+
+    // From now on each jump is news, and asked about once.
+    asked.clear();
+    source.controller.add(_jump('There', 100));
+    await _until(() => asked.length >= 3);
+    expect(asked, {
+      '/api-system-v1/bodies There',
+      '/api-v1/sphere-systems There',
+      '/api-system-v1/stations There',
+    });
+  });
+}

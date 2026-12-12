@@ -214,9 +214,11 @@ void main() {
       final events = StreamIterator(_source(dir).stream());
       final header = await _next(events);
       expect(header.endsReplay, isFalse);
+      expect(header.replayed, isTrue);
       final music = await _next(events);
       expect(music.event, 'Music');
       expect(music.endsReplay, isTrue);
+      expect(music.replayed, isTrue);
       current.writeAsStringSync(
         'ent":"Music", "MusicTrack":"Exploration" }\n',
         mode: FileMode.append,
@@ -224,6 +226,7 @@ void main() {
       final live = await _next(events);
       expect(live.string('MusicTrack'), 'Exploration');
       expect(live.endsReplay, isFalse);
+      expect(live.replayed, isFalse);
       await events.cancel();
     });
 

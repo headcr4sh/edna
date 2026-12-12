@@ -145,8 +145,9 @@ class EmptyPlayerJournalEventRecordSource
 ///
 /// Like EDDI's journal monitor, the source
 ///
-/// * replays the newest log file from its start in one go - its last event
-///   marked [PlayerJournalEventRecord.endsReplay] - then follows it;
+/// * replays the newest log file from its start in one go - each of its
+///   events marked [PlayerJournalEventRecord.replayed], the last one
+///   [PlayerJournalEventRecord.endsReplay] - then follows it;
 /// * moves on to the next log file after `Shutdown` or `Continued`, and also
 ///   when a newer log file appears without either - the game crashed or was
 ///   killed, and a new session started;
@@ -262,6 +263,7 @@ class LocalPlayerJournalEventRecordSource
       await for (final line in lines) {
         final record = await _record(line, journalFile);
         if (record == null) continue;
+        record.replayed = true;
         if (held != null) yield held;
         held = record;
         if (_endsSession(record)) {
