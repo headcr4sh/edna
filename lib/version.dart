@@ -7,6 +7,12 @@ import 'package:flutter/services.dart' show appBuildName, appBuildNumber;
 /// unless `--build-name` overrides it.
 const String ednaVersion = appBuildName ?? 'undefined';
 
+/// [ednaVersion] as sent to services which want one: never `undefined`,
+/// which a build without a version would say.
+const String ednaServiceVersion = ednaVersion == 'undefined'
+    ? '0.0.0-unknown'
+    : ednaVersion;
+
 /// The build number: the part of `version` in `pubspec.yaml` after the `+`,
 /// unless `--build-number` overrides it, as the build pipeline
 /// (`.github/workflows/build.yml`) does with the number of commits.

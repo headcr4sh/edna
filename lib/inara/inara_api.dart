@@ -2,7 +2,9 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/version.dart' show ednaVersion;
-import 'dart:convert' show jsonDecode, jsonEncode;
+import 'dart:convert' show jsonDecode, jsonEncode, utf8;
+
+import 'package:crypto/crypto.dart' show sha256;
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:http/http.dart' show Client, Response;
@@ -233,7 +235,10 @@ class InaraApi {
     final Object? data, {
     final bool anonymous = false,
   }) async {
+    // Under the key it was asked with - by a hash of it: an answer about
+    // the commander of one key is never one for another.
     final key =
+        '${sha256.convert(utf8.encode(apiKey))}:'
         '${anonymous ? 'anonymous:' : ''}$eventName:${jsonEncode(data)}';
     final cached = await cache?.read(key);
     if (cached != null) {

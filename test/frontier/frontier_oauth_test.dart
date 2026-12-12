@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' show Client;
+import 'package:http/http.dart' show Client, ClientException;
+import 'package:http/testing.dart' show MockClient;
 
 import 'package:edna/frontier/frontier_oauth.dart';
 import 'package:edna/version.dart' show ednaUserAgent;
@@ -151,6 +152,32 @@ void main() {
         throwsA(isA<FrontierAuthException>()),
       );
       expect(frontier.tokenRequests, hasLength(1));
+    });
+
+    test('a failure of Frontier itself is a pause, not a failed login', () async {
+      for (final client in <Client>[
+        FakeFrontier(tokenStatus: 502).client(),
+        MockClient((_) async => throw ClientException('no route')),
+      ]) {
+        final oauth = _oauth(httpClient: client);
+        final session = FrontierSession(
+          accessToken: 'at-old',
+          expiresAt: DateTime.now(),
+          refreshToken: 'rt-old',
+        );
+
+        await expectLater(
+          oauth.refresh(session),
+          throwsA(
+            isA<FrontierAuthException>().having(
+              (e) => e.temporary,
+              'temporary',
+              isTrue,
+            ),
+          ),
+        );
+        expect(oauth.backoff.waiting, isTrue);
+      }
     });
 
     test(

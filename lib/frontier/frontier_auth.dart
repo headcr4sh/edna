@@ -382,7 +382,18 @@ class FrontierAuth with ChangeNotifier {
 
   /// A fresh session built from [session] or `null` if the login is over, in
   /// which case nothing of it is kept here any longer.
-  Future<FrontierSession?> _renew(final FrontierSession session) async {
+  ///
+  /// Renewals asked for meanwhile wait for the one under way: Frontier
+  /// replaces the refresh token with each, so a second one sent along with
+  /// it would fail and end the login.
+  Future<FrontierSession?> _renew(final FrontierSession session) =>
+      _renewing ??= _renewOnce(session).whenComplete(() {
+        _renewing = null;
+      });
+
+  Future<FrontierSession?>? _renewing;
+
+  Future<FrontierSession?> _renewOnce(final FrontierSession session) async {
     final oauth = _oauth;
     if (oauth == null) {
       return null;

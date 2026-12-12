@@ -332,6 +332,20 @@ void main() {
       expect(upload.status.sent, 0);
     });
 
+    test('an answer EDSM keeps giving drops the batch in the end', () async {
+      await on();
+      journalAnswer = (_) =>
+          http.Response('{"msgnum":302,"msg":"Something else"}', 200);
+      session1().forEach(upload.onEvent);
+      for (var i = 1; i < EdsmJournalUpload.maxUnclearAnswers; i++) {
+        await upload.flush();
+        expect(upload.queue, hasLength(3));
+      }
+      await upload.flush();
+      expect(upload.queue, isEmpty);
+      expect(posted, hasLength(EdsmJournalUpload.maxUnclearAnswers));
+    });
+
     test('EDSM failing or busy: the batch is kept and tried again', () async {
       await on();
       journalAnswer = (_) => http.Response('busy', 503);

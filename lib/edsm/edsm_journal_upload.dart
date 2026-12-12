@@ -7,7 +7,7 @@ import 'package:edna/commander_match.dart' show CommanderMatch, sameCommander;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
-import 'package:edna/version.dart' show ednaUserAgent, ednaVersion;
+import 'package:edna/version.dart' show ednaServiceVersion, ednaUserAgent;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueNotifier, debugPrint;
 import 'package:edna/edsm/edsm_client.dart';
@@ -131,6 +131,27 @@ class EdsmJournalUpload with ChangeNotifier {
 
   /// At most this many events wait; the oldest go first.
   static const int maxQueued = 2000;
+
+  /// How often EDSM may answer a batch with an error of its own (or with
+  /// nothing E.D.N.A. understands) before the batch is dropped: asked again,
+  /// it would answer the same, and the batch would hold up all after it.
+  /// Batches which do not reach EDSM, or which its server fails (HTTP 5xx),
+  /// wait for it however long.
+  static const int maxUnclearAnswers = 5;
+  int _unclearAnswers = 0;
+
+  /// `null` - tried again later - for an answer which may be different next
+  /// time, until it came [maxUnclearAnswers] times: then the batch is
+  /// dropped.
+  _Answer? _unclear(final int count, final String what) {
+    if (++_unclearAnswers < maxUnclearAnswers) {
+      debugPrint('E.D.N.A. EDSM: $what, tried again');
+      return null;
+    }
+    _unclearAnswers = 0;
+    debugPrint('E.D.N.A. EDSM: $what again: $count events dropped');
+    return const _Taken(0);
+  }
 
   final http.Client Function() _client;
   final DateTime Function() _clock;
@@ -411,6 +432,7 @@ class EdsmJournalUpload with ChangeNotifier {
             _scheduleNext();
             return;
           case _Taken(:final count):
+            _unclearAnswers = 0;
             _sent += count;
             _backoff = Duration.zero;
             _setResult(EdsmUploadResult.ok);
@@ -536,7 +558,7 @@ class EdsmJournalUpload with ChangeNotifier {
               'commanderName': commander,
               'apiKey': key,
               'fromSoftware': 'E.D.N.A.',
-              'fromSoftwareVersion': ednaVersion,
+              'fromSoftwareVersion': ednaServiceVersion,
               'fromGameVersion': _gameVersion ?? '',
               'fromGameBuild': _gameBuild ?? '',
               'message': jsonEncode(events),
@@ -556,8 +578,7 @@ class EdsmJournalUpload with ChangeNotifier {
       final decoded = jsonDecode(response.body);
       final msgnum = decoded is Map ? decoded['msgnum'] : null;
       if (msgnum is! int) {
-        debugPrint('E.D.N.A. EDSM: journal answer not understood, tried again');
-        return null;
+        return _unclear(events.length, 'journal answer not understood');
       }
       if (msgnum == 203) return const _NotYours();
       switch (msgnum ~/ 100) {
@@ -585,11 +606,10 @@ class EdsmJournalUpload with ChangeNotifier {
           );
           return const _Taken(0);
         default:
-          debugPrint(
-            'E.D.N.A. EDSM: journal answer $msgnum ${decoded['msg']}, '
-            'tried again',
+          return _unclear(
+            events.length,
+            'journal answer $msgnum ${(decoded as Map)['msg']}',
           );
-          return null;
       }
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDSM: journal upload failed: ${redactError(error)}');

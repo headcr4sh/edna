@@ -183,6 +183,8 @@ class CapiService {
     }
     final last = _asked[endpoint];
     final mayAsk = last == null || DateTime.now().difference(last) >= minGap;
+    // What is not cached cannot be answered from the cache: not asked at all.
+    if (!mayAsk && !endpoint.cached) return;
     if (fresh && mayAsk) _asked[endpoint] = DateTime.now();
     if (_state.status == CapiStatus.notLoggedIn) {
       _session.setCapi(_state.copyWith(status: CapiStatus.loading));

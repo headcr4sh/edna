@@ -78,8 +78,12 @@ a night, for tools which would otherwise ask the API again and again.
   with a `Range` request where it stopped instead of starting over
   (`StarCatalogue.install`).
 - Afterwards only the dump of the last seven days, a few MB, at most once a
-  day - checked at the start and every hour, taken when the newest dump in
-  the catalogue is a day old (`StarCatalogue.updateIfDue`).
+  day - checked at the start and every hour, once the newest dump in the
+  catalogue is a day old, with `If-Modified-Since`: until EDSM made a newer
+  one, it answers `304` and nothing is downloaded. A download which failed
+  is tried again after an hour, then twice as long each time, up to a day
+  (`StarCatalogue.updateIfDue`).
+- The dumps go through `edsmLimiter` too, with `ednaUserAgent`.
 - Only the place and name of systems are kept, no bodies or stations.
 
 ### Journal API: skip what EDSM discards
@@ -104,6 +108,10 @@ the event refused, 5xx taken and kept by EDSM for later.
 - HTTP errors, `429`, timeouts and answers that cannot be read keep the batch;
   it is tried again with a pause of 30 s doubling to 15 min (longer if EDSM
   said so in a `429`).
+- An answer of EDSM's own which is no verdict on the batch - a `msgnum` 3xx
+  or 4xx for all of it, or one that cannot be read - is believed after
+  `maxUnclearAnswers` (5) in a row: the batch is dropped instead of holding
+  up all after it. EDSM not reached, or failing (HTTP 5xx), is waited for.
 
 ### Journal API: identify the software and the game
 *Journal API page.* `fromSoftware`, `fromSoftwareVersion` (and the game's
@@ -111,7 +119,8 @@ the event refused, 5xx taken and kept by EDSM for later.
 `commanderName` tie it to the account.
 
 - `fromSoftware=E.D.N.A.`, `fromSoftwareVersion` = the version of
-  `pubspec.yaml`; game version and build from `Fileheader`/`LoadGame`.
+  `pubspec.yaml` (`ednaServiceVersion`: `0.0.0-unknown` for a build without
+  one); game version and build from `Fileheader`/`LoadGame`.
 - Every request carries `User-Agent: E.D.N.A./<version>`, nothing about the
   player.
 

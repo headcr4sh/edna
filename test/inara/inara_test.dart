@@ -227,6 +227,31 @@ void main() {
       expect(sent, hasLength(2));
     });
 
+    test('an answer for one key is never one for another', () async {
+      final cache = InaraCache();
+      Future<Object?> profile(final String key, final String name) async {
+        answers = <Map<String, Object?>>[
+          <String, Object?>{
+            'eventStatus': 200,
+            'eventData': <String, Object?>{'userName': name},
+          },
+        ];
+        return (await InaraApi(apiKey: key, cache: cache).query(
+          'getCommanderProfile',
+          <String, Object?>{},
+          anonymous: true,
+        ))?.data;
+      }
+
+      expect(await profile('key-a', 'Telemund Ac'), {
+        'userName': 'Telemund Ac',
+      });
+      expect(await profile('key-b', 'Hull Serena'), {
+        'userName': 'Hull Serena',
+      });
+      expect(sent, hasLength(2));
+    });
+
     test('without a key nothing leaves the machine', () async {
       final api = InaraApi(apiKey: '');
 

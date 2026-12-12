@@ -53,8 +53,10 @@ that is added later as an opt-in with its own rules here.
   and Discord links stay at Raven Colonial, and of linked carriers only the
   names.
 - Requests start at least 2 s apart; after `429` or `503` Raven Colonial is
-  not asked again for at least its `Retry-After`, at least 1 min, doubling
-  while it keeps answering so (`RateLimiter`, `lib/network/rate_limiter.dart`).
+  not asked again for at least its `Retry-After` (a day at most), at least
+  1 min, doubling up to 30 min while it keeps answering so; the same after
+  any other 5xx (`RateLimiter`, `lib/network/rate_limiter.dart`,
+  `DirectFetchers._ravenProject`).
 - What it shows is named as Raven Colonial's count, next to the game's own
   figures, and links to the project.
 

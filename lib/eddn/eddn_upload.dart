@@ -8,7 +8,7 @@ import 'package:edna/eddn/eddn_messages.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/version.dart' show ednaServiceVersion, ednaVersion;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueNotifier, debugPrint, kDebugMode, kProfileMode;
 import 'package:edna/player_journal/journal_format.dart'
@@ -142,11 +142,8 @@ class EddnUpload with ChangeNotifier {
       ednaVersion == 'undefined' ||
       bool.fromEnvironment('EDNA_EDDN_TEST');
 
-  /// The `softwareVersion` of the header: never `undefined`, which a build
-  /// without a version would say.
-  static const String softwareVersion = ednaVersion == 'undefined'
-      ? '0.0.0-unknown'
-      : ednaVersion;
+  /// The `softwareVersion` of the header.
+  static const String softwareVersion = ednaServiceVersion;
 
   final http.Client Function() _client;
   final String url;
@@ -228,12 +225,22 @@ class EddnUpload with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the run of signals waiting in the builder has replayed ones.
+  bool _replayedSignals = false;
+
   /// Takes one event of the journal; public for tests.
   void onEvent(final PlayerJournalEventRecord record) {
-    final messages = _builder.apply(
-      record.rawJson,
-      companion: record.companion,
-    );
+    final signal = record.rawJson['event'] == 'FSSSignalDiscovered';
+    var messages = _builder.apply(record.rawJson, companion: record.companion);
+    // Signals are sent with the event after them, which may be live while
+    // they were replayed: such a run was sent before, or is too old.
+    if (_replayedSignals && !signal) {
+      messages = [
+        for (final m in messages)
+          if (m.schema != EddnSchema.fssSignalDiscovered) m,
+      ];
+    }
+    _replayedSignals = signal && (_replayedSignals || record.replayed);
     if (messages.isEmpty || !_settings.eddnSendData) return;
     // What was played before E.D.N.A. started was sent then, or is too old
     // for EDDN now; what is left of it waits in the saved queue.
