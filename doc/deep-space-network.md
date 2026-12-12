@@ -1,0 +1,5 @@
+# Deep Space Network
+
+[Deep Space Network](https://ed-dsn.net/en/exobiological-flora/) documents community observations of life in Elite Dangerous. Explore uses the game facts in its [conditions of occurrence](https://ed-dsn.net/en/conditions-of-emergence-of-exobiological-species-on-planets-a-atmosphere-fine/) to suggest species on landable bodies with biological signals. The rules compare journal scan data for atmosphere, body class, temperature, gravity, volcanism and distance from arrival. They cover thin-atmosphere habitats for which those measurements are sufficient. Stars, nebula proximity, regional restrictions and colour variants are outside the model. Signal counts, mapped genera and identified organisms come from the journal.
+
+The forecast runs locally. E.D.N.A. links to the reference and credits Deep Space Network in the app and in `assets/CREDITS.txt`. It includes no articles or imagery from the site and makes no requests to it at run time. [Canonn's Codex reference](canonn.md) supplies Vista Genomics base payouts.

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/exploration/bio_catalogue.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -50,6 +51,46 @@ class SurveyView extends StatelessWidget {
     final step = s.step;
     final mapTargets = s.mapTargets;
     final bioTargets = s.bioTargets;
+    final progress = step == SurveyStep.honk
+        ? const _HonkPrompt()
+        : _ScanProgress(survey: s);
+    final panels = [
+      if (mapTargets.isNotEmpty)
+        EdnaPanel(
+          key: const ValueKey('survey-map'),
+          title: tr('Worth mapping'),
+          trailing: Text(
+            '${mapTargets.where((b) => b.mapped).length} / '
+            '${mapTargets.length}',
+            style: TextStyle(color: EdnaTheme.orange),
+          ),
+          children: [
+            for (final b in mapTargets) _MapTarget(body: b, system: s),
+          ],
+        ),
+      if (bioTargets.isNotEmpty)
+        EdnaPanel(
+          key: const ValueKey('survey-bio'),
+          title: tr('Biological signals'),
+          trailing: Text(
+            '${bioTargets.where((b) => b.bioDone).length} / '
+            '${bioTargets.length}',
+            style: TextStyle(color: EdnaTheme.orange),
+          ),
+          children: [
+            for (final b in bioTargets) _BioTarget(body: b, system: s),
+          ],
+        ),
+    ];
+    final estimates = [
+      if (mapTargets.isNotEmpty)
+        tr('Mapping values are estimated using the community formula.'),
+      if (bioTargets.isNotEmpty)
+        tr(
+          'Species estimates use Deep Space Network habitat data. '
+          'Canonn provides base payouts before bonuses.',
+        ),
+    ];
     return ListView(
       key: const PageStorageKey('survey'),
       padding: const EdgeInsets.all(12),
@@ -68,10 +109,27 @@ class SurveyView extends StatelessWidget {
         EdnaPanel(
           key: const ValueKey('survey-hero'),
           children: [
-            if (step == SurveyStep.honk)
-              const _HonkPrompt()
+            if (s.scanned == 0)
+              progress
             else
-              _ScanProgress(survey: s),
+              LayoutBuilder(
+                builder: (final context, final constraints) {
+                  final bodies = _BodyStrip(survey: s);
+                  if (constraints.maxWidth >= 520) {
+                    return Row(
+                      children: [
+                        SizedBox(width: 300, child: progress),
+                        const SizedBox(width: 16),
+                        Expanded(child: bodies),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [progress, const SizedBox(height: 8), bodies],
+                  );
+                },
+              ),
           ],
         ),
         if (step == SurveyStep.done)
@@ -92,57 +150,33 @@ class SurveyView extends StatelessWidget {
               ),
             ],
           ),
-        if (mapTargets.isNotEmpty)
-          EdnaPanel(
-            key: const ValueKey('survey-map'),
-            title: tr('Worth mapping'),
-            trailing: Text(
-              '${mapTargets.where((b) => b.mapped).length} / '
-              '${mapTargets.length}',
-              style: TextStyle(color: EdnaTheme.orange),
-            ),
-            children: [
-              for (final b in mapTargets) _MapTarget(body: b, system: s),
-            ],
-          ),
-        if (bioTargets.isNotEmpty)
-          EdnaPanel(
-            key: const ValueKey('survey-bio'),
-            title: tr('Organisms to sample'),
-            trailing: Text(
-              '${bioTargets.where((b) => b.bioDone).length} / '
-              '${bioTargets.length}',
-              style: TextStyle(color: EdnaTheme.orange),
-            ),
-            children: [
-              for (final b in bioTargets) _BioTarget(body: b, system: s),
-            ],
-          ),
-        if (s.bodies.any((b) => b.scanned))
-          EdnaPanel(
-            key: const ValueKey('survey-bodies'),
-            title: tr('Bodies'),
-            children: [
-              SizedBox(
-                height: 86,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (final b in s.bodies)
-                      if (b.scanned) _BodyChip(body: b, system: s),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        if (mapTargets.isNotEmpty)
+        if (panels.length == 2)
+          LayoutBuilder(
+            builder: (final context, final constraints) {
+              if (constraints.maxWidth < 680) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: panels,
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 2, child: panels[0]),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 3, child: panels[1]),
+                ],
+              );
+            },
+          )
+        else
+          ...panels,
+        if (estimates.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              tr(
-                'Values are estimates from the community formula, not the '
-                "game's numbers.",
-              ),
+              estimates.join(' '),
+              key: const ValueKey('survey-estimates'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -176,7 +210,7 @@ class _StepBar extends StatelessWidget {
     (SurveyStep.honk, Icons.campaign, 'Honk'),
     (SurveyStep.fss, Icons.radar, 'Scan'),
     (SurveyStep.map, Icons.travel_explore, 'Map'),
-    (SurveyStep.bio, Icons.biotech, 'Sample'),
+    (SurveyStep.bio, Icons.biotech, 'Bio'),
   ];
 
   @override
@@ -270,6 +304,8 @@ class _StepDot extends StatelessWidget {
 
 // --- Honk ---
 
+const _progressDiameter = 88.0;
+
 /// Rings going out from the ship, like the discovery scanner's pulse.
 class _HonkPrompt extends StatefulWidget {
   const _HonkPrompt();
@@ -304,38 +340,42 @@ class _HonkPromptState extends State<_HonkPrompt>
   }
 
   @override
-  Widget build(final BuildContext context) => Column(
+  Widget build(final BuildContext context) => Row(
     key: const ValueKey('survey-honk'),
     children: [
-      SizedBox(
-        height: 150,
+      SizedBox.square(
+        dimension: _progressDiameter,
         child: AnimatedBuilder(
           animation: _pulse,
           builder: (final context, _) => CustomPaint(
-            size: const Size.fromHeight(150),
             painter: _PulsePainter(_pulse.value, EdnaTheme.orange),
             child: Center(
-              child: Icon(Icons.campaign, size: 40, color: EdnaTheme.orange),
+              child: Icon(Icons.campaign, size: 28, color: EdnaTheme.orange),
             ),
           ),
         ),
       ),
-      Text(
-        tr('Honk!'),
-        style: TextStyle(
-          color: EdnaTheme.orange,
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 3,
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr('Honk!'),
+              style: TextStyle(
+                color: EdnaTheme.orange,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              tr(
+                'Fire the discovery scanner to find out how many bodies the '
+                'system has.',
+              ),
+            ),
+          ],
         ),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        tr(
-          'Fire the discovery scanner to find out how many bodies the '
-          'system has.',
-        ),
-        textAlign: TextAlign.center,
       ),
     ],
   );
@@ -351,11 +391,12 @@ class _PulsePainter extends CustomPainter {
   void paint(final Canvas canvas, final Size size) {
     final center = size.center(Offset.zero);
     final maxR = size.shortestSide / 2;
+    const minR = 19.0;
     for (var i = 0; i < 3; i++) {
       final p = (t + i / 3) % 1;
       canvas.drawCircle(
         center,
-        28 + p * (maxR - 28),
+        minR + p * (maxR - minR),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
@@ -364,7 +405,7 @@ class _PulsePainter extends CustomPainter {
     }
     canvas.drawCircle(
       center,
-      28,
+      minR,
       Paint()..color = color.withValues(alpha: 0.12),
     );
   }
@@ -383,17 +424,17 @@ class _ScanProgress extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final s = survey;
+    final scanned = s.scanned;
     final total = s.bodyCount;
     final fraction = total == null || total == 0
         ? (s.fssDone ? 1.0 : 0.0)
-        : (s.scanned / total).clamp(0.0, 1.0);
+        : (scanned / total).clamp(0.0, 1.0);
     final orange = EdnaTheme.orange;
     return Row(
       key: const ValueKey('survey-progress'),
       children: [
-        SizedBox(
-          width: 120,
-          height: 120,
+        SizedBox.square(
+          dimension: _progressDiameter,
           child: CustomPaint(
             painter: _RingPainter(
               fraction,
@@ -402,28 +443,31 @@ class _ScanProgress extends StatelessWidget {
               total ?? 0,
             ),
             child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    total == null ? '${s.scanned}' : '${s.scanned}/$total',
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    total == null ? '$scanned' : '$scanned/$total',
                     key: const ValueKey('survey-count'),
+                    semanticsLabel: total == null
+                        ? '$scanned ${tr('bodies')}'
+                        : tr('{scanned} of {total} bodies', {
+                            'scanned': scanned,
+                            'total': total,
+                          }),
                     style: TextStyle(
-                      fontSize: 26,
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: s.fssDone ? EdnaTheme.ok : orange,
                     ),
                   ),
-                  Text(
-                    tr('bodies'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+                ),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -440,19 +484,10 @@ class _ScanProgress extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 6),
-              if (s.nonBodyCount case final n? when n > 0)
+              if (s.nonBodyCount case final n? when n > 0) ...[
+                const SizedBox(height: 4),
                 Text(
                   tr('{count} other signals', {'count': n}),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              if (s.fssDone) ...[
-                Text(
-                  tr('{count} worth mapping', {'count': s.mapTargets.length}),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                Text(
-                  tr('{count} with organisms', {'count': s.bioTargets.length}),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -786,6 +821,7 @@ class _BioTarget extends StatelessWidget {
   Widget build(final BuildContext context) {
     final b = body;
     final small = Theme.of(context).textTheme.bodySmall;
+    final candidates = b.possibleSpecies;
     return Opacity(
       opacity: b.bioDone ? 0.55 : 1,
       child: Padding(
@@ -800,21 +836,34 @@ class _BioTarget extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Text(
+                    shortBodyName(b, system),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Wrap(
+                    spacing: 12,
                     children: [
-                      Expanded(
-                        child: Text(
-                          shortBodyName(b, system),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
                       Text(
                         tr('{done} of {total} analysed', {
                           'done': b.analysed,
                           'total': b.bio,
                         }),
                         style: TextStyle(
-                          color: b.bioDone ? EdnaTheme.ok : EdnaTheme.orange,
+                          color: b.analysed >= b.bio
+                              ? EdnaTheme.ok
+                              : EdnaTheme.orange,
+                          fontSize: 12,
+                        ),
+                      ),
+                      Text(
+                        tr('{done} of {total} logged in Codex', {
+                          'done': b.codexScanned,
+                          'total': b.bio,
+                        }),
+                        style: TextStyle(
+                          color: b.codexScanned >= b.bio
+                              ? EdnaTheme.ok
+                              : EdnaTheme.orange,
                           fontSize: 12,
                         ),
                       ),
@@ -826,41 +875,133 @@ class _BioTarget extends StatelessWidget {
                           ? tr('Genera not known yet.')
                           : tr('Map it to learn its genera.'),
                       style: small,
-                    )
-                  else
-                    for (final g in b.genuses)
-                      Padding(
-                        key: ValueKey('survey-genus-${b.id}-${g.id}'),
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Row(
-                          children: [
-                            Expanded(child: Text(g.name)),
-                            for (var i = 1; i <= 3; i++)
-                              Container(
-                                width: 10,
-                                height: 10,
-                                margin: const EdgeInsets.only(left: 4),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: g.samples >= i
-                                      ? (g.done
-                                            ? EdnaTheme.ok
-                                            : EdnaTheme.orange)
-                                      : Colors.transparent,
-                                  border: Border.all(
-                                    color: g.done
-                                        ? EdnaTheme.ok
-                                        : EdnaTheme.orange,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                    ),
+                  for (final g in b.genuses)
+                    _BioSignal(
+                      key: ValueKey(
+                        'survey-genus-${b.id}-${g.id}${g.symbol ?? ''}',
                       ),
+                      organism: g,
+                      candidates: candidates.where(
+                        (final s) => s.genus == bioSymbol(g.id),
+                      ),
+                    ),
+                  if (candidates.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      tr('Possible species'),
+                      style: small?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    for (final s in candidates)
+                      Text(
+                        '${s.name} · ${formatCredits(s.value)}',
+                        style: small,
+                      ),
+                  ],
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BioSignal extends StatelessWidget {
+  const _BioSignal({
+    super.key,
+    required this.organism,
+    required this.candidates,
+  });
+
+  final SurveyGenus organism;
+  final Iterable<BioSpecies> candidates;
+
+  String? get _payout {
+    final g = organism;
+    if (g.species case final s?) return formatCredits(s.value);
+    if (g.symbol != null) return null;
+    final species = candidates.isEmpty ? speciesOfGenus(g.id) : candidates;
+    if (species.isEmpty) return null;
+    final values = species.map((final s) => s.value);
+    final low = values.reduce(math.min);
+    final high = values.reduce(math.max);
+    return low == high
+        ? tr('≈ {credits}', {'credits': formatCredits(low)})
+        : '${formatNumber(low)}–${formatCredits(high)}';
+  }
+
+  @override
+  Widget build(final BuildContext context) {
+    final g = organism;
+    final color = g.done ? EdnaTheme.ok : EdnaTheme.orange;
+    final payout = _payout;
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(g.identifiedName ?? g.species?.name ?? g.name),
+                if (payout != null)
+                  Text(payout, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: g.codexScanned ? tr('Codex logged') : tr('Codex pending'),
+            child: Icon(
+              g.codexScanned ? Icons.menu_book : Icons.menu_book_outlined,
+              size: 16,
+              color: g.codexScanned ? EdnaTheme.ok : EdnaTheme.label,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Tooltip(
+            message: tr('{count}/3 samples', {'count': g.samples}),
+            child: Row(
+              children: [
+                for (var i = 1; i <= 3; i++)
+                  Container(
+                    width: 10,
+                    height: 10,
+                    margin: const EdgeInsets.only(left: 4),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: g.samples >= i ? color : Colors.transparent,
+                      border: Border.all(color: color),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BodyStrip extends StatelessWidget {
+  const _BodyStrip({required this.survey});
+
+  final SystemSurvey survey;
+
+  @override
+  Widget build(final BuildContext context) {
+    final bodies = survey.bodies.where((final body) => body.scanned).toList();
+    return Semantics(
+      label: tr('Bodies'),
+      child: SizedBox(
+        key: const ValueKey('survey-bodies'),
+        height: 52 + MediaQuery.textScalerOf(context).scale(14),
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          itemCount: bodies.length,
+          itemBuilder: (final context, final i) =>
+              _BodyChip(body: bodies[i], system: survey),
         ),
       ),
     );
@@ -874,29 +1015,34 @@ class _BodyChip extends StatelessWidget {
   final SystemSurvey system;
 
   @override
-  Widget build(final BuildContext context) => Container(
-    width: 72,
-    margin: const EdgeInsets.only(right: 6),
-    child: Column(
-      children: [
-        _BodyGlyph(body: body, size: 48),
-        const SizedBox(height: 4),
-        Text(
-          shortBodyName(body, system),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11),
-        ),
-        if (body.bio > 0 || body.mapped)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (body.bio > 0)
-                Icon(Icons.biotech, size: 12, color: EdnaTheme.ok),
-              if (body.mapped) Icon(Icons.check, size: 12, color: EdnaTheme.ok),
-            ],
+  Widget build(final BuildContext context) => Tooltip(
+    message: body.name,
+    excludeFromSemantics: true,
+    child: SizedBox(
+      width: 66,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _BodyGlyph(body: body, size: 34),
+          const SizedBox(height: 3),
+          Text(
+            shortBodyName(body, system),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11),
           ),
-      ],
+          if (body.bio > 0 || body.mapped)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (body.bio > 0)
+                  Icon(Icons.biotech, size: 12, color: EdnaTheme.ok),
+                if (body.mapped)
+                  Icon(Icons.check, size: 12, color: EdnaTheme.ok),
+              ],
+            ),
+        ],
+      ),
     ),
   );
 }

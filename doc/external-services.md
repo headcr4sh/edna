@@ -20,6 +20,7 @@ the gaps known.
 | Coriolis (link; coriolis-data generated into the app) | [coriolis.md](coriolis.md) |
 | EDEngineer (data generated into the app) | [edengineer.md](edengineer.md) |
 | Canonn (codex reference generated into the app) | [canonn.md](canonn.md) |
+| Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |
 | ICARUS Terminal (icons bundled with the app) | [icarus.md](icarus.md) |
 | Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |
 

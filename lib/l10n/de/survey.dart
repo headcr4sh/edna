@@ -5,7 +5,7 @@ const Map<String, String> deSurvey = {
   'Honk': 'Honken',
   'Scan': 'Scannen',
   'Map': 'Kartieren',
-  'Sample': 'Proben',
+  'Bio': 'Bio',
   'Honk!': 'Honken!',
   'Fire the discovery scanner to find out how many bodies the system has.':
       'Löse den Entdeckungsscanner aus, um zu erfahren, wie viele Körper das '
@@ -17,10 +17,18 @@ const Map<String, String> deSurvey = {
   'Open the Full Spectrum Scanner and find the remaining bodies.':
       'Öffne den Vollspektrum-Scanner und finde die übrigen Körper.',
   '{count} other signals': '{count} weitere Signale',
-  '{count} worth mapping': '{count} lohnen das Kartieren',
-  '{count} with organisms': '{count} mit Organismen',
   'Worth mapping': 'Lohnt das Kartieren',
-  'Organisms to sample': 'Organismen zum Beproben',
+  'Biological signals': 'Biologische Signale',
+  '{done} of {total} logged in Codex': '{done} von {total} im Codex erfasst',
+  'Possible species': 'Mögliche Arten',
+  'Codex logged': 'Im Codex erfasst',
+  'Codex pending': 'Codex-Scan ausstehend',
+  '{count}/3 samples': '{count}/3 Proben',
+  '≈ {credits}': '≈ {credits}',
+  'Species estimates use Deep Space Network habitat data. '
+          'Canonn provides base payouts before bonuses.':
+      'Die Artenschätzung nutzt Fundbedingungen von Deep Space Network. '
+      'Die Grundvergütungen vor Boni stammen von Canonn.',
   '{count} bio': '{count} Bio',
   '{count} geo': '{count} Geo',
   'First to map': 'Erstkartierung',
@@ -30,9 +38,8 @@ const Map<String, String> deSurvey = {
       'Kartiere ihn, um seine Gattungen zu erfahren.',
   'System surveyed: nothing left to do here.':
       'System erkundet: Hier gibt es nichts mehr zu tun.',
-  "Values are estimates from the community formula, not the game's numbers.":
-      'Die Werte sind Schätzungen nach der Formel der Community, nicht die '
-      'Zahlen des Spiels.',
+  'Mapping values are estimated using the community formula.':
+      'Die Kartierungswerte werden nach der Formel der Community geschätzt.',
   '{ls} ls': '{ls} Ls',
   '≈ {credits} when mapped': '≈ {credits} kartiert',
 };

@@ -42,6 +42,31 @@ Map<String, dynamic> scan(
 });
 
 const _sys = 'Col 285 Sector AB-C d1';
+const _stratum = r'$Codex_Ent_Stratum_Genus_Name;';
+const _tectonicas = r'$Codex_Ent_Stratum_07_Name;';
+const _tectonicasLime = r'$Codex_Ent_Stratum_07_K_Name;';
+
+Map<String, dynamic> oxygenWorld() => {
+  ...scan(2, '$_sys 2', planet: 'High metal content body', landable: true),
+  'AtmosphereType': 'Oxygen',
+  'SurfaceTemperature': 180,
+  'SurfaceGravity': 3.0,
+};
+
+Map<String, dynamic> codex(
+  final String variant, {
+  final int body = 2,
+  final int system = _address,
+  final int? entry,
+  final String? name,
+}) => ev('CodexEntry', {
+  'SystemAddress': system,
+  'BodyID': body,
+  'EntryID': ?entry,
+  'Name': variant,
+  'Name_Localised': ?name,
+  'IsNewEntry': false,
+});
 
 Map<String, dynamic> signals(
   final int id,
@@ -161,18 +186,94 @@ void main() {
       for (final type in ['Log', 'Sample', 'Analyse']) {
         t.apply(organic(2, 'Stratum', type));
       }
+      expect(t.survey.bioTargets.single.analysed, 2);
+      expect(t.survey.bioTargets.single.bioDone, isFalse);
+      expect(t.survey.step, SurveyStep.bio);
+      t.apply(codex(r'$Codex_Ent_Bacterial_01_O_Name;'));
+      t.apply(codex(_tectonicasLime, entry: 2420702));
       expect(t.survey.bioTargets.single.bioDone, isTrue);
       expect(t.survey.step, SurveyStep.done);
     });
 
-    test('a later Log does not undo an analysed genus', () {
-      final t = surveyed();
-      t.apply(organic(2, 'Bacterial', 'Analyse'));
-      t.apply(organic(2, 'Bacterial', 'Log'));
+    test('FSS candidates use the scan and are narrowed by mapped genera', () {
+      final t = surveyed()
+        ..apply(signals(2, 2))
+        ..apply(oxygenWorld());
+      SurveyBody body() => t.survey.bioTargets.single;
+      expect(body().genuses, isEmpty);
+      expect(body().possibleSpecies.map((final s) => (s.name, s.value)), [
+        ('Bacterium Volu', 7774700),
+        ('Stratum Tectonicas', 19010800),
+      ]);
+      t.apply({...oxygenWorld(), 'SurfaceTemperature': 160});
+      expect(body().possibleSpecies.map((final s) => s.name), [
+        'Bacterium Volu',
+      ]);
+      t
+        ..apply(oxygenWorld())
+        ..apply(
+          signals(2, 2, [
+            {'Genus': _stratum, 'Genus_Localised': 'Stratum'},
+          ]),
+        );
+      expect(body().possibleSpecies.single.name, 'Stratum Tectonicas');
+      t.apply({
+        ...organic(2, 'Stratum', 'Log'),
+        'Species': _tectonicas,
+        'Species_Localised': 'Stratum Tectonicas',
+      });
+      expect(body().possibleSpecies, isEmpty);
+      expect(body().genuses.single.species?.value, 19010800);
+      expect(body().genuses.single.codexScanned, isFalse);
+    });
+
+    test('Codex can identify a variant before the DSS and genetic sampler', () {
+      final t = surveyed()..apply(signals(2, 1));
+      SurveyBody body() => t.survey.bioTargets.single;
+      expect(t.apply(codex(_tectonicasLime, system: 999)), isFalse);
       expect(
-        t.survey.bodies.firstWhere((b) => b.id == 2).genuses.single.samples,
-        3,
+        t.apply(codex(r'$Codex_Ent_Green_Water_Giant_Name;', entry: 1200102)),
+        isFalse,
       );
+      expect(body().genuses, isEmpty);
+      final entry = codex(
+        _tectonicasLime,
+        name: 'Stratum Tectonicas - Limette',
+      );
+      expect(t.apply(entry), isTrue);
+      expect(t.apply(entry), isFalse);
+      expect(body().codexScanned, 1);
+      expect(body().analysed, 0);
+      t
+        ..apply(
+          signals(2, 1, [
+            {'Genus': _stratum, 'Genus_Localised': 'Stratum'},
+          ]),
+        )
+        ..apply({
+          ...organic(2, 'Stratum', 'Sample'),
+          'Species': _tectonicas,
+          'Species_Localised': 'Stratum Tectonicas',
+        });
+      final organism = body().genuses.single;
+      expect(organism.identifiedName, 'Stratum Tectonicas - Limette');
+      expect(organism.codexScanned, isTrue);
+      expect(organism.samples, 2);
+      t.apply({
+        ...organic(2, 'Stratum', 'Analyse'),
+        'Variant': _tectonicasLime,
+        'WasLogged': false,
+      });
+      expect(body().bioDone, isTrue);
+    });
+
+    test('WasLogged records Codex progress without undoing analysis', () {
+      final t = surveyed()
+        ..apply(organic(2, 'Bacterial', 'Analyse'))
+        ..apply({...organic(2, 'Bacterial', 'Log'), 'WasLogged': true});
+      final organism = t.survey.bioTargets.single.genuses.single;
+      expect(organism.samples, 3);
+      expect(organism.codexScanned, isTrue);
     });
 
     test('other systems are left out; a jump starts a new survey', () {
@@ -197,7 +298,11 @@ void main() {
     });
 
     test('the survey survives the way to the clients', () {
-      final survey = surveyed().survey;
+      final survey =
+          (surveyed()
+                ..apply(oxygenWorld())
+                ..apply(codex(_tectonicasLime)))
+              .survey;
       expect(
         SystemSurvey.tryFromJson(survey.toJson()).toJson(),
         survey.toJson(),
@@ -220,14 +325,27 @@ void main() {
         )!.sections,
       );
       expect(storage.survey.scanned, 4);
+      final bio = storage.survey.bioTargets.single;
+      expect(bio.genuses.single.codexScanned, isTrue);
+      expect(bio.genuses.single.species?.value, 19010800);
+      expect(bio.possibleSpecies.single.name, 'Bacterium Volu');
       StateSections.instance.applyAll(null);
       expect(storage.survey.isEmpty, isTrue);
     });
   });
 
   group('page', () {
-    Future<void> show(final WidgetTester tester, final SystemSurvey s) async {
-      tester.view.physicalSize = const Size(360, 640);
+    final vertical = find.byWidgetPredicate(
+      (final widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
+
+    Future<void> show(
+      final WidgetTester tester,
+      final SystemSurvey s, {
+      final Size size = const Size(360, 640),
+    }) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
@@ -264,12 +382,96 @@ void main() {
       expect(find.text('4/4'), findsOneWidget);
       expect(find.text('All bodies found'), findsOneWidget);
       expect(find.byKey(const ValueKey('survey-map-1')), findsOneWidget);
+      final bodies = find.byKey(const ValueKey('survey-bodies'));
+      final progress = find.byKey(const ValueKey('survey-progress'));
+      final ring = find.descendant(
+        of: progress,
+        matching: find.byType(CustomPaint),
+      );
+      final count = find.byKey(const ValueKey('survey-count'));
+      expect(
+        tester.getCenter(count),
+        offsetMoreOrLessEquals(tester.getCenter(ring)),
+      );
+      expect(
+        find.descendant(of: progress, matching: find.text('bodies')),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(bodies).dy,
+        greaterThan(tester.getTopLeft(progress).dy),
+      );
+      final map = find.byKey(const ValueKey('survey-map'));
+      final bio = find.byKey(const ValueKey('survey-bio'));
+      expect(tester.getTopLeft(bio).dy, greaterThan(tester.getTopLeft(map).dy));
       await tester.scrollUntilVisible(
         find.byKey(
           const ValueKey(r'survey-genus-2-$Codex_Ent_Bacterial_Genus_Name;'),
         ),
         200,
+        scrollable: vertical,
       );
+      expect(find.text('0 of 2 analysed'), findsOneWidget);
+      expect(find.text('0 of 2 logged in Codex'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('wide layout puts bodies and targets side by side', (
+      tester,
+    ) async {
+      final t = surveyed()..apply(oxygenWorld());
+      await show(tester, t.survey, size: const Size(920, 640));
+      final bodies = find.byKey(const ValueKey('survey-bodies'));
+      final progress = find.byKey(const ValueKey('survey-progress'));
+      final hero = find.byKey(const ValueKey('survey-hero'));
+      expect(find.descendant(of: hero, matching: bodies), findsOneWidget);
+      expect(
+        tester.getTopLeft(bodies).dx,
+        greaterThan(tester.getTopRight(progress).dx),
+      );
+      final map = find.byKey(const ValueKey('survey-map'));
+      final bio = find.byKey(const ValueKey('survey-bio'));
+      expect(tester.getTopLeft(bio).dy, tester.getTopLeft(map).dy);
+      expect(
+        tester.getTopLeft(bio).dx,
+        greaterThan(tester.getTopRight(map).dx),
+      );
+      final estimates = find.byKey(const ValueKey('survey-estimates'));
+      expect(
+        tester.getTopLeft(estimates).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(bio).dy),
+      );
+      expect(
+        tester.getTopLeft(estimates).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(map).dy),
+      );
+      final text = tester.widget<Text>(estimates).data;
+      expect(text, contains('Mapping values are estimated'));
+      expect(text, contains('Canonn provides base payouts'));
+    });
+
+    testWidgets('predictions and progress show the species and base payouts', (
+      tester,
+    ) async {
+      final t = surveyed()..apply(oxygenWorld());
+      await show(tester, t.survey);
+      await tester.scrollUntilVisible(
+        find.text('Possible species'),
+        160,
+        scrollable: vertical,
+      );
+      expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsOneWidget);
+      t.apply(codex(_tectonicasLime));
+      await show(tester, t.survey);
+      await tester.scrollUntilVisible(
+        find.text('Stratum Tectonicas - Lime'),
+        160,
+        scrollable: vertical,
+      );
+      expect(find.text('19,010,800 CR'), findsOneWidget);
+      expect(find.byTooltip('Codex logged'), findsOneWidget);
+      expect(find.byTooltip('0/3 samples'), findsOneWidget);
+      expect(find.text('1 of 2 logged in Codex'), findsOneWidget);
       expect(find.text('0 of 2 analysed'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

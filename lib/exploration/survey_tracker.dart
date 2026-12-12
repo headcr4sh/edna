@@ -1,3 +1,6 @@
+import 'package:edna/codex/canonn_catalogue.dart';
+import 'package:edna/exploration/bio_catalogue.dart';
+import 'package:edna/exploration/bio_prediction.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
 
@@ -13,16 +16,23 @@ enum SurveyStep {
   /// Map the bodies worth it with the Detailed Surface Scanner.
   map,
 
-  /// Land and sample the organisms found.
+  /// Log the organisms in the Codex and collect their samples.
   bio,
 
   /// Nothing left to do here.
   done,
 }
 
-/// One organism genus on a body, and how far its sampling got.
+/// One biological signal on a body and its journal-confirmed progress.
 class SurveyGenus {
-  const SurveyGenus({required this.id, required this.name, this.samples = 0});
+  const SurveyGenus({
+    required this.id,
+    required this.name,
+    this.samples = 0,
+    this.symbol,
+    this.identifiedName,
+    this.codexScanned = false,
+  });
 
   /// The journal's symbol (`$Codex_Ent_Bacterial_Genus_Name;`): what
   /// `SAASignalsFound` and `ScanOrganic` have in common.
@@ -32,9 +42,29 @@ class SurveyGenus {
   /// 0 to 3: logged, sampled, analysed.
   final int samples;
 
+  /// The variant or species symbol, once identified by a scan.
+  final String? symbol;
+
+  /// The identified species or variant in the language of the game.
+  final String? identifiedName;
+
+  /// Whether this signal was logged for the Codex on this body.
+  final bool codexScanned;
+
+  /// Whether the genetic sampling is complete.
   bool get done => samples >= 3;
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 's': samples};
+  /// The identified species and its reference value, when catalogued.
+  BioSpecies? get species => bioSpecies(symbol);
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    's': samples,
+    'symbol': ?symbol,
+    'identifiedName': ?identifiedName,
+    if (codexScanned) 'codexScanned': true,
+  };
 
   static SurveyGenus? tryFromJson(final Object? j) =>
       j is Map && j['id'] is String && j['name'] is String
@@ -42,6 +72,11 @@ class SurveyGenus {
           id: j['id'] as String,
           name: j['name'] as String,
           samples: (j['s'] as num?)?.toInt() ?? 0,
+          symbol: j['symbol'] is String ? j['symbol'] as String : null,
+          identifiedName: j['identifiedName'] is String
+              ? j['identifiedName'] as String
+              : null,
+          codexScanned: j['codexScanned'] == true,
         )
       : null;
 }
@@ -64,6 +99,8 @@ class SurveyBody {
     this.bio = 0,
     this.geo = 0,
     this.genuses = const [],
+    this.generaKnown = false,
+    this.predictedSpecies = const [],
   });
 
   final int id;
@@ -94,6 +131,33 @@ class SurveyBody {
   /// The genera of the biological signals, known once the body is mapped.
   final List<SurveyGenus> genuses;
 
+  /// Whether detailed surface scanning reported the genera.
+  final bool generaKnown;
+
+  /// English catalogue names matching the planet's scan and habitat rules.
+  final List<String> predictedSpecies;
+
+  /// Habitat matches still compatible with the organic signals on this body.
+  List<BioSpecies> get possibleSpecies {
+    final open = {
+      for (final g in genuses)
+        if (g.symbol == null) bioSymbol(g.id),
+    };
+    final identified = {
+      for (final g in genuses)
+        if (g.symbol != null) bioSymbol(g.id),
+    };
+    return [
+      for (final name in predictedSpecies)
+        if (bioSpeciesByName[name] case final candidate?)
+          if (open.contains(candidate.genus) ||
+              (!generaKnown &&
+                  genuses.length < bio &&
+                  !identified.contains(candidate.genus)))
+            candidate,
+    ];
+  }
+
   String get _class => (subType ?? '').toLowerCase();
 
   /// The classes which are worth mapping for their own sake.
@@ -106,11 +170,15 @@ class SurveyBody {
   /// Whether mapping it pays, or is needed to find its organisms.
   bool get worthMapping => !star && (valuableClass || terraformable || bio > 0);
 
-  /// Every organism of the body analysed.
+  /// Every biological signal has its Codex scan and its analysis.
   bool get bioDone =>
-      bio > 0 && genuses.length >= bio && genuses.every((final g) => g.done);
+      bio > 0 &&
+      genuses.length >= bio &&
+      genuses.every((final g) => g.done && g.codexScanned);
 
   int get analysed => genuses.where((final g) => g.done).length;
+
+  int get codexScanned => genuses.where((final g) => g.codexScanned).length;
 
   SurveyBody copyWith({
     final String? name,
@@ -127,6 +195,8 @@ class SurveyBody {
     final int? bio,
     final int? geo,
     final List<SurveyGenus>? genuses,
+    final bool? generaKnown,
+    final List<String>? predictedSpecies,
   }) => SurveyBody(
     id: id,
     name: name ?? this.name,
@@ -143,6 +213,8 @@ class SurveyBody {
     bio: bio ?? this.bio,
     geo: geo ?? this.geo,
     genuses: genuses ?? this.genuses,
+    generaKnown: generaKnown ?? this.generaKnown,
+    predictedSpecies: predictedSpecies ?? this.predictedSpecies,
   );
 
   Map<String, Object?> toJson() => {
@@ -161,12 +233,15 @@ class SurveyBody {
     if (bio > 0) 'bio': bio,
     if (geo > 0) 'geo': geo,
     if (genuses.isNotEmpty) 'genuses': [for (final g in genuses) g.toJson()],
+    if (generaKnown) 'generaKnown': true,
+    if (predictedSpecies.isNotEmpty) 'predictedSpecies': predictedSpecies,
   };
 
   static SurveyBody? tryFromJson(final Object? j) {
     if (j is! Map || j['id'] is! int || j['name'] is! String) return null;
     int? i(final String k) => (j[k] as num?)?.toInt();
     final genuses = j['genuses'];
+    final predicted = j['predictedSpecies'];
     return SurveyBody(
       id: j['id'] as int,
       name: j['name'] as String,
@@ -185,6 +260,12 @@ class SurveyBody {
       genuses: [
         if (genuses is List)
           for (final g in genuses) ?SurveyGenus.tryFromJson(g),
+      ],
+      generaKnown: j['generaKnown'] == true,
+      predictedSpecies: [
+        if (predicted is List)
+          for (final name in predicted)
+            if (name is String) name,
       ],
     );
   }
@@ -282,7 +363,7 @@ class SystemSurvey {
 /// Folds the exploration events of the system the player is in into a
 /// [SystemSurvey]: `FSDJump`, `CarrierJump` and `Location` start a new one for
 /// another system; `FSSDiscoveryScan` (the honk), `Scan`, `FSSAllBodiesFound`,
-/// `FSSBodySignals`, `SAAScanComplete`, `SAASignalsFound` and `ScanOrganic`
+/// `FSSBodySignals`, `SAAScanComplete`, `SAASignalsFound`, `CodexEntry` and `ScanOrganic`
 /// fill it. Events of other systems (by `SystemAddress`) are left out.
 class SurveyTracker {
   SystemSurvey _survey = const SystemSurvey();
@@ -341,6 +422,70 @@ class SurveyTracker {
     return (bio, geo);
   }
 
+  void _recordOrganism(
+    final int bodyId,
+    final String genus, {
+    final String? genusName,
+    final String? symbol,
+    final String? name,
+    final int samples = 0,
+    final bool codexScanned = false,
+  }) {
+    final body = _body(bodyId, null);
+    final signals = [...body.genuses];
+    final species = bioSpecies(symbol);
+    final key = species?.genus ?? bioSymbol(genus);
+    final matches = [
+      for (final (i, signal) in signals.indexed)
+        if ((signal.species?.genus ?? bioSymbol(signal.id)) == key) i,
+    ];
+    int match(final bool Function(SurveyGenus) test) =>
+        matches.firstWhere((final i) => test(signals[i]), orElse: () => -1);
+    var at = match(
+      (final g) => g.symbol?.toLowerCase() == symbol?.toLowerCase(),
+    );
+    if (at < 0 && symbol != null) {
+      // Join events that name the same organism at different detail levels.
+      at = match(
+        (final g) =>
+            species != null &&
+            g.species == species &&
+            (bioSymbol(g.symbol!) == bioSymbol(symbol) ||
+                bioCodexEntry(g.symbol!) == null ||
+                bioCodexEntry(symbol) == null),
+      );
+    }
+    if (at < 0) at = match((final g) => g.symbol == null);
+    if (at < 0 && symbol == null && matches.length == 1) at = matches.single;
+    final previous = at < 0 ? null : signals[at];
+    final usePreviousVariant =
+        previous?.symbol != null &&
+        bioCodexEntry(previous!.symbol!) != null &&
+        (symbol == null || bioCodexEntry(symbol) == null);
+    final next = SurveyGenus(
+      id: previous?.id ?? genus,
+      name: genusName ?? previous?.name ?? name ?? genus,
+      symbol: usePreviousVariant ? previous.symbol : symbol ?? previous?.symbol,
+      identifiedName: usePreviousVariant
+          ? previous.identifiedName ?? name
+          : name ?? previous?.identifiedName,
+      samples: previous == null || samples > previous.samples
+          ? samples
+          : previous.samples,
+      codexScanned: codexScanned || previous?.codexScanned == true,
+    );
+    if (at < 0) {
+      signals.add(next);
+    } else {
+      signals[at] = next;
+    }
+    _bodies[bodyId] = body.copyWith(
+      genuses: signals,
+      bio: body.bio < signals.length ? signals.length : null,
+    );
+    _publish();
+  }
+
   /// Takes the journal event [j] into account; returns whether the survey
   /// changed.
   bool apply(final Map<String, dynamic> j) {
@@ -391,6 +536,9 @@ class SurveyTracker {
             scan,
             firstMapped: scan.wasMapped == false,
           ),
+          predictedSpecies: scan.atmosphere == null
+              ? null
+              : predictBioSpecies(scan),
         );
         _publish();
       case 'FSSBodySignals' || 'SAASignalsFound':
@@ -398,23 +546,28 @@ class SurveyTracker {
         if (!_here(j) || id == null) return false;
         final (bio, geo) = _signals(j['Signals']);
         final body = _body(id, _s(j['BodyName']));
-        final known = {for (final g in body.genuses) g.id: g};
         final genuses = j['Genuses'];
+        final reported = [
+          if (genuses is List)
+            for (final g in genuses)
+              if (g is Map)
+                if (_s(g['Genus']) case final id?)
+                  SurveyGenus(id: id, name: _s(g['Genus_Localised']) ?? id),
+        ];
+        final known = {
+          for (final g in body.genuses) g.species?.genus ?? bioSymbol(g.id),
+        };
+        final signals = [
+          ...body.genuses,
+          for (final g in reported)
+            if (known.add(bioSymbol(g.id))) g,
+        ];
         _bodies[id] = body.copyWith(
-          bio: bio,
+          name: _s(j['BodyName']),
+          bio: bio < signals.length ? signals.length : bio,
           geo: geo,
-          genuses: genuses is! List
-              ? null
-              : [
-                  for (final g in genuses)
-                    if (g is Map)
-                      if (_s(g['Genus']) case final gid?)
-                        known[gid] ??
-                            SurveyGenus(
-                              id: gid,
-                              name: _s(g['Genus_Localised']) ?? gid,
-                            ),
-                ],
+          genuses: signals,
+          generaKnown: reported.isNotEmpty ? true : null,
         );
         _publish();
       case 'SAAScanComplete':
@@ -433,22 +586,49 @@ class SurveyTracker {
           _ => 0,
         };
         if (samples == 0) return false;
-        final body = _body(id, null);
-        final name = _s(j['Genus_Localised']) ?? genus;
-        final genuses = [...body.genuses];
-        final at = genuses.indexWhere((final g) => g.id == genus);
-        final next = SurveyGenus(id: genus, name: name, samples: samples);
-        if (at < 0) {
-          genuses.add(next);
-        } else if (genuses[at].samples < samples) {
-          genuses[at] = next;
-        }
-        _bodies[id] = body.copyWith(
-          genuses: genuses,
-          // Sampling tells there is life even without the signal scan.
-          bio: body.bio < genuses.length ? genuses.length : null,
+        _recordOrganism(
+          id,
+          genus,
+          genusName: _s(j['Genus_Localised']),
+          symbol: _s(j['Variant']) ?? _s(j['Species']),
+          name: _s(j['Variant_Localised']) ?? _s(j['Species_Localised']),
+          samples: samples,
+          codexScanned: j['WasLogged'] == true,
         );
-        _publish();
+      case 'CodexEntry':
+        final id = _i(j['BodyID']);
+        if (!_here(j) || id == null) return false;
+        final symbol = _s(j['Name']);
+        final entry =
+            canonnCodex[_i(j['EntryID'])] ??
+            (symbol == null ? null : bioCodexEntry(symbol));
+        if (entry == null) {
+          // A variant newer than the catalogue can still match a sampled one.
+          final known = _bodies[id]?.genuses
+              .where(
+                (final g) =>
+                    symbol != null &&
+                    g.symbol?.toLowerCase() == symbol.toLowerCase(),
+              )
+              .firstOrNull;
+          if (known == null) return false;
+          _recordOrganism(
+            id,
+            known.id,
+            symbol: symbol,
+            name: _s(j['Name_Localised']),
+            codexScanned: true,
+          );
+          break;
+        }
+        if (!isSurfaceLife(entry)) return false;
+        _recordOrganism(
+          id,
+          bioGenusOf(entry),
+          symbol: symbol ?? entry.symbol,
+          name: _s(j['Name_Localised']) ?? entry.name,
+          codexScanned: true,
+        );
       default:
         return false;
     }

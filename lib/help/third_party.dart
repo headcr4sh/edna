@@ -110,6 +110,19 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'Community data, no licence stated',
     url: 'https://canonn.science',
   ),
+  ThirdPartyCredit(
+    name: 'Exobiology habitat observations',
+    author: 'Deep Space Network',
+    license: 'Website',
+    url:
+        'https://ed-dsn.net/en/conditions-of-emergence-of-exobiological-species-on-planets-a-atmosphere-fine/',
+  ),
+  ThirdPartyCredit(
+    name: 'Exploration Helper',
+    author: 'Klaus Reimer',
+    license: 'MIT',
+    url: 'https://github.com/kayahr/exploration-helper',
+  ),
   // The ship modules, materials and commodities (lib/ship/module_catalogue.dart,
   // lib/materials/material_catalogue.dart,
   // lib/codex/fdev_catalogue.dart) are generated from it.

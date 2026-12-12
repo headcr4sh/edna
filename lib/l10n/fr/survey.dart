@@ -5,7 +5,7 @@ const Map<String, String> frSurvey = {
   'Honk': 'Honk',
   'Scan': 'Scanner',
   'Map': 'Cartographier',
-  'Sample': 'Échantillonner',
+  'Bio': 'Bio',
   'Honk!': 'Honk !',
   'Fire the discovery scanner to find out how many bodies the system has.':
       'Déclenchez le scanner de découverte pour savoir combien de corps '
@@ -18,10 +18,19 @@ const Map<String, String> frSurvey = {
       'Ouvrez le scanner à spectre complet (FSS) et trouvez les corps '
       'restants.',
   '{count} other signals': '{count} autres signaux',
-  '{count} worth mapping': '{count} à cartographier',
-  '{count} with organisms': '{count} avec organismes',
   'Worth mapping': 'À cartographier',
-  'Organisms to sample': 'Organismes à échantillonner',
+  'Biological signals': 'Signaux biologiques',
+  '{done} of {total} logged in Codex':
+      '{done} sur {total} enregistrés dans le Codex',
+  'Possible species': 'Espèces possibles',
+  'Codex logged': 'Enregistré dans le Codex',
+  'Codex pending': 'Scan pour le Codex en attente',
+  '{count}/3 samples': '{count}/3 échantillons',
+  '≈ {credits}': '≈ {credits}',
+  'Species estimates use Deep Space Network habitat data. '
+          'Canonn provides base payouts before bonuses.':
+      'Les espèces sont estimées selon les conditions de Deep Space Network. '
+      'Canonn fournit les valeurs de base avant les bonus.',
   '{count} bio': '{count} bio',
   '{count} geo': '{count} géo',
   'First to map': 'Premier à cartographier',
@@ -30,9 +39,8 @@ const Map<String, String> frSurvey = {
   'Map it to learn its genera.': 'Cartographiez-le pour connaître ses genres.',
   'System surveyed: nothing left to do here.':
       'Système relevé : plus rien à faire ici.',
-  "Values are estimates from the community formula, not the game's numbers.":
-      'Les valeurs sont des estimations selon la formule de la communauté, '
-      'pas les chiffres du jeu.',
+  'Mapping values are estimated using the community formula.':
+      'Les valeurs de cartographie sont estimées avec la formule de la communauté.',
   '{ls} ls': '{ls} sl',
   '≈ {credits} when mapped': '≈ {credits} une fois cartographié',
 };

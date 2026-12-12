@@ -50,6 +50,14 @@
   source: https://canonn.science (the codex reference of the Canonn API)
   author: Canonn Interstellar Research Group
   license: none stated; used with credit, see doc/canonn.md
+- filename: lib/exploration/bio_prediction.dart
+  source: https://ed-dsn.net/en/conditions-of-emergence-of-exobiological-species-on-planets-a-atmosphere-fine/
+  author: Deep Space Network
+  license: game facts used with credit, see doc/deep-space-network.md
+- filename: lib/exploration/survey_tracker.dart (independent Codex and sampling progress)
+  source: https://github.com/kayahr/exploration-helper
+  author: Klaus Reimer
+  license: MIT upstream; inspiration
 - filename: (web client) fonts/fallback/**, fetched at build time by tool/web_fallback_fonts.cmake
   source: https://fonts.google.com (Noto fonts, Roboto)
   author: The Noto Project Authors, Adobe, Google, The Roboto Project Authors
