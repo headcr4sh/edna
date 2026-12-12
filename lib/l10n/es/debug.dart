@@ -32,11 +32,12 @@ const Map<String, String> esDebug = {
   'Unresolved': 'Sin resolver',
   'What E.D.N.A. says, and every request to the services it talks to '
           'with the answer. API keys and tokens are never shown. The log is '
-          'kept for a while, but never takes more than 100 MB.':
+          'kept for a while, but never takes more than 100 MB. A client talks '
+          'to its server alone and shows the log of its server too.':
       'Lo que dice E.D.N.A., y cada solicitud a los servicios con los que '
       'habla, con la respuesta. Las claves de API y los tokens nunca se '
       'muestran. El registro se guarda durante un tiempo, pero nunca ocupa '
-      'más de 100 MB.',
+      'más de 100 MB. Un cliente solo habla con su servidor y muestra también el registro de este.',
   'The errors since E.D.N.A. was started, the latest first. An error '
           'which happened more than once is listed once, with how often.':
       'Los errores desde que se inició E.D.N.A., los más recientes primero. '
@@ -86,4 +87,10 @@ const Map<String, String> esDebug = {
   'Newest first - show the oldest first':
       'Más recientes primero - mostrar los más antiguos primero',
   'The newest {n} entries.': 'Las {n} entradas más recientes.',
+  'The E.D.N.A. server': 'El servidor E.D.N.A.',
+  'Read the log of the server again': 'Volver a leer el registro del servidor',
+  'The log of the E.D.N.A. server, as it sends it.':
+      'El registro del servidor E.D.N.A., tal como lo envía.',
+  'The log of the server cannot be read: {error}':
+      'No se puede leer el registro del servidor: {error}',
 };

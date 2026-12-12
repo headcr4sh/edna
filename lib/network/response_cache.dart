@@ -2,6 +2,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show File, Platform;
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' show join;
 import 'package:sqflite/sqflite.dart' as mobile show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
@@ -11,6 +12,42 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
         OpenDatabaseOptions,
         databaseFactoryFfi,
         sqfliteFfiInit;
+
+/// Whether an HTTP [status] refuses the request itself, so that asking again
+/// would bring the same: a 4xx, but for 408 (timeout) and 429 (too many
+/// requests), which say to ask later.
+bool isRefusal(final int status) =>
+    status >= 400 && status < 500 && status != 408 && status != 429;
+
+/// A service refused a request ([isRefusal]): the refusal is kept like an
+/// answer, see [ResponseCache.refuse], and the request not sent again while
+/// it is believed.
+class Refused extends http.ClientException {
+  Refused(this.status, final String message, [final Uri? uri])
+    : super(message, uri);
+
+  /// The HTTP status of the refusal.
+  final int status;
+}
+
+/// What to throw when [uri] answered with [status] instead of what was
+/// asked: a [Refused] if that is a refusal, else a plain failure. [reason]
+/// says what the service said about it, if anything.
+http.ClientException failureOf(
+  final Uri uri,
+  final int status, [
+  final String? reason,
+]) {
+  final message = reason ?? '${uri.host} answered $status';
+  // Without [uri]: the message names its host, never the whole address -
+  // EDSM requests carry the player's API key in theirs.
+  return isRefusal(status)
+      ? Refused(status, message)
+      : http.ClientException(message);
+}
+
+/// The key under which a cache keeps that [key] was refused.
+String refusalKey(final String key) => 'refused:$key';
 
 /// The directory of the app on Android and iOS, which have no home directory
 /// to speak of; set at startup, see `main`.
@@ -155,6 +192,17 @@ class ResponseCache {
     }
   }
 
+  /// Keeps that the service refused the request of [key] with [status]:
+  /// believed like an answer, see [refusal]. An answer kept for [key] stays,
+  /// for when nothing better is to be had.
+  Future<void> refuse(final String key, final int status) =>
+      write(refusalKey(key), <String, Object?>{'status': status});
+
+  /// The status the service refused the request of [key] with, `null` if it
+  /// did not - or longer ago than [maxAge] (by default the one of the cache).
+  Future<int?> refusal(final String key, {final Duration? maxAge}) async =>
+      (await read(refusalKey(key), maxAge: maxAge))?['status'] as int?;
+
   /// Every key this cache holds an answer for, fresh or not - what is worth
   /// asking the API about again.
   Future<List<String>> keys() async {
@@ -164,7 +212,12 @@ class ResponseCache {
     }
     try {
       final rows = await db.query(table, columns: <String>['cache_key']);
-      return rows.map((final row) => row['cache_key']! as String).toList();
+      return [
+        for (final row in rows)
+          if (row['cache_key'] case final String key
+              when !key.startsWith(refusalKey('')))
+            key,
+      ];
     } on Object catch (error) {
       debugPrint('E.D.N.A. cache: the cache cannot be listed: $error');
       return const <String>[];

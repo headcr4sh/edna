@@ -79,11 +79,24 @@ class RateLimiter {
   /// Whether the service is not to be asked now.
   bool get waiting => blockedUntil != null;
 
+  /// Told of every pause and of its end (`null`), so that a pause can be
+  /// kept over a restart, see [blockUntil].
+  void Function(DateTime? until)? onBlocked;
+
+  /// Not to ask the service before [until] - a pause of an earlier run.
+  void blockUntil(final DateTime until) {
+    if (until.isAfter(_clock()) &&
+        (_blockedUntil == null || until.isAfter(_blockedUntil!))) {
+      _blockedUntil = until;
+    }
+  }
+
   /// Forgets everything learned: for tests, and when the player enters
   /// another key, which deserves a fresh start.
   void reset() {
     _next = _notBefore = _blockedUntil = null;
     _pause = Duration.zero;
+    onBlocked?.call(null);
   }
 
   /// Waits for the next turn of a request. Throws [RateLimited] while the
@@ -156,6 +169,7 @@ class RateLimiter {
       );
     }
     final until = _blockedUntil = _clock().add(pause);
+    onBlocked?.call(until);
     debugPrint(
       'E.D.N.A. $service: asked to wait; not asked again until '
       '${until.toUtc().toIso8601String()}',

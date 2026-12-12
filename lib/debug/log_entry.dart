@@ -104,6 +104,30 @@ final class LogEntry {
       ? text
       : '${text.substring(0, max)}… [${text.length - max} more characters]';
 
+  /// This entry as JSON, for a client asking its server, see `DataKind.logs`.
+  Map<String, Object?> toJson() => {
+    'stream': stream.name,
+    'level': level.name,
+    'at': at.toUtc().toIso8601String(),
+    'message': message,
+    if (detail != null) 'detail': detail,
+  };
+
+  /// The entry [json] describes, `null` if it describes none.
+  static LogEntry? fromJson(final Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final at = DateTime.tryParse('${json['at']}');
+    final message = json['message'];
+    if (at == null || message is! String) return null;
+    return LogEntry(
+      stream: LogStream.byName(json['stream'] as String?),
+      level: LogLevel.byName(json['level'] as String?),
+      at: at.toLocal(),
+      message: message,
+      detail: json['detail'] as String?,
+    ).bounded();
+  }
+
   /// Whether [query] is found in this entry, case ignored.
   bool matches(final String query) {
     if (query.isEmpty) return true;

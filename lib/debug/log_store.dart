@@ -195,6 +195,25 @@ class LogStore extends ChangeNotifier {
     );
   }
 
+  /// The most entries a client gets at once, see [answer].
+  static const int maxAnswer = 500;
+
+  /// The entries a client asked its server for, see `DataKind.logs`.
+  Future<List<Map<String, Object?>>> answer(
+    final Map<String, Object?> params,
+  ) async => [
+    for (final entry in await query(
+      LogStream.byName(params['stream'] as String?),
+      search: '${params['search'] ?? ''}',
+      limit: ((params['limit'] as num?)?.toInt() ?? maxAnswer).clamp(
+        1,
+        maxAnswer,
+      ),
+      ascending: params['ascending'] == true,
+    ))
+      entry.toJson(),
+  ];
+
   int? _maxBytes;
 
   /// Lets the log database take at most [maxBytes], now and once opened.

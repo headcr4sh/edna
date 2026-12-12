@@ -222,9 +222,9 @@ class InaraApi {
   /// Inara otherwise, in which case it is stored for the next
   /// `inaraCacheTtl`.
   ///
-  /// `null` if Inara says nothing or refuses the question - an answer which
-  /// brought nothing is not kept, so that it is asked again on the next
-  /// occasion instead of being believed for ten minutes.
+  /// Every answer Inara gives is kept, a refusal or "no results" as well:
+  /// asking again would bring the same. `null` only if Inara did not answer
+  /// at all (no connection, a pause, see [inaraLimiter]), which is not kept.
   ///
   /// [anonymous] questions carry no commander in the header: Inara then
   /// answers about the account the key belongs to.
@@ -253,10 +253,7 @@ class InaraApi {
       commanderFrontierId = id;
     }
     final reply = replies.firstOrNull;
-    if (reply == null || !reply.isOk) {
-      return null;
-    }
-    await cache?.write(key, reply.toJson());
+    if (reply != null) await cache?.write(key, reply.toJson());
     return reply;
   }
 

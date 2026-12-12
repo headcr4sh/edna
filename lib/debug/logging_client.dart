@@ -3,20 +3,26 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:edna/debug/error_log.dart' show ErrorLog;
 import 'package:edna/debug/log_store.dart';
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:http/http.dart' as http;
 
 /// An [http.Client] which logs every request it sends, and the answer, in
-/// the stream of the service asked (see [LogStream.ofHost]).
+/// the stream of the service asked (see [LogStream.ofHost]), and refuses
+/// those this instance must not send (see [ExternalAccess.check]).
 ///
 /// Secrets - API keys, tokens, authorisation codes, cookies - are replaced
 /// by `***` before anything is logged; bodies are cut to [maxBody]. Whether
 /// the service answered goes to [ServiceHealth].
 class LoggingClient extends http.BaseClient {
-  LoggingClient(this._inner, {final LogStore? store})
+  LoggingClient(this._inner, {final LogStore? store, this.ownServer = false})
     : _store = store ?? LogStore.instance;
 
   final http.Client _inner;
+
+  /// Whether this client talks to the E.D.N.A. server of a client instance,
+  /// which [ExternalAccess.check] lets it do.
+  final bool ownServer;
   final LogStore _store;
 
   /// The most characters of a body logged.
@@ -24,7 +30,13 @@ class LoggingClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(final http.BaseRequest request) async {
-    final stream = LogStream.ofHost(request.url.host);
+    // Nothing leaves which must not: see `ExternalAccess`.
+    ExternalAccess.check(request.url, ownServer: ownServer);
+    // The E.D.N.A. server and the list of the versions allowed to run are
+    // no services of their own: what is asked of them is E.D.N.A.'s own.
+    final stream = ownServer || ExternalAccess.isKillSwitch(request.url)
+        ? LogStream.app
+        : LogStream.ofHost(request.url.host);
     final what = '${request.method} ${redactUrl(request.url)}';
     _store.add(
       stream,

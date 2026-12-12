@@ -29,6 +29,7 @@ const _inaraApiKey = 'inara.apiKey';
 const _rescueKeyPrefix = 'rescue.';
 const _inaraSendDataKey = 'inara.sendData';
 const _inaraSentUntilKey = 'inara.sentUntil';
+const _inaraPausedUntilKey = 'inara.pausedUntil';
 const _edsmSentUntilKey = 'edsm.sentUntil';
 const _edsmApiKey = 'edsm.apiKey';
 const _edsmSendDataKey = 'edsm.sendData';
@@ -459,6 +460,24 @@ class EdnaAppSettings with ChangeNotifier {
           ? _preferences.remove(_inaraSentUntilKey)
           : _preferences.setString(
               _inaraSentUntilKey,
+              until.toUtc().toIso8601String(),
+            ),
+    );
+  }
+
+  /// Until when Inara is not asked at all, after a failure or its
+  /// `Retry-After`: kept over a restart, see `Inara`.
+  DateTime? get inaraPausedUntil => _isInitialized
+      ? DateTime.tryParse(_preferences.getString(_inaraPausedUntilKey) ?? '')
+      : null;
+
+  set inaraPausedUntil(final DateTime? until) {
+    if (!_isInitialized) return;
+    unawaited(
+      until == null
+          ? _preferences.remove(_inaraPausedUntilKey)
+          : _preferences.setString(
+              _inaraPausedUntilKey,
               until.toUtc().toIso8601String(),
             ),
     );

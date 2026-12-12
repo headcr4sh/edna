@@ -3,7 +3,7 @@ description: Elite Dangerous Navigation Assistant.
 
 publish_to: 'none'
 
-version: 0.17.0
+version: 0.18.0
 
 environment:
   sdk: ">=3.12.0 <4.0.0"
@@ -21,6 +21,7 @@ dependencies:
   intl: any
   logger: ^2.8.0
   path: ^1.9.0
+  pub_semver: ^2.2.1
   sqflite: ^2.4.4
   sqflite_common_ffi: ^2.4.3
   shared_preferences: ^2.5.5

@@ -73,8 +73,8 @@ const Map<String, String> deSettings = {
   'inara.cz hands out an API key on the account page there. E.D.N.A. asks and reports with that key - it has nothing to do with the Frontier login. Without a key nothing is fetched and nothing is sent.':
       'inara.cz stellt auf der dortigen Kontoseite einen API-Schlüssel aus. E.D.N.A. fragt und meldet mit diesem Schlüssel - er hat nichts mit der Frontier-Anmeldung zu tun. Ohne Schlüssel wird nichts abgerufen und nichts gesendet.',
   'Inara API Key': 'Inara-API-Schlüssel',
-  'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Tap to ask again - an answer is kept for ten minutes.':
-      'Das Konto, zu dem der Schlüssel gehört. Sein Commander muss der des Journals sein, sonst wird nichts gesendet. Tippen, um erneut zu fragen - eine Antwort gilt zehn Minuten.',
+  'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.':
+      'Das Konto, zu dem der Schlüssel gehört. Sein Commander muss der des Journals sein, sonst wird nichts gesendet. Inara wird gefragt, solange das Senden an ist, oder wenn hier getippt wird; eine Antwort gilt acht Stunden.',
   'edsm.net hands out an API key on its settings page. E.D.N.A. uses it only once EDSM confirmed it belongs to the commander of the journal. System data of EDSM is shown without a key, too.':
       'edsm.net vergibt einen API-Schlüssel auf seiner Einstellungsseite. E.D.N.A. verwendet ihn erst, wenn EDSM bestätigt hat, dass er zum Commander des Journals gehört. Systemdaten von EDSM werden auch ohne Schlüssel angezeigt.',
   'EDSM API Key': 'EDSM-API-Schlüssel',

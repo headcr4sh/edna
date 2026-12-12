@@ -255,16 +255,23 @@ class Inara with ChangeNotifier {
     if (_checked?.key != api.apiKey || _checked?.name != (name ?? '')) {
       return commanderMatch;
     }
-    final Object? data = reply?.data;
-    if (data is! Map<String, Object?>) {
+    if (reply == null) {
+      // No answer at all: asked again later, when `inaraLimiter` lets it.
       _checked = null;
       _profileFailed(
-        reply == null
-            ? 'Inara did not answer. Check the API key and the connection.'
-            : (reply.statusText ?? 'Inara has no profile to show.'),
+        'Inara did not answer. Check the API key and the connection.',
       );
       return _setMatch(
         name == null ? CommanderMatch.noCommander : CommanderMatch.unavailable,
+      );
+    }
+    final Object? data = reply.isOk ? reply.data : null;
+    if (data is! Map<String, Object?>) {
+      // Inara answered, and would answer the same again (the answer is kept,
+      // see `InaraApi.query`): nothing is shared, nothing asked again.
+      _profileFailed(reply.statusText ?? 'Inara has no profile to show.');
+      return _setMatch(
+        name == null ? CommanderMatch.noCommander : CommanderMatch.unverifiable,
       );
     }
     final account = data['commanderName'];
@@ -306,7 +313,7 @@ class Inara with ChangeNotifier {
         // Another commander: what was collected and checked was the other's.
         _pending.clear();
         _checked = null;
-        if (isConfigured) {
+        if (uploadsEnabled) {
           _setMatch(CommanderMatch.checking);
         }
       }
@@ -314,10 +321,11 @@ class Inara with ChangeNotifier {
       _commanderName = record.name;
       // Frontier ids come as `F123456`, Inara takes that or the digits alone.
       _commanderFrontierId = record.fid;
-      // The player hears about a key of another commander - or an account
-      // without a commander name - as soon as the journal names its
-      // commander, not only when something is to be sent.
-      if (changed && isConfigured) {
+      // Whose the key is matters only for what is sent: without uploads,
+      // Inara is not asked - the player can still ask in the preferences.
+      // With them, the player hears about a key of another commander as soon
+      // as the journal names its commander, not only when something is sent.
+      if (changed && uploadsEnabled) {
         unawaited(
           _apiFromSettings().then(
             (final api) => api == null ? null : _verifyCommander(api),
@@ -431,6 +439,20 @@ class Inara with ChangeNotifier {
       inaraLimiter.reset();
     }
     _apiKey = apiKey;
+    _keepPauses();
     return _api = InaraApi(apiKey: apiKey, cache: _cache);
+  }
+
+  bool _keepingPauses = false;
+
+  /// A pause Inara asked for - or which followed a failure - lasts over a
+  /// restart of E.D.N.A., see `EdnaAppSettings.inaraPausedUntil`.
+  void _keepPauses() {
+    if (_keepingPauses) return;
+    _keepingPauses = true;
+    final settings = EdnaAppSettings();
+    final until = settings.inaraPausedUntil;
+    if (until != null) inaraLimiter.blockUntil(until);
+    inaraLimiter.onBlocked = (final until) => settings.inaraPausedUntil = until;
   }
 }

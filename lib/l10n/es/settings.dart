@@ -109,11 +109,9 @@ const Map<String, String> esSettings = {
       'nada.',
   'Inara API Key': 'Clave de API de Inara',
   'The account the key belongs to. Its commander has to be the one '
-          'of the journal, or nothing is sent. Tap to ask again - an answer '
-          'is kept for ten minutes.':
+          'of the journal, or nothing is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.':
       'La cuenta a la que pertenece la clave. Su comandante tiene que ser el '
-      'del diario; si no, no se envía nada. Toca para volver a consultar; la '
-      'respuesta se guarda diez minutos.',
+      'del diario; si no, no se envía nada. Se consulta a Inara mientras el envío está activado, o al tocar aquí; la respuesta se guarda ocho horas.',
   'edsm.net hands out an API key on its settings page. E.D.N.A. uses '
           'it only once EDSM confirmed it belongs to the commander of the '
           'journal. System data of EDSM is shown without a key, too.':

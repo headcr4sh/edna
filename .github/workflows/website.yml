@@ -49,9 +49,21 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
-      - uses: actions/upload-pages-artifact@v4
+      # Packed here, not by actions/upload-pages-artifact, which leaves out
+      # dot folders: .well-known/edna/client-versions.json is the kill switch
+      # of the app, see lib/network/client_versions.dart. GitHub Pages builds
+      # nothing with Jekyll from an artifact, so the folder is served as is.
+      - name: Pack the website
+        run: >-
+          tar --dereference --hard-dereference --directory website
+          -cvf "$RUNNER_TEMP/artifact.tar" --exclude=.git --exclude=.github .
+
+      - uses: actions/upload-artifact@v4
         with:
-          path: website
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
     name: Deploy to GitHub Pages

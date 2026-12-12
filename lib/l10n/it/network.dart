@@ -271,4 +271,14 @@ const Map<String, String> itNetwork = {
           'created':
       'il dispositivo è occupato, i codici dei tasti possono essere '
       'registrati solo prima che il dispositivo venga creato',
+  // The kill switch, see `ClientVersions`.
+  'E.D.N.A. {version} has been switched off.':
+      'E.D.N.A. {version} è stato disattivato.',
+  'Its developers found a fault in this version and switched it off. '
+          'It sends nothing to any service any more. Please install a newer '
+          'version.':
+      'I suoi sviluppatori hanno trovato un difetto in questa versione e '
+      'l’hanno disattivata. Non invia più nulla ad alcun servizio. '
+      'Installa una versione più recente.',
+  'Download E.D.N.A.': 'Scarica E.D.N.A.',
 };

@@ -25,12 +25,14 @@ import 'package:edna/version.dart' show ednaVersion;
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/state_sections.dart' show StateSections;
+import 'package:edna/debug/log_store.dart' show LogStore;
 import 'package:edna/network/protocol.dart'
     show
         HostileRequestMessage,
         AuthRequest,
         AuthRequestMessage,
         AuthStateMessage,
+        DataKind,
         DataRequestMessage,
         DataResultMessage,
         DeviceNameMessage,
@@ -884,7 +886,10 @@ class WebsocketServer {
     try {
       result = DataResultMessage(
         request.id,
-        data: await RemoteData.instance.get(request.kind, request.params),
+        // The log of this server is no data of the internet: never cached.
+        data: request.kind == DataKind.logs
+            ? await LogStore.instance.answer(request.params)
+            : await RemoteData.instance.get(request.kind, request.params),
       );
     } on Object catch (error) {
       result = DataResultMessage(request.id, error: '$error');

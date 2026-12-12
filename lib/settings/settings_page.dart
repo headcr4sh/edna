@@ -698,30 +698,26 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         ListenableBuilder(
           listenable: Inara(),
-          builder: (final BuildContext context, final Widget? _) =>
-              _SettingTile(
-                leading: _matchIcon(Inara().commanderMatch),
-                title: tr('Inara Profile'),
-                value:
-                    Inara().profile ??
-                    Inara().profileError ??
-                    tr('Not asked yet'),
-                description: _MatchNote(
-                  match: Inara().commanderMatch,
-                  text: Inara().commanderMatch.describe(
-                    'Inara',
-                    journal: Inara().commanderName,
-                    account: Inara().accountCommander,
-                  ),
-                  hint: tr(
-                    'The account the key belongs to. Its commander '
-                    'has to be the one of the journal, or nothing '
-                    'is sent. Tap to ask again - an answer is kept '
-                    'for ten minutes.',
-                  ),
-                ),
-                onTap: () => unawaited(Inara().refreshProfile()),
+          builder: (final BuildContext context, final Widget? _) => _SettingTile(
+            leading: _matchIcon(Inara().commanderMatch),
+            title: tr('Inara Profile'),
+            value:
+                Inara().profile ?? Inara().profileError ?? tr('Not asked yet'),
+            description: _MatchNote(
+              match: Inara().commanderMatch,
+              text: Inara().commanderMatch.describe(
+                'Inara',
+                journal: Inara().commanderName,
+                account: Inara().accountCommander,
               ),
+              hint: tr(
+                'The account the key belongs to. Its commander '
+                'has to be the one of the journal, or nothing '
+                'is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.',
+              ),
+            ),
+            onTap: () => unawaited(Inara().refreshProfile()),
+          ),
         ),
       ],
     ),

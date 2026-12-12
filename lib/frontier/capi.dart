@@ -121,6 +121,15 @@ class CompanionApi {
         return (outcome: CapiOutcome.ok, json: cached.body, at: cached.at);
       }
     }
+    // "Nothing there" and "no game account" are answers, believed as long:
+    // asked again, Frontier would say the same.
+    final refused = await _store.refusal(
+      url,
+      maxAge: maxAge ?? endpoint.maxAge,
+    );
+    if (refused != null) {
+      return (outcome: _refusalOutcome(refused), json: null, at: null);
+    }
     if (backoff.waiting) {
       return (outcome: CapiOutcome.unavailable, json: null, at: null);
     }
@@ -144,10 +153,10 @@ class CompanionApi {
         return (outcome: CapiOutcome.unavailable, json: null, at: null);
       case 401 || 403:
         return (outcome: CapiOutcome.notLoggedIn, json: null, at: null);
-      case 422:
-        return (outcome: CapiOutcome.noGameAccount, json: null, at: null);
-      case 204 || 404:
-        return (outcome: CapiOutcome.none, json: null, at: null);
+      case 204 || 404 || 422:
+        final status = response!.statusCode;
+        await _store.refuse(url, status);
+        return (outcome: _refusalOutcome(status), json: null, at: null);
       case 200:
         final Object? json;
         try {
@@ -162,6 +171,9 @@ class CompanionApi {
     }
     return (outcome: CapiOutcome.unavailable, json: null, at: null);
   }
+
+  static CapiOutcome _refusalOutcome(final int status) =>
+      status == 422 ? CapiOutcome.noGameAccount : CapiOutcome.none;
 
   Future<http.Response?> _ask(final String url, final String token) async {
     final client = _client();

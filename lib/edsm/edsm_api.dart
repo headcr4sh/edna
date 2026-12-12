@@ -3,7 +3,7 @@ import 'dart:convert' show jsonDecode;
 import 'dart:io' show File;
 
 import 'package:edna/network/response_cache.dart'
-    show ResponseCache, ednaDataFile;
+    show Refused, ResponseCache, ednaDataFile, failureOf;
 import 'package:edna/edsm/edsm_client.dart' show EdsmClient, redactError;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/system_map/system_body.dart';
@@ -80,19 +80,12 @@ class EdsmApi {
       return _parse(fresh, EdsmStatus.ok);
     }
     try {
-      final response = await _client
-          .get(
-            Uri.https(_host, '/api-system-v1/bodies', {
-              'systemName': systemName,
-            }),
-            // Generic on purpose: nothing about the player goes to EDSM.
-            headers: {'User-Agent': ednaUserAgent},
-          )
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
-        throw http.ClientException('EDSM answered ${response.statusCode}');
-      }
-      final decoded = jsonDecode(response.body);
+      final decoded = await _fetch(
+        key,
+        edsmCacheTtl,
+        Uri.https(_host, '/api-system-v1/bodies', {'systemName': systemName}),
+        const Duration(seconds: 20),
+      );
       // Unknown systems are answered with `[]` or `{}`; remember that, too.
       final body = decoded is Map<String, Object?>
           ? decoded
@@ -137,20 +130,16 @@ class EdsmApi {
     final fresh = await _cache.read(key);
     if (fresh != null) return parse(fresh);
     try {
-      final response = await _client
-          .get(
-            Uri.https(_host, '/api-v1/sphere-systems', {
-              'systemName': systemName,
-              'radius': '$radius',
-              'showCoordinates': '1',
-            }),
-            headers: {'User-Agent': ednaUserAgent},
-          )
-          .timeout(const Duration(seconds: 30));
-      if (response.statusCode != 200) {
-        throw http.ClientException('EDSM answered ${response.statusCode}');
-      }
-      final decoded = jsonDecode(response.body);
+      final decoded = await _fetch(
+        key,
+        edsmCacheTtl,
+        Uri.https(_host, '/api-v1/sphere-systems', {
+          'systemName': systemName,
+          'radius': '$radius',
+          'showCoordinates': '1',
+        }),
+        const Duration(seconds: 30),
+      );
       // The answer is a list, and `{}` for unknown systems; the cache keeps
       // objects - and only the systems which are shown.
       final body = <String, Object?>{'systems': nearest(decoded)};
@@ -230,19 +219,47 @@ class EdsmApi {
     final fresh = await _cache.read(key, maxAge: maxAge);
     if (fresh != null) return fresh;
     try {
-      final response = await _client
-          .get(uri, headers: {'User-Agent': ednaUserAgent})
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
-        throw http.ClientException('EDSM answered ${response.statusCode}');
-      }
-      final body = accept(jsonDecode(response.body)) ?? <String, Object?>{};
+      final decoded = await _fetch(
+        key,
+        maxAge,
+        uri,
+        const Duration(seconds: 20),
+      );
+      final body = accept(decoded) ?? <String, Object?>{};
       await _cache.write(key, body);
       return body;
     } on Object catch (error) {
       debugPrint('E.D.N.A. EDSM: ${uri.path} $key: ${redactError(error)}');
       return _cache.read(key, maxAge: const Duration(days: 3650));
     }
+  }
+
+  /// The decoded answer of [uri], asked for [key]. A refusal of EDSM is kept
+  /// like an answer, for [maxAge], and EDSM not asked again meanwhile: it
+  /// throws [Refused] without a request.
+  Future<Object?> _fetch(
+    final String key,
+    final Duration maxAge,
+    final Uri uri,
+    final Duration timeout,
+  ) async {
+    if (await _cache.refusal(key, maxAge: maxAge) case final status?) {
+      throw Refused(status, 'EDSM refused it before ($status)');
+    }
+    final response = await _client
+        // Generic on purpose: nothing about the player goes to EDSM.
+        .get(uri, headers: {'User-Agent': ednaUserAgent})
+        .timeout(timeout);
+    if (response.statusCode != 200) {
+      final failure = failureOf(
+        uri,
+        response.statusCode,
+        'EDSM answered ${response.statusCode}',
+      );
+      if (failure is Refused) await _cache.refuse(key, failure.status);
+      throw failure;
+    }
+    return jsonDecode(response.body);
   }
 
   EdsmBodies _parse(final Map<String, Object?> body, final EdsmStatus status) {

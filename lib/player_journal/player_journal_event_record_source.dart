@@ -1,3 +1,4 @@
+import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:async' show Completer, Stream, Timer, unawaited;
 import 'dart:io' show Directory, File, FileSystemException, WebSocket;
 import 'dart:convert' show LineSplitter, Utf8Decoder;
@@ -481,7 +482,8 @@ class WebsocketPlayerJournalEventRecordSource
   /// Keeps a connection to the server open until [close] is called, and
   /// reconnects after it went down.
   Future<void> _connectWhileOpen() async {
-    while (!_closed) {
+    // A version switched off talks to nobody, see `ClientVersions`.
+    while (!_closed && !ExternalAccess.disabled) {
       // A failed attempt stays shown as failed while the next one is made.
       if (serverLinkState.value != ServerLinkState.failed) {
         serverLinkState.value = ServerLinkState.connecting;

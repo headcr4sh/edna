@@ -286,4 +286,14 @@ const Map<String, String> esNetwork = {
           'device is created':
       'el dispositivo está ocupado; los códigos de tecla solo se pueden '
       'registrar antes de crear el dispositivo',
+  // The kill switch, see `ClientVersions`.
+  'E.D.N.A. {version} has been switched off.':
+      'E.D.N.A. {version} ha sido desactivado.',
+  'Its developers found a fault in this version and switched it off. '
+          'It sends nothing to any service any more. Please install a newer '
+          'version.':
+      'Sus desarrolladores encontraron un fallo en esta versión y la '
+      'desactivaron. Ya no envía nada a ningún servicio. Instala una '
+      'versión más reciente.',
+  'Download E.D.N.A.': 'Descargar E.D.N.A.',
 };

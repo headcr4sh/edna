@@ -6,7 +6,7 @@ import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/network/response_cache.dart'
-    show ResponseCache, ednaDataFile;
+    show Refused, ResponseCache, ednaDataFile, refusalKey;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 
 /// Fetches [kind] from the internet, [params] naming what.
@@ -35,6 +35,8 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.frontierNews => const Duration(hours: 1),
   // Commanders deliver all day long; Raven Colonial counts as they go.
   DataKind.ravenProject => const Duration(minutes: 5),
+  // Answered from the log of the server, see `WebsocketServer`; not kept.
+  DataKind.logs => Duration.zero,
 };
 
 /// Where data of the internet comes from, on servers and clients alike.
@@ -97,9 +99,23 @@ class RemoteData {
     final DataKind kind,
     final Map<String, Object?> params,
   ) async {
-    final fresh = await _read(key, dataTtl(kind));
+    final ttl = dataTtl(kind);
+    final fresh = await _read(key, ttl);
     if (fresh != null) {
       return fresh.value;
+    }
+    // A refusal is believed as long as an answer would be: asked again, the
+    // source would refuse again.
+    final refused = await _read(refusalKey(key), ttl);
+    if (refused != null) {
+      final stale = await _read(key, _forever);
+      if (stale != null) return stale.value;
+      final value = refused.value;
+      final status = value is Map ? value['status'] : null;
+      throw Refused(
+        status is int ? status : 400,
+        '${kind.name} was refused (HTTP $status)',
+      );
     }
     try {
       final fetch = remote ?? (ExternalAccess.allowed ? direct : null);
@@ -114,6 +130,11 @@ class RemoteData {
       await _write(key, data);
       return data;
     } on Object catch (error) {
+      if (error is Refused) {
+        await _write(refusalKey(key), <String, Object?>{
+          'status': error.status,
+        });
+      }
       final stale = await _read(key, _forever);
       if (stale != null) {
         debugPrint('E.D.N.A. data: ${kind.name} is outdated: $error');

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Directory;
 
+import 'package:edna/edsm/edsm_api.dart' show EdsmCache;
 import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
 import 'package:edna/inara/inara_api.dart' show inaraLimiter;
 import 'package:edna/network/response_cache.dart' show mobileDataDirectory;
@@ -24,6 +25,9 @@ Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   // wait for ever.
   HudFx.still = true;
   setUp(edsmLimiter.reset);
+  // What EDSM said in one test - whose a key is, a refusal - is no answer
+  // in the next.
+  setUp(() => EdsmCache().clear());
   // Likewise for Inara: no gap, and no pause one test leaves for the next.
   inaraLimiter.minGap = Duration.zero;
   setUp(inaraLimiter.reset);

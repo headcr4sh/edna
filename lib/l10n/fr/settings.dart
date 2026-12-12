@@ -88,10 +88,9 @@ const Map<String, String> frSettings = {
       'interroge et transmet avec cette clé - elle n’a rien à voir avec la '
       'connexion Frontier. Sans clé, rien n’est récupéré ni envoyé.',
   'Inara API Key': 'Clé API Inara',
-  'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Tap to ask again - an answer is kept for ten minutes.':
+  'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.':
       'Le compte auquel appartient la clé. Son commandant doit être celui du '
-      'journal, sinon rien n’est envoyé. Touchez pour redemander - une '
-      'réponse est conservée dix minutes.',
+      'journal, sinon rien n’est envoyé. Inara est interrogé tant que l’envoi est activé, ou en touchant ici ; une réponse est conservée huit heures.',
   'edsm.net hands out an API key on its settings page. E.D.N.A. uses it only once EDSM confirmed it belongs to the commander of the journal. System data of EDSM is shown without a key, too.':
       'edsm.net délivre une clé API sur sa page de paramètres. E.D.N.A. ne '
       'l’utilise qu’une fois qu’EDSM a confirmé qu’elle appartient au '

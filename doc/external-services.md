@@ -24,4 +24,29 @@ the gaps known.
 | Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |
 
 Only the instance in server mode talks to them (`ExternalAccess`); clients ask
-their server. The links shown in the app are in `lib/help/links.dart`.
+their server.
+
+What a service refuses (HTTP 4xx, but 408 and 429) is cached like an answer,
+for as long as one, and not asked again meanwhile (`isRefusal`, `Refused`,
+`ResponseCache.refuse`; `RemoteData` for everything fetched through it). The links shown in the app are in `lib/help/links.dart`.
+
+## The kill switch
+
+Not a service: the website of E.D.N.A. publishes which versions may run,
+`https://headcr4sh.github.io/edna/.well-known/edna/client-versions.json`
+(`website/.well-known/edna/client-versions.json`):
+
+```json
+{"minimum": "0.18.0", "disabled": []}
+```
+
+Every instance, client or server, asks for it at startup - before anything
+else talks to the network - and once the answer on disk is older than twelve
+hours (`ClientVersions`, `lib/network/client_versions.dart`). A version below
+`minimum` (Semantic Versioning) or listed in `disabled` shows that it is
+switched off, starts nothing and sends nothing (`ExternalAccess.disabled`).
+Requests to it are logged in the app log, not as a service of their own.
+
+Apart from that list, clients send requests to their E.D.N.A. server alone:
+every request of a `LoggingClient` passes `ExternalAccess.check`.
+

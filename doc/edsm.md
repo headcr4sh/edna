@@ -59,6 +59,13 @@ seconds; going over is answered with `429`. EDSM tells in
   markets 1 hour (`EdsmCache`, `lib/edsm/edsm_api.dart`); searches 1 day,
   system details 7 days, commanders 1 hour, positions 5 min (`RemoteData`,
   `lib/data/remote_data.dart`). Stale answers are shown when EDSM fails.
+- Refusals (HTTP 4xx but 408 and 429) are cached like answers, for as long,
+  and the request is not sent again meanwhile (`ResponseCache.refuse`,
+  `Refused`, `lib/network/response_cache.dart`).
+- Whose the key is (`get-credits`) is cached for 8 hours, also over a
+  restart, under a hash of the key - yes, no, and refusals (HTTP 4xx, `msgnum`
+  2xx) alike (`EdsmAccount.checkTtl`). The player tapping the check, or EDSM
+  refusing an upload as not the commander's, asks again.
 - Bodies and nearby systems are asked for once per system entered, not while
   the journal is replayed.
 
@@ -118,6 +125,8 @@ should not:
   (`get-credits`, `EdsmAccount`). Events of a commander without such a key
   are dropped, never sent with another key; events saved before the
   commander was kept are dropped too.
+- A batch EDSM refuses - `msgnum` 2xx, or HTTP 400 and 413 - is dropped, not
+  sent again (`EdsmJournalUpload._post`).
 - Nothing of a beta or of the legacy game (before 4.0), as with EDDN.
 - Batches of at most 50 events of one commander, 30 s apart, at most one at a
   time.

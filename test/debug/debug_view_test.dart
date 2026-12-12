@@ -2,6 +2,7 @@ import 'package:edna/debug/debug_view.dart';
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/debug/log_store.dart';
 import 'package:edna/network/mdns_manager.dart';
+import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -194,6 +195,84 @@ void main() {
       logTimeExact(DateTime(2026, 12, 9, 9, 5, 7, 42, 9)),
       startsWith('2026-12-09T09:05:07.042009'),
     );
+  });
+
+  group('client', () {
+    /// The log of a server, as `WebsocketServer` answers `DataKind.logs`.
+    final server = LogStore.forTesting()
+      ..add(LogStream.app, 'Server started')
+      ..add(LogStream.inara, '→ POST https://inara.cz/inapi/v1/');
+    final asked = <Map<String, Object?>>[];
+
+    Future<void> showClient(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LogsPanel(
+              store: LogStore.instance,
+              localStreams: const [LogStream.app],
+              server: (final kind, final params) {
+                expect(kind, DataKind.logs);
+                asked.add(params);
+                return server.answer(params);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows its own app log, and the log of its server', (
+      tester,
+    ) async {
+      LogStore.instance.add(LogStream.app, 'Client started');
+      await showClient(tester);
+      expect(find.text('Client started'), findsOneWidget);
+      expect(find.text('Server started'), findsNothing);
+
+      // A client has the log of the app alone.
+      await tester.tap(find.byKey(const ValueKey('log-stream')));
+      await tester.pumpAndSettle();
+      expect(find.text('Inara API'), findsNothing);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('log-source')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('The E.D.N.A. server').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('log-server-note')), findsOneWidget);
+      expect(find.text('Server started'), findsOneWidget);
+      expect(find.text('Client started'), findsNothing);
+      expect(asked.last['stream'], 'app');
+
+      // The server has every stream.
+      await tester.tap(find.byKey(const ValueKey('log-stream')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inara API').last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('inara.cz'), findsOneWidget);
+    });
+  });
+
+  test('entries travel as JSON', () {
+    final entry = LogEntry(
+      stream: LogStream.edsm,
+      level: LogLevel.warning,
+      message: 'm',
+      detail: 'd',
+      at: DateTime.utc(2026, 12, 12, 1, 2, 3),
+    );
+    final back = LogEntry.fromJson(entry.toJson())!;
+    expect(back.stream, LogStream.edsm);
+    expect(back.level, LogLevel.warning);
+    expect(back.message, 'm');
+    expect(back.detail, 'd');
+    expect(back.at.isAtSameMomentAs(entry.at), isTrue);
+    expect(LogEntry.fromJson({'message': 1}), isNull);
   });
 }
 

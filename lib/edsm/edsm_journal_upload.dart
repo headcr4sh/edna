@@ -518,8 +518,9 @@ class EdsmJournalUpload with ChangeNotifier {
   /// `msgnum` of the answer, and of every event in its `events`: 1xx taken
   /// (101-104: known already), 5xx taken and kept by EDSM for later; 2xx
   /// refused as a whole (203: name and key do not belong together), 3xx and
-  /// 4xx the event refused. Refusals are logged and not tried again; HTTP
-  /// errors, `429` and answers which cannot be read are tried again.
+  /// 4xx the event refused. Refusals - also HTTP 400 and 413 - are logged
+  /// and not tried again; other HTTP errors, `429` and answers which cannot
+  /// be read are tried again.
   Future<_Answer?> _post(
     final String commander,
     final String key,
@@ -542,6 +543,15 @@ class EdsmJournalUpload with ChangeNotifier {
             },
           )
           .timeout(const Duration(seconds: 30));
+      // 400 (invalid) and 413 (too large) refuse these events, however
+      // often they are sent: dropped, like the refusals of EDSM below.
+      if (response.statusCode == 400 || response.statusCode == 413) {
+        debugPrint(
+          'E.D.N.A. EDSM: ${events.length} events refused: HTTP '
+          '${response.statusCode}',
+        );
+        return const _Taken(0);
+      }
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
       final msgnum = decoded is Map ? decoded['msgnum'] : null;
