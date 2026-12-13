@@ -190,6 +190,13 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://ravencolonial.com',
   ),
+  // When a system ticks, on the local news page, see doc/edcas.md.
+  ThirdPartyCredit(
+    name: 'EDCAS (BGS ticks)',
+    author: 'Legion LXVI and the commanders who send it their journals',
+    license: 'API',
+    url: 'https://edcas.de',
+  ),
   // The ship of the player, opened from the loadout, see Shipyard.
   ThirdPartyCredit(
     name: 'EDSY (loadout: link)',

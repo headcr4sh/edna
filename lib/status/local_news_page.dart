@@ -1,3 +1,6 @@
+import 'package:edna/edcas/edcas.dart';
+import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/news/local_news.dart';
@@ -9,7 +12,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// The local news: what is going on in the system the player is in, and at
 /// the station they are docked at. Told from the journal; the game's own
-/// news texts are not in it.
+/// news texts are not in it - but EDCAS's estimate of the next tick, if the
+/// player allowed asking it.
 class LocalNewsPage extends StatelessWidget {
   const LocalNewsPage({super.key});
 
@@ -22,16 +26,23 @@ class LocalNewsPage extends StatelessWidget {
         listenable: session,
         builder: (final context, _) => session.isLoading
             ? const EliteSpinner(size: 80)
-            : LocalNewsView(state: session.localNews),
+            : LocalNewsView(
+                state: session.localNews,
+                edcasTick: session.edcasEnabled ? fetchEdcasTick : null,
+              ),
       ),
     );
   }
 }
 
 class LocalNewsView extends StatelessWidget {
-  const LocalNewsView({super.key, required this.state});
+  const LocalNewsView({super.key, required this.state, this.edcasTick});
 
   final LocalNewsState state;
+
+  /// Asks EDCAS about the ticks of a system; `null` while it is not to be
+  /// asked, see `EdnaAppSettings.edcasFetchData`.
+  final Future<EdcasTick?> Function(int systemAddress)? edcasTick;
 
   static String _state(final String s) => tr(readableState(s));
 
@@ -139,6 +150,12 @@ class LocalNewsView extends StatelessWidget {
             ),
           ],
         ),
+        if ((edcasTick, b.systemAddress) case (final ask?, final address?))
+          _EdcasTickPanel(
+            key: ValueKey('edcas-$address'),
+            systemAddress: address,
+            ask: ask,
+          ),
         if (b.conflicts.isNotEmpty)
           EdnaPanel(
             key: const ValueKey('local-conflicts'),
@@ -238,4 +255,99 @@ class _FactionRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// When the system ticked last and is expected to tick next, as EDCAS
+/// tells; nothing while EDCAS knows too little.
+class _EdcasTickPanel extends StatefulWidget {
+  const _EdcasTickPanel({
+    super.key,
+    required this.systemAddress,
+    required this.ask,
+  });
+
+  final int systemAddress;
+  final Future<EdcasTick?> Function(int systemAddress) ask;
+
+  @override
+  State<_EdcasTickPanel> createState() => _EdcasTickPanelState();
+}
+
+class _EdcasTickPanelState extends State<_EdcasTickPanel> {
+  late final Future<EdcasTick?> _answer = widget.ask(widget.systemAddress);
+
+  @override
+  Widget build(final BuildContext context) => FutureBuilder<EdcasTick?>(
+    future: _answer,
+    builder: (final context, final snapshot) {
+      final t = snapshot.data;
+      final small = Theme.of(context).textTheme.bodySmall;
+      if (snapshot.hasError) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Text(
+            tr('EDCAS could not be asked about this system.'),
+            key: const ValueKey('edcas-error'),
+            style: small,
+          ),
+        );
+      }
+      if (t == null) return const SizedBox.shrink();
+      return EdnaPanel(
+        key: const ValueKey('edcas-tick'),
+        title: tr('BGS tick (EDCAS)'),
+        children: [
+          if (t.lastTick case final last?)
+            _line(
+              tr('Last tick'),
+              tr('by {time}', {'time': formatDateTime(last)}),
+            ),
+          _line(
+            tr('Next tick'),
+            tr('around {time}, ± {minutes} min', {
+              'time': formatDateTime(t.nextTick),
+              'minutes': t.windowMinutes,
+            }),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Text(
+              tr(
+                'An estimate by EDCAS, from the {n} ticks it detected in the '
+                'influence readings commanders sent it.',
+                {'n': t.samples},
+              ),
+              key: const ValueKey('edcas-estimate'),
+              style: small,
+            ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              key: const ValueKey('edcas-open'),
+              onPressed: () => openLink(t.url),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: Text(tr('Open in EDCAS')),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _line(final String label, final String value) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        Text(
+          value,
+          style: TextStyle(
+            color: EdnaTheme.orange,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    ),
+  );
 }

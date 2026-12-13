@@ -742,6 +742,12 @@ enum DataKind {
   /// `null` if no project is tracked there.
   ravenProject,
 
+  /// When the system `systemAddress` ticked last and is expected to tick
+  /// next, as EDCAS tells (see `edcasTickFields`); `null` if it knows too
+  /// little. Servers answer with an error while the player has not allowed
+  /// asking EDCAS.
+  edcasTick,
+
   /// The log of the server itself, params `stream` (a `LogStream` name),
   /// `search`, `limit` and `ascending`; the answer is a list of entries, see
   /// `LogEntry.toJson`. Never cached, never fetched from the internet.

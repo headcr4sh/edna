@@ -432,6 +432,14 @@ class SessionStorage with ChangeNotifier {
   LocalNewsState localNews = const LocalNewsState();
   String? _localNewsJson;
 
+  /// Whether the server asks EDCAS about the system the player is in, see
+  /// `EdnaAppSettings.edcasFetchData`: on clients, as the server told - the
+  /// `edcas` block of the game state.
+  bool get edcasEnabled => ExternalAccess.allowed
+      ? EdnaAppSettings().edcasFetchData
+      : _edcasOnServer;
+  bool _edcasOnServer = false;
+
   void _setLocalNews(final LocalNewsState value) {
     final json = jsonEncode(value.toJson());
     if (json == _localNewsJson) return;
@@ -989,6 +997,13 @@ class SessionStorage with ChangeNotifier {
         apply: (json) => _setLocalNews(
           LocalNewsState.tryFromJson(json) ?? const LocalNewsState(),
         ),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'edcas',
+        produce: () => EdnaAppSettings().edcasFetchData ? true : null,
+        apply: (json) => _edcasOnServer = json == true,
       ),
     );
     StateSections.instance.register(

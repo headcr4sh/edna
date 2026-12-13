@@ -119,6 +119,7 @@ class LocalBulletin {
   const LocalBulletin({
     required this.at,
     required this.system,
+    this.systemAddress,
     this.systemFaction,
     this.systemFactionState,
     this.allegiance,
@@ -143,6 +144,9 @@ class LocalBulletin {
 
   final DateTime at;
   final String system;
+
+  /// The `SystemAddress` of the journal.
+  final int? systemAddress;
   final String? systemFaction;
   final String? systemFactionState;
   final String? allegiance;
@@ -176,6 +180,7 @@ class LocalBulletin {
   }) => LocalBulletin(
     at: at,
     system: system,
+    systemAddress: systemAddress,
     systemFaction: systemFaction,
     systemFactionState: systemFactionState,
     allegiance: allegiance,
@@ -201,6 +206,7 @@ class LocalBulletin {
   LocalBulletin withoutStation() => LocalBulletin(
     at: at,
     system: system,
+    systemAddress: systemAddress,
     systemFaction: systemFaction,
     systemFactionState: systemFactionState,
     allegiance: allegiance,
@@ -218,6 +224,7 @@ class LocalBulletin {
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'system': system,
+    'systemAddress': ?systemAddress,
     'systemFaction': ?systemFaction,
     'systemFactionState': ?systemFactionState,
     'allegiance': ?allegiance,
@@ -249,6 +256,9 @@ class LocalBulletin {
     return LocalBulletin(
       at: at,
       system: json['system'] as String,
+      systemAddress: json['systemAddress'] is num
+          ? (json['systemAddress'] as num).toInt()
+          : null,
       systemFaction: s('systemFaction'),
       systemFactionState: s('systemFactionState'),
       allegiance: s('allegiance'),
@@ -355,6 +365,8 @@ class LocalNewsTracker {
         if (e is Map && e['State'] is String) e['State'] as String,
   ];
 
+  static int? _address(final Object? v) => v is num ? v.toInt() : null;
+
   static String? _name(final Object? v) =>
       v is String && v.isNotEmpty ? v : null;
 
@@ -417,6 +429,7 @@ class LocalNewsTracker {
         _current = LocalBulletin(
           at: at,
           system: system,
+          systemAddress: _address(json['SystemAddress']),
           systemFaction: _name(
             json['SystemFaction'] is Map
                 ? (json['SystemFaction'] as Map)['Name']
@@ -463,6 +476,7 @@ class LocalNewsTracker {
         : LocalBulletin(
             at: at,
             system: system ?? '?',
+            systemAddress: _address(json['SystemAddress']),
             economy: _loc(json, 'Economy'),
             government: _loc(json, 'Government'),
             security: _loc(json, 'Security'),

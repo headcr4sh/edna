@@ -8,6 +8,8 @@ import 'dart:ui' show Locale;
 
 import 'package:edna/colonisation/raven_colonial.dart'
     show ravenColonialApiHost, ravenProjectFields;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/edcas/edcas.dart' show edcasApiHost, edcasTickFields;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
@@ -82,7 +84,8 @@ String _cmsLanguage(final String language, final String? country) {
         };
 }
 
-/// Fetches data from Galnet, EDSM, Spansh, I.N.T.R.A. and Raven Colonial.
+/// Fetches data from Galnet, EDSM, Spansh, I.N.T.R.A., Raven Colonial and
+/// EDCAS.
 /// Only servers do this, see
 /// [ExternalAccess]; clients ask their server for it.
 class DirectFetchers {
@@ -91,6 +94,8 @@ class DirectFetchers {
     this.edsmHost = 'www.edsm.net',
     this.spanshHost = 'spansh.co.uk',
     this.ravenHost = ravenColonialApiHost,
+    this.edcasHost = edcasApiHost,
+    final bool Function()? edcasAllowed,
     this.spanshPollInterval = const Duration(seconds: 2),
     this.spanshJobTimeout = const Duration(minutes: 3),
     final Duration minGap = const Duration(seconds: 1),
@@ -99,13 +104,16 @@ class DirectFetchers {
   : _client = EdsmClient(client),
        _plain = LoggingClient(client ?? http.Client()),
        _clock = clock ?? DateTime.now,
+       _edcasAllowed = edcasAllowed ?? (() => EdnaAppSettings().edcasFetchData),
        _spanshLimiter = RateLimiter('Spansh', minGap: minGap, clock: clock),
        _intraLimiter = RateLimiter('I.N.T.R.A.', minGap: minGap, clock: clock),
        _ravenLimiter = RateLimiter(
          'Raven Colonial',
          minGap: minGap * 2,
          clock: clock,
-       );
+       ),
+       // The `Crawl-delay` of its robots.txt.
+       _edcasLimiter = RateLimiter('EDCAS', minGap: minGap * 5, clock: clock);
 
   final DateTime Function() _clock;
 
@@ -116,6 +124,11 @@ class DirectFetchers {
   final String edsmHost;
   final String spanshHost;
   final String ravenHost;
+  final String edcasHost;
+
+  /// Whether the player allowed asking EDCAS, see
+  /// `EdnaAppSettings.edcasFetchData`.
+  final bool Function() _edcasAllowed;
 
   /// Spansh and I.N.T.R.A. publish no limits: each is asked a second apart
   /// at the most, and not at all while it asked to wait.
@@ -127,6 +140,10 @@ class DirectFetchers {
   /// Raven Colonial publishes no limits either: two seconds apart at most.
   final RateLimiter _ravenLimiter;
   late final http.Client _raven = RateLimitedClient(_plain, _ravenLimiter);
+
+  /// EDCAS publishes no API for other tools: five seconds apart at most.
+  final RateLimiter _edcasLimiter;
+  late final http.Client _edcas = RateLimitedClient(_plain, _edcasLimiter);
 
   /// How long a Spansh job is first waited for before it is asked whether it
   /// is done - the wait grows from there to five times as long - and how
@@ -196,6 +213,7 @@ class DirectFetchers {
       DataKind.screenshot => 'photos',
       DataKind.logs => 'the log',
       DataKind.ravenProject => 'Raven Colonial',
+      DataKind.edcasTick => 'EDCAS',
       _ => 'EDSM',
     });
     switch (kind) {
@@ -292,6 +310,8 @@ class DirectFetchers {
         );
       case DataKind.ravenProject:
         return _ravenProject(params);
+      case DataKind.edcasTick:
+        return _edcasTick(params);
       case DataKind.logs:
         // Read from the log of the server, see `LogStore.answer`.
         throw UnsupportedError('The log is not fetched from the internet.');
@@ -335,6 +355,40 @@ class DirectFetchers {
             if (fc is Map)
               {'displayName': ?fc['displayName'], 'name': ?fc['name']},
         ],
+    };
+  }
+
+  /// The tick prediction of a system, `null` if EDCAS knows too little -
+  /// or does not know the system. Nothing goes to EDCAS unless the player
+  /// allowed it.
+  Future<Object?> _edcasTick(final Map<String, Object?> params) async {
+    if (!_edcasAllowed()) {
+      // Not a [Refused]: that would be cached, and outlast the switch.
+      throw StateError('EDCAS is switched off in the preferences.');
+    }
+    final system = (params['systemAddress'] as num?)?.toInt();
+    if (system == null) {
+      throw ArgumentError('Unknown EDCAS request: $params');
+    }
+    final uri = Uri.https(edcasHost, '/api/v1/systems/$system/tick-prediction');
+    final response = await _edcas
+        .get(uri, headers: {..._headers, 'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 15));
+    final status = response.statusCode;
+    if (status == 404) {
+      // A system EDCAS has no readings of: it is well.
+      _edcasLimiter.succeeded();
+      return null;
+    }
+    if (status >= 500 && status != 503) _edcasLimiter.failed();
+    if (status != 200) throw failureOf(uri, status);
+    // `null`: too few ticks seen there to tell.
+    if (response.body.trim() == 'null') return null;
+    final body = _tryJson(response.body);
+    if (body is! Map) throw failureOf(uri, status);
+    return {
+      for (final field in edcasTickFields)
+        if (body.containsKey(field)) field: body[field],
     };
   }
 

@@ -204,6 +204,22 @@ class _SettingsPageState extends State<SettingsPage> {
               credits: [_credit('EDCD/EDDN')],
               build: _eddnPanels,
             ),
+          // Only a server instance talks to EDCAS, see `DirectFetchers`.
+          if (server)
+            PreferenceCategory(
+              id: 'edcas',
+              icon: Icons.schedule,
+              title: 'EDCAS',
+              subtitle: tr('BGS Ticks'),
+              explanation: tr(
+                'EDCAS is a galaxy database built from the journals of '
+                'commanders and from EDDN. It detects when the background '
+                'simulation of each system ticks, and estimates the next '
+                'tick.',
+              ),
+              credits: [_credit('edcas.de')],
+              build: _edcasPanels,
+            ),
           // Only a server instance knows the game first hand: it is the one
           // AI assistants ask, see `McpServer`.
           if (server)
@@ -928,6 +944,34 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
   }
+
+  List<Widget> _edcasPanels() => [
+    PreferenceGroup(
+      title: tr('Data'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.schedule),
+          title: tr('Ask EDCAS about ticks'),
+          description: Text(
+            tr(
+              'Shows on the local news page when the system you are in '
+              'ticked last and when EDCAS expects the next tick. E.D.N.A. '
+              'sends EDCAS the address of that system and nothing about you; '
+              'it asks once per system and half hour at most. Off until you '
+              'switch it on.',
+            ),
+          ),
+          trailing: Switch(
+            key: const ValueKey('edcas-fetch'),
+            value: _settings.edcasFetchData,
+            onChanged: (final bool enabled) => setState(() {
+              _settings.edcasFetchData = enabled;
+            }),
+          ),
+        ),
+      ],
+    ),
+  ];
 
   List<Widget> _aiPanels() => [
     const _NoCredentialStore(),

@@ -39,6 +39,7 @@ const _eddnSendDataKey = 'eddn.sendData';
 const _eddnSendDataSinceKey = 'eddn.sendDataSince';
 const _eddnQueueKey = 'eddn.queue';
 const _mcpEnabledKey = 'mcp.enabled';
+const _edcasFetchDataKey = 'edcas.fetchData';
 const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _mcpTokenKey = 'mcp.token';
@@ -642,6 +643,18 @@ class EdnaAppSettings with ChangeNotifier {
   void renewMcpToken() {
     if (!_isInitialized) return;
     _secret(_mcpTokenKey, generateWebToken());
+  }
+
+  /// Whether a server instance may ask EDCAS about the systems the player
+  /// is in, see `doc/edcas.md`. Off until the player turns it on: EDCAS
+  /// publishes no API for other tools.
+  bool get edcasFetchData => _isInitialized
+      ? _preferences.getBool(_edcasFetchDataKey) ?? false
+      : false;
+
+  set edcasFetchData(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_edcasFetchDataKey, enabled)]);
   }
 
   void _save(final List<Future<bool>> writes) {

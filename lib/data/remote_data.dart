@@ -35,6 +35,8 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.frontierNews => const Duration(hours: 1),
   // Commanders deliver all day long; Raven Colonial counts as they go.
   DataKind.ravenProject => const Duration(minutes: 5),
+  // Systems tick once or twice a day; the estimate moves after a tick.
+  DataKind.edcasTick => const Duration(minutes: 30),
   // Answered from the log of the server, see `WebsocketServer`; not kept.
   DataKind.logs => Duration.zero,
 };
