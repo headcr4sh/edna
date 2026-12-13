@@ -3,20 +3,24 @@ import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/landmarks.dart';
+import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Colours are part of the map legend, independent of the HUD palette.
 enum MapLayer {
+  route(Icons.route_outlined, 0xffffac54),
+  history(Icons.history, 0xffffffff),
   regions(Icons.public, 0xfff3dfb6),
+  volumes(Icons.blur_on, 0xffc7a6fa),
+  nebulae(Icons.cloud_outlined, 0xffe6a3ff),
   carrier(Icons.view_week_outlined, 0xff67acff),
   ships(Icons.navigation_outlined, 0xff9edbff),
   ruins(Icons.change_history, 0xff5fe6ff),
   structures(Icons.details, 0xff729fff),
   beacons(Icons.cell_tower, 0xffab9bff),
   thargoids(Icons.filter_vintage_outlined, 0xffb6f558),
-  nebulae(Icons.cloud_outlined, 0xffe6a3ff),
   giants(Icons.language, 0xff60efad),
   phenomena(Icons.auto_awesome_outlined, 0xffffcf86),
   outposts(Icons.hub_outlined, 0xffffb398),
@@ -30,9 +34,12 @@ enum MapLayer {
   Color get color => Color(_rgb);
 
   bool get fleet => this == ships || this == carrier;
-  bool get community => !fleet && this != regions;
+  bool get hasPlaces => this != route && this != history && this != regions;
+  bool get community => hasPlaces && !fleet && this != volumes;
 
   String get label => switch (this) {
+    route => tr('Nav Route'),
+    history => tr('Flight history'),
     regions => tr('Codex regions'),
     ships => tr('Stored ships'),
     carrier => tr('Fleet Carrier'),
@@ -40,7 +47,8 @@ enum MapLayer {
     structures => tr('Guardian structures'),
     beacons => tr('Guardian beacons'),
     thargoids => tr('Thargoid structures'),
-    nebulae => tr('Nebulae'),
+    volumes => tr('3D nebulae'),
+    nebulae => tr('Nebula markers'),
     giants => tr('Green gas giants'),
     phenomena => tr('Notable stellar phenomena'),
     outposts => tr('Deep space outposts'),
@@ -74,7 +82,7 @@ final class MapMarker {
     }
     return places
         .map(
-          (p) => p.layer.fleet || p.gecId != null
+          (p) => p.layer.fleet || p.layer == MapLayer.nebulae || p.gecId != null
               ? p.title
               : '${p.layer.label}  ${p.title}',
         )
@@ -84,10 +92,15 @@ final class MapMarker {
 
 /// Holds resolved addresses for this map. Camera movement never queries them.
 final class MapLayers {
-  Set<MapLayer> enabled = {};
+  Set<MapLayer> enabled = {MapLayer.route};
   GalaxyRegions? _regions;
   GalaxyRegions? get regions =>
       enabled.contains(MapLayer.regions) ? _regions : null;
+  NebulaAtlas? _atlas;
+  bool get _showVolumes => enabled.contains(MapLayer.volumes);
+  bool get _needsCatalogue => _showVolumes || enabled.any((l) => l.community);
+  NebulaAtlas? get atlas => _showVolumes ? _atlas : null;
+  Map<String, Nebula> nebulae = const {};
   List<Landmark>? _catalogue;
   final _stars = <String, GalaxySystem>{};
   final _cells = <int, Set<String>>{};
@@ -99,8 +112,9 @@ final class MapLayers {
 
   bool get needsLoad =>
       (enabled.contains(MapLayer.regions) && _regions == null) ||
-      (enabled.any((l) => l.community) && _catalogue == null) ||
-      (enabled.any((l) => l != MapLayer.regions) && _dirty.isNotEmpty);
+      (_showVolumes && _atlas == null) ||
+      (_needsCatalogue && _catalogue == null) ||
+      (_dirty.isNotEmpty && enabled.any((l) => l.hasPlaces));
 
   void invalidate(final Set<int> cells) {
     for (final id in cells) {
@@ -116,7 +130,7 @@ final class MapLayers {
     if (enabled.contains(MapLayer.regions)) {
       _regions ??= await GalaxyRegions.load();
     }
-    if (enabled.any((l) => l.community) && _catalogue == null) {
+    if (_needsCatalogue && _catalogue == null) {
       final entries = await loadLandmarks();
       final stars = await db.landmarks();
       _catalogue = entries;
@@ -124,6 +138,7 @@ final class MapLayers {
         _stars[star.addressKey!] = star;
       }
     }
+    if (_showVolumes) _atlas ??= await NebulaAtlas.load();
     if (_dirty.isNotEmpty) {
       final addresses = _dirty.toList();
       _dirty.clear();
@@ -162,6 +177,7 @@ final class MapLayers {
   void rebuild(final List<FleetLocation> fleet, {bool refreshFleet = false}) {
     final grouped = <MapLayer, List<MapPlace>>{};
     final visible = <String, MapMarker>{};
+    final clouds = <String, Nebula>{};
     _unlocated.clear();
     void add(
       MapLayer layer,
@@ -179,7 +195,12 @@ final class MapLayers {
         gecId: gecId,
       );
       (grouped[layer] ??= []).add(place);
-      if (star != null) {
+      if (layer == MapLayer.volumes) {
+        if (star != null) {
+          final cloud = atlas?.resolve(star, title);
+          if (cloud != null) clouds[address!] = cloud;
+        }
+      } else if (star != null) {
         (visible[address!] ??= MapMarker(star)).places.add(place);
       } else if (layer.fleet && address != null) {
         _unlocated.add(address);
@@ -202,10 +223,19 @@ final class MapLayers {
         );
       }
     }
-    if (_catalogue != null && enabled.any((l) => l.community)) {
+    if (_catalogue != null && _needsCatalogue) {
       for (final entry in _catalogue!) {
         final layer = MapLayer.values.byName(entry.category);
         final system = entry.reference;
+        if (layer == MapLayer.nebulae && atlas != null) {
+          add(
+            MapLayer.volumes,
+            entry.title,
+            system.name,
+            system.addressKey,
+            gecId: entry.gecId,
+          );
+        }
         if (!enabled.contains(layer)) continue;
         add(
           layer,
@@ -216,6 +246,7 @@ final class MapLayers {
         );
       }
     }
+    nebulae = clouds.isEmpty ? const {} : clouds;
     markers = visible;
     listings = grouped;
   }

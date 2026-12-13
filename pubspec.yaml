@@ -70,6 +70,7 @@ flutter:
   assets:
   - path: assets/galaxy/
     platforms: [web]
+  - assets/galaxy/nebulae/
   - assets/galaxy/overview/
   - assets/galaxy/places/
   - assets/galaxy/regions/

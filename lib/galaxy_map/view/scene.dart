@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/overview.dart';
 
 final quad = Float32List.fromList([-1, -1, 1, -1, -1, 1, 1, 1]);
@@ -11,6 +12,7 @@ enum GalaxyLayer {
   background('Background'),
   clouds('Overview'),
   starlight('Overview'),
+  nebula('Nebula'),
   grid('Grid'),
   systems('Stars');
 
@@ -29,6 +31,9 @@ final class GalaxyFrame {
     required this.seconds,
     required this.systems,
     this.overview,
+    this.nebulaAtlas,
+    this.nebulae = const {},
+    this.moving = false,
     this.regionBoundaries,
   });
 
@@ -38,6 +43,9 @@ final class GalaxyFrame {
   final double seconds;
   final List<Float32List> systems;
   final GalaxyOverview? overview;
+  final NebulaAtlas? nebulaAtlas;
+  final Map<String, Nebula> nebulae;
+  final bool moving;
   final Float32List? regionBoundaries;
 
   late final double overviewOpacity = _overviewOpacity();
@@ -60,7 +68,7 @@ final class GalaxyFrame {
     submit,
   ) {
     final focus = view.focus;
-    // std140 Frame in the three vertex shaders. The last vec4 holds
+    // Common std140 Frame for the map shaders. The last vec4 holds
     // pass-specific options. Each submit copies the uniforms immediately.
     final uniforms = Float32List.fromList([
       ...view.matrix,
@@ -106,6 +114,18 @@ final class GalaxyFrame {
       grid.vertices.length ~/ 4,
       uniforms,
     );
+    if (nebulaAtlas != null && nebulae.isNotEmpty) {
+      final visible = <(double, Float32List)>[];
+      for (final nebula in nebulae.values) {
+        final depth = view.depth(nebula.center);
+        final data = nebula.project(view, depth, dpr, moving: moving);
+        if (data != null) visible.add((depth, data));
+      }
+      visible.sort((a, b) => b.$1.compareTo(a.$1));
+      for (final (_, data) in visible) {
+        submit(GalaxyLayer.nebula, quad, 4, data);
+      }
+    }
     final boundaries = regionBoundaries;
     if (boundaries != null && view.elevation != 0) {
       uniforms[25] = (view.elevation.abs() / 0.15).clamp(0.0, 1.0);

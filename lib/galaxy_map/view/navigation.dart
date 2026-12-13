@@ -116,7 +116,7 @@ class _GalaxyNavigationState extends State<GalaxyNavigation>
   }
 
   void _updateTicker() {
-    if (_keys.isEmpty && !_camera.centering) {
+    if (_keys.isEmpty && !_camera.animating) {
       if (_ticker.isActive) _ticker.stop();
     } else if (!_ticker.isActive) {
       _previous = null;
@@ -275,9 +275,13 @@ class _GalaxyNavigationState extends State<GalaxyNavigation>
   }
 
   void _wheel(final PointerSignalEvent event) {
-    if (event is PointerScrollEvent) {
+    if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
       GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-        _camera.zoom(math.exp(event.scrollDelta.dy * 0.0014), _size);
+        _camera.zoom(
+          math.exp(event.scrollDelta.dy * 0.0014),
+          _size,
+          animate: MediaQuery.maybeDisableAnimationsOf(context) != true,
+        );
       });
     } else if (event is PointerScaleEvent && event.scale > 0) {
       _camera.zoom(1 / event.scale, _size);

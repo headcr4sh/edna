@@ -122,6 +122,9 @@ class _Renderer {
     for (final name in GalaxyLayer.values.map((final l) => l.shader).toSet()) {
       final vertex = library['${name}Vertex']!;
       final fragment = library['${name}Fragment']!;
+      if (name == GalaxyLayer.nebula.shader) {
+        _nebulaSlot = fragment.getUniformSlot('nebulaAtlas');
+      }
       _pipelines[name] = (
         pipeline: gpu.gpuContext.createRenderPipeline(
           vertex,
@@ -149,6 +152,12 @@ class _Renderer {
     sourceColorBlendFactor: gpu.BlendFactor.sourceAlpha,
   );
   final _alpha = gpu.ColorBlendEquation();
+  late final gpu.UniformSlot _nebulaSlot;
+  final _nebulaSampler = gpu.SamplerOptions(
+    minFilter: gpu.MinMagFilter.linear,
+    magFilter: gpu.MinMagFilter.linear,
+  );
+  gpu.Texture? _nebulaTexture;
   gpu.GpuImageSurface? _surface;
   gpu.Texture? _multisample;
 
@@ -169,6 +178,15 @@ class _Renderer {
 
   ui.Image render(final GalaxyFrame scene) {
     final context = gpu.gpuContext;
+    final atlas = scene.nebulaAtlas;
+    if (atlas != null && _nebulaTexture == null) {
+      _nebulaTexture = context.createTexture(
+        gpu.StorageMode.devicePrivate,
+        atlas.width,
+        atlas.height,
+        enableRenderTargetUsage: false,
+      )..overwrite(ByteData.sublistView(atlas.pixels));
+    }
     final surface = _surface ??= context.createImageSurface(
       scene.width,
       scene.height,
@@ -211,6 +229,13 @@ class _Renderer {
           program.slot,
           _uniforms.emplace(ByteData.sublistView(uniforms)),
         );
+        if (layer == GalaxyLayer.nebula) {
+          pass.bindTexture(
+            _nebulaSlot,
+            _nebulaTexture!,
+            sampler: _nebulaSampler,
+          );
+        }
         pass.setColorBlendEnable(layer != GalaxyLayer.background);
         pass.setColorBlendEquation(
           layer.isOverview

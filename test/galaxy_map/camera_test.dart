@@ -138,6 +138,91 @@ void main() {
     }
   });
 
+  test('wheel bursts retain every detent and reverse without overshoot', () {
+    const size = Size(1280, 720);
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    const target = (x: 150.0, y: 20.0, z: 5.0);
+    camera.centerOn(target, follow: true, animate: false);
+    camera.zoom(2, size, animate: true);
+    camera.advanceFocus(.025);
+    final first = camera.distance;
+    expect(first, greaterThan(24));
+    expect(first, lessThan(48));
+    camera.zoom(2, size, animate: true);
+    camera.zoom(2, size, animate: true);
+    expect(camera.distance, first);
+    camera.advanceFocus(.025);
+    expect(camera.distance, greaterThan(first));
+    camera.advanceFocus(.3);
+    expect(camera.distance, 192);
+    expect(camera.animating, isFalse);
+
+    camera.zoom(2, size, animate: true);
+    camera.advanceFocus(.025);
+    final turn = camera.distance;
+    camera.zoom(.25, size, animate: true);
+    expect(camera.distance, turn);
+    for (var i = 0; i < 30; i++) {
+      final before = camera.distance;
+      camera.advanceFocus(.016);
+      expect(camera.distance, inInclusiveRange(96, before));
+    }
+    expect(camera.distance, 96);
+    expect(camera.focus, target);
+    expect(camera.following, isTrue);
+  });
+
+  test('wheel zoom respects limits and yields to direct camera controls', () {
+    const size = Size(1280, 720);
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    camera.topView(size, animate: false);
+    final max = camera.distance;
+    camera.resetView(animate: false);
+    camera.zoom(double.infinity, size, animate: true);
+    camera.advanceFocus(.4);
+    expect(camera.distance, max);
+    camera.zoom(.000001, size, animate: true);
+    camera.advanceFocus(.4);
+    expect(camera.distance, 5);
+    camera.zoom(2, size, animate: true);
+    camera.zoom(1.5, size);
+    camera.advanceFocus(.5);
+    expect(camera.distance, 7.5);
+    camera.zoom(2, size, animate: true);
+    camera.resetView();
+    camera.advanceFocus(.5);
+    expect(camera.distance, 24);
+    expect(camera.animating, isFalse);
+  });
+
+  testWidgets('wheel input respects reduced motion', (tester) async {
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: GalaxyNavigation(
+          camera: camera,
+          onChanged: () {},
+          onHover: (_) {},
+          onSelect: (_, _, _) {},
+          onClear: () {},
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    await tester.sendEventToBinding(
+      const PointerScrollEvent(
+        position: Offset(300, 240),
+        scrollDelta: Offset(0, 100),
+      ),
+    );
+    expect(camera.distance, closeTo(24 * math.exp(.14), 1e-9));
+    expect(camera.animating, isFalse);
+  });
+
   testWidgets(
     'map gestures distinguish picking, orbiting and vertical travel',
     (tester) async {
@@ -186,6 +271,12 @@ void main() {
           scrollDelta: Offset(0, -100),
         ),
       );
+      expect(camera.distance, 24);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(camera.distance, lessThan(24));
+      expect(camera.distance, greaterThan(24 * math.exp(-0.14)));
+      await tester.pumpAndSettle();
       expect(camera.distance, closeTo(24 * math.exp(-0.14), 1e-9));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyW);
       await tester.pump();

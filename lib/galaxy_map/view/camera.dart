@@ -60,8 +60,10 @@ final class OrbitCamera extends ChangeNotifier {
   final double starFar = 50;
 
   ({GalaxyCameraPose from, GalaxyCameraPose to})? _transition;
+  ({double target, double velocity})? _wheel;
   double _progress = 0;
   bool get centering => _transition != null;
+  bool get animating => centering || _wheel != null;
 
   GalaxyPoint get _right => _rightAt(_azimuth);
   GalaxyPoint get _forward => _forwardAt(_azimuth, _elevation);
@@ -97,6 +99,7 @@ final class OrbitCamera extends ChangeNotifier {
   void overview(final Size size) {
     _followedFocus = null;
     _transition = null;
+    _wheel = null;
     focus = (x: 15, y: 0, z: 25895);
     _azimuth = 0;
     _elevation = 1.53;
@@ -119,6 +122,25 @@ final class OrbitCamera extends ChangeNotifier {
       azimuth: _azimuth,
       elevation: _elevation,
       distance: _distance,
+    ), animate);
+  }
+
+  /// Frame a spherical object, leaving a margin for the map controls.
+  void fitSphere(
+    GalaxyPoint center,
+    double radius,
+    Size size, {
+    required double azimuth,
+    required double elevation,
+    required bool animate,
+  }) {
+    final scale = size.height * focalLength / (size.shortestSide * .82);
+    _followedFocus = null;
+    _moveTo((
+      focus: center,
+      azimuth: azimuth,
+      elevation: elevation,
+      distance: radius * math.sqrt(1 + scale * scale),
     ), animate);
   }
 
@@ -228,6 +250,7 @@ final class OrbitCamera extends ChangeNotifier {
   ), animate);
 
   void _moveTo(final GalaxyCameraPose target, final bool animate) {
+    _wheel = null;
     final from = pose;
     final turn =
         (target.azimuth - from.azimuth + math.pi) % (2 * math.pi) - math.pi;
@@ -250,8 +273,30 @@ final class OrbitCamera extends ChangeNotifier {
     _distance = pose.distance;
   }
 
-  /// Ease camera changes in and out over half a second.
+  /// Advance a wheel gesture or the half-second flight to a new camera pose.
   void advanceFocus(final double seconds) {
+    if (_wheel case final wheel?) {
+      if (seconds <= 0) return;
+      // Critically damped motion in log distance keeps the same feel at all
+      // scales. The exact solution works even when rendering skips a frame.
+      final t = seconds * 48;
+      final decay = math.exp(-t);
+      final gap = math.log(wheel.target / _distance);
+      final step = (gap - wheel.velocity) * t;
+      final remaining = (gap + step) * decay;
+      if (remaining.abs() < .00005) {
+        _distance = wheel.target;
+        _wheel = null;
+      } else {
+        _distance = wheel.target * math.exp(-remaining);
+        _wheel = (
+          target: wheel.target,
+          velocity: (wheel.velocity + step) * decay,
+        );
+      }
+      notifyListeners();
+      return;
+    }
     final transition = _transition;
     if (transition == null) return;
     _progress += seconds / 0.5;
@@ -278,12 +323,34 @@ final class OrbitCamera extends ChangeNotifier {
     notifyListeners();
   }
 
-  void zoom(final double factor, final Size size) {
-    final distance = (_distance * factor).clamp(5.0, _zoomOutDistance(size));
-    if (distance == _distance && _transition == null) return;
+  void zoom(
+    final double factor,
+    final Size size, {
+    final bool animate = false,
+  }) {
+    // Each detent applies to the destination, including events in one frame.
+    final previous = _wheel;
+    final base = animate ? previous?.target ?? _distance : _distance;
+    // A fitted planetary nebula can be much smaller than the normal zoom
+    // limit. Keep the next wheel step continuous during such close-ups.
+    final minimum = base < 5 ? .05 : 5.0;
+    final distance = (base * factor).clamp(minimum, _zoomOutDistance(size));
+    if (distance == _distance && !animating) return;
     _transition = null;
     focus = _followedFocus ?? focus;
-    _distance = distance;
+    if (animate && distance != _distance) {
+      // Preserve momentum without overshooting a closer or reversed target.
+      final gap = math.log(distance / _distance);
+      final speed = (previous?.velocity ?? 0.0).clamp(
+        math.min(0.0, gap),
+        math.max(0.0, gap),
+      );
+      _wheel = (target: distance, velocity: speed.toDouble());
+      if (previous != null) return;
+    } else {
+      _wheel = null;
+      _distance = distance;
+    }
     notifyListeners();
   }
 

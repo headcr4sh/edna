@@ -20,7 +20,14 @@ Future<List<Landmark>> loadLandmarks() => _catalogue ??= _readLandmarks();
 Future<List<Landmark>> _readLandmarks() async {
   try {
     final files = await Future.wait([
-      for (final name in ['ruins', 'structures', 'beacons', 'thargoids', 'gec'])
+      for (final name in [
+        'ruins',
+        'structures',
+        'beacons',
+        'thargoids',
+        'gec',
+        'gmp',
+      ])
         _readFile(name),
     ]);
     return [for (final file in files) ...file];
@@ -46,7 +53,11 @@ Future<List<Landmark>> _readFile(final String group) async {
         ),
         title: row[5] as String,
         gecId: group == 'gec' ? row[6] as int : null,
-        category: group == 'gec' ? row[7] as String : group,
+        category: switch (group) {
+          'gec' => row[7] as String,
+          'gmp' => 'nebulae',
+          _ => group,
+        },
       ),
   ];
 }

@@ -159,6 +159,13 @@ const List<ThirdPartyCredit> bundledAssets = [
     licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/3.0/',
   ),
   ThirdPartyCredit(
+    name: 'Galactic Mapping Project',
+    author: 'GMP contributors, EDSM and CMDR Orvidius (EDAstro)',
+    license: 'CC BY-NC-SA 3.0 (EDAstro)',
+    url: 'https://edastro.com/gec/APIinfo',
+    licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/3.0/',
+  ),
+  ThirdPartyCredit(
     name: 'SrvSurvey',
     author: 'njthomson and SrvSurvey contributors',
     license: 'GPL-3.0',

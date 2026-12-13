@@ -102,7 +102,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   List<GalaxySystem?> _history = const [];
   Set<int> _historyCells = const {};
   bool _historyHasGaps = false;
-  bool _showHistory = false;
+  bool get _showHistory => _layers.enabled.contains(MapLayer.history);
   int _historyLimit = 100;
   final _historyInput = TextEditingController();
   final _historyFocus = FocusNode();
@@ -117,6 +117,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   bool _showSelection = false;
   bool _loadingOverlays = false;
   Timer? _overlayRefresh;
+  Timer? _refineNebulae;
   int _selectionRequest = 0;
   bool _unavailable = false;
 
@@ -140,11 +141,8 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     super.didChangeDependencies();
     if (_orbit != null) return;
     if (widget.key is PageStorageKey) _storage = PageStorage.maybeOf(context);
-    if (_storage?.readState(context, identifier: #galaxyHistory) case (
-      final bool show,
-      final int limit,
-    )) {
-      _showHistory = show;
+    if (_storage?.readState(context, identifier: #galaxyHistoryLimit)
+        case final int limit) {
       _historyLimit = limit;
     }
     _historyInput.text = '$_historyLimit';
@@ -274,11 +272,14 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       final enabled = {..._layers.enabled};
       if (!enabled.remove(layer)) enabled.add(layer);
       _layers.enabled = enabled;
-      _layers.failed = false;
-      _layers.rebuild(widget.fleet, refreshFleet: layer.fleet);
+      if (layer == MapLayer.history && !_showHistory) _setHistory(const []);
+      if (layer.hasPlaces || layer == MapLayer.regions) {
+        _layers.failed = false;
+        _layers.rebuild(widget.fleet, refreshFleet: layer.fleet);
+      }
       _storage?.writeState(context, enabled, identifier: #galaxyLayers);
     });
-    _refreshOverlays();
+    _refreshOverlays(history: layer == MapLayer.history);
   }
 
   Future<void> _loadLayers() async {
@@ -291,9 +292,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     if (!mounted) return;
     setState(() {
       _layers.rebuild(widget.fleet);
-      final marker = _layers.markers[_selected?.addressKey];
-      if (marker != null) {
-        _selected = marker.star;
+      final address = _selected?.addressKey;
+      final star =
+          _layers.markers[address]?.star ?? _layers.nebulae[address]?.star;
+      if (star != null) {
+        _selected = star;
         _saveView();
       }
     });
@@ -344,20 +347,6 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     _historyHasGaps = history.contains(null);
   }
 
-  void _saveHistorySettings() => _storage?.writeState(context, (
-    _showHistory,
-    _historyLimit,
-  ), identifier: #galaxyHistory);
-
-  void _toggleHistory() {
-    setState(() {
-      _showHistory = !_showHistory;
-      if (!_showHistory) _setHistory(const []);
-    });
-    _saveHistorySettings();
-    _refreshOverlays(history: true);
-  }
-
   void _applyHistoryLimit() {
     final limit = math.max(
       1,
@@ -366,7 +355,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     if (_historyInput.text != '$limit') _historyInput.text = '$limit';
     if (limit == _historyLimit || !mounted) return;
     setState(() => _historyLimit = limit);
-    _saveHistorySettings();
+    _storage?.writeState(context, limit, identifier: #galaxyHistoryLimit);
     _refreshOverlays(history: true);
   }
 
@@ -394,6 +383,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     unawaited(_cellSubscription.cancel());
     unawaited(_visitSubscription.cancel());
     _overlayRefresh?.cancel();
+    _refineNebulae?.cancel();
     _historyFocus.dispose();
     _historyInput.dispose();
     _annotationCache.dispose();
@@ -405,6 +395,15 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   void _redraw() => setState(() => _frame = null);
 
   void _cameraChanged() {
+    // Limit expensive volume sampling while navigating. After the last
+    // gesture, draw once more at full quality, even for an empty star cell.
+    if (_layers.nebulae.isNotEmpty) {
+      _refineNebulae?.cancel();
+      _refineNebulae = Timer(const Duration(milliseconds: 120), () {
+        _refineNebulae = null;
+        _redraw();
+      });
+    }
     _saveView();
     _view = null;
     _redraw();
@@ -556,6 +555,27 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     }
   }
 
+  void _visitPlace(GalaxySystem star, MapLayer layer, Size size) {
+    final cloud = _layers.nebulae[star.addressKey];
+    if (layer != MapLayer.volumes || cloud == null) {
+      if (size.width < 850) _panelOpen = false;
+      _select(star, center: true);
+      return;
+    }
+    _panelOpen = false;
+    _select(star);
+    // Avoid a nearly edge-on grid through the cloud.
+    final pitch = cloud.elevation;
+    _camera.fitSphere(
+      cloud.center,
+      cloud.radius,
+      size,
+      azimuth: cloud.azimuth,
+      elevation: pitch.abs() < .22 ? (pitch < 0 ? -.22 : .22) : pitch,
+      animate: !MediaQuery.disableAnimationsOf(context),
+    );
+  }
+
   void _follow(final GalaxySystem current) => _camera.centerOn(
     systemFocus(current.position),
     animate: !MediaQuery.disableAnimationsOf(context),
@@ -630,6 +650,104 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     setState(() => _unavailable = true);
   }
 
+  Widget _viewToolbar(Size size, Color controlsColor, NavRoute route) {
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    final selection = _selected;
+    final address = selection?.addressKey;
+    final bookmark = address == null
+        ? null
+        : widget.bookmarks
+              .where(
+                (b) =>
+                    b.kind == BookmarkKind.system && b.systemAddress == address,
+              )
+              .firstOrNull;
+    final remainingRoute = [
+      for (final stop in route.stops.skip(math.max(0, route.position)))
+        ?stop.position,
+    ];
+    return Positioned(
+      right: 12,
+      top: 72,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: math.max(0, size.height - 84)),
+        child: SingleChildScrollView(
+          primary: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                color: controlsColor,
+                borderRadius: BorderRadius.circular(8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: tr('Current Position'),
+                      icon: const Icon(Icons.my_location),
+                      isSelected: _camera.following,
+                      onPressed: widget.current == null
+                          ? null
+                          : () {
+                              _selectionRequest++;
+                              _follow(widget.current!);
+                            },
+                    ),
+                    IconButton(
+                      tooltip: tr('Zoom Out'),
+                      icon: const Icon(Icons.zoom_out),
+                      onPressed: () => _camera.topView(size, animate: animate),
+                    ),
+                    IconButton(
+                      tooltip: tr('Zoom In'),
+                      icon: const Icon(Icons.zoom_in),
+                      onPressed: () => _camera.resetView(animate: animate),
+                    ),
+                    IconButton(
+                      tooltip: tr('Fit Remaining Route'),
+                      icon: const Icon(Icons.route_outlined),
+                      onPressed: remainingRoute.length < 2
+                          ? null
+                          : () => _fitRoute(size, remainingRoute),
+                    ),
+                    IconButton(
+                      tooltip: tr('Map layers'),
+                      icon: const Icon(Icons.layers_outlined),
+                      selectedIcon: const Icon(Icons.layers),
+                      isSelected: _panelOpen,
+                      onPressed: () => setState(() {
+                        _showSelection = false;
+                        _panelOpen = !_panelOpen;
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Material(
+                color: controlsColor,
+                borderRadius: BorderRadius.circular(8),
+                child: IconButton(
+                  tooltip: bookmark == null
+                      ? tr('Add Bookmark')
+                      : tr('Remove Bookmark'),
+                  icon: Icon(
+                    bookmark == null
+                        ? Icons.bookmark_add_outlined
+                        : Icons.bookmark_remove_outlined,
+                  ),
+                  onPressed: address == null || _bookmarkBusy
+                      ? null
+                      : () => _toggleBookmark(selection!, bookmark),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(final BuildContext context) {
     if (_unavailable) {
@@ -649,6 +767,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
         if (_grid?.covers(view) != true) _grid = GalaxyGrid(view);
         final regions = _layers.regions;
         if (_frame?.dpr != dpr ||
+            _frame?.nebulae != _layers.nebulae ||
             _frame?.regionBoundaries != regions?.vertices) {
           _frame = null;
         }
@@ -660,7 +779,30 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           systems: _points,
           overview: _overview,
           regionBoundaries: regions?.vertices,
+          moving: _refineNebulae != null,
+          nebulaAtlas: _layers.atlas,
+          nebulae: _layers.nebulae,
         );
+        final route = _layers.enabled.contains(MapLayer.route)
+            ? widget.route
+            : const NavRoute();
+        const panelRight = 68.0;
+        final panelWidth = math.min(
+          320.0,
+          math.max(1.0, size.width - panelRight - 12),
+        );
+        final panelLeft = size.width - panelRight - panelWidth;
+        // Keep the search centred until the open panel needs that space.
+        // Preserve the query even when the viewport only fits one control.
+        final hideSearch = _panelOpen && panelLeft < 240;
+        final searchRight =
+            (_panelOpen && !hideSearch ? panelLeft : size.width) - 12;
+        final searchWidth = (searchRight - 12).clamp(0.0, 360.0);
+        final searchLeft = math.min(
+          (size.width - searchWidth) / 2,
+          searchRight - searchWidth,
+        );
+        final marker = _layers.markers[_selected?.addressKey];
         final annotations = GalaxyAnnotations(
           cache: _annotationCache,
           devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
@@ -670,48 +812,24 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           selected: _selected,
           current: widget.current,
           pointer: _pointer,
-          route: widget.route,
+          route: route,
           bookmarks: _bookmarkAnchors,
           history: _history,
           markers: _layers.markers,
+          nebulae: _layers.nebulae,
           regions: regions,
           controlBounds: [
-            Rect.fromCenter(
-              center: Offset(size.width / 2, 35),
-              width: 360,
-              height: 48,
-            ),
-            Rect.fromLTWH(size.width - 60, 72, 48, 248),
-            Rect.fromLTWH(
-              12,
-              72,
-              _panelOpen ? 320 : 48,
-              _panelOpen ? size.height - 144 : 48,
-            ),
+            if (!hideSearch) Rect.fromLTWH(searchLeft, 12, searchWidth, 48),
+            Rect.fromLTWH(size.width - 60, 72, 48, 296),
+            if (_panelOpen)
+              Rect.fromLTWH(panelLeft, 12, panelWidth, size.height - 24)
+            else if (marker != null)
+              Rect.fromLTWH(12, 72, size.width < 420 ? 76 : 200, 48),
           ],
         );
-        final selection = _selected;
-        final address = selection?.addressKey;
-        final marker = _layers.markers[address];
-        final panelWidth = math.min(320.0, math.max(1.0, size.width - 84));
-        final bookmark = address == null
-            ? null
-            : widget.bookmarks
-                  .where(
-                    (b) =>
-                        b.kind == BookmarkKind.system &&
-                        b.systemAddress == address,
-                  )
-                  .firstOrNull;
         final controlsColor = Theme.of(
           context,
         ).colorScheme.surface.withValues(alpha: 0.94);
-        final remainingRoute = [
-          for (final stop in widget.route.stops.skip(
-            math.max(0, widget.route.position),
-          ))
-            ?stop.position,
-        ];
         return ClipRect(
           child: Stack(
             fit: StackFit.expand,
@@ -746,166 +864,17 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                 ),
               ),
               Positioned(
-                left: 12,
-                right: 12,
+                left: searchLeft,
+                width: searchWidth,
                 top: 12,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 360),
-                    child: GalaxySearch(
-                      catalogue: _catalogue,
-                      onSelected: (star) => _select(star, center: true),
-                    ),
+                child: Visibility(
+                  visible: !hideSearch,
+                  maintainState: true,
+                  child: GalaxySearch(
+                    catalogue: _catalogue,
+                    onSelected: (star) => _select(star, center: true),
                   ),
                 ),
-              ),
-              Positioned(
-                right: 12,
-                top: 72,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Material(
-                      color: controlsColor,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: tr('Current Position'),
-                            icon: const Icon(Icons.my_location),
-                            isSelected: _camera.following,
-                            onPressed: widget.current == null
-                                ? null
-                                : () {
-                                    _selectionRequest++;
-                                    _follow(widget.current!);
-                                  },
-                          ),
-                          IconButton(
-                            tooltip: tr('Zoom Out'),
-                            icon: const Icon(Icons.zoom_out),
-                            onPressed: () => _camera.topView(
-                              size,
-                              animate: !MediaQuery.disableAnimationsOf(context),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: tr('Zoom In'),
-                            icon: const Icon(Icons.zoom_in),
-                            onPressed: () => _camera.resetView(
-                              animate: !MediaQuery.disableAnimationsOf(context),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: tr('Fit Remaining Route'),
-                            icon: const Icon(Icons.route_outlined),
-                            onPressed:
-                                widget.route.isEmpty ||
-                                    remainingRoute.length < 2
-                                ? null
-                                : () => _fitRoute(size, remainingRoute),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Material(
-                      color: controlsColor,
-                      borderRadius: BorderRadius.circular(8),
-                      child: IconButton(
-                        tooltip: bookmark == null
-                            ? tr('Add Bookmark')
-                            : tr('Remove Bookmark'),
-                        icon: Icon(
-                          bookmark == null
-                              ? Icons.bookmark_add_outlined
-                              : Icons.bookmark_remove_outlined,
-                        ),
-                        onPressed: address == null || _bookmarkBusy
-                            ? null
-                            : () => _toggleBookmark(selection!, bookmark),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: 12,
-                top: 72,
-                child: _panelOpen
-                    ? SizedBox(
-                        width: panelWidth,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: math.max(1, size.height - 144),
-                          ),
-                          child: GalaxyLayerPanel(
-                            layers: _layers,
-                            current: widget.current,
-                            selection: marker,
-                            showSelection: _showSelection,
-                            onClose: () => setState(() => _panelOpen = false),
-                            onToggle: _toggleLayer,
-                            onFit: (stars) {
-                              setState(() => _panelOpen = false);
-                              final positions = stars
-                                  .map((star) => star.position)
-                                  .toSet();
-                              if (positions.length == 1) {
-                                _select(stars.first, center: true);
-                              } else {
-                                _fitRoute(size, positions.toList());
-                              }
-                            },
-                            onRetry: () {
-                              setState(() => _layers.failed = false);
-                              _refreshOverlays();
-                            },
-                            onSelect: (star) {
-                              if (size.width < 850) _panelOpen = false;
-                              _select(star, center: true);
-                            },
-                          ),
-                        ),
-                      )
-                    : Material(
-                        color: controlsColor,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: tr('Map layers'),
-                              icon: const Icon(Icons.layers_outlined),
-                              selectedIcon: const Icon(Icons.layers),
-                              isSelected: _layers.enabled.isNotEmpty,
-                              onPressed: () => setState(() {
-                                _showSelection = false;
-                                _panelOpen = true;
-                              }),
-                            ),
-                            if (marker != null)
-                              TextButton.icon(
-                                onPressed: () => setState(() {
-                                  _showSelection = true;
-                                  _panelOpen = true;
-                                }),
-                                icon: Icon(
-                                  marker.layer.icon,
-                                  color: marker.layer.color,
-                                ),
-                                label: Text(
-                                  size.width < 420
-                                      ? marker.places.length.toString()
-                                      : tr('In this system ({count})', {
-                                          'count': marker.places.length,
-                                        }),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
               ),
               if (regions?.regionAt(view.focus) case final region?)
                 Positioned(
@@ -914,10 +883,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                   child: IgnorePointer(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: math.max(
-                          0,
-                          size.width - (_showHistory ? 220 : 88),
-                        ),
+                        maxWidth: math.max(0, size.width - 88),
                       ),
                       child: Text(
                         region,
@@ -933,46 +899,78 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                     ),
                   ),
                 ),
-              Positioned(
-                left: 12,
-                bottom: 12,
-                child: Material(
-                  color: controlsColor,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: tr('Flight history'),
-                        icon: const Icon(Icons.history),
-                        isSelected: _showHistory,
-                        onPressed: _toggleHistory,
+              _viewToolbar(size, controlsColor, route),
+              if (_panelOpen)
+                Positioned(
+                  right: panelRight,
+                  width: panelWidth,
+                  top: 12,
+                  bottom: 12,
+                  child: GalaxyLayerPanel(
+                    // The layers button is the fifth control below the search bar.
+                    anchor: FractionalOffset(
+                      1,
+                      math.min(1.0, 240 / math.max(1.0, size.height - 24)),
+                    ),
+                    layers: _layers,
+                    current: widget.current,
+                    selection: marker,
+                    showSelection: _showSelection,
+                    onClose: () => setState(() => _panelOpen = false),
+                    onToggle: _toggleLayer,
+                    onFit: (stars) {
+                      setState(() => _panelOpen = false);
+                      final positions = stars
+                          .map((star) => star.position)
+                          .toSet();
+                      if (positions.length == 1) {
+                        _select(stars.first, center: true);
+                      } else {
+                        _fitRoute(size, positions.toList());
+                      }
+                    },
+                    onRetry: () {
+                      setState(() => _layers.failed = false);
+                      _refreshOverlays();
+                    },
+                    onSelect: (star, layer) => _visitPlace(star, layer, size),
+                    historyOptions: TextField(
+                      controller: _historyInput,
+                      focusNode: _historyFocus,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: tr('Last visits'),
+                        isDense: true,
                       ),
-                      if (_showHistory)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: SizedBox(
-                            width: 124,
-                            child: TextField(
-                              controller: _historyInput,
-                              focusNode: _historyFocus,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              decoration: InputDecoration(
-                                labelText: tr('Last visits'),
-                                isDense: true,
-                              ),
-                              onSubmitted: (_) => _applyHistoryLimit(),
-                              onTapOutside: (_) => _historyFocus.unfocus(),
-                            ),
-                          ),
-                        ),
-                    ],
+                      onSubmitted: (_) => _applyHistoryLimit(),
+                      onTapOutside: (_) => _historyFocus.unfocus(),
+                    ),
+                  ),
+                )
+              else if (marker != null)
+                Positioned(
+                  left: 12,
+                  top: 72,
+                  child: Material(
+                    color: controlsColor,
+                    borderRadius: BorderRadius.circular(8),
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        _showSelection = true;
+                        _panelOpen = true;
+                      }),
+                      icon: Icon(marker.layer.icon, color: marker.layer.color),
+                      label: Text(
+                        size.width < 420
+                            ? marker.places.length.toString()
+                            : tr('In this system ({count})', {
+                                'count': marker.places.length,
+                              }),
+                      ),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         );

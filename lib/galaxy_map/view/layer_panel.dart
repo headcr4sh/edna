@@ -11,9 +11,11 @@ import 'package:material_ui/material_ui.dart';
 class GalaxyLayerPanel extends StatefulWidget {
   const GalaxyLayerPanel({
     super.key,
+    required this.anchor,
     required this.layers,
     required this.current,
     required this.selection,
+    required this.historyOptions,
     required this.onToggle,
     required this.onSelect,
     required this.onFit,
@@ -22,11 +24,13 @@ class GalaxyLayerPanel extends StatefulWidget {
     this.showSelection = false,
   });
 
+  final Alignment anchor;
   final MapLayers layers;
   final GalaxySystem? current;
   final MapMarker? selection;
+  final Widget historyOptions;
   final ValueChanged<MapLayer> onToggle;
-  final ValueChanged<GalaxySystem> onSelect;
+  final void Function(GalaxySystem, MapLayer) onSelect;
   final ValueChanged<List<GalaxySystem>> onFit;
   final VoidCallback onClose;
   final VoidCallback onRetry;
@@ -51,7 +55,9 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
   }
 
   void _browse(MapLayer? layer) {
-    if (layer != null && !widget.layers.enabled.contains(layer)) {
+    if (layer != null &&
+        layer.hasPlaces &&
+        !widget.layers.enabled.contains(layer)) {
       widget.onToggle(layer);
     }
     setState(() {
@@ -68,8 +74,9 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
     final selected = _selection ? widget.selection : null;
     final home = category == null && selected == null;
     final list = widget.layers.listings[category];
+    final search = list != null && list.length > 8;
     final theme = Theme.of(context);
-    return Material(
+    final panel = Material(
       color: theme.colorScheme.surface.withValues(alpha: 0.96),
       borderRadius: BorderRadius.circular(8),
       clipBehavior: Clip.antiAlias,
@@ -78,11 +85,17 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
         children: [
           Row(
             children: [
-              IconButton(
-                icon: Icon(home ? Icons.layers : Icons.arrow_back),
-                tooltip: tr('Map layers'),
-                onPressed: home ? widget.onClose : () => _browse(null),
-              ),
+              if (home)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Icon(Icons.layers, size: 20),
+                )
+              else
+                IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  tooltip: tr('Back to map layers'),
+                  onPressed: () => _browse(null),
+                ),
               Expanded(
                 child: Text(
                   selected?.star.name ?? category?.label ?? tr('Map layers'),
@@ -105,18 +118,36 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
               ),
             ],
           ),
-          const Divider(height: 1),
+          SizedBox(
+            height: 1,
+            child: !widget.layers.failed && widget.layers.needsLoad
+                ? const LinearProgressIndicator()
+                : const Divider(),
+          ),
           if (widget.layers.failed)
             TextButton.icon(
               icon: const Icon(Icons.refresh),
               label: Text(tr('Retry loading map layers')),
               onPressed: widget.onRetry,
-            )
-          else if (widget.layers.needsLoad)
-            const LinearProgressIndicator(minHeight: 2),
-          Flexible(child: home ? _legend() : _places(category, selected)),
+            ),
+          Flexible(
+            child: switch (category) {
+              MapLayer.history => SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: widget.historyOptions,
+              ),
+              _ =>
+                home ? _legend() : _places(category, selected, search: search),
+            },
+          ),
         ],
       ),
+    );
+    // Let short menus grow both ways from the toolbar, but keep a search
+    // field stationary when filtering reduces the number of matches.
+    return Align(
+      alignment: search ? Alignment.topCenter : widget.anchor,
+      child: panel,
     );
   }
 
@@ -129,10 +160,20 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
         if (layer == MapLayer.carrier)
           _section('${tr('My fleet')} · ${tr('Last known position')}'),
         if (layer == MapLayer.ruins) _section(tr('Xenology')),
-        if (layer == MapLayer.nebulae) _section('Galactic Exploration Catalog'),
+        if (layer == MapLayer.giants) _section('Galactic Exploration Catalog'),
         _row(layer),
       ],
     ],
+  );
+
+  Widget _illustrationNote() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+    child: Text(
+      tr(
+        'Illustrations at GEC and GMP reference systems. Shapes, colours and sizes are estimated from descriptions and nebula types.',
+      ),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
   );
 
   Widget _section(String text) => Padding(
@@ -176,20 +217,28 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
             ),
           ),
         ),
-        if (layer != MapLayer.regions)
-          IconButton(
-            tooltip: tr('Browse {category}', {'category': layer.label}),
-            icon: const Icon(Icons.chevron_right, size: 20),
-            visualDensity: VisualDensity.compact,
-            onPressed: () => _browse(layer),
-          )
-        else
-          const SizedBox(width: 40),
+        SizedBox(
+          width: 40,
+          child: layer.hasPlaces || layer == MapLayer.history
+              ? IconButton(
+                  tooltip: layer == MapLayer.history
+                      ? tr('Flight history options')
+                      : tr('Browse {category}', {'category': layer.label}),
+                  icon: const Icon(Icons.chevron_right, size: 20),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _browse(layer),
+                )
+              : null,
+        ),
       ],
     );
   }
 
-  Widget _places(MapLayer? category, MapMarker? selected) {
+  Widget _places(
+    MapLayer? category,
+    MapMarker? selected, {
+    required bool search,
+  }) {
     final source =
         selected?.places ??
         widget.layers.listings[category] ??
@@ -223,16 +272,18 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
           });
     }
     final matches = _matches;
-    final search = source.length > 8 && selected == null;
+    final note = category == MapLayer.volumes;
+    final headerCount = (note ? 1 : 0) + (search ? 1 : 0);
     final empty = matches.isEmpty && !widget.layers.needsLoad;
     return ListView.builder(
       primary: false,
       shrinkWrap: true,
       key: ValueKey(category),
       padding: const EdgeInsets.symmetric(vertical: 4),
-      itemCount: matches.length + (search ? 1 : 0) + (empty ? 1 : 0),
+      itemCount: matches.length + headerCount + (empty ? 1 : 0),
       itemBuilder: (context, index) {
-        if (search && index == 0) {
+        if (note && index == 0) return _illustrationNote();
+        if (index < headerCount) {
           return Padding(
             padding: const EdgeInsets.all(8),
             child: TextField(
@@ -256,9 +307,13 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
             ),
           );
         }
-        final item = matches[index - (search ? 1 : 0)];
+        final item = matches[index - headerCount];
         final p = item.place;
-        final nameFirst = p.gecId != null || p.layer.fleet;
+        final nameFirst =
+            p.gecId != null ||
+            p.layer.fleet ||
+            p.layer == MapLayer.volumes ||
+            p.layer == MapLayer.nebulae;
         final title = nameFirst ? p.title : p.system;
         final subtitle = [
           if (nameFirst) p.system else '${p.layer.label}  ${p.title}',
@@ -268,7 +323,9 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
             formatLightYears(item.distance!),
         ].join(' · ');
         return InkWell(
-          onTap: p.star == null ? null : () => widget.onSelect(p.star!),
+          onTap: p.star == null
+              ? null
+              : () => widget.onSelect(p.star!, p.layer),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
             child: Row(

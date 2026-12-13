@@ -331,6 +331,82 @@ void main() {
     },
   );
 
+  testWidgets(
+    'map layers preserve the history limit and control the live route',
+    (tester) async {
+      final bucket = PageStorageBucket();
+      const sol = RouteStop(system: 'Sol', x: 0, y: 0, z: 0);
+      const first = NavRoute(
+        stops: [
+          sol,
+          RouteStop(system: 'Next', x: 5, y: 1, z: 0),
+        ],
+      );
+      const second = NavRoute(
+        stops: [
+          sol,
+          RouteStop(system: 'New target', x: 8, y: 2, z: 0),
+        ],
+      );
+      final catalogue = GalaxyStars(
+        data: RemoteData(
+          persist: false,
+          direct: (_, params) async {
+            expect(params.containsKey('cells'), isTrue);
+            return {'rows': []};
+          },
+        ),
+      );
+      Future<void> show(NavRoute? route) => tester.pumpWidget(
+        MaterialApp(
+          home: PageStorage(
+            bucket: bucket,
+            child: route == null
+                ? const SizedBox.shrink()
+                : GalaxyMapView(
+                    key: const PageStorageKey('map'),
+                    catalogue: catalogue,
+                    route: route,
+                    surface: ({required frame, required onError}) =>
+                        const SizedBox.expand(),
+                  ),
+          ),
+        ),
+      );
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pump();
+      }
+
+      await show(first);
+      expect(_annotations(tester).route, same(first));
+      await tap(find.byTooltip('Map layers'));
+      await tap(find.text('Nav Route'));
+      expect(_annotations(tester).route.isEmpty, isTrue);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.route_outlined),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tap(find.byTooltip('Flight history options'));
+      final limit = find.widgetWithText(TextField, 'Last visits');
+      await tester.enterText(limit, '7');
+      await tap(find.byTooltip('Back to map layers'));
+      await show(null);
+      await show(second);
+      expect(_annotations(tester).route.isEmpty, isTrue);
+      await tap(find.byTooltip('Map layers'));
+      await tap(find.text('Nav Route'));
+      expect(_annotations(tester).route, same(second));
+      await tap(find.byTooltip('Flight history options'));
+      expect(tester.widget<TextField>(limit).controller!.text, '7');
+      await show(null);
+    },
+  );
+
   testWidgets('the history follows the latest visits and can be turned off', (
     tester,
   ) async {
@@ -369,13 +445,18 @@ void main() {
     );
     expect(fit.onPressed, isNull);
     expect(requests, isEmpty);
-    await tester.tap(find.byTooltip('Flight history'));
+    await tester.tap(find.byTooltip('Map layers'));
+    await tester.pump();
+    await tester.tap(find.text('Flight history'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(requests, [100]);
     expect(_annotations(tester).history.map((s) => s?.name), [
       'Sol',
       'Visit B',
     ]);
+    expect(find.widgetWithText(TextField, 'Last visits'), findsNothing);
+    await tester.tap(find.byTooltip('Flight history options'));
+    await tester.pump();
     await tester.enterText(find.widgetWithText(TextField, 'Last visits'), '2');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump(const Duration(milliseconds: 100));
@@ -389,7 +470,9 @@ void main() {
       'Visit B',
       'Visit C',
     ]);
-    await tester.tap(find.byTooltip('Flight history'));
+    await tester.tap(find.byTooltip('Back to map layers'));
+    await tester.pump();
+    await tester.tap(find.text('Flight history'));
     changes.publishVisits();
     await tester.pump(const Duration(milliseconds: 100));
     expect(_annotations(tester).history, isEmpty);

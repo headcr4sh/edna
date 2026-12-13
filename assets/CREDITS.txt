@@ -78,6 +78,10 @@
   source: https://edastro.com/gec/ (https://edastro.com/gec/json/all, selected categories and titles matched to the local catalogue, see doc/edastro.md)
   author: Copyright © CMDR Orvidius, EDAstro and Galactic Exploration Catalog contributors
   license: CC BY-NC-SA 3.0 (https://creativecommons.org/licenses/by-nc-sa/3.0/), including this adaptation
+- filename: galaxy/places/gmp.json, galaxy/nebulae/profiles.json (adapted by E.D.N.A. on 2026-12-13)
+  source: https://edastro.com/gec/json/combined (https://edastro.com/gec/APIinfo, nebula reference systems and illustrative profiles, see doc/edastro.md)
+  author: Galactic Mapping Project and Galactic Exploration Catalog contributors, EDSM, CMDR Orvidius and EDAstro
+  license: CC BY-NC-SA 3.0 (https://creativecommons.org/licenses/by-nc-sa/3.0/) for the EDAstro adaptation. E.D.N.A. created the volume fields and shaders.
 - filename: galaxy/places/ruins.json, galaxy/places/structures.json, galaxy/places/beacons.json (Guardian sites, adapted by E.D.N.A. on 2026-12-13)
   source: https://github.com/njthomson/SrvSurvey/tree/2f73a3388f2fd1ca409cf4844aa49944f43e4067/SrvSurvey (allRuins.json, allStructures.json, allBeacons.json, grouped by system and body, see doc/srvsurvey.md)
   author: njthomson and SrvSurvey contributors

@@ -7,6 +7,7 @@ import 'package:edna/galaxy_map/view/bookmark_marker.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
+import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
@@ -142,6 +143,7 @@ class GalaxyAnnotations extends CustomPainter {
     this.history = const [],
     this.regions,
     this.markers = const {},
+    this.nebulae = const {},
     this.controlBounds = const [],
   });
 
@@ -158,6 +160,7 @@ class GalaxyAnnotations extends CustomPainter {
   final List<GalaxySystem?> history;
   final GalaxyRegions? regions;
   final Map<String, MapMarker> markers;
+  final Map<String, Nebula> nebulae;
   final List<Rect> controlBounds;
   // Cursor, captions and guides share this frame's projected positions.
   late final _routePoints = _projectRoute().toList();
@@ -637,10 +640,14 @@ class GalaxyAnnotations extends CustomPainter {
       layout = cache._layout(name, fontSize, color, _TextPass.name);
     }
     final marker = markers[point.star.addressKey];
-    final detail = active ? marker?.caption(selected: chosen) : null;
+    final detail = active
+        ? marker?.caption(selected: chosen) ??
+              nebulae[point.star.addressKey]?.title
+        : null;
+    final accent = marker?.layer.color ?? MapLayer.volumes.color;
     final details = detail == null
         ? null
-        : cache.label(detail, 13, marker!.layer.color, false);
+        : cache.label(detail, 13, accent, false);
     final height = fontSize + 5 + (details?.height ?? 0);
     final top = point.screen.dy - (fontSize + 5) / 2;
     // Keep multi-ship lists clear of the search and history controls.
@@ -670,7 +677,7 @@ class GalaxyAnnotations extends CustomPainter {
     return (
       name: name,
       detail: detail,
-      accent: marker?.layer.color,
+      accent: accent,
       fontSize: fontSize,
       color: color,
       bounds: Rect.fromLTWH(
@@ -754,6 +761,7 @@ class GalaxyAnnotations extends CustomPainter {
       bookmarks != old.bookmarks ||
       history != old.history ||
       markers != old.markers ||
+      nebulae != old.nebulae ||
       regions != old.regions ||
       !listEquals(controlBounds, old.controlBounds) ||
       current != old.current ||

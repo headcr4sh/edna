@@ -1,6 +1,8 @@
 {
   "BackgroundVertex": {"type": "vertex", "file": "assets/galaxy/background.vert"},
   "BackgroundFragment": {"type": "fragment", "file": "assets/galaxy/background.frag"},
+  "NebulaVertex": {"type": "vertex", "file": "assets/galaxy/nebula.vert"},
+  "NebulaFragment": {"type": "fragment", "file": "assets/galaxy/nebula.frag"},
   "GridVertex": {"type": "vertex", "file": "assets/galaxy/grid.vert"},
   "GridFragment": {"type": "fragment", "file": "assets/galaxy/grid.frag"},
   "OverviewVertex": {"type": "vertex", "file": "assets/galaxy/overview.vert"},

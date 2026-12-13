@@ -21,7 +21,7 @@ the gaps known.
 | Coriolis (link; coriolis-data generated into the app) | [coriolis.md](coriolis.md) |
 | EDEngineer (data generated into the app) | [edengineer.md](edengineer.md) |
 | Canonn (codex reference and Thargoid surface sites) | [canonn.md](canonn.md) |
-| EDAstro (Galactic Exploration Catalog) | [edastro.md](edastro.md) |
+| EDAstro (Galactic Exploration Catalog and Galactic Mapping Project) | [edastro.md](edastro.md) |
 | SrvSurvey (Guardian sites) | [srvsurvey.md](srvsurvey.md) |
 | EliteDangerousRegionMap (Codex regions) | [region-map.md](region-map.md) |
 | Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |
@@ -44,6 +44,8 @@ for as long as one, and not asked again meanwhile (`isRefusal`, `Refused`,
 The map uses bundled community snapshots without contacting the providers. On the first request for a community destination layer the server inserts missing systems into `galaxy.db`. Existing rows and visits stay unchanged. The map uses only positioned systems returned by that database. The region overlay uses its own bundled map.
 
 To refresh destinations, put the five JSON downloads linked in the EDAstro, SrvSurvey and Canonn notes in a separate directory. Run `node tool/galaxy_places.mjs <galaxy.db> <source-directory>` from the repository root with a local catalogue containing the [EDSM dump](edsm.md). The tool reads the catalogue offline and rewrites `assets/galaxy/places/`. Review the changes, update the snapshot dates, source links and credits, and keep each dataset under its own licence.
+
+For the nebula layers also save the [combined GEC and GMP data](https://edastro.com/gec/json/combined) as `combined.json`. After refreshing the GEC snapshot run `node tool/galaxy_nebulae.mjs <galaxy.db> <source-directory>/combined.json`. See [nebula data and attribution](edastro.md#nebula-layers) for details.
 
 ## The kill switch
 

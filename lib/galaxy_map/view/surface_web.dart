@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -79,6 +80,7 @@ class _Renderer {
   final _programs = <String, web.WebGLProgram>{};
   final _buffers = <Float32List, web.WebGLBuffer>{};
   late final _uniforms = gl.createBuffer()!;
+  web.WebGLTexture? _nebulaTexture;
 
   static Future<_Renderer> create(final web.HTMLCanvasElement canvas) async {
     final gl =
@@ -146,7 +148,33 @@ class _Renderer {
       gl.getUniformBlockIndex(program, 'Frame'),
       0,
     );
+    if (name == GalaxyLayer.nebula.shader) {
+      gl.useProgram(program);
+      gl.uniform1i(gl.getUniformLocation(program, 'nebulaAtlas'), 0);
+    }
     _programs[name] = program;
+  }
+
+  // This canvas keeps unit zero bound to the immutable atlas. A restored
+  // context gets a new renderer and uploads the atlas on its first use.
+  void _uploadNebulaAtlas(final NebulaAtlas atlas) {
+    gl.activeTexture(_GL.TEXTURE0);
+    gl.bindTexture(_GL.TEXTURE_2D, _nebulaTexture = gl.createTexture()!);
+    gl.texParameteri(_GL.TEXTURE_2D, _GL.TEXTURE_MIN_FILTER, _GL.LINEAR);
+    gl.texParameteri(_GL.TEXTURE_2D, _GL.TEXTURE_MAG_FILTER, _GL.LINEAR);
+    gl.texParameteri(_GL.TEXTURE_2D, _GL.TEXTURE_WRAP_S, _GL.CLAMP_TO_EDGE);
+    gl.texParameteri(_GL.TEXTURE_2D, _GL.TEXTURE_WRAP_T, _GL.CLAMP_TO_EDGE);
+    gl.texImage2D(
+      _GL.TEXTURE_2D,
+      0,
+      _GL.RGBA8,
+      atlas.width.toJS,
+      atlas.height.toJS,
+      0.toJS,
+      _GL.RGBA,
+      _GL.UNSIGNED_BYTE,
+      atlas.pixels.toJS,
+    );
   }
 
   void _bind(final Float32List data) {
@@ -160,6 +188,11 @@ class _Renderer {
   }
 
   void render(final GalaxyFrame scene) {
+    if (gl.isContextLost()) return;
+    final atlas = scene.nebulaAtlas;
+    if (atlas != null && _nebulaTexture == null) {
+      _uploadNebulaAtlas(atlas);
+    }
     // Keep GPU buffers for the visible cells, even when the order changes.
     _buffers.removeWhere((vertices, buffer) {
       if (vertices == quad ||
@@ -225,5 +258,6 @@ class _Renderer {
       gl.deleteBuffer(buffer);
     }
     gl.deleteBuffer(_uniforms);
+    gl.deleteTexture(_nebulaTexture);
   }
 }
