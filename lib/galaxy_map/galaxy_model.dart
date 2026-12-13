@@ -12,6 +12,8 @@ final class GalaxySystem {
     required this.x,
     required this.y,
     required this.z,
+    this.address,
+    this.starClass,
     this.visits,
     this.lastVisit,
   });
@@ -20,6 +22,10 @@ final class GalaxySystem {
   final double x;
   final double y;
   final double z;
+  final int? address;
+
+  /// The main star's class as reported by the game or its type in EDSM.
+  final String? starClass;
 
   /// How often the player jumped in, if the player was there.
   final int? visits;
@@ -38,6 +44,8 @@ final class GalaxySystem {
     'x': x,
     'y': y,
     'z': z,
+    'address': ?address,
+    'starClass': ?starClass,
     if (visits != null) 'visits': visits,
     if (lastVisit != null) 'lastVisit': lastVisit!.toIso8601String(),
   };
@@ -55,6 +63,10 @@ final class GalaxySystem {
       x: (json['x'] as num).toDouble(),
       y: (json['y'] as num).toDouble(),
       z: (json['z'] as num).toDouble(),
+      address: json['address'] is int ? json['address'] as int : null,
+      starClass: json['starClass'] is String
+          ? json['starClass'] as String
+          : null,
       visits: json['visits'] as int?,
       lastVisit: DateTime.tryParse('${json['lastVisit']}'),
     );
@@ -70,11 +82,19 @@ final class GalaxySystem {
     if (x is! num || y is! num || z is! num) return null;
     final atOrigin = x == 0 && y == 0 && z == 0;
     if (atOrigin && name != 'Sol') return null;
+    final primaryStar = json['primaryStar'];
+    final starType = primaryStar is Map ? primaryStar['type'] : null;
     return GalaxySystem(
       name: name,
       x: x.toDouble(),
       y: y.toDouble(),
       z: z.toDouble(),
+      address: switch (json['id64']) {
+        final int value => value,
+        final String value => int.tryParse(value),
+        _ => null,
+      },
+      starClass: starType is String && starType.isNotEmpty ? starType : null,
     );
   }
 }
@@ -108,14 +128,25 @@ class JumpLog {
     }
     final system = systemOf(event.rawJson);
     if (system == null) return false;
-    final name = system.name;
     // A `Location` of the system the player is in anyway adds nothing.
-    if (_jumps.isNotEmpty && _jumps.last.system.name == name) return false;
+    if (_jumps.isNotEmpty) {
+      final last = _jumps.last.system;
+      if (last.address != null && system.address != null
+          ? last.address == system.address
+          : last.name == system.name) {
+        return false;
+      }
+    }
     _jumps.add(Jump(system, event.timestamp));
     return true;
   }
 
   void clear() => _jumps.clear();
+
+  /// Target events tell the destination's star class before the arrival.
+  static bool reportsTarget(final Map<String, dynamic> json) =>
+      json['event'] == 'FSDTarget' ||
+      (json['event'] == 'StartJump' && json['JumpType'] == 'Hyperspace');
 
   /// The system of a jump (or `Location`) event [json] with its place,
   /// `null` if the event does not tell both.
@@ -133,6 +164,12 @@ class JumpLog {
       x: (pos[0] as num).toDouble(),
       y: (pos[1] as num).toDouble(),
       z: (pos[2] as num).toDouble(),
+      address: json['SystemAddress'] is int
+          ? json['SystemAddress'] as int
+          : null,
+      starClass: json['StarClass'] is String
+          ? json['StarClass'] as String
+          : null,
     );
   }
 }

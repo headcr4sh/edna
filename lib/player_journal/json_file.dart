@@ -1,7 +1,8 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode;
 import 'package:edna/debug/app_log.dart' as app;
-import 'dart:io' show File, FileSystemEvent, FileSystemModifyEvent;
+import 'dart:io'
+    show File, FileSystemEvent, FileSystemModifyEvent, FileSystemMoveEvent;
 
 import 'package:async/async.dart' show StreamGroup;
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
@@ -29,7 +30,10 @@ class JsonFile<M> with ChangeNotifier {
     _subscription = events.listen((final data) {
       // Whatever happened to the file - written, created, deleted, moved -
       // what it says now is read.
-      if (data.path == _file.path) _read();
+      if (data.path == _file.path ||
+          (data is FileSystemMoveEvent && data.destination == _file.path)) {
+        _read();
+      }
     }, onError: (final Object error) => app.log('$error', name: 'JsonFile'));
   }
 

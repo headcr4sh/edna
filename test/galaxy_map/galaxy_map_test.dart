@@ -297,24 +297,33 @@ void _nearby() {
         for (var i = 0; i < 10; i++)
           {
             'name': 'S$i',
+            'id': i,
+            'id64': 9012345678901234 + i,
             'distance': (10 - i) * 10.0,
             'coords': {'x': -100.0 + i * 10, 'y': 0, 'z': 0},
+            'primaryStar': {'type': 'Neutron Star'},
           },
       ];
       final api = EdsmApi(
-        client: MockClient(
-          (_) async => http.Response(jsonEncode(systems), 200),
-        ),
+        client: MockClient((request) async {
+          expect(request.url.queryParameters['showId'], '1');
+          expect(request.url.queryParameters['showPrimaryStar'], '1');
+          return http.Response(jsonEncode(systems), 200);
+        }),
         cache: cache,
       );
       final near = await api.nearby('Here', limit: 3);
       expect(near.map((s) => s.name), ['S9', 'S8', 'S7']);
+      expect(near.first.address, 9012345678901243);
+      expect(near.first.starClass, 'Neutron Star');
       // Only what is shown is kept, and read back the same.
       final again = await EdsmApi(
         client: MockClient((_) async => throw StateError('cached')),
         cache: cache,
       ).nearby('Here', limit: 3);
       expect(again.map((s) => s.name), ['S9', 'S8', 'S7']);
+      expect(again.first.address, near.first.address);
+      expect(again.first.starClass, near.first.starClass);
     },
   );
 }

@@ -90,7 +90,9 @@ a night, for tools which would otherwise ask the API again and again.
   is tried again after an hour, then twice as long each time, up to a day
   (`StarCatalogue.updateIfDue`).
 - The dumps go through `edsmLimiter` too, with `ednaUserAgent`.
-- Only the place and name of systems are kept, no bodies or stations.
+- The dump adds system addresses, names and positions to `galaxy.db` in
+  batches. Nearby API results and both system dumps skip addresses already in
+  that database. Only visits read from the journal add to the travel history.
 
 ### Journal API: skip what EDSM discards
 *Journal API page.* `GET /api-journal-v1/discard` lists the events EDSM does

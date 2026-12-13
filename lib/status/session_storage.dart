@@ -113,6 +113,9 @@ class SessionStorage with ChangeNotifier {
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
 
+  /// The journal reported a jump target which the galaxy import can store.
+  final ValueNotifier<int> jumpTargetChanges = ValueNotifier<int>(0);
+
   /// What the journal says about the hold of the ship, see [CargoTracker].
   /// Only filled where the journal is read.
   final CargoTracker cargoTracker = CargoTracker();
@@ -1426,6 +1429,9 @@ class SessionStorage with ChangeNotifier {
     }
     if (jumpLog.apply(event) && !_isLoading) {
       jumpLogChanges.value++;
+    }
+    if (!_isLoading && JumpLog.reportsTarget(event.rawJson)) {
+      jumpTargetChanges.value++;
     }
     if (cargoTracker.apply(event.rawJson, companion: event.companion) &&
         !_isLoading) {

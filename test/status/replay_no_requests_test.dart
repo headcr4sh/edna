@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 
 import 'package:edna/cargo/cargo_service.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/galaxy_map/galaxy_service.dart';
+import 'package:edna/galaxy_map/star_catalogue.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/player_journal/player_journal.dart';
@@ -12,6 +14,7 @@ import 'package:edna/system_map/system_map_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 class _Source extends PlayerJournalEventRecordSource {
   final controller = StreamController<PlayerJournalEventRecord>.broadcast();
@@ -59,6 +62,22 @@ void main() {
       client: MockClient((final request) async {
         final q = request.url.queryParameters;
         asked.add('${request.url.path} ${q['systemName']}');
+        if (request.url.path == '/api-v1/sphere-systems') {
+          if (q['systemName'] == 'Elsewhere') {
+            return http.Response(
+              '[{"name":"Stale name","id64":42,"distance":1,'
+              '"coords":{"x":200,"y":1,"z":5},"primaryStar":{"type":"Black Hole"}},'
+              '{"name":"New system","id64":44,"distance":2,'
+              '"coords":{"x":202,"y":2,"z":3},"primaryStar":{"type":"Neutron Star"}}]',
+              200,
+            );
+          }
+          return http.Response(
+            '[{"name":"Nearby","id64":42,"distance":1,'
+            '"coords":{"x":100,"y":0,"z":0},"primaryStar":{"type":"G (White-Yellow) Star"}}]',
+            200,
+          );
+        }
         return http.Response('{}', 200);
       }),
     );
@@ -69,7 +88,8 @@ void main() {
     final galaxy = GalaxyService(
       api: api,
       visited: visited,
-      journalDirectory: () => null,
+      catalogue: StarCatalogue(systems: visited),
+      journalDirectory: () => dir,
     )..start(session);
     final cargo = CargoService(api: api)..start(session);
     addTearDown(() async {
@@ -120,5 +140,100 @@ void main() {
       '/api-v1/sphere-systems There',
       '/api-system-v1/stations There',
     });
+    await _until(() => session.galaxyMap?.nearby.firstOrNull?.address == 42);
+    final db = sqlite3.open('${dir.path}/galaxy.db', mode: OpenMode.readOnly);
+    try {
+      expect(
+        db
+            .select('SELECT name, star_class FROM system WHERE address = 42')
+            .single,
+        {'name': 'Nearby', 'star_class': 'G (White-Yellow) Star'},
+      );
+
+      // The game can replace NavRoute.json without another jump.
+      final route = File('${dir.path}/NavRoute.json')
+        ..writeAsStringSync('{"Route":[');
+      File('${dir.path}/route.tmp')
+        ..writeAsStringSync(
+          '{"Route":[{"StarSystem":"Renamed","SystemAddress":42,'
+          '"StarPos":[101,0,0],"StarClass":"K"},{"StarSystem":"Plotted",'
+          '"SystemAddress":43,"StarPos":[102,0,0],"StarClass":"M"}]}',
+        )
+        ..renameSync(route.path);
+      await _until(
+        () =>
+            db.select('SELECT name FROM system WHERE address = 43').isNotEmpty,
+      );
+      expect(
+        db.select('SELECT name, x, star_class FROM system ORDER BY address'),
+        [
+          {'name': 'Renamed', 'x': 101.0, 'star_class': 'K'},
+          {'name': 'Plotted', 'x': 102.0, 'star_class': 'M'},
+        ],
+      );
+
+      final known = db.select('SELECT * FROM system WHERE address = 42').single;
+      source.controller.add(_jump('Elsewhere', 201));
+      await _until(
+        () => db
+            .select('SELECT address FROM system WHERE address = 44')
+            .isNotEmpty,
+      );
+      expect(
+        db.select('SELECT * FROM system WHERE address = 42').single,
+        known,
+      );
+      expect(
+        db
+            .select(
+              'SELECT name, x, y, z, cell, star_class FROM system WHERE address = 44',
+            )
+            .single,
+        {
+          'name': 'New system',
+          'x': 202.0,
+          'y': 2.0,
+          'z': 3.0,
+          'cell': 705008779,
+          'star_class': 'Neutron Star',
+        },
+      );
+      expect(await visited.all(), isEmpty);
+
+      asked.clear();
+      final target = {
+        'event': 'FSDTarget',
+        'Name': 'Selected',
+        'SystemAddress': 45,
+        'StarClass': 'F',
+      };
+      File(
+        '${dir.path}/Journal.2026-12-08T120000.01.log',
+      ).writeAsStringSync('${jsonEncode(target)}\n');
+      source.controller.add(_event(target));
+      await _until(
+        () => db
+            .select('SELECT address FROM system WHERE address = 45')
+            .isNotEmpty,
+      );
+      expect(
+        db
+            .select(
+              'SELECT name, x, y, z, cell, star_class FROM system WHERE address = 45',
+            )
+            .single,
+        {
+          'name': 'Selected',
+          'x': null,
+          'y': null,
+          'z': null,
+          'cell': null,
+          'star_class': 'F',
+        },
+      );
+      expect(asked, isEmpty);
+    } finally {
+      db.close();
+    }
   });
 }

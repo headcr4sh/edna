@@ -177,10 +177,7 @@ class _OfflineVisits extends VisitedSystems {
   }) async => 0;
 
   @override
-  Future<List<GalaxySystem>> all({
-    final String? commander,
-    final int limit = 5000,
-  }) async => _visited;
+  Future<List<GalaxySystem>> all({final String? commander}) async => _visited;
 }
 
 /// Takes every action, as a connected server would.

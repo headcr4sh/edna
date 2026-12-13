@@ -883,12 +883,10 @@ class _SettingsPageState extends State<SettingsPage> {
       description: Text(
         [
           tr(
-            'The place of every system EDSM knows, from its nightly dump: '
-            'the galaxy map then shows the systems around you without '
-            'asking EDSM. The download is about 4 GB; the catalogue takes '
-            'about 7 GB on disk, and building it takes up to half an hour. '
-            'Once there, it is brought up to date once a day with the '
-            'systems of the last seven days (a few MB).',
+            'Imports system positions from the nightly EDSM dump into the '
+            'galaxy database for local searches. The download is about 4 GB. '
+            'After import, EDNA checks daily for systems updated in the last '
+            'seven days.',
           ),
           if (c.dumpOf case final of?
               when c.installed &&
@@ -913,23 +911,18 @@ class _SettingsPageState extends State<SettingsPage> {
               onPressed: stars.cancel,
               child: Text(tr('Stop')),
             )
-          else if (!c.installed)
+          else ...[
             TextButton(
               key: const ValueKey('stars-install'),
               onPressed: () => unawaited(stars.install()),
               child: Text(tr('Download')),
-            )
-          else ...[
-            TextButton(
-              key: const ValueKey('stars-update'),
-              onPressed: () => unawaited(stars.updateIfDue(force: true)),
-              child: Text(tr('Update')),
             ),
-            TextButton(
-              key: const ValueKey('stars-remove'),
-              onPressed: () => unawaited(stars.remove()),
-              child: Text(tr('Delete')),
-            ),
+            if (c.installed)
+              TextButton(
+                key: const ValueKey('stars-update'),
+                onPressed: () => unawaited(stars.updateIfDue(force: true)),
+                child: Text(tr('Update')),
+              ),
           ],
         ],
       ),

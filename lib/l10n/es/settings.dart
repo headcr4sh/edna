@@ -303,8 +303,8 @@ const Map<String, String> esSettings = {
   '{systems} systems, as of {date}': '{systems} sistemas, a fecha de {date}',
   'Not downloaded': 'No descargado',
   'All systems of EDSM': 'Todos los sistemas de EDSM',
-  'The place of every system EDSM knows, from its nightly dump: the galaxy map then shows the systems around you without asking EDSM. The download is about 4 GB; the catalogue takes about 7 GB on disk, and building it takes up to half an hour. Once there, it is brought up to date once a day with the systems of the last seven days (a few MB).':
-      'La posición de cada sistema que conoce EDSM, de su volcado nocturno: el mapa de la galaxia muestra entonces los sistemas a tu alrededor sin preguntar a EDSM. La descarga ocupa unos 4 GB; el catálogo ocupa unos 7 GB en disco y crearlo tarda hasta media hora. Después se actualiza una vez al día con los sistemas de los últimos siete días (unos pocos MB).',
+  'Imports system positions from the nightly EDSM dump into the galaxy database for local searches. The download is about 4 GB. After import, EDNA checks daily for systems updated in the last seven days.':
+      'Importa las posiciones del volcado nocturno de EDSM en la base de datos galáctica para búsquedas locales. La descarga ocupa unos 4 GB. Tras la importación, EDNA comprueba a diario qué sistemas se han actualizado en los últimos siete días.',
   'Failed: {error}': 'Error: {error}',
   'Stop': 'Detener',
   'Download': 'Descargar',

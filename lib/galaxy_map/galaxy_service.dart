@@ -1,13 +1,16 @@
 import 'dart:async';
 
-import 'dart:io' show Directory;
+import 'dart:io' show Directory, File;
 
 import 'package:edna/edsm/edsm_api.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/star_catalogue.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
+import 'package:edna/player_journal/companion_file.dart';
+import 'package:edna/player_journal/json_file.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart';
+import 'package:path/path.dart' as path;
 
 /// Keeps `SessionStorage.galaxyMap` current on the instance which reads the
 /// journal: where the player is and has been - from the journal of this
@@ -23,7 +26,7 @@ class GalaxyService {
     StarCatalogue? catalogue,
     Directory? Function()? journalDirectory,
   }) : _api = api ?? EdsmApi(),
-       _visited = visited ?? VisitedSystems(),
+       _visited = visited ?? VisitedSystems.instance,
        _catalogue = catalogue ?? StarCatalogue.instance,
        _journalDirectory = journalDirectory ?? PlayerJournal.localJournalPath;
 
@@ -37,15 +40,29 @@ class GalaxyService {
   final StarCatalogue _catalogue;
   final Directory? Function() _journalDirectory;
   SessionStorage? _session;
-  String? _nearbyOf;
+  Object? _nearbyOf;
   List<GalaxySystem> _nearby = const [];
+  JsonFile<List<GalaxySystem>>? _navRoute;
+  final Map<int, GalaxySystem> _routeSystems = {};
   bool _busy = false;
-  bool _again = false;
+  bool? _pendingMapUpdate;
 
   void start([final SessionStorage? session]) {
     stop();
     _session = session ?? SessionStorage();
     _session!.jumpLogChanges.addListener(_update);
+    _session!.jumpTargetChanges.addListener(_updateTargets);
+    final directory = _journalDirectory();
+    if (directory != null && directory.existsSync()) {
+      _navRoute = JsonFile(
+        file: File(path.join(directory.path, CompanionFile.navRoute.fileName)),
+        decoder: (json) => [
+          if (json['Route'] case final List<Object?> stops)
+            for (final stop in stops)
+              if (stop is Map<String, dynamic>) ?JumpLog.systemOf(stop),
+        ],
+      )..addListener(_onNavRoute);
+    }
     _catalogue.state.addListener(_onCatalogue);
     // A catalogue the player downloaded is kept up to date, see
     // `StarCatalogue.updateIfDue`: looked at now and every hour.
@@ -59,6 +76,11 @@ class GalaxyService {
 
   void stop() {
     _session?.jumpLogChanges.removeListener(_update);
+    _session?.jumpTargetChanges.removeListener(_updateTargets);
+    _navRoute?.close();
+    _navRoute?.dispose();
+    _navRoute = null;
+    _routeSystems.clear();
     _catalogue.state.removeListener(_onCatalogue);
     _catalogueCheck?.cancel();
     _catalogueCheck = null;
@@ -69,6 +91,15 @@ class GalaxyService {
 
   Timer? _catalogueCheck;
   int? _catalogueSystems;
+
+  void _onNavRoute() {
+    final systems = _navRoute?.model;
+    if (systems == null) return;
+    for (final system in systems) {
+      if (system.address case final address?) _routeSystems[address] = system;
+    }
+    if (_routeSystems.isNotEmpty) _update();
+  }
 
   /// A catalogue which came, went or grew tells of other systems around.
   void _onCatalogue() {
@@ -84,32 +115,33 @@ class GalaxyService {
     _update();
   }
 
-  /// Updates the map; changes arriving meanwhile cause one more round.
-  void _update() {
+  void _update() => _scheduleUpdate(refreshMap: true);
+
+  void _updateTargets() => _scheduleUpdate(refreshMap: false);
+
+  /// A target event only drains the journal. Arrival or route changes also
+  /// refresh the map. Changes during a run are coalesced into the next one.
+  void _scheduleUpdate({required final bool refreshMap}) {
     if (_busy) {
-      _again = true;
+      _pendingMapUpdate = refreshMap || (_pendingMapUpdate ?? false);
       return;
     }
     _busy = true;
     unawaited(
-      _run().whenComplete(() {
+      _run(refreshMap: refreshMap).whenComplete(() {
         _busy = false;
-        if (_again) {
-          _again = false;
-          _update();
+        if (_pendingMapUpdate case final pending?) {
+          _pendingMapUpdate = null;
+          _scheduleUpdate(refreshMap: pending);
         }
       }),
     );
   }
 
-  Future<void> _run() async {
+  Future<void> _run({required final bool refreshMap}) async {
     final session = _session;
     if (session == null) return;
     final before = session.jumpLog.current;
-    if (before == null) {
-      session.setGalaxyMap(null);
-      return;
-    }
     // What the journal got since it was last read - all of it, the first
     // time - goes into the store of visited systems.
     final directory = _journalDirectory();
@@ -121,7 +153,7 @@ class GalaxyService {
           // Told now and then while many files are read, not for each.
           if (p.files < 20 || p.done - shown < 25 || p.done == p.files) return;
           shown = p.done;
-          if (_session != session) return;
+          if (!refreshMap || _session != session || before == null) return;
           session.setGalaxyMap(
             _map(
               session.jumpLog.jumps,
@@ -133,28 +165,39 @@ class GalaxyService {
         },
       );
     }
-    if (_session != session) return;
+    if (!refreshMap || _session != session) return;
+    if (_routeSystems.isNotEmpty) {
+      final systems = _routeSystems.values.toList();
+      _routeSystems.clear();
+      await _visited.upsertSystems(systems);
+      if (_session != session) return;
+    }
     // The first import takes minutes: the replay of the journal may have
     // ended meanwhile, and the system it was passing then is long left.
     final jumps = session.jumpLog.jumps;
     final current = session.jumpLog.current;
-    if (current == null) return;
+    if (current == null) {
+      session.setGalaxyMap(null);
+      return;
+    }
     final commander = session.commander?.rawJson['FID'] as String?;
-    Future<List<GalaxySystem>> visited() => _visited.all(commander: commander);
+    final visited = await _visited.all(commander: commander);
+    if (_session != session) return;
     // Not for every system the start replays of the journal passes.
-    if (_nearbyOf != current.name && !session.isLoading) {
-      _nearbyOf = current.name;
+    final currentKey = current.address ?? current.name;
+    if (_nearbyOf != currentKey && !session.isLoading) {
+      _nearbyOf = currentKey;
       _nearby = const [];
       // Show what is known right away; the systems around follow.
-      session.setGalaxyMap(_map(jumps, current, await visited()));
-      final name = current.name;
-      final found =
-          await _catalogue.around(current, radius: nearbyRadius) ??
-          await _api.nearby(name);
-      if (_session == null || _nearbyOf != name) return;
+      session.setGalaxyMap(_map(jumps, current, visited));
+      final local = await _catalogue.around(current, radius: nearbyRadius);
+      final found = local ?? await _api.nearby(current.name);
+      if (_session != session) return;
+      if (local == null) await _visited.insertExternalSystems(found);
+      if (_session != session || _nearbyOf != currentKey) return;
       _nearby = found;
     }
-    session.setGalaxyMap(_map(jumps, current, await visited()));
+    session.setGalaxyMap(_map(jumps, current, visited));
   }
 
   /// How far around the player the systems are shown, in ly.

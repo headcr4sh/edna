@@ -127,7 +127,9 @@ class EdsmApi {
     final int limit = 400,
   }) async {
     ExternalAccess.require('EDSM');
-    final key = 'sphere:${systemName.toLowerCase()}:$radius';
+    final oldKey = 'sphere:${systemName.toLowerCase()}:$radius';
+    final coordinatesKey = '$oldKey:id64';
+    final key = '$coordinatesKey:primaryStar';
     // EDSM sorts the systems of a sphere by their x coordinate, not by their
     // distance: the first few hundred are not the nearest but a slice at one
     // side of the sphere. Thousands of systems lie within 100 ly.
@@ -154,6 +156,8 @@ class EdsmApi {
           'systemName': systemName,
           'radius': '$radius',
           'showCoordinates': '1',
+          'showId': '1',
+          'showPrimaryStar': '1',
         }),
         const Duration(seconds: 30),
       );
@@ -166,7 +170,11 @@ class EdsmApi {
       debugPrint(
         'E.D.N.A. EDSM: systems near $systemName: ${redactError(error)}',
       );
-      final stale = await _cache.read(key, maxAge: const Duration(days: 3650));
+      const staleAge = Duration(days: 3650);
+      final stale =
+          await _cache.read(key, maxAge: staleAge) ??
+          await _cache.read(coordinatesKey, maxAge: staleAge) ??
+          await _cache.read(oldKey, maxAge: staleAge);
       return stale == null ? const [] : parse(stale);
     }
   }

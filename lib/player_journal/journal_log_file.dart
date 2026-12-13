@@ -50,7 +50,9 @@ class JournalLogFileName implements Comparable<JournalLogFileName> {
   @override
   int compareTo(final JournalLogFileName other) {
     final byTime = started.compareTo(other.started);
-    return byTime != 0 ? byTime : part.compareTo(other.part);
+    if (byTime != 0) return byTime;
+    final byPart = part.compareTo(other.part);
+    return byPart != 0 ? byPart : toString().compareTo(other.toString());
   }
 
   bool isNewerThan(final JournalLogFileName other) => compareTo(other) > 0;
