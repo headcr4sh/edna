@@ -115,6 +115,12 @@ jobs:
           # asked for all of them again (it answers 429 to busy runners).
           cache: gradle
 
+      # The committed gradle-wrapper.jar must be one Gradle released. The
+      # distribution it downloads is checked against distributionSha256Sum,
+      # every dependency against android/gradle/verification-metadata.xml.
+      - uses: gradle/actions/wrapper-validation@v6
+        if: matrix.artifact == 'edna-android'
+
       # flutter-action unpacks the SDK with `unzip`, which the
       # windows-2025-vs2026 runner image no longer ships.
       - name: Install unzip
