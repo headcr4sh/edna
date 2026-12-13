@@ -2,6 +2,7 @@ import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/galaxy_map/bookmarks.dart';
@@ -29,6 +30,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 GalaxyAnnotations _annotations(final WidgetTester tester) => tester
     .widgetList<CustomPaint>(find.byType(CustomPaint))
@@ -37,6 +39,13 @@ GalaxyAnnotations _annotations(final WidgetTester tester) => tester
     .single;
 
 void main() {
+  setUp(() async {
+    // Keep these map tests independent of the nebula catalogue and atlas.
+    SharedPreferences.setMockInitialValues({
+      'galaxy.layers': ['route'],
+    });
+    await EdnaAppSettings().initialize();
+  });
   _appBarInfo();
   _nearby();
   test(
@@ -332,9 +341,8 @@ void main() {
   );
 
   testWidgets(
-    'map layers preserve the history limit and control the live route',
+    'an empty layer selection and the history limit survive a restart',
     (tester) async {
-      final bucket = PageStorageBucket();
       const sol = RouteStop(system: 'Sol', x: 0, y: 0, z: 0);
       const first = NavRoute(
         stops: [
@@ -359,18 +367,14 @@ void main() {
       );
       Future<void> show(NavRoute? route) => tester.pumpWidget(
         MaterialApp(
-          home: PageStorage(
-            bucket: bucket,
-            child: route == null
-                ? const SizedBox.shrink()
-                : GalaxyMapView(
-                    key: const PageStorageKey('map'),
-                    catalogue: catalogue,
-                    route: route,
-                    surface: ({required frame, required onError}) =>
-                        const SizedBox.expand(),
-                  ),
-          ),
+          home: route == null
+              ? const SizedBox.shrink()
+              : GalaxyMapView(
+                  catalogue: catalogue,
+                  route: route,
+                  surface: ({required frame, required onError}) =>
+                      const SizedBox.expand(),
+                ),
         ),
       );
       Future<void> tap(Finder finder) async {
@@ -396,6 +400,9 @@ void main() {
       await tester.enterText(limit, '7');
       await tap(find.byTooltip('Back to map layers'));
       await show(null);
+      SharedPreferences.resetStatic();
+      await EdnaAppSettings().initialize();
+      expect(EdnaAppSettings().galaxyLayers, isEmpty);
       await show(second);
       expect(_annotations(tester).route.isEmpty, isTrue);
       await tap(find.byTooltip('Map layers'));

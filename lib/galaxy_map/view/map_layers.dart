@@ -92,7 +92,12 @@ final class MapMarker {
 
 /// Holds resolved addresses for this map. Camera movement never queries them.
 final class MapLayers {
-  Set<MapLayer> enabled = {MapLayer.route};
+  Set<MapLayer> enabled = {
+    MapLayer.route,
+    MapLayer.volumes,
+    MapLayer.ships,
+    MapLayer.carrier,
+  };
   GalaxyRegions? _regions;
   GalaxyRegions? get regions =>
       enabled.contains(MapLayer.regions) ? _regions : null;

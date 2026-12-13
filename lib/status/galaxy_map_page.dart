@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
@@ -103,7 +104,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   Set<int> _historyCells = const {};
   bool _historyHasGaps = false;
   bool get _showHistory => _layers.enabled.contains(MapLayer.history);
-  int _historyLimit = 100;
+  int _historyLimit = EdnaAppSettings().galaxyHistoryLimit;
   final _historyInput = TextEditingController();
   final _historyFocus = FocusNode();
   Set<String> get _bookmarkAddresses => {
@@ -141,17 +142,6 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     super.didChangeDependencies();
     if (_orbit != null) return;
     if (widget.key is PageStorageKey) _storage = PageStorage.maybeOf(context);
-    if (_storage?.readState(context, identifier: #galaxyHistoryLimit)
-        case final int limit) {
-      _historyLimit = limit;
-    }
-    _historyInput.text = '$_historyLimit';
-    if (_storage?.readState(context, identifier: #galaxyLayers)
-        case final Set<MapLayer> layers) {
-      _layers.enabled = layers;
-      _layers.rebuild(widget.fleet, refreshFleet: true);
-    }
-    _refreshOverlays(history: _showHistory);
     final saved = _storage?.readState(context, identifier: #galaxyCameraPose);
     final current = widget.current;
     if (saved case (
@@ -194,10 +184,22 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     _visitSubscription = _catalogue.visits.listen((_) {
       _refreshOverlays(history: true);
     });
+    _historyInput.text = '$_historyLimit';
     _historyFocus.addListener(() {
       if (!_historyFocus.hasFocus) _applyHistoryLimit();
     });
-    _refreshOverlays(bookmarks: widget.bookmarks.isNotEmpty);
+    final saved = EdnaAppSettings().galaxyLayers;
+    if (saved != null) {
+      _layers.enabled = {
+        for (final layer in MapLayer.values)
+          if (saved.contains(layer.name)) layer,
+      };
+    }
+    _layers.rebuild(widget.fleet, refreshFleet: true);
+    _refreshOverlays(
+      bookmarks: widget.bookmarks.isNotEmpty,
+      history: _showHistory,
+    );
     unawaited(_loadOverview());
   }
 
@@ -269,15 +271,16 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
 
   void _toggleLayer(MapLayer layer) {
     setState(() {
-      final enabled = {..._layers.enabled};
+      final enabled = _layers.enabled;
       if (!enabled.remove(layer)) enabled.add(layer);
-      _layers.enabled = enabled;
       if (layer == MapLayer.history && !_showHistory) _setHistory(const []);
       if (layer.hasPlaces || layer == MapLayer.regions) {
         _layers.failed = false;
         _layers.rebuild(widget.fleet, refreshFleet: layer.fleet);
       }
-      _storage?.writeState(context, enabled, identifier: #galaxyLayers);
+      EdnaAppSettings().galaxyLayers = {
+        for (final layer in enabled) layer.name,
+      };
     });
     _refreshOverlays(history: layer == MapLayer.history);
   }
@@ -355,7 +358,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     if (_historyInput.text != '$limit') _historyInput.text = '$limit';
     if (limit == _historyLimit || !mounted) return;
     setState(() => _historyLimit = limit);
-    _storage?.writeState(context, limit, identifier: #galaxyHistoryLimit);
+    EdnaAppSettings().galaxyHistoryLimit = limit;
     _refreshOverlays(history: true);
   }
 

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' show Paragraph;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart';
@@ -17,6 +18,7 @@ import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3, OpenMode;
 
 void main() {
@@ -151,6 +153,9 @@ void main() {
   testWidgets('a small viewport can inspect all ships sharing one carrier', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.runAsync(() => EdnaAppSettings().initialize());
+    await tester.runAsync(NebulaAtlas.load);
     await tester.binding.setSurfaceSize(const Size(360, 540));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final db = GalaxyStars(
@@ -158,6 +163,7 @@ void main() {
         persist: false,
         direct: (_, params) async {
           if (params.containsKey('cells')) return {'rows': []};
+          if (params.containsKey('landmarks')) return [];
           expect(params['addresses'], ['42']);
           return [
             [42, 'Sol', 0, 0, 0, 'G'],
@@ -199,10 +205,23 @@ void main() {
     for (var i = 1; i < checkboxes.evaluate().length; i++) {
       expect(tester.getCenter(checkboxes.at(i)).dx, column);
     }
-    await tester.tap(find.text('Fleet Carrier'));
-    await tester.pump();
-    await tester.tap(find.text('Stored ships'));
+    final layers = tester
+        .widget<GalaxyLayerPanel>(find.byType(GalaxyLayerPanel))
+        .layers;
+    expect(layers.enabled, {
+      MapLayer.route,
+      MapLayer.volumes,
+      MapLayer.ships,
+      MapLayer.carrier,
+    });
     await tester.pump(const Duration(milliseconds: 150));
+    // Both the catalogue and the atlas were loaded outside the fake clock.
+    for (var i = 0; i < 2; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+    expect(layers.atlas, isNotNull);
+    expect(layers.markers['42']?.places, hasLength(12));
     await tester.tap(find.byTooltip('Close'));
     await tester.pump();
     await tester.tapAt(const Offset(180, 270));
@@ -245,6 +264,10 @@ void main() {
   testWidgets('browse, search, focus and toggle a destination layer', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({
+      'galaxy.layers': ['route', 'obsolete'],
+    });
+    await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.binding.setSurfaceSize(const Size(1240, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     var loads = 0;
@@ -333,6 +356,9 @@ void main() {
     )!;
     expect(map().systemAt(point)?.addressKey, map().selected!.addressKey);
     await show(false);
+    SharedPreferences.resetStatic();
+    await tester.runAsync(() => EdnaAppSettings().initialize());
+    expect(EdnaAppSettings().galaxyLayers, {'route', 'nebulae'});
     await show(true);
     await tester.pump(const Duration(milliseconds: 120));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));

@@ -45,6 +45,8 @@ const _hudRememberedKey = 'hud.remembered';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
+const _galaxyLayersKey = 'galaxy.layers';
+const _galaxyHistoryLimitKey = 'galaxy.historyLimit';
 const _miningHighlightsKey = 'mining.highlights';
 const _materialsSortKey = 'materials.sort';
 
@@ -730,6 +732,29 @@ class EdnaAppSettings with ChangeNotifier {
 
   set feedHidden(final Set<String> categories) =>
       _saveList(_feedHiddenKey, categories);
+
+  /// Enabled Galaxy Map layers by name. An empty set hides all layers,
+  /// while null leaves the map's defaults in effect.
+  Set<String>? get galaxyLayers => _isInitialized
+      ? _preferences.getStringList(_galaxyLayersKey)?.toSet()
+      : null;
+
+  set galaxyLayers(final Set<String>? layers) {
+    if (layers != null) _saveList(_galaxyLayersKey, layers);
+  }
+
+  /// Number of recent visits shown by the flight history layer.
+  int get galaxyHistoryLimit {
+    final limit = _isInitialized
+        ? _preferences.getInt(_galaxyHistoryLimitKey)
+        : null;
+    return limit != null && limit > 0 ? limit : 100;
+  }
+
+  set galaxyHistoryLimit(final int limit) {
+    if (!_isInitialized || limit < 1) return;
+    _save([_preferences.setInt(_galaxyHistoryLimitKey, limit)]);
+  }
 
   /// The materials this device highlights in prospector results, by the
   /// name the journal gives them (e.g. `Painite`).
