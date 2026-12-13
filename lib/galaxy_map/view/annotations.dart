@@ -12,7 +12,7 @@ const _selectionColor = Color(0xffffac54);
 const galaxyPlayerColor = Color(0xff4aa9ff);
 const _flownRouteColor = Color(0xbb529ba6);
 const _remainingRouteColor = Color(0xfaffac54);
-const _historyColor = Color(0xff898d93);
+const _fleetCarrierJumpRange = 500.0;
 const _gridTextScale = 0.75;
 const _systemTextScale = 1.125;
 const _guideRadius = 50.0;
@@ -288,7 +288,7 @@ class GalaxyAnnotations extends CustomPainter {
       }
     }
     final paint = Paint()
-      ..color = _historyColor
+      ..color = const Color(0xffffffff)
       ..strokeWidth = 1.5;
     GalaxySystem? previous;
     for (final star in history) {
@@ -296,7 +296,7 @@ class GalaxyAnnotations extends CustomPainter {
       previous = star;
       if (from != null &&
           star != null &&
-          from.distanceTo(star) <= 400 &&
+          from.distanceTo(star) <= _fleetCarrierJumpRange &&
           !routeEdges.contains((from.addressKey, star.addressKey))) {
         _connection(canvas, from.position, star.position, paint);
       }

@@ -157,49 +157,45 @@ void main() {
     }
   });
 
-  testWidgets(
-    'history gaps stay visible as dots and the route owns shared edges',
-    (tester) async {
-      const stars = [
-        GalaxySystem(name: 'A', address: 1, x: 0, y: 0, z: 0),
-        GalaxySystem(name: 'B', address: 2, x: 400, y: 0, z: 0),
-        GalaxySystem(name: 'C', address: 3, x: 801, y: 0, z: 0),
-        GalaxySystem(name: 'D', address: 4, x: 820, y: 0, z: 0),
-        GalaxySystem(name: 'E', address: 5, x: 940, y: 0, z: 0),
-      ];
-      const route = NavRoute(
-        stops: [
-          RouteStop(system: 'E', address: 5, x: 940, y: 0, z: 0),
-          RouteStop(system: 'D', address: 4, x: 820, y: 0, z: 0),
-        ],
-      );
-      final camera = OrbitCamera(focus: (x: 400, y: 0, z: 0))..zoom(100, size);
-      addTearDown(camera.dispose);
-      final view = camera.view(size);
-      final overlay = annotations(
-        view,
-        history: [stars[0], stars[1], stars[2], null, stars[3], stars[4]],
-        route: route,
-      );
-      Offset point(final int index) =>
-          view.project(stars[index].position, clipDepth: false)!;
-      expect(overlay.systemAt(point(2)), stars[2]);
-      final canvas = TestRecordingCanvas();
-      overlay.paint(canvas, size);
-      final calls = canvas.invocations.map((call) => call.invocation);
-      expect(
-        calls
-            .where((call) => call.memberName == #drawLine)
-            .map((call) => call.positionalArguments.take(2).toList()),
-        [
-          [point(0), point(1)],
-          [point(4), point(3)],
-        ],
-      );
-      expect(
-        calls.where((call) => call.memberName == #drawCircle),
-        hasLength(7),
-      );
-    },
-  );
+  testWidgets('history connects up to 500 ly and the route owns shared edges', (
+    tester,
+  ) async {
+    const stars = [
+      GalaxySystem(name: 'A', address: 1, x: 0, y: 0, z: 0),
+      GalaxySystem(name: 'B', address: 2, x: 500, y: 0, z: 0),
+      GalaxySystem(name: 'C', address: 3, x: 1001, y: 0, z: 0),
+      GalaxySystem(name: 'D', address: 4, x: 1020, y: 0, z: 0),
+      GalaxySystem(name: 'E', address: 5, x: 1140, y: 0, z: 0),
+    ];
+    const route = NavRoute(
+      stops: [
+        RouteStop(system: 'E', address: 5, x: 1140, y: 0, z: 0),
+        RouteStop(system: 'D', address: 4, x: 1020, y: 0, z: 0),
+      ],
+    );
+    final camera = OrbitCamera(focus: (x: 500, y: 0, z: 0))..zoom(100, size);
+    addTearDown(camera.dispose);
+    final view = camera.view(size);
+    final overlay = annotations(
+      view,
+      history: [stars[0], stars[1], stars[2], null, stars[3], stars[4]],
+      route: route,
+    );
+    Offset point(final int index) =>
+        view.project(stars[index].position, clipDepth: false)!;
+    expect(overlay.systemAt(point(2)), stars[2]);
+    final canvas = TestRecordingCanvas();
+    overlay.paint(canvas, size);
+    final calls = canvas.invocations.map((call) => call.invocation);
+    expect(
+      calls
+          .where((call) => call.memberName == #drawLine)
+          .map((call) => call.positionalArguments.take(2).toList()),
+      [
+        [point(0), point(1)],
+        [point(4), point(3)],
+      ],
+    );
+    expect(calls.where((call) => call.memberName == #drawCircle), hasLength(7));
+  });
 }
