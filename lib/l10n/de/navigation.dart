@@ -1,5 +1,13 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  '3D rendering is unavailable.': '3D-Darstellung ist nicht verfügbar.',
+  'Search systems': 'Systeme suchen',
+  'Current Position': 'Aktuelle Position',
+  'Zoom Out': 'Herauszoomen',
+  'Zoom In': 'Hineinzoomen',
+  'Flight history': 'Flugverlauf',
+  'Last visits': 'Letzte Besuche',
+  'Fit Remaining Route': 'Verbleibende Route einpassen',
   'Carrier': 'Carrier',
   'Station': 'Station',
   'Worth about {credits} when scanned': 'Etwa {credits} wert, wenn gescannt',
@@ -52,6 +60,9 @@ const Map<String, String> deNavigation = {
   'Near bookmark: {name}': 'In der Nähe des Lesezeichens: {name}',
   '{distance} m away': '{distance} m entfernt',
   'Name of the bookmark': 'Name des Lesezeichens',
+  'Add Bookmark': 'Lesezeichen hinzufügen',
+  'Remove Bookmark': 'Lesezeichen entfernen',
+  'Could not update bookmark.': 'Lesezeichen konnte nicht geändert werden.',
   'Bookmark where I am': 'Lesezeichen für meinen Standort',
   'No bookmarks yet.': 'Noch keine Lesezeichen.',
   'Remove': 'Entfernen',

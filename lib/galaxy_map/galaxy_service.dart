@@ -4,6 +4,7 @@ import 'dart:io' show Directory, File;
 
 import 'package:edna/edsm/edsm_api.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/galaxy_map/star_catalogue.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/player_journal/companion_file.dart';
@@ -42,7 +43,7 @@ class GalaxyService {
   SessionStorage? _session;
   Object? _nearbyOf;
   List<GalaxySystem> _nearby = const [];
-  JsonFile<List<GalaxySystem>>? _navRoute;
+  JsonFile<List<RouteStop>>? _navRoute;
   final Map<int, GalaxySystem> _routeSystems = {};
   bool _busy = false;
   bool? _pendingMapUpdate;
@@ -58,8 +59,7 @@ class GalaxyService {
         file: File(path.join(directory.path, CompanionFile.navRoute.fileName)),
         decoder: (json) => [
           if (json['Route'] case final List<Object?> stops)
-            for (final stop in stops)
-              if (stop is Map<String, dynamic>) ?JumpLog.systemOf(stop),
+            for (final stop in stops) ?RouteStop.fromJournal(stop),
         ],
       )..addListener(_onNavRoute);
     }
@@ -93,12 +93,23 @@ class GalaxyService {
   int? _catalogueSystems;
 
   void _onNavRoute() {
-    final systems = _navRoute?.model;
-    if (systems == null) return;
-    for (final system in systems) {
-      if (system.address case final address?) _routeSystems[address] = system;
+    final stops = _navRoute?.model ?? const [];
+    // Both the route page and the map use this same published route.
+    _session?.setNavRouteFile(stops);
+    for (final stop in stops) {
+      final address = stop.address;
+      if (address != null && stop.hasPosition) {
+        _routeSystems[address] = GalaxySystem(
+          address: address,
+          name: stop.system,
+          x: stop.x!,
+          y: stop.y!,
+          z: stop.z!,
+          starClass: stop.starClass,
+        );
+      }
     }
-    if (_routeSystems.isNotEmpty) _update();
+    if (_routeSystems.isNotEmpty) _updateTargets();
   }
 
   /// A catalogue which came, went or grew tells of other systems around.
@@ -165,13 +176,14 @@ class GalaxyService {
         },
       );
     }
-    if (!refreshMap || _session != session) return;
+    if (_session != session) return;
     if (_routeSystems.isNotEmpty) {
       final systems = _routeSystems.values.toList();
       _routeSystems.clear();
       await _visited.upsertSystems(systems);
       if (_session != session) return;
     }
+    if (!refreshMap) return;
     // The first import takes minutes: the replay of the journal may have
     // ended meanwhile, and the system it was passing then is long left.
     final jumps = session.jumpLog.jumps;

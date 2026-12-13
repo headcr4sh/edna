@@ -29,7 +29,8 @@ import 'package:edna/eddn/eddn_upload.dart'
 import 'package:edna/crime/crime_tracker.dart' show CrimeSheet, CrimeTracker;
 import 'package:edna/community/community_goals.dart'
     show CommunityGoal, CommunityGoalTracker;
-import 'package:edna/galaxy_map/nav_route.dart' show NavRoute, NavRouteTracker;
+import 'package:edna/galaxy_map/nav_route.dart'
+    show NavRoute, NavRouteTracker, RouteStop;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
@@ -65,7 +66,8 @@ import 'package:edna/cargo/cargo_model.dart'
     show CargoHold, CargoTracker, OpenedMarket;
 import 'package:edna/frontier/capi_model.dart' show CapiState;
 import 'package:edna/commander/commander.dart' show Commander, CommanderTracker;
-import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, JumpLog;
+import 'package:edna/galaxy_map/galaxy_model.dart'
+    show GalaxyMap, GalaxySystem, JumpLog;
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
@@ -109,6 +111,12 @@ class SessionStorage with ChangeNotifier {
   /// Where the player jumped to, see [JumpLog]. Only filled where the journal
   /// is read.
   final JumpLog jumpLog = JumpLog();
+
+  GalaxySystem? _serverGalaxyPosition;
+
+  /// The current journal position, available before the map catalogue updates.
+  GalaxySystem? get currentGalaxySystem =>
+      _serverGalaxyPosition ?? jumpLog.current ?? galaxyMap?.current;
 
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
@@ -494,6 +502,7 @@ class SessionStorage with ChangeNotifier {
   /// block of the game state.
   List<Bookmark> bookmarks = const [];
   String? _bookmarksJson;
+  Future<void>? _bookmarkChanges;
 
   /// Where the bookmarks are kept; replaced by tests.
   @visibleForTesting
@@ -507,53 +516,76 @@ class SessionStorage with ChangeNotifier {
   }
 
   /// Reads the bookmark file; clients have none, the server tells.
-  Future<void> loadBookmarks() async {
-    if (EdnaAppSettings().mode == EdnaAppMode.client) return;
-    final store = bookmarkStore ??= BookmarkStore(
-      kIsWeb ? null : ednaDataFile('bookmarks.json'),
+  Future<void> loadBookmarks() {
+    if (EdnaAppSettings().mode == EdnaAppMode.client) return Future.value();
+    return _changeBookmarks((_) async {});
+  }
+
+  Future<void> _changeBookmarks(
+    final Future<void> Function(BookmarkStore) change,
+  ) {
+    Future<void> run() async {
+      final store = bookmarkStore ??= BookmarkStore(
+        kIsWeb ? null : ednaDataFile('bookmarks.json'),
+      );
+      await store.load();
+      await change(store);
+      final before = _bookmarksJson;
+      _setBookmarks(store.bookmarks);
+      if (_bookmarksJson != before) notifyListeners();
+    }
+
+    final previous = _bookmarkChanges;
+    final operation = previous == null ? run() : previous.then((_) => run());
+    final queued = operation.then<void>((_) {}, onError: (Object _) {});
+    _bookmarkChanges = queued;
+    unawaited(
+      queued.then((_) {
+        if (_bookmarkChanges == queued) _bookmarkChanges = null;
+      }),
     );
-    await store.load();
-    _setBookmarks(store.bookmarks);
-    notifyListeners();
+    return operation;
   }
 
   /// Does what a request about the bookmarks asks, see `BookmarkCommands`.
-  Future<void> handleBookmark(final BookmarkRequestMessage request) async {
-    final store = bookmarkStore ??= BookmarkStore(
-      kIsWeb ? null : ednaDataFile('bookmarks.json'),
-    );
-    final p = request.params;
-    switch (request.op) {
-      case BookmarkOp.remove:
-        await store.remove('${p['id']}');
-      case BookmarkOp.add:
-        final name = '${p['name'] ?? ''}'.trim();
-        final status = PlayerJournal().status;
-        final here = p['here'] == true;
-        final system = here
-            ? (fsdJump?.starsystem ?? location?.starsystem)
-            : '${p['system'] ?? ''}'.trim();
-        if (name.isEmpty || system == null || system.isEmpty) return;
-        final surface = here && status.hasLatLong && status.latitude != null;
-        await store.add(
-          Bookmark(
-            id: DateTime.now().microsecondsSinceEpoch.toString(),
-            name: name,
-            system: system,
-            station: here
-                ? (docked?.stationname ?? location?.stationname)
-                : (p['station'] as String?),
-            body: surface ? status.bodyName : null,
-            latitude: surface ? status.latitude : null,
-            longitude: surface ? status.longitude : null,
-            planetRadius: surface ? status.planetRadius : null,
-            note: p['note'] as String?,
-          ),
-        );
-    }
-    _setBookmarks(store.bookmarks);
-    notifyListeners();
-  }
+  Future<void> handleBookmark(final BookmarkRequestMessage request) =>
+      _changeBookmarks((store) async {
+        final p = request.params;
+        switch (request.op) {
+          case BookmarkOp.remove:
+            await store.remove('${p['id']}');
+          case BookmarkOp.add:
+            final name = '${p['name'] ?? ''}'.trim();
+            final here = p['here'] == true;
+            final status = here ? PlayerJournal().status : null;
+            final address = here
+                ? currentGalaxySystem?.addressKey
+                : p['systemAddress'];
+            if (name.isEmpty ||
+                address is! String ||
+                !bookmarkAddressPattern.hasMatch(address)) {
+              return;
+            }
+            final surface =
+                status?.hasLatLong == true && status?.latitude != null;
+            final bookmark = Bookmark(
+              id: here
+                  ? DateTime.now().microsecondsSinceEpoch.toString()
+                  : 'system:$address',
+              name: name,
+              systemAddress: address,
+              station: here
+                  ? (docked?.stationname ?? location?.stationname)
+                  : (p['station'] as String?),
+              body: surface ? status?.bodyName : null,
+              latitude: surface ? status?.latitude : null,
+              longitude: surface ? status?.longitude : null,
+              planetRadius: surface ? status?.planetRadius : null,
+              note: p['note'] as String?,
+            );
+            await store.add(bookmark);
+        }
+      });
 
   /// Other commanders the player met, and which of them are hostile, see
   /// [HostileTracker]. Only filled where the journal is read, which keeps
@@ -703,6 +735,35 @@ class SessionStorage with ChangeNotifier {
   final NavRouteTracker navRouteTracker = NavRouteTracker();
   NavRoute navRoute = const NavRoute();
   String? _navRouteJson;
+  List<RouteStop>? _pendingNavRouteFile;
+
+  /// Publishes a fresh NavRoute.json snapshot, including file removal.
+  void setNavRouteFile(final List<RouteStop> stops) {
+    if (_isLoading) {
+      _pendingNavRouteFile = stops;
+      return;
+    }
+    final before = _navRouteJson;
+    _applyNavRouteFile(stops);
+    if (_navRouteJson != before) notifyListeners();
+  }
+
+  void _applyNavRouteFile(final List<RouteStop> stops) {
+    final current = jumpLog.current;
+    navRouteTracker.setStops(
+      stops,
+      address: current?.address,
+      name: current?.name,
+    );
+    _setNavRoute(navRouteTracker.route);
+  }
+
+  void _applyPendingNavRouteFile() {
+    if (_pendingNavRouteFile case final stops?) {
+      _pendingNavRouteFile = null;
+      _applyNavRouteFile(stops);
+    }
+  }
 
   void _setNavRoute(final NavRoute value) {
     final json = jsonEncode(value.toJson());
@@ -1092,6 +1153,13 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'galaxyPosition',
+        produce: () => jumpLog.current?.toJson(),
+        apply: (json) => _serverGalaxyPosition = GalaxySystem.tryFromJson(json),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'route',
         produce: () => navRoute.isEmpty ? null : navRoute.toJson(),
         apply: (json) =>
@@ -1168,6 +1236,7 @@ class SessionStorage with ChangeNotifier {
     _hyperspace.clear();
     tracker.clear();
     jumpLog.clear();
+    _serverGalaxyPosition = null;
     cargoTracker.clear();
     commanderTracker.clear();
     _setCmdr(null);
@@ -1225,6 +1294,7 @@ class SessionStorage with ChangeNotifier {
       unawaited(_openCommanderDb());
     }
     navRouteTracker.clear();
+    _pendingNavRouteFile = null;
     _setNavRoute(const NavRoute());
     miningTracker.clear();
     _setMining(const MiningSession());
@@ -1270,6 +1340,7 @@ class SessionStorage with ChangeNotifier {
     // No journal to read at all: then no game is running either.
     Timer(const Duration(seconds: 2), () {
       if (_isLoading && !_anyEvent) {
+        _applyPendingNavRouteFile();
         _isLoading = false;
         _isGameRunning = false;
         notifyListeners();
@@ -1370,6 +1441,7 @@ class SessionStorage with ChangeNotifier {
       return;
     }
     _clearRecords();
+    jumpLog.clear();
     for (final document in state.journal.values) {
       _store(PlayerJournalEventRecord.fromJson(document));
     }
@@ -1444,6 +1516,7 @@ class SessionStorage with ChangeNotifier {
     }
     if (jumpLog.apply(event) && !_isLoading) {
       jumpLogChanges.value++;
+      updated = true;
     }
     if (!_isLoading && JumpLog.reportsTarget(event.rawJson)) {
       jumpTargetChanges.value++;
@@ -1601,6 +1674,7 @@ class SessionStorage with ChangeNotifier {
     for (final set in deferred) {
       set();
     }
+    _applyPendingNavRouteFile();
     _isLoading = false;
     _watchMissions();
     _onStatus();
@@ -1692,6 +1766,7 @@ class SessionStorage with ChangeNotifier {
     feedTracker.clear();
     crimeTracker.clear();
     navRouteTracker.clear();
+    _pendingNavRouteFile = null;
     miningTracker.clear();
     communityGoalTracker.clear();
     _settleTimer?.cancel();

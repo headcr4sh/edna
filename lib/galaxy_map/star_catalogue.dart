@@ -14,11 +14,9 @@ import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:math' as math;
 
 import 'package:edna/debug/log_store.dart' show LogLevel, LogStore, LogStream;
-import 'package:edna/galaxy_map/galaxy_cells.dart'
-    show galaxyCell, galaxyCellsAround;
+import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCellsAround;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
-import 'package:edna/galaxy_map/visited_systems.dart'
-    show VisitedSystems, insertExternalSystemSql;
+import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
 import 'package:edna/version.dart' show ednaUserAgent;
@@ -166,7 +164,7 @@ class StarCatalogue {
     final File gz, {
     required final DateTime dumpOf,
   }) async {
-    final path = await _systems.openForCatalogue();
+    final path = await _systems.openPath();
     if (!_cancelled) await _import(path, gz.path, dumpOf: dumpOf);
   }
 
@@ -226,7 +224,8 @@ class StarCatalogue {
   void cancel() {
     _cancelled = true;
     _http?.close(force: true);
-    _worker?.kill(priority: Isolate.immediate);
+    // Let a synchronous commit finish sending its cell IDs.
+    _worker?.kill(priority: Isolate.beforeNextEvent);
   }
 
   Future<void> _run(
@@ -388,6 +387,8 @@ class StarCatalogue {
     final done = Completer<void>();
     port.listen((final message) {
       switch (message) {
+        case final Set<int> cells:
+          _systems.cellChanges.publish(cells);
         case final double p:
           _set(progress: p);
         case final String error:
@@ -402,7 +403,7 @@ class StarCatalogue {
       onExit: port.sendPort,
       errorsAreFatal: true,
     );
-    if (_cancelled) _worker?.kill(priority: Isolate.immediate);
+    if (_cancelled) _worker?.kill(priority: Isolate.beforeNextEvent);
     try {
       await done.future;
     } finally {
@@ -481,77 +482,39 @@ List<GalaxySystem> _around(
   }
 }
 
-/// Adds the dump in batches so the journal writer can commit between batches.
-/// The dump date advances only after the whole download has been imported.
+/// Decode the dump in the same isolate as the database writer.
 Future<void> _importWorker(
   final (SendPort, String, String, String) args,
 ) async {
   final (port, dbPath, gzPath, dumpOf) = args;
   try {
-    final db = sqlite3.open(dbPath, mode: OpenMode.readWrite);
-    try {
-      db.execute('PRAGMA busy_timeout = 10000');
-      final insert = db.prepare(insertExternalSystemSql);
-      try {
-        final file = File(gzPath);
-        final size = math.max(1, file.lengthSync());
-        var read = 0;
-        var inBatch = 0;
-        var lastTold = 0.0;
-        var complete = false;
-        final compressed = file.openRead().map((final chunk) {
+    final file = File(gzPath);
+    final size = math.max(1, file.lengthSync());
+    var read = 0;
+    var lastTold = 0.0;
+    final lines = file
+        .openRead()
+        .map((chunk) {
           read += chunk.length;
           return chunk;
-        });
-        final lines = compressed
-            .transform(gzip.decoder)
-            .transform(utf8.decoder)
-            .transform(const LineSplitter());
-        await for (final line in lines) {
-          if (line.trim() == ']') complete = true;
-          final system = StarCatalogue.parseDumpLine(line);
-          if (system == null || system.address! < 0) continue;
-          final cell = galaxyCell(system.x, system.y, system.z);
-          if (cell == null) continue;
-          if (inBatch == 0) db.execute('BEGIN IMMEDIATE');
-          insert.execute([
-            system.address,
-            system.name,
-            system.x,
-            system.y,
-            system.z,
-            cell,
-            system.starClass,
-          ]);
-          if (++inBatch == 10000) {
-            db.execute('COMMIT');
-            inBatch = 0;
-            final progress = read / size;
-            if (progress - lastTold >= 0.001) {
-              lastTold = progress;
-              port.send(progress);
-            }
-          }
+        })
+        .transform(gzip.decoder)
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    await VisitedSystems.writeCatalogue(
+      dbPath,
+      lines,
+      decode: StarCatalogue.parseDumpLine,
+      dumpOf: dumpOf,
+      onCommit: (cells) {
+        if (cells.isNotEmpty) port.send(cells);
+        final progress = read / size;
+        if (progress - lastTold >= 0.001) {
+          lastTold = progress;
+          port.send(progress);
         }
-        if (!complete) {
-          throw const FormatException('Incomplete EDSM systems dump');
-        }
-        if (inBatch != 0) db.execute('COMMIT');
-      } finally {
-        insert.close();
-      }
-      final count = db
-          .select(
-            'SELECT COUNT(*) AS systems FROM system WHERE cell IS NOT NULL',
-          )
-          .single['systems'];
-      db.execute(
-        'INSERT OR REPLACE INTO edsm_catalogue (id, systems, dump_of) VALUES (1, ?, ?)',
-        [count, dumpOf],
-      );
-    } finally {
-      db.close();
-    }
+      },
+    );
     port.send(null);
   } on Object catch (error) {
     port.send('$error');

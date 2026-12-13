@@ -1,0 +1,499 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
+import 'package:flutter/foundation.dart';
+
+/// Galactic coordinates in light years, relative to Sol.
+typedef GalaxyPoint = ({double x, double y, double z});
+
+typedef GalaxyCameraPose = ({
+  GalaxyPoint focus,
+  double azimuth,
+  double elevation,
+  double distance,
+});
+
+extension GalaxyPosition on GalaxySystem {
+  GalaxyPoint get position => (x: x, y: y, z: z);
+}
+
+/// Leave a short guide between a centred star and the grid, as in edmap.
+GalaxyPoint systemFocus(final GalaxyPoint point) =>
+    (x: point.x, y: point.y - 0.5, z: point.z);
+
+/// edmap's perspective camera. The orbit centre is also the origin of the
+/// renderer's coordinate system, keeping the projection accurate far from Sol.
+final class OrbitCamera extends ChangeNotifier {
+  OrbitCamera({GalaxyPoint focus = (x: 0, y: 0, z: 0), GalaxyCameraPose? pose})
+    : focus = pose?.focus ?? focus,
+      _azimuth = pose?.azimuth ?? _defaultAzimuth,
+      _elevation = pose?.elevation ?? _defaultElevation,
+      _distance = pose?.distance ?? _defaultDistance;
+
+  static const _defaultAzimuth = -math.pi / 15;
+  static const _defaultElevation = 0.64;
+  static const _defaultDistance = 24.0;
+  // X and Z limits of the positioned systems in galaxy.db on 2026-12-13.
+  static const _galaxyBounds = Rect.fromLTRB(
+    -42213.8125,
+    -23405.0,
+    40503.8125,
+    65630.15625,
+  );
+  GalaxyPoint focus;
+  double _azimuth;
+  double _elevation;
+  double _distance;
+  GalaxyCameraPose get pose => (
+    focus: focus,
+    azimuth: _azimuth,
+    elevation: _elevation,
+    distance: _distance,
+  );
+  double get elevation => _elevation;
+  double get distance => _distance;
+  GalaxyPoint? _followedFocus;
+  bool get following => _followedFocus != null;
+  final double focalLength = 1 / math.tan(math.pi / 8);
+  final double starNear = 0.5;
+  final double starFar = 50;
+
+  ({GalaxyCameraPose from, GalaxyCameraPose to})? _transition;
+  double _progress = 0;
+  bool get centering => _transition != null;
+
+  GalaxyPoint get _right => _rightAt(_azimuth);
+  GalaxyPoint get _forward => _forwardAt(_azimuth, _elevation);
+  GalaxyPoint get _up => _upAt(_azimuth, _elevation);
+
+  GalaxyPoint get position {
+    final forward = _forward;
+    return (
+      x: focus.x - forward.x * distance,
+      y: focus.y - forward.y * distance,
+      z: focus.z - forward.z * distance,
+    );
+  }
+
+  /// Intersect a screen ray with the horizontal plane through the focus.
+  GalaxyPoint? gridPoint(final Offset point, final Size size) {
+    final scale = size.height * focalLength;
+    final horizontal = (2 * point.dx - size.width) / scale;
+    final vertical = (size.height - 2 * point.dy) / scale;
+    final eye = position;
+    final right = _right;
+    final forward = _forward;
+    final up = _up;
+    final depth = (focus.y - eye.y) / (forward.y + up.y * vertical);
+    if (!depth.isFinite || depth <= 0) return null;
+    return (
+      x: eye.x + depth * (forward.x + right.x * horizontal + up.x * vertical),
+      y: focus.y,
+      z: eye.z + depth * (forward.z + right.z * horizontal + up.z * vertical),
+    );
+  }
+
+  void overview(final Size size) {
+    _followedFocus = null;
+    _transition = null;
+    focus = (x: 15, y: 0, z: 25895);
+    _azimuth = 0;
+    _elevation = 1.53;
+    _distance = _zoomOutDistance(size);
+    notifyListeners();
+  }
+
+  /// Centre on [target] and optionally keep it as the focus during rotation
+  /// and zoom. Relocating the camera manually releases the followed focus.
+  void centerOn(
+    final GalaxyPoint target, {
+    final bool animate = true,
+    final bool follow = false,
+  }) {
+    if (follow || target != _followedFocus) {
+      _followedFocus = follow ? target : null;
+    }
+    _moveTo((
+      focus: target,
+      azimuth: _azimuth,
+      elevation: _elevation,
+      distance: _distance,
+    ), animate);
+  }
+
+  double _zoomOutDistance(final Size size) {
+    final usableSide = math.max(1.0, size.shortestSide - 20.0);
+    final scale = size.height * focalLength / 2;
+    return math.max(5.0, _galaxyBounds.longestSide * scale / usableSide);
+  }
+
+  /// Fit the galactic plane in the viewport's shorter dimension, with
+  /// 10 logical pixels on each side. Rotation and zoom keep the orbit centre.
+  void topView(final Size size, {final bool animate = true}) =>
+      _orient(0, math.pi / 2, _zoomOutDistance(size), animate);
+
+  void resetView({final bool animate = true}) =>
+      _orient(_defaultAzimuth, _defaultElevation, _defaultDistance, animate);
+
+  /// Frame every supplied waypoint in [area], which is in viewport pixels.
+  void fitRoute(
+    final Size size,
+    final Rect area,
+    final List<GalaxyPoint> points, {
+    final bool animate = true,
+  }) {
+    if (points.length < 2 || area.isEmpty) return;
+
+    // The pair of farthest-apart waypoints provides the viewing direction.
+    // The screen-space centre and distance are fitted using all waypoints.
+    var chord = (x: 0.0, y: 0.0, z: 0.0);
+    var longest = 0.0;
+    for (var i = 0; i < points.length - 1; i++) {
+      for (var j = i + 1; j < points.length; j++) {
+        final span = points[j] - points[i];
+        final length = span.dot(span);
+        if (length > longest) {
+          longest = length;
+          chord = span;
+        }
+      }
+    }
+    final horizontal = math.sqrt(chord.x * chord.x + chord.z * chord.z);
+    final portrait = area.height > area.width;
+    final sign = portrait && chord.y < 0 ? -1 : 1;
+    final heading = math.atan2(sign * chord.z, sign * chord.x);
+    final yaw = portrait ? heading - math.pi / 2 : heading;
+    final pitch = portrait
+        ? math.atan2(horizontal, chord.y.abs())
+        : math.atan2(horizontal, horizontal * 0.65 + chord.y.abs());
+    final right = _rightAt(yaw);
+    final up = _upAt(yaw, pitch);
+    final forward = _forwardAt(yaw, pitch);
+    final origin = points.first;
+    final scale = size.height * focalLength / 2;
+    final left = (area.left - size.width / 2) / scale;
+    final rightEdge = (area.right - size.width / 2) / scale;
+    final bottom = (size.height / 2 - area.bottom) / scale;
+    final top = (size.height / 2 - area.top) / scale;
+
+    // For a point (x, y, z) in camera axes, screen X is proportional to
+    // (x - eyeX) / (z - eyeZ). Each edge bounds eyeX or eyeY. Pull the
+    // camera back just until those intervals overlap for every waypoint.
+    var maxLeft = double.negativeInfinity, minRight = double.infinity;
+    var maxBottom = double.negativeInfinity, minTop = double.infinity;
+    var nearDepth = double.infinity, farDepth = double.negativeInfinity;
+    for (final point in points) {
+      final offset = point - origin;
+      final x = right.dot(offset), y = up.dot(offset), z = forward.dot(offset);
+      maxLeft = math.max(maxLeft, x - rightEdge * z);
+      minRight = math.min(minRight, x - left * z);
+      maxBottom = math.max(maxBottom, y - top * z);
+      minTop = math.min(minTop, y - bottom * z);
+      nearDepth = math.min(nearDepth, z);
+      farDepth = math.max(farDepth, z);
+    }
+    final focusDepth = (nearDepth + farDepth) / 2;
+    final frontClearance = math.max(5.0, (farDepth - nearDepth) * 0.01);
+    final eyeDepth = [
+      (minRight - maxLeft) / (rightEdge - left),
+      (minTop - maxBottom) / (top - bottom),
+      nearDepth - frontClearance,
+    ].reduce(math.min);
+    final eyeX = (maxLeft + minRight + (rightEdge + left) * eyeDepth) / 2;
+    final eyeY = (maxBottom + minTop + (top + bottom) * eyeDepth) / 2;
+    _followedFocus = null;
+    _moveTo((
+      focus: (
+        x: origin.x + right.x * eyeX + up.x * eyeY + forward.x * focusDepth,
+        y: origin.y + right.y * eyeX + up.y * eyeY + forward.y * focusDepth,
+        z: origin.z + right.z * eyeX + up.z * eyeY + forward.z * focusDepth,
+      ),
+      azimuth: yaw,
+      elevation: pitch,
+      distance: focusDepth - eyeDepth,
+    ), animate);
+  }
+
+  void _orient(
+    final double yaw,
+    final double pitch,
+    final double distance,
+    final bool animate,
+  ) => _moveTo((
+    focus: _followedFocus ?? focus,
+    azimuth: yaw,
+    elevation: pitch,
+    distance: distance,
+  ), animate);
+
+  void _moveTo(final GalaxyCameraPose target, final bool animate) {
+    final from = pose;
+    final turn =
+        (target.azimuth - from.azimuth + math.pi) % (2 * math.pi) - math.pi;
+    final to = (
+      focus: target.focus,
+      azimuth: from.azimuth + turn,
+      elevation: target.elevation,
+      distance: target.distance,
+    );
+    _transition = animate && to != from ? (from: from, to: to) : null;
+    _progress = 0;
+    if (_transition == null) _applyPose(to);
+    notifyListeners();
+  }
+
+  void _applyPose(final GalaxyCameraPose pose) {
+    focus = pose.focus;
+    _azimuth = pose.azimuth;
+    _elevation = pose.elevation;
+    _distance = pose.distance;
+  }
+
+  /// Ease camera changes in and out over half a second.
+  void advanceFocus(final double seconds) {
+    final transition = _transition;
+    if (transition == null) return;
+    _progress += seconds / 0.5;
+    if (_progress >= 1) {
+      _applyPose(transition.to);
+      _transition = null;
+    } else {
+      final t = _progress * _progress * (3 - 2 * _progress);
+      final (:from, :to) = transition;
+      double lerp(final double a, final double b) => a + (b - a) * t;
+      _applyPose((
+        focus: (
+          x: lerp(from.focus.x, to.focus.x),
+          y: lerp(from.focus.y, to.focus.y),
+          z: lerp(from.focus.z, to.focus.z),
+        ),
+        azimuth: lerp(from.azimuth, to.azimuth),
+        elevation: lerp(from.elevation, to.elevation),
+        distance: from.distance == to.distance
+            ? from.distance
+            : from.distance * math.pow(to.distance / from.distance, t),
+      ));
+    }
+    notifyListeners();
+  }
+
+  void zoom(final double factor, final Size size) {
+    final distance = (_distance * factor).clamp(5.0, _zoomOutDistance(size));
+    if (distance == _distance && _transition == null) return;
+    _transition = null;
+    focus = _followedFocus ?? focus;
+    _distance = distance;
+    notifyListeners();
+  }
+
+  void rotate(final double azimuth, final double elevation) {
+    _transition = null;
+    focus = _followedFocus ?? focus;
+    _azimuth += azimuth;
+    _elevation = (_elevation + elevation).clamp(-1.54, 1.54);
+    notifyListeners();
+  }
+
+  /// Pan relative to camera yaw and move vertically along galactic Y.
+  void move(final double right, final double forward, final double up) {
+    final cos = math.cos(_azimuth);
+    final sin = math.sin(_azimuth);
+    final target = (
+      x: (focus.x + right * cos - forward * sin).clamp(-49985.0, 50015.0),
+      y: (focus.y + up).clamp(-40985.0, 40925.0),
+      z: (focus.z + right * sin + forward * cos).clamp(-24105.0, 75895.0),
+    );
+    if (target == focus) return;
+    _followedFocus = null;
+    _transition = null;
+    focus = target;
+    notifyListeners();
+  }
+
+  ViewProjection view(final Size size) => ViewProjection._(this, size);
+}
+
+GalaxyPoint _rightAt(final double azimuth) =>
+    (x: math.cos(azimuth), y: 0, z: math.sin(azimuth));
+
+GalaxyPoint _forwardAt(final double azimuth, final double elevation) => (
+  x: -math.sin(azimuth) * math.cos(elevation),
+  y: -math.sin(elevation),
+  z: math.cos(azimuth) * math.cos(elevation),
+);
+
+GalaxyPoint _upAt(final double azimuth, final double elevation) => (
+  x: -math.sin(azimuth) * math.sin(elevation),
+  y: math.cos(elevation),
+  z: math.cos(azimuth) * math.sin(elevation),
+);
+
+extension on GalaxyPoint {
+  GalaxyPoint operator -(final GalaxyPoint other) =>
+      (x: x - other.x, y: y - other.y, z: z - other.z);
+
+  double dot(final GalaxyPoint other) =>
+      x * other.x + y * other.y + z * other.z;
+}
+
+/// An immutable snapshot for drawing, hit testing and data requests.
+final class ViewProjection {
+  ViewProjection._(final OrbitCamera camera, this.size)
+    : focus = camera.focus,
+      distance = camera.distance,
+      elevation = camera.elevation,
+      focalLength = camera.focalLength,
+      frustum = StarFrustum._(camera, size.aspectRatio) {
+    final right = frustum._right;
+    final up = frustum._up;
+    final forward = frustum._forward;
+    final near = math.max(0.025, distance * 0.0007);
+    final far = distance + 220000;
+    final scale = (far + near) / (far - near);
+    final horizontal = focalLength / size.aspectRatio;
+    // Column-major, with OpenGL clip coordinates as used by edmap.
+    matrix = Float32List.fromList([
+      right.x * horizontal,
+      up.x * focalLength,
+      forward.x * scale,
+      forward.x,
+      0,
+      up.y * focalLength,
+      forward.y * scale,
+      forward.y,
+      right.z * horizontal,
+      up.z * focalLength,
+      forward.z * scale,
+      forward.z,
+      0,
+      0,
+      distance * scale - 2 * far * near / (far - near),
+      distance,
+    ]);
+  }
+
+  final Size size;
+  final GalaxyPoint focus;
+  final double distance;
+  final double elevation;
+  final double focalLength;
+  final StarFrustum frustum;
+  late final Float32List matrix;
+
+  double depth(final GalaxyPoint point) =>
+      matrix[3] * (point.x - focus.x) +
+      matrix[7] * (point.y - focus.y) +
+      matrix[11] * (point.z - focus.z) +
+      matrix[15];
+
+  Offset? project(
+    final GalaxyPoint point, {
+    final bool clipViewport = true,
+    final bool clipDepth = true,
+  }) {
+    final w = depth(point);
+    if (w <= 0) return null;
+    final x = point.x - focus.x;
+    final y = point.y - focus.y;
+    final z = point.z - focus.z;
+    double row(final int i) =>
+        matrix[i] * x + matrix[i + 4] * y + matrix[i + 8] * z + matrix[i + 12];
+    if (clipDepth && row(2).abs() > w) return null;
+    final horizontal = row(0) / w;
+    final vertical = row(1) / w;
+    if (clipViewport && (horizontal.abs() > 1 || vertical.abs() > 1)) {
+      return null;
+    }
+    return Offset(
+      (1 + horizontal) * size.width / 2,
+      (1 - vertical) * size.height / 2,
+    );
+  }
+}
+
+/// The shallow volume that supplies individual systems. The selected star and
+/// the overview use the full depth range of the projection.
+final class StarFrustum {
+  StarFrustum._(final OrbitCamera camera, final double aspect)
+    : eye = camera.position,
+      _right = camera._right,
+      _up = camera._up,
+      _forward = camera._forward,
+      _horizontal = aspect / camera.focalLength,
+      _vertical = 1 / camera.focalLength,
+      near = camera.starNear,
+      far = camera.starFar;
+
+  final GalaxyPoint eye;
+  final GalaxyPoint _right;
+  final GalaxyPoint _up;
+  final GalaxyPoint _forward;
+  final double _horizontal;
+  final double _vertical;
+  final double near;
+  final double far;
+  static const _epsilon = 1e-9;
+
+  /// The extremes across the four corners of each clipping plane.
+  GalaxyPoint _corner(final bool maximum) {
+    double extent(final double forward, final double right, final double up) {
+      final span = right.abs() * _horizontal + up.abs() * _vertical;
+      if (maximum) {
+        return math.max((forward + span) * near, (forward + span) * far);
+      }
+      return math.min((forward - span) * near, (forward - span) * far);
+    }
+
+    return (
+      x: eye.x + extent(_forward.x, _right.x, _up.x),
+      y: eye.y + extent(_forward.y, _right.y, _up.y),
+      z: eye.z + extent(_forward.z, _right.z, _up.z),
+    );
+  }
+
+  late final GalaxyPoint low = _corner(false);
+  late final GalaxyPoint high = _corner(true);
+
+  /// Reject a cell when its furthest corner lies outside any clipping plane.
+  bool intersects(final GalaxyPoint low, final GalaxyPoint high) {
+    bool inside(
+      final double x,
+      final double y,
+      final double z,
+      final double offset,
+    ) =>
+        x * ((x >= 0 ? high.x : low.x) - eye.x) +
+            y * ((y >= 0 ? high.y : low.y) - eye.y) +
+            z * ((z >= 0 ? high.z : low.z) - eye.z) +
+            offset >=
+        -_epsilon;
+    bool side(final GalaxyPoint axis, final double slope, final int sign) =>
+        inside(
+          _forward.x * slope + sign * axis.x,
+          _forward.y * slope + sign * axis.y,
+          _forward.z * slope + sign * axis.z,
+          0,
+        );
+
+    return inside(_forward.x, _forward.y, _forward.z, -near) &&
+        inside(-_forward.x, -_forward.y, -_forward.z, far) &&
+        side(_right, _horizontal, 1) &&
+        side(_right, _horizontal, -1) &&
+        side(_up, _vertical, 1) &&
+        side(_up, _vertical, -1);
+  }
+
+  bool contains(final double x, final double y, final double z) {
+    final dx = x - eye.x;
+    final dy = y - eye.y;
+    final dz = z - eye.z;
+    final depth = dx * _forward.x + dy * _forward.y + dz * _forward.z;
+    return depth >= near - _epsilon &&
+        depth <= far + _epsilon &&
+        (dx * _right.x + dz * _right.z).abs() <=
+            depth * _horizontal + _epsilon &&
+        (dx * _up.x + dy * _up.y + dz * _up.z).abs() <=
+            depth * _vertical + _epsilon;
+  }
+}

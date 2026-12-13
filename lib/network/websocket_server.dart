@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:edna/input/game_action.dart' show GameAction;
+import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/network/mdns_manager.dart';
@@ -37,6 +38,7 @@ import 'package:edna/network/protocol.dart'
         DataResultMessage,
         DeviceNameMessage,
         GameStateMessage,
+        GalaxyCellsMessage,
         BookmarkRequestMessage,
         ColonisationRequestMessage,
         KeyPressMessage,
@@ -135,6 +137,8 @@ class WebsocketServer {
   /// current does not change any file the state is watched by, see
   /// [_broadcastGameState].
   Timer? _gameStateTimer;
+  StreamSubscription<Set<int>>? _galaxyCellSubscription;
+  StreamSubscription<void>? _galaxyVisitSubscription;
 
   /// The last game state sent to the clients, encoded, so that unchanged states
   /// are not sent again.
@@ -327,6 +331,14 @@ class WebsocketServer {
     await MdnsManager.instance.startAnnouncing(server.port);
 
     SessionStorage().addListener(_broadcastGameState);
+    _galaxyCellSubscription = GalaxyCellChanges.local.stream.listen(
+      (cells) => _broadcastGalaxyUpdate(GalaxyCellsMessage(cells)),
+    );
+    _galaxyVisitSubscription = GalaxyCellChanges.local.visits.listen(
+      (_) => _broadcastGalaxyUpdate(
+        const GalaxyCellsMessage({}, visitsChanged: true),
+      ),
+    );
     HudColors().addListener(_broadcastGameState);
     ServerStatus.instance.addListener(_broadcastGameState);
     ServiceHealth.instance.addListener(_broadcastGameState);
@@ -977,6 +989,14 @@ class WebsocketServer {
     }
   }
 
+  void _broadcastGalaxyUpdate(final GalaxyCellsMessage update) {
+    if (!isRunning || _clients.isEmpty) return;
+    final message = update.encode();
+    for (final client in _clients.toList()) {
+      _sendTo(client, message);
+    }
+  }
+
   /// Tells every connected client how far the login of the player has come, so
   /// that all E.D.N.A. instances show the same state the server is in.
   void broadcastAuth(final AuthStateMessage state) {
@@ -1041,6 +1061,10 @@ class WebsocketServer {
     connectionChanges.value++;
     _tlsContext = null;
     SessionStorage().removeListener(_broadcastGameState);
+    unawaited(_galaxyCellSubscription?.cancel());
+    _galaxyCellSubscription = null;
+    unawaited(_galaxyVisitSubscription?.cancel());
+    _galaxyVisitSubscription = null;
     HudColors().removeListener(_broadcastGameState);
     ServerStatus.instance.removeListener(_broadcastGameState);
     ServiceHealth.instance.removeListener(_broadcastGameState);

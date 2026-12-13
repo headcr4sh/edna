@@ -11,6 +11,9 @@ import 'package:edna/colonisation/raven_colonial.dart'
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/edcas/edcas.dart' show edcasApiHost, edcasTickFields;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
+import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
+    if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
+    show readGalaxyStars;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
@@ -212,6 +215,7 @@ class DirectFetchers {
       DataKind.spanshRoute => 'Spansh',
       DataKind.screenshot => 'photos',
       DataKind.logs => 'the log',
+      DataKind.galaxyStars => 'the galaxy database',
       DataKind.ravenProject => 'Raven Colonial',
       DataKind.edcasTick => 'EDCAS',
       _ => 'EDSM',
@@ -315,6 +319,8 @@ class DirectFetchers {
       case DataKind.logs:
         // Read from the log of the server, see `LogStore.answer`.
         throw UnsupportedError('The log is not fetched from the internet.');
+      case DataKind.galaxyStars:
+        return readGalaxyStars(params);
     }
   }
 

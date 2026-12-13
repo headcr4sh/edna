@@ -317,6 +317,4 @@ const Map<String, String> itStatus = {
   'Camera yaw right': 'Imbardata della telecamera a destra',
   'Camera roll left': 'Rollio della telecamera a sinistra',
   'Camera roll right': 'Rollio della telecamera a destra',
-  'Reading the journal: {done} of {files} log files':
-      'Lettura del journal: {done} di {files} file di log',
 };

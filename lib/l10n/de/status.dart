@@ -329,6 +329,4 @@ const Map<String, String> deStatus = {
   'Camera yaw right': 'Kamera Gieren rechts',
   'Camera roll left': 'Kamera Rollen links',
   'Camera roll right': 'Kamera Rollen rechts',
-  'Reading the journal: {done} of {files} log files':
-      'Journal wird gelesen: {done} von {files} Logdateien',
 };

@@ -10,7 +10,7 @@ class Bookmark {
   const Bookmark({
     required this.id,
     required this.name,
-    required this.system,
+    required this.systemAddress,
     this.station,
     this.body,
     this.latitude,
@@ -21,7 +21,7 @@ class Bookmark {
 
   final String id;
   final String name;
-  final String system;
+  final String systemAddress;
   final String? station;
   final String? body;
 
@@ -42,7 +42,7 @@ class Bookmark {
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
-    'system': system,
+    'systemAddress': systemAddress,
     'station': ?station,
     'body': ?body,
     'lat': ?latitude,
@@ -55,13 +55,16 @@ class Bookmark {
     if (json is! Map ||
         json['id'] is! String ||
         json['name'] is! String ||
-        json['system'] is! String) {
+        json.containsKey('system') ||
+        json.containsKey('pos') ||
+        json['systemAddress'] is! String ||
+        !bookmarkAddressPattern.hasMatch(json['systemAddress'] as String)) {
       return null;
     }
     return Bookmark(
       id: json['id'] as String,
       name: json['name'] as String,
-      system: json['system'] as String,
+      systemAddress: json['systemAddress'] as String,
       station: json['station'] as String?,
       body: json['body'] as String?,
       latitude: (json['lat'] as num?)?.toDouble(),
@@ -76,6 +79,8 @@ class Bookmark {
       for (final j in json) ?tryFromJson(j),
   ];
 }
+
+final bookmarkAddressPattern = RegExp(r'^(0|[1-9][0-9]{0,18})$');
 
 /// The distance in meters between two points of a sphere of [radius] meters,
 /// along its surface.
@@ -104,6 +109,7 @@ const double nearBookmarkMeters = 5000;
 /// their distance, the nearest first.
 List<(Bookmark, double)> nearBookmarks(
   final List<Bookmark> bookmarks, {
+  final String? systemAddress,
   required final String? body,
   required final double? latitude,
   required final double? longitude,
@@ -113,7 +119,11 @@ List<(Bookmark, double)> nearBookmarks(
   if (body == null || latitude == null || longitude == null) return const [];
   final found = <(Bookmark, double)>[];
   for (final b in bookmarks) {
-    if (b.kind != BookmarkKind.surface || b.body != body) continue;
+    if (b.kind != BookmarkKind.surface ||
+        b.body != body ||
+        (systemAddress != null && b.systemAddress != systemAddress)) {
+      continue;
+    }
     final radius = planetRadius ?? b.planetRadius;
     if (radius == null) continue;
     final d = greatCircleMeters(
@@ -149,36 +159,34 @@ class BookmarkStore {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save(final List<Bookmark> next) async {
     final f = file;
-    if (f == null) return;
-    await f.parent.create(recursive: true);
-    // Written aside and moved, so that a crash leaves the old file whole.
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(jsonEncode([for (final b in _list) b.toJson()]));
-    await tmp.rename(f.path);
+    if (f != null) {
+      await f.parent.create(recursive: true);
+      // Written aside and moved, so that a crash leaves the old file whole.
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(jsonEncode([for (final b in next) b.toJson()]));
+      await tmp.rename(f.path);
+    }
+    _list
+      ..clear()
+      ..addAll(next);
   }
 
-  Future<void> add(final Bookmark bookmark) async {
-    _list
-      ..removeWhere((b) => b.id == bookmark.id)
-      ..add(bookmark);
-    await _save();
-  }
+  Future<void> add(final Bookmark bookmark) =>
+      _save([..._list.where((b) => b.id != bookmark.id), bookmark]);
 
   Future<bool> remove(final String id) async {
-    final before = _list.length;
-    _list.removeWhere((b) => b.id == id);
-    if (_list.length == before) return false;
-    await _save();
+    final next = _list.where((b) => b.id != id).toList();
+    if (next.length == _list.length) return false;
+    await _save(next);
     return true;
   }
 }
 
 /// A request to the server about the bookmarks.
 enum BookmarkOp {
-  /// Params: `name`, optional `note`, and either `here: true` (the position of
-  /// the player now) or `system` (+ optional `station`).
+  /// Params: `name`, optional `note`, and either `here: true` or `systemAddress`.
   add,
 
   /// Param `id`.

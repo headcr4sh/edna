@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as path;
+import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/network/device_os.dart';
 import 'package:edna/network/external_access.dart';
 import 'package:edna/network/pairing.dart';
@@ -168,6 +169,16 @@ void main() {
       },
     );
     await Future<void>.delayed(const Duration(seconds: 2));
+    final cells = GalaxyCellChanges.remote.stream.first.timeout(
+      const Duration(seconds: 2),
+    );
+    GalaxyCellChanges.local.publish({10, 0xffffffff});
+    expect(await cells, {10, 0xffffffff});
+    final visits = GalaxyCellChanges.remote.visits.first.timeout(
+      const Duration(seconds: 2),
+    );
+    GalaxyCellChanges.local.publishVisits();
+    await visits;
     journal.writeAsStringSync(
       '{"timestamp": "2104-04-30T11:02:00Z", "event": "Commander", '
       '"FID": "abc123", "Name": "Test Commander"}\n',

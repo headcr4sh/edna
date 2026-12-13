@@ -1,0 +1,755 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/galaxy_map/view/bookmark_marker.dart';
+import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:flutter/widgets.dart';
+
+const _selectionColor = Color(0xffffac54);
+const galaxyPlayerColor = Color(0xff4aa9ff);
+const _flownRouteColor = Color(0xbb529ba6);
+const _remainingRouteColor = Color(0xfaffac54);
+const _historyColor = Color(0xff898d93);
+const _gridTextScale = 0.75;
+const _systemTextScale = 1.125;
+const _guideRadius = 50.0;
+const _guideHeight = 5.0;
+
+typedef _Point = ({GalaxySystem star, Offset screen});
+typedef _Guide = ({
+  GalaxyPoint origin,
+  Offset top,
+  Offset foot,
+  double opacity,
+});
+typedef _Caption = ({
+  String name,
+  Rect bounds,
+  double cameraDistance,
+  double fontSize,
+  Color color,
+  bool active,
+});
+
+double _distance(final GalaxyPoint a, final GalaxyPoint b) {
+  final x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+  return math.sqrt(x * x + y * y + z * z);
+}
+
+bool _sameSystem(final GalaxySystem? a, final GalaxySystem? b) =>
+    identical(a, b) ||
+    (a != null &&
+        b != null &&
+        (a.addressKey != null && b.addressKey != null
+            ? a.addressKey == b.addressKey
+            : a.name == b.name && a.position == b.position));
+
+double _fade(final double start, final double end, final double value) {
+  final t = ((value - start) / (end - start)).clamp(0.0, 1.0);
+  return 1 - t * t * (3 - 2 * t);
+}
+
+enum _TextPass { grid, outline, name }
+
+/// Reuse shaped text as the camera moves. Limit the cache because panning
+/// through the galaxy introduces an unbounded number of distinct labels.
+final class GalaxyAnnotationCache {
+  final _layouts = <(String, double, int, _TextPass), TextPainter>{};
+
+  TextPainter _layout(
+    final String text,
+    final double size,
+    final Color color,
+    final _TextPass pass,
+  ) {
+    final key = (text, size, color.toARGB32(), pass);
+    final previous = _layouts.remove(key);
+    if (previous != null) return _layouts[key] = previous;
+    if (_layouts.length >= 512) _layouts.remove(_layouts.keys.first)!.dispose();
+    final ink = Paint()..color = color;
+    if (pass == _TextPass.outline) {
+      ink
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 2.4 * _systemTextScale;
+    }
+    return _layouts[key] = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontSize: size,
+          fontWeight: pass == _TextPass.grid
+              ? FontWeight.w400
+              : FontWeight.w500,
+          foreground: ink,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
+
+  void dispose() {
+    for (final painter in _layouts.values) {
+      painter.dispose();
+    }
+    _layouts.clear();
+  }
+}
+
+/// EDMap's foreground annotations use exactly the projection of the GPU pass.
+class GalaxyAnnotations extends CustomPainter {
+  GalaxyAnnotations({
+    required this.cache,
+    this.devicePixelRatio = 1,
+    required this.view,
+    required this.grid,
+    required this.stars,
+    required this.selected,
+    this.current,
+    required this.pointer,
+    this.route = const NavRoute(),
+    this.bookmarks = const [],
+    this.history = const [],
+  });
+
+  final GalaxyAnnotationCache cache;
+  final double devicePixelRatio;
+  final ViewProjection view;
+  final GalaxyGrid grid;
+  final List<GalaxySystem> stars;
+  final GalaxySystem? selected;
+  final GalaxySystem? current;
+  final Offset? pointer;
+  final NavRoute route;
+  final List<GalaxySystem> bookmarks;
+  final List<GalaxySystem?> history;
+  // Cursor, captions and guides share this frame's projected positions.
+  late final _routePoints = _projectRoute().toList();
+  late final _playerPoint = _sameSystem(selected, current)
+      ? null
+      : _projectMarker(current);
+  late final _selectionPoint = _projectMarker(selected);
+  late final _bookmarkPoints = [
+    for (final star in bookmarks) ?_projectMarker(star),
+  ];
+  late final _historyPoints = _projectHistory();
+
+  List<_Point> _projectHistory() {
+    final seen = <String?>{};
+    return [
+      for (final star in history.nonNulls)
+        if (seen.add(star.addressKey)) ?_projectMarker(star),
+    ];
+  }
+
+  late final _bookmarkIcons = {
+    for (final point in _bookmarkPoints)
+      point.screen: bookmarkMarkerBounds(point.screen),
+  };
+  late final _points = _project().toList();
+  late final GalaxySystem? hovered = pointer == null
+      ? null
+      : systemAt(pointer!);
+
+  Offset? get playerMarker => _playerPoint?.screen;
+  Offset? get selectionMarker => _selectionPoint?.screen;
+
+  _Point? _projectMarker(final GalaxySystem? star) {
+    if (star == null) return null;
+    final screen = view.project(star.position, clipDepth: false);
+    return screen == null ? null : (star: star, screen: screen);
+  }
+
+  Iterable<({int index, _Point point})> _projectRoute() sync* {
+    for (final (index, stop) in route.stops.indexed) {
+      final position = stop.position;
+      if (position == null) continue;
+      final screen = view.project(position, clipDepth: false);
+      if (screen == null) continue;
+      final star = GalaxySystem(
+        name: stop.system,
+        address: stop.address,
+        addressKey: stop.addressKey,
+        x: position.x,
+        y: position.y,
+        z: position.z,
+        starClass: stop.starClass,
+      );
+      yield (index: index, point: (star: star, screen: screen));
+    }
+  }
+
+  Iterable<_Point> _project() sync* {
+    final markerAddresses = <String>{};
+    for (final point in [..._bookmarkPoints, _selectionPoint, _playerPoint]) {
+      if (point == null) continue;
+      final address = point.star.addressKey;
+      if (address != null && !markerAddresses.add(address)) continue;
+      yield point;
+    }
+    for (final stop in _routePoints) {
+      final point = stop.point;
+      final address = point.star.addressKey;
+      if (address != null && !markerAddresses.add(address)) continue;
+      if (!_sameSystem(point.star, selected) &&
+          !_sameSystem(point.star, current)) {
+        yield point;
+      }
+    }
+    for (final point in _historyPoints) {
+      final address = point.star.addressKey;
+      if (address != null && !markerAddresses.add(address)) continue;
+      yield point;
+    }
+    for (final star in stars) {
+      if (markerAddresses.contains(star.addressKey) ||
+          _sameSystem(star, selected) ||
+          _sameSystem(star, current) ||
+          !view.frustum.contains(star.x, star.y, star.z)) {
+        continue;
+      }
+      final screen = view.project(star.position, clipDepth: false);
+      if (screen != null) yield (star: star, screen: screen);
+    }
+  }
+
+  /// The closest displayed star within the same 16 px hit area used for hover.
+  GalaxySystem? systemAt(final Offset p) {
+    GalaxySystem? nearest;
+    var closest = 16.0 * 16;
+    for (final point in _points) {
+      final distance = (point.screen - p).distanceSquared;
+      if (distance < closest &&
+          _bookmarkIcons[point.screen]?.contains(p) != true) {
+        closest = distance;
+        nearest = point.star;
+      }
+    }
+    return nearest;
+  }
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    _gridLabels(canvas);
+    _drawHistory(canvas);
+    _routeLines(canvas);
+    final dot = Paint();
+    for (final (:index, :point) in _routePoints) {
+      if (_sameSystem(point.star, current)) continue;
+      dot.color = index < route.position
+          ? _flownRouteColor
+          : _remainingRouteColor;
+      canvas.drawCircle(point.screen, 3.5, dot);
+    }
+    final core = Paint()
+      ..isAntiAlias = false
+      ..color = const Color(0xffe4ecf7);
+    for (final entry in _bookmarkIcons.entries) {
+      final point = entry.key;
+      canvas.drawRect(
+        Rect.fromLTWH(point.dx.floorToDouble(), point.dy.floorToDouble(), 1, 1),
+        core,
+      );
+      drawBookmarkMarker(canvas, entry.value);
+    }
+    final ring = _outline(view.focus, view.distance * 0.034);
+    if (ring != null) {
+      final stroke = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = const Color(0x85359fae)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+      canvas.drawPath(ring, stroke);
+      stroke
+        ..color = const Color(0xff40e4f0)
+        ..maskFilter = null;
+      canvas.drawPath(ring, stroke);
+    }
+    final span = 2 * view.distance * size.aspectRatio / view.focalLength;
+    final guideOpacity = _fade(45, 50, span);
+    _systemLabels(canvas, guideOpacity);
+    canvas.restore();
+  }
+
+  void _drawHistory(final Canvas canvas) {
+    if (history.isEmpty) return;
+    final stops = route.stops;
+    final routeEdges = <(String?, String?)>{};
+    for (var i = 1; i < stops.length; i++) {
+      final a = stops[i - 1], b = stops[i];
+      if (a.position != null && b.position != null) {
+        routeEdges.add((a.addressKey, b.addressKey));
+        routeEdges.add((b.addressKey, a.addressKey));
+      }
+    }
+    final paint = Paint()
+      ..color = _historyColor
+      ..strokeWidth = 1.5;
+    GalaxySystem? previous;
+    for (final star in history) {
+      final from = previous;
+      previous = star;
+      if (from != null &&
+          star != null &&
+          from.distanceTo(star) <= 400 &&
+          !routeEdges.contains((from.addressKey, star.addressKey))) {
+        _connection(canvas, from.position, star.position, paint);
+      }
+    }
+    for (final point in _historyPoints) {
+      if (_sameSystem(point.star, current) ||
+          _sameSystem(point.star, selected)) {
+        continue;
+      }
+      canvas.drawCircle(point.screen, 2, paint);
+    }
+  }
+
+  void _routeLines(final Canvas canvas) {
+    final stops = route.stops;
+    if (stops.length < 2) return;
+    final paint = Paint()..strokeWidth = 2;
+    for (var i = 1; i < stops.length; i++) {
+      final a = stops[i - 1].position;
+      final b = stops[i].position;
+      if (a == null || b == null) continue;
+      paint.color = i <= route.position
+          ? _flownRouteColor
+          : _remainingRouteColor;
+      _connection(canvas, a, b, paint);
+    }
+  }
+
+  void _connection(
+    final Canvas canvas,
+    GalaxyPoint a,
+    GalaxyPoint b,
+    final Paint paint,
+  ) {
+    final near = math.max(0.025, view.distance * 0.0007);
+    GalaxyPoint clip(
+      final GalaxyPoint a,
+      final GalaxyPoint b,
+      final double t,
+    ) => (
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      z: a.z + (b.z - a.z) * t,
+    );
+    final da = view.depth(a), db = view.depth(b);
+    if (da < near && db < near) return;
+    if (da < near) a = clip(a, b, (near - da) / (db - da));
+    if (db < near) b = clip(b, a, (near - db) / (da - db));
+    final from = view.project(a, clipViewport: false, clipDepth: false);
+    final to = view.project(b, clipViewport: false, clipDepth: false);
+    if (from != null && to != null) {
+      canvas.drawLine(from, to, paint);
+    }
+  }
+
+  /// Map the glyphs onto the X/Z plane through the focus. The two axes change
+  /// sign as the orbit crosses a label or passes under the plane.
+  void _gridLabels(final Canvas canvas) {
+    final opacity = 0.58 * GalaxyGrid.opacity(view);
+    if (opacity <= 0 || view.elevation.abs() < 0.0001) return;
+    final m = view.matrix;
+    final step = grid.step;
+    final height = 0.3 * step * _gridTextScale;
+    // Map X/Z straight to screen space while retaining perspective.
+    final transform = Float64List(16);
+    for (final (from, to) in const [(0, 0), (8, 4), (12, 12)]) {
+      final w = m[from + 3];
+      transform[to] = view.size.width * (m[from] + w) / 2;
+      transform[to + 1] = view.size.height * (w - m[from + 1]) / 2;
+      transform[to + 3] = w;
+    }
+    // Impeller converts text above 250 px to paths using the raw basis before
+    // dividing by W. Normalize W at the focus, allowing for wide glyphs and
+    // high-DPI screens. Scaling all coordinates equally preserves projection.
+    double basis(final int i) => math.sqrt(
+      transform[i] * transform[i] + transform[i + 1] * transform[i + 1],
+    );
+    final pixels =
+        math.max(basis(0), basis(4)) * (height * 32 / 48) * devicePixelRatio;
+    final divisor = math.max(m[15], pixels / 180);
+    for (var i = 0; i < transform.length; i++) {
+      transform[i] /= divisor;
+    }
+    transform[10] = 1;
+    canvas.save();
+    canvas.transform(transform);
+    for (final point in grid.intersections) {
+      final dx = point.x - view.focus.x, dz = point.z - view.focus.z;
+      final fade = _fade(0.9, 1, math.sqrt(dx * dx + dz * dz) / grid.radius);
+      if (fade == 0) continue;
+      final text = '${point.x.round()}:${point.y.round()}:${point.z.round()}';
+      // The reference atlas gives each digit 21 units in a 48-unit tile.
+      final width =
+          (text.length * 21 - 22 - 10 * '-'.allMatches(text).length) *
+          height /
+          48;
+      final x = dx - step * 0.13 - width / 2;
+      final z = dz - step * 0.12 - height / 2;
+      final clipX = m[0] * x + m[8] * z + m[12];
+      final clipY = m[1] * x + m[9] * z + m[13];
+      final w = m[3] * x + m[11] * z + m[15];
+      // Include partially visible labels, including on narrow viewports.
+      final farW = w + (m[3].abs() * width + m[11].abs() * height) / 2;
+      final extentX = (m[0].abs() * width + m[8].abs() * height) / 2;
+      final extentY = (m[1].abs() * width + m[9].abs() * height) / 2;
+      if (w <= 0 ||
+          clipX.abs() > farW + extentX ||
+          clipY.abs() > farW + extentY) {
+        continue;
+      }
+      final flipX = m[0] * w < m[3] * clipX;
+      final flipZ = flipX != (view.frustum.eye.y < point.y);
+      final label = cache._layout(
+        text,
+        32,
+        const Color(0xff5cb8bf).withValues(alpha: opacity * fade),
+        _TextPass.grid,
+      );
+      canvas.save();
+      canvas.translate(x, z);
+      canvas.scale(
+        (flipX ? -width : width) / label.width,
+        (flipZ ? height : -height) / 48,
+      );
+      label.paint(canvas, Offset(-label.width / 2, 1 - label.height / 2));
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
+  void _systemLabels(final Canvas canvas, final double guideOpacity) {
+    final showRegular = guideOpacity > 0 || view.distance < 105;
+    if (!showRegular && selected == null && hovered == null) return;
+    final radius = math.max(
+      guideOpacity > 0 ? _guideRadius : 8.0,
+      view.distance * 0.85,
+    );
+    final candidates = <({double distance, _Point point, bool active})>[];
+    for (final point in _points) {
+      final distance = _distance(point.star.position, view.focus);
+      final active = _sameSystem(point.star, selected) || point.star == hovered;
+      if (active || (showRegular && distance < radius)) {
+        candidates.add((point: point, distance: distance, active: active));
+      }
+    }
+    candidates.sort((a, b) => a.distance.compareTo(b.distance));
+    final area = view.size.width * view.size.height;
+    var remaining = (area / 44000).round().clamp(8, 34);
+    final captions = <_Caption>[];
+    final above = <_Guide>[], below = <_Guide>[], active = <_Guide>[];
+    for (final candidate in candidates) {
+      final regular =
+          showRegular && remaining > 0 && candidate.distance < radius;
+      if (!regular && !candidate.active) continue;
+      final point = candidate.point;
+      final chosen = _sameSystem(point.star, selected);
+      final caption = _caption(point, chosen, candidate.active);
+      if (caption != null) {
+        captions.add(caption);
+        if (regular) remaining--;
+      }
+      final pos = point.star.position;
+      if (guideOpacity <= 0 || (pos.y - view.focus.y).abs() > _guideHeight) {
+        continue;
+      }
+      final focused = chosen && systemFocus(pos) == view.focus;
+      if (caption == null && !focused) continue;
+      final origin = (x: pos.x, y: view.focus.y, z: pos.z);
+      final foot = view.project(origin, clipViewport: false);
+      if (foot == null || (!focused && (point.screen - foot).distance < 4)) {
+        continue;
+      }
+      if (candidate.active) {
+        active.add((
+          origin: origin,
+          top: point.screen,
+          foot: foot,
+          opacity: 0.78,
+        ));
+      } else if (candidate.distance < _guideRadius) {
+        final guides = pos.y > origin.y ? above : below;
+        guides.add((
+          origin: origin,
+          top: point.screen,
+          foot: foot,
+          opacity: math.min(
+            0.65,
+            (1 - candidate.distance / _guideRadius) * 2.8,
+          ),
+        ));
+      }
+    }
+    // Reserve room on either side of the plane and share unused slots.
+    final share = (area / 180000).floor().clamp(2, 6);
+    for (final guide in [
+      ...above.take(math.max(share, 2 * share - below.length)),
+      ...below.take(math.max(share, 2 * share - above.length)),
+      ...active,
+    ]) {
+      _drawGuide(canvas, guide, guideOpacity * guide.opacity);
+    }
+    _drawCaptions(canvas, captions);
+  }
+
+  Path? _outline(final GalaxyPoint center, final double radius) {
+    final path = Path();
+    for (var i = 0; i < 32; i++) {
+      final angle = i * math.pi / 16;
+      final point = view.project((
+        x: center.x + radius * math.cos(angle),
+        y: center.y,
+        z: center.z + radius * math.sin(angle),
+      ), clipViewport: false);
+      if (point == null) return null;
+      if (i == 0) {
+        path.moveTo(point.dx, point.dy);
+      } else {
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    return path..close();
+  }
+
+  void _drawGuide(final Canvas canvas, final _Guide guide, final double alpha) {
+    final stroke = Paint()
+      ..color = const Color(0xff66c3d0).withValues(alpha: alpha)
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(guide.top, guide.foot, stroke);
+    final outline = _outline(guide.origin, view.distance * 0.0065);
+    if (outline == null) return;
+    canvas.drawPath(outline, stroke);
+    stroke
+      ..style = PaintingStyle.fill
+      ..color = const Color(0xff53bfce).withValues(alpha: alpha * 0.68);
+    canvas.drawPath(outline, stroke);
+  }
+
+  _Caption? _caption(final _Point point, final bool chosen, final bool active) {
+    final pos = point.star.position;
+    final scale = math.sqrt(view.distance / view.depth(pos));
+    var fontSize = (15 * scale).clamp(12, 19).round() * _systemTextScale;
+    final color = chosen
+        ? _selectionColor
+        : _sameSystem(point.star, current)
+        ? galaxyPlayerColor
+        : active
+        ? const Color(0xffb3eff2)
+        : const Color(0xffe4ecf7);
+    final name = point.star.name;
+    var layout = cache._layout(name, fontSize, color, _TextPass.name);
+    final maxTextWidth = math.max(1.0, view.size.width - 22);
+    if (active && layout.width > maxTextWidth) {
+      fontSize *= maxTextWidth / layout.width;
+      layout = cache._layout(name, fontSize, color, _TextPass.name);
+    }
+    final height = fontSize + 5;
+    final top = point.screen.dy - height / 2;
+    final bottomLimit = math.max(8.0, view.size.height - height - 8);
+    if (!active && (top < 8 || top > bottomLimit)) return null;
+    final width = layout.width.ceilToDouble() + 6;
+    final gap = _bookmarkIcons.containsKey(point.screen) ? 16.0 : 9.0;
+    var left = point.screen.dx + gap;
+    if (left + width > view.size.width - 8) {
+      left = point.screen.dx - width - gap;
+    }
+    if (active) {
+      left = left.clamp(8.0, math.max(8.0, view.size.width - width - 8));
+    } else if (left < 8) {
+      return null;
+    }
+    return (
+      name: name,
+      fontSize: fontSize,
+      color: color,
+      bounds: Rect.fromLTWH(left, top.clamp(8.0, bottomLimit), width, height),
+      cameraDistance: _distance(pos, view.frustum.eye),
+      active: active,
+    );
+  }
+
+  void _drawCaptions(final Canvas canvas, final List<_Caption> captions) {
+    captions.sort(
+      (a, b) => a.active == b.active
+          ? b.cameraDistance.compareTo(a.cameraDistance)
+          : a.active
+          ? 1
+          : -1,
+    );
+    for (var i = 0; i < captions.length; i++) {
+      final label = captions[i];
+      final bounds = label.bounds;
+      var overlap = 0.0;
+      for (var j = i + 1; j < captions.length; j++) {
+        if (captions[j].cameraDistance >= label.cameraDistance) continue;
+        final shared = bounds.intersect(captions[j].bounds);
+        if (!shared.isEmpty) {
+          overlap = math.max(
+            overlap,
+            (shared.width * shared.height) / (bounds.width * bounds.height),
+          );
+        }
+      }
+      final opacity = label.active
+          ? 1.0
+          : (1.17 - 0.3 * label.cameraDistance / view.distance).clamp(
+                  0.52,
+                  0.98,
+                ) *
+                (1 - 0.4 * math.min(1, overlap * 2));
+      final outline = cache._layout(
+        label.name,
+        label.fontSize,
+        const Color(0xff111921).withValues(alpha: opacity * 0.85),
+        _TextPass.outline,
+      );
+      final fill = cache._layout(
+        label.name,
+        label.fontSize,
+        label.color.withValues(alpha: opacity),
+        _TextPass.name,
+      );
+      final origin = Offset(
+        bounds.left + 3,
+        bounds.center.dy - fill.height / 2,
+      );
+      outline.paint(canvas, origin);
+      fill.paint(canvas, origin);
+    }
+  }
+
+  @override
+  bool shouldRepaint(final GalaxyAnnotations old) =>
+      view != old.view ||
+      grid != old.grid ||
+      devicePixelRatio != old.devicePixelRatio ||
+      stars != old.stars ||
+      route != old.route ||
+      bookmarks != old.bookmarks ||
+      history != old.history ||
+      current != old.current ||
+      selected != old.selected ||
+      hovered != old.hovered;
+}
+
+/// A separate layer keeps the pulse from repainting the map between frames.
+class GalaxyPositionMarker extends StatelessWidget {
+  const GalaxyPositionMarker({
+    super.key,
+    required this.center,
+    this.color = _selectionColor,
+  });
+
+  final Offset? center;
+  final Color color;
+
+  @override
+  Widget build(final BuildContext context) {
+    final point = center;
+    if (point == null) return const SizedBox.shrink();
+    return Positioned(
+      left: point.dx - 48,
+      top: point.dy - 48,
+      width: 96,
+      height: 96,
+      child: IgnorePointer(child: RepaintBoundary(child: _Pulse(color))),
+    );
+  }
+}
+
+class _Pulse extends StatefulWidget {
+  const _Pulse(this.color);
+
+  final Color color;
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final _animation = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animation.stop();
+    } else if (!_animation.isAnimating) {
+      _animation.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) => CustomPaint(
+    painter: _MarkerPainter(
+      widget.color,
+      _animation.isAnimating ? _animation : null,
+    ),
+  );
+}
+
+class _MarkerPainter extends CustomPainter {
+  _MarkerPainter(this.color, this.animation) : super(repaint: animation);
+
+  final Color color;
+  final Animation<double>? animation;
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    final center = size.center(Offset.zero);
+    final paint = Paint()..color = color;
+    canvas.drawRect(
+      Rect.fromCenter(center: center, width: 1, height: 1),
+      paint,
+    );
+    paint.style = PaintingStyle.stroke;
+    if (animation case final pulse?) {
+      final t = const Cubic(0.16, 0.64, 0.48, 1).transform(pulse.value);
+      final scale = 1 + t * 1.8;
+      final opacity = 0.8 * (1 - t);
+      paint
+        ..color = color.withValues(alpha: 0.7 * opacity)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * scale)
+        ..strokeWidth = 5 * scale;
+      canvas.drawCircle(center, 8.5 * scale, paint);
+      paint
+        ..color = color.withValues(alpha: 0.56 * opacity)
+        ..maskFilter = null
+        ..strokeWidth = 3 * scale;
+      canvas.drawCircle(center, 8.5 * scale, paint);
+    }
+    paint
+      ..color = color
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5)
+      ..strokeWidth = 4;
+    canvas.drawCircle(center, 9, paint);
+    paint
+      ..color = color
+      ..maskFilter = null
+      ..strokeWidth = 2;
+    canvas.drawCircle(center, 9, paint);
+  }
+
+  @override
+  bool shouldRepaint(final _MarkerPainter old) =>
+      color != old.color || animation != old.animation;
+}

@@ -1,5 +1,13 @@
+import 'dart:convert' show jsonEncode;
+import 'dart:io' show Directory, File;
+
+import 'package:edna/galaxy_map/galaxy_cells.dart';
+import 'package:edna/galaxy_map/galaxy_service.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/galaxy_map/star_catalogue.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/status/route_page.dart';
+import 'package:edna/status/session_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,6 +40,58 @@ final navRouteJson = {
 };
 
 void main() {
+  test(
+    'the route file is published and committed without a journal event',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('edna_route');
+      final journal = Directory('${dir.path}/journal')..createSync();
+      final visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+      final service = GalaxyService(
+        visited: visited,
+        catalogue: StarCatalogue(systems: visited),
+        journalDirectory: () => journal,
+      );
+      final session = SessionStorage()..clear();
+      addTearDown(() async {
+        service.stop();
+        session.clear();
+        await visited.close();
+        dir.deleteSync(recursive: true);
+      });
+
+      Future<void> waitFor(final bool Function() condition) =>
+          Future.doWhile(() async {
+            if (condition()) return false;
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+            return true;
+          }).timeout(const Duration(seconds: 4));
+
+      final initial = visited.cellChanges.stream.first;
+      final file = File('${journal.path}/NavRoute.json')
+        ..writeAsStringSync(jsonEncode(navRouteJson));
+      service.start(session);
+      expect(await initial, {galaxyCell(0, 0, 0), galaxyCell(20, 0, 0)});
+      expect(session.navRoute.destination?.system, 'Epsilon');
+      expect(await visited.all(), isEmpty);
+
+      final replotted = visited.cellChanges.stream.first;
+      file.writeAsStringSync(
+        jsonEncode({
+          'Route': [
+            stop('Sol', 1, 0, 'G'),
+            stop('New destination', 9, 60, 'K'),
+          ],
+        }),
+      );
+      await waitFor(
+        () => session.navRoute.destination?.system == 'New destination',
+      );
+      expect(await replotted, {galaxyCell(60, 0, 0)});
+      file.deleteSync();
+      await waitFor(() => session.navRoute.stops.isEmpty);
+    },
+  );
+
   test('scoopable star classes: KGBFOAM and their giants', () {
     for (final c in ['K', 'G', 'B', 'F', 'O', 'A', 'M', 'M_RedGiant']) {
       expect(isScoopableStarClass(c), isTrue, reason: c);

@@ -105,15 +105,8 @@ const Map<String, String> esApp = {
       'Aún no se ha dicho nada en esta sesión.',
   'No message matches.': 'Ningún mensaje coincide.',
   'You → CMDR {name}': 'Tú → CMDR {name}',
-  'Where I am': 'Donde estoy',
-  'The whole galaxy': 'Toda la galaxia',
-  'Search a system…': 'Buscar un sistema…',
   'EDSM cannot be reached right now.':
       'No se puede contactar con EDSM ahora mismo.',
-  'No system of this name is known.':
-      'No se conoce ningún sistema con este nombre.',
-  '{distance} away': 'a {distance}',
-  'Position unknown': 'Posición desconocida',
   'Last message just now': 'Último mensaje ahora mismo',
   'Last message {count} min ago': 'Último mensaje hace {count} min',
   'Last message {count} h ago': 'Último mensaje hace {count} h',

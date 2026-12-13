@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:edna/galaxy_map/system_address.dart';
+
 /// One system of a plotted route.
 final class RouteStop {
   const RouteStop({
     required this.system,
     this.address,
+    this._addressKey,
     this.x,
     this.y,
     this.z,
@@ -13,6 +16,8 @@ final class RouteStop {
 
   final String system;
   final int? address;
+  final String? _addressKey;
+  String? get addressKey => _addressKey ?? address?.toString();
   final double? x;
   final double? y;
   final double? z;
@@ -22,6 +27,9 @@ final class RouteStop {
   final String? starClass;
 
   bool get hasPosition => x != null && y != null && z != null;
+
+  ({double x, double y, double z})? get position =>
+      hasPosition ? (x: x!, y: y!, z: z!) : null;
 
   /// Whether fuel can be scooped at the main star: classes K, G, B, F, O, A
   /// and M, giants and supergiants of them included ("KGBFOAM").
@@ -36,7 +44,7 @@ final class RouteStop {
 
   Map<String, Object?> toJson() => {
     'system': system,
-    'address': ?address,
+    'address': ?systemAddressJson(address, _addressKey),
     if (hasPosition) 'pos': [x, y, z],
     'class': ?starClass,
   };
@@ -47,9 +55,11 @@ final class RouteStop {
     final xyz = pos is List && pos.length == 3 && pos.every((v) => v is num)
         ? [for (final v in pos) (v as num).toDouble()]
         : null;
+    final address = json['address'];
     return RouteStop(
       system: json['system'] as String,
-      address: json['address'] is int ? json['address'] as int : null,
+      address: parseSystemAddress(address),
+      addressKey: address is String ? address : null,
       x: xyz?[0],
       y: xyz?[1],
       z: xyz?[2],
@@ -163,6 +173,24 @@ class NavRouteTracker {
   NavRoute get route => _route;
 
   void clear() => _route = const NavRoute();
+
+  /// Replace the plot from the companion file and locate the current system.
+  void setStops(
+    final List<RouteStop> stops, {
+    final int? address,
+    final String? name,
+  }) {
+    _route = NavRoute(
+      stops: stops,
+      position: address == null && name == null
+          ? 0
+          : stops.indexWhere(
+              (stop) => address != null && stop.address != null
+                  ? stop.address == address
+                  : stop.system == name,
+            ),
+    );
+  }
 
   /// Takes the journal event [json] (with the content of its companion file)
   /// into account; returns whether the route changed.

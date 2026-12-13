@@ -1,0 +1,10 @@
+{
+  "BackgroundVertex": {"type": "vertex", "file": "assets/galaxy/background.vert"},
+  "BackgroundFragment": {"type": "fragment", "file": "assets/galaxy/background.frag"},
+  "GridVertex": {"type": "vertex", "file": "assets/galaxy/grid.vert"},
+  "GridFragment": {"type": "fragment", "file": "assets/galaxy/grid.frag"},
+  "OverviewVertex": {"type": "vertex", "file": "assets/galaxy/overview.vert"},
+  "OverviewFragment": {"type": "fragment", "file": "assets/galaxy/overview.frag"},
+  "StarsVertex": {"type": "vertex", "file": "assets/galaxy/stars.vert"},
+  "StarsFragment": {"type": "fragment", "file": "assets/galaxy/stars.frag"}
+}

@@ -1,5 +1,6 @@
 import 'dart:io' show Directory, File, FileMode;
 
+import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, GalaxySystem;
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
@@ -8,8 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show OpenDatabaseOptions, databaseFactoryFfi, sqfliteFfiInit;
 
-String _jump(final String time, final String system, final double x) =>
-    '{"timestamp":"2026-12-01T$time","event":"FSDJump","StarSystem":"$system",'
+String _jump(
+  final String time,
+  final String system,
+  final double x, {
+  final String event = 'FSDJump',
+}) =>
+    '{"timestamp":"2026-12-01T$time","event":"$event","StarSystem":"$system",'
     '"SystemAddress":${1000000000 + x.round()},"StarPos":[$x,0.0,0.0]}\n';
 
 String _location(final String time, final String system, final double x) =>
@@ -37,6 +43,26 @@ void main() {
 
   File log(final String name) => File('${journal.path}/$name');
 
+  test(
+    'a position correction notifies both cells and a no-op notifies neither',
+    () async {
+      final events = <Set<int>>[];
+      final subscription = visited.cellChanges.stream.listen(events.add);
+      addTearDown(subscription.cancel);
+      const original = GalaxySystem(name: 'Star', address: 1, x: 0, y: 0, z: 0);
+      const moved = GalaxySystem(name: 'Star', address: 1, x: 80, y: 0, z: 0);
+      await visited.upsertSystems([original]);
+      await visited.insertExternalSystems([moved]);
+      await visited.upsertSystems([moved]);
+      await visited.upsertSystems([moved]);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, [
+        {galaxyCell(0, 0, 0)},
+        {galaxyCell(0, 0, 0), galaxyCell(80, 0, 0)},
+      ]);
+    },
+  );
+
   test('every log file is read, each visit kept with its commander', () async {
     log('Journal.2026-11-30T100000.01.log').writeAsStringSync(
       _commander('10:00:00Z', 'F1') +
@@ -58,6 +84,65 @@ void main() {
     expect(first.first.visits, 2);
     expect((await visited.all(commander: 'F2')).single.name, "Barnard's Star");
     expect(await visited.all(), hasLength(3));
+  });
+
+  test('a new session at the same address only refreshes the system', () async {
+    log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+      _commander('10:00:00Z', 'F1') + _jump('10:05:00Z', 'Original', 0),
+    );
+    log('Journal.2026-12-01T110000.01.log').writeAsStringSync(
+      _commander('11:00:00Z', 'F1') +
+          _location('11:00:01Z', 'Renamed', 0.125) +
+          _location('11:05:00Z', 'Lave', 75) +
+          _jump('11:10:00Z', 'Lave', 75) +
+          _jump('11:15:00Z', 'Lave', 75, event: 'CarrierJump'),
+    );
+
+    expect(await visited.importJournals(journal), 4);
+    final systems = await visited.all(commander: 'F1');
+    expect(systems.map((s) => (s.name, s.visits)), [
+      ('Lave', 3),
+      ('Renamed', 1),
+    ]);
+    expect(systems.last.x, 0.125);
+    expect(systems.last.lastVisit, DateTime.utc(2026, 12, 1, 10, 5));
+  });
+
+  test('a restart after another commander preserves each v3 history', () async {
+    log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+      _commander('10:00:00Z', 'F1') + _location('10:00:01Z', 'Sol', 0),
+    );
+    log('Journal.2026-12-01T110000.01.log').writeAsStringSync(
+      _commander('11:00:00Z', 'F2') +
+          _location('11:00:01Z', 'Sol', 0) +
+          _jump('11:05:00Z', 'Lave', 75),
+    );
+    expect(await visited.importJournals(journal), 3);
+    await visited.close();
+
+    // Older v3 imports already counted some logins as visits.
+    final db = await databaseFactoryFfi.openDatabase('${dir.path}/galaxy.db');
+    try {
+      await db.execute(
+        'INSERT INTO visit SELECT commander_id, system_address, at + 60 '
+        "FROM visit WHERE commander_id = (SELECT id FROM commander WHERE fid = 'F1')",
+      );
+    } finally {
+      await db.close();
+    }
+
+    log('Journal.2026-12-01T120000.01.log').writeAsStringSync(
+      _commander('12:00:00Z', 'F1') + _location('12:00:01Z', 'Sol', 0),
+    );
+    visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+    expect(await visited.importJournals(journal), 0);
+    final sol = (await visited.all(commander: 'F1')).single;
+    expect(sol.visits, 2);
+    expect(sol.lastVisit, DateTime.utc(2026, 12, 1, 10, 1, 1));
+    expect((await visited.all(commander: 'F2')).map((s) => s.name), [
+      'Lave',
+      'Sol',
+    ]);
   });
 
   test('only what was written since is read again', () async {
@@ -90,6 +175,30 @@ void main() {
     expect(await visited.importJournals(journal), 0);
     expect(await visited.all(commander: 'F1'), hasLength(3));
   });
+
+  test(
+    'a repeat visit notifies listeners after commit without touching cells',
+    () async {
+      final file = log('Journal.2026-12-01T100000.01.log')
+        ..writeAsStringSync(
+          _commander('10:00:00Z', 'F1') + _jump('10:05:00Z', 'Sol', 0),
+        );
+      await visited.importJournals(journal);
+      final cells = <Set<int>>[];
+      final subscription = visited.cellChanges.stream.listen(cells.add);
+      addTearDown(subscription.cancel);
+      final committed = visited.cellChanges.visits.first.then(
+        (_) => visited.all(),
+      );
+      file.writeAsStringSync(
+        _jump('10:10:00Z', 'Sol', 0),
+        mode: FileMode.append,
+      );
+      expect(await visited.importJournals(journal), 1);
+      expect((await committed).single.visits, 2);
+      expect(cells, isEmpty);
+    },
+  );
 
   test(
     'jump targets preserve star classes across a restart before arrival',

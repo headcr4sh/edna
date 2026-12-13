@@ -1,16 +1,19 @@
 import 'dart:convert' show LineSplitter, Utf8Decoder, jsonDecode;
 import 'dart:io' show Directory, File, FileSystemException;
+import 'dart:math' as math;
 
+import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/player_journal/journal_log_file.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show
-        Batch,
         Database,
         OpenDatabaseOptions,
+        Transaction,
         databaseFactoryFfi,
         sqfliteFfiInit;
 
@@ -25,25 +28,30 @@ const _insertSystemSql =
     'VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(address)';
 
 /// Both EDSM ingestion paths add a row only when the address is unknown.
-const insertExternalSystemSql = '$_insertSystemSql DO NOTHING';
+const _insertExternalSystemSql = '$_insertSystemSql DO NOTHING';
 
 /// Known systems and commander visits, with a resumable journal import.
 class VisitedSystems {
-  VisitedSystems({final File Function()? file})
-    : _file = file ?? (() => visitedSystemsFile());
+  VisitedSystems({
+    final File Function()? file,
+    final GalaxyCellChanges? cellChanges,
+  }) : _file = file ?? (() => visitedSystemsFile()),
+       cellChanges = cellChanges ?? GalaxyCellChanges();
 
-  static final instance = VisitedSystems();
+  static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   final File Function() _file;
   Database? _db;
   Future<Database?>? _opening;
   Future<int>? _importing;
 
+  final GalaxyCellChanges cellChanges;
+
   /// The shared file, also used by the EDSM worker in another isolate.
   File get databaseFile => _file();
 
-  /// Opens the shared schema before handing its path to the bulk writer.
-  Future<String> openForCatalogue() async {
+  /// Opens the shared schema before another connection uses its path.
+  Future<String> openPath() async {
     final db = await _database();
     if (db == null) throw StateError('Galaxy database could not be opened');
     return db.path;
@@ -63,7 +71,9 @@ class VisitedSystems {
     final importing = _import(directory, progress);
     _importing = importing;
     try {
-      return await importing;
+      final added = await importing;
+      if (added > 0) cellChanges.publishVisits();
+      return added;
     } finally {
       _importing = null;
     }
@@ -78,7 +88,7 @@ class VisitedSystems {
     var added = 0;
     try {
       final rows = await db.rawQuery(
-        'SELECT j.file, j.offset, j.last_system_address, c.fid '
+        'SELECT j.file, j.offset, j.commander_id, j.last_system_address, c.fid '
         'FROM journal_read j LEFT JOIN commander c ON c.id = j.commander_id '
         'WHERE j.id = 1',
       );
@@ -88,7 +98,15 @@ class VisitedSystems {
           : JournalLogFileName.of(File(row['file'] as String));
       var offset = row?['offset'] as int? ?? 0;
       var fid = row?['fid'] as String?;
-      var lastAddress = row?['last_system_address'] as int?;
+      // The cursor covers the active commander. Restore anyone else lazily
+      // on their first Location, then keep their position across sessions.
+      final lastAddresses = <int, int>{
+        if (row case {
+          'commander_id': final int id,
+          'last_system_address': final int address,
+        })
+          id: address,
+      };
       final files = (await journalLogFiles(playerJournalPath: directory))
           .skipWhile((file) => previous != null && file.compareTo(previous) < 0)
           .toList();
@@ -100,14 +118,13 @@ class VisitedSystems {
           file.file,
           from: sameFile ? offset : 0,
           fid: sameSession ? fid : null,
-          lastAddress: sameSession ? lastAddress : null,
         );
         // Keep the cursor before a file that could not be read, so it is retried.
         if (read == null) break;
         if (!sameFile || read.end != offset) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
-          added += await db.transaction((txn) async {
+          final (count, cells) = await db.transaction((txn) async {
             final commanders = <String, int>{};
             for (final entry in read.commanders.entries) {
               await txn.execute(
@@ -122,40 +139,54 @@ class VisitedSystems {
               );
               commanders[entry.key] = rows.single['id'] as int;
             }
+            final changedCells = await _storeSystems(
+              txn,
+              read.systems.values.toList(),
+            );
             final batch = txn.batch();
-            for (final system in read.systems.values) {
-              _putSystem(batch, system);
-            }
             for (final visit in read.visits) {
+              final id = commanders[visit.fid]!;
+              if (visit.isLocation) {
+                if (!lastAddresses.containsKey(id)) {
+                  final last = await txn.rawQuery(
+                    'SELECT system_address FROM visit WHERE commander_id = ? '
+                    'ORDER BY at DESC LIMIT 1',
+                    [id],
+                  );
+                  if (last.isNotEmpty) {
+                    lastAddresses[id] = last.single['system_address'] as int;
+                  }
+                }
+                if (lastAddresses[id] == visit.address) continue;
+              }
+              lastAddresses[id] = visit.address;
               batch.rawUpdate(
                 'INSERT INTO visit (commander_id, system_address, at) '
                 'VALUES (?, ?, ?) '
                 'ON CONFLICT(commander_id, system_address, at) DO NOTHING',
-                [commanders[visit.fid], visit.address, visit.at],
+                [id, visit.address, visit.at],
               );
             }
+            final current = commanders[read.fid];
             batch.execute(
               'INSERT OR REPLACE INTO journal_read '
               '(id, file, offset, commander_id, last_system_address) '
               'VALUES (1, ?, ?, ?, ?)',
-              [
-                file.toString(),
-                read.end,
-                commanders[read.fid],
-                read.lastAddress,
-              ],
+              [file.toString(), read.end, current, lastAddresses[current]],
             );
             final results = await batch.apply();
-            return results.whereType<int>().fold<int>(
+            final count = results.whereType<int>().fold<int>(
               0,
               (sum, count) => sum + count,
             );
+            return (count, changedCells);
           });
+          added += count;
+          cellChanges.publish(cells);
         }
         previous = file;
         offset = read.end;
         fid = read.fid;
-        lastAddress = read.lastAddress;
         progress?.call((done: index + 1, files: files.length));
       }
     } on Object catch (error) {
@@ -166,35 +197,46 @@ class VisitedSystems {
 
   /// Updates known systems by address, leaving the visit history alone.
   Future<void> upsertSystems(final Iterable<GalaxySystem> systems) =>
-      _writeSystems(systems, _upsertSystemSql);
+      _writeSystems(systems);
 
   /// Adds external systems whose addresses are not known yet.
   Future<void> insertExternalSystems(final Iterable<GalaxySystem> systems) =>
-      _writeSystems(systems, insertExternalSystemSql);
+      _writeSystems(systems, external: true);
 
   Future<void> _writeSystems(
-    final Iterable<GalaxySystem> systems,
-    final String sql,
-  ) async {
+    final Iterable<GalaxySystem> systems, {
+    final bool external = false,
+  }) async {
     if (systems.isEmpty) return;
     final db = await _database();
     if (db == null) return;
     try {
-      final batch = db.batch();
+      final observations = <int, _SystemObservation>{};
       for (final system in systems) {
-        final address = system.address;
-        if (address == null || address < 0) continue;
-        final cell = galaxyCell(system.x, system.y, system.z);
-        if (cell == null) continue;
-        _putSystem(batch, (
-          address: address,
-          name: system.name,
-          position: system,
-          cell: cell,
-          starClass: _starClass(system.starClass),
-        ), sql: sql);
+        final observation = _positionedSystem(system);
+        if (observation == null) continue;
+        if (external) {
+          observations.putIfAbsent(observation.address, () => observation);
+        } else {
+          final previous = observations[observation.address];
+          observations[observation.address] = (
+            address: observation.address,
+            name: observation.name,
+            position: observation.position,
+            cell: observation.cell,
+            starClass: observation.starClass ?? previous?.starClass,
+          );
+        }
       }
-      await batch.commit(noResult: true);
+      if (observations.isEmpty) return;
+      final cells = await db.transaction(
+        (txn) => _storeSystems(
+          txn,
+          observations.values.toList(),
+          external: external,
+        ),
+      );
+      cellChanges.publish(cells);
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: systems cannot be stored: $error');
     }
@@ -207,22 +249,104 @@ class VisitedSystems {
       'y = COALESCE(excluded.y, system.y), '
       'z = COALESCE(excluded.z, system.z), '
       'cell = COALESCE(excluded.cell, system.cell), '
-      'star_class = COALESCE(excluded.star_class, system.star_class)';
+      'star_class = COALESCE(excluded.star_class, system.star_class) '
+      'WHERE system.name IS NOT excluded.name '
+      'OR (excluded.x IS NOT NULL AND system.x IS NOT excluded.x) '
+      'OR (excluded.y IS NOT NULL AND system.y IS NOT excluded.y) '
+      'OR (excluded.z IS NOT NULL AND system.z IS NOT excluded.z) '
+      'OR (excluded.cell IS NOT NULL AND system.cell IS NOT excluded.cell) '
+      'OR (excluded.star_class IS NOT NULL AND system.star_class IS NOT excluded.star_class)';
 
-  static void _putSystem(
-    final Batch batch,
-    final _SystemObservation system, {
-    final String sql = _upsertSystemSql,
-  }) {
-    batch.execute(sql, [
-      system.address,
-      system.name,
-      system.position?.x,
-      system.position?.y,
-      system.position?.z,
-      system.cell,
-      system.starClass,
-    ]);
+  static Future<Set<int>> _storeSystems(
+    final Transaction txn,
+    final List<_SystemObservation> systems, {
+    final bool external = false,
+  }) async {
+    if (systems.isEmpty) return {};
+    final oldCells = <int, int>{};
+    if (!external) {
+      // Include the old cell for a position correction and for metadata-only
+      // updates to a star whose coordinates are already known.
+      for (var start = 0; start < systems.length; start += 512) {
+        final ids = systems
+            .getRange(start, math.min(start + 512, systems.length))
+            .map((system) => system.address);
+        for (final row in await txn.rawQuery(
+          'SELECT address, cell FROM system WHERE address IN (${ids.join(',')}) AND cell IS NOT NULL',
+        )) {
+          oldCells[row['address'] as int] = row['cell'] as int;
+        }
+      }
+    }
+    final batch = txn.batch();
+    final sql = external ? _insertExternalSystemSql : _upsertSystemSql;
+    for (final system in systems) {
+      batch.rawUpdate(sql, _systemValues(system));
+    }
+    final counts = await batch.apply();
+    final changed = <int>{};
+    for (final (index, system) in systems.indexed) {
+      if (counts[index] == 0) continue;
+      if (oldCells[system.address] case final old?) changed.add(old);
+      if (system.cell case final cell?) changed.add(cell);
+    }
+    return changed;
+  }
+
+  /// Stream a catalogue in the import isolate. Publish new cells only after
+  /// each batch commits, including batches before cancellation or failure.
+  static Future<void> writeCatalogue(
+    final String path,
+    final Stream<String> lines, {
+    required final GalaxySystem? Function(String line) decode,
+    required final String dumpOf,
+    required final void Function(Set<int> cells) onCommit,
+  }) async {
+    final db = sqlite3.open(path, mode: OpenMode.readWrite);
+    try {
+      db.execute('PRAGMA busy_timeout = 10000');
+      final insert = db.prepare(_insertExternalSystemSql);
+      try {
+        final changed = <int>{};
+        var inBatch = 0;
+        void commit() {
+          db.execute('COMMIT');
+          onCommit(Set.of(changed));
+          changed.clear();
+          inBatch = 0;
+        }
+
+        var complete = false;
+        await for (final line in lines) {
+          if (line.trim() == ']') complete = true;
+          final system = decode(line);
+          if (system == null) continue;
+          final observation = _positionedSystem(system);
+          if (observation == null) continue;
+          if (inBatch == 0) db.execute('BEGIN IMMEDIATE');
+          insert.execute(_systemValues(observation));
+          if (db.updatedRows != 0) changed.add(observation.cell!);
+          if (++inBatch == 10000) commit();
+        }
+        if (!complete) {
+          throw const FormatException('Incomplete EDSM systems dump');
+        }
+        if (inBatch != 0) commit();
+      } finally {
+        insert.close();
+      }
+      final count = db
+          .select(
+            'SELECT COUNT(*) AS systems FROM system WHERE cell IS NOT NULL',
+          )
+          .single['systems'];
+      db.execute(
+        'INSERT OR REPLACE INTO edsm_catalogue (id, systems, dump_of) VALUES (1, ?, ?)',
+        [count, dumpOf],
+      );
+    } finally {
+      db.close();
+    }
   }
 
   /// Systems visited by [commander] (their FID), newest visit first.
@@ -287,6 +411,10 @@ class VisitedSystems {
             await db.execute('PRAGMA foreign_keys = ON');
           },
           onCreate: (db, _) => _create(db),
+          onOpen: (db) => db.execute(
+            'CREATE INDEX IF NOT EXISTS visit_commander_time '
+            'ON visit (commander_id, at DESC, system_address DESC)',
+          ),
           onUpgrade: (db, from, _) async {
             if (from < 3) {
               // Rebuild from the journals, including the import cursor.
@@ -339,7 +467,7 @@ class VisitedSystems {
   }
 }
 
-typedef _Visit = ({String fid, int address, int at});
+typedef _Visit = ({String fid, int address, int at, bool isLocation});
 
 typedef _SystemObservation = ({
   int address,
@@ -349,13 +477,36 @@ typedef _SystemObservation = ({
   String? starClass,
 });
 
+_SystemObservation? _positionedSystem(final GalaxySystem system) {
+  final address = system.address;
+  final cell = galaxyCell(system.x, system.y, system.z);
+  if (address == null || address < 0 || cell == null) return null;
+  return (
+    address: address,
+    name: system.name,
+    position: system,
+    cell: cell,
+    starClass: _starClass(system.starClass),
+  );
+}
+
+List<Object?> _systemValues(final _SystemObservation system) => [
+  system.address,
+  system.name,
+  system.position?.x,
+  system.position?.y,
+  system.position?.z,
+  system.cell,
+  system.starClass,
+];
+
 String? _starClass(final Object? value) {
   final text = value is String ? value.trim() : null;
   return text?.isNotEmpty == true ? text : null;
 }
 
-/// Processes only complete lines after [from]. Carries the commander and
-/// last visited address forward when a session continues.
+/// Processes only complete lines after [from]. The commander carries over
+/// to the next part of the same session until the journal identifies another.
 Future<
   ({
     Map<String, String?> commanders,
@@ -363,14 +514,12 @@ Future<
     List<_Visit> visits,
     int end,
     String? fid,
-    int? lastAddress,
   })?
 >
 _readJournal(
   final File file, {
   required final int from,
   required String? fid,
-  required int? lastAddress,
 }) async {
   final commanders = <String, String?>{?fid: null};
   final systems = <int, _SystemObservation>{};
@@ -400,7 +549,6 @@ _readJournal(
         switch (json['event']) {
           case 'Commander' || 'LoadGame':
             if (json['FID'] case final String id when id.isNotEmpty) {
-              if (id != fid) lastAddress = null;
               fid = id;
               final name = json['event'] == 'Commander'
                   ? json['Name']
@@ -447,12 +595,11 @@ _readJournal(
             final who = fid;
             final at = DateTime.tryParse('${json['timestamp']}');
             if (who == null || at == null) continue;
-            if (json['event'] == 'Location' && address == lastAddress) continue;
-            lastAddress = address;
             visits.add((
               fid: who,
               address: address,
               at: at.millisecondsSinceEpoch ~/ 1000,
+              isLocation: json['event'] == 'Location',
             ));
         }
       }
@@ -463,7 +610,6 @@ _readJournal(
       visits: visits,
       end: end > from ? end : from,
       fid: fid,
-      lastAddress: lastAddress,
     );
   } on FileSystemException {
     return null;

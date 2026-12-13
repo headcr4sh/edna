@@ -128,7 +128,7 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('service-61 Cygni-Broglie Terminal')),
     );
-    expect(galaxyMapFocus.value, '61 Cygni');
+    expect(galaxyMapFocus.value?.name, '61 Cygni');
     expect(pageRequest.value, 'galaxy_map');
     pageRequest.value = null;
     galaxyMapFocus.value = null;

@@ -61,6 +61,31 @@ void main() {
     expect(StarCatalogue.parseDumpLine('{"name":"cut sho'), isNull);
   });
 
+  test('the nightly dump parser skips internal game systems by address', () {
+    for (final address in [
+      349203072180,
+      353498039476,
+      357793006772,
+      4099286239595,
+      7780433924818,
+      7780433957586,
+      8055311864530,
+      9154823459538,
+      9704579273426,
+      31457280075177,
+    ]) {
+      expect(
+        StarCatalogue.parseDumpLine(_system(address, 'Renamed', 0, 2, 0)),
+        isNull,
+        reason: '$address',
+      );
+    }
+    expect(
+      StarCatalogue.parseDumpLine(_system(23, 'Test', 1, 2, 3))?.address,
+      23,
+    );
+  });
+
   test(
     'the 80 ly cells use the game grid and fit in an unsigned 32-bit ID',
     () {
@@ -94,10 +119,13 @@ void main() {
       expect(await systems.importJournals(journal), 1);
 
       final made = DateTime.utc(2026, 12, 11);
+      final changedCells = systems.cellChanges.stream.first.timeout(
+        const Duration(seconds: 4),
+      );
       await stars.importDump(
         _dump(dir, 'all.json.gz', [
           _system(1, 'Sol', 0, 0, 0),
-          _system(2, 'Wrong name', 13, 14, 15),
+          _system(2, 'Wrong name', 800, 14, 15),
           _system(3, 'Lave', 75.75, 48.75, 70.75),
           _system(4, 'Beagle Point', -1111.5625, -134.21875, 65269.75),
           _system(5, 'Far side', -150, 0, 0),
@@ -105,6 +133,12 @@ void main() {
         ]),
         dumpOf: made,
       );
+      expect(await changedCells, {
+        galaxyCell(0, 0, 0),
+        galaxyCell(75.75, 48.75, 70.75),
+        galaxyCell(-1111.5625, -134.21875, 65269.75),
+        galaxyCell(-150, 0, 0),
+      });
       await stars.load();
       expect(stars.state.value.systems, 5);
       expect(stars.state.value.dumpOf, made);

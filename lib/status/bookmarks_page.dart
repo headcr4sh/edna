@@ -26,13 +26,19 @@ class BookmarksPage extends StatelessWidget {
             bookmarks: session.bookmarks,
             near: nearBookmarks(
               session.bookmarks,
+              systemAddress: session.currentGalaxySystem?.addressKey,
               body: status.bodyName,
               latitude: status.latitude,
               longitude: status.longitude,
               planetRadius: status.planetRadius,
             ),
-            here: session.fsdJump?.starsystem ?? session.location?.starsystem,
-            onShow: showSystemOnGalaxyMap,
+            here: session.currentGalaxySystem?.addressKey == null
+                ? null
+                : session.currentGalaxySystem?.name,
+            onShow: (bookmark) => showSystemOnGalaxyMap(
+              bookmark.name,
+              address: bookmark.systemAddress,
+            ),
           );
         },
       ),
@@ -57,7 +63,7 @@ class BookmarksView extends StatefulWidget {
 
   /// The system the player is in, `null` if not known.
   final String? here;
-  final void Function(String system)? onShow;
+  final ValueChanged<Bookmark>? onShow;
   final Future<void> Function(BookmarkOp op, Map<String, Object?> params)? run;
 
   @override
@@ -102,11 +108,13 @@ class _BookmarksViewState extends State<BookmarksView> {
           child: ListTile(
             leading: Icon(Icons.near_me, color: EdnaTheme.orange),
             title: Text(tr('Near bookmark: {name}', {'name': b.name})),
-            subtitle: Text(
-              tr('{distance} m away', {
-                'distance': formatNumber(meters.round()),
-              }),
-            ),
+            subtitle: b.kind == BookmarkKind.system
+                ? null
+                : Text(
+                    tr('{distance} m away', {
+                      'distance': formatNumber(meters.round()),
+                    }),
+                  ),
           ),
         ),
       Card(
@@ -162,16 +170,17 @@ class _BookmarksViewState extends State<BookmarksView> {
           key: ValueKey('bookmark-${b.id}'),
           leading: Icon(_icon(b.kind)),
           title: Text(b.name),
-          subtitle: Text(
-            [
-              b.system,
-              ?b.station,
-              if (b.kind == BookmarkKind.surface)
-                '${b.body ?? ''} ${b.latitude!.toStringAsFixed(3)}, ${b.longitude!.toStringAsFixed(3)}'
-                    .trim(),
-            ].join(' · '),
-          ),
-          onTap: widget.onShow == null ? null : () => widget.onShow!(b.system),
+          subtitle: b.kind == BookmarkKind.system
+              ? null
+              : Text(
+                  [
+                    ?b.station,
+                    if (b.kind == BookmarkKind.surface)
+                      '${b.body ?? ''} ${b.latitude!.toStringAsFixed(3)}, ${b.longitude!.toStringAsFixed(3)}'
+                          .trim(),
+                  ].join(' · '),
+                ),
+          onTap: widget.onShow == null ? null : () => widget.onShow!(b),
           trailing: IconButton(
             key: ValueKey('remove-${b.id}'),
             tooltip: tr('Remove'),

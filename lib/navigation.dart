@@ -72,9 +72,7 @@ String appBarText(final String page) {
           'merits': formatNumber(session.powerplay.sessionMerits),
         }),
     ],
-    'galaxy_map' => [
-      session.galaxyMap?.current?.name ?? tr('Position unknown'),
-    ],
+    'galaxy_map' => [tr('Galaxy Map')],
     'galnet_news' => [ingameDate()],
     'local_news' => [?system],
     _ => <String>[],
@@ -327,9 +325,8 @@ class EdnaDrawerHeader extends StatelessWidget {
 /// missions; the app and the web app go there and set it back to `null`.
 final ValueNotifier<String?> pageRequest = ValueNotifier<String?>(null);
 
-/// A system the galaxy map should show, see [showSystemOnGalaxyMap]: the map
-/// takes it and sets it back to `null`.
-final ValueNotifier<String?> galaxyMapFocus = ValueNotifier<String?>(null);
+/// A system the galaxy map should show. Bookmark targets carry an address.
+final galaxyMapFocus = ValueNotifier<({String name, String? address})?>(null);
 
 /// A commander whose messages the comms page should show: it takes the name
 /// into its search and sets this back to `null`.
@@ -342,7 +339,7 @@ void showMessagesInComms(final String name) {
 }
 
 /// Opens the galaxy map on the system [name].
-void showSystemOnGalaxyMap(final String name) {
-  galaxyMapFocus.value = name;
+void showSystemOnGalaxyMap(final String name, {final String? address}) {
+  galaxyMapFocus.value = (name: name, address: address);
   pageRequest.value = 'galaxy_map';
 }

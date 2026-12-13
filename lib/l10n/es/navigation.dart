@@ -1,5 +1,13 @@
 /// Spanish texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> esNavigation = {
+  '3D rendering is unavailable.': 'El renderizado 3D no está disponible.',
+  'Search systems': 'Buscar sistemas',
+  'Current Position': 'Posición actual',
+  'Zoom Out': 'Alejar',
+  'Zoom In': 'Acercar',
+  'Flight history': 'Historial de vuelo',
+  'Last visits': 'Últimas visitas',
+  'Fit Remaining Route': 'Encuadrar la ruta restante',
   'Carrier': 'Portanaves',
   'Station': 'Estación',
   'Worth about {credits} when scanned': 'Vale unos {credits} al escanearlo',
@@ -56,6 +64,9 @@ const Map<String, String> esNavigation = {
   'Near bookmark: {name}': 'Cerca del marcador: {name}',
   '{distance} m away': 'a {distance} m',
   'Name of the bookmark': 'Nombre del marcador',
+  'Add Bookmark': 'Añadir marcador',
+  'Remove Bookmark': 'Quitar marcador',
+  'Could not update bookmark.': 'No se pudo actualizar el marcador.',
   'Bookmark where I am': 'Marcar donde estoy',
   'No bookmarks yet.': 'Aún no hay marcadores.',
   'Remove': 'Quitar',

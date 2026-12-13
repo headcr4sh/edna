@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:edna/edsm/edsm_system_addresses.dart';
+import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord;
 
@@ -13,6 +15,7 @@ final class GalaxySystem {
     required this.y,
     required this.z,
     this.address,
+    this._addressKey,
     this.starClass,
     this.visits,
     this.lastVisit,
@@ -23,6 +26,10 @@ final class GalaxySystem {
   final double y;
   final double z;
   final int? address;
+  final String? _addressKey;
+
+  /// The full system address, including on clients that use JS numbers.
+  String? get addressKey => _addressKey ?? address?.toString();
 
   /// The main star's class as reported by the game or its type in EDSM.
   final String? starClass;
@@ -44,7 +51,7 @@ final class GalaxySystem {
     'x': x,
     'y': y,
     'z': z,
-    'address': ?address,
+    'address': ?systemAddressJson(address, _addressKey),
     'starClass': ?starClass,
     if (visits != null) 'visits': visits,
     if (lastVisit != null) 'lastVisit': lastVisit!.toIso8601String(),
@@ -58,12 +65,14 @@ final class GalaxySystem {
         json['z'] is! num) {
       return null;
     }
+    final address = json['address'];
     return GalaxySystem(
       name: json['name'] as String,
       x: (json['x'] as num).toDouble(),
       y: (json['y'] as num).toDouble(),
       z: (json['z'] as num).toDouble(),
-      address: json['address'] is int ? json['address'] as int : null,
+      address: parseSystemAddress(address),
+      addressKey: address is String ? address : null,
       starClass: json['starClass'] is String
           ? json['starClass'] as String
           : null,
@@ -72,9 +81,10 @@ final class GalaxySystem {
     );
   }
 
-  /// A system of the EDSM `sphere-systems` API, `null` for the placeholder
-  /// systems EDSM keeps at the origin and for systems without known place.
+  /// A positioned EDSM system, excluding internal systems and placeholders.
   static GalaxySystem? fromEdsm(final Map<String, dynamic> json) {
+    final address = edsmSystemAddress(json['id64']);
+    if (edsmExcludedSystemAddresses.contains(address)) return null;
     final name = json['name'];
     final coords = json['coords'];
     if (name is! String || coords is! Map) return null;
@@ -89,11 +99,7 @@ final class GalaxySystem {
       x: x.toDouble(),
       y: y.toDouble(),
       z: z.toDouble(),
-      address: switch (json['id64']) {
-        final int value => value,
-        final String value => int.tryParse(value),
-        _ => null,
-      },
+      address: address,
       starClass: starType is String && starType.isNotEmpty ? starType : null,
     );
   }

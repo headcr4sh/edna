@@ -66,6 +66,18 @@
   source: https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive, https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive_(SCO), https://elite-dangerous.fandom.com/wiki/Guardian_Frame_Shift_Drive_Booster
   author: Elite Dangerous Wiki contributors
   license: game facts and community research, used with credit in an independent implementation
+- filename: lib/galaxy_map/view/** and assets/galaxy/** (galaxy map rendering and controls)
+  source: https://github.com/kayahr/edmap
+  author: Klaus Reimer
+  license: no licence stated
+- filename: lib/edsm/edsm_system_addresses.dart (internal test system addresses)
+  source: https://github.com/kayahr/edmap
+  author: Klaus Reimer
+  license: no licence stated
+- filename: assets/galaxy/overview/occupied.bin (catalogue coverage snapshot)
+  source: https://www.edsm.net/en/nightly-dumps
+  author: EDSM and its contributors
+  license: derived coverage from public EDSM nightly dumps and Elite Dangerous journals
 - filename: (web client) fonts/fallback/**, fetched at build time by tool/web_fallback_fonts.cmake
   source: https://fonts.google.com (Noto fonts, Roboto)
   author: The Noto Project Authors, Adobe, Google, The Roboto Project Authors

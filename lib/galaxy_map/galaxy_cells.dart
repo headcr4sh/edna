@@ -51,15 +51,116 @@ List<int> galaxyCellsAround(
       radius < 0) {
     return const [];
   }
-  final minX = math.max(0, _index(x - radius, _originX));
-  final minY = math.max(0, _index(y - radius, _originY));
-  final minZ = math.max(0, _index(z - radius, _originZ));
-  final maxX = math.min(_width - 1, _index(x + radius, _originX));
-  final maxY = math.min(_height - 1, _index(y + radius, _originY));
-  final maxZ = math.min(_width - 1, _index(z + radius, _originZ));
+  return galaxyCellsInBox(
+    x - radius,
+    y - radius,
+    z - radius,
+    x + radius,
+    y + radius,
+    z + radius,
+  );
+}
+
+/// Morton IDs covering an axis-aligned box, including its upper boundary.
+/// [include] can clip each cell by its lower corner and edge length in ly.
+List<int> galaxyCellsInBox(
+  final double x0,
+  final double y0,
+  final double z0,
+  final double x1,
+  final double y1,
+  final double z1, {
+  final bool Function(double x, double y, double z, double edge)? include,
+}) {
+  final minX = math.max(0, _index(x0, _originX));
+  final minY = math.max(0, _index(y0, _originY));
+  final minZ = math.max(0, _index(z0, _originZ));
+  final maxX = math.min(_width - 1, _index(x1, _originX));
+  final maxY = math.min(_height - 1, _index(y1, _originY));
+  final maxZ = math.min(_width - 1, _index(z1, _originZ));
   return [
     for (var ix = minX; ix <= maxX; ix++)
       for (var iy = minY; iy <= maxY; iy++)
-        for (var iz = minZ; iz <= maxZ; iz++) _morton(ix, iy, iz),
+        for (var iz = minZ; iz <= maxZ; iz++)
+          if (include == null ||
+              include(
+                (_originX + ix * _edge).toDouble(),
+                (_originY + iy * _edge).toDouble(),
+                (_originZ + iz * _edge).toDouble(),
+                _edge.toDouble(),
+              ))
+            _morton(ix, iy, iz),
   ];
+}
+
+/// Search occupied Morton ranges nearest first. Once a leaf gives a distance,
+/// skip every cube whose closest point is already farther than that system.
+void searchGalaxyCells(
+  final double x,
+  final double y,
+  final double z, {
+  required final bool Function(int first, int last) occupied,
+  required final double Function(int cell) nearestSquared,
+}) {
+  _bestGalaxyCell(
+    occupied: occupied,
+    bound: (lowX, lowY, lowZ, edge) {
+      final dx = x - x.clamp(lowX, lowX + edge);
+      final dy = y - y.clamp(lowY, lowY + edge);
+      final dz = z - z.clamp(lowZ, lowZ + edge);
+      return dx * dx + dy * dy + dz * dz;
+    },
+    score: nearestSquared,
+  );
+}
+
+double _bestGalaxyCell({
+  required final bool Function(int first, int last) occupied,
+  required final double Function(int x, int y, int z, int edge) bound,
+  required final double Function(int cell) score,
+}) {
+  var best = double.infinity;
+  void visit(
+    final int first,
+    final int width,
+    final int x0,
+    final int y0,
+    final int z0,
+  ) {
+    if (width == 1) {
+      best = math.min(best, score(first));
+      return;
+    }
+    final half = width ~/ 2;
+    final edge = half * _edge;
+    final span = half * half * half;
+    final children = <({int start, int x, int y, int z, double distance})>[];
+    // The highest Y bit is always zero in the 2048 x 1024 x 2048 grid.
+    final count = width == _width ? 4 : 8;
+    for (var octant = 0; octant < count; octant++) {
+      final lowX = x0 + (octant & 1) * edge;
+      final lowY = y0 + ((octant >> 2) & 1) * edge;
+      final lowZ = z0 + ((octant >> 1) & 1) * edge;
+      final d = bound(lowX, lowY, lowZ, edge);
+      if (d <= best) {
+        children.add((
+          start: first + octant * span,
+          x: lowX,
+          y: lowY,
+          z: lowZ,
+          distance: d,
+        ));
+      }
+    }
+    children.sort((a, b) => a.distance.compareTo(b.distance));
+    for (final child in children) {
+      if (child.distance > best) break;
+      if (occupied(child.start, child.start + span - 1)) {
+        visit(child.start, half, child.x, child.y, child.z);
+      }
+    }
+  }
+
+  visit(0, _width, _originX, _originY, _originZ);
+  return best;
 }

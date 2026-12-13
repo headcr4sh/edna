@@ -1,5 +1,13 @@
 /// Italian texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> itNavigation = {
+  '3D rendering is unavailable.': 'Il rendering 3D non è disponibile.',
+  'Search systems': 'Cerca sistemi',
+  'Current Position': 'Posizione attuale',
+  'Zoom Out': 'Riduci zoom',
+  'Zoom In': 'Aumenta zoom',
+  'Flight history': 'Cronologia di volo',
+  'Last visits': 'Ultime visite',
+  'Fit Remaining Route': 'Inquadra la rotta rimanente',
   'Carrier': 'Carrier',
   'Station': 'Stazione',
   'Worth about {credits} when scanned': 'Vale circa {credits} se scansionato',
@@ -55,6 +63,9 @@ const Map<String, String> itNavigation = {
   'Near bookmark: {name}': 'Vicino al segnalibro: {name}',
   '{distance} m away': 'a {distance} m',
   'Name of the bookmark': 'Nome del segnalibro',
+  'Add Bookmark': 'Aggiungi segnalibro',
+  'Remove Bookmark': 'Rimuovi segnalibro',
+  'Could not update bookmark.': 'Impossibile aggiornare il segnalibro.',
   'Bookmark where I am': 'Aggiungi un segnalibro qui',
   'No bookmarks yet.': 'Ancora nessun segnalibro.',
   'Remove': 'Rimuovi',

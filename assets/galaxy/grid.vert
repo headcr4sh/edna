@@ -1,0 +1,19 @@
+layout(std140) uniform Frame {
+    mat4 projection;
+    vec4 focusDistance;
+    vec4 viewport;
+    vec4 options;
+} frame;
+in vec4 line;
+out vec2 gridOffset;
+out vec4 tint;
+
+void main() {
+    vec3 relative = line.xyz * frame.options.x;
+    relative.xz += frame.options.zw;
+    gl_Position = frame.projection * vec4(relative, 1.0);
+    gl_Position.z = 0.5 * (gl_Position.z + gl_Position.w);
+    gridOffset = relative.xz / frame.options.x;
+    tint = mix(vec4(0.27, 0.53, 0.61, 0.21), vec4(0.37, 0.66, 0.72, 0.31), line.w);
+    tint.a *= frame.options.y;
+}

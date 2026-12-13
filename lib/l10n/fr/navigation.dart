@@ -1,5 +1,13 @@
 /// French texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> frNavigation = {
+  '3D rendering is unavailable.': 'Le rendu 3D est indisponible.',
+  'Search systems': 'Rechercher des systèmes',
+  'Current Position': 'Position actuelle',
+  'Zoom Out': 'Zoom arrière',
+  'Zoom In': 'Zoom avant',
+  'Flight history': 'Historique de vol',
+  'Last visits': 'Dernières visites',
+  'Fit Remaining Route': 'Cadrer l’itinéraire restant',
   'Carrier': 'Porte-vaisseaux',
   'Station': 'Station',
   'Worth about {credits} when scanned':
@@ -55,6 +63,9 @@ const Map<String, String> frNavigation = {
   'Near bookmark: {name}': 'Près du favori : {name}',
   '{distance} m away': 'à {distance} m',
   'Name of the bookmark': 'Nom du favori',
+  'Add Bookmark': 'Ajouter un favori',
+  'Remove Bookmark': 'Supprimer le favori',
+  'Could not update bookmark.': 'Impossible de modifier le favori.',
   'Bookmark where I am': 'Ajouter ma position aux favoris',
   'No bookmarks yet.': 'Aucun favori pour le moment.',
   'Remove': 'Retirer',

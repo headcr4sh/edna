@@ -137,6 +137,12 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'MIT',
     url: 'https://github.com/kayahr/exploration-helper',
   ),
+  ThirdPartyCredit(
+    name: 'edmap',
+    author: 'Klaus Reimer',
+    license: 'No licence stated',
+    url: 'https://github.com/kayahr/edmap',
+  ),
   // The ship modules, materials and commodities (lib/ship/module_catalogue.dart,
   // lib/materials/material_catalogue.dart,
   // lib/codex/fdev_catalogue.dart) are generated from it.

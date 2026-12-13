@@ -1,40 +1,561 @@
-import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
+import 'dart:ui' show PointerDeviceKind;
 
-import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/data/remote_data.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
-import 'package:edna/navigation.dart' show appBarText, appBarSubtext;
-import 'package:edna/network/response_cache.dart' show ResponseCache;
-import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/galaxy_map/bookmarks.dart';
+import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
+import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
 import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/galaxy_stars.dart';
+import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/galaxy_map/star_buffer.dart';
+import 'package:edna/galaxy_map/view/annotations.dart';
+import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/galaxy_map/view/navigation.dart';
+import 'package:edna/galaxy_map/view/scene.dart';
+import 'package:edna/l10n/numbers.dart' show formatLightYears;
+import 'package:edna/navigation.dart' show appBarText, appBarSubtext;
+import 'package:edna/network/protocol.dart';
+import 'package:edna/network/response_cache.dart' show ResponseCache;
+import 'package:edna/network/websocket_server.dart' show WebsocketServer;
+import 'package:edna/player_journal/player_journal.dart'
+    show PlayerJournalEventRecord;
 import 'package:edna/status/galaxy_map_page.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:edna/galaxy_map/system_lookup.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 
-final lookup = SystemLookup(
-  client: MockClient((request) async {
-    if (request.url.path == '/api-v1/systems') {
-      return http.Response(
-        '[{"name":"Colonia","coords":{"x":-9530.5,"y":-910.28,"z":19808.1}}]',
-        200,
-      );
-    }
-    return http.Response(
-      '{"name":"Alpha Centauri","information":{"allegiance":"Federation","population":1234567},"primaryStar":{"type":"G","isScoopable":true}}',
-      200,
-    );
-  }),
-);
+GalaxyAnnotations _annotations(final WidgetTester tester) => tester
+    .widgetList<CustomPaint>(find.byType(CustomPaint))
+    .map((c) => c.painter)
+    .whereType<GalaxyAnnotations>()
+    .single;
 
 void main() {
-  _unknownLocation();
   _appBarInfo();
-  _remoteSearch();
   _nearby();
+  test(
+    'the live position reaches clients before the map catalogue updates',
+    () {
+      final session = SessionStorage()..clear();
+      addTearDown(session.clear);
+      const previous = GalaxySystem(
+        name: 'Departure',
+        address: 1,
+        x: 0,
+        y: 0,
+        z: 0,
+      );
+      session.setGalaxyMap(const GalaxyMap(current: previous));
+      session.jumpLog.apply(
+        PlayerJournalEventRecord.fromJson({
+          'event': 'CarrierJump',
+          'timestamp': '2026-12-13T10:00:00Z',
+          'StarSystem': 'Arrival',
+          'SystemAddress': 2,
+          'StarPos': [30, 2, 0],
+        }),
+      );
+      final state = GameStateMessage.tryDecode(
+        WebsocketServer().currentGameState().encode(),
+      )!;
+
+      session.applyServerState(state);
+      expect(session.jumpLog.current, isNull);
+      expect(session.galaxyMap?.current?.name, 'Departure');
+      expect(session.currentGalaxySystem?.name, 'Arrival');
+      session.applyServerState(null);
+      expect(session.currentGalaxySystem, isNull);
+    },
+  );
+  testWidgets(
+    'search and camera controls preserve the view across navigation',
+    (tester) async {
+      const current = GalaxySystem(name: 'Sol', address: 1, x: 0, y: 0, z: 0);
+      final searches = <String>[];
+      final catalogue = GalaxyStars(
+        data: RemoteData(
+          persist: false,
+          direct: (kind, params) async {
+            if (params['prefix'] case final String prefix) {
+              searches.add(prefix);
+              return [
+                [2, 'Okinura', 22, 5, 37, 'F'],
+              ];
+            }
+            if (params.containsKey('cells')) {
+              return {'rows': []};
+            }
+            return [];
+          },
+        ),
+      );
+      final bucket = PageStorageBucket();
+      Future<void> show({bool visible = true, GalaxySystem player = current}) =>
+          tester.pumpWidget(
+            MaterialApp(
+              home: PageStorage(
+                bucket: bucket,
+                child: visible
+                    ? GalaxyMapView(
+                        key: const PageStorageKey('map'),
+                        catalogue: catalogue,
+                        current: player,
+                        surface: ({required frame, required onError}) =>
+                            const SizedBox.expand(),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          );
+      OrbitCamera camera() =>
+          tester.widget<GalaxyNavigation>(find.byType(GalaxyNavigation)).camera;
+      Future<void> finishAnimation() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+
+      await show();
+      camera().rotate(0.5, 0.1);
+      camera().zoom(2, _annotations(tester).view.size);
+      final before = camera().pose;
+      await tester.enterText(find.byType(TextField), 'Oki');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump(const Duration(milliseconds: 160));
+      await finishAnimation();
+      expect(searches, ['Oki']);
+      expect(camera().focus, (x: 22.0, y: 4.5, z: 37.0));
+      expect(camera().pose.azimuth, before.azimuth);
+      expect(camera().elevation, before.elevation);
+      expect(camera().distance, before.distance);
+
+      await tester.tap(find.byTooltip('Zoom Out'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(camera().distance, greaterThan(before.distance));
+      expect(camera().centering, isTrue);
+      await tester.pump(const Duration(milliseconds: 250));
+      final top = camera().pose;
+      expect(top.focus, (x: 22.0, y: 4.5, z: 37.0));
+      await tester.sendEventToBinding(
+        const PointerScrollEvent(
+          position: Offset(300, 240),
+          scrollDelta: Offset(0, 100),
+        ),
+      );
+      await tester.pump();
+      expect(camera().pose, top);
+      await show(visible: false);
+      const newPosition = GalaxySystem(
+        name: 'New position',
+        x: 11,
+        y: 2,
+        z: 13,
+      );
+      await show(player: newPosition);
+      expect(camera().pose, top);
+      await tester.tap(find.byTooltip('Zoom In'));
+      await finishAnimation();
+      expect(camera().pose.focus, top.focus);
+      expect(camera().distance, 24);
+      expect(camera().elevation, 0.64);
+      await tester.tap(find.byTooltip('Current Position'));
+      await finishAnimation();
+      expect(camera().focus, systemFocus(newPosition.position));
+      expect(camera().following, isTrue);
+    },
+  );
+  testWidgets(
+    'the player marker moves separately from the camera until followed',
+    (tester) async {
+      const departure = GalaxySystem(
+        name: 'Departure',
+        address: 1,
+        x: 0,
+        y: 0,
+        z: 0,
+      );
+      const arrival = GalaxySystem(
+        name: 'Arrival',
+        address: 2,
+        x: 35,
+        y: 1,
+        z: 5,
+      );
+      const next = GalaxySystem(name: 'Next', address: 3, x: 60, y: 2, z: 30);
+      const finalStop = GalaxySystem(
+        name: 'Final',
+        address: 4,
+        x: 80,
+        y: 7,
+        z: 50,
+      );
+      final catalogue = GalaxyStars(
+        data: RemoteData(persist: false, direct: (_, _) async => {'rows': []}),
+      );
+      final bucket = PageStorageBucket();
+      Future<void> show(final GalaxySystem? player) => tester.pumpWidget(
+        MaterialApp(
+          home: PageStorage(
+            bucket: bucket,
+            child: player == null
+                ? const SizedBox.shrink()
+                : GalaxyMapView(
+                    key: const PageStorageKey('follow'),
+                    current: player,
+                    catalogue: catalogue,
+                    surface: ({required frame, required onError}) =>
+                        const SizedBox.expand(),
+                  ),
+          ),
+        ),
+      );
+      OrbitCamera camera() =>
+          tester.widget<GalaxyNavigation>(find.byType(GalaxyNavigation)).camera;
+      Future<void> finishAnimation() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      await show(departure);
+      await tester.tap(find.byTooltip('Zoom Out'));
+      await finishAnimation();
+      final before = camera().pose;
+      expect(_annotations(tester).selected, isNull);
+      final oldPoint = _annotations(tester).playerMarker;
+      await show(arrival);
+      expect(camera().pose, before);
+      final overlay = _annotations(tester);
+      final marker = overlay.playerMarker!;
+      expect(marker, isNot(oldPoint));
+      expect(
+        overlay.view.depth(arrival.position),
+        greaterThan(overlay.view.frustum.far),
+      );
+      expect(overlay.stars, isEmpty);
+      final markerWidget = tester.widget<GalaxyPositionMarker>(
+        find.byKey(const ValueKey('galaxy-player-marker')),
+      );
+      expect(markerWidget.color, galaxyPlayerColor);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(250, 230));
+      await mouse.moveTo(marker);
+      await tester.pump();
+      expect(_annotations(tester).hovered, arrival);
+      await tester.tapAt(marker);
+      await tester.pump();
+      expect(_annotations(tester).selected, arrival);
+      expect(_annotations(tester).selectionMarker, marker);
+      expect(_annotations(tester).playerMarker, isNull);
+      expect(camera().following, isFalse);
+      expect(camera().pose, before);
+
+      await tester.tap(find.byTooltip('Current Position'));
+      await finishAnimation();
+      expect(camera().following, isTrue);
+      expect(camera().focus, systemFocus(arrival.position));
+      await tester.tap(find.byTooltip('Zoom In'));
+      await finishAnimation();
+      camera().rotate(0.5, 0.1);
+      camera().zoom(2, _annotations(tester).view.size);
+      final orientation = camera().pose;
+      await show(next);
+      await finishAnimation();
+      expect(camera().focus, systemFocus(next.position));
+      expect(camera().pose.azimuth, orientation.azimuth);
+      expect(camera().elevation, orientation.elevation);
+      expect(camera().distance, orientation.distance);
+      expect(camera().following, isTrue);
+
+      await show(null);
+      await show(finalStop);
+      expect(camera().focus, systemFocus(finalStop.position));
+      expect(camera().following, isTrue);
+      camera().move(12, 0, 0);
+      final manual = camera().pose;
+      expect(camera().following, isFalse);
+      await show(next);
+      await finishAnimation();
+      expect(camera().pose, manual);
+      await mouse.removePointer();
+    },
+  );
+
+  testWidgets(
+    'remaining route frames and selects stars outside the catalogue',
+    (tester) async {
+      const route = NavRoute(
+        position: 1,
+        stops: [
+          RouteStop(system: 'Flown', x: -12000, y: 0, z: -7000),
+          RouteStop(system: 'Current', x: 120, y: 25, z: 50),
+          RouteStop(system: 'Next', x: 240, y: 30, z: 60),
+          RouteStop(system: 'Destination', x: 440, y: 30, z: 20),
+        ],
+      );
+      final catalogue = GalaxyStars(
+        data: RemoteData(persist: false, direct: (_, _) async => {'rows': []}),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GalaxyMapView(
+            catalogue: catalogue,
+            route: route,
+            surface: ({required frame, required onError}) =>
+                const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Fit Remaining Route'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final overlay = _annotations(tester);
+      final view = overlay.view;
+      expect(view.distance, lessThan(1000));
+      expect(view.project(route.stops.first.position!), isNull);
+      final waypoint = view.project(route.stops[2].position!)!;
+      expect(
+        view.depth(route.stops[2].position!),
+        greaterThan(view.frustum.far),
+      );
+      expect(overlay.stars, isEmpty);
+      await tester.tapAt(waypoint);
+      await tester.pump();
+      expect(_annotations(tester).selected?.name, 'Next');
+    },
+  );
+
+  testWidgets('the history follows the latest visits and can be turned off', (
+    tester,
+  ) async {
+    final changes = GalaxyCellChanges();
+    final requests = <int>[];
+    final visits = <List<Object?>>[
+      [1, 'Sol', 0, 0, 0, 'G'],
+      [2, 'Visit B', 5, 0, 0, 'M'],
+    ];
+    final catalogue = GalaxyStars(
+      cellChanges: changes,
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async {
+          if (params['history'] case final int limit) {
+            expect(params['commander'], 'F1');
+            requests.add(limit);
+            return visits.reversed.take(limit).toList().reversed.toList();
+          }
+          return {'rows': []};
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GalaxyMapView(
+          catalogue: catalogue,
+          commander: 'F1',
+          surface: ({required frame, required onError}) =>
+              const SizedBox.expand(),
+        ),
+      ),
+    );
+    final fit = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.route_outlined),
+    );
+    expect(fit.onPressed, isNull);
+    expect(requests, isEmpty);
+    await tester.tap(find.byTooltip('Flight history'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(requests, [100]);
+    expect(_annotations(tester).history.map((s) => s?.name), [
+      'Sol',
+      'Visit B',
+    ]);
+    await tester.enterText(find.widgetWithText(TextField, 'Last visits'), '2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(requests, [100, 2]);
+    visits.add([3, 'Visit C', 9, 0, 0, 'K']);
+    changes.publishVisits();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(requests, [100, 2, 2]);
+    expect(_annotations(tester).history.map((s) => s?.name), [
+      'Visit B',
+      'Visit C',
+    ]);
+    await tester.tap(find.byTooltip('Flight history'));
+    changes.publishVisits();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_annotations(tester).history, isEmpty);
+    expect(requests, [100, 2, 2]);
+  });
+
+  testWidgets('map bookmarks can be toggled and their distant stars picked', (
+    tester,
+  ) async {
+    const star = GalaxySystem(
+      name: 'Distant',
+      x: 0,
+      y: 0,
+      z: 0,
+      addressKey: '19919648686512641',
+    );
+    const next = GalaxySystem(name: 'Next', x: 29000, y: 0, z: 0, address: 53);
+    final storage = SessionStorage()..bookmarkStore = BookmarkStore();
+    addTearDown(() {
+      storage.bookmarkStore = null;
+      storage.bookmarks = const [];
+    });
+    final changes = GalaxyCellChanges();
+    var x = 0.0;
+    final catalogue = GalaxyStars(
+      cellChanges: changes,
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async {
+          if (params.containsKey('addresses')) {
+            expect(params['addresses'], [star.addressKey]);
+            return [
+              [star.addressKey, star.name, x, 0, 0, null],
+            ];
+          }
+          return {'rows': []};
+        },
+      ),
+    );
+    Future<void> show(final GalaxySystem player) => tester.pumpWidget(
+      MaterialApp(
+        home: ListenableBuilder(
+          listenable: storage,
+          builder: (_, _) => GalaxyMapView(
+            catalogue: catalogue,
+            current: player,
+            bookmarks: storage.bookmarks,
+            surface: ({required frame, required onError}) =>
+                const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    await show(star);
+    await tester.tap(find.byTooltip('Zoom Out'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final point = _annotations(tester).playerMarker!;
+    await tester.tapAt(point);
+    await tester.pump();
+    expect(_annotations(tester).selected?.addressKey, star.addressKey);
+    final addButton = find.widgetWithIcon(
+      IconButton,
+      Icons.bookmark_add_outlined,
+    );
+    expect(tester.widget<IconButton>(addButton).onPressed, isNotNull);
+    await tester.tap(addButton);
+    await tester.pump();
+    expect(storage.bookmarks.single.systemAddress, star.addressKey);
+    expect(find.byTooltip('Remove Bookmark'), findsOneWidget);
+
+    await show(next);
+    await tester.tapAt(const Offset(250, 220));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final map = _annotations(tester);
+    expect(map.selected, isNull);
+    expect(map.stars, isEmpty);
+    expect(map.view.depth(star.position), greaterThan(map.view.frustum.far));
+    final icon = point.translate(0, -11);
+    expect(map.systemAt(icon), isNull);
+    expect(map.systemAt(point)?.addressKey, star.addressKey);
+    x = 6000;
+    changes.publish({galaxyCell(0, 0, 0)!, galaxyCell(x, 0, 0)!});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final moved = _annotations(tester);
+    final movedPoint = moved.view.project((
+      x: x,
+      y: 0.0,
+      z: 0.0,
+    ), clipDepth: false)!;
+    expect(moved.systemAt(point), isNull);
+    expect(moved.systemAt(movedPoint)?.x, x);
+    await tester.tapAt(movedPoint);
+    await tester.pump();
+    expect(_annotations(tester).selected?.addressKey, star.addressKey);
+    await tester.tap(find.byTooltip('Remove Bookmark'));
+    await tester.pump();
+    expect(storage.bookmarks, isEmpty);
+    expect(find.byTooltip('Add Bookmark'), findsOneWidget);
+  });
+
+  testWidgets('the live route and a newly committed star appear in place', (
+    tester,
+  ) async {
+    var changed = false;
+    final updates = GalaxyCellChanges();
+    final queries = <List<int>>[];
+    final cell = galaxyCell(0, 0, 0)!;
+    final catalogue = GalaxyStars(
+      cellChanges: updates,
+      data: RemoteData(
+        persist: false,
+        direct: (kind, params) async {
+          final ids = params['cells'] as List<int>;
+          queries.add(ids);
+          return {
+            'rows': [
+              if (changed && ids.contains(cell)) [1, 'New star', 0, 0, 0, 'G'],
+            ],
+          };
+        },
+      ),
+    );
+    const route = NavRoute(
+      stops: [
+        RouteStop(system: 'From', x: -1, y: 0, z: 0),
+        RouteStop(system: 'To', x: 1, y: 0, z: 0),
+      ],
+    );
+    Future<void> show(NavRoute route) => tester.pumpWidget(
+      MaterialApp(
+        home: GalaxyMapView(
+          catalogue: catalogue,
+          route: route,
+          surface: ({required frame, required onError}) =>
+              const SizedBox.expand(),
+        ),
+      ),
+    );
+    await show(route);
+    await tester.pump();
+    final annotations = _annotations(tester);
+    expect(annotations.stars, isEmpty);
+    final canvas = TestRecordingCanvas();
+    annotations.paint(canvas, annotations.view.size);
+    expect(
+      canvas.invocations.any((call) => call.invocation.memberName == #drawLine),
+      isTrue,
+    );
+    queries.clear();
+    updates.publish({0});
+    await tester.pump(const Duration(seconds: 4));
+    expect(queries, isEmpty);
+    changed = true;
+    updates.publish({cell, 0});
+    await tester.pump();
+    await tester.pump();
+    expect(_annotations(tester).stars.single.name, 'New star');
+    expect(queries, [
+      [cell],
+    ]);
+    await show(const NavRoute());
+    expect(_annotations(tester).route.stops, isEmpty);
+  });
   test('EDSM placeholder systems at the origin are dropped', () {
     expect(
       GalaxySystem.fromEdsm({
@@ -66,146 +587,165 @@ void main() {
     expect(back.nearby.single.name, 'C');
   });
 
-  test('scale bar lengths and labels', () {
-    expect(niceDistance(130), 100);
-    expect(niceDistance(260), 200);
-    expect(niceDistance(7), 5);
+  test('light year labels', () {
     expect(formatLightYears(25000), '25 kly');
     expect(formatLightYears(5), '5.0 ly');
   });
 
-  test('viewport zoom keeps the focus point fixed', () {
-    const size = Size(400, 300);
-    const view = GalaxyViewport(centerX: 10, centerZ: 20, pixelsPerLy: 2);
-    const focus = Offset(300, 100);
-    final before = view.toWorld(focus, size);
-    final after = view.zoomed(3, focus, size).toWorld(focus, size);
-    expect(after.$1, closeTo(before.$1, 1e-9));
-    expect(after.$2, closeTo(before.$2, 1e-9));
+  test('each database row supplies one star coloured by spectral class', () {
+    const stars = [
+      GalaxySystem(address: 1, name: 'A', x: 1, y: 2, z: 3, starClass: 'M'),
+      GalaxySystem(address: 2, name: 'B', x: 4, y: 5, z: 6, starClass: 'O'),
+      GalaxySystem(address: 3, name: 'C', x: 7, y: 8, z: 9),
+    ];
+    final points = packStars(stars, arrival: 0.5, previous: {'2'});
+    expect(points, hasLength(3 * 7));
+    expect(points.take(4), [1, 2, 3, 0.5]);
+    expect(points[starStride + 3], -1);
+    expect(points[4], greaterThan(points[6]));
+    expect(points[11], lessThan(points[13]));
+    expect(starColor('M (Red dwarf) Star'), starColor('M'));
+    expect(starColor('Neutron Star'), starColor('N'));
+    expect(starColor('White Dwarf (DA) Star'), starColor('DA'));
+    expect(starColor(null), starColor(''));
+    expect(packStars(const []), isEmpty);
   });
 
-  testWidgets('the plotted route is drawn ahead of the player', (tester) async {
-    const map = GalaxyMap(current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0));
-    const route = NavRoute(
-      stops: [
-        RouteStop(system: 'Sol', x: 0, y: 0, z: 0, starClass: 'G'),
-        RouteStop(system: 'Next', x: 5, y: 0, z: 5, starClass: 'DA'),
-        RouteStop(system: 'Last', x: 9, y: 0, z: 2, starClass: 'K'),
-        RouteStop(system: 'Nowhere'),
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GalaxyMapView(map: map, route: route, lookup: lookup),
+  for (final known in [true, false]) {
+    testWidgets('open the map with a ${known ? "known" : "missing"} position', (
+      tester,
+    ) async {
+      const current = GalaxySystem(
+        name: 'Old name',
+        address: 42,
+        x: -300,
+        y: 8,
+        z: 12345,
+      );
+      final catalogue = GalaxyStars(
+        data: RemoteData(
+          persist: false,
+          direct: (kind, params) async {
+            expect(kind, DataKind.galaxyStars);
+            expect(params.keys, ['cells']);
+            return {
+              'rows': [
+                if (known) [42, 'New name', -300, 8, 12345, 'G'],
+              ],
+            };
+          },
         ),
-      ),
-    );
-    final painter = tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((c) => c.painter)
-        .whereType<GalaxyPainter>()
-        .single;
-    expect(painter.route, same(route));
-    expect(tester.takeException(), isNull);
-  });
+      );
+      late GalaxyFrame scene;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GalaxyMapView(
+              current: known ? current : null,
+              catalogue: catalogue,
+              surface: ({required frame, required onError}) {
+                scene = frame;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final map = _annotations(tester);
+      expect(
+        map.view.focus,
+        known ? systemFocus(current.position) : (x: 0, y: 0, z: 0),
+      );
+      expect(map.selected, isNull);
+      expect(map.playerMarker, known ? isNotNull : isNull);
+      expect(map.stars, hasLength(known ? 1 : 0));
+      final layers = <GalaxyLayer, int>{};
+      scene.draw((layer, _, count, _) => layers[layer] = count);
+      expect(layers.keys, [
+        GalaxyLayer.background,
+        GalaxyLayer.grid,
+        if (known) GalaxyLayer.systems,
+      ]);
+      if (known) expect(layers[GalaxyLayer.systems], 1);
+      expect(find.byKey(const ValueKey('galaxy-search')), findsNothing);
+    });
+  }
 
-  testWidgets('map page shows the current system and opens a card on tap', (
+  testWidgets('crossing a cell boundary reuses the packed star buffers', (
     tester,
   ) async {
-    const map = GalaxyMap(
-      current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
-      visited: [GalaxySystem(name: 'Alpha Centauri', x: 3, y: 0, z: 3)],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GalaxyMapView(map: map, lookup: lookup),
-        ),
+    // At the default zoom the view fits within each of these adjacent cells.
+    // A view centred on their shared face at X = 15 needs both.
+    final left = galaxyCell(-25, 15, 5)!;
+    final right = galaxyCell(55, 15, 5)!;
+    final requests = <List<int>>[];
+    final catalogue = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (kind, params) async {
+          expect(kind, DataKind.galaxyStars);
+          final ids = (params['cells'] as List<Object?>).cast<int>();
+          requests.add(ids);
+          return {
+            'rows': [
+              if (ids.contains(left)) [1, 'A', -25, 15, 5, 'G'],
+              if (ids.contains(right)) [2, 'B', 55, 15, 5, 'M'],
+            ],
+          };
+        },
       ),
     );
-    expect(find.byKey(const ValueKey('galaxy-search')), findsOneWidget);
-    // Centred on Sol: the centre of the widget is the player.
-    await tester.tapAt(tester.getCenter(find.byType(GalaxyMapView)));
-    await tester.pump();
-    expect(find.text('You are here'), findsOneWidget);
-  });
-
-  testWidgets('dragging pans the map', (tester) async {
-    const map = GalaxyMap(current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0));
+    late GalaxyFrame scene;
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: GalaxyMapView(map: map, lookup: lookup),
-        ),
-      ),
-    );
-    GalaxyViewport viewOf() => tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((c) => c.painter)
-        .whereType<GalaxyPainter>()
-        .single
-        .view;
-    final before = viewOf();
-    await tester.drag(find.byType(GalaxyMapView), const Offset(-100, 0));
-    await tester.pump();
-    final after = viewOf();
-    expect(after.centerX, greaterThan(before.centerX));
-    expect(after.pixelsPerLy, closeTo(before.pixelsPerLy, 1e-9));
-  });
-
-  testWidgets('search finds systems and selecting shows their details', (
-    tester,
-  ) async {
-    const map = GalaxyMap(
-      current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
-      visited: [GalaxySystem(name: 'Alpha Centauri', x: 3, y: 0, z: 3)],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GalaxyMapView(map: map, lookup: lookup),
-        ),
-      ),
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('galaxy-search')),
-      'alpha',
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('result-Alpha Centauri')));
-    await tester.pumpAndSettle();
-    expect(find.text('Allegiance'), findsOneWidget);
-    expect(find.text('Federation'), findsOneWidget);
-    expect(find.text('1,234,567'), findsOneWidget);
-
-    // Remote matches follow once typing stopped.
-    await tester.enterText(find.byKey(const ValueKey('galaxy-search')), 'colo');
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('result-Colonia')), findsWidgets);
-  });
-}
-
-void _unknownLocation() {
-  testWidgets('the map works while the position of the pilot is unknown', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GalaxyMapView(map: const GalaxyMap(), lookup: lookup),
+        home: GalaxyMapView(
+          current: const GalaxySystem(
+            address: 1,
+            name: 'A',
+            x: -25,
+            y: 15,
+            z: 5,
+          ),
+          catalogue: catalogue,
+          surface: ({required frame, required onError}) {
+            scene = frame;
+            return const SizedBox.expand();
+          },
         ),
       ),
     );
     await tester.pump();
-    expect(tester.takeException(), isNull);
-    expect(find.byKey(const ValueKey('galaxy-search')), findsOneWidget);
+    final camera = tester
+        .widget<GalaxyNavigation>(find.byType(GalaxyNavigation))
+        .camera;
+    Future<void> moveTo(final double x) async {
+      camera.centerOn((x: x, y: 14.5, z: 5), animate: false);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    final first = scene.systems.single;
+    expect(first.first, -25);
+    await moveTo(15);
+    expect(scene.systems, hasLength(2));
+    expect(scene.systems.first, same(first));
+    final second = scene.systems.last;
+    expect(second.first, 55);
+    await moveTo(55);
+    expect(scene.systems.single, same(second));
+    await moveTo(-25);
+    expect(scene.systems.single, same(first));
+    expect(requests, [
+      [left],
+      [right],
+    ]);
   });
 }
 
 void _appBarInfo() {
-  test('the app bar names the system and counts the visited of its sector', () {
+  test('the galaxy map has a fixed title and shows the sector visit count', () {
+    expect(appBarText('galaxy_map'), 'Galaxy Map');
     SessionStorage().galaxyMap = GalaxyMap(
       current: GalaxySystem(name: 'Eorld Byoi AB-C d1-2', x: 0, y: 0, z: 0),
       visited: [
@@ -214,70 +754,8 @@ void _appBarInfo() {
         GalaxySystem(name: 'Sol', x: 2, y: 0, z: 0),
       ],
     );
-    expect(appBarText('galaxy_map'), 'Eorld Byoi AB-C d1-2');
+    expect(appBarText('galaxy_map'), 'Galaxy Map');
     expect(appBarSubtext('galaxy_map'), '2 systems visited in Eorld Byoi');
-  });
-}
-
-Future<void> _pumpMap(final WidgetTester tester, final SystemLookup lookup) =>
-    tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: GalaxyMapView(
-            map: const GalaxyMap(
-              current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
-            ),
-            lookup: lookup,
-          ),
-        ),
-      ),
-    );
-
-void _remoteSearch() {
-  testWidgets('systems the map does not know are found at EDSM', (
-    tester,
-  ) async {
-    final asked = <String?>[];
-    await _pumpMap(
-      tester,
-      SystemLookup(
-        client: MockClient((request) async {
-          asked.add(request.url.queryParameters['systemName']);
-          return http.Response(
-            '[{"name":"Shinrarta Dezhra",'
-            '"coords":{"x":55.7,"y":17.6,"z":27.2}}]',
-            200,
-          );
-        }),
-      ),
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('galaxy-search')),
-      'Shinr',
-    );
-    await tester.pump();
-    expect(find.text('Asking EDSM…'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
-    expect(asked, ['shinr']);
-    expect(find.byKey(const ValueKey('result-Shinrarta Dezhra')), findsOne);
-    expect(find.byKey(const ValueKey('search-note')), findsNothing);
-  });
-
-  testWidgets('the search says when EDSM cannot be reached', (tester) async {
-    await _pumpMap(
-      tester,
-      SystemLookup(
-        client: MockClient((request) async => http.Response('', 503)),
-      ),
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey('galaxy-search')),
-      'Shinr',
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pumpAndSettle();
-    expect(find.text('EDSM cannot be reached right now.'), findsOneWidget);
   });
 }
 
@@ -294,6 +772,12 @@ void _nearby() {
       addTearDown(cache.close);
       // EDSM sorts a sphere by x: the far left comes first.
       final systems = [
+        {
+          'name': 'AssetViewerSystem',
+          'id64': '4099286239595',
+          'distance': 2.0,
+          'coords': {'x': 0, 'y': 2, 'z': 0},
+        },
         for (var i = 0; i < 10; i++)
           {
             'name': 'S$i',

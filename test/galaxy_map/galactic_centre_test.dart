@@ -1,7 +1,7 @@
 import 'package:edna/galaxy_map/galactic_centre.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
-import 'package:edna/status/galaxy_map_page.dart';
+import 'package:edna/status/system_card.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,28 +59,19 @@ void main() {
 
   testWidgets('the card of a system says whether it leads out and is in '
       'reach', (tester) async {
-    const map = GalaxyMap(
-      current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
-      visited: [GalaxySystem(name: 'Outer', x: 0, y: 0, z: -30)],
-      nearby: [
-        GalaxySystem(name: 'Outer', x: 0, y: 0, z: -30),
-        GalaxySystem(name: 'Inner', x: 0, y: 0, z: 30),
-      ],
-    );
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: GalaxyMapView(map: map, jumpRange: 42)),
+        home: Scaffold(
+          body: SystemCard(
+            system: const GalaxySystem(name: 'Outer', x: 0, y: 0, z: -30),
+            from: const GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
+            jumpRange: 42,
+            details: Future.value(),
+            onClose: () {},
+          ),
+        ),
       ),
     );
-    final painter = tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((c) => c.painter)
-        .whereType<GalaxyPainter>()
-        .single;
-    expect(painter.jumpRange, 42);
-    await tester.enterText(find.byKey(const ValueKey('galaxy-search')), 'out');
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('result-Outer')));
     await tester.pump();
     expect(find.byKey(const ValueKey('card-centre')), findsOneWidget);
     expect(

@@ -37,8 +37,9 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.ravenProject => const Duration(minutes: 5),
   // Systems tick once or twice a day; the estimate moves after a tick.
   DataKind.edcasTick => const Duration(minutes: 30),
-  // Answered from the log of the server, see `WebsocketServer`; not kept.
-  DataKind.logs => Duration.zero,
+  // Live queries against the server's own data. Never copy them into the
+  // persistent response cache, which can outlive a change of server.
+  DataKind.logs || DataKind.galaxyStars => Duration.zero,
 };
 
 /// Where data of the internet comes from, on servers and clients alike.
@@ -117,6 +118,7 @@ class RemoteData {
     final Map<String, Object?> params,
   ) async {
     final ttl = dataTtl(kind);
+    if (ttl == Duration.zero) return _fetch(kind, params);
     final fresh = await _read(key, ttl);
     if (fresh != null) {
       return fresh.value;
@@ -135,15 +137,7 @@ class RemoteData {
       );
     }
     try {
-      final fetch = remote ?? (ExternalAccess.allowed ? direct : null);
-      if (fetch == null) {
-        throw StateError(
-          ExternalAccess.allowed
-              ? 'No way to fetch ${kind.name}.'
-              : 'Not connected to the E.D.N.A. server.',
-        );
-      }
-      final data = await fetch(kind, params);
+      final data = await _fetch(kind, params);
       await _write(key, data);
       return data;
     } on Object catch (error) {
@@ -159,6 +153,21 @@ class RemoteData {
       }
       rethrow;
     }
+  }
+
+  Future<Object?> _fetch(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) {
+    final fetch = remote ?? (ExternalAccess.allowed ? direct : null);
+    if (fetch == null) {
+      throw StateError(
+        ExternalAccess.allowed
+            ? 'No way to fetch ${kind.name}.'
+            : 'Not connected to the E.D.N.A. server.',
+      );
+    }
+    return fetch(kind, params);
   }
 
   Future<({Object? value})?> _read(final String key, final Duration age) async {

@@ -6,6 +6,7 @@ import 'package:edna/network/response_cache.dart'
     show Refused, ResponseCache, ednaDataFile, failureOf;
 import 'package:edna/edsm/edsm_client.dart'
     show EdsmClient, edsmNearbyPath, redactError;
+import 'package:edna/edsm/edsm_system_addresses.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/version.dart' show ednaUserAgent;
@@ -137,7 +138,12 @@ class EdsmApi {
       final systems = [
         if (list is List)
           for (final s in list)
-            if (s is Map<String, dynamic> && s['distance'] is num) s,
+            if (s is Map<String, dynamic> &&
+                s['distance'] is num &&
+                !edsmExcludedSystemAddresses.contains(
+                  edsmSystemAddress(s['id64']),
+                ))
+              s,
       ]..sort((a, b) => (a['distance'] as num).compareTo(b['distance'] as num));
       return systems.take(limit).toList();
     }

@@ -7,16 +7,21 @@ version: 0.24.0
 
 environment:
   sdk: ">=3.12.0 <4.0.0"
+  flutter: ">=3.50.0"
 
 dependencies:
   async: ^2.13.1
   ffi: ^2.1.0
   flutter:
     sdk: flutter
+  flutter_gpu:
+    sdk: flutter
+  flutter_gpu_shaders: ^0.5.3
   flutter_localizations:
     sdk: flutter
   flutter_web_plugins:
     sdk: flutter
+  hooks: ^2.2.0
   http: ^1.2.2
   intl: any
   logger: ^2.8.0
@@ -33,7 +38,7 @@ dependencies:
   xml: ^7.0.1
   basic_utils: ^5.8.2
   uuid: ^4.6.0
-  web: ^1.1.0  # browser fullscreen, see lib/window/browser_fullscreen_web.dart
+  web: ^1.1.0  # browser fullscreen and the WebGL galaxy map
   web_socket_channel: ^3.0.3
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.0
@@ -63,6 +68,13 @@ flutter:
         - asset: assets/fonts/IcarusTerminal.ttf
 
   assets:
+  - path: assets/galaxy/
+    platforms: [web]
+  - assets/galaxy/overview/
+  # Compiled by hook/build.dart when building the native app.
+  # ignore: asset_does_not_exist
+  - path: build/shaderbundles/galaxy.shaderbundle
+    platforms: [linux, windows, macos, ios, android]
   - assets/icons/
   - assets/icons/1.5x/
   - assets/icons/2.0x/

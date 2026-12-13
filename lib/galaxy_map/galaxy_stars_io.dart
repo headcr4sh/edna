@@ -1,0 +1,165 @@
+import 'dart:isolate' show Isolate;
+
+import 'package:edna/galaxy_map/galaxy_cells.dart' show searchGalaxyCells;
+import 'package:edna/galaxy_map/system_address.dart' show systemAddressJson;
+import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
+import 'package:edna/network/protocol.dart' show Protocol;
+import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
+
+/// Read committed batches even before the first full dump has finished.
+Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
+  final file = VisitedSystems.instance.databaseFile;
+  final cells = params.containsKey('cells');
+  if (!await file.exists()) {
+    return cells ? const {'rows': []} : const [];
+  }
+  final path = params.containsKey('history')
+      ? await VisitedSystems.instance.openPath()
+      : file.path;
+  final rows = await Isolate.run(() {
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA busy_timeout = 3000');
+      return [
+        for (final row in _systems(db, params))
+          if (systemAddressJson(row.first as int?) case final String address)
+            [address, ...row.skip(1)]
+          else
+            row,
+      ];
+    } finally {
+      db.close();
+    }
+  });
+  return cells ? {'rows': rows} : rows;
+}
+
+List<List<Object?>> _systems(
+  final Database db,
+  final Map<String, Object?> query,
+) {
+  const fields =
+      'SELECT address, name, x, y, z, star_class '
+      'FROM system WHERE cell IS NOT NULL AND ';
+  if (query['name'] case final String name) {
+    return db.select('${fields}name = ? ORDER BY address LIMIT 1', [name]).rows;
+  }
+  if (query['addresses'] case final List<Object?> addresses) {
+    _validateReferences(addresses, maxLength: 19);
+    final ids = <int>[];
+    for (final address in addresses.cast<String>()) {
+      final id = int.tryParse(address);
+      if (id == null || id < 0 || id.toString() != address) {
+        throw const FormatException('Invalid galaxy system address');
+      }
+      ids.add(id);
+    }
+    final placeholders = List.filled(ids.length, '?').join(',');
+    return db.select('${fields}address IN ($placeholders)', ids).rows;
+  }
+  if (query.containsKey('history')) {
+    final limit = query['history'];
+    final fid = query['commander'];
+    if (limit is! int || limit < 1 || fid is! String || fid.isEmpty) {
+      throw const FormatException('Invalid galaxy history query');
+    }
+    return db.select(
+      'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class '
+      'FROM (SELECT system_address, at FROM visit '
+      'WHERE commander_id = (SELECT id FROM commander WHERE fid = ?) '
+      'ORDER BY at DESC, system_address DESC LIMIT ?) v '
+      'LEFT JOIN system s ON s.address = v.system_address '
+      'AND s.cell IS NOT NULL ORDER BY v.at, v.system_address',
+      [fid, limit],
+    ).rows;
+  }
+  if (query['prefix'] case final String text) {
+    final prefix = text.trim();
+    if (prefix.isEmpty || prefix.length > 200) return const [];
+    final runes = prefix.runes.toList();
+    // Binary range on system_name. A literal prefix can contain SQL wildcard
+    // characters and still use the same index as an exact name.
+    while (runes.isNotEmpty && runes.last == 0x10ffff) {
+      runes.removeLast();
+    }
+    if (runes.isEmpty) {
+      return db.select('${fields}name >= ? ORDER BY name, address LIMIT 12', [
+        prefix,
+      ]).rows;
+    }
+    runes.last += runes.last == 0xd7ff ? 0x801 : 1;
+    return db.select(
+      '${fields}name >= ? AND name < ? ORDER BY name, address LIMIT 12',
+      [prefix, String.fromCharCodes(runes)],
+    ).rows;
+  }
+  if (query['nearest'] case [
+    final num x,
+    final num y,
+    final num z,
+  ] when x.isFinite && y.isFinite && z.isFinite) {
+    return _nearest(db, x.toDouble(), y.toDouble(), z.toDouble());
+  }
+  final cells = query['cells'];
+  if (cells is! List<Object?> ||
+      cells.isEmpty ||
+      cells.length > Protocol.galaxyCellBatchSize ||
+      cells.any((id) => id is! int || id < 0 || id > 0xffffffff)) {
+    throw const FormatException('Invalid galaxy cells');
+  }
+  return db.select('${fields}cell IN (${cells.join(',')})').rows;
+}
+
+void _validateReferences(
+  final List<Object?> values, {
+  required final int maxLength,
+}) {
+  if (values.isEmpty ||
+      values.length > Protocol.galaxyCellBatchSize ||
+      values.any((v) => v is! String || v.isEmpty || v.length > maxLength)) {
+    throw const FormatException('Invalid galaxy system references');
+  }
+}
+
+List<List<Object?>> _nearest(
+  final Database db,
+  final double x,
+  final double y,
+  final double z,
+) {
+  db.execute('BEGIN');
+  final occupied = db.prepare(
+    'SELECT 1 FROM system WHERE cell BETWEEN ? AND ? LIMIT 1',
+  );
+  final nearest = db.prepare(
+    'SELECT address, name, x, y, z, star_class, '
+    '(x - ?1) * (x - ?1) + (y - ?2) * (y - ?2) + (z - ?3) * (z - ?3) AS d '
+    'FROM system WHERE cell = ?4 ORDER BY d, address LIMIT 1',
+  );
+  try {
+    List<Object?>? result;
+    var best = double.infinity;
+    searchGalaxyCells(
+      x,
+      y,
+      z,
+      occupied: (first, last) => occupied.select([first, last]).isNotEmpty,
+      nearestSquared: (cell) {
+        final row = nearest.select([x, y, z, cell]).rows.single;
+        final distance = row.last as double;
+        if (result == null ||
+            distance < best ||
+            (distance == best && (row.first as int) < (result!.first as int))) {
+          result = row.sublist(0, 6);
+          best = distance;
+        }
+        return best;
+      },
+    );
+    return [?result];
+  } finally {
+    nearest.close();
+    occupied.close();
+    db.execute('COMMIT');
+  }
+}

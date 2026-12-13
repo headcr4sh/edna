@@ -77,6 +77,9 @@ class Protocol {
   /// The field of a [GameStateMessage] carrying the galaxy map.
   static const String galaxyField = 'galaxy';
 
+  /// Maximum number of complete 80 ly cells per [DataKind.galaxyStars] query.
+  static const int galaxyCellBatchSize = 32;
+
   /// The field of a [GameStateMessage] carrying the hold of the ship.
   static const String cargoField = 'cargo';
 
@@ -690,7 +693,7 @@ final class ColonisationRequestMessage {
   }
 }
 
-/// What a client asks its server to fetch from the internet for it: clients
+/// What a client asks its server to fetch for it: clients
 /// never talk to anybody but their server, see `ExternalAccess`.
 enum DataKind {
   /// Articles of Galnet, params `locale`, `offset`, `limit`.
@@ -752,6 +755,11 @@ enum DataKind {
   /// `search`, `limit` and `ascending`; the answer is a list of entries, see
   /// `LogEntry.toJson`. Never cached, never fetched from the internet.
   logs,
+
+  /// Positions in the server's galaxy.db. A list of Morton cell IDs, a
+  /// system name, the nearest system to XYZ, the distant overview, or its
+  /// exact coordinate bounds.
+  galaxyStars,
 }
 
 /// A client asking its server for data of [kind], answered by the
@@ -814,6 +822,34 @@ final class DataResultMessage {
       id,
       data: decoded['data'],
       error: error is String ? error : null,
+    );
+  }
+}
+
+/// Positioned systems or visits changed in a committed write on the server.
+final class GalaxyCellsMessage {
+  const GalaxyCellsMessage(this.cells, {this.visitsChanged = false});
+
+  final Set<int> cells;
+  final bool visitsChanged;
+
+  String encode() => jsonEncode({
+    Protocol.typeField: 'galaxyCells',
+    'cells': cells.toList(),
+    if (visitsChanged) 'visitsChanged': true,
+  });
+
+  static GalaxyCellsMessage? tryDecode(final String message) {
+    final json = _jsonObject(message);
+    if (json?[Protocol.typeField] != 'galaxyCells') return null;
+    final cells = json?['cells'];
+    if (cells is! List ||
+        cells.any((id) => id is! int || id < 0 || id > 0xffffffff)) {
+      return null;
+    }
+    return GalaxyCellsMessage(
+      Set.of(cells.cast<int>()),
+      visitsChanged: json?['visitsChanged'] == true,
     );
   }
 }

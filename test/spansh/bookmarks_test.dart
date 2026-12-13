@@ -14,7 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 const surface = Bookmark(
   id: '1',
   name: 'Crashed ship',
-  system: 'Sol',
+  systemAddress: '1',
   body: 'Earth',
   latitude: 10,
   longitude: 20,
@@ -41,7 +41,7 @@ void main() {
     const far = Bookmark(
       id: '2',
       name: 'Far',
-      system: 'Sol',
+      systemAddress: '1',
       body: 'Earth',
       latitude: 11,
       longitude: 20,
@@ -50,13 +50,13 @@ void main() {
     const other = Bookmark(
       id: '3',
       name: 'Moon',
-      system: 'Sol',
+      systemAddress: '1',
       body: 'Moon',
       latitude: 10,
       longitude: 20,
       planetRadius: 1737000,
     );
-    const system = Bookmark(id: '4', name: 'Sol', system: 'Sol');
+    const system = Bookmark(id: '4', name: 'Sol', systemAddress: '1');
     final list = [far, other, system, surface];
     final near = nearBookmarks(
       list,
@@ -92,11 +92,11 @@ void main() {
   test('kinds and json', () {
     expect(surface.kind, BookmarkKind.surface);
     expect(
-      const Bookmark(id: 'a', name: 'n', system: 's', station: 'x').kind,
+      const Bookmark(id: 'a', name: 'n', systemAddress: '2', station: 'x').kind,
       BookmarkKind.station,
     );
     expect(
-      const Bookmark(id: 'a', name: 'n', system: 's').kind,
+      const Bookmark(id: 'a', name: 'n', systemAddress: '2').kind,
       BookmarkKind.system,
     );
     final back = Bookmark.tryFromJson(
@@ -115,7 +115,7 @@ void main() {
       const Bookmark(
         id: '2',
         name: 'Home',
-        system: 'Sol',
+        systemAddress: '1',
         station: 'Abraham Lincoln',
       ),
     );
@@ -133,6 +133,31 @@ void main() {
     expect(broken.bookmarks, isEmpty);
   });
 
+  test('bookmarks keep the full address and discard old records', () {
+    const json = {
+      'id': '1',
+      'name': 'Dock',
+      'system': 'Old name',
+      'pos': [45, 8, 91],
+    };
+    expect(Bookmark.tryFromJson(json), isNull);
+    expect(
+      Bookmark.tryFromJson({...json, 'systemAddress': '19919648686512641'}),
+      isNull,
+    );
+    final bookmark = Bookmark.tryFromJson({
+      'id': '1',
+      'name': 'Dock',
+      'systemAddress': '19919648686512641',
+    })!;
+    expect(bookmark.systemAddress, '19919648686512641');
+    expect(bookmark.toJson(), {
+      'id': '1',
+      'name': 'Dock',
+      'systemAddress': '19919648686512641',
+    });
+  });
+
   test(
     'the server adds and removes on request; the section round trips',
     () async {
@@ -141,14 +166,14 @@ void main() {
       await storage.handleBookmark(
         const BookmarkRequestMessage(BookmarkOp.add, {
           'name': 'Colonia',
-          'system': 'Colonia',
+          'systemAddress': '3',
           'station': 'Jaques Station',
         }),
       );
       await storage.handleBookmark(
         const BookmarkRequestMessage(BookmarkOp.add, {
           'name': '',
-          'system': 'X',
+          'systemAddress': '4',
         }),
       );
       expect(storage.bookmarks, hasLength(1));
@@ -210,7 +235,7 @@ void main() {
           bookmarks: list,
           near: near,
           here: here,
-          onShow: (s) => shown = s,
+          onShow: (b) => shown = b.systemAddress,
           run: (op, p) async => calls.add((op, p)),
         ),
       ),
@@ -234,7 +259,7 @@ void main() {
     expect(calls.single.$1, BookmarkOp.add);
     expect(calls.single.$2, {'name': 'Spot', 'here': true});
     await tester.tap(find.byKey(const ValueKey('bookmark-1')));
-    expect(shown, 'Sol');
+    expect(shown, '1');
     await tester.tap(find.byKey(const ValueKey('remove-1')));
     expect(calls.last.$1, BookmarkOp.remove);
     expect(calls.last.$2, {'id': '1'});

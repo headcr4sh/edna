@@ -7,6 +7,7 @@ import 'package:edna/input/action_emitter.dart'
 import 'package:edna/input/game_action.dart' show GameAction;
 import 'package:edna/frontier/frontier_auth.dart' show AuthTransport;
 import 'package:edna/data/remote_data.dart' show DataChannel;
+import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -280,6 +281,11 @@ class WebClientConnection extends ChangeNotifier
     final result = DataResultMessage.tryDecode(message);
     if (result != null) {
       _data.complete(result.id, data: result.data, error: result.error);
+      return;
+    }
+    if (GalaxyCellsMessage.tryDecode(message) case final update?) {
+      GalaxyCellChanges.remote.publish(update.cells);
+      if (update.visitsChanged) GalaxyCellChanges.remote.publishVisits();
       return;
     }
     final auth = AuthStateMessage.tryDecode(message);
