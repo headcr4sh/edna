@@ -20,7 +20,10 @@ the gaps known.
 | EDSY (link only) | [edsy.md](edsy.md) |
 | Coriolis (link; coriolis-data generated into the app) | [coriolis.md](coriolis.md) |
 | EDEngineer (data generated into the app) | [edengineer.md](edengineer.md) |
-| Canonn (codex reference generated into the app) | [canonn.md](canonn.md) |
+| Canonn (codex reference and Thargoid surface sites) | [canonn.md](canonn.md) |
+| EDAstro (Galactic Exploration Catalog) | [edastro.md](edastro.md) |
+| SrvSurvey (Guardian sites) | [srvsurvey.md](srvsurvey.md) |
+| EliteDangerousRegionMap (Codex regions) | [region-map.md](region-map.md) |
 | Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |
 | ICARUS Terminal (icons bundled with the app) | [icarus.md](icarus.md) |
 | Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |
@@ -35,6 +38,12 @@ each believed for its own time (`dataTtl`), there as here.
 What a service refuses (HTTP 4xx, but 408 and 429) is cached like an answer,
 for as long as one, and not asked again meanwhile (`isRefusal`, `Refused`,
 `ResponseCache.refuse`; `RemoteData` for everything fetched through it). The links shown in the app are in `lib/help/links.dart`.
+
+## Galaxy Map data
+
+The map uses bundled community snapshots without contacting the providers. On the first request for a community destination layer the server inserts missing systems into `galaxy.db`. Existing rows and visits stay unchanged. The map uses only positioned systems returned by that database. The region overlay uses its own bundled map.
+
+To refresh destinations, put the five JSON downloads linked in the EDAstro, SrvSurvey and Canonn notes in a separate directory. Run `node tool/galaxy_places.mjs <galaxy.db> <source-directory>` from the repository root with a local catalogue containing the [EDSM dump](edsm.md). The tool reads the catalogue offline and rewrites `assets/galaxy/places/`. Review the changes, update the snapshot dates, source links and credits, and keep each dataset under its own licence.
 
 ## The kill switch
 

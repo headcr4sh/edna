@@ -1,15 +1,37 @@
 import 'dart:isolate' show Isolate;
 
 import 'package:edna/galaxy_map/galaxy_cells.dart' show searchGalaxyCells;
+import 'package:edna/galaxy_map/landmarks.dart' show loadLandmarks;
 import 'package:edna/galaxy_map/system_address.dart' show systemAddressJson;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/network/protocol.dart' show Protocol;
 import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
 
+Future<List<int>>? _landmarks;
+
+// Only the app's local bundle can supply systems. A client cannot send
+// coordinates. Existing addresses (even partial rows) and visits stay intact.
+Future<List<int>> _prepareLandmarks() async {
+  try {
+    final references = {
+      for (final entry in await loadLandmarks())
+        entry.reference.address!: entry.reference,
+    };
+    await VisitedSystems.instance.insertExternalSystems(references.values);
+    return references.keys.toList();
+  } catch (_) {
+    _landmarks = null;
+    rethrow;
+  }
+}
+
 /// Read committed batches even before the first full dump has finished.
 Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
+  final landmarks = params['landmarks'] == true
+      ? await (_landmarks ??= _prepareLandmarks())
+      : null;
   final file = VisitedSystems.instance.databaseFile;
-  final cells = params.containsKey('cells');
+  final cells = landmarks == null && params.containsKey('cells');
   if (!await file.exists()) {
     return cells ? const {'rows': []} : const [];
   }
@@ -21,7 +43,7 @@ Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
     try {
       db.execute('PRAGMA busy_timeout = 3000');
       return [
-        for (final row in _systems(db, params))
+        for (final row in _systems(db, params, landmarks))
           if (systemAddressJson(row.first as int?) case final String address)
             [address, ...row.skip(1)]
           else
@@ -37,10 +59,15 @@ Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
 List<List<Object?>> _systems(
   final Database db,
   final Map<String, Object?> query,
+  final List<int>? landmarks,
 ) {
   const fields =
       'SELECT address, name, x, y, z, star_class '
       'FROM system WHERE cell IS NOT NULL AND ';
+  if (landmarks != null) {
+    // Only integer IDs from the local bundle, read in one indexed statement.
+    return db.select('${fields}address IN (${landmarks.join(',')})').rows;
+  }
   if (query['name'] case final String name) {
     return db.select('${fields}name = ? ORDER BY address LIMIT 1', [name]).rows;
   }

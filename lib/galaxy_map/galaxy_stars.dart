@@ -138,6 +138,9 @@ class GalaxyStars {
   Future<GalaxySystem?> byAddress(final String address) async =>
       (await byAddresses([address])).firstOrNull;
 
+  /// Resolve the bundled destinations once, in a single server round trip.
+  Future<List<GalaxySystem>> landmarks() => _systems({'landmarks': true});
+
   Future<List<GalaxySystem>> byAddresses(
     final Iterable<String> addresses,
   ) async {

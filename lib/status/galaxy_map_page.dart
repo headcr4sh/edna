@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
+import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
@@ -13,6 +14,8 @@ import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:edna/galaxy_map/view/layer_panel.dart';
+import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/galaxy_map/view/overview.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
@@ -40,6 +43,7 @@ class GalaxyMapPage extends StatelessWidget {
         commander: session.cmdr?.fid,
         route: session.navRoute,
         bookmarks: session.bookmarks,
+        fleet: session.fleetLocations,
       ),
     );
   }
@@ -53,6 +57,7 @@ class GalaxyMapView extends StatefulWidget {
     this.commander,
     this.route = const NavRoute(),
     this.bookmarks = const [],
+    this.fleet = const [],
     this.catalogue,
     this.surface = GalaxySurface.new,
   });
@@ -61,6 +66,7 @@ class GalaxyMapView extends StatefulWidget {
   final String? commander;
   final NavRoute route;
   final List<Bookmark> bookmarks;
+  final List<FleetLocation> fleet;
   final GalaxyStars? catalogue;
   final Widget Function({
     required GalaxyFrame frame,
@@ -105,6 +111,10 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   };
   bool _bookmarksDirty = false;
   bool _historyDirty = false;
+  final _layers = MapLayers();
+  bool _layersDirty = false;
+  bool _panelOpen = false;
+  bool _showSelection = false;
   bool _loadingOverlays = false;
   Timer? _overlayRefresh;
   int _selectionRequest = 0;
@@ -138,6 +148,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _historyLimit = limit;
     }
     _historyInput.text = '$_historyLimit';
+    if (_storage?.readState(context, identifier: #galaxyLayers)
+        case final Set<MapLayer> layers) {
+      _layers.enabled = layers;
+      _layers.rebuild(widget.fleet, refreshFleet: true);
+    }
     _refreshOverlays(history: _showHistory);
     final saved = _storage?.readState(context, identifier: #galaxyCameraPose);
     final current = widget.current;
@@ -204,6 +219,10 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _setHistory(const []);
       _refreshOverlays(history: true);
     }
+    if (widget.fleet != oldWidget.fleet) {
+      _layers.rebuild(widget.fleet, refreshFleet: true);
+      _refreshOverlays();
+    }
     final current = widget.current;
     if (_camera.following &&
         current != null &&
@@ -220,7 +239,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   }) {
     _bookmarksDirty |= bookmarks;
     _historyDirty |= history && _showHistory && widget.commander != null;
-    if (!_loadingOverlays && (_bookmarksDirty || _historyDirty)) {
+    _layersDirty |= _layers.needsLoad && !_layers.failed;
+    if (!_loadingOverlays &&
+        (_bookmarksDirty || _historyDirty || _layersDirty)) {
       _overlayRefresh ??= Timer(const Duration(milliseconds: 75), () {
         _overlayRefresh = null;
         unawaited(_readOverlays());
@@ -231,11 +252,13 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   Future<void> _readOverlays() async {
     _loadingOverlays = true;
     try {
-      while (mounted && (_bookmarksDirty || _historyDirty)) {
+      while (mounted && (_bookmarksDirty || _historyDirty || _layersDirty)) {
         final bookmarks = _bookmarksDirty;
         final history = _historyDirty;
-        _bookmarksDirty = _historyDirty = false;
+        final layers = _layersDirty;
+        _bookmarksDirty = _historyDirty = _layersDirty = false;
         await Future.wait([
+          if (layers && _layers.needsLoad) _loadLayers(),
           if (bookmarks) _loadBookmarks(),
           if (history && _showHistory && widget.commander != null)
             _loadHistory(widget.commander!, _historyLimit),
@@ -244,6 +267,36 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     } finally {
       _loadingOverlays = false;
     }
+  }
+
+  void _toggleLayer(MapLayer layer) {
+    setState(() {
+      final enabled = {..._layers.enabled};
+      if (!enabled.remove(layer)) enabled.add(layer);
+      _layers.enabled = enabled;
+      _layers.failed = false;
+      _layers.rebuild(widget.fleet, refreshFleet: layer.fleet);
+      _storage?.writeState(context, enabled, identifier: #galaxyLayers);
+    });
+    _refreshOverlays();
+  }
+
+  Future<void> _loadLayers() async {
+    try {
+      await _layers.load(_catalogue);
+    } catch (error, stack) {
+      app.log('Galaxy layers unavailable', error: error, stackTrace: stack);
+      _layers.failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _layers.rebuild(widget.fleet);
+      final marker = _layers.markers[_selected?.addressKey];
+      if (marker != null) {
+        _selected = marker.star;
+        _saveView();
+      }
+    });
   }
 
   Future<void> _loadBookmarks() async {
@@ -320,6 +373,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   void _onCellsChanged(final Set<int> cells) {
     _catalogue.invalidate(cells);
     if (_unavailable) return;
+    _layers.invalidate(cells);
     _refreshOverlays(
       bookmarks:
           _bookmarkAnchors.length < _bookmarkAddresses.length ||
@@ -593,7 +647,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
         }
         final view = _view!;
         if (_grid?.covers(view) != true) _grid = GalaxyGrid(view);
-        if (_frame?.dpr != dpr) _frame = null;
+        final regions = _layers.regions;
+        if (_frame?.dpr != dpr ||
+            _frame?.regionBoundaries != regions?.vertices) {
+          _frame = null;
+        }
         final frame = _frame ??= GalaxyFrame(
           view: view,
           grid: _grid!,
@@ -601,6 +659,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           seconds: _seconds,
           systems: _points,
           overview: _overview,
+          regionBoundaries: regions?.vertices,
         );
         final annotations = GalaxyAnnotations(
           cache: _annotationCache,
@@ -614,9 +673,27 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           route: widget.route,
           bookmarks: _bookmarkAnchors,
           history: _history,
+          markers: _layers.markers,
+          regions: regions,
+          controlBounds: [
+            Rect.fromCenter(
+              center: Offset(size.width / 2, 35),
+              width: 360,
+              height: 48,
+            ),
+            Rect.fromLTWH(size.width - 60, 72, 48, 248),
+            Rect.fromLTWH(
+              12,
+              72,
+              _panelOpen ? 320 : 48,
+              _panelOpen ? size.height - 144 : 48,
+            ),
+          ],
         );
         final selection = _selected;
         final address = selection?.addressKey;
+        final marker = _layers.markers[address];
+        final panelWidth = math.min(320.0, math.max(1.0, size.width - 84));
         final bookmark = address == null
             ? null
             : widget.bookmarks
@@ -753,6 +830,109 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                   ],
                 ),
               ),
+              Positioned(
+                left: 12,
+                top: 72,
+                child: _panelOpen
+                    ? SizedBox(
+                        width: panelWidth,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: math.max(1, size.height - 144),
+                          ),
+                          child: GalaxyLayerPanel(
+                            layers: _layers,
+                            current: widget.current,
+                            selection: marker,
+                            showSelection: _showSelection,
+                            onClose: () => setState(() => _panelOpen = false),
+                            onToggle: _toggleLayer,
+                            onFit: (stars) {
+                              setState(() => _panelOpen = false);
+                              final positions = stars
+                                  .map((star) => star.position)
+                                  .toSet();
+                              if (positions.length == 1) {
+                                _select(stars.first, center: true);
+                              } else {
+                                _fitRoute(size, positions.toList());
+                              }
+                            },
+                            onRetry: () {
+                              setState(() => _layers.failed = false);
+                              _refreshOverlays();
+                            },
+                            onSelect: (star) {
+                              if (size.width < 850) _panelOpen = false;
+                              _select(star, center: true);
+                            },
+                          ),
+                        ),
+                      )
+                    : Material(
+                        color: controlsColor,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: tr('Map layers'),
+                              icon: const Icon(Icons.layers_outlined),
+                              selectedIcon: const Icon(Icons.layers),
+                              isSelected: _layers.enabled.isNotEmpty,
+                              onPressed: () => setState(() {
+                                _showSelection = false;
+                                _panelOpen = true;
+                              }),
+                            ),
+                            if (marker != null)
+                              TextButton.icon(
+                                onPressed: () => setState(() {
+                                  _showSelection = true;
+                                  _panelOpen = true;
+                                }),
+                                icon: Icon(
+                                  marker.layer.icon,
+                                  color: marker.layer.color,
+                                ),
+                                label: Text(
+                                  size.width < 420
+                                      ? marker.places.length.toString()
+                                      : tr('In this system ({count})', {
+                                          'count': marker.places.length,
+                                        }),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+              ),
+              if (regions?.regionAt(view.focus) case final region?)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: IgnorePointer(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(
+                          0,
+                          size.width - (_showHistory ? 220 : 88),
+                        ),
+                      ),
+                      child: Text(
+                        region,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xfff3dfb6),
+                          fontSize: 14,
+                          shadows: [
+                            Shadow(blurRadius: 4, color: Color(0xff000000)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 left: 12,
                 bottom: 12,

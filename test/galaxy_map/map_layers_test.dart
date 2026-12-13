@@ -1,0 +1,323 @@
+import 'dart:io';
+import 'dart:ui' show Paragraph;
+
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/galaxy_map/fleet_locations.dart';
+import 'package:edna/galaxy_map/galaxy_cells.dart';
+import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/galaxy_stars.dart';
+import 'package:edna/galaxy_map/galaxy_stars_io.dart';
+import 'package:edna/galaxy_map/landmarks.dart';
+import 'package:edna/galaxy_map/view/annotations.dart';
+import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/galaxy_map/view/map_layers.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
+import 'package:edna/status/galaxy_map_page.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3, OpenMode;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late List<Landmark> places;
+  setUpAll(() async => places = await loadLandmarks());
+
+  test('each destination has a complete, unambiguous system reference', () {
+    final systems = <String, GalaxySystem>{};
+    final categories = <MapLayer>{};
+    for (final entry in places) {
+      final layer = MapLayer.values.byName(entry.category);
+      categories.add(layer);
+      expect(entry.title, isNotEmpty);
+      final star = entry.reference;
+      expect(galaxyCell(star.x, star.y, star.z), isNotNull);
+      expect(star.address.toString(), star.addressKey);
+      final previous = systems.putIfAbsent(star.addressKey!, () => star);
+      expect(previous.position, star.position);
+      expect(previous.name, star.name);
+    }
+    expect(
+      categories,
+      MapLayer.values.where((layer) => layer.community).toSet(),
+    );
+  });
+
+  test(
+    'first request seeds only missing addresses and leaves visits alone',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('edna_map_landmarks');
+      final previous = visitedSystemsFile;
+      final path = '${dir.path}/galaxy.db';
+      visitedSystemsFile = () => File(path);
+      final db = VisitedSystems.instance;
+      addTearDown(() async {
+        await db.close();
+        visitedSystemsFile = previous;
+        dir.deleteSync(recursive: true);
+      });
+      final first = places.first.reference;
+      final replacement = GalaxySystem(
+        name: 'Renamed',
+        address: first.address,
+        x: 1,
+        y: 2,
+        z: 3,
+      );
+      await db.upsertSystems([replacement]);
+      final api = GalaxyStars(
+        data: RemoteData(
+          persist: false,
+          direct: (_, params) => readGalaxyStars(params),
+        ),
+      );
+      final resolved = await api.landmarks();
+      expect(
+        resolved.length,
+        places.map((e) => e.reference.address).toSet().length,
+      );
+      final item = resolved.singleWhere((s) => s.address == first.address);
+      expect(item.position, replacement.position);
+      expect(item.name, replacement.name);
+      final handle = sqlite3.open(path, mode: OpenMode.readOnly);
+      addTearDown(handle.close);
+      expect(handle.select('SELECT * FROM visit'), isEmpty);
+      expect(handle.select('SELECT * FROM journal_read'), isEmpty);
+      await db.upsertSystems([first]);
+      expect(
+        (await api.landmarks())
+            .singleWhere((s) => s.address == first.address)
+            .position,
+        first.position,
+      );
+    },
+  );
+
+  test(
+    'one pick target per address, live position corrections and no ambiguous fleet markers',
+    () async {
+      const id = '19919648686512641';
+      var x = 70;
+      var requests = 0;
+      final db = GalaxyStars(
+        data: RemoteData(
+          persist: false,
+          direct: (_, params) async {
+            expect(params['addresses'], [id]);
+            requests++;
+            return [
+              [id, 'Current name', x, 0, 0, null],
+            ];
+          },
+        ),
+      );
+      const fleet = [
+        FleetLocation(
+          label: 'Carrier',
+          address: id,
+          system: 'Old name',
+          carrier: true,
+        ),
+        FleetLocation(label: 'Ship', address: id, system: 'Old name'),
+        FleetLocation(label: 'Unresolved', system: 'Ambiguous'),
+      ];
+      final layers = MapLayers()
+        ..enabled = {MapLayer.carrier, MapLayer.ships}
+        ..rebuild(fleet, refreshFleet: true);
+      await layers.load(db);
+      layers.rebuild(fleet);
+      final marker = layers.markers.values.single;
+      expect(marker.star.addressKey, id);
+      expect(marker.star.name, 'Current name');
+      expect(marker.places.length, 2);
+      expect(marker.caption(selected: false), 'Carrier  +1');
+      expect(marker.caption(selected: true), 'Carrier\nShip');
+      expect(layers.listings[MapLayer.ships]!.last.star, isNull);
+      layers.invalidate({galaxyCell(-800, 0, 0)!});
+      expect(layers.needsLoad, isFalse);
+      x = 123;
+      layers.invalidate({galaxyCell(70, 0, 0)!});
+      expect(layers.needsLoad, isTrue);
+      await layers.load(db);
+      layers.rebuild(fleet);
+      expect(layers.markers.values.single.star.x, 123);
+      expect(requests, 2);
+      layers.rebuild(const []);
+      expect(layers.markers, isEmpty);
+    },
+  );
+
+  testWidgets('a small viewport can inspect all ships sharing one carrier', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 540));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async {
+          if (params.containsKey('cells')) return {'rows': []};
+          expect(params['addresses'], ['42']);
+          return [
+            [42, 'Sol', 0, 0, 0, 'G'],
+          ];
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GalaxyMapView(
+          catalogue: db,
+          surface: ({required frame, required onError}) =>
+              const SizedBox.expand(),
+          fleet: [
+            const FleetLocation(
+              label: 'My Carrier',
+              address: '42',
+              system: 'Sol',
+              carrier: true,
+            ),
+            for (var i = 1; i < 12; i++)
+              FleetLocation(label: 'Ship $i', address: '42', system: 'Sol'),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Map layers'));
+    await tester.pump();
+    await tester.tap(find.text('Fleet Carrier'));
+    await tester.pump();
+    await tester.tap(find.text('Stored ships'));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    await tester.tapAt(const Offset(180, 270));
+    await tester.pump();
+    await tester.binding.setSurfaceSize(const Size(540, 390));
+    await tester.pump();
+    final map = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<GalaxyAnnotations>()
+        .single;
+    final canvas = TestRecordingCanvas();
+    map.paint(canvas, map.view.size);
+    final details = canvas.invocations
+        .map((call) => call.invocation)
+        .lastWhere((call) => call.memberName == #drawParagraph);
+    final paragraph = details.positionalArguments.first as Paragraph;
+    final origin = details.positionalArguments.last as Offset;
+    expect(paragraph.computeLineMetrics(), hasLength(12));
+    expect(
+      origin.dy + paragraph.height,
+      lessThanOrEqualTo(map.view.size.height - 64),
+    );
+    await tester.binding.setSurfaceSize(const Size(360, 540));
+    await tester.pump();
+    await tester.tap(find.text('12'));
+    await tester.pump();
+    expect(find.text('My Carrier'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ship 11'),
+      160,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(find.text('Ship 11'), findsOneWidget);
+  });
+
+  testWidgets('browse, search, focus and toggle a destination layer', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1240, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var loads = 0;
+    final db = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async {
+          if (params.containsKey('cells')) return {'rows': []};
+          expect(params, {'landmarks': true});
+          loads++;
+          return [
+            for (final p in places.where((e) => e.category == 'nebulae'))
+              [
+                p.reference.addressKey,
+                p.reference.name,
+                p.reference.x,
+                p.reference.y,
+                p.reference.z,
+                null,
+              ],
+          ];
+        },
+      ),
+    );
+    final bucket = PageStorageBucket();
+    Future<void> show(bool visible) => tester.pumpWidget(
+      MaterialApp(
+        home: PageStorage(
+          bucket: bucket,
+          child: visible
+              ? GalaxyMapView(
+                  key: const PageStorageKey('map'),
+                  catalogue: db,
+                  surface: ({required frame, required onError}) =>
+                      const SizedBox.expand(),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ),
+    );
+    GalaxyAnnotations map() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<GalaxyAnnotations>()
+        .single;
+    await show(true);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(loads, 0);
+    await tester.tap(find.byTooltip('Map layers'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Browse Nebulae'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    // The asset bundle was loaded in setUpAll, outside the test's fake clock.
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(loads, 1);
+    expect(map().markers, isNotEmpty);
+    await tester.enterText(find.byType(TextField).last, 'G2 Dust');
+    await tester.pump();
+    await tester.tap(find.text('G2 Dust Cloud'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(map().selected?.name, 'G2 Dust Cloud Sector JH-V c2-2851');
+    expect(map().view.focus, systemFocus(map().selected!.position));
+    await tester.tap(find.byTooltip('Fit layer to view'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(map().view.distance, greaterThan(10000));
+    final point = map().view.project(
+      map().selected!.position,
+      clipDepth: false,
+    )!;
+    expect(map().systemAt(point)?.addressKey, map().selected!.addressKey);
+    await show(false);
+    await show(true);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(map().markers, isNotEmpty);
+    await tester.tap(find.byTooltip('Map layers'));
+    await tester.pump();
+    await tester.tap(find.text('Nebulae'));
+    await tester.pump();
+    expect(map().markers, isEmpty);
+    await tester.tap(find.text('Nebulae'));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(loads, 2);
+    await show(false);
+  });
+}

@@ -1,7 +1,9 @@
-import 'dart:convert' show LineSplitter, Utf8Decoder, jsonDecode;
+import 'dart:convert' show LineSplitter, Utf8Decoder, jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File, FileSystemException;
+import 'dart:isolate' show Isolate;
 import 'dart:math' as math;
 
+import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
 import 'package:edna/galaxy_map/galaxy_model.dart';
@@ -107,7 +109,9 @@ class VisitedSystems {
         })
           id: address,
       };
-      final files = (await journalLogFiles(playerJournalPath: directory))
+      final journals = await journalLogFiles(playerJournalPath: directory);
+      final fleets = await _loadFleets(db, journals, previous, offset);
+      final files = journals
           .skipWhile((file) => previous != null && file.compareTo(previous) < 0)
           .toList();
 
@@ -116,6 +120,7 @@ class VisitedSystems {
         final sameSession = previous?.started == file.started;
         final read = await _readJournal(
           file.file,
+          fleets: fleets,
           from: sameFile ? offset : 0,
           fid: sameSession ? fid : null,
         );
@@ -167,6 +172,12 @@ class VisitedSystems {
                 [id, visit.address, visit.at],
               );
             }
+            for (final fid in read.fleets) {
+              batch.execute(
+                'INSERT OR REPLACE INTO galaxy_fleet (commander_id, snapshot) VALUES (?, ?)',
+                [commanders[fid], jsonEncode(fleets[fid]!.toJson())],
+              );
+            }
             final current = commanders[read.fid];
             batch.execute(
               'INSERT OR REPLACE INTO journal_read '
@@ -193,6 +204,77 @@ class VisitedSystems {
       debugPrint('E.D.N.A. galaxy: the journal cannot be imported: $error');
     }
     return added;
+  }
+
+  /// Older v3 cursors already cover journal entries that the map did not
+  /// previously need. Backfill only fleets, once, without replaying visits
+  /// or replacing systems with older data.
+  static Future<Map<String, FleetManifest>> _loadFleets(
+    final Database db,
+    final List<JournalLogFileName> journals,
+    final JournalLogFileName? cursor,
+    final int offset,
+  ) async {
+    final rows = await db.rawQuery(
+      'SELECT c.fid, f.snapshot FROM galaxy_fleet f JOIN commander c ON c.id = f.commander_id',
+    );
+    if (rows.isNotEmpty ||
+        cursor == null ||
+        journals.isEmpty ||
+        (await db.rawQuery('SELECT 1 FROM commander LIMIT 1')).isEmpty) {
+      return {
+        for (final row in rows)
+          row['fid'] as String: FleetManifest(
+            jsonDecode(row['snapshot'] as String) as Map<String, dynamic>,
+          ),
+      };
+    }
+    final fleets = await Isolate.run(
+      () => _backfillFleets(journals, cursor, offset),
+    );
+    final batch = db.batch();
+    for (final entry in fleets.entries) {
+      batch.execute(
+        'INSERT OR REPLACE INTO galaxy_fleet (commander_id, snapshot) '
+        'SELECT id, ? FROM commander WHERE fid = ?',
+        [jsonEncode(entry.value.toJson()), entry.key],
+      );
+    }
+    await batch.commit(noResult: true);
+    return fleets;
+  }
+
+  /// Last confirmed positions for exactly one commander. StoredShips
+  /// often gives only a name for remote ships. Never guess which of two
+  /// identically named systems the game meant.
+  Future<List<FleetLocation>> fleetLocations(final String fid) async {
+    final db = await _database();
+    if (db == null || fid.isEmpty) return const [];
+    final rows = await db.rawQuery(
+      'SELECT snapshot FROM galaxy_fleet WHERE commander_id = '
+      '(SELECT id FROM commander WHERE fid = ?)',
+      [fid],
+    );
+    if (rows.isEmpty) return const [];
+    final fleet = FleetManifest(
+      jsonDecode(rows.single['snapshot'] as String) as Map<String, dynamic>,
+    );
+    final locations = fleet.locations();
+    final names = {
+      for (final item in locations)
+        if (item.address == null) item.system,
+    };
+    if (names.isEmpty) return locations;
+    final params = List.filled(names.length, '?').join(',');
+    final systems = await db.rawQuery(
+      'SELECT name, MIN(address) AS address FROM system WHERE name IN ($params) '
+      'GROUP BY name HAVING COUNT(*) = 1',
+      names.toList(),
+    );
+    return fleet.locations({
+      for (final system in systems)
+        system['name'] as String: system['address'].toString(),
+    });
   }
 
   /// Updates known systems by address, leaving the visit history alone.
@@ -411,10 +493,16 @@ class VisitedSystems {
             await db.execute('PRAGMA foreign_keys = ON');
           },
           onCreate: (db, _) => _create(db),
-          onOpen: (db) => db.execute(
-            'CREATE INDEX IF NOT EXISTS visit_commander_time '
-            'ON visit (commander_id, at DESC, system_address DESC)',
-          ),
+          onOpen: (db) async {
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS visit_commander_time '
+              'ON visit (commander_id, at DESC, system_address DESC)',
+            );
+            await db.execute(
+              'CREATE TABLE IF NOT EXISTS galaxy_fleet ('
+              'commander_id INTEGER PRIMARY KEY REFERENCES commander(id), snapshot TEXT NOT NULL)',
+            );
+          },
           onUpgrade: (db, from, _) async {
             if (from < 3) {
               // Rebuild from the journals, including the import cursor.
@@ -505,6 +593,30 @@ String? _starClass(final Object? value) {
   return text?.isNotEmpty == true ? text : null;
 }
 
+Future<Map<String, FleetManifest>> _backfillFleets(
+  final List<JournalLogFileName> journals,
+  final JournalLogFileName cursor,
+  final int offset,
+) async {
+  final fleets = <String, FleetManifest>{};
+  DateTime? session;
+  String? fid;
+  for (final journal in journals) {
+    if (journal.isNewerThan(cursor)) break;
+    final read = await _readJournal(
+      journal.file,
+      from: 0,
+      fid: session == journal.started ? fid : null,
+      fleets: fleets,
+      fleetOnly: true,
+      until: journal.compareTo(cursor) == 0 ? offset : null,
+    );
+    session = journal.started;
+    fid = read?.fid;
+  }
+  return fleets;
+}
+
 /// Processes only complete lines after [from]. The commander carries over
 /// to the next part of the same session until the journal identifies another.
 Future<
@@ -512,6 +624,7 @@ Future<
     Map<String, String?> commanders,
     Map<int, _SystemObservation> systems,
     List<_Visit> visits,
+    Set<String> fleets,
     int end,
     String? fid,
   })?
@@ -520,23 +633,29 @@ _readJournal(
   final File file, {
   required final int from,
   required String? fid,
+  required Map<String, FleetManifest> fleets,
+  bool fleetOnly = false,
+  int? until,
 }) async {
   final commanders = <String, String?>{?fid: null};
   final systems = <int, _SystemObservation>{};
   final visits = <_Visit>[];
+  final updated = <String>{};
   try {
-    final end = await endOfLastLine(file);
+    final last = await endOfLastLine(file);
+    final end = until == null ? last : math.min(last, until);
     if (end > from) {
       final lines = file
           .openRead(from, end)
           .transform(const Utf8Decoder(allowMalformed: true))
           .transform(const LineSplitter());
       await for (final line in lines) {
-        if (!line.contains('"StarPos"') &&
-            !line.contains('"Commander"') &&
-            !line.contains('"LoadGame"') &&
-            !line.contains('"StartJump"') &&
-            !line.contains('"FSDTarget"')) {
+        if (!line.contains('"Commander"') &&
+            (fleetOnly ||
+                (!line.contains('"StarPos"') &&
+                    !line.contains('"StartJump"') &&
+                    !line.contains('"FSDTarget"'))) &&
+            !FleetManifest.journalLine.hasMatch(line)) {
           continue;
         }
         final Object? json;
@@ -546,17 +665,25 @@ _readJournal(
           continue;
         }
         if (json is! Map<String, dynamic>) continue;
-        switch (json['event']) {
-          case 'Commander' || 'LoadGame':
-            if (json['FID'] case final String id when id.isNotEmpty) {
-              fid = id;
-              final name = json['event'] == 'Commander'
-                  ? json['Name']
-                  : json['Commander'];
-              commanders[id] = name is String && name.isNotEmpty
-                  ? name
-                  : commanders[id];
-            }
+        final event = json['event'];
+        if (event == 'Commander' || event == 'LoadGame') {
+          if (json['FID'] case final String id when id.isNotEmpty) {
+            fid = id;
+            final name = event == 'Commander'
+                ? json['Name']
+                : json['Commander'];
+            commanders[id] = name is String && name.isNotEmpty
+                ? name
+                : commanders[id];
+          }
+        }
+        if (fid != null &&
+            (event == 'Commander' || FleetManifest.events.contains(event))) {
+          fleets.putIfAbsent(fid, FleetManifest.new).apply(json);
+          updated.add(fid);
+        }
+        if (fleetOnly) continue;
+        switch (event) {
           case 'StartJump' when json['JumpType'] == 'Hyperspace':
           case 'FSDTarget':
             final address = json['SystemAddress'];
@@ -608,6 +735,7 @@ _readJournal(
       commanders: commanders,
       systems: systems,
       visits: visits,
+      fleets: updated,
       end: end > from ? end : from,
       fid: fid,
     );

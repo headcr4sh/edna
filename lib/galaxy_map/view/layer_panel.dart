@@ -1,0 +1,311 @@
+import 'dart:async';
+
+import 'package:edna/emergency/open_link.dart';
+import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/view/map_layers.dart';
+import 'package:edna/l10n/numbers.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Legend and destination browser. Opening a category also shows it on the map.
+class GalaxyLayerPanel extends StatefulWidget {
+  const GalaxyLayerPanel({
+    super.key,
+    required this.layers,
+    required this.current,
+    required this.selection,
+    required this.onToggle,
+    required this.onSelect,
+    required this.onFit,
+    required this.onClose,
+    required this.onRetry,
+    this.showSelection = false,
+  });
+
+  final MapLayers layers;
+  final GalaxySystem? current;
+  final MapMarker? selection;
+  final ValueChanged<MapLayer> onToggle;
+  final ValueChanged<GalaxySystem> onSelect;
+  final ValueChanged<List<GalaxySystem>> onFit;
+  final VoidCallback onClose;
+  final VoidCallback onRetry;
+  final bool showSelection;
+
+  @override
+  State<GalaxyLayerPanel> createState() => _GalaxyLayerPanelState();
+}
+
+class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
+  MapLayer? _category;
+  late bool _selection = widget.showSelection;
+  final _search = TextEditingController();
+  String _filter = '';
+  (List<MapPlace>, GalaxySystem?, String)? _previous;
+  List<({MapPlace place, double? distance})> _matches = const [];
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _browse(MapLayer? layer) {
+    if (layer != null && !widget.layers.enabled.contains(layer)) {
+      widget.onToggle(layer);
+    }
+    setState(() {
+      _category = layer;
+      _selection = false;
+      _search.clear();
+      _filter = '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final category = _category;
+    final selected = _selection ? widget.selection : null;
+    final home = category == null && selected == null;
+    final list = widget.layers.listings[category];
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface.withValues(alpha: 0.96),
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: Icon(home ? Icons.layers : Icons.arrow_back),
+                tooltip: tr('Map layers'),
+                onPressed: home ? widget.onClose : () => _browse(null),
+              ),
+              Expanded(
+                child: Text(
+                  selected?.star.name ?? category?.label ?? tr('Map layers'),
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (list != null && list.any((p) => p.star != null))
+                IconButton(
+                  icon: const Icon(Icons.center_focus_strong),
+                  tooltip: tr('Fit layer to view'),
+                  onPressed: () =>
+                      widget.onFit([for (final p in list) ?p.star]),
+                ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: tr('Close'),
+                onPressed: widget.onClose,
+              ),
+            ],
+          ),
+          const Divider(height: 1),
+          if (widget.layers.failed)
+            TextButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: Text(tr('Retry loading map layers')),
+              onPressed: widget.onRetry,
+            )
+          else if (widget.layers.needsLoad)
+            const LinearProgressIndicator(minHeight: 2),
+          Flexible(child: home ? _legend() : _places(category, selected)),
+        ],
+      ),
+    );
+  }
+
+  Widget _legend() => ListView(
+    primary: false,
+    shrinkWrap: true,
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    children: [
+      for (final layer in MapLayer.values) ...[
+        if (layer == MapLayer.carrier)
+          _section('${tr('My fleet')} · ${tr('Last known position')}'),
+        if (layer == MapLayer.ruins) _section(tr('Xenology')),
+        if (layer == MapLayer.nebulae) _section('Galactic Exploration Catalog'),
+        _row(layer),
+      ],
+    ],
+  );
+
+  Widget _section(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 12, 3),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: Theme.of(context).colorScheme.primary,
+        letterSpacing: 0.8,
+      ),
+    ),
+  );
+
+  Widget _row(MapLayer layer) {
+    final active = widget.layers.enabled.contains(layer);
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => widget.onToggle(layer),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 0, 2),
+              child: Row(
+                children: [
+                  Icon(layer.icon, color: layer.color, size: 19),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      layer.label,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                  Checkbox(
+                    value: active,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: (_) => widget.onToggle(layer),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (layer != MapLayer.regions)
+          IconButton(
+            tooltip: tr('Browse {category}', {'category': layer.label}),
+            icon: const Icon(Icons.chevron_right, size: 20),
+            visualDensity: VisualDensity.compact,
+            onPressed: () => _browse(layer),
+          )
+        else
+          const SizedBox(width: 40),
+      ],
+    );
+  }
+
+  Widget _places(MapLayer? category, MapMarker? selected) {
+    final source =
+        selected?.places ??
+        widget.layers.listings[category] ??
+        const <MapPlace>[];
+    final current = widget.current;
+    // Pointer movement rebuilds the surrounding map, but the order changes
+    // only when the locations, commander position or filter change.
+    final inputs = (source, current, _filter);
+    if (_previous != inputs) {
+      _previous = inputs;
+      _matches =
+          [
+            for (final place in source)
+              if (_filter.isEmpty ||
+                  '${place.system} ${place.title}'.toLowerCase().contains(
+                    _filter,
+                  ))
+                (
+                  place: place,
+                  distance: current == null
+                      ? null
+                      : place.star?.distanceTo(current),
+                ),
+          ]..sort((a, b) {
+            final order = (a.distance ?? double.infinity).compareTo(
+              b.distance ?? double.infinity,
+            );
+            return order != 0
+                ? order
+                : a.place.system.compareTo(b.place.system);
+          });
+    }
+    final matches = _matches;
+    final search = source.length > 8 && selected == null;
+    final empty = matches.isEmpty && !widget.layers.needsLoad;
+    return ListView.builder(
+      primary: false,
+      shrinkWrap: true,
+      key: ValueKey(category),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      itemCount: matches.length + (search ? 1 : 0) + (empty ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (search && index == 0) {
+          return Padding(
+            padding: const EdgeInsets.all(8),
+            child: TextField(
+              controller: _search,
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.search),
+                hintText: tr('Search'),
+                suffixText: '${matches.length}',
+              ),
+              onChanged: (text) =>
+                  setState(() => _filter = text.toLowerCase().trim()),
+            ),
+          );
+        }
+        if (empty) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              _filter.isEmpty ? tr('No known locations') : tr('No matches'),
+            ),
+          );
+        }
+        final item = matches[index - (search ? 1 : 0)];
+        final p = item.place;
+        final nameFirst = p.gecId != null || p.layer.fleet;
+        final title = nameFirst ? p.title : p.system;
+        final subtitle = [
+          if (nameFirst) p.system else '${p.layer.label}  ${p.title}',
+          if (p.star == null)
+            tr('Position unknown')
+          else if (item.distance != null)
+            formatLightYears(item.distance!),
+        ].join(' · ');
+        return InkWell(
+          onTap: p.star == null ? null : () => widget.onSelect(p.star!),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            child: Row(
+              children: [
+                Icon(p.layer.icon, color: p.layer.color, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (p.gecId != null)
+                  IconButton(
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    tooltip: tr('Open in Galactic Exploration Catalog'),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => unawaited(
+                      openLink(
+                        Uri.https('edastro.com', '/gec/view/${p.gecId}'),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

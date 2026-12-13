@@ -52,7 +52,7 @@ class GalaxyService {
     stop();
     _session = session ?? SessionStorage();
     _session!.jumpLogChanges.addListener(_update);
-    _session!.jumpTargetChanges.addListener(_updateTargets);
+    _session!.galaxyJournalChanges.addListener(_updateTargets);
     final directory = _journalDirectory();
     if (directory != null && directory.existsSync()) {
       _navRoute = JsonFile(
@@ -76,7 +76,7 @@ class GalaxyService {
 
   void stop() {
     _session?.jumpLogChanges.removeListener(_update);
-    _session?.jumpTargetChanges.removeListener(_updateTargets);
+    _session?.galaxyJournalChanges.removeListener(_updateTargets);
     _navRoute?.close();
     _navRoute?.dispose();
     _navRoute = null;
@@ -130,7 +130,7 @@ class GalaxyService {
 
   void _updateTargets() => _scheduleUpdate(refreshMap: false);
 
-  /// A target event only drains the journal. Arrival or route changes also
+  /// Target and fleet events only drain the journal. Arrival or route changes also
   /// refresh the map. Changes during a run are coalesced into the next one.
   void _scheduleUpdate({required final bool refreshMap}) {
     if (_busy) {
@@ -182,6 +182,12 @@ class GalaxyService {
       _routeSystems.clear();
       await _visited.upsertSystems(systems);
       if (_session != session) return;
+    }
+    final fid = session.cmdr?.fid;
+    if (fid != null && directory != null) {
+      final locations = await _visited.fleetLocations(fid);
+      if (_session != session || session.cmdr?.fid != fid) return;
+      session.setFleetLocations(locations);
     }
     if (!refreshMap) return;
     // The first import takes minutes: the replay of the journal may have

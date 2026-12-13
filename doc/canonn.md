@@ -1,8 +1,12 @@
 # Canonn Interstellar Research Group
 
-The science group of the community: <https://canonn.science>. E.D.N.A. links
-to its website (Help) and ships its codex reference; it fetches nothing from
-Canonn at run time.
+E.D.N.A. links to [Canonn](https://canonn.science) in Help and bundles its codex reference and a snapshot of Thargoid surface sites. It fetches nothing from Canonn at run time.
+
+## Thargoid surface structures on the Galaxy Map
+
+The [CanonnED3D-Map snapshot](https://github.com/canonn-science/CanonnED3D-Map/blob/1425548bf76afc0a952f63cddf75d9bed6d4598a/Source/data/surface_sites.json) lists 234 sites in 233 systems. [The offline generator](external-services.md#galaxy-map-data) matches `surface_sites.json` to unique system names in the local catalogue, checks known coordinates and groups sites by body. The layer makes no claim about current activity.
+
+For this file distributed with the map, retain [Canonn's MIT notice](../assets/licenses/CanonnED3D-Map-MIT.txt) and credit Canonn Interstellar Research Group. The API has separate terms.
 
 ## The codex reference in the Codex
 
@@ -13,7 +17,7 @@ journal's `CodexEntry` events: English name, category, kind (genus, kind of
 site), whether it came with Odyssey, and what Vista Genomics pays for a
 sample. EDMC-Canonn and Canonn's own tools use the same reference.
 
-- **Rules:** Canonn publishes no licence for its data and no usage rules
+- **Rules:** Canonn publishes no licence for its codex reference and no usage rules
   for its API (its cloud functions,
   <https://github.com/canonn-science/Canonn-GCloud>, are GPL-3.0; that is
   their code, not the data). E.D.N.A. uses the reference as the community's

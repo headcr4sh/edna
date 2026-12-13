@@ -46,6 +46,7 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
+import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
@@ -121,8 +122,8 @@ class SessionStorage with ChangeNotifier {
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
 
-  /// The journal reported a jump target which the galaxy import can store.
-  final ValueNotifier<int> jumpTargetChanges = ValueNotifier<int>(0);
+  /// The journal reported a jump target or updated the stored fleet.
+  final ValueNotifier<int> galaxyJournalChanges = ValueNotifier<int>(0);
 
   /// What the journal says about the hold of the ship, see [CargoTracker].
   /// Only filled where the journal is read.
@@ -178,6 +179,7 @@ class SessionStorage with ChangeNotifier {
   void _setCmdr(final Commander? value) {
     final json = value == null ? null : jsonEncode(value.toJson());
     if (json == _cmdrJson) return;
+    if (cmdr?.fid != value?.fid) fleetLocations = const [];
     _cmdrJson = json;
     cmdr = value;
   }
@@ -874,6 +876,20 @@ class SessionStorage with ChangeNotifier {
     wing = value;
   }
 
+  /// Last confirmed positions of the current commander's stored ships and
+  /// Fleet Carrier, including those reported in earlier journal sessions.
+  List<FleetLocation> fleetLocations = const [];
+
+  void setFleetLocations(final List<FleetLocation> locations) {
+    if (_replaceFleetLocations(locations)) notifyListeners();
+  }
+
+  bool _replaceFleetLocations(final List<FleetLocation> locations) {
+    if (jsonEncode(fleetLocations) == jsonEncode(locations)) return false;
+    fleetLocations = locations;
+    return true;
+  }
+
   /// Where the player is and has been: made by `GalaxyService` where the
   /// journal is read, taken over from the server on clients.
   GalaxyMap? galaxyMap;
@@ -981,6 +997,16 @@ class SessionStorage with ChangeNotifier {
         produce: () => fleet.isEmpty ? null : fleet.toJson(),
         apply: (json) =>
             _setFleet(FleetState.tryFromJson(json) ?? const FleetState()),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'fleetLocations',
+        produce: () => fleetLocations.isEmpty
+            ? null
+            : [for (final item in fleetLocations) item.toJson()],
+        apply: (json) =>
+            _replaceFleetLocations(FleetLocation.listFromJson(json)),
       ),
     );
     StateSections.instance.register(
@@ -1245,6 +1271,7 @@ class SessionStorage with ChangeNotifier {
     shipTracker.clear();
     fleetTracker.clear();
     _setFleet(const FleetState());
+    fleetLocations = const [];
     stationTracker.clear();
     _setStation(const StationServices());
     explorationTracker.clear();
@@ -1517,9 +1544,11 @@ class SessionStorage with ChangeNotifier {
     if (jumpLog.apply(event) && !_isLoading) {
       jumpLogChanges.value++;
       updated = true;
-    }
-    if (!_isLoading && JumpLog.reportsTarget(event.rawJson)) {
-      jumpTargetChanges.value++;
+    } else if (!_isLoading &&
+        (JumpLog.reportsTarget(event.rawJson) ||
+            event.event == 'Commander' ||
+            FleetManifest.events.contains(event.event))) {
+      galaxyJournalChanges.value++;
     }
     if (cargoTracker.apply(event.rawJson, companion: event.companion) &&
         !_isLoading) {
@@ -1784,6 +1813,7 @@ class SessionStorage with ChangeNotifier {
     shipTracker.clear();
     fleetTracker.clear();
     _setFleet(const FleetState());
+    fleetLocations = const [];
     stationTracker.clear();
     _setStation(const StationServices());
     explorationTracker.clear();

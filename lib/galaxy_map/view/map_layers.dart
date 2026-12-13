@@ -1,0 +1,222 @@
+import 'package:edna/galaxy_map/fleet_locations.dart';
+import 'package:edna/galaxy_map/galaxy_cells.dart';
+import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/galaxy_stars.dart';
+import 'package:edna/galaxy_map/landmarks.dart';
+import 'package:edna/galaxy_map/view/regions.dart';
+import 'package:edna/l10n/tr.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Colours are part of the map legend, independent of the HUD palette.
+enum MapLayer {
+  regions(Icons.public, 0xfff3dfb6),
+  carrier(Icons.view_week_outlined, 0xff67acff),
+  ships(Icons.navigation_outlined, 0xff9edbff),
+  ruins(Icons.change_history, 0xff5fe6ff),
+  structures(Icons.details, 0xff729fff),
+  beacons(Icons.cell_tower, 0xffab9bff),
+  thargoids(Icons.filter_vintage_outlined, 0xffb6f558),
+  nebulae(Icons.cloud_outlined, 0xffe6a3ff),
+  giants(Icons.language, 0xff60efad),
+  phenomena(Icons.auto_awesome_outlined, 0xffffcf86),
+  outposts(Icons.hub_outlined, 0xffffb398),
+  stellar(Icons.light_mode_outlined, 0xffffedaa),
+  planetary(Icons.public, 0xff7ddedf),
+  sights(Icons.camera_alt_outlined, 0xfffba6bf);
+
+  const MapLayer(this.icon, this._rgb);
+  final IconData icon;
+  final int _rgb;
+  Color get color => Color(_rgb);
+
+  bool get fleet => this == ships || this == carrier;
+  bool get community => !fleet && this != regions;
+
+  String get label => switch (this) {
+    regions => tr('Codex regions'),
+    ships => tr('Stored ships'),
+    carrier => tr('Fleet Carrier'),
+    ruins => tr('Guardian ruins'),
+    structures => tr('Guardian structures'),
+    beacons => tr('Guardian beacons'),
+    thargoids => tr('Thargoid structures'),
+    nebulae => tr('Nebulae'),
+    giants => tr('Green gas giants'),
+    phenomena => tr('Notable stellar phenomena'),
+    outposts => tr('Deep space outposts'),
+    sights => tr('Sights and scenery'),
+    stellar => tr('Stellar features'),
+    planetary => tr('Planetary features'),
+  };
+}
+
+typedef MapPlace = ({
+  MapLayer layer,
+  String title,
+  String system,
+  GalaxySystem? star,
+  int? gecId,
+});
+
+/// A single pick target even for multiple sites or ships at the same star.
+final class MapMarker {
+  MapMarker(this.star);
+  final GalaxySystem star;
+  final List<MapPlace> places = [];
+  MapLayer get layer => places.first.layer;
+
+  String caption({required bool selected}) {
+    if (layer.fleet && !selected) {
+      final count = places.length;
+      return count == 1
+          ? places.first.title
+          : '${places.first.title}  +${count - 1}';
+    }
+    return places
+        .map(
+          (p) => p.layer.fleet || p.gecId != null
+              ? p.title
+              : '${p.layer.label}  ${p.title}',
+        )
+        .join(layer.fleet ? '\n' : ' · ');
+  }
+}
+
+/// Holds resolved addresses for this map. Camera movement never queries them.
+final class MapLayers {
+  Set<MapLayer> enabled = {};
+  GalaxyRegions? _regions;
+  GalaxyRegions? get regions =>
+      enabled.contains(MapLayer.regions) ? _regions : null;
+  List<Landmark>? _catalogue;
+  final _stars = <String, GalaxySystem>{};
+  final _cells = <int, Set<String>>{};
+  final _dirty = <String>{};
+  final _unlocated = <String>{};
+  Map<String, MapMarker> markers = const {};
+  Map<MapLayer, List<MapPlace>> listings = const {};
+  bool failed = false;
+
+  bool get needsLoad =>
+      (enabled.contains(MapLayer.regions) && _regions == null) ||
+      (enabled.any((l) => l.community) && _catalogue == null) ||
+      (enabled.any((l) => l != MapLayer.regions) && _dirty.isNotEmpty);
+
+  void invalidate(final Set<int> cells) {
+    for (final id in cells) {
+      final addresses = _cells[id];
+      if (addresses != null) _dirty.addAll(addresses);
+    }
+    // A ship's system can acquire coordinates after StoredShips arrived.
+    _dirty.addAll(_unlocated);
+  }
+
+  Future<void> load(final GalaxyStars db) async {
+    failed = false;
+    if (enabled.contains(MapLayer.regions)) {
+      _regions ??= await GalaxyRegions.load();
+    }
+    if (enabled.any((l) => l.community) && _catalogue == null) {
+      final entries = await loadLandmarks();
+      final stars = await db.landmarks();
+      _catalogue = entries;
+      for (final star in stars) {
+        _stars[star.addressKey!] = star;
+      }
+    }
+    if (_dirty.isNotEmpty) {
+      final addresses = _dirty.toList();
+      _dirty.clear();
+      final List<GalaxySystem> stars;
+      try {
+        stars = await db.byAddresses(addresses);
+      } catch (_) {
+        _dirty.addAll(addresses);
+        rethrow;
+      }
+      for (final address in addresses) {
+        _stars.remove(address);
+      }
+      for (final star in stars) {
+        _stars[star.addressKey!] = star;
+      }
+    }
+    _cells.clear();
+    void track(GalaxySystem star) {
+      final cell = galaxyCell(star.x, star.y, star.z);
+      if (cell != null) (_cells[cell] ??= {}).add(star.addressKey!);
+    }
+
+    for (final star in _stars.values) {
+      track(star);
+    }
+    // For incomplete rows, watch the cell that should receive a position.
+    for (final entry in _catalogue ?? const <Landmark>[]) {
+      if (!_stars.containsKey(entry.reference.addressKey)) {
+        track(entry.reference);
+      }
+    }
+  }
+
+  /// Rebuild only on changes to the enabled layers, fleet or data.
+  void rebuild(final List<FleetLocation> fleet, {bool refreshFleet = false}) {
+    final grouped = <MapLayer, List<MapPlace>>{};
+    final visible = <String, MapMarker>{};
+    _unlocated.clear();
+    void add(
+      MapLayer layer,
+      String title,
+      String name,
+      String? address, {
+      int? gecId,
+    }) {
+      final star = _stars[address];
+      final place = (
+        layer: layer,
+        title: title,
+        system: star?.name ?? name,
+        star: star,
+        gecId: gecId,
+      );
+      (grouped[layer] ??= []).add(place);
+      if (star != null) {
+        (visible[address!] ??= MapMarker(star)).places.add(place);
+      } else if (layer.fleet && address != null) {
+        _unlocated.add(address);
+      }
+    }
+
+    for (final item in fleet) {
+      final layer = item.carrier ? MapLayer.carrier : MapLayer.ships;
+      if (enabled.contains(layer)) {
+        if (refreshFleet &&
+            item.address != null &&
+            !_stars.containsKey(item.address)) {
+          _dirty.add(item.address!);
+        }
+        add(
+          layer,
+          [item.label, ?item.station].join(' · '),
+          item.system,
+          item.address,
+        );
+      }
+    }
+    if (_catalogue != null && enabled.any((l) => l.community)) {
+      for (final entry in _catalogue!) {
+        final layer = MapLayer.values.byName(entry.category);
+        final system = entry.reference;
+        if (!enabled.contains(layer)) continue;
+        add(
+          layer,
+          entry.title,
+          system.name,
+          system.addressKey,
+          gecId: entry.gecId,
+        );
+      }
+    }
+    markers = visible;
+    listings = grouped;
+  }
+}

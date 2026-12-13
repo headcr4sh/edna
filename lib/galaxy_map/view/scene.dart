@@ -29,6 +29,7 @@ final class GalaxyFrame {
     required this.seconds,
     required this.systems,
     this.overview,
+    this.regionBoundaries,
   });
 
   final ViewProjection view;
@@ -37,6 +38,7 @@ final class GalaxyFrame {
   final double seconds;
   final List<Float32List> systems;
   final GalaxyOverview? overview;
+  final Float32List? regionBoundaries;
 
   late final double overviewOpacity = _overviewOpacity();
 
@@ -104,6 +106,11 @@ final class GalaxyFrame {
       grid.vertices.length ~/ 4,
       uniforms,
     );
+    final boundaries = regionBoundaries;
+    if (boundaries != null && view.elevation != 0) {
+      uniforms[25] = (view.elevation.abs() / 0.15).clamp(0.0, 1.0);
+      submit(GalaxyLayer.grid, boundaries, boundaries.length ~/ 4, uniforms);
+    }
     uniforms[25] = view.frustum.near;
     uniforms[26] = view.frustum.far;
     for (final cell in systems) {

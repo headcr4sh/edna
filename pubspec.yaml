@@ -71,6 +71,8 @@ flutter:
   - path: assets/galaxy/
     platforms: [web]
   - assets/galaxy/overview/
+  - assets/galaxy/places/
+  - assets/galaxy/regions/
   # Compiled by hook/build.dart when building the native app.
   # ignore: asset_does_not_exist
   - path: build/shaderbundles/galaxy.shaderbundle
@@ -84,7 +86,7 @@ flutter:
   - assets/podcasts/
   - assets/fonts/Oxanium-OFL.txt
   - assets/fonts/WebFallbackFonts-OFL.txt
-  - assets/licenses/EDEngineer-MIT.txt
-  - assets/licenses/ICARUS-ISC.txt
+  - assets/CREDITS.txt
+  - assets/licenses/
   # E.D.N.A.'s own licence, shown under Status & information > License.
   - LICENSE

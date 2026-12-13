@@ -143,6 +143,35 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'No licence stated',
     url: 'https://github.com/kayahr/edmap',
   ),
+  // Independent datasets for the optional Galaxy Map layers.
+  ThirdPartyCredit(
+    name: 'EliteDangerousRegionMap',
+    author: 'Ben Peddell',
+    license: 'MIT',
+    url: 'https://github.com/klightspeed/EliteDangerousRegionMap',
+    licenseAsset: 'assets/licenses/EliteDangerousRegionMap.txt',
+  ),
+  ThirdPartyCredit(
+    name: 'Galactic Exploration Catalog',
+    author: 'EDAstro, CMDR Orvidius and GEC contributors',
+    license: 'CC BY-NC-SA 3.0',
+    url: 'https://edastro.com/gec/',
+    licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/3.0/',
+  ),
+  ThirdPartyCredit(
+    name: 'SrvSurvey',
+    author: 'njthomson and SrvSurvey contributors',
+    license: 'GPL-3.0',
+    url: 'https://github.com/njthomson/SrvSurvey',
+    licenseAsset: 'assets/licenses/SrvSurvey-GPL-3.0.txt',
+  ),
+  ThirdPartyCredit(
+    name: 'CanonnED3D-Map',
+    author: 'Canonn Interstellar Research Group',
+    license: 'MIT',
+    url: 'https://github.com/canonn-science/CanonnED3D-Map',
+    licenseAsset: 'assets/licenses/CanonnED3D-Map-MIT.txt',
+  ),
   // The ship modules, materials and commodities (lib/ship/module_catalogue.dart,
   // lib/materials/material_catalogue.dart,
   // lib/codex/fdev_catalogue.dart) are generated from it.

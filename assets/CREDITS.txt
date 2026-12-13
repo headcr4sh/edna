@@ -66,10 +66,30 @@
   source: https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive, https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive_(SCO), https://elite-dangerous.fandom.com/wiki/Guardian_Frame_Shift_Drive_Booster
   author: Elite Dangerous Wiki contributors
   license: game facts and community research, used with credit in an independent implementation
-- filename: lib/galaxy_map/view/** and assets/galaxy/** (galaxy map rendering and controls)
+- filename: lib/galaxy_map/view/** and assets/galaxy/*.vert, assets/galaxy/*.frag (galaxy map rendering and controls)
   source: https://github.com/kayahr/edmap
   author: Klaus Reimer
   license: no licence stated
+- filename: galaxy/regions/RegionMapData.json (Codex region boundaries)
+  source: https://github.com/klightspeed/EliteDangerousRegionMap/blob/6c1191a58e1e593966f44f16235ab39d1ad24d84/RegionMapData.json
+  author: Ben Peddell
+  license: MIT (Copyright (c) 2020 Ben Peddell, see licenses/EliteDangerousRegionMap.txt)
+- filename: galaxy/places/gec.json (Galactic Exploration Catalog, adapted by E.D.N.A. on 2026-12-13)
+  source: https://edastro.com/gec/ (https://edastro.com/gec/json/all, selected categories and titles matched to the local catalogue, see doc/edastro.md)
+  author: Copyright © CMDR Orvidius, EDAstro and Galactic Exploration Catalog contributors
+  license: CC BY-NC-SA 3.0 (https://creativecommons.org/licenses/by-nc-sa/3.0/), including this adaptation
+- filename: galaxy/places/ruins.json, galaxy/places/structures.json, galaxy/places/beacons.json (Guardian sites, adapted by E.D.N.A. on 2026-12-13)
+  source: https://github.com/njthomson/SrvSurvey/tree/2f73a3388f2fd1ca409cf4844aa49944f43e4067/SrvSurvey (allRuins.json, allStructures.json, allBeacons.json, grouped by system and body, see doc/srvsurvey.md)
+  author: njthomson and SrvSurvey contributors
+  license: GPL-3.0 (see licenses/SrvSurvey-GPL-3.0.txt), including the adapted JSON files
+- filename: galaxy/places/thargoids.json (Thargoid surface structures, grouped by system and body)
+  source: https://github.com/canonn-science/CanonnED3D-Map/blob/1425548bf76afc0a952f63cddf75d9bed6d4598a/Source/data/surface_sites.json
+  author: Canonn Interstellar Research Group
+  license: MIT (Copyright (c) 2017 Canonn - Science, see licenses/CanonnED3D-Map-MIT.txt)
+- filename: galaxy/places/*.json (address and coordinate matching)
+  source: https://www.edsm.net/en/nightly-dumps and Elite Dangerous journals via the local galaxy.db
+  author: EDSM and its contributors, Frontier Developments
+  license: system identifiers and positions matched against the local catalogue, see doc/edsm.md
 - filename: lib/edsm/edsm_system_addresses.dart (internal test system addresses)
   source: https://github.com/kayahr/edmap
   author: Klaus Reimer

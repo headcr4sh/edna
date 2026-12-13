@@ -164,6 +164,7 @@ class _Renderer {
     _buffers.removeWhere((vertices, buffer) {
       if (vertices == quad ||
           vertices == scene.grid.vertices ||
+          vertices == scene.regionBoundaries ||
           vertices == scene.overview?.clouds ||
           vertices == scene.overview?.stars ||
           scene.systems.contains(vertices)) {

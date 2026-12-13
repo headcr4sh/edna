@@ -6,6 +6,8 @@ class StoredShip {
     this.name,
     this.system,
     this.station,
+    this.marketId,
+    this.address,
     this.value,
     this.hot = false,
     this.transferPrice,
@@ -18,6 +20,8 @@ class StoredShip {
   final String? name;
   final String? system;
   final String? station;
+  final int? marketId;
+  final String? address;
   final int? value;
   final bool hot;
   final int? transferPrice;
@@ -30,6 +34,8 @@ class StoredShip {
     name: name,
     system: system,
     station: station,
+    marketId: marketId,
+    address: address,
     value: value,
     hot: hot,
     transferPrice: transferPrice,
@@ -43,6 +49,8 @@ class StoredShip {
     'name': ?name,
     'system': ?system,
     'station': ?station,
+    'marketId': ?marketId,
+    'address': ?address,
     'value': ?value,
     if (hot) 'hot': true,
     'transferPrice': ?transferPrice,
@@ -58,6 +66,8 @@ class StoredShip {
       name: j['name'] as String?,
       system: j['system'] as String?,
       station: j['station'] as String?,
+      marketId: (j['marketId'] as num?)?.toInt(),
+      address: j['address'] as String?,
       value: (j['value'] as num?)?.toInt(),
       hot: j['hot'] == true,
       transferPrice: (j['transferPrice'] as num?)?.toInt(),
@@ -173,6 +183,10 @@ class FleetTracker {
               name: _s(raw['Name']),
               system: local ? system : _s(raw['StarSystem']),
               station: local ? here : null,
+              marketId: _i(local ? json['MarketID'] : raw['ShipMarketID']),
+              address: _i(
+                local ? json['SystemAddress'] : raw['SystemAddress'],
+              )?.toString(),
               value: _i(raw['Value']),
               hot: raw['Hot'] == true,
               transferPrice: _i(raw['TransferPrice']),
@@ -211,7 +225,7 @@ class FleetTracker {
           ],
         );
       case 'ShipyardSell' || 'SellShipOnRebuy':
-        final id = _i(json['SellShipID']);
+        final id = _i(json['SellShipID'] ?? json['SellShipId']);
         if (id != null) {
           _state = FleetState(
             ships: [
