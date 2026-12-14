@@ -168,20 +168,21 @@ class _CrimeLine extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final cost = [
-      if (crime.fine != null)
-        tr('fine {credits}', {'credits': formatCredits(crime.fine!)}),
-      if (crime.bounty != null)
-        tr('bounty {credits}', {'credits': formatCredits(crime.bounty!)}),
-    ];
+    String against(final CrimeJurisdiction j) => [
+      j.name,
+      if (j.fine != null)
+        tr('fine {credits}', {'credits': formatCredits(j.fine!)}),
+      if (j.bounty != null)
+        tr('bounty {credits}', {'credits': formatCredits(j.bounty!)}),
+      if (j.confirmed == false) tr('unconfirmed'),
+    ].join(' ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Text(
         [
           formatClock(crime.at),
           crimeName(crime.type),
-          ?crime.faction,
-          ...cost,
+          for (final j in crime.jurisdictions) against(j),
         ].join(' · '),
       ),
     );

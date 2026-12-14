@@ -95,6 +95,7 @@ const Map<String, String> itFeed = {
           'before the newest journal are not known.':
       'Nessun voucher, multa o taglia in questa sessione. I voucher delle '
       'sessioni precedenti al journal più recente non sono noti.',
+  'unconfirmed': 'non confermato',
   'fine {credits}': 'multa {credits}',
   'bounty {credits}': 'taglia {credits}',
   'Assault': 'Aggressione',

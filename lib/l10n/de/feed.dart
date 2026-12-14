@@ -93,6 +93,7 @@ const Map<String, String> deFeed = {
   'Nobody has a bounty on you.': 'Auf dich ist kein Kopfgeld ausgesetzt.',
   'No vouchers, fines or bounties in this session. Vouchers from sessions before the newest journal are not known.':
       'Keine Gutscheine, Strafen oder Kopfgelder in dieser Sitzung. Gutscheine aus Sitzungen vor dem neuesten Journal sind nicht bekannt.',
+  'unconfirmed': 'unbestätigt',
   'fine {credits}': 'Strafe {credits}',
   'bounty {credits}': 'Kopfgeld {credits}',
   'Assault': 'Angriff',

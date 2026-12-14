@@ -97,6 +97,7 @@ const Map<String, String> frFeed = {
       'Aucun bon, aucune amende ni prime pendant cette session. Les bons '
       'des sessions antérieures au journal le plus récent ne sont pas '
       'connus.',
+  'unconfirmed': 'non confirmé',
   'fine {credits}': 'amende {credits}',
   'bounty {credits}': 'prime {credits}',
   'Assault': 'Agression',
