@@ -5,7 +5,10 @@ import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show Timer;
 import 'dart:io' show Platform;
 
+import 'package:edna/nav_structure.dart';
+import 'package:edna/network/client_display.dart';
 import 'package:edna/network/mdns_manager.dart';
+import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart' show isWebFingerprint;
@@ -61,7 +64,10 @@ class PairedClientsList extends StatelessWidget {
                 [
                   if (_osOfClient(client) case final os?)
                     operatingSystemName(os),
-                  client.id,
+                  if (client.display.isPinned)
+                    describePin(client.display)
+                  else
+                    client.id,
                 ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -75,6 +81,16 @@ class PairedClientsList extends StatelessWidget {
                     LinkBadge(LinkBadgeState.up, tr('Connected'))
                   else
                     LinkBadge(LinkBadgeState.idle, tr('Not connected')),
+                  IconButton(
+                    key: ValueKey('client-display-${client.id}'),
+                    icon: const Icon(Icons.phonelink_setup),
+                    tooltip: tr('What this device shows'),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (final context) =>
+                          ClientDisplayDialog(clientId: client.id),
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.link_off),
                     tooltip: tr('Unpair'),
@@ -100,6 +116,140 @@ class PairedClientsList extends StatelessWidget {
               label: Text(tr('Pair new device')),
               onPressed: () => showPairingModeDialog(context),
             ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// The pages a client can be pinned to, in words: the section, or the
+/// section and the page.
+String describePin(final ClientDisplay display) {
+  final section = display.pinnedSection;
+  if (section == null) return tr('Whole app');
+  final title = sectionTitle(section, PlayerLocation.unknown);
+  final items = navItems[section]!;
+  final page = display.page;
+  if (page == null) return tr('{section}: all pages', {'section': title});
+  if (items.length < 2) return title;
+  final item = items.firstWhere((final i) => i.page == page);
+  return '$title › ${tr(item.label)}';
+}
+
+/// Chooses what the paired client [clientId] shows, see [ClientDisplay]: the
+/// whole app, one section or one page, and how its screen is held. Takes
+/// effect at once, also on the client if it is connected.
+class ClientDisplayDialog extends StatelessWidget {
+  const ClientDisplayDialog({super.key, required this.clientId});
+
+  final String clientId;
+
+  /// Every choice of pages: the whole app, then per section the section -
+  /// if it has more than one page - and each of its pages.
+  static List<ClientDisplay> get _pins => [
+    ClientDisplay.standard,
+    for (final section in NavSection.values) ...[
+      if (navItems[section]!.length > 1) ClientDisplay(section: section),
+      for (final item in navItems[section]!) ClientDisplay(page: item.page),
+    ],
+  ];
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: EdnaTrust(),
+    builder: (final context, _) {
+      final client = EdnaTrust().clients
+          .where((final c) => c.id == clientId)
+          .firstOrNull;
+      if (client == null) return const SizedBox.shrink();
+      final display = client.display;
+      void choose(final ClientDisplay chosen) =>
+          EdnaTrust().setClientDisplay(clientId, chosen);
+      final pin = ClientDisplay(section: display.section, page: display.page);
+      return AlertDialog(
+        title: Text(client.name),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('Shows')),
+              DropdownButton<ClientDisplay>(
+                key: const ValueKey('client-pin'),
+                isExpanded: true,
+                value: pin,
+                items: [
+                  for (final option in _pins)
+                    DropdownMenuItem(
+                      value: option,
+                      child: Text(
+                        describePin(option),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (final chosen) {
+                  if (chosen == null) return;
+                  choose(
+                    ClientDisplay(
+                      section: chosen.section,
+                      page: chosen.page,
+                      orientation: display.orientation,
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr(
+                  'Pinned to a section, the device shows only its pages; '
+                  'pinned to a page, it shows no navigation at all. Its '
+                  'preferences and its information stay reachable.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              Text(tr('Screen orientation')),
+              const SizedBox(height: 8),
+              SegmentedButton<ClientOrientation>(
+                key: const ValueKey('client-orientation'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: ClientOrientation.auto,
+                    label: Text(tr('Device decides')),
+                  ),
+                  ButtonSegment(
+                    value: ClientOrientation.portrait,
+                    icon: const Icon(Icons.stay_current_portrait),
+                    label: Text(tr('Portrait')),
+                  ),
+                  ButtonSegment(
+                    value: ClientOrientation.landscape,
+                    icon: const Icon(Icons.stay_current_landscape),
+                    label: Text(tr('Landscape')),
+                  ),
+                ],
+                selected: {display.orientation},
+                onSelectionChanged: (final chosen) =>
+                    choose(display.withOrientation(chosen.single)),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr(
+                  'Phones and tablets hold their screen this way; browsers '
+                  'only in fullscreen, desktop windows not at all.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('Close')),
           ),
         ],
       );

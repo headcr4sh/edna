@@ -1,3 +1,4 @@
+import 'package:edna/network/client_display.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/websocket_server.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
@@ -38,5 +39,38 @@ void main() {
     );
     await tester.runAsync(() => WebsocketServer().stop());
     handle.dispose();
+  });
+
+  testWidgets('the server chooses what a paired client shows', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.runAsync(() async {
+      await EdnaTrust().initialize();
+      await EdnaTrust().rememberClient(
+        const PairedPeer(id: 'tablet', name: 'Tablet', fingerprint: 'f'),
+      );
+    });
+    addTearDown(() => EdnaTrust().forgetClient('tablet'));
+    await tester.pumpWidget(
+      const MaterialApp(home: ClientDisplayDialog(clientId: 'tablet')),
+    );
+    ClientDisplay display() =>
+        EdnaTrust().clients.singleWhere((c) => c.id == 'tablet').display;
+
+    await tester.tap(find.byKey(const ValueKey('client-pin')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CMDR › Missions').last);
+    await tester.pumpAndSettle();
+    expect(display(), const ClientDisplay(page: 'missions'));
+
+    await tester.tap(find.text('Landscape'));
+    await tester.pumpAndSettle();
+    expect(
+      display(),
+      const ClientDisplay(
+        page: 'missions',
+        orientation: ClientOrientation.landscape,
+      ),
+    );
+    expect(find.text('CMDR › Missions'), findsOneWidget);
   });
 }

@@ -6,6 +6,7 @@ import 'package:edna/colonisation/colonisation_tracker.dart'
 import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkOp;
 import 'package:edna/hostile/hostile_model.dart' show HostileOp;
 import 'package:edna/galaxy_map/planned_route.dart' show PlannerOp;
+import 'package:edna/network/client_display.dart' show ClientDisplay;
 import 'package:edna/player_journal/status.dart' show Status;
 
 /// Protocol of the WebSocket connection between E.D.N.A. server and client
@@ -16,7 +17,8 @@ import 'package:edna/player_journal/status.dart' show Status;
 ///  * server to client: [GameStateMessage]s, the complete state of the game -
 ///    sent on connecting and after every change - and [AuthStateMessage]s, the
 ///    state of the Frontier login of the server. Player journal events are not
-///    sent: clients never see them, only the state they lead to.
+///    sent: clients never see them, only the state they lead to. And a
+///    [ClientDisplayMessage] for each client alone: what it is to show.
 ///  * client to server: [KeyPressMessage]s, asking the server to trigger an
 ///    action for the player. The server resolves the action against the key
 ///    bindings of the machine Elite Dangerous runs on and emits the key press
@@ -49,6 +51,9 @@ class Protocol {
 
   /// The operating system of a device, see `ednaOperatingSystem`.
   static const String osField = 'os';
+
+  /// The value of [typeField] for [ClientDisplayMessage]s.
+  static const String clientDisplayType = 'clientDisplay';
 
   /// The value of [typeField] for [KeyPressMessage]s.
   static const String keyPressType = 'keyPress';
@@ -220,6 +225,29 @@ final class DeviceNameMessage {
     return name is String && name.trim().isNotEmpty
         ? DeviceNameMessage(name, os: os is String ? os : null)
         : null;
+  }
+}
+
+/// Tells a client what to show, as chosen for it on the server, see
+/// [ClientDisplay]: on connecting and whenever it is changed there.
+final class ClientDisplayMessage {
+  const ClientDisplayMessage(this.display);
+
+  final ClientDisplay display;
+
+  String encode() => jsonEncode(<String, Object?>{
+    Protocol.typeField: Protocol.clientDisplayType,
+    ...display.toJson(),
+  });
+
+  /// Decodes [message], `null` if it is not what a client is to show.
+  static ClientDisplayMessage? tryDecode(final String message) {
+    final decoded = _jsonObject(message);
+    if (decoded == null ||
+        decoded[Protocol.typeField] != Protocol.clientDisplayType) {
+      return null;
+    }
+    return ClientDisplayMessage(ClientDisplay.fromJson(decoded));
   }
 }
 

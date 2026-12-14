@@ -303,4 +303,17 @@ const Map<String, String> frNetwork = {
   'E.D.N.A. {latest} is available; this is {version}.':
       'E.D.N.A. {latest} est disponible ; cette version est la {version}.',
   'Dismiss': 'Masquer',
+  // What a paired client shows.
+  'What this device shows': 'Ce que cet appareil affiche',
+  'Whole app': 'Application entière',
+  '{section}: all pages': '{section} : toutes les pages',
+  'Shows': 'Affiche',
+  'Pinned to a section, the device shows only its pages; pinned to a page, it shows no navigation at all. Its preferences and its information stay reachable.':
+      'Épinglé à une section, l\'appareil n\'affiche que ses pages ; épinglé à une page, il n\'affiche aucune navigation. Ses préférences et ses informations restent accessibles.',
+  'Screen orientation': 'Orientation de l\'écran',
+  'Device decides': 'L\'appareil décide',
+  'Portrait': 'Portrait',
+  'Landscape': 'Paysage',
+  'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
+      'Les téléphones et tablettes orientent leur écran ainsi ; les navigateurs seulement en plein écran, les fenêtres de bureau jamais.',
 };

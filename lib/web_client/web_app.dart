@@ -39,6 +39,8 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/adaptive_shell.dart';
 import 'package:edna/nav_structure.dart';
+import 'package:edna/network/client_display.dart';
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/navigation.dart';
 import 'package:edna/news/frontier_news_page.dart' show FrontierNewsPage;
 import 'package:edna/news/news_page.dart' show GalnetNewsPage;
@@ -296,6 +298,12 @@ class _WebShellState extends State<WebShell> {
     widget.connection.addListener(_check);
     SessionStorage().addListener(_check);
     pageRequest.addListener(_onPageRequest);
+    clientDisplay.addListener(_onClientDisplay);
+    // Pinned as remembered from the start, see `main`.
+    _selected = navPageId(
+      clientDisplay.value.constrain(_selected, _sectionMemory),
+    );
+    applyClientOrientation(clientDisplay.value.orientation);
     // Follows the browser in and out of fullscreen, see `FullscreenButton`.
     FullscreenKey.install();
   }
@@ -305,7 +313,19 @@ class _WebShellState extends State<WebShell> {
     final page = pageRequest.value;
     if (page == null || !mounted) return;
     pageRequest.value = null;
-    setState(() => _selected = page);
+    // A browser pinned by its server stays where it was pinned.
+    if (clientDisplay.value.allows(page)) setState(() => _selected = page);
+  }
+
+  /// The server chose what this browser shows, see [ClientDisplay]: it goes
+  /// there, holds the screen as told, and remembers it for its next start.
+  void _onClientDisplay() {
+    final display = clientDisplay.value;
+    applyClientOrientation(display.orientation);
+    EdnaAppSettings().rememberedDisplay = rememberDisplay(display, webServer);
+    if (!mounted) return;
+    final page = navPageId(display.constrain(_selected, _sectionMemory));
+    if (page != _selected) _select(page);
   }
 
   @override
@@ -313,6 +333,7 @@ class _WebShellState extends State<WebShell> {
     widget.connection.removeListener(_check);
     SessionStorage().removeListener(_check);
     pageRequest.removeListener(_onPageRequest);
+    clientDisplay.removeListener(_onClientDisplay);
     FullscreenKey.uninstall();
     super.dispose();
   }
@@ -544,12 +565,35 @@ class _WebShellState extends State<WebShell> {
     if (name != null) await widget.connection.rename(name);
   }
 
+  /// What can be done about this browser: in the navigation, or - while the
+  /// server hides it, see [ClientDisplay] - behind the preferences button.
+  List<Widget> _browserTiles(final VoidCallback close) => [
+    ListTile(
+      leading: const Icon(Icons.edit),
+      title: Text(tr('Rename this browser')),
+      subtitle: Text(widget.connection.deviceName),
+      onTap: () {
+        close();
+        _rename();
+      },
+    ),
+    ListTile(
+      leading: const Icon(Icons.link_off),
+      title: Text(tr('Forget this pairing')),
+      onTap: () {
+        close();
+        widget.connection.forget();
+      },
+    ),
+  ];
+
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       widget.connection,
       SessionStorage(),
       PlayerJournal(),
+      clientDisplay,
     ]),
     builder: (final context, _) {
       final page = _page(_selected);
@@ -557,6 +601,7 @@ class _WebShellState extends State<WebShell> {
           ? PlayerJournal().status.location
           : PlayerLocation.unknown;
       final connected = widget.connection.state == WebLinkState.connected;
+      final display = clientDisplay.value;
       final running = SessionStorage().isGameRunning;
       // The page of the visitor needs the game, and the game does not run: say
       // so, as the app does, instead of showing another page.
@@ -580,44 +625,54 @@ class _WebShellState extends State<WebShell> {
                 ),
               ),
             ),
+            if (!display.showsSections)
+              IconButton(
+                key: const ValueKey('preferences-button'),
+                icon: const Icon(Icons.settings_outlined),
+                tooltip: tr('Preferences'),
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  builder: (final sheet) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: _browserTiles(() => Navigator.pop(sheet)),
+                    ),
+                  ),
+                ),
+              ),
             const FullscreenButton(),
           ],
         ),
-        bottomNavigationBar: subNavigationBar(
-          currentPage: _selected,
-          location: location,
-          onPage: _select,
-        ),
-        navigation: Builder(
-          builder: (final context) => EdnaSectionNavigation(
-            currentPage: _selected,
-            location: location,
-            header: connected
-                ? const EdnaDrawerHeader()
-                : EdnaDrawerHeader(notice: tr('No connection to the server')),
-            onSection: (section) => _select(_sectionMemory.pageFor(section)),
-            trailing: [
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.edit),
-                title: Text(tr('Rename this browser')),
-                subtitle: Text(widget.connection.deviceName),
-                onTap: () {
-                  Scaffold.maybeOf(context)?.closeDrawer();
-                  _rename();
-                },
+        bottomNavigationBar: display.showsPages
+            ? subNavigationBar(
+                currentPage: _selected,
+                location: location,
+                onPage: _select,
+              )
+            : null,
+        // Pinned to a section or a page by its server, a browser has no
+        // sections to choose from, see `ClientDisplay`.
+        navigation: !display.showsSections
+            ? null
+            : Builder(
+                builder: (final context) => EdnaSectionNavigation(
+                  currentPage: _selected,
+                  location: location,
+                  header: connected
+                      ? const EdnaDrawerHeader()
+                      : EdnaDrawerHeader(
+                          notice: tr('No connection to the server'),
+                        ),
+                  onSection: (section) =>
+                      _select(_sectionMemory.pageFor(section)),
+                  trailing: [
+                    const Divider(),
+                    ..._browserTiles(
+                      () => Scaffold.maybeOf(context)?.closeDrawer(),
+                    ),
+                  ],
+                ),
               ),
-              ListTile(
-                leading: const Icon(Icons.link_off),
-                title: Text(tr('Forget this pairing')),
-                onTap: () {
-                  Scaffold.maybeOf(context)?.closeDrawer();
-                  widget.connection.forget();
-                },
-              ),
-            ],
-          ),
-        ),
         body: Column(
           children: [
             if (!connected)

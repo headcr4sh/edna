@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 const double permanentNavigationWidth = 900;
 
 /// A page with its navigation: a [drawer] on narrow screens, a permanent side
-/// panel on wide ones.
+/// panel on wide ones; neither without [navigation], see `ClientDisplay`.
 ///
 /// The [navigation] widget is used for both, so closing the drawer from inside
 /// of it must tolerate there being none, see `Scaffold.maybeOf`.
@@ -19,7 +19,7 @@ class AdaptiveShell extends StatelessWidget {
     super.key,
     required this.appBar,
     required this.body,
-    required this.navigation,
+    this.navigation,
     this.navigationWidth = 320,
     this.bottomNavigationBar,
     this.pageKey,
@@ -31,7 +31,7 @@ class AdaptiveShell extends StatelessWidget {
 
   final PreferredSizeWidget appBar;
   final Widget body;
-  final Widget navigation;
+  final Widget? navigation;
   final double navigationWidth;
 
   /// The navigation inside of a section, below the page.
@@ -54,6 +54,7 @@ class AdaptiveShell extends StatelessWidget {
       ),
     );
     final appBar = HudAppBar(child: this.appBar);
+    final navigation = this.navigation;
     final wide = size.width >= permanentNavigationWidth;
     if (!wide) {
       return Scaffold(
@@ -65,25 +66,29 @@ class AdaptiveShell extends StatelessWidget {
     }
     return Row(
       children: [
-        SizedBox(
-          width: navigationWidth,
-          // A drawer slides over the page and has rounded edges for it; a
-          // panel which is always there is flat and sits flush.
-          child: Theme(
-            data: Theme.of(context).copyWith(
-              drawerTheme: const DrawerThemeData(
-                shape: RoundedRectangleBorder(),
-                elevation: 0,
+        if (navigation != null)
+          SizedBox(
+            width: navigationWidth,
+            // A drawer slides over the page and has rounded edges for it; a
+            // panel which is always there is flat and sits flush.
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                drawerTheme: const DrawerThemeData(
+                  shape: RoundedRectangleBorder(),
+                  elevation: 0,
+                ),
+                navigationDrawerTheme: const NavigationDrawerThemeData(
+                  elevation: 0,
+                ),
               ),
-              navigationDrawerTheme: const NavigationDrawerThemeData(
-                elevation: 0,
-              ),
+              // Always there: its entries do not slide in on every page.
+              child: HudStaggerScope(enabled: false, child: navigation),
             ),
-            // Always there: its entries do not slide in on every page.
-            child: HudStaggerScope(enabled: false, child: navigation),
           ),
-        ),
+        // Keyed, so that the page keeps its state - and its snack bars - when
+        // the navigation comes or goes.
         Expanded(
+          key: const ValueKey('page'),
           child: Scaffold(
             appBar: appBar,
             body: body,

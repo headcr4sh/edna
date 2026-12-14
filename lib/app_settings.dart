@@ -56,6 +56,7 @@ const _telemetryLogsKey = 'telemetry.logs';
 const _telemetryMetricsKey = 'telemetry.metrics';
 const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
+const _displayRememberedKey = 'network.rememberedDisplay';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
@@ -723,6 +724,23 @@ class EdnaAppSettings with ChangeNotifier {
     final text = jsonEncode(value);
     if (_preferences.getString(_hudRememberedKey) == text) return;
     unawaited(_preferences.setString(_hudRememberedKey, text));
+  }
+
+  /// What this client was told to show last, see `rememberDisplay`.
+  String? get rememberedDisplay =>
+      _isInitialized ? _preferences.getString(_displayRememberedKey) : null;
+
+  /// Remembers [value] quietly: nothing else changes with it.
+  set rememberedDisplay(final String? value) {
+    if (!_isInitialized ||
+        value == _preferences.getString(_displayRememberedKey)) {
+      return;
+    }
+    unawaited(
+      value == null
+          ? _preferences.remove(_displayRememberedKey)
+          : _preferences.setString(_displayRememberedKey, value),
+    );
   }
 
   /// Whether a server instance lets AI assistants on this computer read the

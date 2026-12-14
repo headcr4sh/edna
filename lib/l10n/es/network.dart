@@ -300,4 +300,17 @@ const Map<String, String> esNetwork = {
   'E.D.N.A. {latest} is available; this is {version}.':
       'E.D.N.A. {latest} está disponible; esta es la {version}.',
   'Dismiss': 'Descartar',
+  // What a paired client shows.
+  'What this device shows': 'Lo que muestra este dispositivo',
+  'Whole app': 'Toda la aplicación',
+  '{section}: all pages': '{section}: todas las páginas',
+  'Shows': 'Muestra',
+  'Pinned to a section, the device shows only its pages; pinned to a page, it shows no navigation at all. Its preferences and its information stay reachable.':
+      'Fijado a una sección, el dispositivo solo muestra sus páginas; fijado a una página, no muestra ninguna navegación. Sus preferencias y su información siguen accesibles.',
+  'Screen orientation': 'Orientación de la pantalla',
+  'Device decides': 'Decide el dispositivo',
+  'Portrait': 'Vertical',
+  'Landscape': 'Horizontal',
+  'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
+      'Los teléfonos y tabletas orientan su pantalla así; los navegadores solo en pantalla completa, las ventanas de escritorio nunca.',
 };

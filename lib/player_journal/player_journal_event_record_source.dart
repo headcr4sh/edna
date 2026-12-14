@@ -1,3 +1,4 @@
+import 'package:edna/network/client_display.dart' show clientDisplay;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:async' show Completer, Stream, Timer, unawaited;
 import 'dart:io' show Directory, File, FileSystemException, WebSocket;
@@ -12,6 +13,7 @@ import 'package:edna/data/remote_data.dart' show DataChannel;
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/network/protocol.dart'
     show
+        ClientDisplayMessage,
         HostileRequestMessage,
         AuthRequest,
         AuthRequestMessage,
@@ -642,6 +644,11 @@ class WebsocketPlayerJournalEventRecordSource
           isClient: false,
         ),
       );
+      return;
+    }
+    final display = ClientDisplayMessage.tryDecode(message);
+    if (display != null) {
+      clientDisplay.value = display.display;
       return;
     }
     final state = GameStateMessage.tryDecode(message);

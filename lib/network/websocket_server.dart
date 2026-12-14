@@ -27,8 +27,10 @@ import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/state_sections.dart' show StateSections;
 import 'package:edna/debug/log_store.dart' show LogStore;
+import 'package:edna/network/client_display.dart' show ClientDisplay;
 import 'package:edna/network/protocol.dart'
     show
+        ClientDisplayMessage,
         HostileRequestMessage,
         AuthRequest,
         AuthRequestMessage,
@@ -116,7 +118,11 @@ class WebsocketServer {
     connectionChanges.value++;
   }
 
+  /// What every connected client was told to show, see [_tellDisplays].
+  final Map<WebSocket, ClientDisplay> _displays = {};
+
   void _untrack(final WebSocket socket) {
+    _displays.remove(socket);
     final known = _clients.remove(socket);
     final named = _clientFingerprints.remove(socket) != null;
     if (known || named) connectionChanges.value++;
@@ -387,7 +393,7 @@ class WebsocketServer {
             'E.D.N.A. WS: client connected: ${request.connectionInfo?.remoteAddress.address}',
           );
 
-          _greet(socket);
+          _greet(socket, client.fingerprint);
 
           socket.listen(
             (final message) =>
@@ -444,13 +450,15 @@ class WebsocketServer {
   }
 
   /// A client has to know the state of the game and the login of the player
-  /// from the start on, and not only from the next change of it.
-  void _greet(final WebSocket socket) {
+  /// from the start on, and not only from the next change of it; and what it
+  /// is to show, see [ClientDisplay].
+  void _greet(final WebSocket socket, final String fingerprint) {
     _lastDeviceName = EdnaTrust().deviceName;
     _sendTo(
       socket,
       DeviceNameMessage(_lastDeviceName!, os: ednaOperatingSystem()).encode(),
     );
+    _tellDisplay(socket, fingerprint);
     _sendTo(socket, currentGameState().encode());
     final authState = _lastAuthState;
     if (authState != null) {
@@ -641,7 +649,7 @@ class WebsocketServer {
         stopWaiting();
         _track(socket, candidate);
         debugPrint('E.D.N.A. WS: web browser connected');
-        _greet(socket);
+        _greet(socket, candidate);
       },
       onDone: forget,
       onError: (final Object error) {
@@ -785,9 +793,23 @@ class WebsocketServer {
     await request.response.close();
   }
 
-  /// Reacts to changes of who is paired and of the name of this device.
+  /// Tells the client on [socket] what to show, unless it knows already.
+  void _tellDisplay(final WebSocket socket, final String fingerprint) {
+    final display =
+        EdnaTrust().clientByFingerprint(fingerprint)?.display ??
+        ClientDisplay.standard;
+    if (_displays[socket] == display) return;
+    _displays[socket] = display;
+    _sendTo(socket, ClientDisplayMessage(display).encode());
+  }
+
+  /// Reacts to changes of who is paired, of what they show and of the name of
+  /// this device.
   void _onTrustChanged() {
     _dropUnpairedClients();
+    for (final entry in _clientFingerprints.entries.toList()) {
+      _tellDisplay(entry.key, entry.value);
+    }
     final name = EdnaTrust().deviceName;
     if (name != _lastDeviceName) {
       _lastDeviceName = name;
@@ -1069,6 +1091,7 @@ class WebsocketServer {
     EdnaTrust().removeListener(_onTrustChanged);
     stopPairing();
     _clientFingerprints.clear();
+    _displays.clear();
     connectionChanges.value++;
     _tlsContext = null;
     SessionStorage().removeListener(_broadcastGameState);

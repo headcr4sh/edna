@@ -297,4 +297,17 @@ const Map<String, String> deNetwork = {
   'E.D.N.A. {latest} is available; this is {version}.':
       'E.D.N.A. {latest} ist verfügbar; dies ist {version}.',
   'Dismiss': 'Ausblenden',
+  // What a paired client shows.
+  'What this device shows': 'Was dieses Gerät zeigt',
+  'Whole app': 'Ganze App',
+  '{section}: all pages': '{section}: alle Seiten',
+  'Shows': 'Zeigt',
+  'Pinned to a section, the device shows only its pages; pinned to a page, it shows no navigation at all. Its preferences and its information stay reachable.':
+      'An einen Bereich geheftet, zeigt das Gerät nur dessen Seiten; an eine Seite geheftet, zeigt es gar keine Navigation. Seine Einstellungen und Informationen bleiben erreichbar.',
+  'Screen orientation': 'Bildschirmausrichtung',
+  'Device decides': 'Gerät entscheidet',
+  'Portrait': 'Hochformat',
+  'Landscape': 'Querformat',
+  'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
+      'Smartphones und Tablets halten ihren Bildschirm so; Browser nur im Vollbild, Desktop-Fenster gar nicht.',
 };

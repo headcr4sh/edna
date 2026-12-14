@@ -175,7 +175,7 @@ void main() {
     expect(messages.hasListener, isFalse);
     browser.add(WebAuthMessage(token).encode());
     final seen = <String>[];
-    await for (final m in messages.stream.take(2)) {
+    await for (final m in messages.stream.take(3)) {
       seen.add(m);
     }
     expect(seen.any((m) => GameStateMessage.tryDecode(m) != null), isTrue);
