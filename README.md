@@ -148,6 +148,20 @@ busctl --user get-property com.cathive.edna.GameState \
   /com/cathive/edna/GameState com.cathive.edna.GameState1 StarSystem
 ```
 
+## Windows
+
+Download `edna-windows-x64-….msi` from the latest release and open it: it
+installs E.D.N.A. in `Program Files\EDNA` with an entry in the Start
+menu. A newer installer replaces the installed version; uninstalling (Settings
+> Apps) leaves the data of E.D.N.A. in `%LOCALAPPDATA%\edna` alone. The
+installer is not signed, so Windows SmartScreen asks first: "More info", then
+"Run anyway". The `.zip` of the release is the same program, to unpack
+anywhere and start `edna.exe` from.
+
+If E.D.N.A. does not start, `%LOCALAPPDATA%\edna\startup.log` tells what it did
+until then. Started from a command prompt, `edna.exe` prints its log there as
+well.
+
 ## Android
 
 From 0.18.0 on, the APKs of the releases are signed with the release key of

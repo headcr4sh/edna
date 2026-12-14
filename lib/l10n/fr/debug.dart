@@ -86,4 +86,19 @@ const Map<String, String> frDebug = {
       'Le journal du serveur E.D.N.A., tel qu’il l’envoie.',
   'The log of the server cannot be read: {error}':
       'Le journal du serveur ne peut pas être lu : {error}',
+  // The start of E.D.N.A.
+  'Reading the identity of this device':
+      'Lecture de l\'identité de cet appareil',
+  'Loading the preferences': 'Chargement des préférences',
+  'Opening the log': 'Ouverture du journal',
+  'Checking whether this version may run':
+      'Vérification que cette version peut fonctionner',
+  'Preparing the pages': 'Préparation des pages',
+  'This takes longer than it should.': 'Cela prend plus de temps que prévu.',
+  'E.D.N.A. could not start.': 'E.D.N.A. n’a pas pu démarrer.',
+  'Failed while: {step}': 'Échec lors de : {step}',
+  'The startup log tells what happened. Please send it along when you report the problem:':
+      'Le journal de démarrage indique ce qui s’est passé. Merci de le joindre lorsque vous signalez le problème :',
+  'Copy details': 'Copier les détails',
+  'Copied.': 'Copié.',
 };

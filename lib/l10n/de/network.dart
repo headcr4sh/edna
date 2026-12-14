@@ -310,4 +310,9 @@ const Map<String, String> deNetwork = {
   'Landscape': 'Querformat',
   'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
       'Smartphones und Tablets halten ihren Bildschirm so; Browser nur im Vollbild, Desktop-Fenster gar nicht.',
+  // Why the server does not run.
+  'Port {port} is used by another program, most likely another E.D.N.A. that is still running. Quit it and start E.D.N.A. again.':
+      'Port {port} wird von einem anderen Programm benutzt, höchstwahrscheinlich von einem anderen E.D.N.A., das noch läuft. Beende es und starte E.D.N.A. neu.',
+  'The server cannot listen at port {port}: {error}':
+      'Der Server kann nicht an Port {port} lauschen: {error}',
 };

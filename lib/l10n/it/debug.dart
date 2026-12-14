@@ -88,4 +88,19 @@ const Map<String, String> itDebug = {
       'Il log del server E.D.N.A., così come lo invia.',
   'The log of the server cannot be read: {error}':
       'Il log del server non può essere letto: {error}',
+  // The start of E.D.N.A.
+  'Reading the identity of this device':
+      'Lettura dell\'identità di questo dispositivo',
+  'Loading the preferences': 'Caricamento delle preferenze',
+  'Opening the log': 'Apertura del registro',
+  'Checking whether this version may run':
+      'Verifica che questa versione possa essere eseguita',
+  'Preparing the pages': 'Preparazione delle pagine',
+  'This takes longer than it should.': 'Ci sta mettendo più del dovuto.',
+  'E.D.N.A. could not start.': 'E.D.N.A. non è riuscito ad avviarsi.',
+  'Failed while: {step}': 'Non riuscito durante: {step}',
+  'The startup log tells what happened. Please send it along when you report the problem:':
+      'Il registro di avvio dice cosa è successo. Invialo quando segnali il problema:',
+  'Copy details': 'Copia i dettagli',
+  'Copied.': 'Copiato.',
 };

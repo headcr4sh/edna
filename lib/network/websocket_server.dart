@@ -203,6 +203,12 @@ class WebsocketServer {
   static InternetAddress? bindAddress;
 
   bool get isRunning => _server != null;
+
+  /// Why the server does not run although it was started, in words for the
+  /// player; `null` while it runs or was not started. Changes are told by
+  /// [connectionChanges].
+  String? get startFailure => _startFailure;
+  String? _startFailure;
   int? get port => _server?.port;
 
   /// The port that clients may use to reach this instance manually, i.e.
@@ -304,7 +310,19 @@ class WebsocketServer {
       }
     } catch (e) {
       // The player reads about it at the Frontier login, which needs this
-      // port, see `FrontierAuth._redirectUri`.
+      // port, see `FrontierAuth._redirectUri`, and where devices are paired.
+      _startFailure = e is SocketException && _isAddressInUse(e)
+          ? tr(
+              'Port {port} is used by another program, most likely another '
+              'E.D.N.A. that is still running. Quit it and start E.D.N.A. '
+              'again.',
+              {'port': listenPort},
+            )
+          : tr('The server cannot listen at port {port}: {error}', {
+              'port': listenPort,
+              'error': e,
+            });
+      connectionChanges.value++;
       app.log(
         'The E.D.N.A. server cannot listen at port $listenPort - '
         'most likely another program uses it - and does not run: $e',
@@ -315,6 +333,7 @@ class WebsocketServer {
     }
 
     _server = server;
+    _startFailure = null;
     connectionChanges.value++;
     webClient = WebClientAssets.locate();
     debugPrint(
@@ -448,6 +467,11 @@ class WebsocketServer {
       }
     });
   }
+
+  /// Whether [e] says that another program listens at the port already:
+  /// `EADDRINUSE` on Linux (98), macOS (48) and Windows (10048).
+  static bool _isAddressInUse(final SocketException e) =>
+      const {98, 48, 10048}.contains(e.osError?.errorCode);
 
   /// A client has to know the state of the game and the login of the player
   /// from the start on, and not only from the next change of it; and what it
@@ -1088,6 +1112,7 @@ class WebsocketServer {
   });
 
   Future<void> _stop() async {
+    _startFailure = null;
     EdnaTrust().removeListener(_onTrustChanged);
     stopPairing();
     _clientFingerprints.clear();

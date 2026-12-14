@@ -93,4 +93,19 @@ const Map<String, String> esDebug = {
       'El registro del servidor E.D.N.A., tal como lo envía.',
   'The log of the server cannot be read: {error}':
       'No se puede leer el registro del servidor: {error}',
+  // The start of E.D.N.A.
+  'Reading the identity of this device':
+      'Leyendo la identidad de este dispositivo',
+  'Loading the preferences': 'Cargando las preferencias',
+  'Opening the log': 'Abriendo el registro',
+  'Checking whether this version may run':
+      'Comprobando si esta versión puede ejecutarse',
+  'Preparing the pages': 'Preparando las páginas',
+  'This takes longer than it should.': 'Esto tarda más de lo que debería.',
+  'E.D.N.A. could not start.': 'E.D.N.A. no pudo iniciarse.',
+  'Failed while: {step}': 'Falló durante: {step}',
+  'The startup log tells what happened. Please send it along when you report the problem:':
+      'El registro de inicio indica lo que pasó. Envíalo cuando informes del problema:',
+  'Copy details': 'Copiar detalles',
+  'Copied.': 'Copiado.',
 };

@@ -313,4 +313,9 @@ const Map<String, String> esNetwork = {
   'Landscape': 'Horizontal',
   'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
       'Los teléfonos y tabletas orientan su pantalla así; los navegadores solo en pantalla completa, las ventanas de escritorio nunca.',
+  // Why the server does not run.
+  'Port {port} is used by another program, most likely another E.D.N.A. that is still running. Quit it and start E.D.N.A. again.':
+      'El puerto {port} lo usa otro programa, muy probablemente otro E.D.N.A. que sigue en marcha. Ciérralo y vuelve a iniciar E.D.N.A.',
+  'The server cannot listen at port {port}: {error}':
+      'El servidor no puede escuchar en el puerto {port}: {error}',
 };

@@ -20,7 +20,9 @@ import './init_nonweb.dart'
 import './app.dart' show EdnaApp;
 import './navigation.dart' show pageArgument, requestDesktopPage;
 import './app_blocked.dart' show EdnaBlockedApp;
-import './l10n/tr.dart' show TrLocale;
+import './l10n/tr.dart' show TrLocale, tr;
+import './startup_screen.dart' show EdnaStartingApp, StartupProgress;
+import 'package:edna/debug/startup_log.dart' show StartupLog;
 import './network/client_versions.dart' show ClientVersions;
 import './network/network.dart' show MdnsManager;
 import './network/trust.dart' show EdnaTrust;
@@ -28,25 +30,62 @@ import './network/websocket_server.dart' show WebsocketServer;
 
 Future<void> main(final List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Everything said while starting, as text, from the first line on: a start
+  // which fails before the app shows anything can be looked into.
+  final startupLog = StartupLog.begin(args);
+  // From the start: everything said and every error, see the debug page.
+  installLogCapture();
+  // Something on screen right away, and what went wrong if a step fails: not
+  // a white window.
+  final progress = StartupProgress(logPath: startupLog?.file.path);
+  runApp(EdnaStartingApp(progress: progress));
+  try {
+    final app = await _start(args, progress);
+    runApp(app);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => startupLog?.end('Started: the first frame is drawn.'),
+    );
+  } on Object catch (error, stack) {
+    progress.fail(error, stack);
+  }
+}
+
+/// Starts what the app needs, step by step, see [StartupProgress.run], and
+/// returns the app to show.
+Future<Widget> _start(
+  final List<String> args,
+  final StartupProgress progress,
+) async {
   // `edna --page <id>`: the page to start on. Once running, the runner sends
   // it over `edna/window` instead, see `EdnaApp`.
   final page = pageArgument(args);
   if (page != null) requestDesktopPage(page);
-  // From the start: everything said and every error, see the debug page.
-  installLogCapture();
   // Who this instance is has to be known before any server or client starts.
-  await EdnaTrust().initialize();
+  await progress.run(
+    tr('Reading the identity of this device'),
+    () => EdnaTrust().initialize(),
+  );
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
     // Where the SQLite caches of a client live.
     mobileDataDirectory = await getDatabasesPath();
   }
   // The size the player allows the log is known before it is opened: a
   // smaller default would cut down a larger log.
-  final settings = await EdnaAppSettings().initialize();
-  await useLogDatabase(maxBytes: settings.logMaxBytes);
+  final settings = await progress.run(
+    tr('Loading the preferences'),
+    () => EdnaAppSettings().initialize(),
+  );
+  TrLocale.language = settings.locale?.languageCode;
+  await progress.run(
+    tr('Opening the log'),
+    () => useLogDatabase(maxBytes: settings.logMaxBytes),
+  );
   // Before anything talks to anybody: whether this version may run at all.
   final versions = ClientVersions.instance;
-  await versions.check();
+  await progress.run(
+    tr('Checking whether this version may run'),
+    versions.check,
+  );
   // Switched off while running: the services of this instance stop too.
   versions.blocked.addListener(() {
     if (!versions.blocked.value) return;
@@ -55,23 +94,21 @@ Future<void> main(final List<String> args) async {
     unawaited(MdnsManager.instance.stop());
   });
   versions.watch();
-  if (versions.blocked.value) {
-    TrLocale.language = settings.locale?.languageCode;
-    runApp(const EdnaBlockedApp());
-    return;
-  }
-  app.log(
-    'Performing platform-specific pre-launch configuration',
-    name: 'main',
-  );
-  configureApp();
-  // Phones and tablets: hide status and navigation bars. Swiping from the
-  // screen edge reveals them temporarily.
-  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  }
-  app.log('Starting E.D.N.A. app', name: 'main');
-  await initializeDateFormatting();
-  registerBundledLicenses();
-  runApp(EdnaApp());
+  if (versions.blocked.value) return const EdnaBlockedApp();
+  await progress.run(tr('Preparing the pages'), () async {
+    app.log(
+      'Performing platform-specific pre-launch configuration',
+      name: 'main',
+    );
+    configureApp();
+    // Phones and tablets: hide status and navigation bars. Swiping from the
+    // screen edge reveals them temporarily.
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+    app.log('Starting E.D.N.A. app', name: 'main');
+    await initializeDateFormatting();
+    registerBundledLicenses();
+  });
+  return EdnaApp();
 }
