@@ -120,18 +120,26 @@ abstract class PlayerJournalEventRecordSource {
   /// The server has to present the certificate with [serverFingerprint], the
   /// one it was paired with, and this instance presents its own certificate
   /// which the server must know, see `EdnaTrust`.
+  ///
+  /// Where [host] cannot be reached, the [alternatives] - e.g. what mDNS
+  /// announces for the server - are tried; [onReached] is told where the
+  /// server was reached when that was not [host]:[port].
   factory PlayerJournalEventRecordSource.websocket(
     String host,
     int port, {
     required final String serverFingerprint,
     final EdnaTrust? trust,
     final void Function(GameStateMessage? state)? onGameState,
+    final Iterable<({String host, int port})> Function()? alternatives,
+    final void Function(String host, int port)? onReached,
   }) => WebsocketPlayerJournalEventRecordSource(
     host,
     port,
     serverFingerprint,
     trust: trust,
     onGameState: onGameState,
+    alternatives: alternatives,
+    onReached: onReached,
   );
 }
 
@@ -392,9 +400,16 @@ class LocalPlayerJournalEventRecordSource
 class WebsocketPlayerJournalEventRecordSource
     extends PlayerJournalEventRecordSource
     implements ActionTransport, AuthTransport {
-  final String _host;
-  final int _port;
+  String _host;
+  int _port;
   final String _serverFingerprint;
+
+  /// Other addresses of the server, tried when [_host] cannot be reached.
+  final Iterable<({String host, int port})> Function()? _alternatives;
+
+  /// Told where the server was reached when that was not where it was
+  /// expected, so that it is tried there first next time.
+  final void Function(String host, int port)? _onReached;
   final EdnaTrust _trust;
   final void Function(GameStateMessage? state)? _onGameState;
   WebSocket? _socket;
@@ -420,6 +435,8 @@ class WebsocketPlayerJournalEventRecordSource
     this._serverFingerprint, {
     final EdnaTrust? trust,
     this._onGameState,
+    this._alternatives,
+    this._onReached,
   }) : _trust = trust ?? EdnaTrust() {
     unawaited(_connectWhileOpen());
   }
@@ -547,14 +564,7 @@ class WebsocketPlayerJournalEventRecordSource
         serverLinkState.value = ServerLinkState.connecting;
       }
       try {
-        // E.D.N.A. servers only speak TLS, and only with paired clients.
-        final socket = await WebSocket.connect(
-          'wss://$_host:$_port',
-          customClient: (_pinned ??= PinnedClient(
-            _trust.identity,
-            pinnedFingerprint: _serverFingerprint,
-          )).client,
-        );
+        final socket = await _connect();
         if (_closed) {
           await socket.close();
           break;
@@ -612,6 +622,38 @@ class WebsocketPlayerJournalEventRecordSource
       if (_closed) break;
       await Future.delayed(const Duration(seconds: 5));
     }
+  }
+
+  /// Connects to the server where it was last reached, else at any of its
+  /// [_alternatives]. Only the paired server gets through, wherever it is:
+  /// its certificate is pinned. Throws the error of the address it was
+  /// expected at if it is reached nowhere.
+  Future<WebSocket> _connect() async {
+    final pinned = _pinned ??= PinnedClient(
+      _trust.identity,
+      pinnedFingerprint: _serverFingerprint,
+    )..client.connectionTimeout = const Duration(seconds: 5);
+    final tried = <String>{};
+    Object? firstError;
+    for (final at in [(host: _host, port: _port), ...?_alternatives?.call()]) {
+      if (_closed || !tried.add('${at.host}:${at.port}')) continue;
+      try {
+        // E.D.N.A. servers only speak TLS, and only with paired clients.
+        final socket = await WebSocket.connect(
+          Uri(scheme: 'wss', host: at.host, port: at.port).toString(),
+          customClient: pinned.client,
+        );
+        if (at.host != _host || at.port != _port) {
+          _host = at.host;
+          _port = at.port;
+          _onReached?.call(at.host, at.port);
+        }
+        return socket;
+      } on Object catch (e) {
+        firstError ??= e;
+      }
+    }
+    throw firstError ?? StateError('The server has no address.');
   }
 
   String? _lastSentName;
