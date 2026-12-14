@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
+import 'package:edna/exploration/honk_model.dart' show HonkPrediction;
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
@@ -58,6 +59,7 @@ class SurveyPage extends StatelessWidget {
           return SurveyView(
             survey: session.survey,
             systemMap: session.systemMap,
+            bodyPrediction: session.bodyPrediction,
           );
         },
       ),
@@ -66,10 +68,16 @@ class SurveyPage extends StatelessWidget {
 }
 
 class SurveyView extends StatelessWidget {
-  const SurveyView({super.key, required this.survey, this.systemMap});
+  const SurveyView({
+    super.key,
+    required this.survey,
+    this.systemMap,
+    this.bodyPrediction,
+  });
 
   final SystemSurvey survey;
   final SystemMap? systemMap;
+  final HonkPrediction? bodyPrediction;
 
   @override
   Widget build(final BuildContext context) {
@@ -220,6 +228,8 @@ class SurveyView extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       children: [
         EdnaPanel(key: const ValueKey('survey-hero'), children: [progress]),
+        if (bodyPrediction case final prediction? when s.honked && !fssDone)
+          _BodyPredictionPanel(prediction),
         if (done)
           EdnaPanel(
             key: const ValueKey('survey-done'),
@@ -344,6 +354,58 @@ const _progressValueStyle = TextStyle(
 );
 
 /// Rings going out from the ship, like the discovery scanner's pulse.
+class _BodyPredictionPanel extends StatelessWidget {
+  const _BodyPredictionPanel(this.prediction);
+
+  final HonkPrediction prediction;
+
+  @override
+  Widget build(BuildContext context) {
+    // Keep the thresholds of the evaluated model. Earth-like worlds are
+    // rare enough that a modest probability is worth calling out.
+    final scores = [
+      (tr('Earth-like world'), prediction.elw, .02, .03, .05),
+      (tr('Terraformable planet'), prediction.terraformable, .30, .50, .65),
+      (tr('Water world'), prediction.water, .15, .25, .35),
+    ].where((p) => p.$2 >= p.$3).toList()..sort((a, b) => b.$2.compareTo(a.$2));
+    if (scores.isEmpty) return const SizedBox.shrink();
+    return EdnaPanel(
+      key: const ValueKey('survey-body-prediction'),
+      title: tr('Body prediction'),
+      children: [
+        for (final (label, score, _, highlighted, strong) in scores)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Row(
+              children: [
+                Expanded(child: Text(label)),
+                const SizedBox(width: 8),
+                Text(
+                  '${formatDecimal(score * 100, digits: 1)}%',
+                  style: TextStyle(
+                    color: score >= strong
+                        ? EdnaTheme.ok
+                        : score >= highlighted
+                        ? EdnaTheme.orange
+                        : null,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Text(
+          tr(
+            'Estimated chance of at least one match in this system. '
+            'The model was trained on community scans shared through EDDN.',
+          ),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
 class _HonkPrompt extends StatefulWidget {
   const _HonkPrompt({this.payout, this.edsmStatus});
 

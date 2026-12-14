@@ -58,6 +58,10 @@
   source: https://github.com/kayahr/exploration-helper
   author: Klaus Reimer
   license: MIT upstream; inspiration
+- filename: honk-model.json (body prediction model)
+  source: https://edgalaxydata.space/EDDN/ and https://github.com/EDCD/EDDN
+  author: EDDN contributors and edgalaxydata.space for the training observations
+  license: model trained on public community observations, see doc/body-prediction.md
 - filename: lib/system_map/body_value.dart (cartographics payout estimates)
   source: https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/
   author: MattG and contributors to the Exploration value formulae thread

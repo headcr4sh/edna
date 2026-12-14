@@ -1,3 +1,4 @@
+import 'package:edna/exploration/honk_model.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
@@ -141,6 +142,59 @@ SurveyTracker surveyed() {
 }
 
 void main() {
+  testWidgets('body prediction only shows useful scores during FSS', (
+    tester,
+  ) async {
+    final visible = find.byKey(const ValueKey('survey-body-prediction'));
+    Future<void> show(
+      SystemSurvey survey, {
+      Map<String, double> scores = const {
+        'elw': .0519,
+        'terraformable': .8176,
+        'water': .11,
+      },
+      SystemMap? map,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SurveyView(
+            survey: survey,
+            systemMap: map,
+            bodyPrediction: HonkPrediction.tryFromJson(scores),
+          ),
+        ),
+      );
+    }
+
+    await show(const SystemSurvey(system: _sys));
+    expect(visible, findsNothing);
+    const pending = SystemSurvey(system: _sys, honked: true, bodyCount: 16);
+    await show(pending);
+    expect(visible, findsOneWidget);
+    expect(find.text('Earth-like world'), findsOneWidget);
+    expect(find.text('81.8%'), findsOneWidget);
+    expect(find.text('Water world'), findsNothing);
+    await show(
+      pending,
+      scores: const {'elw': .0199, 'terraformable': .2999, 'water': .1499},
+    );
+    expect(visible, findsNothing);
+
+    await show(
+      pending,
+      map: const SystemMap(name: _sys, bodyCount: 16, allBodiesFound: true),
+    );
+    expect(visible, findsNothing);
+    await show(
+      const SystemSurvey(
+        system: _sys,
+        honked: true,
+        bodyCount: 16,
+        allFound: true,
+      ),
+    );
+    expect(visible, findsNothing);
+  });
   tearDown(() => TrLocale.language = null);
 
   group('SurveyTracker', () {

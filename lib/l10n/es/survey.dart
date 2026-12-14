@@ -133,6 +133,13 @@ const Map<String, String> esSurvey = {
       'Abre el escáner de espectro completo y encuentra los cuerpos '
       'restantes.',
   '{count} other signals': '{count} señales más',
+  'Body prediction': 'Predicción de cuerpos celestes',
+  'Earth-like world': 'Mundo de tipo terrestre',
+  'Terraformable planet': 'Planeta terraformable',
+  'Water world': 'Mundo acuático',
+  'Estimated chance of at least one match in this system. '
+          'The model was trained on community scans shared through EDDN.':
+      'Probabilidad estimada de encontrar al menos un cuerpo de ese tipo en el sistema. El modelo se entrenó con escaneos compartidos por la comunidad a través de EDDN.',
   'Worth mapping': 'Merece cartografiarse',
   'Biological signals': 'Señales biológicas',
   'Geological signals': 'Señales geológicas',

@@ -119,6 +119,12 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://github.com/nirenjan/libx52',
   ),
   ThirdPartyCredit(
+    name: 'EDDN observations for body prediction',
+    author: 'EDDN contributors and edgalaxydata.space',
+    license: 'Community observations used for model training',
+    url: 'https://edgalaxydata.space/EDDN/',
+  ),
+  ThirdPartyCredit(
     name: 'Exploration value formulae',
     author: 'MattG and Frontier Forums contributors',
     license: 'Community research, no licence stated',

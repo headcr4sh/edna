@@ -130,6 +130,13 @@ const Map<String, String> itSurvey = {
   'Open the Full Spectrum Scanner and find the remaining bodies.':
       'Apri il Full Spectrum Scanner e trova i corpi rimanenti.',
   '{count} other signals': '{count} altri segnali',
+  'Body prediction': 'Previsione dei corpi celesti',
+  'Earth-like world': 'Earth-like world',
+  'Terraformable planet': 'Pianeta terraformabile',
+  'Water world': 'Water world',
+  'Estimated chance of at least one match in this system. '
+          'The model was trained on community scans shared through EDDN.':
+      'Probabilità stimata di trovare almeno un corpo di questo tipo nel sistema. Il modello è stato addestrato con le scansioni condivise dalla comunità tramite EDDN.',
   'Worth mapping': 'Da mappare',
   'Biological signals': 'Segnali biologici',
   'Geological signals': 'Segnali geologici',

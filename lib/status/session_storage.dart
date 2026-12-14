@@ -16,7 +16,8 @@ import 'package:edna/network/protocol.dart'
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/hostile/hostile_tracker.dart' show HostileTracker;
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, rootBundle;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:flutter/foundation.dart';
 import 'package:edna/ed_server_status/ed_server_status.dart' show ServerStatus;
@@ -43,6 +44,8 @@ import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/powerplay/faction_watch.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
+import 'package:edna/exploration/honk_model.dart';
+import 'package:edna/exploration/honk_tracker.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/exploration/jump_exploration.dart';
@@ -344,6 +347,47 @@ class SessionStorage with ChangeNotifier {
     if (json == _surveyJson) return;
     _surveyJson = json;
     survey = value;
+  }
+
+  final _honkTracker = HonkTracker();
+  Future<void>? _honkModelLoad;
+  HonkModel? _honkModel;
+
+  /// The current visit's estimates, also available to paired clients.
+  HonkPrediction? bodyPrediction;
+
+  void _setBodyPrediction(HonkPrediction? value) => bodyPrediction = value;
+
+  void _clearBodyPrediction() {
+    _honkTracker.clear();
+    _setBodyPrediction(null);
+  }
+
+  void _publishBodyPrediction() {
+    _publish(
+      _setBodyPrediction,
+      () => _setBodyPrediction(_honkTracker.predict(_honkModel)),
+    );
+  }
+
+  Future<void> _loadHonkModel() async {
+    try {
+      final asset = await rootBundle.loadString('assets/honk-model.json');
+      _honkModel = await compute(HonkModel.fromJson, asset);
+    } on Object catch (error, stack) {
+      app.log(
+        'Could not load the body prediction model',
+        name: 'Explore',
+        level: 900,
+        error: error,
+        stackTrace: stack,
+      );
+      return;
+    }
+    // The visit or commander may already have changed while loading.
+    if (!_honkTracker.ready) return;
+    _publishBodyPrediction();
+    if (!_isLoading) notifyListeners();
   }
 
   /// What the commander logged in the codex of the game, kept between runs,
@@ -1105,6 +1149,13 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'bodyPrediction',
+        produce: () => bodyPrediction?.toJson(),
+        apply: (json) => _setBodyPrediction(HonkPrediction.tryFromJson(json)),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'earnings',
         produce: () => earnings.isEmpty ? null : earnings.toJson(),
         apply: (json) => _setEarnings(EarningsState.tryFromJson(json)),
@@ -1373,6 +1424,7 @@ class SessionStorage with ChangeNotifier {
     factionWatch.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
+    _clearBodyPrediction();
     _setShip(null);
     materialTracker.clear();
     _setShipMaterials(const []);
@@ -1450,6 +1502,7 @@ class SessionStorage with ChangeNotifier {
         _isLoading = false;
         _isGameRunning = false;
         _hyperspace.clear();
+        _clearBodyPrediction();
         gameVersion.value = null;
         fileheader = null;
         loadGame = null;
@@ -1476,6 +1529,7 @@ class SessionStorage with ChangeNotifier {
     _processCheck = null;
     _isGameRunning = false;
     _hyperspace.clear();
+    _clearBodyPrediction();
     gameVersion.value = null;
     fileheader = null;
     loadGame = null;
@@ -1551,6 +1605,7 @@ class SessionStorage with ChangeNotifier {
   /// replacing whatever was known before; `null` while the server cannot be
   /// reached, which leaves no session known at all.
   void applyServerState(GameStateMessage? state) {
+    _honkTracker.clear();
     PlayerJournal().removeListener(_onStatus);
     _deferred.clear();
     _anyEvent = false;
@@ -1672,6 +1727,7 @@ class SessionStorage with ChangeNotifier {
           tracker.clear();
           surveyTracker.clear();
           _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
+          _clearBodyPrediction();
         }
         mapChanged = true;
       }
@@ -1726,8 +1782,22 @@ class SessionStorage with ChangeNotifier {
       );
       updated = true;
     }
-    if (surveyTracker.apply(event.rawJson)) {
+    final surveyChanged = surveyTracker.apply(event.rawJson);
+    if (surveyChanged) {
       _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
+      updated = true;
+    }
+    final currentSurvey = surveyTracker.survey;
+    if ((surveyChanged ||
+            event.event == 'Scan' ||
+            event.event == 'FSSDiscoveryScan') &&
+        _honkTracker.apply(
+          event.rawJson,
+          address: currentSurvey.address,
+          complete: currentSurvey.fssDone,
+        )) {
+      if (_honkTracker.ready) _honkModelLoad ??= _loadHonkModel();
+      _publishBodyPrediction();
       updated = true;
     }
     if (mapChanged && !_isLoading) trackerChanges.value++;
@@ -1980,6 +2050,7 @@ class SessionStorage with ChangeNotifier {
     codexTracker.clear();
     surveyTracker.clear();
     _setSurvey(const SystemSurvey());
+    _clearBodyPrediction();
     materialTracker.clear();
     lockerTracker.clear();
     localNewsTracker.clear();

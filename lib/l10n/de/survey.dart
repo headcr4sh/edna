@@ -130,6 +130,13 @@ const Map<String, String> deSurvey = {
   'Open the Full Spectrum Scanner and find the remaining bodies.':
       'Öffne den Vollspektrum-Scanner und finde die übrigen Körper.',
   '{count} other signals': '{count} weitere Signale',
+  'Body prediction': 'Körpervorhersage',
+  'Earth-like world': 'Erdähnliche Welt',
+  'Terraformable planet': 'Terraformbarer Planet',
+  'Water world': 'Wasserwelt',
+  'Estimated chance of at least one match in this system. '
+          'The model was trained on community scans shared through EDDN.':
+      'Geschätzte Chance auf mindestens einen solchen Fund in diesem System. Das Modell wurde mit den über EDDN geteilten Scans der Community trainiert.',
   'Worth mapping': 'Lohnt das Kartieren',
   'Biological signals': 'Biologische Signale',
   'Geological signals': 'Geologische Signale',

@@ -70,6 +70,7 @@ flutter:
         - asset: assets/fonts/IcarusTerminal.ttf
 
   assets:
+  - assets/honk-model.json
   - path: assets/galaxy/
     platforms: [web]
   - assets/galaxy/nebulae/
