@@ -208,6 +208,22 @@ class MdnsService {
   /// Whether [host] can actually be used to open a connection.
   bool get isConnectable => host.isNotEmpty;
 
+  /// Every address the server may be reached at, the most useful first, see
+  /// [_bestHostFrom]: a server with several network adapters (VPN, virtual
+  /// machines, ...) announces addresses a client cannot reach. Link-local
+  /// IPv6 addresses are left out, they need the client's interface.
+  List<String> get connectableHosts {
+    final all = {
+      if (host.isNotEmpty) host,
+      for (final a in addresses)
+        if (a.trim().isNotEmpty && !a.toLowerCase().startsWith('fe80')) a,
+    };
+    int rank(final String a) => _looksLikeIpv4(a)
+        ? (_isUnroutableIpv4(a) ? 3 : 0)
+        : (_looksLikeIpv6(a) ? (_isUnroutableIpv6(a) ? 3 : 1) : 2);
+    return all.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
+  }
+
   /// `host:port` representation, with IPv6 literals properly bracketed.
   String get endpoint {
     final h = _looksLikeIpv6(host) ? '[$host]' : host;

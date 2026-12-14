@@ -539,6 +539,21 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
             server.port!,
             serverFingerprint: server.fingerprint,
             onGameState: _followServer,
+            // Servers move: their address changes (DHCP), and a server with
+            // several network adapters announces some a client cannot reach.
+            // What mDNS announces is tried, but only kept once it worked.
+            alternatives: () => [
+              for (final service in MdnsManager.instance.services)
+                if (service.serverId == server.id)
+                  for (final host in service.connectableHosts)
+                    (host: host, port: service.port),
+            ],
+            onReached: (final host, final port) {
+              unawaited(
+                EdnaTrust().updateServerEndpoint(server.id, host, port),
+              );
+              LogoCache.instance.followServer(host, port, server.fingerprint);
+            },
           );
           followsServer = true;
           // What the server chose for this client, as it told last time.
@@ -677,33 +692,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     }
   }
 
-  /// Paired servers move: their address changes (DHCP) and they fall back to
-  /// another port while the preferred one is taken. The servers announce
-  /// themselves with their id, so the address a paired server was last reached
-  /// at is corrected from what is announced - unless it is reached right now.
-  void _followPairedServers() {
-    final settings = EdnaAppSettings();
-    if (settings.mode != EdnaAppMode.client) return;
-    for (final service in MdnsManager.instance.services) {
-      final id = service.serverId;
-      final paired = id == null ? null : EdnaTrust().serverById(id);
-      if (id == null ||
-          paired == null ||
-          (paired.host == service.host && paired.port == service.port)) {
-        continue;
-      }
-      final selected = settings.serverId == id;
-      if (selected && serverLinkState.value == ServerLinkState.connected) {
-        continue;
-      }
-      EdnaTrust().updateServerEndpoint(id, service.host, service.port).then((
-        final changed,
-      ) {
-        if (changed && selected && mounted) _resetEventSource();
-      });
-    }
-  }
-
   @override
   void didChangeLocales(final List<Locale>? locales) {
     // `build` resolves the language again.
@@ -713,7 +701,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    MdnsManager.instance.removeListener(_followPairedServers);
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);
     pageRequest.removeListener(_onPageRequest);
@@ -806,7 +793,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     PlayerJournal().addListener(_onLocationChanged);
     _sessionStorage.addListener(_onLocationChanged);
     serverLinkState.addListener(_onLocationChanged);
-    MdnsManager.instance.addListener(_followPairedServers);
     // A key of another commander holds data back: the player is told at once.
     Inara().addListener(_onCommanderMatch);
     EdsmAccount.instance.addListener(_onCommanderMatch);

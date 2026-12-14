@@ -40,6 +40,15 @@ final class ThirdPartyCredit {
   final String? licenseUrl;
 }
 
+/// Who wrote E.D.N.A., as named in `LICENSE` and `assets/CREDITS.txt`.
+/// The avatars are theirs from Inara, bundled under `assets/authors/`.
+typedef EdnaAuthor = ({String name, String commander, String github});
+
+const List<EdnaAuthor> ednaAuthors = [
+  (name: 'Benjamin P. Jung', commander: 'headcr4sh', github: 'headcr4sh'),
+  (name: 'Klaus Reimer', commander: 'Kayahr', github: 'kayahr'),
+];
+
 /// The licence of the Elite Dangerous Wiki, like all of Fandom's.
 const _ccBySa3 = 'https://creativecommons.org/licenses/by-sa/3.0/';
 
@@ -398,95 +407,120 @@ class _LicensesViewState extends State<LicensesView> {
   String _filter = '';
 
   @override
-  Widget build(final BuildContext context) =>
-      FutureBuilder<Map<String, List<LicenseEntry>>>(
-        future: _licenses,
-        builder: (final context, final snapshot) {
-          final all = snapshot.data ?? const {};
-          final query = _filter.trim().toLowerCase();
-          final packages = [
-            for (final name in all.keys)
-              if (query.isEmpty || name.toLowerCase().contains(query)) name,
-          ];
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                key: const PageStorageKey('licenses'),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-edna'),
-                    icon: Icons.gavel_outlined,
-                    title: tr("E.D.N.A.'s licence"),
-                  ),
-                  LicenseView(text: widget.ednaLicense),
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-assets'),
-                    icon: Icons.brush_outlined,
-                    title: tr('Fonts, artwork and data'),
-                    intro: tr(
-                      'E.D.N.A. is built on the work of others. Thank you! '
-                      'E.D.N.A. was created using assets and imagery from '
-                      'Elite Dangerous, with the permission of Frontier '
-                      'Developments plc, for non-commercial purposes. It is '
-                      'not endorsed by nor reflects the views or opinions of '
-                      'Frontier Developments and no employee of Frontier '
-                      'Developments was involved in the making of it.',
-                    ),
-                  ),
-                  for (final c in bundledAssets) _CreditTile(credit: c),
-                  const SizedBox(height: 12),
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-services'),
-                    icon: Icons.cloud_outlined,
-                    title: tr('Data services'),
-                  ),
-                  for (final c in dataServices) _CreditTile(credit: c),
-                  const SizedBox(height: 12),
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-libraries'),
-                    icon: Icons.extension_outlined,
-                    title: snapshot.hasData
-                        ? tr('Libraries ({n})', {'n': '${all.length}'})
-                        : tr('Libraries'),
-                  ),
-                  HudSearchField(
-                    key: const ValueKey('third-party-filter'),
-                    hintText: tr('Filter libraries'),
-                    onChanged: (final value) => setState(() => _filter = value),
-                  ),
-                  const SizedBox(height: HudSearch.resultsGap + 4),
-                  if (!snapshot.hasData)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else
-                    for (final name in packages)
-                      _HudRow(
-                        key: ValueKey('library-$name'),
-                        icon: Icons.extension_outlined,
-                        title: name,
-                        subtitle: all[name]!.length == 1
-                            ? tr('1 licence')
-                            : tr('{n} licences', {'n': '${all[name]!.length}'}),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => LicenseTextPage(
-                              package: name,
-                              entries: all[name]!,
-                            ),
-                          ),
+  Widget build(
+    final BuildContext context,
+  ) => FutureBuilder<Map<String, List<LicenseEntry>>>(
+    future: _licenses,
+    builder: (final context, final snapshot) {
+      final all = snapshot.data ?? const {};
+      final query = _filter.trim().toLowerCase();
+      final packages = [
+        for (final name in all.keys)
+          if (query.isEmpty || name.toLowerCase().contains(query)) name,
+      ];
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            key: const PageStorageKey('licenses'),
+            padding: const EdgeInsets.all(16),
+            children: [
+              HudSectionHeading(
+                key: const ValueKey('licenses-authors'),
+                icon: Icons.person_outline,
+                title: tr('Authors'),
+              ),
+              // Side by side where there is room, else one below the other.
+              LayoutBuilder(
+                builder: (final context, final box) => box.maxWidth < 480
+                    ? Column(
+                        children: [
+                          for (final a in ednaAuthors) _AuthorTile(author: a),
+                        ],
+                      )
+                    : IntrinsicHeight(
+                        child: Row(
+                          key: const ValueKey('authors-row'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [
+                            for (final a in ednaAuthors)
+                              Expanded(child: _AuthorTile(author: a)),
+                          ],
                         ),
                       ),
-                ],
               ),
-            ),
-          );
-        },
+              const SizedBox(height: 12),
+              HudSectionHeading(
+                key: const ValueKey('licenses-edna'),
+                icon: Icons.gavel_outlined,
+                title: tr("E.D.N.A.'s licence"),
+              ),
+              LicenseView(text: widget.ednaLicense),
+              HudSectionHeading(
+                key: const ValueKey('licenses-assets'),
+                icon: Icons.brush_outlined,
+                title: tr('Fonts, artwork and data'),
+                intro: tr(
+                  'E.D.N.A. is built on the work of others. Thank you! '
+                  'E.D.N.A. was created using assets and imagery from '
+                  'Elite Dangerous, with the permission of Frontier '
+                  'Developments plc, for non-commercial purposes. It is '
+                  'not endorsed by nor reflects the views or opinions of '
+                  'Frontier Developments and no employee of Frontier '
+                  'Developments was involved in the making of it.',
+                ),
+              ),
+              for (final c in bundledAssets) _CreditTile(credit: c),
+              const SizedBox(height: 12),
+              HudSectionHeading(
+                key: const ValueKey('licenses-services'),
+                icon: Icons.cloud_outlined,
+                title: tr('Data services'),
+              ),
+              for (final c in dataServices) _CreditTile(credit: c),
+              const SizedBox(height: 12),
+              HudSectionHeading(
+                key: const ValueKey('licenses-libraries'),
+                icon: Icons.extension_outlined,
+                title: snapshot.hasData
+                    ? tr('Libraries ({n})', {'n': '${all.length}'})
+                    : tr('Libraries'),
+              ),
+              HudSearchField(
+                key: const ValueKey('third-party-filter'),
+                hintText: tr('Filter libraries'),
+                onChanged: (final value) => setState(() => _filter = value),
+              ),
+              const SizedBox(height: HudSearch.resultsGap + 4),
+              if (!snapshot.hasData)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                for (final name in packages)
+                  _HudRow(
+                    key: ValueKey('library-$name'),
+                    icon: Icons.extension_outlined,
+                    title: name,
+                    subtitle: all[name]!.length == 1
+                        ? tr('1 licence')
+                        : tr('{n} licences', {'n': '${all[name]!.length}'}),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            LicenseTextPage(package: name, entries: all[name]!),
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
       );
+    },
+  );
 }
 
 /// A line of the libraries: framed like the fields above it, lit on hover.
@@ -556,6 +590,98 @@ class _HudRow extends StatelessWidget {
 /// Something E.D.N.A. uses which others made: who, under which licence,
 /// where. Tapped, it shows the licence text where one is bundled, else the
 /// website.
+/// One author of E.D.N.A., with links to GitHub and Inara.
+class _AuthorTile extends StatelessWidget {
+  const _AuthorTile({required this.author});
+
+  final EdnaAuthor author;
+
+  @override
+  Widget build(final BuildContext context) {
+    final accent = EdnaTheme.orange;
+    Widget link(final String label, final Uri url) => InkWell(
+      key: ValueKey('author-$label-${author.commander}'),
+      onTap: () => unawaited(openLink(url)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: accent,
+            decoration: TextDecoration.underline,
+            decorationColor: accent.withValues(alpha: 0.5),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: accent.withValues(alpha: 0.05),
+        shape: HudCutBorder(
+          cut: 8,
+          side: BorderSide(color: accent.withValues(alpha: 0.3)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: accent, width: 1.5),
+                  image: DecorationImage(
+                    image: AssetImage('assets/authors/${author.github}.jpg'),
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      author.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: EdnaTheme.textHighEmphasis,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tr('CMDR {name}', {'name': author.commander}),
+                      style: TextStyle(fontSize: 12.5, color: EdnaTheme.label),
+                    ),
+                    Wrap(
+                      spacing: 16,
+                      children: [
+                        link(
+                          'GitHub',
+                          Uri.https('github.com', '/${author.github}'),
+                        ),
+                        link(
+                          'Inara',
+                          Uri.https('inara.cz', '/elite/searchglobal/', {
+                            'search': author.commander,
+                          }),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CreditTile extends StatelessWidget {
   const _CreditTile({required this.credit});
 

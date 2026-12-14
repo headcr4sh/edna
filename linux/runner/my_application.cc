@@ -189,6 +189,26 @@ static gboolean signal_cb(gpointer user_data) {
   return G_SOURCE_CONTINUE;
 }
 
+static void queue_resize_all(GtkWidget* widget, gpointer) {
+  gtk_widget_queue_resize(widget);
+  if (GTK_IS_CONTAINER(widget)) {
+    gtk_container_forall(GTK_CONTAINER(widget), queue_resize_all, nullptr);
+  }
+}
+
+// Shows the window, also after it was closed and only hidden (see
+// window_delete_cb). GTK gives a window shown again a new Wayland surface,
+// but maps the Flutter view before that surface exists; Flutter's subsurface
+// renderer (3.50) moves to the new surface only when it is allocated again,
+// which at an unchanged size does not happen: the window stayed blank. So
+// the view is allocated anew, all the way down to the renderer.
+static void present_window(GtkWindow* window) {
+  gtk_window_present(window);
+  auto* view = static_cast<GtkWidget*>(
+      g_object_get_data(G_OBJECT(window), "edna-view"));
+  if (view != nullptr) queue_resize_all(view, nullptr);
+}
+
 // The action "show-page": shows the page of the given id and raises the
 // window. Also `edna --page <id>` while E.D.N.A. runs, or
 // `gapplication action com.cathive.edna show-page "'galaxy_map'"`.
@@ -200,7 +220,7 @@ static void show_page_cb(GSimpleAction* action, GVariant* parameter,
   send_to_dart(application, "showPage", page);
   GtkWindow* window =
       gtk_application_get_active_window(GTK_APPLICATION(application));
-  if (window != nullptr) gtk_window_present(window);
+  if (window != nullptr) present_window(window);
 }
 
 // The action "quit": also `edna --quit`, and how GNOME's list of background
@@ -265,7 +285,7 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* existing =
       gtk_application_get_active_window(GTK_APPLICATION(application));
   if (existing != nullptr) {
-    gtk_window_present(existing);
+    present_window(existing);
     return;
   }
 
@@ -323,6 +343,7 @@ static void my_application_activate(GApplication* application) {
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+  g_object_set_data(G_OBJECT(window), "edna-view", view);
 
   // Show the window when Flutter renders.
   // Requires the view to be realized so we can start rendering.

@@ -172,7 +172,7 @@ const List<JournalEventDefinition> journalEventCatalogue = [
   JournalEventDefinition('MarketBuy', JournalEventCategory.trade),
   JournalEventDefinition('MarketSell', JournalEventCategory.trade),
   JournalEventDefinition('MiningRefined', JournalEventCategory.trade),
-  // stationServices: 61 events.
+  // stationServices: 62 events.
   JournalEventDefinition('BuyAmmo', JournalEventCategory.stationServices),
   JournalEventDefinition('BuyDrones', JournalEventCategory.stationServices),
   JournalEventDefinition('CargoDepot', JournalEventCategory.stationServices),
@@ -265,6 +265,11 @@ const List<JournalEventDefinition> journalEventCatalogue = [
     companionFile: CompanionFile.outfitting,
   ),
   JournalEventDefinition('PayBounties', JournalEventCategory.stationServices),
+  // Game 4.5: fines and bounties paid at a Record Cleaner.
+  JournalEventDefinition(
+    'CrimeBountyPayoff',
+    JournalEventCategory.stationServices,
+  ),
   JournalEventDefinition('PayFines', JournalEventCategory.stationServices),
   JournalEventDefinition(
     'PayLegacyFines',
@@ -522,7 +527,7 @@ const List<JournalEventDefinition> journalEventCatalogue = [
     'ColonisationSystemClaimRelease',
     JournalEventCategory.colonisation,
   ),
-  // other: 55 events.
+  // other: 56 events.
   JournalEventDefinition('AfmuRepairs', JournalEventCategory.other),
   JournalEventDefinition('ApproachSettlement', JournalEventCategory.other),
   JournalEventDefinition('CargoTransfer', JournalEventCategory.other),
@@ -534,6 +539,8 @@ const List<JournalEventDefinition> journalEventCatalogue = [
   JournalEventDefinition('CrewMemberJoins', JournalEventCategory.other),
   JournalEventDefinition('CrewMemberQuits', JournalEventCategory.other),
   JournalEventDefinition('CrewMemberRoleChange', JournalEventCategory.other),
+  // Game 4.5: the authorities learnt of crimes; no journal manual yet.
+  JournalEventDefinition('CrimeConfirm', JournalEventCategory.other),
   JournalEventDefinition('CrimeVictim', JournalEventCategory.other),
   JournalEventDefinition('DatalinkScan', JournalEventCategory.other),
   JournalEventDefinition('DatalinkVoucher', JournalEventCategory.other),

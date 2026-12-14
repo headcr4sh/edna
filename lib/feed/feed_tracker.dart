@@ -187,8 +187,8 @@ class FeedTracker {
       case 'CommitCrime':
         return add('crime', FeedCategory.crime, FeedSeverity.warning, {
           'crime': ?s('CrimeType'),
-          'fine': ?n('Fine'),
-          'bounty': ?n('Bounty'),
+          'fine': ?n('Fine') ?? _jurisdictionSum(json, 'Fine'),
+          'bounty': ?n('Bounty') ?? _jurisdictionSum(json, 'Bounty'),
         });
       case 'RedeemVoucher':
         return add('redeemed', FeedCategory.crime, FeedSeverity.success, {
@@ -202,6 +202,13 @@ class FeedTracker {
       case 'PayBounties':
         return add('bountiesPaid', FeedCategory.crime, FeedSeverity.info, {
           'reward': ?n('Amount'),
+        });
+      case 'CrimeBountyPayoff':
+        final paid =
+            (_jurisdictionSum(json, 'Bounty') ?? 0) +
+            (_jurisdictionSum(json, 'Fine') ?? 0);
+        return add('bountiesPaid', FeedCategory.crime, FeedSeverity.info, {
+          if (paid > 0) 'reward': paid,
         });
       case 'Promotion':
         var added = false;
@@ -450,6 +457,21 @@ class FeedTracker {
     );
     if (_entries.length > capacity) _entries.removeAt(0);
     return true;
+  }
+
+  /// The sum of [key] over the `Jurisdictions` of [json] (game 4.5), `null`
+  /// if none has it.
+  static int? _jurisdictionSum(
+    final Map<String, dynamic> json,
+    final String key,
+  ) {
+    final list = json['Jurisdictions'];
+    if (list is! List) return null;
+    int? sum;
+    for (final j in list) {
+      if (j is Map && j[key] is num) sum = (sum ?? 0) + (j[key] as num).toInt();
+    }
+    return sum;
   }
 
   static int? _tierOf(final Object? v) {

@@ -43,9 +43,27 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    // E.D.N.A.'s licence comes first, named.
+    // E.D.N.A.'s authors come first, then its licence, named.
+    final authors = tester.getTopLeft(
+      find.byKey(const ValueKey('licenses-authors')),
+    );
     final own = tester.getTopLeft(find.byKey(const ValueKey('licenses-edna')));
     expect(find.text('MIT LICENSE'), findsOneWidget);
+    expect(find.text('Benjamin P. Jung'), findsOneWidget);
+    // Side by side where there is room.
+    expect(
+      tester.getTopLeft(find.text('Klaus Reimer')).dy,
+      tester.getTopLeft(find.text('Benjamin P. Jung')).dy,
+    );
+    expect(
+      tester.getTopLeft(find.text('Klaus Reimer')).dx,
+      greaterThan(tester.getTopLeft(find.text('Benjamin P. Jung')).dx),
+    );
+    expect(find.text('CMDR Kayahr'), findsOneWidget);
+    for (final a in ednaAuthors) {
+      final path = 'assets/authors/${a.github}.jpg';
+      expect(File(path).existsSync(), isTrue, reason: path);
+    }
     for (final key in [
       'credit-Oxanium',
       'credit-libx52 (how the display and lights of the X52 are driven)',
@@ -65,7 +83,8 @@ void main() {
       // Lay out the new viewport before looking for the next credit.
       await tester.pump();
     }
-    expect(own.dy, lessThan(200));
+    expect(authors.dy, lessThan(200));
+    expect(own.dy, greaterThan(authors.dy));
   });
 
   testWidgets('the bar spans the whole width', (tester) async {

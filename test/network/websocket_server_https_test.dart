@@ -199,6 +199,48 @@ void main() {
     await clientTrust.forgetServer(peer.id);
   });
 
+  test('a server which moved is found where it is announced', () async {
+    final port = server.port!;
+    final session = server.startPairing();
+    final peer = await pairWithServer(
+      trust: clientTrust,
+      host: '127.0.0.1',
+      port: port,
+      code: session.code,
+    );
+    // Where the server was: nothing listens there any more.
+    final gone = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadPort = gone.port;
+    await gone.close();
+
+    final reached = <String>[];
+    final client = PlayerJournalEventRecordSource.websocket(
+      '127.0.0.1',
+      deadPort,
+      serverFingerprint: peer.fingerprint,
+      trust: clientTrust,
+      onGameState: (_) {},
+      alternatives: () => [(host: '127.0.0.1', port: port)],
+      onReached: (final host, final port) => reached.add('$host:$port'),
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect((client as dynamic).isConnected, isTrue);
+    expect(reached, ['127.0.0.1:$port']);
+
+    // The server restarts: the client comes back by itself.
+    await server.stop();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect((client as dynamic).isConnected, isFalse);
+    WebsocketServer.listenPort = port;
+    await server.start();
+    WebsocketServer.listenPort = 0;
+    await Future<void>.delayed(const Duration(seconds: 7));
+    expect((client as dynamic).isConnected, isTrue);
+    client.close();
+    await serverTrust.forgetClient(clientTrust.identity.id);
+    await clientTrust.forgetServer(peer.id);
+  });
+
   test(
     'either side forgetting the other can be repaired by pairing again',
     () async {

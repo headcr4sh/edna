@@ -1,11 +1,51 @@
+/// Who a crime is against: a faction, or since game 4.5 also a Powerplay
+/// power, and what it costs.
+final class CrimeJurisdiction {
+  const CrimeJurisdiction({
+    required this.name,
+    this.power = false,
+    this.fine,
+    this.bounty,
+    this.confirmed,
+  });
+
+  final String name;
+
+  /// Whether [name] is a Powerplay power, not a faction.
+  final bool power;
+  final int? fine;
+  final int? bounty;
+
+  /// Whether the authorities know of the crime (game 4.5); `null` before 4.5,
+  /// when every crime was known at once.
+  final bool? confirmed;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    if (power) 'power': true,
+    'fine': ?fine,
+    'bounty': ?bounty,
+    'confirmed': ?confirmed,
+  };
+
+  static CrimeJurisdiction? tryFromJson(final Object? json) {
+    if (json is! Map || json['name'] is! String) return null;
+    return CrimeJurisdiction(
+      name: json['name'] as String,
+      power: json['power'] == true,
+      fine: json['fine'] is int ? json['fine'] as int : null,
+      bounty: json['bounty'] is int ? json['bounty'] as int : null,
+      confirmed: json['confirmed'] is bool ? json['confirmed'] as bool : null,
+    );
+  }
+}
+
 /// A crime the player committed, as `CommitCrime` tells.
 final class Crime {
   const Crime({
     required this.at,
     required this.type,
-    this.faction,
-    this.fine,
-    this.bounty,
+    this.jurisdictions = const [],
     this.victim,
   });
 
@@ -13,17 +53,16 @@ final class Crime {
 
   /// The game's name of the crime, e.g. `assault`, `murder`, `fireInNoFireZone`.
   final String type;
-  final String? faction;
-  final int? fine;
-  final int? bounty;
+
+  /// Before game 4.5 one faction, since then also a power.
+  final List<CrimeJurisdiction> jurisdictions;
   final String? victim;
 
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'type': type,
-    'faction': ?faction,
-    'fine': ?fine,
-    'bounty': ?bounty,
+    if (jurisdictions.isNotEmpty)
+      'jurisdictions': [for (final j in jurisdictions) j.toJson()],
     'victim': ?victim,
   };
 
@@ -31,12 +70,17 @@ final class Crime {
     if (json is! Map || json['type'] is! String) return null;
     final at = DateTime.tryParse('${json['at']}');
     if (at == null) return null;
+    final list = json['jurisdictions'];
     return Crime(
       at: at,
       type: json['type'] as String,
-      faction: json['faction'] is String ? json['faction'] as String : null,
-      fine: json['fine'] is int ? json['fine'] as int : null,
-      bounty: json['bounty'] is int ? json['bounty'] as int : null,
+      jurisdictions: [
+        if (list is List)
+          for (final j in list) ?CrimeJurisdiction.tryFromJson(j)
+        // Saved before game 4.5 was supported: one faction.
+        else if (json['faction'] is String)
+          ?CrimeJurisdiction.tryFromJson({...json, 'name': json['faction']}),
+      ],
       victim: json['victim'] is String ? json['victim'] as String : null,
     );
   }
@@ -115,6 +159,12 @@ final class CrimeSheet {
 /// `CapShipBond` earn vouchers, `RedeemVoucher` cashes them (all, or per
 /// faction), `Died` loses them. `CommitCrime` adds fines and bounties,
 /// `PayFines`, `PayBounties` and `PayLegacyFines` settle them.
+///
+/// Since game 4.5 a crime is against `Jurisdictions`, factions and powers,
+/// and is owed only once the authorities know of it: when `CommitCrime` says
+/// `Confirmed`, or a later `CrimeConfirm` does. The journal does not say when
+/// an unconfirmed crime lapses, so such crimes are listed but not owed.
+/// `CrimeBountyPayoff` settles them, all of them if `WasGlobalPayoff`.
 ///
 /// Only what the journal E.D.N.A. reads tells is known: vouchers earned in an
 /// earlier session (before the newest log) are not.
@@ -207,12 +257,11 @@ class CrimeTracker {
       case 'CommitCrime':
         final type = json['CrimeType'];
         if (type is! String) return false;
-        final faction = _faction(json, 'Faction');
-        final fine = _int(json['Fine']);
-        final bounty = _int(json['Bounty']);
-        if (faction != null) {
-          if (fine != null) _add(_fines, faction, fine);
-          if (bounty != null) _add(_bounties, faction, bounty);
+        final jurisdictions = _jurisdictions(json);
+        for (final j in jurisdictions) {
+          if (j.confirmed == false) continue;
+          if (j.fine case final fine?) _add(_fines, j.name, fine);
+          if (j.bounty case final bounty?) _add(_bounties, j.name, bounty);
         }
         final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
         if (at != null) {
@@ -220,13 +269,41 @@ class CrimeTracker {
             Crime(
               at: at,
               type: type,
-              faction: faction,
-              fine: fine,
-              bounty: bounty,
+              jurisdictions: jurisdictions,
               victim: _faction(json, 'Victim'),
             ),
           );
           if (_crimes.length > maxCrimes) _crimes.removeAt(0);
+        }
+        return true;
+      case 'CrimeConfirm':
+        var changed = false;
+        for (final j in _entries(json)) {
+          final name = _faction(j, 'Name');
+          if (name == null) continue;
+          if (_int(j['ConfirmedFine']) case final fine? when fine > 0) {
+            _add(_fines, name, fine);
+            changed = true;
+          }
+          if (_int(j['ConfirmedBounty']) case final bounty? when bounty > 0) {
+            _add(_bounties, name, bounty);
+            changed = true;
+          }
+        }
+        return changed;
+      case 'CrimeBountyPayoff':
+        if (_fines.isEmpty && _bounties.isEmpty) return false;
+        final global = json['WasGlobalPayoff'];
+        if (global == true || global == 1) {
+          _fines.clear();
+          _bounties.clear();
+          return true;
+        }
+        for (final j in _entries(json)) {
+          final name = _faction(j, 'Name');
+          if (name == null) continue;
+          _subtract(_fines, name, _int(j['Fine']) ?? 0);
+          _subtract(_bounties, name, _int(j['Bounty']) ?? 0);
         }
         return true;
       case 'PayFines':
@@ -252,11 +329,47 @@ class CrimeTracker {
     return true;
   }
 
+  static Iterable<Map<dynamic, dynamic>> _entries(
+    final Map<String, dynamic> json,
+  ) {
+    final list = json['Jurisdictions'];
+    return list is List ? list.whereType<Map<dynamic, dynamic>>() : const [];
+  }
+
+  /// Who [json], a `CommitCrime`, is against: its `Jurisdictions` (game 4.5)
+  /// or its `Faction`.
+  static List<CrimeJurisdiction> _jurisdictions(
+    final Map<String, dynamic> json,
+  ) {
+    if (json['Jurisdictions'] is List) {
+      return [
+        for (final j in _entries(json))
+          if (_faction(j, 'Name') case final name?)
+            CrimeJurisdiction(
+              name: name,
+              power: j['Type'] == 'Power',
+              fine: _int(j['Fine']),
+              bounty: _int(j['Bounty']),
+              confirmed: j['Confirmed'] is bool ? j['Confirmed'] as bool : null,
+            ),
+      ];
+    }
+    final faction = _faction(json, 'Faction');
+    return [
+      if (faction != null)
+        CrimeJurisdiction(
+          name: faction,
+          fine: _int(json['Fine']),
+          bounty: _int(json['Bounty']),
+        ),
+    ];
+  }
+
   static void _add(final Map<String, int> m, final String key, final int n) =>
       m[key] = (m[key] ?? 0) + n;
 
-  /// Takes [amount] off the vouchers of [faction] - all of them if the amount
-  /// is unknown or covers them.
+  /// Takes [amount] off what [m] holds for [faction] - all of it if the
+  /// amount is unknown or covers it.
   static void _subtract(
     final Map<String, int> m,
     final String faction,

@@ -262,6 +262,7 @@ const Map<String, String> esApp = {
       'respaldado por Frontier Developments ni refleja sus puntos de vista u '
       'opiniones, y ningún empleado de Frontier Developments participó en su '
       'creación.',
+  'Authors': 'Autores',
   'Fonts, artwork and data': 'Fuentes, ilustraciones y datos',
   'Licence: {license}': 'Licencia: {license}',
   'Data services': 'Servicios de datos',

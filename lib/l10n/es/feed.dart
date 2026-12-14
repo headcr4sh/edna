@@ -97,6 +97,7 @@ const Map<String, String> esFeed = {
           'sessions before the newest journal are not known.':
       'No hay vales, multas ni recompensas en esta sesión. No se conocen los '
       'vales de sesiones anteriores al diario más reciente.',
+  'unconfirmed': 'sin confirmar',
   'fine {credits}': 'multa {credits}',
   'bounty {credits}': 'recompensa {credits}',
   'Assault': 'Agresión',
