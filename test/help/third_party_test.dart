@@ -50,6 +50,15 @@ void main() {
     final own = tester.getTopLeft(find.byKey(const ValueKey('licenses-edna')));
     expect(find.text('MIT LICENSE'), findsOneWidget);
     expect(find.text('Benjamin P. Jung'), findsOneWidget);
+    // Side by side where there is room.
+    expect(
+      tester.getTopLeft(find.text('Klaus Reimer')).dy,
+      tester.getTopLeft(find.text('Benjamin P. Jung')).dy,
+    );
+    expect(
+      tester.getTopLeft(find.text('Klaus Reimer')).dx,
+      greaterThan(tester.getTopLeft(find.text('Benjamin P. Jung')).dx),
+    );
     expect(find.text('CMDR Kayahr'), findsOneWidget);
     for (final a in ednaAuthors) {
       final path = 'assets/authors/${a.github}.jpg';

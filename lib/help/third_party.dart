@@ -407,102 +407,120 @@ class _LicensesViewState extends State<LicensesView> {
   String _filter = '';
 
   @override
-  Widget build(final BuildContext context) =>
-      FutureBuilder<Map<String, List<LicenseEntry>>>(
-        future: _licenses,
-        builder: (final context, final snapshot) {
-          final all = snapshot.data ?? const {};
-          final query = _filter.trim().toLowerCase();
-          final packages = [
-            for (final name in all.keys)
-              if (query.isEmpty || name.toLowerCase().contains(query)) name,
-          ];
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                key: const PageStorageKey('licenses'),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-authors'),
-                    icon: Icons.person_outline,
-                    title: tr('Authors'),
-                  ),
-                  for (final a in ednaAuthors) _AuthorTile(author: a),
-                  const SizedBox(height: 12),
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-edna'),
-                    icon: Icons.gavel_outlined,
-                    title: tr("E.D.N.A.'s licence"),
-                  ),
-                  LicenseView(text: widget.ednaLicense),
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-assets'),
-                    icon: Icons.brush_outlined,
-                    title: tr('Fonts, artwork and data'),
-                    intro: tr(
-                      'E.D.N.A. is built on the work of others. Thank you! '
-                      'E.D.N.A. was created using assets and imagery from '
-                      'Elite Dangerous, with the permission of Frontier '
-                      'Developments plc, for non-commercial purposes. It is '
-                      'not endorsed by nor reflects the views or opinions of '
-                      'Frontier Developments and no employee of Frontier '
-                      'Developments was involved in the making of it.',
-                    ),
-                  ),
-                  for (final c in bundledAssets) _CreditTile(credit: c),
-                  const SizedBox(height: 12),
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-services'),
-                    icon: Icons.cloud_outlined,
-                    title: tr('Data services'),
-                  ),
-                  for (final c in dataServices) _CreditTile(credit: c),
-                  const SizedBox(height: 12),
-                  HudSectionHeading(
-                    key: const ValueKey('licenses-libraries'),
-                    icon: Icons.extension_outlined,
-                    title: snapshot.hasData
-                        ? tr('Libraries ({n})', {'n': '${all.length}'})
-                        : tr('Libraries'),
-                  ),
-                  HudSearchField(
-                    key: const ValueKey('third-party-filter'),
-                    hintText: tr('Filter libraries'),
-                    onChanged: (final value) => setState(() => _filter = value),
-                  ),
-                  const SizedBox(height: HudSearch.resultsGap + 4),
-                  if (!snapshot.hasData)
-                    const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else
-                    for (final name in packages)
-                      _HudRow(
-                        key: ValueKey('library-$name'),
-                        icon: Icons.extension_outlined,
-                        title: name,
-                        subtitle: all[name]!.length == 1
-                            ? tr('1 licence')
-                            : tr('{n} licences', {'n': '${all[name]!.length}'}),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => LicenseTextPage(
-                              package: name,
-                              entries: all[name]!,
-                            ),
-                          ),
+  Widget build(
+    final BuildContext context,
+  ) => FutureBuilder<Map<String, List<LicenseEntry>>>(
+    future: _licenses,
+    builder: (final context, final snapshot) {
+      final all = snapshot.data ?? const {};
+      final query = _filter.trim().toLowerCase();
+      final packages = [
+        for (final name in all.keys)
+          if (query.isEmpty || name.toLowerCase().contains(query)) name,
+      ];
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            key: const PageStorageKey('licenses'),
+            padding: const EdgeInsets.all(16),
+            children: [
+              HudSectionHeading(
+                key: const ValueKey('licenses-authors'),
+                icon: Icons.person_outline,
+                title: tr('Authors'),
+              ),
+              // Side by side where there is room, else one below the other.
+              LayoutBuilder(
+                builder: (final context, final box) => box.maxWidth < 480
+                    ? Column(
+                        children: [
+                          for (final a in ednaAuthors) _AuthorTile(author: a),
+                        ],
+                      )
+                    : IntrinsicHeight(
+                        child: Row(
+                          key: const ValueKey('authors-row'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [
+                            for (final a in ednaAuthors)
+                              Expanded(child: _AuthorTile(author: a)),
+                          ],
                         ),
                       ),
-                ],
               ),
-            ),
-          );
-        },
+              const SizedBox(height: 12),
+              HudSectionHeading(
+                key: const ValueKey('licenses-edna'),
+                icon: Icons.gavel_outlined,
+                title: tr("E.D.N.A.'s licence"),
+              ),
+              LicenseView(text: widget.ednaLicense),
+              HudSectionHeading(
+                key: const ValueKey('licenses-assets'),
+                icon: Icons.brush_outlined,
+                title: tr('Fonts, artwork and data'),
+                intro: tr(
+                  'E.D.N.A. is built on the work of others. Thank you! '
+                  'E.D.N.A. was created using assets and imagery from '
+                  'Elite Dangerous, with the permission of Frontier '
+                  'Developments plc, for non-commercial purposes. It is '
+                  'not endorsed by nor reflects the views or opinions of '
+                  'Frontier Developments and no employee of Frontier '
+                  'Developments was involved in the making of it.',
+                ),
+              ),
+              for (final c in bundledAssets) _CreditTile(credit: c),
+              const SizedBox(height: 12),
+              HudSectionHeading(
+                key: const ValueKey('licenses-services'),
+                icon: Icons.cloud_outlined,
+                title: tr('Data services'),
+              ),
+              for (final c in dataServices) _CreditTile(credit: c),
+              const SizedBox(height: 12),
+              HudSectionHeading(
+                key: const ValueKey('licenses-libraries'),
+                icon: Icons.extension_outlined,
+                title: snapshot.hasData
+                    ? tr('Libraries ({n})', {'n': '${all.length}'})
+                    : tr('Libraries'),
+              ),
+              HudSearchField(
+                key: const ValueKey('third-party-filter'),
+                hintText: tr('Filter libraries'),
+                onChanged: (final value) => setState(() => _filter = value),
+              ),
+              const SizedBox(height: HudSearch.resultsGap + 4),
+              if (!snapshot.hasData)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                for (final name in packages)
+                  _HudRow(
+                    key: ValueKey('library-$name'),
+                    icon: Icons.extension_outlined,
+                    title: name,
+                    subtitle: all[name]!.length == 1
+                        ? tr('1 licence')
+                        : tr('{n} licences', {'n': '${all[name]!.length}'}),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            LicenseTextPage(package: name, entries: all[name]!),
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
       );
+    },
+  );
 }
 
 /// A line of the libraries: framed like the fields above it, lit on hover.
