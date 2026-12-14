@@ -513,6 +513,14 @@ class SessionStorage with ChangeNotifier {
       : _edcasOnServer;
   bool _edcasOnServer = false;
 
+  /// Whether the server asks EDAstro about the system the player is in, see
+  /// `EdnaAppSettings.edastroFetchData`: on clients, as the server told - the
+  /// `edastro` block of the game state.
+  bool get edastroEnabled => ExternalAccess.allowed
+      ? EdnaAppSettings().edastroFetchData
+      : _edastroOnServer;
+  bool _edastroOnServer = false;
+
   void _setLocalNews(final LocalNewsState value) {
     final json = jsonEncode(value.toJson());
     if (json == _localNewsJson) return;
@@ -1229,6 +1237,13 @@ class SessionStorage with ChangeNotifier {
         name: 'edcas',
         produce: () => EdnaAppSettings().edcasFetchData ? true : null,
         apply: (json) => _edcasOnServer = json == true,
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'edastro',
+        produce: () => EdnaAppSettings().edastroFetchData ? true : null,
+        apply: (json) => _edastroOnServer = json == true,
       ),
     );
     StateSections.instance.register(

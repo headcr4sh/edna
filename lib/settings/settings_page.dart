@@ -1,3 +1,4 @@
+import 'package:edna/edastro/edastro_upload.dart' show EdastroUpload;
 import 'package:edna/l10n/dates.dart'
     show TimeDisplay, formatDate, formatDateTime;
 import 'package:edna/host_environment.dart' show HostEnvironment;
@@ -251,6 +252,22 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               credits: [_credit('edcas.de')],
               build: _edcasPanels,
+            ),
+          // Only a server instance talks to EDAstro, see `DirectFetchers` and
+          // `EdastroUpload`.
+          if (server)
+            PreferenceCategory(
+              id: 'edastro',
+              icon: Icons.travel_explore,
+              title: 'EDAstro',
+              subtitle: tr('Exploration Catalog'),
+              explanation: tr(
+                'EDAstro by CMDR Orvidius collects what explorers find: the '
+                'Galactic Exploration Catalog of remarkable places, codex '
+                'entries and organisms in each system.',
+              ),
+              credits: [_credit('edastro.com')],
+              build: _edastroPanels,
             ),
           // Only a server instance knows the game first hand: it is the one
           // AI assistants ask, see `McpServer`.
@@ -1024,6 +1041,63 @@ class _SettingsPageState extends State<SettingsPage> {
               _settings.edcasFetchData = enabled;
             }),
           ),
+        ),
+      ],
+    ),
+  ];
+
+  List<Widget> _edastroPanels() => [
+    PreferenceGroup(
+      title: tr('Data'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.travel_explore),
+          title: tr('Ask EDAstro about systems'),
+          description: Text(
+            tr(
+              'Shows on the Explore page what commanders reported to EDAstro '
+              'about the system you are in, and the nearest destination of '
+              'the Galactic Exploration Catalog. E.D.N.A. sends EDAstro the '
+              'address and position of that system and nothing about you; '
+              'it asks once per system and day at most.',
+            ),
+          ),
+          trailing: Switch(
+            key: const ValueKey('edastro-fetch'),
+            value: _settings.edastroFetchData,
+            onChanged: (final bool enabled) => setState(() {
+              _settings.edastroFetchData = enabled;
+            }),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: EdastroUpload.instance,
+          builder: (final context, _) {
+            final upload = EdastroUpload.instance;
+            return _SettingTile(
+              leading: const Icon(Icons.upload_outlined),
+              title: tr('Send data to EDAstro (trial)'),
+              value: !_settings.edastroSendData || upload.at == null
+                  ? null
+                  : upload.error ?? tr('{n} events sent', {'n': upload.sent}),
+              description: Text(
+                tr(
+                  'Sends EDAstro the organisms you scan, your fleet '
+                  'carrier and the stations you dock at, without your '
+                  'name - only the events EDAstro asks for. A trial: '
+                  'EDAstro has not yet confirmed that E.D.N.A. may send. '
+                  'Off until you switch it on.',
+                ),
+              ),
+              trailing: Switch(
+                key: const ValueKey('edastro-send'),
+                value: _settings.edastroSendData,
+                onChanged: (final bool enabled) => setState(() {
+                  _settings.edastroSendData = enabled;
+                }),
+              ),
+            );
+          },
         ),
       ],
     ),

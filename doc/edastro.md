@@ -15,3 +15,74 @@ Credit the Galactic Mapping Project and Galactic Exploration Catalog contributor
 The markers and volumes share the latest reference star coordinates in `galaxy.db`. These can be outside the cloud, for example [Devil's Hair](https://edastro.com/gec/view/205). Profiles are keyed by the exact decimal system address. Each gives a shape, two emission colours, a suggested display diameter and an optional roll angle. Shapes and hues come from catalogue types, names and descriptions, with hand-tuned settings for GEC objects and 17 GMP landmarks. The display diameter can use published approximate dimensions or bounds, as for [Bendurion's Present](https://edastro.com/gec/view/206). Where no dimension is available the illustration uses a compositional size or a default span of 6 ly for compact objects and 80 ly for diffuse ones. The geometry is illustrative and cannot establish whether a star is inside a nebula.
 
 The GPU samples two emissive gas fields and a dark dust field along rays through each visible volume. E.D.N.A. builds the fields independently of the catalogues. Run `python3 tool/nebula_atlas.py` with NumPy, SciPy and Pillow to reproduce `assets/galaxy/nebulae/fields.png` after changing the models. The app loads this atlas only when 3D nebulae are enabled. Updating reference stars or colours does not require rebuilding it.
+
+## The API at run time
+
+Besides the bundled snapshots, E.D.N.A. asks EDAstro about the system the
+player is in and - if they switch it on - sends it the journal events it
+collects.
+
+### Where the rules are written down
+
+- **API details** - <https://edastro.com/api-details.html>: the lookups,
+  and their limit: "Currently they are limited to 100 requests in a 15
+  minute period", told in the `RateLimit-Limit`, `RateLimit-Remaining` and
+  `RateLimit-Reset` headers.
+- **GEC API** - <https://edastro.com/gec/APIinfo>.
+- **Data submission** - <https://edastro.com/api-info.html>: EDAstro collects
+  journal events EDDN and EDSM cover poorly (fleet carriers, codex, Odyssey
+  organics) and names the ones it wants at `GET /api/accepting`. The upload
+  itself, `POST /api/journal`, is documented only by its clients: the EDMC
+  core plugin `plugins/edastro_core.py` (read 2026-12-15) and EDDiscovery.
+  `/api/journal.test` is its test address (`api/send-test-to-api.sh` of
+  <https://github.com/Orvidius/edastro>).
+- **Licence** - all content CC BY-NC-SA 3.0. No other terms published
+  (checked 2026-12-15).
+
+### What E.D.N.A. asks
+
+| Endpoint | For | Code |
+|---|---|---|
+| `GET /api/starsystem?q={systemAddress}` | codex entries and organisms reported in the current system | `lib/data/direct_fetchers.dart`, `lib/edastro/edastro.dart` |
+| `GET /gec/json/id64/{systemAddress}` | the GEC entry of the current system | same |
+| `GET /gec/json/nearest/{x}/{y}/{z}` | the nearest GEC destination, only when the system has no entry | same |
+
+Shown in the "Reported to EDAstro" panel of the Explore page
+(`lib/status/edastro_panel.dart`), with the credit and links to the GEC pages.
+`{}` and `[]` are EDAstro's "nothing known", and show nothing.
+
+- **On until the player turns it off** (Preferences > EDAstro,
+  `EdnaAppSettings.edastroFetchData`, kept on the server; clients learn it
+  from the `edastro` state section). The request names the system and its
+  position, nothing about the player. Only the instance in server mode asks.
+- The three answers are one `DataKind.edastroSystem`, cached for a day
+  (`RemoteData`); only the fields shown are kept (`edastroPoiFields`, the
+  codex names and dates, the species and when they were last seen).
+- `edastroLimiter` puts every request - lookups and uploads - at least 2 s
+  apart, spreads them once `RateLimit-Remaining` runs low
+  (`RateLimiter.observe`), and pauses after 429, 503 or a 5xx.
+- Every request carries `User-Agent: E.D.N.A./<version> (+<contact URL>)`.
+
+### What E.D.N.A. sends (trial)
+
+`EdastroUpload` (`lib/edastro/edastro_upload.dart`), off until the player
+switches "Send data to EDAstro (trial)" on (`EdnaAppSettings.edastroSendData`).
+
+- Only events of `edastroEventFields` EDAstro names at `/api/accepting`
+  (asked once an hour at most; on 2026-12-15 `CarrierJumpRequest`,
+  `CarrierStats`, `Docked`, `ScanOrganic`), each with only the fields listed
+  there - those EDMC sends, and for `Docked` the station, never the state of
+  the commander (`Wanted`, `ActiveFine`, `Taxi`, ...). No commander name.
+- Header `{"appName": "E.D.N.A.", "appVersion": ..., "odyssey": ...}` as
+  EDDiscovery sends it; batches of at most 50 events, one a minute at most.
+- Nothing of before the opt-in, nothing twice when the journal is replayed
+  (`edastroSentUntil`), nothing of a beta or the legacy game.
+- An answer `{"status": 200}` (taken) or `401` (none wanted) counts as sent;
+  other refusals are dropped; 429 and 5xx keep the batch for the next try.
+- Debug builds send to `/api/journal.test`.
+
+### Known gaps
+
+- CMDR Orvidius has not yet been asked whether E.D.N.A. may send; until
+  then the upload stays an opt-in trial. Ask in the EDAstro forum thread
+  linked from the site, and update this file with the answer.

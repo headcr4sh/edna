@@ -5,6 +5,7 @@ import 'package:edna/debug/log_store.dart' show LogStore;
 
 import 'package:edna/help/about_page.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/edastro/edastro_upload.dart' show EdastroUpload;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
@@ -609,6 +610,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         EdsmAccount.instance.stop();
         EdsmJournalUpload.instance.stop();
         EddnUpload.instance.stop();
+        EdastroUpload.instance.stop();
         CapiService.instance.stop();
         HudColors().stopWatching();
         // The colours of the server, as it told last time, until it tells.
@@ -648,6 +650,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         EdsmJournalUpload.instance.listenTo(_eventRecordSource);
         // And, if the player opted in, what they find to EDDN.
         EddnUpload.instance.listenTo(_eventRecordSource);
+        // And to EDAstro, if they switched that on.
+        EdastroUpload.instance.listenTo(_eventRecordSource);
         // And with the Frontier login, what the Companion API knows.
         CapiService.instance.listenTo(_eventRecordSource);
         // The colours of the HUD of the game are the colours of the app, and of

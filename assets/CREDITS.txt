@@ -153,6 +153,10 @@
   source: https://ravencolonial.com (API https://ravencolonial.net)
   author: njthomson (https://github.com/njthomson/RavenColonialWeb) and the commanders who plan their projects there
   license: theirs; looked up, not redistributed with E.D.N.A.
+- filename: (not bundled) what commanders reported to EDAstro about the current system and the nearest Galactic Exploration Catalog destination, on the Explore page, see doc/edastro.md
+  source: https://edastro.com/api-details.html (/api/starsystem, /gec/json/id64, /gec/json/nearest)
+  author: CMDR Orvidius, EDAstro and the commanders who send it their finds
+  license: CC BY-NC-SA 3.0 (https://creativecommons.org/licenses/by-nc-sa/3.0/)
 - filename: (not bundled) when the current system ticked and is expected to tick, shown on the local news page if the player allows it, see doc/edcas.md
   source: https://edcas.de (API of the EDCAS client, https://github.com/arne-fuchs/edcas-client)
   author: Legion LXVI and the commanders who send EDCAS their journals

@@ -298,6 +298,15 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://edcas.de',
   ),
+  // What commanders reported about a system, on the Explore page, and the
+  // events the player may send it, see doc/edastro.md.
+  ThirdPartyCredit(
+    name: 'EDAstro (systems, Galactic Exploration Catalog)',
+    author: 'CMDR Orvidius and the commanders who send EDAstro their finds',
+    license: 'API, CC BY-NC-SA 3.0',
+    url: 'https://edastro.com/api-details.html',
+    licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/3.0/',
+  ),
   // The ship of the player, opened from the loadout, see Shipyard.
   ThirdPartyCredit(
     name: 'EDSY (loadout: link)',

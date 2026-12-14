@@ -49,6 +49,9 @@ const _eddnSendDataSinceKey = 'eddn.sendDataSince';
 const _eddnQueueKey = 'eddn.queue';
 const _mcpEnabledKey = 'mcp.enabled';
 const _edcasFetchDataKey = 'edcas.fetchData';
+const _edastroFetchDataKey = 'edastro.fetchData';
+const _edastroSendDataKey = 'edastro.sendData';
+const _edastroSentUntilKey = 'edastro.sentUntil';
 const _telemetryEnabledKey = 'telemetry.enabled';
 const _telemetryEndpointKey = 'telemetry.endpoint';
 const _telemetryHeadersKey = 'telemetry.headers';
@@ -779,6 +782,52 @@ class EdnaAppSettings with ChangeNotifier {
   set edcasFetchData(final bool enabled) {
     if (!_isInitialized) return;
     _save([_preferences.setBool(_edcasFetchDataKey, enabled)]);
+  }
+
+  /// Whether a server instance asks EDAstro about the system the player is
+  /// in, see `doc/edastro.md`. On until the player turns it off: EDAstro
+  /// publishes its API for applications.
+  bool get edastroFetchData => _isInitialized
+      ? _preferences.getBool(_edastroFetchDataKey) ?? true
+      : false;
+
+  set edastroFetchData(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_edastroFetchDataKey, enabled)]);
+  }
+
+  /// Whether a server instance sends the journal events EDAstro collects -
+  /// organisms scanned, fleet carriers - to it, see `EdastroUpload`. Off
+  /// until the player turns it on.
+  bool get edastroSendData => _isInitialized
+      ? _preferences.getBool(_edastroSendDataKey) ?? false
+      : false;
+
+  set edastroSendData(final bool enabled) {
+    if (!_isInitialized) return;
+    // Switched on: only what happens from now on goes to EDAstro.
+    if (enabled && !edastroSendData) edastroSentUntil = DateTime.now();
+    _save([_preferences.setBool(_edastroSendDataKey, enabled)]);
+  }
+
+  /// The time of the newest journal event EDAstro was handed - or of the
+  /// moment [edastroSendData] was switched on. Nothing at or before it is sent
+  /// again when the journal is replayed, see `EdastroUpload`.
+  DateTime? get edastroSentUntil => _isInitialized
+      ? DateTime.tryParse(_preferences.getString(_edastroSentUntilKey) ?? '')
+      : null;
+
+  set edastroSentUntil(final DateTime? until) {
+    if (!_isInitialized) return;
+    // Not told to the listeners: nothing is shown of it.
+    unawaited(
+      until == null
+          ? _preferences.remove(_edastroSentUntilKey)
+          : _preferences.setString(
+              _edastroSentUntilKey,
+              until.toUtc().toIso8601String(),
+            ),
+    );
   }
 
   /// Whether a server instance sends telemetry to an OpenTelemetry

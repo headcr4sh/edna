@@ -24,8 +24,9 @@ final class RateLimited extends http.ClientException {
 ///
 /// * Requests start at least [minGap] apart; each waits for its turn - and
 ///   fails at once with [RateLimited] if that is further off than [maxWait].
-/// * `X-Rate-Limit-Remaining` and `X-Rate-Limit-Reset` (EDSM sends them):
-///   with only [reserve] requests left, the rest are spread until the reset.
+/// * `X-Rate-Limit-Remaining` and `X-Rate-Limit-Reset` (EDSM sends them) or
+///   `RateLimit-Remaining` and `RateLimit-Reset` (EDAstro): with only
+///   [reserve] requests left, the rest are spread until the reset.
 /// * `429 Too Many Requests`, `503 Service Unavailable` or a failure the
 ///   caller reports ([failed]): nothing goes to the service for a pause that
 ///   doubles from [firstPause] up to [maxPause] - or for as long as its
@@ -123,7 +124,8 @@ class RateLimiter {
   /// wait (429, 503).
   bool observe(final int status, final Map<String, String> headers) {
     int? header(final String name) => int.tryParse(headers[name]?.trim() ?? '');
-    final resetIn = header('x-rate-limit-reset');
+    final resetIn =
+        header('x-rate-limit-reset') ?? header('ratelimit-reset');
     if (status == 429 || status == 503) {
       failed(
         retryAfter:
@@ -133,7 +135,8 @@ class RateLimiter {
       return true;
     }
     if (status >= 200 && status < 300) succeeded();
-    final remaining = header('x-rate-limit-remaining');
+    final remaining =
+        header('x-rate-limit-remaining') ?? header('ratelimit-remaining');
     _notBefore = remaining == null || resetIn == null || remaining > reserve
         ? null
         : _clock().add(

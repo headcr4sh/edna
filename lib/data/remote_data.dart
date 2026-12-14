@@ -39,6 +39,9 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.ravenProject => const Duration(minutes: 5),
   // Systems tick once or twice a day; the estimate moves after a tick.
   DataKind.edcasTick => const Duration(minutes: 30),
+  // Commanders report organisms and codex finds over weeks; the catalog
+  // grows by a few entries a day.
+  DataKind.edastroSystem => const Duration(days: 1),
   // Live queries against the server's own data. Never copy them into the
   // persistent response cache, which can outlive a change of server.
   DataKind.deleteScreenshot ||

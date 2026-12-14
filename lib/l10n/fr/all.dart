@@ -7,6 +7,7 @@ import 'package:edna/l10n/fr/comms.dart' show frComms;
 import 'package:edna/l10n/fr/feed.dart' show frFeed;
 import 'package:edna/l10n/fr/eddn.dart' show frEddn;
 import 'package:edna/l10n/fr/edcas.dart' show frEdcas;
+import 'package:edna/l10n/fr/edastro.dart' show frEdastro;
 import 'package:edna/l10n/fr/earnings.dart' show frEarnings;
 import 'package:edna/l10n/fr/colonisation.dart' show frColonisation;
 import 'package:edna/l10n/fr/powerplay.dart' show frPowerplay;
@@ -40,6 +41,7 @@ final Map<String, String> frenchStrings = {
   ...frEdsm,
   ...frEddn,
   ...frEdcas,
+  ...frEdastro,
   ...frFleet,
   ...frHostile,
   ...frRouteMining,

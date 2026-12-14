@@ -21,7 +21,7 @@ the gaps known.
 | Coriolis (link; coriolis-data generated into the app) | [coriolis.md](coriolis.md) |
 | EDEngineer (data generated into the app) | [edengineer.md](edengineer.md) |
 | Canonn (codex reference and Thargoid surface sites) | [canonn.md](canonn.md) |
-| EDAstro (Galactic Exploration Catalog and Galactic Mapping Project) | [edastro.md](edastro.md) |
+| EDAstro (system lookups, Galactic Exploration Catalog and Galactic Mapping Project; uploads opt-in, on trial) | [edastro.md](edastro.md) |
 | SrvSurvey (Guardian sites) | [srvsurvey.md](srvsurvey.md) |
 | EliteDangerousRegionMap (Codex regions) | [region-map.md](region-map.md) |
 | Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |

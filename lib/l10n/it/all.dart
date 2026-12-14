@@ -7,6 +7,7 @@ import 'package:edna/l10n/it/comms.dart' show itComms;
 import 'package:edna/l10n/it/feed.dart' show itFeed;
 import 'package:edna/l10n/it/eddn.dart' show itEddn;
 import 'package:edna/l10n/it/edcas.dart' show itEdcas;
+import 'package:edna/l10n/it/edastro.dart' show itEdastro;
 import 'package:edna/l10n/it/earnings.dart' show itEarnings;
 import 'package:edna/l10n/it/colonisation.dart' show itColonisation;
 import 'package:edna/l10n/it/powerplay.dart' show itPowerplay;
@@ -40,6 +41,7 @@ final Map<String, String> italianStrings = {
   ...itEdsm,
   ...itEddn,
   ...itEdcas,
+  ...itEdastro,
   ...itFleet,
   ...itHostile,
   ...itRouteMining,

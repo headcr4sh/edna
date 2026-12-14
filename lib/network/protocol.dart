@@ -787,6 +787,13 @@ enum DataKind {
   /// asking EDCAS.
   edcasTick,
 
+  /// What EDAstro knows about the system `systemAddress` (see
+  /// `EdastroSystem`): its Galactic Exploration Catalog entry, or the
+  /// nearest one to optional `x`, `y`, `z`, and the codex entries and
+  /// organisms reported there. Servers answer with an error while the player
+  /// switched EDAstro off.
+  edastroSystem,
+
   /// The log of the server itself, params `stream` (a `LogStream` name),
   /// `search`, `limit` and `ascending`; the answer is a list of entries, see
   /// `LogEntry.toJson`. Never cached, never fetched from the internet.

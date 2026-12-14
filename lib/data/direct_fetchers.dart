@@ -9,6 +9,9 @@ import 'dart:ui' show Locale;
 import 'package:edna/colonisation/raven_colonial.dart'
     show ravenColonialApiHost, ravenProjectFields;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/edastro/edastro.dart'
+    as edastro
+    show edastroHost, edastroLimiter, edastroPoiFields;
 import 'package:edna/edcas/edcas.dart' show edcasApiHost, edcasTickFields;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
@@ -90,8 +93,8 @@ String _cmsLanguage(final String language, final String? country) {
         };
 }
 
-/// Fetches data from Galnet, EDSM, Spansh, I.N.T.R.A., Raven Colonial and
-/// EDCAS.
+/// Fetches data from Galnet, EDSM, Spansh, I.N.T.R.A., Raven Colonial,
+/// EDCAS and EDAstro.
 /// Only servers do this, see
 /// [ExternalAccess]; clients ask their server for it.
 class DirectFetchers {
@@ -102,6 +105,9 @@ class DirectFetchers {
     this.ravenHost = ravenColonialApiHost,
     this.edcasHost = edcasApiHost,
     final bool Function()? edcasAllowed,
+    this.edastroHost = edastro.edastroHost,
+    final bool Function()? edastroAllowed,
+    final RateLimiter? edastroLimiter,
     this.spanshPollInterval = const Duration(seconds: 2),
     this.spanshJobTimeout = const Duration(minutes: 3),
     final Duration minGap = const Duration(seconds: 1),
@@ -111,6 +117,9 @@ class DirectFetchers {
        _plain = LoggingClient(client ?? http.Client()),
        _clock = clock ?? DateTime.now,
        _edcasAllowed = edcasAllowed ?? (() => EdnaAppSettings().edcasFetchData),
+       _edastroAllowed =
+           edastroAllowed ?? (() => EdnaAppSettings().edastroFetchData),
+       _edastroLimiter = edastroLimiter ?? edastro.edastroLimiter,
        _spanshLimiter = RateLimiter('Spansh', minGap: minGap, clock: clock),
        _intraLimiter = RateLimiter('I.N.T.R.A.', minGap: minGap, clock: clock),
        _ravenLimiter = RateLimiter(
@@ -132,6 +141,15 @@ class DirectFetchers {
   final String spanshHost;
   final String ravenHost;
   final String edcasHost;
+  final String edastroHost;
+
+  /// Whether the player lets E.D.N.A. ask EDAstro, see
+  /// `EdnaAppSettings.edastroFetchData`.
+  final bool Function() _edastroAllowed;
+
+  /// Shared with the uploads, see `edastroLimiter`.
+  final RateLimiter _edastroLimiter;
+  late final http.Client _edastro = RateLimitedClient(_plain, _edastroLimiter);
 
   /// Whether the player allowed asking EDCAS, see
   /// `EdnaAppSettings.edcasFetchData`.
@@ -222,6 +240,7 @@ class DirectFetchers {
       DataKind.galaxyStars || DataKind.systemScans => 'the galaxy database',
       DataKind.ravenProject => 'Raven Colonial',
       DataKind.edcasTick => 'EDCAS',
+      DataKind.edastroSystem => 'EDAstro',
       _ => 'EDSM',
     });
     switch (kind) {
@@ -345,6 +364,8 @@ class DirectFetchers {
         return _ravenProject(params);
       case DataKind.edcasTick:
         return _edcasTick(params);
+      case DataKind.edastroSystem:
+        return _edastroSystem(params);
       case DataKind.logs:
         // Read from the log of the server, see `LogStore.answer`.
         throw UnsupportedError('The log is not fetched from the internet.');
@@ -432,6 +453,84 @@ class DirectFetchers {
       for (final field in edcasTickFields)
         if (body.containsKey(field)) field: body[field],
     };
+  }
+
+  /// What EDAstro knows about a system: its details, its entry in the
+  /// Galactic Exploration Catalog and - when it has none and a position is
+  /// given - the nearest entry. Only what E.D.N.A. shows is kept.
+  Future<Object?> _edastroSystem(final Map<String, Object?> params) async {
+    if (!_edastroAllowed()) {
+      // Not a [Refused]: that would be cached, and outlast the switch.
+      throw StateError('EDAstro is switched off in the preferences.');
+    }
+    final system = parseSystemAddress(params['systemAddress']);
+    if (system == null) {
+      throw ArgumentError('Unknown EDAstro request: $params');
+    }
+    final details = await _edastroGet('/api/starsystem', {'q': '$system'});
+    final poi = await _edastroGet('/gec/json/id64/$system');
+    final (x, y, z) = (params['x'], params['y'], params['z']);
+    final nearest = poi is! Map && x is num && y is num && z is num
+        ? await _edastroGet('/gec/json/nearest/$x/$y/$z')
+        : null;
+    Map<String, Object?>? poiOf(final Object? j) =>
+        j is Map && j['name'] != null
+        ? {
+            for (final f in edastro.edastroPoiFields)
+              if (j.containsKey(f)) f: j[f],
+          }
+        : null;
+    final d = details is List && details.isNotEmpty ? details.first : details;
+    return {
+      'poi': ?poiOf(poi),
+      'nearest': ?poiOf(nearest),
+      if (d is Map && d['codex'] is List)
+        'codex': [
+          for (final c in d['codex'] as List)
+            if (c is Map)
+              {
+                'codexname': c['codexname'],
+                'codexname_local': c['codexname_local'],
+                'reportedOn': c['reportedOn'],
+              },
+        ],
+      if (d is Map && d['planets'] is List)
+        'planets': [
+          for (final p in d['planets'] as List)
+            if (p is Map &&
+                p['organic'] is List &&
+                (p['organic'] as List).isNotEmpty)
+              {
+                'name': p['name'],
+                'organic': [
+                  for (final o in p['organic'] as List)
+                    if (o is Map)
+                      {
+                        'species': o['species'],
+                        'species_local': o['species_local'],
+                        'lastSeen': o['lastSeen'],
+                      },
+                ],
+              },
+        ],
+    };
+  }
+
+  /// One answer of EDAstro; `{}` and `[]` are its "nothing known".
+  Future<Object?> _edastroGet(
+    final String path, [
+    final Map<String, String>? query,
+  ]) async {
+    final uri = Uri.https(edastroHost, path, query);
+    final response = await _edastro
+        .get(uri, headers: {..._headers, 'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 20));
+    final status = response.statusCode;
+    if (status >= 500 && status != 503) _edastroLimiter.failed();
+    if (status != 200) throw failureOf(uri, status);
+    final body = _tryJson(response.body);
+    if (body == null) throw failureOf(uri, status);
+    return body;
   }
 
   /// Spansh and I.N.T.R.A. are asked with a JSON object in a POST request.

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:edna/edastro/edastro.dart'
+    show EdastroSystem, fetchEdastroSystem;
 import 'package:edna/exploration/bio_signal_details.dart';
 import 'package:edna/exploration/honk_model.dart' show HonkPrediction;
 import 'package:edna/exploration/survey_curiosities.dart';
@@ -9,6 +11,7 @@ import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/status/edastro_panel.dart';
 import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
@@ -56,10 +59,16 @@ class SurveyPage extends StatelessWidget {
                   false,
             );
           }
+          final here = session.currentGalaxySystem;
+          final survey = session.survey;
           return SurveyView(
-            survey: session.survey,
+            survey: survey,
             systemMap: session.systemMap,
             bodyPrediction: session.bodyPrediction,
+            edastro: session.edastroEnabled ? fetchEdastroSystem : null,
+            position: here != null && here.address == survey.address
+                ? (x: here.x, y: here.y, z: here.z)
+                : null,
           );
         },
       ),
@@ -73,11 +82,24 @@ class SurveyView extends StatelessWidget {
     required this.survey,
     this.systemMap,
     this.bodyPrediction,
+    this.edastro,
+    this.position,
   });
 
   final SystemSurvey survey;
   final SystemMap? systemMap;
   final HonkPrediction? bodyPrediction;
+
+  /// Asks EDAstro about a system; `null` while it is not to be asked, see
+  /// `EdnaAppSettings.edastroFetchData`.
+  final Future<EdastroSystem> Function(
+    int systemAddress, {
+    ({double x, double y, double z})? position,
+  })?
+  edastro;
+
+  /// Where the system of [survey] is, if known.
+  final ({double x, double y, double z})? position;
 
   @override
   Widget build(final BuildContext context) {
@@ -272,6 +294,17 @@ class SurveyView extends StatelessWidget {
           ),
         if (s.systemSignals.isNotEmpty)
           _SystemSignals(key: systemKey, signals: s.systemSignals),
+        if ((edastro, s.address, s.system) case (
+          final ask?,
+          final address?,
+          final system?,
+        ))
+          EdastroPanel(
+            key: ValueKey(('edastro', address, position != null)),
+            system: system,
+            position: position,
+            ask: () => ask(address, position: position),
+          ),
         if (panels.length == 2)
           LayoutBuilder(
             builder: (final context, final constraints) {

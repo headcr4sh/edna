@@ -7,6 +7,7 @@ import 'package:edna/l10n/es/comms.dart' show esComms;
 import 'package:edna/l10n/es/feed.dart' show esFeed;
 import 'package:edna/l10n/es/eddn.dart' show esEddn;
 import 'package:edna/l10n/es/edcas.dart' show esEdcas;
+import 'package:edna/l10n/es/edastro.dart' show esEdastro;
 import 'package:edna/l10n/es/earnings.dart' show esEarnings;
 import 'package:edna/l10n/es/colonisation.dart' show esColonisation;
 import 'package:edna/l10n/es/powerplay.dart' show esPowerplay;
@@ -40,6 +41,7 @@ final Map<String, String> spanishStrings = {
   ...esEdsm,
   ...esEddn,
   ...esEdcas,
+  ...esEdastro,
   ...esFleet,
   ...esHostile,
   ...esRouteMining,

@@ -130,6 +130,7 @@ void main() {
       'EDSM',
       'EDDN',
       'EDCAS',
+      'EDAstro',
       'Inara',
       'Frontier',
       'SRV',
