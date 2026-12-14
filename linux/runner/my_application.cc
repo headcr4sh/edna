@@ -141,6 +141,13 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  // Before the Flutter view: it handles "delete-event" too (as an exit
+  // request to the app, which then quits), and the first handler that
+  // returns TRUE ends the emission.
+  if (g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS)) {
+    g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_cb),
+                     self);
+  }
 
   // Use a header bar when running in GNOME as this is the common style used
   // by applications and is the setup most users will be using (e.g. Ubuntu
@@ -202,11 +209,6 @@ static void my_application_activate(GApplication* application) {
   // The channel lives as long as the window.
   g_object_set_data_full(G_OBJECT(window), "edna-window-channel",
                          window_channel, g_object_unref);
-
-  if (g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS)) {
-    g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_cb),
-                     self);
-  }
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

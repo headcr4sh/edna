@@ -4,6 +4,8 @@
 #   tool/package_linux.sh [deb] [rpm] [flatpak]     (all three if none given)
 #
 # Environment (all optional):
+#   FLATPAK_GPG_KEY_ID  the key of the Flatpak repository, to sign the
+#            bundle with (see flatpak_package below)
 #   BUNDLE   the bundle of `flutter build linux --release`
 #            (default build/linux/x64/release/bundle)
 #   VERSION  the package version (default: the one of pubspec.yaml)
@@ -119,9 +121,15 @@ flatpak_package() {
     --state-dir="$WORK/flatpak-state" \
     --repo="$WORK/flatpak-repo" "$WORK/flatpak-build" "$WORK/$APP_ID.yml"
   # Installed from the bundle, E.D.N.A. is updated from the repository of
-  # the website (see tool/flatpak_repo.sh), once its key is known.
+  # the website (see tool/flatpak_repo.sh). That needs the bundle signed
+  # with the key of the repository (FLATPAK_GPG_KEY_ID, from $GNUPGHOME):
+  # with its key, Flatpak installs no unsigned bundle. Without the key, the
+  # bundle stands alone.
   local origin=()
-  if [ -f "$PKG/$APP_ID.gpg" ]; then
+  if [ -n "${FLATPAK_GPG_KEY_ID:-}" ]; then
+    local sign=(--gpg-sign="$FLATPAK_GPG_KEY_ID")
+    [ -n "${GNUPGHOME:-}" ] && sign+=(--gpg-homedir="$GNUPGHOME")
+    flatpak build-sign "${sign[@]}" "$WORK/flatpak-repo" "$APP_ID" master
     origin=(--repo-url="$FLATPAK_REPO" --gpg-keys="$PKG/$APP_ID.gpg")
   fi
   flatpak build-bundle "$WORK/flatpak-repo" "$OUT/$NAME.flatpak" "$APP_ID" \

@@ -244,6 +244,8 @@ Map<String, DBusValue> gameStateProperties(
 bool get runsInFlatpak =>
     !kIsWeb && Platform.isLinux && File('/.flatpak-info').existsSync();
 
+const String _portal = 'org.freedesktop.portal.Desktop';
+
 /// Asks the desktop through the Background portal of xdg-desktop-portal
 /// whether E.D.N.A. may keep running without a window; the desktop shows the
 /// player [reason] and remembers the answer. `false` if not allowed or there
@@ -251,7 +253,8 @@ bool get runsInFlatpak =>
 Future<bool> requestBackground(final String reason) async {
   final client = DBusClient.session();
   try {
-    await client.ping();
+    // Connects. Not `ping`: the bus proxy of Flatpak refuses it.
+    await client.nameHasOwner(_portal);
     final token = 'edna${Random().nextInt(1 << 30)}';
     final sender = client.uniqueName.substring(1).replaceAll('.', '_');
     final request = DBusObjectPath(
@@ -265,9 +268,10 @@ Future<bool> requestBackground(final String reason) async {
       name: 'Response',
       path: request,
     ).first;
-    await client.ping();
+    // Behind the match rule of the stream on the same connection.
+    await client.nameHasOwner(_portal);
     await client.callMethod(
-      destination: 'org.freedesktop.portal.Desktop',
+      destination: _portal,
       path: DBusObjectPath('/org/freedesktop/portal/desktop'),
       interface: 'org.freedesktop.portal.Background',
       name: 'RequestBackground',

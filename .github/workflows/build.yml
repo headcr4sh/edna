@@ -250,6 +250,22 @@ jobs:
           flatpak install --user -y --noninteractive flathub \
             org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
 
+      # The Flatpak bundle is signed with the key of the Flatpak repository
+      # of the website, which it names as its origin, see
+      # tool/package_linux.sh. Without the secret it stands alone.
+      - name: Import the key of the Flatpak repository
+        if: matrix.format == 'flatpak'
+        env:
+          GPG_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          [ -n "$GPG_KEY" ] || exit 0
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --import <<< "$GPG_KEY"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          echo "FLATPAK_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons |
+            awk -F: '/^fpr/ { print $10; exit }')" >> "$GITHUB_ENV"
+
       - name: Package
         env:
           BUNDLE: build/linux-bundle/edna
