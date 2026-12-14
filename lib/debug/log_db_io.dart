@@ -15,9 +15,20 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 
 /// The log database of this instance, `logs.sqlite` beside the other files
 /// of E.D.N.A.; `null` if it cannot be opened.
-Future<LogBackend?> openLogDatabase({final int? maxBytes}) {
+Future<LogBackend?> openLogDatabase({final int? maxBytes}) async {
   final isMobile = Platform.isAndroid || Platform.isIOS;
-  if (!isMobile) sqfliteFfiInit();
+  if (!isMobile) {
+    try {
+      sqfliteFfiInit();
+    } on Object catch (error) {
+      // SQLite itself is missing (sqlite3.dll beside edna.exe on Windows):
+      // the log stays in memory, E.D.N.A. starts anyway.
+      debugPrintSynchronously(
+        'The log database cannot be opened, SQLite is missing: $error',
+      );
+      return null;
+    }
+  }
   return SqliteLogBackend.open(
     ednaDataFile('logs.sqlite'),
     factory: isMobile ? mobile.databaseFactory : databaseFactoryFfi,
