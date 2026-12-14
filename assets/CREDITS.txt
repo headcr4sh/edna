@@ -134,3 +134,7 @@
   source: https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki
   author: The contributors of the Elite Dangerous Wiki, Fandom
   license: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/); not fetched or redistributed by E.D.N.A.
+- filename: (no file) lib/input/x52_display.dart, lib/input/x52_usb_native.dart (the display and lights of the X52, Preferences > Input)
+  source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines and LEDs - and its udev rule
+  author: Nirenjan Krishnan
+  license: GPL-2.0; E.D.N.A. uses the protocol only, no code of libx52

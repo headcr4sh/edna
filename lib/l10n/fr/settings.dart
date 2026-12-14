@@ -3,7 +3,10 @@ const Map<String, String> frSettings = {
   'Logged in as {user}': 'Connecté en tant que {user}',
   'Log out': 'Se déconnecter',
   'Waiting for the login at Frontier': 'En attente de la connexion à Frontier',
-  'Open this address in a browser on the machine the E.D.N.A. server runs on:\n{url}\nThe login is performed by the server, so this device never sees your Frontier password. The browser will warn about the self-signed certificate of the server: accept it to continue.':
+  'Open this address in a browser on the machine the E.D.N.A. server runs'
+          ' on:\n{url}\nThe login is performed by the server, so this device '
+          'never sees your Frontier password. The browser will warn about the '
+          'self-signed certificate of the server: accept it to continue.':
       'Ouvrez cette adresse dans un navigateur sur la machine où tourne le '
       'serveur E.D.N.A. :\n{url}\nLa connexion est effectuée par le '
       'serveur, cet appareil ne voit donc jamais votre mot de passe '
@@ -13,7 +16,8 @@ const Map<String, String> frSettings = {
   'The login at Frontier did not work': 'La connexion à Frontier a échoué',
   'Try again': 'Réessayer',
   'Not logged in': 'Non connecté',
-  'E.D.N.A. needs to know which player it is reading the journal of and may ask Frontier for information about the galaxy.':
+  'E.D.N.A. needs to know which player it is reading the journal of and '
+          'may ask Frontier for information about the galaxy.':
       'E.D.N.A. doit savoir de quel joueur il lit le journal et peut '
       'demander à Frontier des informations sur la galaxie.',
   'Log in with Frontier': 'Se connecter avec Frontier',
@@ -37,13 +41,15 @@ const Map<String, String> frSettings = {
   'Behavior': 'Comportement',
   'Device Name': 'Nom de l’appareil',
   ' (default)': ' (par défaut)',
-  'How this device is shown on the devices it is paired with. Leave empty to use the name of the device.':
+  'How this device is shown on the devices it is paired with. Leave empty'
+          ' to use the name of the device.':
       'Comment cet appareil apparaît sur les appareils avec lesquels il est '
       'appairé. Laissez vide pour utiliser le nom de l’appareil.',
   'Name of this device': 'Nom de cet appareil',
   'Operation Mode': 'Mode de fonctionnement',
   'E.D.N.A Servers': 'Serveurs E.D.N.A',
-  'Servers are paired once and then trusted by their certificate. Tap a server to use it.':
+  'Servers are paired once and then trusted by their certificate. Tap a '
+          'server to use it.':
       'Les serveurs sont appairés une fois, puis reconnus par leur '
       'certificat. Touchez un serveur pour l’utiliser.',
   'Paired Devices': 'Appareils appairés',
@@ -55,7 +61,9 @@ const Map<String, String> frSettings = {
   'Frontier Login': 'Connexion Frontier',
   'Client Id': 'ID client',
   'Not configured': 'Non configuré',
-  'E.D.N.A. logs players into Frontier on this machine: they enter their Frontier account in a browser, this instance receives the answer. Empty uses the client id built into E.D.N.A.':
+  'E.D.N.A. logs players into Frontier on this machine: they enter their '
+          'Frontier account in a browser, this instance receives the answer. '
+          'Empty uses the client id built into E.D.N.A.':
       'E.D.N.A. connecte les joueurs à Frontier sur cette machine : ils '
       'saisissent leur compte Frontier dans un navigateur, cette instance '
       'reçoit la réponse. Vide, l’ID client intégré à E.D.N.A. est utilisé.',
@@ -75,7 +83,9 @@ const Map<String, String> frSettings = {
   'Redirect URI': 'URI de redirection',
   'Not reachable until the server runs':
       'Injoignable tant que le serveur ne fonctionne pas',
-  'Where Frontier sends the player back to: HTTPS with the self-signed certificate of E.D.N.A. Register this address for your client id there. Change it only if you registered another HTTPS address.':
+  'Where Frontier sends the player back to: HTTPS with the self-signed '
+          'certificate of E.D.N.A. Register this address for your client id '
+          'there. Change it only if you registered another HTTPS address.':
       'Où Frontier renvoie le joueur : HTTPS avec le certificat auto-signé '
       'd’E.D.N.A. Enregistrez cette adresse là-bas pour votre ID client. Ne '
       'la changez que si vous avez enregistré une autre adresse HTTPS.',
@@ -83,15 +93,23 @@ const Map<String, String> frSettings = {
   'Empty to use the address of this server on localhost':
       'Vide pour utiliser l’adresse de ce serveur sur localhost',
   'API Key': 'Clé API',
-  'inara.cz hands out an API key on the account page there. E.D.N.A. asks and reports with that key - it has nothing to do with the Frontier login. Without a key nothing is fetched and nothing is sent.':
+  'inara.cz hands out an API key on the account page there. E.D.N.A. asks'
+          ' and reports with that key - it has nothing to do with the Frontier '
+          'login. Without a key nothing is fetched and nothing is sent.':
       'inara.cz délivre une clé API sur la page de votre compte. E.D.N.A. '
       'interroge et transmet avec cette clé - elle n’a rien à voir avec la '
       'connexion Frontier. Sans clé, rien n’est récupéré ni envoyé.',
   'Inara API Key': 'Clé API Inara',
-  'The account the key belongs to. Its commander has to be the one of the journal, or nothing is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.':
+  'The account the key belongs to. Its commander has to be the one of the'
+          ' journal, or nothing is sent. Inara is asked while sending is on, or '
+          'when tapped here; an answer is kept for eight hours.':
       'Le compte auquel appartient la clé. Son commandant doit être celui du '
-      'journal, sinon rien n’est envoyé. Inara est interrogé tant que l’envoi est activé, ou en touchant ici ; une réponse est conservée huit heures.',
-  'edsm.net hands out an API key on its settings page. E.D.N.A. uses it only once EDSM confirmed it belongs to the commander of the journal. System data of EDSM is shown without a key, too.':
+      'journal, sinon rien n’est envoyé. Inara est interrogé tant que '
+      'l’envoi est activé, ou en touchant ici ; une réponse est conservée'
+      ' huit heures.',
+  'edsm.net hands out an API key on its settings page. E.D.N.A. uses it '
+          'only once EDSM confirmed it belongs to the commander of the journal. '
+          'System data of EDSM is shown without a key, too.':
       'edsm.net délivre une clé API sur sa page de paramètres. E.D.N.A. ne '
       'l’utilise qu’une fois qu’EDSM a confirmé qu’elle appartient au '
       'commandant du journal. Les données système d’EDSM s’affichent aussi '
@@ -100,7 +118,8 @@ const Map<String, String> frSettings = {
   'Key from www.edsm.net/en/settings/api':
       'Clé de www.edsm.net/en/settings/api',
   'EDSM Commander': 'Commandant EDSM',
-  'Whether the key belongs to the commander of the journal. Tap to ask EDSM again.':
+  'Whether the key belongs to the commander of the journal. Tap to ask '
+          'EDSM again.':
       'Si la clé appartient au commandant du journal. Touchez pour '
       'redemander à EDSM.',
   'No API key configured.': 'Aucune clé API configurée.',
@@ -111,21 +130,28 @@ const Map<String, String> frSettings = {
   'The key does not belong to CMDR {name}. Nothing is shared with {service}.':
       'La clé n’appartient pas à CMDR {name}. Rien n’est partagé avec '
       '{service}.',
-  'The key belongs to CMDR {account}, the journal to CMDR {name}. Nothing is shared with {service}.':
+  'The key belongs to CMDR {account}, the journal to CMDR {name}. Nothing'
+          ' is shared with {service}.':
       'La clé appartient à CMDR {account}, le journal à CMDR {name}. Rien '
       'n’est partagé avec {service}.',
-  'No commander name is set in your {service} account, so E.D.N.A. cannot tell whether the key is yours. Set the name of your commander in the settings of your account at {service}. Until then nothing is shared with {service}.':
+  'No commander name is set in your {service} account, so E.D.N.A. cannot'
+          ' tell whether the key is yours. Set the name of your commander in the '
+          'settings of your account at {service}. Until then nothing is shared '
+          'with {service}.':
       'Aucun nom de commandant n’est défini dans votre compte {service}, '
       'E.D.N.A. ne peut donc pas savoir si la clé est la vôtre. Indiquez le '
       'nom de votre commandant dans les paramètres de votre compte '
       '{service}. D’ici là, rien n’est partagé avec {service}.',
-  '{service} cannot be reached to check the key. Nothing is shared until it can.':
+  '{service} cannot be reached to check the key. Nothing is shared until '
+          'it can.':
       '{service} est injoignable pour vérifier la clé. Rien n’est partagé '
       'tant que ce n’est pas possible.',
   'Key from your account page at inara.cz':
       'Clé de la page de votre compte sur inara.cz',
   'Send Data to Inara': 'Envoyer des données à Inara',
-  'Hands the jumps, dockings, ranks and statistics of the journal over to inara.cz, in batches of at most one request per minute. Off until you say otherwise.':
+  'Hands the jumps, dockings, ranks and statistics of the journal over to'
+          ' inara.cz, in batches of at most one request per minute. Off until you'
+          ' say otherwise.':
       'Transmet à inara.cz les sauts, amarrages, rangs et statistiques du '
       'journal, par lots d’au plus une requête par minute. Désactivé tant '
       'que vous n’en décidez pas autrement.',
@@ -134,9 +160,11 @@ const Map<String, String> frSettings = {
   'Expert': 'Expert',
   'HUD Effects': 'Effets du HUD',
   'Adds glow to the HUD and animates the backdrop and page transitions.':
-      'Fait briller le HUD et anime l’arrière-plan et les transitions entre les pages.',
+      'Fait briller le HUD et anime l’arrière-plan et les transitions '
+      'entre les pages.',
   'Expert Settings': 'Paramètres experts',
-  'Shows the settings which rarely need a change, like the Frontier login of a server.':
+  'Shows the settings which rarely need a change, like the Frontier login'
+          ' of a server.':
       'Affiche les paramètres rarement modifiés, comme la connexion '
       'Frontier d’un serveur.',
   'Player Journal is Online': 'Le journal du joueur est en ligne',
@@ -148,17 +176,22 @@ const Map<String, String> frSettings = {
   'Account': 'Compte',
   'Account & Companion API': 'Compte et Companion API',
   'Devices': 'Appareils',
-  'E.D.N.A. runs next to the game and shows it on your other devices: phones, tablets, browsers. Devices are paired once and then trust each other by their certificates - nothing unknown gets in.':
+  'E.D.N.A. runs next to the game and shows it on your other devices: '
+          'phones, tablets, browsers. Devices are paired once and then trust each'
+          ' other by their certificates - nothing unknown gets in.':
       'E.D.N.A. tourne à côté du jeu et l’affiche sur vos autres appareils : '
       'téléphones, tablettes, navigateurs. Les appareils sont appairés une '
       'fois, puis se font confiance grâce à leurs certificats - rien '
       'd’inconnu n’entre.',
   'Frontier': 'Frontier',
   'General': 'Général',
-  'How E.D.N.A. looks, which language it speaks, what it does on this device and where it finds the journal of the game.':
+  'How E.D.N.A. looks, which language it speaks, what it does on this '
+          'device and where it finds the journal of the game.':
       'L’apparence d’E.D.N.A., la langue qu’il parle, ce qu’il fait sur cet '
       'appareil et où il trouve le journal du jeu.',
-  'Inara is the companion website of many commanders: profiles, squadrons, engineers and markets. With your API key E.D.N.A. shows your profile and can keep your log there up to date.':
+  'Inara is the companion website of many commanders: profiles, '
+          'squadrons, engineers and markets. With your API key E.D.N.A. shows '
+          'your profile and can keep your log there up to date.':
       'Inara est le site compagnon de nombreux commandants : profils, '
       'escadrons, ingénieurs et marchés. Avec votre clé API, E.D.N.A. '
       'affiche votre profil et peut y tenir votre journal à jour.',
@@ -168,28 +201,40 @@ const Map<String, String> frSettings = {
   'Share With the Community': 'Partager avec la communauté',
   'Sharing': 'Partage',
   'Star Map & Travel Log': 'Carte stellaire et journal de voyage',
-  'The Elite Dangerous Data Network passes what commanders find on to the tools of the community. Sharing is anonymous and keeps markets, systems and routes up to date for everyone.':
+  'The Elite Dangerous Data Network passes what commanders find on to the'
+          ' tools of the community. Sharing is anonymous and keeps markets, '
+          'systems and routes up to date for everyone.':
       'L’Elite Dangerous Data Network transmet ce que les commandants '
       'trouvent aux outils de la communauté. Le partage est anonyme et '
       'tient à jour marchés, systèmes et itinéraires pour tous.',
-  'The Elite Dangerous Star Map knows the systems commanders have visited. E.D.N.A. shows its data without a key; with yours it can keep your travel log there.':
+  'The Elite Dangerous Star Map knows the systems commanders have '
+          'visited. E.D.N.A. shows its data without a key; with yours it can keep'
+          ' your travel log there.':
       'L’Elite Dangerous Star Map connaît les systèmes visités par les '
       'commandants. E.D.N.A. affiche ses données sans clé ; avec la vôtre, '
       'il peut y tenir votre journal de voyage.',
-  'The login at Frontier tells E.D.N.A. who you are and lets it ask the Companion API for your fleet, your carrier and the market you are docked at. You log in on the website of Frontier; E.D.N.A. never sees your password.':
+  'The login at Frontier tells E.D.N.A. who you are and lets it ask the '
+          'Companion API for your fleet, your carrier and the market you are '
+          'docked at. You log in on the website of Frontier; E.D.N.A. never sees '
+          'your password.':
       'La connexion à Frontier indique à E.D.N.A. qui vous êtes et lui '
       'permet de demander à la Companion API votre flotte, votre '
       'porte-vaisseaux et le marché où vous êtes amarré. Vous vous '
       'connectez sur le site de Frontier ; E.D.N.A. ne voit jamais votre mot '
       'de passe.',
   'This Device': 'Cet appareil',
-  'Volunteers who come to your aid: the Fuel Rats bring fuel when your tank runs dry, the Hull Seals repair hulls. Set up your accounts here to call them quickly.':
+  'Volunteers who come to your aid: the Fuel Rats bring fuel when your '
+          'tank runs dry, the Hull Seals repair hulls. Set up your accounts here '
+          'to call them quickly.':
       'Des bénévoles qui viennent à votre aide : les Fuel Rats apportent du '
       'carburant quand votre réservoir est vide, les Hull Seals réparent les '
       'coques. Configurez vos comptes ici pour les appeler rapidement.',
   'AI': 'IA',
   'Model Context Protocol': 'Model Context Protocol',
-  'Lets an AI assistant on this computer, such as Claude, read what E.D.N.A. knows about your game through the Model Context Protocol (MCP). It can only read: it presses no keys and changes nothing. Off until you switch it on.':
+  'Lets an AI assistant on this computer, such as Claude, read what '
+          'E.D.N.A. knows about your game through the Model Context Protocol '
+          '(MCP). It can only read: it presses no keys and changes nothing. Off '
+          'until you switch it on.':
       'Permet à un assistant IA sur cet ordinateur, comme Claude, de lire ce '
       'qu’E.D.N.A. sait de votre partie via le Model Context Protocol (MCP). '
       'Il peut seulement lire : il n’appuie sur aucune touche et ne modifie '
@@ -197,22 +242,27 @@ const Map<String, String> frSettings = {
   'MCP Server': 'Serveur MCP',
   'Allow AI assistants': 'Autoriser les assistants IA',
   'Could not start: {error}': 'Démarrage impossible : {error}',
-  'Only programs on this computer can connect, and only with the token below. Web pages cannot. What the assistant reads goes to the AI service it uses.':
+  'Only programs on this computer can connect, and only with the token '
+          'below. Web pages cannot. What the assistant reads goes to the AI '
+          'service it uses.':
       'Seuls les programmes de cet ordinateur peuvent se connecter, et '
       'uniquement avec le jeton ci-dessous. Les pages web ne le peuvent '
       'pas. Ce que l’assistant lit part vers le service d’IA qu’il utilise.',
   'Token': 'Jeton',
-  'The assistant sends it as a bearer token in the Authorization header. A new token shuts out every assistant which has the old one.':
+  'The assistant sends it as a bearer token in the Authorization header. '
+          'A new token shuts out every assistant which has the old one.':
       'L’assistant l’envoie comme jeton bearer dans l’en-tête '
       'Authorization. Un nouveau jeton exclut tout assistant qui possède '
       'l’ancien.',
   'New token': 'Nouveau jeton',
   'Claude Code': 'Claude Code',
-  'Copies the command which adds E.D.N.A. to Claude Code, token included. Other assistants take the same address and header.':
+  'Copies the command which adds E.D.N.A. to Claude Code, token included.'
+          ' Other assistants take the same address and header.':
       'Copie la commande qui ajoute E.D.N.A. à Claude Code, jeton compris. '
       'Les autres assistants utilisent la même adresse et le même en-tête.',
   'Colours': 'Couleurs',
-  'The colours of the HUD as set in the game, or one of your own. Your other devices show the same.':
+  'The colours of the HUD as set in the game, or one of your own. Your '
+          'other devices show the same.':
       'Les couleurs du HUD telles que réglées dans le jeu, ou les vôtres. '
       'Vos autres appareils affichent les mêmes.',
   'Chosen on the E.D.N.A. server this device is paired with.':
@@ -244,13 +294,52 @@ const Map<String, String> frSettings = {
   '{systems} systems, as of {date}': '{systems} systèmes, au {date}',
   'Not downloaded': 'Non téléchargé',
   'All systems of EDSM': 'Tous les systèmes d’EDSM',
-  'Imports system positions from the nightly EDSM dump into the galaxy database for local searches. The download is about 4 GB. After import, EDNA checks daily for systems updated in the last seven days.':
-      'Importe les positions du fichier nocturne EDSM dans la base de données galactique pour les recherches locales. Le téléchargement fait environ 4 Go. Après l’importation, EDNA vérifie chaque jour quels systèmes ont été mis à jour au cours des sept derniers jours.',
+  'Imports system positions from the nightly EDSM dump into the galaxy '
+          'database for local searches. The download is about 4 GB. After import,'
+          ' EDNA checks daily for systems updated in the last seven days.':
+      'Importe les positions du fichier nocturne EDSM dans la base de '
+      'données galactique pour les recherches locales. Le téléchargement '
+      'fait environ 4 Go. Après l’importation, EDNA vérifie chaque jour '
+      'quels systèmes ont été mis à jour au cours des sept derniers '
+      'jours.',
   'Failed: {error}': 'Échec : {error}',
   'Stop': 'Arrêter',
   'Download': 'Télécharger',
   'Update': 'Mettre à jour',
   'Delete': 'Supprimer',
-  'Not brought up to date for more than seven days: the systems EDSM learned since {date} and more than seven days ago are missing until it is downloaded again.':
-      'Pas mis à jour depuis plus de sept jours : les systèmes qu’EDSM a appris depuis le {date} et il y a plus de sept jours manquent jusqu’à un nouveau téléchargement.',
+  'Not brought up to date for more than seven days: the systems EDSM '
+          'learned since {date} and more than seven days ago are missing until it'
+          ' is downloaded again.':
+      'Pas mis à jour depuis plus de sept jours : les systèmes qu’EDSM a '
+      'appris depuis le {date} et il y a plus de sept jours manquent '
+      'jusqu’à un nouveau téléchargement.',
+  'Input': 'Entrées',
+  'Joysticks & HOTAS': 'Joysticks & HOTAS',
+  'Devices on this computer which E.D.N.A. uses besides the '
+          'screen, such as the display of a Logitech X52 Pro.':
+      'Les appareils de cet ordinateur qu’E.D.N.A. utilise en plus de '
+      'l’écran, comme l’écran d’un Logitech X52 Pro.',
+  'Linux only': 'Linux uniquement',
+  'Sorry: E.D.N.A. can write to the display of the X52 on Linux only.':
+      'Désolé : E.D.N.A. ne peut écrire sur l’écran du X52 que sous Linux.',
+  'Show on the display': 'Afficher sur l’écran',
+  'E.D.N.A. controls the text on the display and the lights of the buttons.':
+      'E.D.N.A. contrôle le texte de l’écran et l’éclairage des boutons.',
+  'Connected: {name}': 'Connecté : {name}',
+  'An X52 is connected, but E.D.N.A. may not write to it. Give the '
+          'user at the computer access with a udev rule:':
+      'Un X52 est branché, mais E.D.N.A. n’a pas le droit d’y écrire. '
+      'Donnez l’accès à l’utilisateur de l’ordinateur avec une règle udev :',
+  'The display cannot be written: {reason}':
+      'Impossible d’écrire sur l’écran : {reason}',
+  'No X52 found. Connect it. If it is connected, E.D.N.A. may not '
+          'see or use it: give the user at the computer access with a udev '
+          'rule:':
+      'Aucun X52 trouvé. Branchez-le. S’il est branché, E.D.N.A. ne peut '
+      'peut-être pas le voir ou l’utiliser : donnez l’accès à l’utilisateur '
+      'de l’ordinateur avec une règle udev :',
+  'Then unplug the X52 and plug it in again. The .deb and .rpm '
+          'packages of E.D.N.A. bring this rule along; the Flatpak cannot.':
+      'Débranchez ensuite le X52 et rebranchez-le. Les paquets .deb et '
+      '.rpm d’E.D.N.A. apportent cette règle ; le Flatpak ne le peut pas.',
 };

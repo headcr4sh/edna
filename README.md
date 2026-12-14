@@ -69,6 +69,63 @@ flutter run        # or: make linux, make webclient
 flutter test
 ```
 
+## Linux
+
+The Flatpak, with updates, from the repository of the website (rebuilt from
+the latest release whenever the website is published, see
+`tool/flatpak_repo.sh`):
+
+```sh
+flatpak install https://headcr4sh.github.io/edna/repo/edna.flatpakref
+```
+
+`https://headcr4sh.github.io/edna/repo/edna.flatpakrepo` adds just the
+repository. The runtime comes from Flathub.
+
+E.D.N.A. runs once per desktop session: starting it again (from the
+launcher or with `edna` in a terminal) brings the running window to the
+front. The .deb and .rpm install the `edna` command. A Flatpak can only put
+its ID on the `PATH` (`com.cathive.edna`, from
+`~/.local/share/flatpak/exports/bin` or `/var/lib/flatpak/exports/bin`); to
+get a short name, link it:
+
+```sh
+ln -s ~/.local/share/flatpak/exports/bin/com.cathive.edna ~/.local/bin/edna
+```
+
+A server instance can control the display and the button lights of a
+Saitek/Logitech X52 or X52 Pro (Preferences > Input; Linux only). The .deb
+and .rpm bring the udev rule it needs; with the Flatpak, add it yourself:
+the preferences show how.
+
+For hotkeys, macro pads and scripts:
+
+```sh
+edna --page galaxy_map      # show a page, starting E.D.N.A. if needed
+edna --quit                 # end the running E.D.N.A.
+gapplication action com.cathive.edna show-page "'missions'"
+gapplication action com.cathive.edna toggle-fullscreen
+```
+
+The pages are those of `lib/nav_structure.dart`, plus `preferences` and
+`help_about`.
+
+The Flatpak keeps running when its window is closed, if the desktop allows
+it: it asks once (the Background portal). Start it again to show the
+window; quit it with `--quit` or from the desktop's list of background apps.
+
+Shell extensions, panels and scripts can read the state of the game on the
+session bus, read only, from `com.cathive.edna.GameState`
+(`/com/cathive/edna/GameState`, interface `com.cathive.edna.GameState1`):
+the properties `Running`, `Commander`, `StarSystem`, `Body`, `Flags` and
+`State` (JSON), with change signals, and the methods `GetData` and
+`GetJournalEvent`, see `lib/desktop/desktop_bus.dart`.
+
+```sh
+busctl --user get-property com.cathive.edna.GameState \
+  /com/cathive/edna/GameState com.cathive.edna.GameState1 StarSystem
+```
+
 ## Android
 
 From 0.18.0 on, the APKs of the releases are signed with the release key of

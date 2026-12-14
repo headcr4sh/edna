@@ -5,6 +5,10 @@
   <project_license>MIT</project_license>
   <name>E.D.N.A.</name>
   <summary>Second-screen companion for Elite Dangerous</summary>
+  <summary xml:lang="de">Begleiter für Elite Dangerous auf dem zweiten Bildschirm</summary>
+  <summary xml:lang="fr">Compagnon d’Elite Dangerous pour un second écran</summary>
+  <summary xml:lang="es">Compañero de Elite Dangerous para una segunda pantalla</summary>
+  <summary xml:lang="it">Compagno di Elite Dangerous per un secondo schermo</summary>
   <developer id="com.cathive">
     <name>Benjamin P. Jung</name>
   </developer>
@@ -15,7 +19,81 @@
       second screen. Phones and browsers on the same network can follow a
       running instance.
     </p>
+    <p xml:lang="de">
+      Der Elite Dangerous Navigations-Assistent liest das Journal des Spiels
+      und zeigt Schiff, Fracht, Missionen, Erkundung, Bergbau und Verdienst
+      auf einem zweiten Bildschirm. Telefone und Browser im selben Netzwerk
+      können einer laufenden Instanz folgen.
+    </p>
+    <p xml:lang="fr">
+      L’Assistant de navigation pour Elite Dangerous lit le journal du jeu et
+      affiche vaisseau, cargaison, missions, exploration, minage et gains sur
+      un second écran. Les téléphones et navigateurs du même réseau peuvent
+      suivre une instance en cours d’exécution.
+    </p>
+    <p xml:lang="es">
+      El Asistente de navegación de Elite Dangerous lee el diario del juego y
+      muestra nave, carga, misiones, exploración, minería y ganancias en una
+      segunda pantalla. Los teléfonos y navegadores de la misma red pueden
+      seguir una instancia en ejecución.
+    </p>
+    <p xml:lang="it">
+      L’Elite Dangerous Navigation Assistant legge il journal del gioco e
+      mostra nave, carico, missioni, esplorazione, mining e guadagni su un
+      secondo schermo. Telefoni e browser nella stessa rete possono seguire
+      un’istanza in esecuzione.
+    </p>
   </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Missions of the commander, with rewards and expiry</caption>
+      <caption xml:lang="de">Missionen des Kommandanten, mit Belohnungen und Ablauf</caption>
+      <caption xml:lang="fr">Missions du commandant, avec récompenses et échéance</caption>
+      <caption xml:lang="es">Misiones del comandante, con recompensas y vencimiento</caption>
+      <caption xml:lang="it">Missioni del commander, con ricompense e scadenza</caption>
+      <image type="source" width="1920" height="1080">https://headcr4sh.github.io/edna/screenshots/desktop/missions.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The cargo hold of the ship</caption>
+      <caption xml:lang="de">Der Frachtraum des Schiffs</caption>
+      <caption xml:lang="fr">La soute du vaisseau</caption>
+      <caption xml:lang="es">La bodega de carga de la nave</caption>
+      <caption xml:lang="it">La stiva della nave</caption>
+      <image type="source" width="1920" height="1080">https://headcr4sh.github.io/edna/screenshots/desktop/cargo.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Messages from the comms panel</caption>
+      <caption xml:lang="de">Nachrichten aus dem Comms-Panel</caption>
+      <caption xml:lang="fr">Messages du panneau des communications</caption>
+      <caption xml:lang="es">Mensajes del panel de comunicaciones</caption>
+      <caption xml:lang="it">Messaggi dal pannello Comms</caption>
+      <image type="source" width="1920" height="1080">https://headcr4sh.github.io/edna/screenshots/desktop/comms.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Exploration of the current system</caption>
+      <caption xml:lang="de">Erkundung des aktuellen Systems</caption>
+      <caption xml:lang="fr">Exploration du système actuel</caption>
+      <caption xml:lang="es">Exploración del sistema actual</caption>
+      <caption xml:lang="it">Esplorazione del sistema attuale</caption>
+      <image type="source" width="1920" height="1080">https://headcr4sh.github.io/edna/screenshots/desktop/survey.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The galaxy map in 3D</caption>
+      <caption xml:lang="de">Die Galaxiekarte in 3D</caption>
+      <caption xml:lang="fr">La carte de la galaxie en 3D</caption>
+      <caption xml:lang="es">El mapa de la galaxia en 3D</caption>
+      <caption xml:lang="it">La Galaxy Map in 3D</caption>
+      <image type="source" width="1920" height="1080">https://headcr4sh.github.io/edna/screenshots/desktop/galaxy_map.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Emergency help from the Fuel Rats and the Hull Seals</caption>
+      <caption xml:lang="de">Nothilfe von den Fuel Rats und den Hull Seals</caption>
+      <caption xml:lang="fr">Aide d’urgence des Fuel Rats et des Hull Seals</caption>
+      <caption xml:lang="es">Ayuda de emergencia de los Fuel Rats y los Hull Seals</caption>
+      <caption xml:lang="it">Aiuto d’emergenza dei Fuel Rats e degli Hull Seals</caption>
+      <image type="source" width="1920" height="1080">https://headcr4sh.github.io/edna/screenshots/desktop/emergency.png</image>
+    </screenshot>
+  </screenshots>
   <launchable type="desktop-id">com.cathive.edna.desktop</launchable>
   <url type="homepage">https://github.com/headcr4sh/edna</url>
   <url type="bugtracker">https://github.com/headcr4sh/edna/issues</url>

@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - "tool/flatpak_repo.sh"
       - "lib/**"
       - "assets/**"
       - "test/ui/screenshots_test.dart"
@@ -43,9 +44,11 @@ jobs:
 
       - run: flutter pub get
 
+      # Impeller and Flutter GPU: the galaxy map draws in 3D with them.
       - name: Render the screenshots
         run: >-
           flutter test --run-skipped --update-goldens
+          --enable-impeller --enable-flutter-gpu
           test/ui/screenshots_test.dart
 
       # `latest` names the newest stable release - one whose downloads
@@ -71,7 +74,44 @@ jobs:
           mv "$file.new" "$file"
           cat "$file"
 
-      - uses: actions/configure-pages@v6
+      - id: pages
+        uses: actions/configure-pages@v6
+
+      # The Flatpak repository (repo/, see tool/flatpak_repo.sh), made again
+      # from the Flatpak of the latest release on every publication: the
+      # website is replaced as a whole. Signed with the key in the secret
+      # FLATPAK_GPG_PRIVATE_KEY (armored, without passphrase); its public
+      # half is linux/packaging/com.cathive.edna.gpg. Left out without it;
+      # a failure leaves it out too, but does not hold up the website.
+      - name: Build the Flatpak repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GPG_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          if [ -z "$GPG_KEY" ]; then
+            echo "::notice::No FLATPAK_GPG_PRIVATE_KEY: no Flatpak repository."
+            exit 0
+          fi
+          if ! tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq '.tag_name' 2>/dev/null); then
+            echo "::notice::No release: no Flatpak repository."
+            exit 0
+          fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.flatpak' --dir "$RUNNER_TEMP/flatpak"
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --import <<< "$GPG_KEY"
+          key_id=$(gpg --list-secret-keys --with-colons |
+            awk -F: '/^fpr/ { print $10; exit }')
+          tool/flatpak_repo.sh "$RUNNER_TEMP"/flatpak/*.flatpak \
+            "$RUNNER_TEMP/repo" "$SITE_URL" "$key_id"
+          rm -rf "$GNUPGHOME"
+          mv "$RUNNER_TEMP/repo" website/repo
 
       # With the dot folders: .well-known/edna/client-versions.json is the
       # kill switch of the app, see lib/network/client_versions.dart. GitHub

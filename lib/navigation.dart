@@ -1,4 +1,5 @@
 import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
+import 'package:edna/nav_structure.dart' show navSectionOf;
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -327,6 +328,32 @@ class EdnaDrawerHeader extends StatelessWidget {
 /// A page some part of the app wants shown, e.g. the galaxy map from the
 /// missions; the app and the web app go there and set it back to `null`.
 final ValueNotifier<String?> pageRequest = ValueNotifier<String?>(null);
+
+/// Whether the desktop may ask for [page] (`edna --page`, the D-Bus action
+/// `show-page`, see `linux/runner/my_application.cc`): the pages of the
+/// navigation, the preferences and About, never the notices shown in place
+/// of a page.
+bool isDesktopPage(final String page) =>
+    navSectionOf(page) != null || page == 'preferences' || page == 'help_about';
+
+/// The page of `--page <id>` or `--page=<id>` among the command line [args].
+String? pageArgument(final List<String> args) {
+  for (final (i, arg) in args.indexed) {
+    if (arg.startsWith('--page=')) return arg.substring('--page='.length);
+    if (arg == '--page' && i + 1 < args.length) return args[i + 1];
+  }
+  return null;
+}
+
+/// Shows [page] for the desktop, see [isDesktopPage]; anything else is only
+/// logged.
+void requestDesktopPage(final String page) {
+  if (isDesktopPage(page)) {
+    pageRequest.value = page;
+  } else {
+    debugPrint('No page "$page" to show.');
+  }
+}
 
 /// A system the galaxy map should show. Bookmark targets carry an address.
 final galaxyMapFocus = ValueNotifier<({String name, String? address})?>(null);

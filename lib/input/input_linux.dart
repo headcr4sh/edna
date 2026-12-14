@@ -18,8 +18,9 @@ import 'dart:ffi' as ffi;
 import 'dart:io' show Directory, FileSystemException;
 import 'dart:typed_data' show ByteData, Endian;
 
-import 'package:ffi/ffi.dart' show calloc, Utf8, Utf8Pointer, StringUtf8Pointer;
+import 'package:ffi/ffi.dart' show calloc, Utf8Pointer, StringUtf8Pointer;
 
+import 'libc_linux.dart';
 import 'linux_key_codes.dart';
 
 /// `true` on Linux where key presses can be emitted through uinput.
@@ -185,7 +186,7 @@ final class UinputDevice {
         existingSysfsEntries: existingEntries,
       );
     } on UinputException {
-      _Libc.close(fd);
+      Libc.close(fd);
       rethrow;
     }
   }
@@ -266,8 +267,8 @@ final class UinputDevice {
     releaseHeldKeys();
     // The device vanishes along with the process, so a failing
     // UI_DEV_DESTROY is not worth an error.
-    _Libc.ioctlValue(_fd, _uiDevDestroy, 0);
-    _Libc.close(_fd);
+    Libc.ioctlValue(_fd, _uiDevDestroy, 0);
+    Libc.close(_fd);
     _fd = -1;
   }
 
@@ -308,11 +309,11 @@ final class UinputDevice {
         data.setUint16(offset + _eventTypeOffset + 2, event.code, Endian.host);
         data.setInt32(offset + _eventTypeOffset + 4, event.value, Endian.host);
       }
-      final written = _Libc.write(_fd, buffer, size);
+      final written = Libc.write(_fd, buffer, size);
       if (written != size) {
         throw UinputException(
           'write ${events.length} event(s) to $devicePath',
-          errno: _errno(),
+          errno: libcErrno(),
           path: devicePath,
         );
       }
@@ -421,7 +422,7 @@ Future<void> releaseAllKeys() async {
 /// interface cannot be used.
 String? availabilityError() {
   try {
-    _Libc.close(_open(uinputDevicePath));
+    Libc.close(_open(uinputDevicePath));
     return null;
   } on UinputException catch (error) {
     return error.toString();
@@ -438,9 +439,9 @@ UinputDevice? _mouse;
 int _open(final String path) {
   final nativePath = path.toNativeUtf8();
   try {
-    final fd = _Libc.open(nativePath, _oWritable | _oNonBlock | _oCloseExec);
+    final fd = Libc.open(nativePath, _oWritable | _oNonBlock | _oCloseExec);
     if (fd < 0) {
-      throw UinputException('open $path', errno: _errno(), path: path);
+      throw UinputException('open $path', errno: libcErrno(), path: path);
     }
     return fd;
   } finally {
@@ -556,11 +557,11 @@ void _setup(
       calloc.free(nativeName);
     }
 
-    if (_Libc.ioctlPointer(fd, _uiDevSetup, setup.cast()) < 0 &&
-        _errno() != _eInval) {
+    if (Libc.ioctlPointer(fd, _uiDevSetup, setup.cast()) < 0 &&
+        libcErrno() != _eInval) {
       throw UinputException(
         'set up device $name',
-        errno: _errno(),
+        errno: libcErrno(),
         path: devicePath,
       );
     }
@@ -578,8 +579,8 @@ void _request(
   required final String devicePath,
   required final String description,
 }) {
-  if (_Libc.ioctlValue(fd, request, value) < 0) {
-    throw UinputException(description, errno: _errno(), path: devicePath);
+  if (Libc.ioctlValue(fd, request, value) < 0) {
+    throw UinputException(description, errno: libcErrno(), path: devicePath);
   }
 }
 
@@ -597,63 +598,4 @@ Set<String> _sysfsEntries() {
 String _basename(final String path) {
   final separator = path.lastIndexOf('/');
   return separator < 0 ? path : path.substring(separator + 1);
-}
-
-/// The error number of the last failed C library call, see `errno(3)`.
-///
-/// Only meaningful directly after a call which reported failure.
-int _errno() => _Libc.errnoLocation().value;
-
-/// The libc functions used to talk to uinput, resolved lazily on first use.
-abstract final class _Libc {
-  static final ffi.DynamicLibrary _process = ffi.DynamicLibrary.process();
-
-  /// `int open(const char *path, int flags)`
-  static final int Function(ffi.Pointer<Utf8> path, int flags) open = _process
-      .lookupFunction<
-        ffi.Int32 Function(ffi.Pointer<Utf8>, ffi.Int32),
-        int Function(ffi.Pointer<Utf8>, int)
-      >('open');
-
-  /// `int ioctl(int fd, unsigned long request, int value)`
-  ///
-  /// `ioctl` is variadic, so a separate signature is needed for every type of
-  /// argument.
-  static final int Function(int fd, int request, int value) ioctlValue =
-      _process.lookupFunction<
-        ffi.Int32 Function(ffi.Int32, ffi.UnsignedLong, ffi.Int32),
-        int Function(int, int, int)
-      >('ioctl');
-
-  /// `int ioctl(int fd, unsigned long request, void *argument)`
-  static final int Function(int fd, int request, ffi.Pointer<ffi.Void> argument)
-  ioctlPointer = _process
-      .lookupFunction<
-        ffi.Int32 Function(ffi.Int32, ffi.UnsignedLong, ffi.Pointer<ffi.Void>),
-        int Function(int, int, ffi.Pointer<ffi.Void>)
-      >('ioctl');
-
-  /// `ssize_t write(int fd, const void *buffer, size_t count)`
-  static final int Function(int fd, ffi.Pointer<ffi.Uint8> buffer, int count)
-  write = _process
-      .lookupFunction<
-        ffi.IntPtr Function(ffi.Int32, ffi.Pointer<ffi.Uint8>, ffi.Size),
-        int Function(int, ffi.Pointer<ffi.Uint8>, int)
-      >('write');
-
-  /// `int close(int fd)`
-  static final int Function(int fd) close = _process
-      .lookupFunction<ffi.Int32 Function(ffi.Int32), int Function(int)>(
-        'close',
-      );
-
-  /// `int *__errno_location(void)`
-  ///
-  /// The address of the thread local `errno`, which `dart:ffi` does not
-  /// expose.
-  static final ffi.Pointer<ffi.Int32> Function() errnoLocation = _process
-      .lookupFunction<
-        ffi.Pointer<ffi.Int32> Function(),
-        ffi.Pointer<ffi.Int32> Function()
-      >('__errno_location');
 }

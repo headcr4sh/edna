@@ -110,6 +110,14 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'Community data, no licence stated',
     url: 'https://canonn.science',
   ),
+  // What E.D.N.A. knows of the X52 (lib/input/x52_display.dart): the
+  // protocol of its display and lights, and the udev rule; no code.
+  ThirdPartyCredit(
+    name: 'libx52 (how the display and lights of the X52 are driven)',
+    author: 'Nirenjan Krishnan',
+    license: 'GPL-2.0; only the protocol is used, no code',
+    url: 'https://github.com/nirenjan/libx52',
+  ),
   ThirdPartyCredit(
     name: 'Exploration value formulae',
     author: 'MattG and Frontier Forums contributors',

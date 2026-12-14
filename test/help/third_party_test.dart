@@ -46,12 +46,9 @@ void main() {
     // E.D.N.A.'s licence comes first, named.
     final own = tester.getTopLeft(find.byKey(const ValueKey('licenses-edna')));
     expect(find.text('MIT LICENSE'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('credit-Oxanium')),
-      300,
-      scrollable: scrollable,
-    );
     for (final key in [
+      'credit-Oxanium',
+      'credit-libx52 (how the display and lights of the X52 are driven)',
       'credit-Elite Dangerous Astrometrics – Planets and Moons',
       'credit-EDMC-Canonn – Orbital encounters',
       'credit-EDSM - Elite Dangerous Star Map',
@@ -65,6 +62,8 @@ void main() {
         300,
         scrollable: scrollable,
       );
+      // Lay out the new viewport before looking for the next credit.
+      await tester.pump();
     }
     expect(own.dy, lessThan(200));
   });

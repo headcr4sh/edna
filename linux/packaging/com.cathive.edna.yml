@@ -12,7 +12,9 @@ finish-args:
   - --socket=fallback-x11
   - --device=dri
   # /dev/uinput: key presses for the ship controls. The host still needs a
-  # udev rule granting access (the steam-devices package has one).
+  # udev rule granting access (the steam-devices package has one). Also the
+  # USB device of an X52, whose display E.D.N.A. writes (the rule is shown
+  # in the preferences, see linux/packaging/60-edna-x52.rules).
   - --device=all
   # The journal of the game, wherever Steam keeps it below the home directory
   # (native Steam or the Steam Flatpak). Read only: E.D.N.A. keeps its own

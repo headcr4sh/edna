@@ -481,4 +481,8 @@ const Map<String, String> itApp = {
   'A to Z - show Z to A': 'Dalla A alla Z - mostra dalla Z alla A',
   'Z to A - show A to Z': 'Dalla Z alla A - mostra dalla A alla Z',
   'No book matches the search.': 'Nessun libro corrisponde alla ricerca.',
+  'E.D.N.A. keeps running while its window is closed. Start it again '
+          'to show the window.':
+      'E.D.N.A. continua a funzionare mentre la sua finestra è chiusa. '
+      'Avvialo di nuovo per mostrare la finestra.',
 };
