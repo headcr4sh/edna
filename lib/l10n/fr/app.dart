@@ -257,6 +257,7 @@ const Map<String, String> frApp = {
       'commerciales. Il n’est ni approuvé par Frontier Developments ni le '
       'reflet de ses opinions, et aucun employé de Frontier Developments n’a '
       'participé à sa réalisation.',
+  'Authors': 'Auteurs',
   'Fonts, artwork and data': 'Polices, illustrations et données',
   'Licence: {license}': 'Licence : {license}',
   'Data services': 'Services de données',

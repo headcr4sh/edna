@@ -254,6 +254,7 @@ const Map<String, String> deApp = {
       'Frontier Developments nicht unterstützt, gibt nicht deren Ansichten '
       'oder Meinungen wieder, und kein Mitarbeiter von Frontier Developments '
       'war an seiner Entstehung beteiligt.',
+  'Authors': 'Autoren',
   'Fonts, artwork and data': 'Schriften, Grafiken und Daten',
   'Licence: {license}': 'Lizenz: {license}',
   'Data services': 'Datendienste',
