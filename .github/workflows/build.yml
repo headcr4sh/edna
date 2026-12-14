@@ -14,21 +14,40 @@ permissions:
 
 jobs:
   # A release is built once per version: if the GitHub release (tag
-  # v<version>) already exists, nothing is built.
+  # v<version>) already exists, nothing is built. Also works out the version
+  # every other job names its downloads with.
+  #
+  # Then the tests; once they pass, every platform is built side by side, on
+  # its own: Linux (then its .deb and .rpm and, beside them, its Flatpak),
+  # Windows (with its installer) and Android. Nothing waits for a platform
+  # it does not need; only the release waits for all of them.
   check:
     name: Check for existing release
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
       exists: ${{ steps.check.outputs.exists }}
+      full: ${{ steps.check.outputs.full }}
+      commit: ${{ steps.check.outputs.commit }}
+      number: ${{ steps.check.outputs.number }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The whole history, to count the commits for the build number.
+          fetch-depth: 0
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "full=${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          # The build number is the number of commits up to this one, so it
+          # grows with every commit as long as the history is not rewritten.
+          # It is shown in the app; the versionCode of Android is derived from
+          # the version instead, see android/app/build.gradle.kts.
+          echo "number=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
           if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release v${VERSION} already exists; skipping builds."
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -36,7 +55,8 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Nothing is built which does not pass the analyzer and the tests. The
+  # Nothing is built which does not pass the analyzer and the tests (when a
+  # release exists, they are skipped, and so is everything after them). The
   # tests are self-contained (see test/flutter_test_config.dart): they need
   # nothing but the checkout (SQLite comes with the sqlite3 package).
   test:
@@ -61,56 +81,217 @@ jobs:
 
       - run: flutter test
 
-  build:
-    name: ${{ matrix.name }}
+  # The Linux bundle as tarball; the .deb, the .rpm and the Flatpak follow
+  # from it, side by side, see tool/package_linux.sh.
+  linux:
+    name: Linux (x64)
     needs: [check, test]
-    if: needs.check.outputs.exists == 'false'
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    env:
+      FULL: ${{ needs.check.outputs.full }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev
+
+      - run: flutter pub get
+
+      - name: Build
+        run: >-
+          flutter build linux --release
+          --build-number=${{ needs.check.outputs.number }}
+          --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
+
+      # A tarball keeps the executable bit of `edna`, which the zip of
+      # upload-artifact (and a zip of the release) would lose.
+      - name: Pack the tarball
+        run: |
+          mkdir -p dist
+          tar -czf "dist/edna-linux-x64-$FULL.tar.gz" \
+            -C build/linux/x64/release --transform 's,^bundle,edna,' bundle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edna-linux-x64-${{ needs.check.outputs.full }}
+          path: dist
+          if-no-files-found: error
+
+  # The .deb and the .rpm of the Linux bundle, both by nfpm.
+  linux-packages:
+    name: Linux packages (deb, rpm)
+    needs: [check, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install nfpm
+        # Built from source: the Go checksum database verifies the module.
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: edna-linux-x64-${{ needs.check.outputs.full }}
+          path: linux-build
+
+      - name: Unpack the bundle
+        run: |
+          mkdir -p build/linux-bundle
+          tar -xzf linux-build/*.tar.gz -C build/linux-bundle
+
+      - name: Package
+        env:
+          BUNDLE: build/linux-bundle/edna
+          VERSION: ${{ needs.check.outputs.version }}
+          RELEASE: ${{ needs.check.outputs.number }}
+          NAME: edna-linux-x64-${{ needs.check.outputs.full }}
+          OUT: dist
+        run: tool/package_linux.sh deb rpm
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edna-linux-x64-packages-${{ needs.check.outputs.full }}
+          path: dist
+          if-no-files-found: error
+
+  # The Flatpak of the Linux bundle, as soon as there is one. It is signed
+  # with the key of the Flatpak repository of the website, which it names as
+  # its origin, see tool/package_linux.sh. Without the secret it stands alone.
+  flatpak:
+    name: Linux package (flatpak)
+    needs: [check, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install flatpak-builder and the runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: edna-linux-x64-${{ needs.check.outputs.full }}
+          path: linux-build
+
+      - name: Unpack the bundle
+        run: |
+          mkdir -p build/linux-bundle
+          tar -xzf linux-build/*.tar.gz -C build/linux-bundle
+
+      - name: Import the key of the Flatpak repository
+        env:
+          GPG_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+        run: |
+          [ -n "$GPG_KEY" ] || exit 0
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --import <<< "$GPG_KEY"
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          echo "FLATPAK_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons |
+            awk -F: '/^fpr/ { print $10; exit }')" >> "$GITHUB_ENV"
+
+      - name: Package
+        env:
+          BUNDLE: build/linux-bundle/edna
+          VERSION: ${{ needs.check.outputs.version }}
+          RELEASE: ${{ needs.check.outputs.number }}
+          NAME: edna-linux-x64-${{ needs.check.outputs.full }}
+          OUT: dist
+        run: tool/package_linux.sh flatpak
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edna-linux-x64-flatpak-${{ needs.check.outputs.full }}
+          path: dist
+          if-no-files-found: error
+
+  # The Windows bundle, released as zip, and right away its MSI installer,
+  # see tool/package_windows.sh and windows/packaging/edna.wxs.
+  windows:
+    name: Windows (x64)
+    needs: [check, test]
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux (x64)
-            os: ubuntu-latest
-            command: flutter build linux --release
-            artifact: edna-linux-x64
-          - name: Windows (x64)
-            os: windows-latest
-            command: flutter build windows --release
-            artifact: edna-windows-x64
-          # macOS is not built for now; uncomment to build it again.
-          # - name: macOS (arm64)
-          #   os: macos-latest # Apple silicon runner
-          #   command: flutter build macos --release
-          #   artifact: edna-macos-arm64
-          - name: Android (APK)
-            os: ubuntu-latest
-            # One APK per ABI (arm64-v8a, armeabi-v7a, x86_64).
-            command: flutter build apk --release --split-per-abi
-            artifact: edna-android
     steps:
       - uses: actions/checkout@v7
-        with:
-          # The whole history, to count the commits for the build number.
-          fetch-depth: 0
 
-      - name: Determine version
-        id: version
+      # flutter-action unpacks the SDK with `unzip`, which the
+      # windows-2025-vs2026 runner image no longer ships.
+      - name: Install unzip
+        run: choco install unzip -y --no-progress
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      # Pinned: WiX 5 is open source (MS-RL) without further terms.
+      - name: Install WiX Toolset
         run: |
-          VERSION=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
-          echo "full=${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          # The build number is the number of commits up to this one, so it
-          # grows with every commit as long as the history is not rewritten.
-          # It is shown in the app; the versionCode of Android is derived from
-          # the version instead, see android/app/build.gradle.kts.
-          echo "number=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+          dotnet tool install --global wix --version 5.0.2
+          echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - run: flutter pub get
+
+      - name: Build
+        run: >-
+          flutter build windows --release
+          --build-number=${{ needs.check.outputs.number }}
+          --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
+
+      - name: Package the installer
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          NAME: edna-windows-x64-${{ needs.check.outputs.full }}
+          OUT: dist/msi
+        run: tool/package_windows.sh
+
+      # The bundle as it is: the release zips it.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edna-windows-x64-${{ needs.check.outputs.full }}
+          path: build/windows/x64/runner/Release
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edna-windows-x64-msi-${{ needs.check.outputs.full }}
+          path: dist/msi/*.msi
+          if-no-files-found: error
+
+  # macOS is not built for now. To build it again, add a job like `windows`
+  # on macos-latest (Apple silicon) running `flutter build macos --release`
+  # and uploading build/macos/Build/Products/Release/EDNA.app zipped as
+  # EDNA.app.zip (`ditto -c -k --keepParent`), which the release takes over.
+
+  # One APK per ABI (arm64-v8a, armeabi-v7a, x86_64).
+  android:
+    name: Android (APK)
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
-        if: matrix.artifact == 'edna-android'
         with:
           distribution: temurin
           java-version: "17"
@@ -122,13 +303,6 @@ jobs:
       # distribution it downloads is checked against distributionSha256Sum,
       # every dependency against android/gradle/verification-metadata.xml.
       - uses: gradle/actions/wrapper-validation@v6
-        if: matrix.artifact == 'edna-android'
-
-      # flutter-action unpacks the SDK with `unzip`, which the
-      # windows-2025-vs2026 runner image no longer ships.
-      - name: Install unzip
-        if: runner.os == 'Windows'
-        run: choco install unzip -y --no-progress
 
       # Pinned: android/gradle/verification-metadata.xml lists the checksums
       # of this Flutter version's engine artifacts. Bump both together.
@@ -138,15 +312,7 @@ jobs:
           flutter-version: 3.50.3
           cache: true
 
-      - name: Install Linux build dependencies
-        if: matrix.artifact == 'edna-linux-x64'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config \
-            libgtk-3-dev liblzma-dev libstdc++-12-dev
-
-      - name: Set up Android release signing
-        if: matrix.artifact == 'edna-android'
+      - name: Set up release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -169,122 +335,28 @@ jobs:
 
       - name: Build
         run: >-
-          ${{ matrix.command }}
-          --build-number=${{ steps.version.outputs.number }}
-          --dart-define=EDNA_COMMIT=${{ steps.version.outputs.commit }}
+          flutter build apk --release --split-per-abi
+          --build-number=${{ needs.check.outputs.number }}
+          --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
 
       - name: Collect output
         run: |
           mkdir -p dist
-          case "${{ matrix.artifact }}" in
-            # A tarball keeps the executable bit of `edna`, which the zip of
-            # upload-artifact (and a zip of the release) would lose.
-            edna-linux-x64)
-              tar -czf "dist/edna-linux-x64-${{ steps.version.outputs.full }}.tar.gz" \
-                -C build/linux/x64/release --transform 's,^bundle,edna,' bundle ;;
-            edna-windows-x64) cp -R build/windows/x64/runner/Release/. dist/ ;;
-            edna-macos-arm64) ditto -c -k --keepParent build/macos/Build/Products/Release/EDNA.app dist/EDNA.app.zip ;;
-            edna-android)
-              for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
-                abi=$(basename "$apk" -release.apk); abi=${abi#app-}
-                # Named like the other downloads: edna-<os>-<arch>-<version>.
-                cp "$apk" "dist/edna-android-$abi-${{ steps.version.outputs.full }}.apk"
-              done ;;
-          esac
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            abi=$(basename "$apk" -release.apk); abi=${abi#app-}
+            # Named like the other downloads: edna-<os>-<arch>-<version>.
+            cp "$apk" "dist/edna-android-$abi-${{ needs.check.outputs.full }}.apk"
+          done
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.artifact }}-${{ steps.version.outputs.full }}
-          path: dist
-          if-no-files-found: error
-
-  # The Linux bundle of the build job, packed for distributions: .deb, .rpm
-  # and a Flatpak bundle, one artifact each. See tool/package_linux.sh.
-  linux-packages:
-    name: Linux package (${{ matrix.format }})
-    needs: [check, build]
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        format: [deb, rpm, flatpak]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The whole history, for the same build number as the build job.
-          fetch-depth: 0
-
-      - name: Determine version
-        id: version
-        run: |
-          VERSION=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "full=${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          echo "number=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: edna-linux-x64-${{ steps.version.outputs.full }}
-          path: linux-build
-
-      - name: Unpack the bundle
-        run: |
-          mkdir -p build/linux-bundle
-          tar -xzf linux-build/*.tar.gz -C build/linux-bundle
-
-      - name: Install nfpm
-        if: matrix.format != 'flatpak'
-        # Built from source: the Go checksum database verifies the module.
-        run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-
-      - name: Install flatpak-builder and the runtime
-        if: matrix.format == 'flatpak'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder
-          flatpak remote-add --user --if-not-exists flathub \
-            https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y --noninteractive flathub \
-            org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
-
-      # The Flatpak bundle is signed with the key of the Flatpak repository
-      # of the website, which it names as its origin, see
-      # tool/package_linux.sh. Without the secret it stands alone.
-      - name: Import the key of the Flatpak repository
-        if: matrix.format == 'flatpak'
-        env:
-          GPG_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
-        run: |
-          [ -n "$GPG_KEY" ] || exit 0
-          export GNUPGHOME="$RUNNER_TEMP/gnupg"
-          mkdir -m 700 "$GNUPGHOME"
-          gpg --batch --import <<< "$GPG_KEY"
-          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
-          echo "FLATPAK_GPG_KEY_ID=$(gpg --list-secret-keys --with-colons |
-            awk -F: '/^fpr/ { print $10; exit }')" >> "$GITHUB_ENV"
-
-      - name: Package
-        env:
-          BUNDLE: build/linux-bundle/edna
-          VERSION: ${{ steps.version.outputs.version }}
-          RELEASE: ${{ steps.version.outputs.number }}
-          NAME: edna-linux-x64-${{ steps.version.outputs.full }}
-          OUT: dist
-        run: tool/package_linux.sh ${{ matrix.format }}
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: edna-linux-x64-${{ matrix.format }}-${{ steps.version.outputs.full }}
+          name: edna-android-${{ needs.check.outputs.full }}
           path: dist
           if-no-files-found: error
 
   release:
     name: Publish release
-    needs: [check, build, linux-packages]
+    needs: [check, linux, linux-packages, flatpak, windows, android]
     # Manual runs on other branches only build; releases come from main alone.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -307,6 +379,9 @@ jobs:
             name=$(basename "$dir")
             if compgen -G "$dir*.apk" >/dev/null; then
               cp "$dir"*.apk release/
+            elif compgen -G "$dir*.msi" >/dev/null; then
+              # The Windows installer: released as it is.
+              cp "$dir"*.msi release/
             elif compgen -G "$dir*.deb" >/dev/null ||
                  compgen -G "$dir*.rpm" >/dev/null ||
                  compgen -G "$dir*.flatpak" >/dev/null; then

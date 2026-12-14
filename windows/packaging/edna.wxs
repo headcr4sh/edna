@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows installer of E.D.N.A.: the release bundle of
+  `flutter build windows` in "Program Files\E.D.N.A.", with an entry in the
+  Start menu. Installing a newer version replaces the older one; uninstalling
+  leaves the data of the player (%LOCALAPPDATA%\edna) alone.
+
+  Built with WiX Toolset 5 (https://wixtoolset.org) by tool/package_windows.sh:
+
+    wix build windows/packaging/edna.wxs -arch x64 \
+      -d Version=0.33.0 -d SourceDir=build/windows/x64/runner/Release \
+      -o edna.msi
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Never change the UpgradeCode: it is how a newer installer finds an
+       older installation to replace. -->
+  <Package
+    Name="E.D.N.A."
+    Manufacturer="The Cat Hive Developers"
+    Version="$(Version)"
+    UpgradeCode="d0a3e2c0-c312-44b6-9336-0cd80265a94a"
+    Scope="perMachine"
+    Language="1033">
+    <SummaryInformation Description="Elite Dangerous Navigation Assistant" />
+
+    <MajorUpgrade
+      AllowSameVersionUpgrades="yes"
+      DowngradeErrorMessage="A newer version of E.D.N.A. is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="edna.ico" SourceFile="$(sys.SOURCEFILEDIR)..\runner\resources\app_icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="edna.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://headcr4sh.github.io/edna/" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/headcr4sh/edna/issues" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="E.D.N.A." />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main">
+      <!-- The program, with its entry in the Start menu. -->
+      <Component Directory="INSTALLFOLDER">
+        <File Id="EdnaExe" Source="$(SourceDir)\edna.exe" KeyPath="yes">
+          <Shortcut
+            Id="StartMenuShortcut"
+            Directory="ProgramMenuFolder"
+            Name="E.D.N.A."
+            Description="Elite Dangerous Navigation Assistant"
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="edna.ico"
+            Advertise="yes" />
+        </File>
+      </Component>
+      <!-- Everything else of the bundle: DLLs, data\, the web client. -->
+      <ComponentGroup Id="Bundle" Directory="INSTALLFOLDER">
+        <Files Include="$(SourceDir)\**">
+          <Exclude Files="$(SourceDir)\edna.exe" />
+        </Files>
+      </ComponentGroup>
+    </Feature>
+  </Package>
+</Wix>
