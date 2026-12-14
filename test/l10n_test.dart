@@ -133,6 +133,7 @@ void main() {
       'Inara',
       'Frontier',
       'SRV',
+      'Logitech X52 Pro',
     };
     final literal = RegExp(
       r'''(?:\bText\(|\bSelectableText\(|\b(?:title|subtitle|label|labelText|hintText|helperText|tooltip|semanticLabel)\s*:\s*(?:const\s+)?(?:Text\()?)\s*(?:const\s+)?(['"])((?:\\.|(?!\1).)*)\1''',

@@ -101,9 +101,12 @@ const Map<String, String> itSettings = {
       'inviato nulla.',
   'Inara API Key': 'Chiave API di Inara',
   'The account the key belongs to. Its commander has to be the one of the '
-          'journal, or nothing is sent. Inara is asked while sending is on, or when tapped here; an answer is kept for eight hours.':
+          'journal, or nothing is sent. Inara is asked while sending is '
+          'on, or when tapped here; an answer is kept for eight hours.':
       "L'account a cui appartiene la chiave. Il suo commander deve essere "
-      'quello del journal, altrimenti non viene inviato nulla. Inara viene interrogato finché l\'invio è attivo, o toccando qui; una risposta vale per otto ore.',
+      'quello del journal, altrimenti non viene inviato nulla. Inara '
+      'viene interrogato finché l\'invio è attivo, o toccando qui; una '
+      'risposta vale per otto ore.',
   'edsm.net hands out an API key on its settings page. E.D.N.A. uses it only '
           'once EDSM confirmed it belongs to the commander of the journal. '
           'System data of EDSM is shown without a key, too.':
@@ -287,13 +290,51 @@ const Map<String, String> itSettings = {
   '{systems} systems, as of {date}': '{systems} sistemi, aggiornati al {date}',
   'Not downloaded': 'Non scaricato',
   'All systems of EDSM': 'Tutti i sistemi di EDSM',
-  'Imports system positions from the nightly EDSM dump into the galaxy database for local searches. The download is about 4 GB. After import, EDNA checks daily for systems updated in the last seven days.':
-      'Importa le posizioni dal dump notturno di EDSM nella banca dati galattica per le ricerche locali. Il download è di circa 4 GB. Dopo l’importazione, EDNA controlla ogni giorno quali sistemi sono stati aggiornati negli ultimi sette giorni.',
+  'Imports system positions from the nightly EDSM dump into the galaxy '
+          'database for local searches. The download is about 4 GB. After import,'
+          ' EDNA checks daily for systems updated in the last seven days.':
+      'Importa le posizioni dal dump notturno di EDSM nella banca dati '
+      'galattica per le ricerche locali. Il download è di circa 4 GB. '
+      'Dopo l’importazione, EDNA controlla ogni giorno quali sistemi sono'
+      ' stati aggiornati negli ultimi sette giorni.',
   'Failed: {error}': 'Non riuscito: {error}',
   'Stop': 'Interrompi',
   'Download': 'Scarica',
   'Update': 'Aggiorna',
   'Delete': 'Elimina',
-  'Not brought up to date for more than seven days: the systems EDSM learned since {date} and more than seven days ago are missing until it is downloaded again.':
-      'Non aggiornato da più di sette giorni: i sistemi che EDSM ha conosciuto dal {date} a più di sette giorni fa mancano finché non viene scaricato di nuovo.',
+  'Not brought up to date for more than seven days: the systems EDSM '
+          'learned since {date} and more than seven days ago are missing until it'
+          ' is downloaded again.':
+      'Non aggiornato da più di sette giorni: i sistemi che EDSM ha '
+      'conosciuto dal {date} a più di sette giorni fa mancano finché non '
+      'viene scaricato di nuovo.',
+  'Input': 'Input',
+  'Joysticks & HOTAS': 'Joystick e HOTAS',
+  'Devices on this computer which E.D.N.A. uses besides the '
+          'screen, such as the display of a Logitech X52 Pro.':
+      'Dispositivi di questo computer che E.D.N.A. usa oltre allo schermo, '
+      'come il display di un Logitech X52 Pro.',
+  'Linux only': 'Solo Linux',
+  'Sorry: E.D.N.A. can write to the display of the X52 on Linux only.':
+      'Spiacenti: E.D.N.A. può scrivere sul display dell’X52 solo su Linux.',
+  'Show on the display': 'Mostra sul display',
+  'E.D.N.A. controls the text on the display and the lights of the buttons.':
+      'E.D.N.A. controlla il testo sul display e l’illuminazione dei pulsanti.',
+  'Connected: {name}': 'Connesso: {name}',
+  'An X52 is connected, but E.D.N.A. may not write to it. Give the '
+          'user at the computer access with a udev rule:':
+      'Un X52 è collegato, ma E.D.N.A. non può scriverci. Dai accesso '
+      'all’utente del computer con una regola udev:',
+  'The display cannot be written: {reason}':
+      'Impossibile scrivere sul display: {reason}',
+  'No X52 found. Connect it. If it is connected, E.D.N.A. may not '
+          'see or use it: give the user at the computer access with a udev '
+          'rule:':
+      'Nessun X52 trovato. Collegalo. Se è collegato, E.D.N.A. forse non lo '
+      'vede o non può usarlo: dai accesso all’utente del computer con una '
+      'regola udev:',
+  'Then unplug the X52 and plug it in again. The .deb and .rpm '
+          'packages of E.D.N.A. bring this rule along; the Flatpak cannot.':
+      'Poi scollega l’X52 e ricollegalo. I pacchetti .deb e .rpm di E.D.N.A. '
+      'portano questa regola; il Flatpak non può.',
 };

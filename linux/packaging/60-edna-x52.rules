@@ -1,0 +1,4 @@
+# E.D.N.A. writes the current system to the display of a Saitek/Logitech X52
+# or X52 Pro (see lib/input/x52_display.dart). Gives the user at the local
+# seat access to the stick's USB device; the stick stays a joystick.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="06a3", ATTR{idProduct}=="0762|0255|075c", TAG+="uaccess"

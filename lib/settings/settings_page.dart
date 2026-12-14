@@ -28,6 +28,8 @@ import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:material_ui/material_ui.dart';
 import 'package:edna/help/third_party.dart' show ThirdPartyCredit, dataServices;
+import 'package:edna/input/x52_display.dart'
+    show X52Display, X52Status, x52UdevRule;
 import 'package:edna/settings/preference_widgets.dart';
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
@@ -137,6 +139,19 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             build: _devicePanels,
           ),
+          // Devices next to the game: only the server runs there.
+          if (server)
+            PreferenceCategory(
+              id: 'input',
+              icon: Icons.sports_esports_outlined,
+              title: tr('Input'),
+              subtitle: tr('Joysticks & HOTAS'),
+              explanation: tr(
+                'Devices on this computer which E.D.N.A. uses besides the '
+                'screen, such as the display of a Logitech X52 Pro.',
+              ),
+              build: _inputPanels,
+            ),
           // Only a server instance logs in and out of Frontier; other
           // instances just show how it went in the status and information
           // dialog.
@@ -1077,6 +1092,50 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   ];
 
+  List<Widget> _inputPanels() => [
+    PreferenceGroup(
+      title: 'Logitech X52 Pro',
+      children: [
+        if (!X52Display.supported)
+          _SettingTile(
+            key: const ValueKey('x52-linux-only'),
+            leading: const Icon(Icons.info_outline),
+            title: tr('Linux only'),
+            description: Text(
+              tr(
+                'Sorry: E.D.N.A. can write to the display of the X52 on '
+                'Linux only.',
+              ),
+            ),
+          )
+        else ...[
+          _SettingTile(
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: tr('Show on the display'),
+            description: Text(
+              tr(
+                'E.D.N.A. controls the text on the display and the lights '
+                'of the buttons.',
+              ),
+            ),
+            trailing: Switch(
+              key: const ValueKey('x52-display'),
+              value: _settings.x52Display,
+              onChanged: (final bool value) =>
+                  setState(() => _settings.x52Display = value),
+            ),
+          ),
+          if (_settings.x52Display)
+            ListenableBuilder(
+              listenable: X52Display.instance,
+              builder: (final context, _) =>
+                  _X52State(display: X52Display.instance),
+            ),
+        ],
+      ],
+    ),
+  ];
+
   List<Widget> _eddnPanels() => [
     PreferenceGroup(
       title: tr('Sharing'),
@@ -1441,6 +1500,7 @@ List<HudScheme> hudSchemesInOrder() => [
 
 class _SettingTile extends StatelessWidget {
   const _SettingTile({
+    super.key,
     this.leading,
     required this.title,
     this.description,
@@ -1583,6 +1643,119 @@ class _SettingTile extends StatelessWidget {
 /// Said where logins, keys and tokens are entered, and only if no credential
 /// store of the system can be reached: what is entered is kept for this run
 /// only, see [Secrets].
+/// How the display of the X52 is doing; how to give E.D.N.A. access to it
+/// where it has none.
+class _X52State extends StatelessWidget {
+  const _X52State({required this.display});
+
+  final X52Display display;
+
+  static const String _setup =
+      "sudo tee /etc/udev/rules.d/60-edna-x52.rules <<'EOF'\n"
+      '$x52UdevRule\n'
+      'EOF\n'
+      'sudo udevadm control --reload-rules\n'
+      'sudo udevadm trigger --subsystem-match=usb';
+
+  @override
+  Widget build(final BuildContext context) {
+    // Not yet asked: the switch was just turned on.
+    if (display.status == X52Status.off) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final (icon, color, text, help) = switch (display.status) {
+      X52Status.ready => (
+        Icons.check_circle_outline,
+        EdnaTheme.ok,
+        tr('Connected: {name}', {'name': display.detail}),
+        false,
+      ),
+      X52Status.noAccess => (
+        Icons.lock_outline,
+        EdnaTheme.warn,
+        tr(
+          'An X52 is connected, but E.D.N.A. may not write to it. Give the '
+          'user at the computer access with a udev rule:',
+        ),
+        true,
+      ),
+      X52Status.failed => (
+        Icons.error_outline,
+        EdnaTheme.warn,
+        tr('The display cannot be written: {reason}', {
+          'reason': display.detail,
+        }),
+        false,
+      ),
+      X52Status.off || X52Status.notFound || X52Status.unsupported => (
+        Icons.usb_off,
+        EdnaTheme.warn,
+        tr(
+          'No X52 found. Connect it. If it is connected, E.D.N.A. may not '
+          'see or use it: give the user at the computer access with a udev '
+          'rule:',
+        ),
+        true,
+      ),
+    };
+    return Padding(
+      key: ValueKey('x52-state-${display.status.name}'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
+            ],
+          ),
+          if (help) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              color: Colors.black26,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      _setup,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        fontFamilyFallback: const ['DejaVu Sans Mono'],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('x52-copy-udev'),
+                    tooltip: tr('Copy'),
+                    icon: const Icon(Icons.copy),
+                    onPressed: () => unawaited(
+                      Clipboard.setData(ClipboardData(text: _setup)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              tr(
+                'Then unplug the X52 and plug it in again. The .deb and .rpm '
+                'packages of E.D.N.A. bring this rule along; the Flatpak '
+                'cannot.',
+              ),
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _NoCredentialStore extends StatelessWidget {
   const _NoCredentialStore();
 

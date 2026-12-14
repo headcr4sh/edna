@@ -37,9 +37,18 @@ rm -rf "$out"
 mkdir -p "$out"
 ostree init --mode=archive-z2 --repo="$out"
 flatpak build-import-bundle "${sign[@]}" "$out" "$bundle"
+# What the software centres show: the same words as the summary and the
+# description of linux/packaging/com.cathive.edna.metainfo.xml, which also
+# lists the screenshots.
+comment="Second-screen companion for Elite Dangerous"
+description="E.D.N.A., the Elite Dangerous Navigation Assistant, reads the \
+journal of the game and shows ship, cargo, missions, exploration, mining and \
+earnings on a second screen. Phones and browsers on the same network can \
+follow a running instance."
 flatpak build-update-repo "${sign[@]}" --prune \
   --title="E.D.N.A." \
-  --comment="Elite Dangerous Navigation Assistant" \
+  --comment="$comment" \
+  --description="$description" \
   --homepage="$site/" \
   --icon="$site/assets/favicon.png" \
   --default-branch="$BRANCH" \
@@ -49,7 +58,8 @@ key=$(gpg --export "$key_id" | base64 -w0)
 cat > "$out/edna.flatpakrepo" <<EOF
 [Flatpak Repo]
 Title=E.D.N.A.
-Comment=Elite Dangerous Navigation Assistant
+Comment=$comment
+Description=$description
 Url=$url
 Homepage=$site/
 Icon=$site/assets/favicon.png
@@ -59,6 +69,8 @@ EOF
 cat > "$out/edna.flatpakref" <<EOF
 [Flatpak Ref]
 Title=E.D.N.A.
+Comment=$comment
+Description=$description
 Name=$APP_ID
 Branch=$BRANCH
 Url=$url

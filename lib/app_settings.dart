@@ -19,6 +19,7 @@ const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appExpertModeKey = 'app.expertMode';
 const _appHudEffectsKey = 'app.hudEffects';
+const _inputX52DisplayKey = 'input.x52Display';
 const _appTimeDisplayKey = 'app.timeDisplay';
 const _debugLogMaxMegabytesKey = 'debug.logMaxMegabytes';
 const _appServerIdKey = 'app.serverId';
@@ -353,6 +354,30 @@ class EdnaAppSettings with ChangeNotifier {
   set hudEffects(final bool enabled) {
     _preferences
         .setBool(_appHudEffectsKey, enabled)
+        .then(
+          (_) {
+            notifyListeners();
+            return true;
+          },
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
+  }
+
+  /// Whether a server instance shows the current system on the display of an
+  /// X52 (Pro), see `X52Display`. Off until the player turns it on.
+  bool get x52Display =>
+      _isInitialized && (_preferences.getBool(_inputX52DisplayKey) ?? false);
+
+  set x52Display(final bool enabled) {
+    _preferences
+        .setBool(_inputX52DisplayKey, enabled)
         .then(
           (_) {
             notifyListeners();

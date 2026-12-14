@@ -1,3 +1,4 @@
+import 'dart:ui' show AppExitResponse;
 import 'package:edna/l10n/dates.dart' show timeDisplay;
 import 'dart:async' show unawaited;
 import 'package:edna/debug/log_store.dart' show LogStore;
@@ -27,6 +28,7 @@ import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/desktop/desktop_bus.dart'
     show DesktopBus, requestBackground;
+import 'package:edna/input/x52_display.dart' show X52Display;
 import 'package:edna/navigation.dart';
 import 'package:edna/nav_structure.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -309,8 +311,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   /// What the desktop asks the running instance for, through the runner: the
   /// D-Bus actions `show-page` and `toggle-fullscreen` (`edna --page` while
-  /// E.D.N.A. runs, `gapplication action com.cathive.edna ...`), see
-  /// `linux/runner/my_application.cc`.
+  /// E.D.N.A. runs, `gapplication action com.cathive.edna ...`), and
+  /// `quitting` before it quits; see `linux/runner/my_application.cc`.
   Future<void> _onRunnerCall(final MethodCall call) async {
     switch (call.method) {
       case 'showPage':
@@ -319,6 +321,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         await FullscreenKey.toggle();
       case 'windowHidden':
         await _keepRunningInBackground();
+      case 'quitting':
+        _releaseDevices();
       default:
         throw MissingPluginException(call.method);
     }
@@ -337,8 +341,20 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       ),
     );
     if (_background == false) {
+      _releaseDevices();
       await FullscreenKey.channel.invokeMethod<void>('quit');
     }
+  }
+
+  /// E.D.N.A. quits: the X52 is left without text and lit as after
+  /// power-on. The runner says so ("quitting") for `edna --quit` and signals.
+  void _releaseDevices() => X52Display.instance.configure(enabled: false);
+
+  /// The window was closed.
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    _releaseDevices();
+    return AppExitResponse.exit;
   }
 
   /// What the player sees of a page in words.
@@ -727,7 +743,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// `_resetEventSource`.
   bool _isServer = false;
 
-  /// The MCP server runs on a server instance whose player turned it on.
+  /// The MCP server runs on a server instance whose player turned it on; so
+  /// does the display of the X52, the stick next to the game.
   void _configureMcp() {
     final settings = EdnaAppSettings();
     unawaited(
@@ -736,6 +753,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         token: settings.mcpToken,
       ),
     );
+    X52Display.instance.configure(enabled: _isServer && settings.x52Display);
   }
 
   void _onSettingsChanged() {

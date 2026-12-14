@@ -98,6 +98,8 @@ contents:
     dst: /usr/share/metainfo/$APP_ID.metainfo.xml
   - src: $PKG/60-edna-uinput.rules
     dst: /usr/lib/udev/rules.d/60-edna-uinput.rules
+  - src: $PKG/60-edna-x52.rules
+    dst: /usr/lib/udev/rules.d/60-edna-x52.rules
   - src: $PKG/edna-uinput.conf
     dst: /usr/lib/modules-load.d/edna-uinput.conf
 YAML

@@ -1,6 +1,8 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <glib-unix.h>
+#include <signal.h>
 #include <string.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -46,17 +48,53 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
   fl_method_call_respond(call, response, nullptr);
 }
 
-// Sends [method] to the app on "edna/window" (see _onRunnerCall in
-// lib/app.dart), if the window is there.
-static void send_to_dart(GApplication* application, const gchar* method,
-                         FlValue* args) {
+// The channel "edna/window" to the app (see _onRunnerCall in lib/app.dart),
+// if the window is there.
+static FlMethodChannel* window_channel(GApplication* application) {
   GtkWindow* window =
       gtk_application_get_active_window(GTK_APPLICATION(application));
-  if (window == nullptr) return;
-  FlMethodChannel* channel = FL_METHOD_CHANNEL(
+  if (window == nullptr) return nullptr;
+  return FL_METHOD_CHANNEL(
       g_object_get_data(G_OBJECT(window), "edna-window-channel"));
+}
+
+// Sends [method] to the app, if the window is there.
+static void send_to_dart(GApplication* application, const gchar* method,
+                         FlValue* args) {
+  FlMethodChannel* channel = window_channel(application);
+  if (channel == nullptr) return;
   fl_method_channel_invoke_method(channel, method, args, nullptr, nullptr,
                                   nullptr);
+}
+
+static void quitting_cb(GObject* source, GAsyncResult* result,
+                        gpointer user_data) {
+  g_autoptr(FlMethodResponse) response = fl_method_channel_invoke_method_finish(
+      FL_METHOD_CHANNEL(source), result, nullptr);
+  g_application_quit(G_APPLICATION(user_data));
+}
+
+static gboolean quit_timeout_cb(gpointer user_data) {
+  g_application_quit(G_APPLICATION(user_data));
+  return G_SOURCE_REMOVE;
+}
+
+// Quits once the app has let go of the devices it drives (the X52 resets its
+// display and lights: "quitting" in lib/app.dart), or after two seconds if it
+// does not answer.
+static void request_quit(GApplication* application) {
+  FlMethodChannel* channel = window_channel(application);
+  if (channel == nullptr) return g_application_quit(application);
+  fl_method_channel_invoke_method(channel, "quitting", nullptr, nullptr,
+                                  quitting_cb, application);
+  g_timeout_add_seconds(2, quit_timeout_cb, application);
+}
+
+// SIGTERM (logout, shutdown, kill), SIGINT (Ctrl+C) and SIGHUP quit as the
+// action "quit" does.
+static gboolean signal_cb(gpointer user_data) {
+  request_quit(G_APPLICATION(user_data));
+  return G_SOURCE_CONTINUE;
 }
 
 // The action "show-page": shows the page of the given id and raises the
@@ -77,7 +115,7 @@ static void show_page_cb(GSimpleAction* action, GVariant* parameter,
 // apps ends E.D.N.A.
 static void quit_cb(GSimpleAction* action, GVariant* parameter,
                     gpointer user_data) {
-  g_application_quit(G_APPLICATION(user_data));
+  request_quit(G_APPLICATION(user_data));
 }
 
 // Closing the window of the Flatpak hides it: E.D.N.A. keeps serving its
@@ -263,6 +301,9 @@ static void my_application_startup(GApplication* application) {
   // APPLICATION_ID: hotkeys, macro pads and scripts can use them.
   g_action_map_add_action_entries(G_ACTION_MAP(application), app_actions,
                                   G_N_ELEMENTS(app_actions), application);
+  g_unix_signal_add(SIGTERM, signal_cb, application);
+  g_unix_signal_add(SIGINT, signal_cb, application);
+  g_unix_signal_add(SIGHUP, signal_cb, application);
 }
 
 // Implements GApplication::shutdown.

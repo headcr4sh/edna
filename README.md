@@ -94,6 +94,11 @@ get a short name, link it:
 ln -s ~/.local/share/flatpak/exports/bin/com.cathive.edna ~/.local/bin/edna
 ```
 
+A server instance can control the display and the button lights of a
+Saitek/Logitech X52 or X52 Pro (Preferences > Input; Linux only). The .deb
+and .rpm bring the udev rule it needs; with the Flatpak, add it yourself:
+the preferences show how.
+
 For hotkeys, macro pads and scripts:
 
 ```sh
