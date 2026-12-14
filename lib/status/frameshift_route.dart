@@ -27,7 +27,8 @@ class FrameshiftRoute extends StatelessWidget {
   double minimumHeight(final BuildContext context) {
     final scale = MediaQuery.textScalerOf(context);
     return _titleHeight(scale) +
-        _rowHeight(scale) * math.min(4, leg.itinerary.length + 1);
+        _rowHeight(scale) *
+            math.min(4, leg.itinerary.length + (leg.origin == null ? 0 : 1));
   }
 
   @override
@@ -42,10 +43,8 @@ class FrameshiftRoute extends StatelessWidget {
         ((bounds.maxHeight - titleHeight) / rowHeight).floor(),
       );
       final route = [
-        RouteStop(
-          system: leg.origin ?? tr('Unknown'),
-          starClass: leg.originStarClass,
-        ),
+        if (leg.origin case final origin?)
+          RouteStop(system: origin, starClass: leg.originStarClass),
         ...leg.itinerary,
       ];
       final hidden = route.length > budget ? route.length - budget + 1 : 0;
@@ -56,18 +55,17 @@ class FrameshiftRoute extends StatelessWidget {
 
       Widget stopRow(final int index) {
         final stop = route[index];
-        final starClass = index == 1
-            ? leg.starClass ?? stop.starClass
-            : stop.starClass;
+        final legIndex = leg.origin == null ? index + 1 : index;
+        final arrival = legIndex == 1;
+        final starClass = arrival ? leg.arrivalStarClass : stop.starClass;
         final following = index + 1 < route.length ? route[index + 1] : null;
-        final distance = switch (index) {
+        final distance = switch (legIndex) {
           0 => leg.distanceLy,
           1 when leg.nextDistanceLy != null => leg.nextDistanceLy,
           _ => following == null ? null : stop.distanceTo(following),
         };
-        final arrival = index == 1;
         final destination = index == route.length - 1;
-        final label = switch (index) {
+        final label = switch (legIndex) {
           0 => tr('Departure'),
           1 => tr('Arrival'),
           _ when destination => tr('Destination system'),
@@ -142,7 +140,7 @@ class FrameshiftRoute extends StatelessWidget {
                         width: _starSize,
                         height: rowHeight,
                         child: Center(
-                          child: index == 0
+                          child: index == 0 && leg.origin != null
                               ? Icon(
                                   Icons.arrow_downward,
                                   size: 15,

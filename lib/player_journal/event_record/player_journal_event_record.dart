@@ -555,7 +555,19 @@ abstract class PlayerJournalEventRecord {
             ?.toDouble();
         final surfacepressure = (json['SurfacePressure'] as num?)?.toDouble();
         final landable = json['Landable'] as bool?;
-        final materials = json['Materials'] as Map<String, dynamic>?;
+        // Keep the original name-to-percentage lookup for both journal formats.
+        final materials = switch (json['Materials']) {
+          final Map<String, dynamic> legacy => legacy,
+          final List<Object?> entries => <String, dynamic>{
+            for (final entry in entries)
+              if (entry case {
+                'Name': final String name,
+                'Percent': final num percent,
+              })
+                name: percent,
+          },
+          _ => null,
+        };
         final semimajoraxis = (json['SemiMajorAxis'] as num?)?.toDouble();
         final eccentricity = (json['Eccentricity'] as num?)?.toDouble();
         final orbitalinclination = (json['OrbitalInclination'] as num?)

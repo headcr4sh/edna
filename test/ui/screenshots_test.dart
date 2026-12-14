@@ -173,6 +173,7 @@ class _OfflineVisits extends VisitedSystems {
   @override
   Future<int> importJournals(
     final Directory directory, {
+    final String? activeFile,
     final void Function(JournalImport progress)? progress,
   }) async => 0;
 

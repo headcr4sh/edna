@@ -310,6 +310,36 @@ void main() {
       expect(repairItem.cost, 800);
     });
 
+    test('Scan reads material percentages in both journal formats', () {
+      PlayerJournalScanEventRecord scan([Object? materials]) =>
+          PlayerJournalEventRecord.fromJson({
+                'timestamp': '2026-12-14T09:22:23Z',
+                'event': 'Scan',
+                'BodyName': 'Test 1',
+                'Materials': ?materials,
+              })
+              as PlayerJournalScanEventRecord;
+      const entries = [
+        {'Name': 'iron', 'Percent': 21.164713},
+        {'Name': 'nickel', 'Percent': 17},
+      ];
+      const percentages = {'iron': 21.164713, 'nickel': 17};
+      final current = scan(entries);
+      expect(current.materials, percentages);
+      expect(current.rawJson['Materials'], same(entries));
+      expect(scan(percentages).materials, percentages);
+      expect(scan().materials, isNull);
+      expect(scan([]).materials, isEmpty);
+      expect(
+        scan([
+          null,
+          {'Name': 'iron'},
+          entries.last,
+        ]).materials,
+        {'nickel': 17},
+      );
+    });
+
     test('oddly typed fields read as null instead of failing', () {
       final r =
           PlayerJournalEventRecord.fromString(

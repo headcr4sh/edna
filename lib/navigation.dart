@@ -1,3 +1,4 @@
+import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -13,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// What the app bar says for the page [page]: the commander, the system, ...
 /// whatever fits the page and is known. Empty if nothing fits.
-String appBarText(final String page) {
+String appBarText(final String page, {String? selectedSystem}) {
   final session = SessionStorage();
   final cmdr = session.commander?.name;
   final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
@@ -33,11 +34,8 @@ String appBarText(final String page) {
       if ((session.capi?.ships.length ?? 0) > 0)
         tr('{n} ships', {'n': '${session.capi!.ships.length}'}),
     ],
-    'system_map' ||
-    'cargo' ||
-    'materials' ||
-    'bounty_hunting' ||
-    'missions' => [?system],
+    'system_map' => [?(selectedSystem ?? session.systemMap?.name ?? system)],
+    'cargo' || 'materials' || 'bounty_hunting' || 'missions' => [?system],
     'route' => [
       if (session.navRoute.destination case final d?) d.system,
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
@@ -147,7 +145,12 @@ class EdnaAppBarTitle extends StatelessWidget {
     builder: (final context, _) => ListenableBuilder(
       listenable: Listenable.merge([SessionStorage(), daysSinceLastArticle]),
       builder: (final context, _) {
-        final text = appBarText(page);
+        final text = appBarText(
+          page,
+          selectedSystem: page == 'system_map'
+              ? selectedOtherSystem(context, SessionStorage().systemMap)?.name
+              : null,
+        );
         if (text.isEmpty) return const SizedBox.shrink();
         final sub = appBarSubtext(page);
         return Column(

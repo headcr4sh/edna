@@ -1,5 +1,6 @@
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalStartJumpEventRecord;
 
@@ -8,6 +9,7 @@ class HyperspaceLeg {
   const HyperspaceLeg({
     required this.startedAt,
     required this.destination,
+    this.destinationAddress,
     this.origin,
     this.originStarClass,
     this.distanceLy,
@@ -59,27 +61,26 @@ class HyperspaceLeg {
         : _positionOf(departure) ?? _knownPosition(fromName, galaxy);
     final to = _positionOf(target) ?? _knownPosition(destination, galaxy);
     final distance = from == null || to == null ? null : from.distanceTo(to);
-    final starClass = (jump.starClass ?? target?.starClass)?.trim();
+    final starClass =
+        _knownClass(jump.starClass) ?? _knownClass(target?.starClass);
     final nextPosition =
         _positionOf(next) ?? _knownPosition(next?.system, galaxy);
     final nextDistance = to == null || nextPosition == null
         ? null
         : to.distanceTo(nextPosition);
-    final nextClass = next?.starClass?.trim();
+    final nextClass = _knownClass(next?.starClass);
     return HyperspaceLeg(
       startedAt: jump.timestamp,
       origin: fromName ?? departure?.system,
       originStarClass: departure?.starClass,
       destination: destination,
+      destinationAddress: jump.systemAddress ?? target?.address,
       distanceLy: distance?.isFinite == true ? distance : null,
-      starClass: starClass?.isNotEmpty == true ? starClass : null,
+      starClass: starClass,
       taxi: jump.taxi == true,
       itinerary: [if (onRoute) ...stops.skip(arrivalIndex)],
       nextDistanceLy: nextDistance?.isFinite == true ? nextDistance : null,
-      nextScoopable:
-          nextClass == null || nextClass.isEmpty || nextClass == 'Unknown'
-          ? null
-          : isScoopableStarClass(nextClass),
+      nextScoopable: nextClass == null ? null : isScoopableStarClass(nextClass),
     );
   }
 
@@ -95,11 +96,23 @@ class HyperspaceLeg {
   /// The destination of this jump, as given by `StartJump`.
   final String destination;
 
+  /// Identifies the target even when it has been renamed or has a namesake.
+  final int? destinationAddress;
+
   /// The straight-line distance between the systems, if both positions are known.
   final double? distanceLy;
 
   /// The arrival star's class as written by the game.
   final String? starClass;
+
+  static String? _knownClass(String? value) {
+    final code = value?.trim();
+    return code == null || code.isEmpty || code == 'Unknown' ? null : code;
+  }
+
+  /// The route may supply a stellar class missing from StartJump.
+  String? get arrivalStarClass =>
+      _knownClass(starClass) ?? _knownClass(itinerary.firstOrNull?.starClass);
 
   /// Whether this trip is in a taxi.
   final bool taxi;
@@ -112,8 +125,10 @@ class HyperspaceLeg {
   final bool? nextScoopable;
 
   /// Whether the arrival star can be scooped, if its class is known.
-  bool? get scoopable =>
-      starClass == null ? null : isScoopableStarClass(starClass);
+  bool? get scoopable {
+    final code = arrivalStarClass;
+    return code == null ? null : isScoopableStarClass(code);
+  }
 
   /// The active jump sent to clients.
   Map<String, Object?> toJson() => {
@@ -121,6 +136,7 @@ class HyperspaceLeg {
     'origin': ?origin,
     'originStarClass': ?originStarClass,
     'destination': destination,
+    'destinationAddress': ?systemAddressJson(destinationAddress),
     'distanceLy': ?distanceLy,
     'starClass': ?starClass,
     if (taxi) 'taxi': true,
@@ -149,6 +165,7 @@ class HyperspaceLeg {
           ? json['originStarClass'] as String
           : null,
       destination: json['destination'] as String,
+      destinationAddress: parseSystemAddress(json['destinationAddress']),
       distanceLy: distance is num && distance.isFinite
           ? distance.toDouble()
           : null,

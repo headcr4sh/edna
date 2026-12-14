@@ -1,5 +1,29 @@
 /// French texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> frNavigation = {
+  'Orrery': 'Planétaire',
+  'Show orbit': 'Afficher l’orbite',
+  'Focus on a body': 'Centrer sur un astre',
+  'Fit system': 'Cadrer le système',
+  'View from above': 'Vue de dessus',
+  'Time scale': 'Échelle de temps',
+  'Real time': 'Temps réel',
+  'Paused': 'En pause',
+  '1 hour per second': '1 heure par seconde',
+  '1 day per second': '1 jour par seconde',
+  '30 days per second': '30 jours par seconde',
+  'Return to real time': 'Revenir au temps réel',
+  'Barycentre {id}': 'Barycentre {id}',
+  'Positions are estimated from scan times and orbital elements. Bodies are shown to scale above a minimum size when their radius is known.':
+      'Les positions sont estimées à partir des heures de scan et des éléments orbitaux. Les corps de rayon connu sont affichés à l’échelle au-delà d’une taille minimale.',
+  'Double-click a body or barycentre to follow it, or an orbit to frame it.':
+      'Double-cliquez sur un corps ou un barycentre pour le suivre, ou sur une orbite pour la voir en entier.',
+  'Dashed orbits have no known position. Missing node angles use 0°.':
+      'Les orbites en pointillés indiquent une position inconnue. Les angles des nœuds manquants sont fixés à 0°.',
+  'Scan bodies to reveal their orbits.':
+      'Scannez les astres pour voir leurs orbites.',
+  'Orbit data incomplete': 'Données orbitales incomplètes',
+  'Body details': 'Détails de l’astre',
+  'Local view': 'Vue locale',
   '3D rendering is unavailable.': 'Le rendu 3D est indisponible.',
   'Search systems': 'Rechercher des systèmes',
   'Current Position': 'Position actuelle',

@@ -1,5 +1,29 @@
 /// Italian texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> itNavigation = {
+  'Orrery': 'Orrery',
+  'Show orbit': 'Mostra orbita',
+  'Focus on a body': 'Centra su un corpo celeste',
+  'Fit system': 'Inquadra il sistema',
+  'View from above': 'Vista dall’alto',
+  'Time scale': 'Scala temporale',
+  'Real time': 'Tempo reale',
+  'Paused': 'In pausa',
+  '1 hour per second': '1 ora al secondo',
+  '1 day per second': '1 giorno al secondo',
+  '30 days per second': '30 giorni al secondo',
+  'Return to real time': 'Torna al tempo reale',
+  'Barycentre {id}': 'Baricentro {id}',
+  'Positions are estimated from scan times and orbital elements. Bodies are shown to scale above a minimum size when their radius is known.':
+      'Le posizioni sono stimate in base agli orari delle scansioni e agli elementi orbitali. I corpi di raggio noto sono mostrati in scala oltre una dimensione minima.',
+  'Double-click a body or barycentre to follow it, or an orbit to frame it.':
+      'Fai doppio clic su un corpo o un baricentro per seguirlo, oppure su un’orbita per vederla per intero.',
+  'Dashed orbits have no known position. Missing node angles use 0°.':
+      'Le orbite tratteggiate indicano una posizione sconosciuta. Gli angoli nodali mancanti sono impostati a 0°.',
+  'Scan bodies to reveal their orbits.':
+      'Scansiona i corpi celesti per vedere le loro orbite.',
+  'Orbit data incomplete': 'Dati orbitali incompleti',
+  'Body details': 'Dettagli del corpo celeste',
+  'Local view': 'Vista locale',
   '3D rendering is unavailable.': 'Il rendering 3D non è disponibile.',
   'Search systems': 'Cerca sistemi',
   'Current Position': 'Posizione attuale',

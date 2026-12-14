@@ -31,6 +31,12 @@ class BioSignalDetails extends StatelessWidget {
     final knownGenera = {
       for (final g in b.genuses) g.species?.genus ?? bioSymbol(g.id),
     };
+    // A Codex entry identifies a variant but does not collect a sample.
+    int samplingOrder(SurveyGenus g) => g.done
+        ? 2
+        : g.samples > 0
+        ? 0
+        : 1;
     final signals =
         [
           for (final (index, g) in b.genuses.indexed)
@@ -45,6 +51,10 @@ class BioSignalDetails extends StatelessWidget {
               ],
             ),
         ]..sort((a, b) {
+          final byProgress = samplingOrder(
+            a.organism,
+          ).compareTo(samplingOrder(b.organism));
+          if (byProgress != 0) return byProgress;
           final byValue = (b.payout?.high ?? -1).compareTo(
             a.payout?.high ?? -1,
           );

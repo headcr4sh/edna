@@ -11,9 +11,12 @@ import 'package:edna/colonisation/raven_colonial.dart'
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/edcas/edcas.dart' show edcasApiHost, edcasTickFields;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
+import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
+import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
+import 'package:edna/system_map/system_body.dart' show EdsmStatus, SystemMap;
 import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
     if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
-    show readGalaxyStars;
+    show readGalaxyStars, readSystemScans;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
@@ -121,6 +124,7 @@ class DirectFetchers {
   final DateTime Function() _clock;
 
   final http.Client _client;
+  late final _edsm = EdsmApi(client: _client, host: edsmHost);
 
   /// For services which need no throttle.
   final http.Client _plain;
@@ -215,7 +219,7 @@ class DirectFetchers {
       DataKind.spanshRoute => 'Spansh',
       DataKind.screenshot => 'photos',
       DataKind.logs => 'the log',
-      DataKind.galaxyStars => 'the galaxy database',
+      DataKind.galaxyStars || DataKind.systemScans => 'the galaxy database',
       DataKind.ravenProject => 'Raven Colonial',
       DataKind.edcasTick => 'EDCAS',
       _ => 'EDSM',
@@ -286,6 +290,30 @@ class DirectFetchers {
           }),
           const Duration(seconds: 15),
         );
+      case DataKind.edsmBodies:
+        final name = (params['name'] as String?)?.trim();
+        final address = parseSystemAddress(params['address']);
+        if (name == null ||
+            name.isEmpty ||
+            (params['address'] != null && address == null)) {
+          throw ArgumentError('Invalid system map request');
+        }
+        final answer = await _edsm.bodies(name);
+        // The endpoint looks up a name. Never attach a namesake's bodies
+        // to the address selected in the galaxy database.
+        final mismatch =
+            address != null &&
+            answer.address != null &&
+            address != answer.address;
+        return SystemMap(
+          name: name,
+          address: address ?? answer.address,
+          edsm: mismatch ? EdsmStatus.unavailable : answer.status,
+          bodyCount: mismatch ? null : answer.bodyCount,
+          bodies: mismatch
+              ? const []
+              : SystemMap.mergeBodies(answer.bodies, const []),
+        ).toJson();
       case DataKind.spanshStations:
         return _postJson(
           Uri.https(spanshHost, '/api/stations/search'),
@@ -321,6 +349,13 @@ class DirectFetchers {
         throw UnsupportedError('The log is not fetched from the internet.');
       case DataKind.galaxyStars:
         return readGalaxyStars(params);
+      case DataKind.systemScans:
+        final name = (params['name'] as String?)?.trim();
+        final address = parseSystemAddress(params['address']);
+        if (address == null || name == null || name.isEmpty) {
+          throw ArgumentError('Invalid system scan request');
+        }
+        return readSystemScans(name, address);
     }
   }
 

@@ -102,6 +102,10 @@
   source: https://www.edsm.net/en/nightly-dumps and Elite Dangerous journals via the local galaxy.db
   author: EDSM and its contributors, Frontier Developments
   license: system identifiers and positions matched against the local catalogue, see doc/edsm.md
+- filename: lib/ship/ship_fuel.dart (Caspian Explorer Mk II FSD fuel limit and exponent)
+  source: https://www.edsm.net/en/faq/outfitting/index/compareWith/1322/id/4/name/Core%2BInternal/sub/FSD%2BHousing
+  author: EDSM and its contributors
+  license: game statistics, see doc/edsm.md
 - filename: lib/edsm/edsm_system_addresses.dart (internal test system addresses)
   source: https://github.com/kayahr/edmap
   author: Klaus Reimer

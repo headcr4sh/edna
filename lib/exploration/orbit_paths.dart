@@ -1,22 +1,23 @@
 import 'dart:math' as math;
 
+import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/system_body.dart';
 
 /// Whether two orbits around the same parent have points close enough for
 /// the bodies to touch. This tests geometry only. The bodies may reach
 /// those points at completely different times.
 bool possibleOrbitContact(final SystemBody a, final SystemBody b) {
-  if (!_valid(a) || !_valid(b)) return false;
+  if (!_positive(a.radiusKm) || !_positive(b.radiusKm)) return false;
+  final x = a.semiMajorAxisKm, y = b.semiMajorAxisKm;
+  final e = a.eccentricity, f = b.eccentricity;
+  if (x == null || y == null || e == null || f == null) return false;
   final limit = a.radiusKm! + b.radiusKm!;
-  final x = a.semiMajorAxisKm!;
-  final y = b.semiMajorAxisKm!;
-  final e = a.eccentricity!;
-  final f = b.eccentricity!;
   // Most siblings have disjoint radial ranges. Avoid any trigonometry.
   if ((x - y).abs() > x * e + y * f + limit) return false;
 
-  final first = _Orbit(a);
-  final second = _Orbit(b);
+  final first = KeplerOrbit.fromBody(a);
+  final second = KeplerOrbit.fromBody(b);
+  if (first == null || second == null) return false;
   // Coincident paths (including a circular orbit with a different choice
   // of periapsis) tell us nothing about the separation of co-orbitals.
   if (x == y &&
@@ -30,61 +31,21 @@ bool possibleOrbitContact(final SystemBody a, final SystemBody b) {
 
 bool _positive(final double? n) => n != null && n.isFinite && n > 0;
 
-bool _valid(final SystemBody body) {
-  final e = body.eccentricity;
-  return _positive(body.radiusKm) &&
-      _positive(body.semiMajorAxisKm) &&
-      e != null &&
-      e >= 0 &&
-      e < 1 &&
-      body.argumentOfPeriapsis?.isFinite == true &&
-      body.ascendingNode?.isFinite == true &&
-      body.orbitalInclination?.isFinite == true;
-}
-
-typedef _Vector = ({double x, double y, double z});
-
-extension on _Vector {
-  double dot(_Vector v) => x * v.x + y * v.y + z * v.z;
-  _Vector operator *(double k) => (x: k * x, y: k * y, z: k * z);
-  _Vector operator +(_Vector v) => (x: x + v.x, y: y + v.y, z: z + v.z);
-  _Vector operator -(_Vector v) => (x: x - v.x, y: y - v.y, z: z - v.z);
-}
-
-/// Focus at the parent, with unit axes p (toward periapsis) and q.
-final class _Orbit {
-  _Orbit(SystemBody body) : a = body.semiMajorAxisKm!, e = body.eccentricity! {
-    const rad = math.pi / 180;
-    final node = body.ascendingNode! * rad;
-    final tilt = body.orbitalInclination! * rad;
-    final peri = body.argumentOfPeriapsis! * rad;
-    final x = math.cos(node), y = math.sin(node);
-    final c = math.cos(tilt), s = math.sin(tilt);
-    final line = (x: x, y: y, z: 0.0);
-    final across = (x: -y * c, y: x * c, z: s);
-    normal = (x: y * s, y: -x * s, z: c);
-    p = line * math.cos(peri) + across * math.sin(peri);
-    q = across * math.cos(peri) - line * math.sin(peri);
-  }
-
-  final double a, e;
-  late final double b = a * math.sqrt(1 - e * e);
-  late final _Vector p, q, normal;
-
+extension on KeplerOrbit {
   // Position and its first two derivatives with respect to eccentric anomaly.
-  (_Vector, _Vector, _Vector) _at(double angle) {
+  (OrbitPoint, OrbitPoint, OrbitPoint) _at(double angle) {
     final c = math.cos(angle), s = math.sin(angle);
     final offset = p * (a * c) + q * (b * s);
     return (offset - p * (a * e), q * (b * c) - p * (a * s), offset * -1);
   }
 
   // Project a direction onto this plane to seed the other anomaly.
-  double _angle(_Vector point) {
+  double _angle(OrbitPoint point) {
     final x = point.dot(p), y = point.dot(q);
     return math.atan2(b * y, a * (x + e * math.sqrt(x * x + y * y)));
   }
 
-  bool touches(_Orbit other, double limit) {
+  bool touches(KeplerOrbit other, double limit) {
     // Minimise squared distance in the two independent anomalies with
     // bounded Newton steps. A missed minimum can hide a grazing pass, but
     // only a pair of actual points on the two ellipses can trigger a match.

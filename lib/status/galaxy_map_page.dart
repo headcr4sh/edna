@@ -22,6 +22,7 @@ import 'package:edna/galaxy_map/view/layer_panel.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/galaxy_map/view/overview.dart';
+import 'package:edna/galaxy_map/view/saved_view.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:edna/galaxy_map/view/search.dart';
 import 'package:edna/galaxy_map/view/surface_native.dart'
@@ -151,13 +152,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     super.didChangeDependencies();
     if (_orbit != null) return;
     if (widget.key is PageStorageKey) _storage = PageStorage.maybeOf(context);
-    final saved = _storage?.readState(context, identifier: #galaxyCameraPose);
+    final saved = _storage == null ? null : savedGalaxyView(context);
     final current = widget.current;
-    if (saved case (
-      final GalaxyCameraPose pose,
-      final GalaxySystem? selected,
-      final bool following,
-    )) {
+    if (saved case (:final pose, :final selected, :final following)) {
       _orbit = OrbitCamera(pose: pose);
       _selected = selected;
       if (following) {
@@ -179,10 +176,10 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   }
 
   void _saveView() => _storage?.writeState(context, (
-    _camera.pose,
-    _selected,
-    _camera.following,
-  ), identifier: #galaxyCameraPose);
+    pose: _camera.pose,
+    selected: _selected,
+    following: _camera.following,
+  ), identifier: galaxyViewKey);
 
   @override
   void initState() {

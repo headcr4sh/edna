@@ -39,11 +39,17 @@ class EdsmCache extends ResponseCache {
 
 /// The bodies EDSM knows of one system.
 final class EdsmBodies {
-  const EdsmBodies(this.status, [this.bodies = const [], this.bodyCount]);
+  const EdsmBodies(
+    this.status, [
+    this.bodies = const [],
+    this.bodyCount,
+    this.address,
+  ]);
 
   final EdsmStatus status;
   final List<SystemBody> bodies;
   final int? bodyCount;
+  final int? address;
 }
 
 /// A station of a system, as EDSM lists it.
@@ -65,14 +71,16 @@ final class EdsmStation {
 /// cached answer is used without a request, and when EDSM cannot be reached an
 /// outdated one is better than none (reported as [EdsmStatus.stale]).
 class EdsmApi {
-  EdsmApi({final http.Client? client, final ResponseCache? cache})
-    : _client = EdsmClient(client),
-      _cache = cache ?? EdsmCache();
+  EdsmApi({
+    final http.Client? client,
+    final ResponseCache? cache,
+    this._host = 'www.edsm.net',
+  }) : _client = client is EdsmClient ? client : EdsmClient(client),
+       _cache = cache ?? EdsmCache();
 
   final http.Client _client;
   final ResponseCache _cache;
-
-  static const _host = 'www.edsm.net';
+  final String _host;
 
   /// The bodies of the system called [systemName].
   Future<EdsmBodies> bodies(final String systemName) async {
@@ -304,10 +312,15 @@ class EdsmApi {
       return const EdsmBodies(EdsmStatus.unavailable);
     }
     final count = body['bodyCount'];
-    return EdsmBodies(status, [
-      for (final b in list)
-        if (b is Map<String, dynamic>) ?SystemBody.fromEdsm(b),
-    ], count is int && count > 0 ? count : null);
+    return EdsmBodies(
+      status,
+      [
+        for (final b in list)
+          if (b is Map<String, dynamic>) ?SystemBody.fromEdsm(b),
+      ],
+      count is int && count > 0 ? count : null,
+      edsmSystemAddress(body['id64']),
+    );
   }
 
   void close() => _client.close();

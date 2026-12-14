@@ -1,13 +1,30 @@
 import 'dart:isolate' show Isolate;
 
+import 'package:edna/exploration/survey_tracker.dart' show SurveyTracker;
 import 'package:edna/galaxy_map/galaxy_cells.dart' show searchGalaxyCells;
 import 'package:edna/galaxy_map/landmarks.dart' show loadLandmarks;
 import 'package:edna/galaxy_map/system_address.dart' show systemAddressJson;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/network/protocol.dart' show Protocol;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
 
 Future<List<int>>? _landmarks;
+
+/// Always use the server's active commander. No profile can be requested by
+/// the client. The survey is independent of the current system's live state.
+Future<Object?> readSystemScans(String name, int address) async {
+  final session = SessionStorage();
+  final fid = session.cmdr?.fid;
+  final rows = await VisitedSystems.instance.scans(address, fid);
+  if (session.cmdr?.fid != fid ||
+      (rows.bodies.isEmpty && rows.progress.isEmpty)) {
+    return null;
+  }
+  final tracker = SurveyTracker(predictSpecies: false);
+  final map = tracker.restore(name, address, rows);
+  return {'map': map.toJson(), 'survey': tracker.survey.toJson()};
+}
 
 // Only the app's local bundle can supply systems. A client cannot send
 // coordinates. Existing addresses (even partial rows) and visits stay intact.

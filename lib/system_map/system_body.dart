@@ -1,14 +1,15 @@
 /// The bodies of a star system, the way the system map shows them.
 ///
 /// Two sources feed it, see [SystemBody.fromScan] and [SystemBody.fromEdsm]:
-/// the `Scan` events of the player journal - exactly what the player scanned,
-/// right now - and EDSM, which knows what other commanders scanned. Both are
+/// the current and historical player journals and the EDSM preview. Both are
 /// merged by [SystemBody.merge]. Units are the ones the game shows: kilometres,
 /// gravity in g, atmospheric pressure in atmospheres, periods in days and
 /// distances to the star in light seconds or AU.
 library;
 
 import 'dart:math' as math;
+
+import 'package:edna/galaxy_map/system_address.dart';
 
 const double _metresPerKm = 1000;
 const double _gravityOfEarth = 9.80665;
@@ -147,6 +148,7 @@ final class SystemBody {
     this.argumentOfPeriapsis,
     this.ascendingNode,
     this.meanAnomaly,
+    this.anomalyEpoch,
     this.axialTilt,
     this.reserveLevel,
     this.atmosphereComposition = const {},
@@ -156,6 +158,7 @@ final class SystemBody {
     this.scannedByPlayer = false,
     this.wasDiscovered,
     this.wasMapped,
+    this.wasFootfalled,
     this.knownToEdsm = false,
   });
 
@@ -199,6 +202,11 @@ final class SystemBody {
   final double? ascendingNode;
   final double? meanAnomaly;
   final double? axialTilt;
+
+  /// UTC instant of the measured [meanAnomaly]. A catalogue update time
+  /// need not be the time of the observation.
+  final DateTime? anomalyEpoch;
+
   final String? reserveLevel;
 
   /// Atmospheric constituents and their percentages by name.
@@ -211,13 +219,14 @@ final class SystemBody {
   final Map<String, double> materials;
   final List<BodyRing> rings;
 
-  /// Whether the player scanned this body in the session the journal shows.
+  /// Whether the active commander has scanned this body in any local journal.
   final bool scannedByPlayer;
 
   /// Whether somebody scanned the body before the player did (journal), or
   /// `null` if not known.
   final bool? wasDiscovered;
   final bool? wasMapped;
+  final bool? wasFootfalled;
 
   /// Whether EDSM knows the body.
   final bool knownToEdsm;
@@ -267,10 +276,15 @@ final class SystemBody {
   }
 
   /// A body of the journal: `Scan` or `ScanBaryCentre`.
-  static SystemBody? fromScan(final Map<String, dynamic> json) {
+  static SystemBody? fromScan(
+    final Map<String, dynamic> json, {
+    final bool scannedByPlayer = true,
+  }) {
     final event = json['event'];
     final name = _asString(json['BodyName']);
     final id = _asInt(json['BodyID']);
+    final anomaly = _num(json['MeanAnomaly']);
+    final epoch = _anomalyEpoch(anomaly, json['timestamp']);
     if (event == 'ScanBaryCentre') {
       return id == null
           ? null
@@ -285,7 +299,12 @@ final class SystemBody {
                 _num(json['OrbitalPeriod']),
                 _secondsPerDay,
               ),
-              scannedByPlayer: true,
+              orbitalInclination: _num(json['OrbitalInclination']),
+              argumentOfPeriapsis: _num(json['Periapsis']),
+              ascendingNode: _num(json['AscendingNode']),
+              meanAnomaly: anomaly,
+              anomalyEpoch: epoch,
+              scannedByPlayer: scannedByPlayer,
             );
     }
     if (name == null) return null;
@@ -343,7 +362,8 @@ final class SystemBody {
       orbitalInclination: _num(json['OrbitalInclination']),
       argumentOfPeriapsis: _num(json['Periapsis']),
       ascendingNode: _num(json['AscendingNode']),
-      meanAnomaly: _num(json['MeanAnomaly']),
+      meanAnomaly: anomaly,
+      anomalyEpoch: epoch,
       axialTilt: _degrees(json['AxialTilt']),
       reserveLevel: _asString(
         json['ReserveLevel'],
@@ -353,9 +373,10 @@ final class SystemBody {
       solidComposition: _percentMap(json['Composition'], scale: 100),
       materials: _percentList(json['Materials']),
       rings: rings,
-      scannedByPlayer: true,
-      wasDiscovered: _asBool(json['WasDiscovered']),
-      wasMapped: _asBool(json['WasMapped']),
+      scannedByPlayer: scannedByPlayer,
+      wasDiscovered: scannedByPlayer ? _asBool(json['WasDiscovered']) : null,
+      wasMapped: scannedByPlayer ? _asBool(json['WasMapped']) : null,
+      wasFootfalled: scannedByPlayer ? _asBool(json['WasFootfalled']) : null,
     );
   }
 
@@ -464,6 +485,7 @@ final class SystemBody {
     argumentOfPeriapsis: other.argumentOfPeriapsis ?? argumentOfPeriapsis,
     ascendingNode: other.ascendingNode ?? ascendingNode,
     meanAnomaly: other.meanAnomaly ?? meanAnomaly,
+    anomalyEpoch: other.meanAnomaly == null ? anomalyEpoch : other.anomalyEpoch,
     axialTilt: other.axialTilt ?? axialTilt,
     reserveLevel: other.reserveLevel ?? reserveLevel,
     atmosphereComposition: other.atmosphereComposition.isNotEmpty
@@ -475,8 +497,11 @@ final class SystemBody {
     materials: other.materials.isNotEmpty ? other.materials : materials,
     rings: _mergeRings(name, rings, other.rings),
     scannedByPlayer: other.scannedByPlayer || scannedByPlayer,
-    wasDiscovered: other.wasDiscovered ?? wasDiscovered,
-    wasMapped: other.wasMapped ?? wasMapped,
+    // These are the conditions at first observation. A later Scan can be
+    // reporting the result of our own mapping.
+    wasDiscovered: wasDiscovered ?? other.wasDiscovered,
+    wasMapped: wasMapped ?? other.wasMapped,
+    wasFootfalled: wasFootfalled ?? other.wasFootfalled,
     knownToEdsm: other.knownToEdsm || knownToEdsm,
   );
 
@@ -513,6 +538,8 @@ final class SystemBody {
     if (argumentOfPeriapsis != null) 'argumentOfPeriapsis': argumentOfPeriapsis,
     if (ascendingNode != null) 'ascendingNode': ascendingNode,
     if (meanAnomaly != null) 'meanAnomaly': meanAnomaly,
+    if (anomalyEpoch != null)
+      'anomalyEpoch': anomalyEpoch!.toUtc().toIso8601String(),
     if (axialTilt != null) 'axialTilt': axialTilt,
     if (reserveLevel != null) 'reserveLevel': reserveLevel,
     if (atmosphereComposition.isNotEmpty)
@@ -523,6 +550,7 @@ final class SystemBody {
     if (scannedByPlayer) 'scannedByPlayer': true,
     if (wasDiscovered != null) 'wasDiscovered': wasDiscovered,
     if (wasMapped != null) 'wasMapped': wasMapped,
+    'wasFootfalled': ?wasFootfalled,
     if (knownToEdsm) 'knownToEdsm': true,
   };
 
@@ -531,6 +559,7 @@ final class SystemBody {
     final name = json['name'];
     final kind = BodyKind.values.asNameMap()[json['kind']];
     if (name is! String || kind == null) return null;
+    final anomaly = _num(json['meanAnomaly']);
     return SystemBody(
       id: json['id'] as int?,
       name: name,
@@ -563,7 +592,8 @@ final class SystemBody {
       orbitalInclination: _num(json['orbitalInclination']),
       argumentOfPeriapsis: _num(json['argumentOfPeriapsis']),
       ascendingNode: _num(json['ascendingNode']),
-      meanAnomaly: _num(json['meanAnomaly']),
+      meanAnomaly: anomaly,
+      anomalyEpoch: _anomalyEpoch(anomaly, json['anomalyEpoch']),
       axialTilt: _num(json['axialTilt']),
       reserveLevel: _asString(json['reserveLevel']),
       atmosphereComposition: _percentMap(json['atmosphereComposition']),
@@ -576,6 +606,7 @@ final class SystemBody {
       scannedByPlayer: json['scannedByPlayer'] == true,
       wasDiscovered: json['wasDiscovered'] as bool?,
       wasMapped: json['wasMapped'] as bool?,
+      wasFootfalled: json['wasFootfalled'] as bool?,
       knownToEdsm: json['knownToEdsm'] == true,
     );
   }
@@ -599,11 +630,12 @@ enum EdsmStatus {
   unavailable,
 }
 
-/// The system the player is in and all that is known about its bodies.
+/// What is known about the bodies of one system.
 final class SystemMap {
   const SystemMap({
     required this.name,
     this.address,
+    this._addressKey,
     this.bodyCount,
     this.allBodiesFound = false,
     this.bodies = const [],
@@ -612,6 +644,10 @@ final class SystemMap {
 
   final String name;
   final int? address;
+  final String? _addressKey;
+
+  /// Preserve all 64 bits for comparisons on web clients.
+  String? get addressKey => _addressKey ?? address?.toString();
 
   /// How many bodies the system has, as the discovery scan of the player's
   /// ship or EDSM told.
@@ -625,9 +661,13 @@ final class SystemMap {
   /// How many stars and planets are known.
   int get knownBodies => bodies.where((final b) => b.countsForDiscovery).length;
 
+  int get edsmBodies => bodies
+      .where((body) => body.knownToEdsm && body.countsForDiscovery)
+      .length;
+
   Map<String, Object?> toJson() => {
     'name': name,
-    if (address != null) 'address': address,
+    'address': ?systemAddressJson(address, _addressKey),
     if (bodyCount != null) 'bodyCount': bodyCount,
     if (allBodiesFound) 'allBodiesFound': true,
     'edsm': edsm.name,
@@ -636,9 +676,11 @@ final class SystemMap {
 
   static SystemMap? tryFromJson(final Object? json) {
     if (json is! Map || json['name'] is! String) return null;
+    final address = json['address'];
     return SystemMap(
       name: json['name'] as String,
-      address: json['address'] as int?,
+      address: parseSystemAddress(address),
+      addressKey: address is String ? address : null,
       bodyCount: json['bodyCount'] as int?,
       allBodiesFound: json['allBodiesFound'] == true,
       edsm: EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown,
@@ -656,28 +698,27 @@ final class SystemMap {
     final Iterable<SystemBody> edsm,
     final Iterable<SystemBody> journal,
   ) {
-    final byKey = <String, SystemBody>{};
-    String keyOf(final SystemBody b) =>
-        b.id != null ? '#${b.id}' : b.name.toLowerCase();
-    for (final body in edsm) {
-      byKey[keyOf(body)] = body;
-    }
-    for (final body in journal) {
-      // The same body is found by its id or, if one source lacks it, by name.
-      final existing =
-          byKey[keyOf(body)] ??
-          byKey.values.cast<SystemBody?>().firstWhere(
-            (final e) => e!.name.toLowerCase() == body.name.toLowerCase(),
-            orElse: () => null,
-          );
-      if (existing == null) {
-        byKey[keyOf(body)] = body;
+    final byId = <int, SystemBody>{};
+    final byName = <String, SystemBody>{};
+    final missingId = <String, SystemBody>{};
+    for (final body in edsm.followedBy(journal)) {
+      // Only fall back to a name when an old observation lacks a body ID.
+      final name = body.name.toLowerCase();
+      final id = body.id;
+      final previous = id == null
+          ? byName[name]
+          : byId[id] ?? missingId.remove(name);
+      final merged = previous?.merge(body) ?? body;
+      byName[name] = merged;
+      if (merged.id case final int key) {
+        byId[key] = merged;
       } else {
-        byKey[keyOf(existing)] = existing.merge(body);
+        missingId[name] = merged;
       }
     }
     final list =
-        byKey.values
+        byId.values
+            .followedBy(missingId.values)
             .where(
               (final b) =>
                   b.kind == BodyKind.barycentre || b.countsForDiscovery,
@@ -697,6 +738,12 @@ final class SystemMap {
 
 double? _num(final Object? value) =>
     value is num && value.isFinite ? value.toDouble() : null;
+
+DateTime? _anomalyEpoch(final double? anomaly, final Object? timestamp) {
+  if (anomaly == null || timestamp is! String) return null;
+  final time = DateTime.tryParse(timestamp);
+  return time != null && time.isUtc ? time : null;
+}
 
 // Both sources give axial tilt in radians and the orbital angles in degrees.
 double? _degrees(final Object? radians) {

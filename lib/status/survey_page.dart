@@ -8,6 +8,7 @@ import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_curiosities_panel.dart';
@@ -40,6 +41,7 @@ class SurveyPage extends StatelessWidget {
             return FrameshiftView(
               key: ValueKey((leg.startedAt, leg.destination)),
               leg: leg,
+              exploration: session.jumpExploration,
               status: journal.status,
               ship: ship,
               fuelCapacity: ship?.fuelMain ?? session.cmdr?.ship?.fuelCapacity,
@@ -128,7 +130,12 @@ class SurveyView extends StatelessWidget {
     // The FSS can be complete after a revisit without any body scan data.
     final done = step == SurveyStep.done && (total == null || found >= total);
     final reported = s.bodyCount ?? map?.bodyCount;
-    final edsmStatus = _edsmStatus(map, listed, known, reported);
+    final edsmStatus = edsmBodyStatus(
+      map?.edsm ?? EdsmStatus.unknown,
+      listed,
+      known,
+      reported,
+    );
     final curiosities = map == null
         ? const <SurveyCuriosity>[]
         : surveyCuriosities(map);
@@ -138,11 +145,6 @@ class SurveyView extends StatelessWidget {
     final systemKey = ValueKey(s.address ?? s.system);
     final progress = step == SurveyStep.honk
         ? _HonkPrompt(
-            count: reported != null && reported > 0 && reported >= known
-                ? formatNumber(reported)
-                : listed > 0
-                ? '≥${formatNumber(known)}'
-                : null,
             payout: payout.potential.high > 0 ? payout : null,
             edsmStatus: edsmStatus,
           )
@@ -300,37 +302,6 @@ class SurveyView extends StatelessWidget {
     final map = systemMap;
     return map != null && survey.matchesMap(map) ? map : null;
   }
-
-  String? _edsmStatus(final SystemMap? map, int listed, int known, int? total) {
-    if (map == null || map.edsm == EdsmStatus.unknown) return null;
-    if (map.edsm == EdsmStatus.notKnown) {
-      return tr('This system is not listed in EDSM.');
-    }
-    final stale = map.edsm == EdsmStatus.stale;
-    if (map.edsm == EdsmStatus.unavailable || (stale && listed == 0)) {
-      return tr('Could not check whether EDSM lists this system.');
-    }
-    if (listed == 0) {
-      return tr('EDSM has no body scans for this system yet.');
-    }
-    final count = formatNumber(listed);
-    if (stale) {
-      return tr('EDSM bodies loaded from cache: {count}', {'count': count});
-    }
-    if (total != null && listed < total) {
-      return tr('EDSM only lists {known} of {total} bodies for this system.', {
-        'known': count,
-        'total': formatNumber(total),
-      });
-    }
-    if (known > listed || (total != null && total < listed)) {
-      return tr('EDSM body data incomplete ({count} loaded)', {'count': count});
-    }
-    if (total == listed) {
-      return tr('EDSM body list complete ({count} loaded)', {'count': count});
-    }
-    return tr('EDSM bodies loaded: {count}', {'count': count});
-  }
 }
 
 /// The name of [b] without the name of the system: `Sol 3 a` is `3 a`.
@@ -351,7 +322,11 @@ List<SurveyBody> _rankBioTargets(
   final SystemSurvey survey,
   final SurveyPayout payout,
 ) {
+  final latest = survey.lastSurfaceBodyId;
   return survey.bioTargets..sort((a, b) {
+    if (a.id == b.id) return 0;
+    if (a.id == latest) return -1;
+    if (b.id == latest) return 1;
     if (a.bioDone != b.bioDone) return a.bioDone ? 1 : -1;
     final byValue = (payout.bioByBody[b.id]?.high ?? -1).compareTo(
       payout.bioByBody[a.id]?.high ?? -1,
@@ -370,9 +345,8 @@ const _progressValueStyle = TextStyle(
 
 /// Rings going out from the ship, like the discovery scanner's pulse.
 class _HonkPrompt extends StatefulWidget {
-  const _HonkPrompt({this.count, this.payout, this.edsmStatus});
+  const _HonkPrompt({this.payout, this.edsmStatus});
 
-  final String? count;
   final SurveyPayout? payout;
   final String? edsmStatus;
 
@@ -419,22 +393,7 @@ class _HonkPromptState extends State<_HonkPrompt>
           child: child,
         ),
         child: Center(
-          child: widget.count == null
-              ? Icon(Icons.campaign, size: 28, color: EdnaTheme.orange)
-              : SizedBox(
-                  width: 32,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      widget.count!,
-                      key: const ValueKey('survey-count'),
-                      semanticsLabel: '${widget.count} ${tr('bodies')}',
-                      style: _progressValueStyle.copyWith(
-                        color: EdnaTheme.orange,
-                      ),
-                    ),
-                  ),
-                ),
+          child: Icon(Icons.campaign, size: 28, color: EdnaTheme.orange),
         ),
       ),
     ),
@@ -444,12 +403,10 @@ class _HonkPromptState extends State<_HonkPrompt>
         style: _progressValueStyle.copyWith(color: EdnaTheme.orange),
       ),
       Text(
-        widget.count != null
-            ? tr('Fire the discovery scanner to confirm the body count.')
-            : tr(
-                'Fire the discovery scanner to find out how many bodies the '
-                'system has.',
-              ),
+        tr(
+          'Fire the discovery scanner to find out how many bodies the '
+          'system has.',
+        ),
       ),
     ],
   );

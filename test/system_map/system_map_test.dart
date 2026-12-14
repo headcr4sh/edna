@@ -1289,8 +1289,8 @@ void main() {
     expect(find.text('Scan + efficient mapping'), findsOneWidget);
     expect(find.text('Formula by MattG'), findsNothing);
     expect(find.text('Biological signals'), findsOneWidget);
-    expect(find.text('Possible species'), findsOneWidget);
-    expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsOneWidget);
+    expect(find.text('Possible species'), findsNothing);
+    expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsNothing);
     expect(find.text('Bacterium Volu - Lime'), findsOneWidget);
     expect(find.text('1 of 2 logged in Codex'), findsOneWidget);
     expect(find.text('0/3 samples'), findsOneWidget);
@@ -1340,6 +1340,30 @@ void main() {
     expect(find.text('2.45'), findsOneWidget);
     expect(find.text('Biological signals'), findsNothing);
     expect(find.text('Geological signals'), findsNothing);
+    await mouse.removePointer();
+
+    // The Explore Activity can also show the unconfirmed habitat matches
+    // for the very same observations.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SystemOrbits(
+            system: map.name,
+            bodies: map.bodies,
+            surveyBodies: survey.bodies,
+            showSurveyProgress: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(planetIcon));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Possible species'), findsOneWidget);
+    expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsOneWidget);
+    expect(find.text('Bacterium Volu - Lime'), findsOneWidget);
     await mouse.removePointer();
   });
 

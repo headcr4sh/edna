@@ -207,7 +207,7 @@ const List<ThirdPartyCredit> dataServices = [
   ThirdPartyCredit(
     name: 'EDSM - Elite Dangerous Star Map',
     author: 'edsm.net',
-    license: 'API and nightly dumps',
+    license: 'API, nightly dumps and outfitting data',
     url: 'https://www.edsm.net',
   ),
   // Route plotting (neutron, galaxy), the nearest services and the best

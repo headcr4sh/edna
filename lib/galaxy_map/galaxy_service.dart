@@ -84,6 +84,8 @@ class GalaxyService {
     _catalogue.state.removeListener(_onCatalogue);
     _catalogueCheck?.cancel();
     _catalogueCheck = null;
+    _journalTimer?.cancel();
+    _journalTimer = null;
     _session = null;
     _nearbyOf = null;
     _nearby = const [];
@@ -128,9 +130,18 @@ class GalaxyService {
 
   void _update() => _scheduleUpdate(refreshMap: true);
 
-  void _updateTargets() => _scheduleUpdate(refreshMap: false);
+  Timer? _journalTimer;
 
-  /// Target and fleet events only drain the journal. Arrival or route changes also
+  // Several journal records commonly describe the same scan. Drain the
+  // file once per burst without delaying live telemetry or waiting for a jump.
+  void _updateTargets() {
+    _journalTimer ??= Timer(const Duration(milliseconds: 150), () {
+      _journalTimer = null;
+      _scheduleUpdate(refreshMap: false);
+    });
+  }
+
+  /// Target, scan and fleet events drain the journal. Arrival changes also
   /// refresh the map. Changes during a run are coalesced into the next one.
   void _scheduleUpdate({required final bool refreshMap}) {
     if (_busy) {
@@ -160,6 +171,7 @@ class GalaxyService {
       var shown = 0;
       await _visited.importJournals(
         directory,
+        activeFile: refreshMap ? null : session.activeJournalFile,
         progress: (final p) {
           // Told now and then while many files are read, not for each.
           if (p.files < 20 || p.done - shown < 25 || p.done == p.files) return;

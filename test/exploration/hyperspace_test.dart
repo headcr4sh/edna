@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
+import 'package:edna/exploration/jump_exploration.dart';
+import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/l10n/dates.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/player_journal.dart';
@@ -13,6 +17,7 @@ import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -68,6 +73,180 @@ void main() {
   setUpAll(PlayerJournal.new);
 
   test(
+    'EDSM can suggest mapping targets but cannot complete a personal scan',
+    () {
+      const catalogue = SystemMap(
+        name: 'Home',
+        edsm: EdsmStatus.ok,
+        bodyCount: 1,
+        bodies: [
+          SystemBody(
+            id: 1,
+            name: 'Home 1',
+            kind: BodyKind.planet,
+            subType: 'Water world',
+            earthMasses: 1,
+            knownToEdsm: true,
+          ),
+        ],
+      );
+      final first = JumpExploration.summarize(
+        catalogue,
+        local: const SystemSurvey(system: 'Home'),
+      );
+      expect(first.historyAvailable, isTrue);
+      expect(first.lastVisit, isNull);
+      expect(first.total, isNull);
+      expect(first.scanned, 0);
+      expect(first.fssDone, isFalse);
+      expect(first.mappingLeft, 1);
+      expect(first.bioLeft, isNull);
+      final different = JumpExploration.summarize(
+        catalogue,
+        local: const SystemSurvey(
+          system: 'Home',
+          bodies: [SurveyBody(id: 2, name: 'Home 2', scanned: true)],
+        ),
+      );
+      expect(different.known, 2);
+      expect(different.fssDone, isFalse);
+      expect(different.value, first.value);
+    },
+  );
+
+  testWidgets(
+    'jump shows only available facts and compares EDSM to a local honk',
+    (tester) async {
+      final leg = HyperspaceLeg(
+        startedAt: DateTime.utc(2026, 12, 14),
+        destination: 'Home',
+        starClass: 'Unknown',
+        itinerary: const [
+          RouteStop(system: 'Home'),
+          RouteStop(system: 'Next'),
+        ],
+      );
+      Future<void> show(JumpExploration info) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: EdnaTheme.darkTheme,
+            home: Scaffold(
+              body: FrameshiftView(
+                leg: leg,
+                status: Status.fromServer(
+                  online: true,
+                  flags: 1 << 30,
+                  flags2: 0,
+                  guiFocus: 0,
+                ),
+                exploration: info,
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          find.textContaining(RegExp('unknown', caseSensitive: false)),
+          findsNothing,
+        );
+      }
+
+      await show(
+        const JumpExploration(
+          edsm: EdsmStatus.ok,
+          listed: 2,
+          known: 3,
+          historyAvailable: false,
+        ),
+      );
+      expect(find.text('EDSM bodies loaded: 2'), findsOneWidget);
+      for (final label in [
+        'Ship condition',
+        'Departure',
+        'Jump distance',
+        'Arrival star',
+        'Fuel scoop',
+        'Estimated value',
+        'Last visit',
+        'FSS scan',
+        'Still to map',
+        'Bio signals left',
+      ]) {
+        expect(find.text(label), findsNothing);
+      }
+
+      await show(
+        const JumpExploration(
+          edsm: EdsmStatus.ok,
+          listed: 2,
+          known: 2,
+          historyAvailable: true,
+          mappingLeft: 1,
+        ),
+      );
+      expect(find.text('No visit recorded'), findsOneWidget);
+      expect(find.text('Still to map'), findsOneWidget);
+      expect(find.text('Bio signals left'), findsNothing);
+      expect(find.text('Bodies scanned'), findsNothing);
+
+      await show(
+        JumpExploration(
+          edsm: EdsmStatus.ok,
+          listed: 2,
+          known: 2,
+          total: 2,
+          historyAvailable: true,
+          lastVisit: DateTime.utc(2026, 12, 10),
+          scanned: 1,
+        ),
+      );
+      expect(
+        find.text('EDSM lists 2 of 2 bodies for this system.'),
+        findsOneWidget,
+      );
+      expect(find.text('1 / 2'), findsOneWidget);
+      expect(find.text('Fully scanned'), findsNothing);
+      await show(const JumpExploration(edsm: EdsmStatus.notKnown));
+      expect(find.text('This system is not listed in EDSM.'), findsOneWidget);
+      expect(find.text('No visit recorded'), findsNothing);
+    },
+  );
+
+  test('a completed FSS scan alone cannot rule out remaining tasks', () {
+    const map = SystemMap(name: 'Home', edsm: EdsmStatus.notKnown);
+    final missing = JumpExploration.summarize(
+      map,
+      local: const SystemSurvey(system: 'Home', allFound: true, bodyCount: 1),
+    );
+    expect(missing.fssDone, isTrue);
+    expect(missing.mappingLeft, isNull);
+    expect(missing.bioLeft, isNull);
+    final mapped = JumpExploration.summarize(
+      map,
+      local: const SystemSurvey(
+        system: 'Home',
+        bodyCount: 1,
+        bodies: [
+          SurveyBody(
+            id: 1,
+            name: 'Home 1',
+            mapped: true,
+            bio: 2,
+            genuses: [
+              SurveyGenus(id: 'a', name: 'a', samples: 3),
+              SurveyGenus(id: 'b', name: 'b', codexScanned: true),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(mapped.fssDone, isTrue);
+    expect(mapped.mappingLeft, 0);
+    expect(mapped.bioLeft, 2);
+    expect(mapped.value, isNull);
+  });
+
+  test(
     'an unplotted jump uses known coordinates and leaves missing data open',
     () {
       final start = _start(DateTime.now().toUtc());
@@ -81,6 +260,8 @@ void main() {
       )!;
       expect(leg.origin, 'Sol');
       expect(leg.destination, 'Alpha Test');
+      expect(leg.destinationAddress, 42);
+      expect(HyperspaceLeg.tryFromJson(leg.toJson())!.destinationAddress, 42);
       expect(leg.distanceLy, 5);
       expect(leg.scoopable, isTrue);
       expect(
@@ -98,6 +279,7 @@ void main() {
       HyperspaceLeg? resolve(final PlayerJournalStartJumpEventRecord start) =>
           HyperspaceLeg.fromJournal(start, route: const NavRoute());
       expect(tracker.apply(_start(time), resolve), isTrue);
+      tracker.exploration = const JumpExploration(edsm: EdsmStatus.ok);
       Status status(final int seconds, {final int flags = 0}) => Status(
         timestamp: time.add(Duration(seconds: seconds)),
         event: 'Status',
@@ -108,6 +290,7 @@ void main() {
       expect(tracker.applyStatus(status(3, flags: 1 << 30)), isFalse);
       expect(tracker.applyStatus(status(6)), isTrue);
       expect(tracker.jump, isNull);
+      expect(tracker.exploration, isNull);
       expect(
         tracker.apply(
           _event('StartJump', time, {'JumpType': 'Supercruise'}),
@@ -148,7 +331,8 @@ void main() {
             'UnladenMass': 200,
             'MaxJumpRange': 32,
             'HullHealth': 0.95,
-            'FuelCapacity': {'Main': 32},
+            'FuelCapacity': {'Main': 32, 'Reserve': 1},
+            'CargoCapacity': 16,
             'Modules': [
               {
                 'Slot': 'FrameShiftDrive',
@@ -181,6 +365,28 @@ void main() {
       source.controller.add(_start(time.add(const Duration(seconds: 1))));
       await tester.pump();
       expect(find.byType(FrameshiftView), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('frameshift-exploration')),
+        findsNothing,
+      );
+      final visit = DateTime.utc(2025, 6, 14, 17, 43);
+      session.setJumpExploration(
+        session.hyperspaceJump!,
+        JumpExploration(
+          edsm: EdsmStatus.ok,
+          listed: 8,
+          known: 10,
+          total: 10,
+          value: 1234567,
+          historyAvailable: true,
+          lastVisit: visit,
+          scanned: 10,
+          fssDone: true,
+          mappingLeft: 2,
+          bioLeft: 3,
+        ),
+      );
+      await tester.pump();
       expect(
         tester.getRect(find.byKey(const ValueKey('frameshift-background'))),
         tester.getRect(find.byType(SurveyPage)),
@@ -223,7 +429,8 @@ void main() {
               flags2: 0,
               guiFocus: 0,
               extra: {
-                'Fuel': {'FuelMain': fuel},
+                'Fuel': {'FuelMain': fuel, 'FuelReservoir': 0.8},
+                'Cargo': 4,
               },
             ),
             journal: const {},
@@ -245,10 +452,43 @@ void main() {
       expect(inShip('95%'), findsOneWidget);
       expect(inShip('Last reported FSD integrity'), findsOneWidget);
       expect(inShip('91%'), findsOneWidget);
+      expect(inShip('Jump range'), findsOneWidget);
+      for (final label in ['Laden', 'Unladen', 'Maximum']) {
+        expect(
+          tester.getTopLeft(inShip(label)).dy,
+          lessThan(tester.getTopLeft(inShip('Current')).dy),
+        );
+      }
+      expect(inShip('≈ 26.55 ly'), findsOneWidget);
+      expect(inShip('≈ 28.39 ly'), findsOneWidget);
       expect(inShip('32 ly'), findsOneWidget);
+      expect(inShip('≈ 29.4 ly'), findsOneWidget);
+      expect(
+        tester.widget<Text>(inShip('≈ 29.4 ly')).style!.fontWeight,
+        FontWeight.w800,
+      );
+      final panel = find.byKey(const ValueKey('frameshift-exploration'));
+      expect(
+        tester.getTopLeft(panel).dy,
+        greaterThan(tester.getTopLeft(ship).dy),
+      );
+      expect(
+        find.text('EDSM only lists 8 of 10 bodies for this system.'),
+        findsOneWidget,
+      );
+      expect(find.text('≈ ${formatCredits(1234567)}'), findsOneWidget);
+      expect(find.text(formatDateTime(visit)), findsOneWidget);
+      expect(find.text('Fully scanned'), findsOneWidget);
+      for (final n in ['2', '3']) {
+        expect(
+          find.descendant(of: panel, matching: find.text(n)),
+          findsOneWidget,
+        );
+      }
       expect(inShip('1 supercharge since last report'), findsOneWidget);
       mirror(sections, fuel: 10);
       await tester.pump();
+      expect(inShip('≈ 30.77 ly'), findsOneWidget);
       expect(find.text('Alpha Test'), findsNWidgets(2));
       expect(find.text('5 ly'), findsOneWidget);
       expect(find.text(forecast), findsOneWidget);
@@ -368,6 +608,9 @@ void main() {
     );
     expect(tester.getTopLeft(rail).dx, greaterThan(400));
     final shipPanel = find.byKey(const ValueKey('frameshift-ship'));
+    expect(find.text('Maximum'), findsOneWidget);
+    expect(find.text('Current'), findsNothing);
+    expect(find.text('Unknown'), findsNothing);
     expect(
       tester.getRect(shipPanel).right,
       lessThan(tester.getRect(rail).left),

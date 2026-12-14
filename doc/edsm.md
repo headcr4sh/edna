@@ -67,11 +67,15 @@ seconds; going over is answered with `429`. EDSM tells in
   restart, under a hash of the key - yes, no, and refusals (HTTP 4xx, `msgnum`
   2xx) alike (`EdsmAccount.checkTtl`). The player tapping the check, or EDSM
   refusing an upload as not the commander's, asks again.
-- Bodies and nearby systems are asked for once per system entered, not while
-  the journal is replayed. With the star catalogue downloaded, nearby systems
-  are asked for only if the catalogue cannot be read.
+- Outside journal replay, the server starts the destination body lookup at `StartJump` and reuses the result on arrival, even if the request is still in progress. The jump display estimates scan and efficient mapping payouts for the bodies EDSM lists. Visit dates and remaining tasks come from the local database and are never sent to EDSM.
+- When the player opens System Map for a different Galaxy Map selection, the server looks up its bodies through the same EDSM cache and rejects answers with a conflicting system address. Nearby systems are requested on arrival. With the star catalogue downloaded, nearby systems are requested only if the catalogue cannot be read.
+- EDSM body measurements fill gaps in the displayed system map. Only local journal observations enter the [scan tables in galaxy.db](galaxy-scans.md). Scan, mapping, Codex and analysis progress belong to the active commander.
 - Empty and incomplete body lists are reused for 15 minutes. Explore uses the same lookup as the system map. It distinguishes an unlisted system from a listed system with no body scans and detects gaps from the body count or from journal scans of bodies absent from the EDSM list.
-- Before the discovery scan, Explore shows the reported body count or a lower bound if the total is unknown. A complete list means EDSM lists every expected star and planet. It says nothing about surface signals or the commander's progress. The same records supply mapping targets and [astronomical curiosities](astronomical-curiosities.md). The journal takes precedence as scans arrive.
+- During a jump, Explore shows the number of bodies listed by EDSM. It compares that number with a total only when the commander's journal confirms one. Before the discovery scan, the progress circle shows the scanner prompt. EDSM data can already supply mapping targets and [astronomical curiosities](astronomical-curiosities.md). The journal takes precedence as scans arrive.
+
+### Caspian Explorer
+
+The jump display and fuel forecast use the [EDSM outfitting data for the 8A Mk II Supercharge Optimised FSD](https://www.edsm.net/en/faq/outfitting/index/compareWith/1322/id/4/name/Core%2BInternal/sub/FSD%2BHousing). Its fuel limit is 6.8 tonnes per jump and its fuel exponent is 2.5025. These two constants require no network request.
 
 ### Nightly dumps: download once, then only what is new
 *Nightly dumps page.* EDSM publishes the systems it knows as files made once

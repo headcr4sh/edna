@@ -17,14 +17,18 @@ import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
-import 'package:edna/navigation.dart' show appBarText, appBarSubtext;
+import 'package:edna/navigation.dart'
+    show EdnaAppBarTitle, appBarText, appBarSubtext;
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/network/websocket_server.dart' show WebsocketServer;
 import 'package:edna/player_journal/player_journal.dart'
-    show PlayerJournalEventRecord;
+    show PlayerJournal, PlayerJournalEventRecord;
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/status/system_map_page.dart';
+import 'package:edna/system_map/orrery_view.dart';
+import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -39,6 +43,7 @@ GalaxyAnnotations _annotations(final WidgetTester tester) => tester
     .single;
 
 void main() {
+  setUpAll(PlayerJournal.new);
   setUp(() async {
     // Keep these map tests independent of the nebula catalogue and atlas.
     SharedPreferences.setMockInitialValues({
@@ -48,6 +53,164 @@ void main() {
   });
   _appBarInfo();
   _nearby();
+  testWidgets('System Map follows the Galaxy selection until it is cleared', (
+    tester,
+  ) async {
+    final session = SessionStorage()..clear();
+    addTearDown(session.clear);
+    const here = SystemMap(name: 'Sol', address: 1);
+    const target = SystemMap(
+      name: 'Next',
+      address: 2,
+      edsm: EdsmStatus.ok,
+      bodies: [
+        SystemBody(id: 0, name: 'Next', kind: BodyKind.star, knownToEdsm: true),
+      ],
+    );
+    session.setSystemMap(here);
+    final data = RemoteData.instance;
+    final previous = data.remote;
+    addTearDown(() => data.remote = previous);
+    var requests = 0;
+    var reads = 0;
+    data.remote = (kind, params) async {
+      expect(params, {'name': 'Next', 'address': '2'});
+      if (kind == DataKind.systemScans) {
+        reads++;
+        if (reads == 1) return null;
+        return {
+          'map': const SystemMap(
+            name: 'Next',
+            address: 2,
+            allBodiesFound: true,
+            bodies: [
+              SystemBody(
+                id: 0,
+                name: 'Next',
+                kind: BodyKind.star,
+                scannedByPlayer: true,
+                solarMasses: 1.3,
+              ),
+              SystemBody(id: 1, name: 'Next 1', kind: BodyKind.planet),
+            ],
+          ).toJson(),
+          'survey': {'system': 'Next', 'address': 2, 'honked': true},
+        };
+      }
+      expect(kind, DataKind.edsmBodies);
+      requests++;
+      return target.toJson();
+    };
+    const stop = RouteStop(system: 'Next', address: 2, x: 4, y: 0, z: 0);
+    final catalogue = GalaxyStars(
+      data: RemoteData(persist: false, direct: (_, _) async => {'rows': []}),
+    );
+    Future<void> show({required bool galaxy}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              title: EdnaAppBarTitle(
+                page: galaxy ? 'galaxy_map' : 'system_map',
+              ),
+            ),
+            body: galaxy
+                ? GalaxyMapView(
+                    key: const PageStorageKey('map'),
+                    current: const GalaxySystem(
+                      name: 'Sol',
+                      address: 1,
+                      x: 0,
+                      y: 0,
+                      z: 0,
+                    ),
+                    route: const NavRoute(
+                      stops: [
+                        RouteStop(system: 'Sol', address: 1, x: 0, y: 0, z: 0),
+                        stop,
+                      ],
+                    ),
+                    catalogue: catalogue,
+                    surface: ({required frame, required onError}) =>
+                        const SizedBox.expand(),
+                  )
+                : const SystemMapPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    SystemMap map() =>
+        tester.widget<SystemMapView>(find.byType(SystemMapView)).map;
+    Finder title(String name) => find.descendant(
+      of: find.byType(EdnaAppBarTitle),
+      matching: find.text(name),
+    );
+    await show(galaxy: false);
+    expect(map(), same(here));
+    await show(galaxy: true);
+    final point = _annotations(tester).view.project(stop.position!)!;
+    await tester.tapAt(
+      tester.getTopLeft(find.byType(GalaxyNavigation)) + point,
+    );
+    await tester.pump();
+    expect(_annotations(tester).selected?.address, 2);
+    expect(requests, 0);
+    await show(galaxy: false);
+    await tester.pump();
+    expect(title('NEXT'), findsOneWidget);
+    expect(map().address, 2);
+    expect(session.systemMap, same(here));
+    // Same name, different address. Telemetry must not start a second request.
+    session.setSystemMap(const SystemMap(name: 'Next', address: 3));
+    await tester.pump();
+    expect(map().address, 2);
+    GalaxyCellChanges.remote.publishScans({3});
+    await tester.pump();
+    expect(reads, 1);
+    final update = GalaxyCellsMessage.tryDecode(
+      const GalaxyCellsMessage({}, scans: {2, 9007199254740993}).encode(),
+    )!;
+    expect(update.scans, {2, 9007199254740993});
+    GalaxyCellChanges.remote.publishScans(update.scans);
+    await tester.pump();
+    await tester.pump();
+    expect(reads, 2);
+    expect(map().allBodiesFound, isTrue);
+    expect(map().knownBodies, 2);
+    expect(map().bodies.first.scannedByPlayer, isTrue);
+    expect(map().bodies.first.knownToEdsm, isTrue);
+    expect(map().bodies.first.solarMasses, 1.3);
+    expect(
+      tester.widget<SystemMapView>(find.byType(SystemMapView)).survey.honked,
+      isTrue,
+    );
+    expect(session.systemMap!.address, 3);
+    await tester.tap(find.text('Orrery'));
+    await tester.pump();
+    expect(tester.widget<OrreryView>(find.byType(OrreryView)).map.address, 2);
+    // The journal takes precedence on arrival even after a rename.
+    const arrival = SystemMap(
+      name: 'Renamed',
+      address: 2,
+      allBodiesFound: true,
+    );
+    session.setSystemMap(arrival);
+    await tester.pump();
+    expect(map(), same(arrival));
+    expect(title('RENAMED'), findsOneWidget);
+    await show(galaxy: true);
+    expect(_annotations(tester).selected?.address, 2);
+    await tester.tapAt(const Offset(90, 240));
+    await tester.pump();
+    expect(_annotations(tester).selected, isNull);
+    session.setSystemMap(here);
+    await show(galaxy: false);
+    expect(map(), same(here));
+    expect(title('SOL'), findsOneWidget);
+    expect(requests, 1);
+  });
   test(
     'the live position reaches clients before the map catalogue updates',
     () {

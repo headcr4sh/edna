@@ -1,0 +1,85 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/system_map/system_body.dart';
+
+/// The perspective silhouette of a spherical body, in logical pixels.
+/// The old overview symbol is the minimum size, even for an unknown radius.
+final class OrreryDisc {
+  OrreryDisc._(
+    this.center,
+    this.radius,
+    this._axis,
+    this._stretch, {
+    this.enlarged = false,
+  });
+
+  final Offset center;
+  final double radius;
+  final bool enlarged;
+  final Offset _axis;
+  final double _stretch;
+
+  static OrreryDisc? project(
+    ViewProjection view,
+    GalaxyPoint position,
+    SystemBody body,
+  ) {
+    final p = view.project(position, clipDepth: false, clipViewport: false);
+    if (p == null) return null;
+    final depth = view.depth(position);
+    final star = body.kind == BodyKind.star;
+    final km = body.physicalRadiusKm;
+    final known = km != null && km.isFinite && km > 0;
+    final size = known ? km : (star ? 500000 : 5000);
+    final base = star
+        ? (14 + math.log(1 + size / 150000) * 2).clamp(14.0, 23.0)
+        : (3 + math.log(1 + size / 1200) * 2).clamp(3.0, 12.0);
+    final minimum = base * math.sqrt(view.distance / depth).clamp(.65, 1.6);
+
+    // Tangents from the eye give a circle on axis. Off axis the apparent
+    // centre moves outwards and the silhouette stretches in that direction.
+    final ratio = known ? km / depth : 0.0;
+    final k = 1 - ratio * ratio;
+    if (k <= 0) return null;
+    final focal = view.size.height * view.focalLength / 2;
+    final radius = focal * ratio / math.sqrt(k);
+    if (radius <= minimum) {
+      return OrreryDisc._(p, minimum, Offset.zero, 1, enlarged: true);
+    }
+    final origin = view.size.center(Offset.zero);
+    final offset = p - origin;
+    if (offset == Offset.zero) {
+      return OrreryDisc._(p, radius, Offset.zero, 1);
+    }
+    final stretch = math.sqrt(1 + offset.distanceSquared / (focal * focal * k));
+    return OrreryDisc._(
+      origin + offset / k,
+      radius,
+      offset / offset.distance,
+      stretch,
+    );
+  }
+
+  /// Half-width on screen, also for an obliquely viewed sphere.
+  double get extentX =>
+      radius * math.sqrt(1 + (_stretch * _stretch - 1) * _axis.dx * _axis.dx);
+  double get outerRadius => radius * _stretch;
+
+  /// Use the same transform for the glyph, its outline and pointer picking.
+  void transform(Canvas canvas) {
+    canvas.translate(center.dx, center.dy);
+    if (_stretch == 1) return;
+    final angle = _axis.direction;
+    canvas.rotate(angle);
+    canvas.scale(_stretch, 1);
+    canvas.rotate(-angle);
+  }
+
+  double distanceTo(Offset point) {
+    final delta = point - center;
+    final along = delta.dx * _axis.dx + delta.dy * _axis.dy;
+    return (delta + _axis * (along / _stretch - along)).distance;
+  }
+}

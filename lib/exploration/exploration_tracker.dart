@@ -1,4 +1,5 @@
 import 'package:edna/system_map/body_value.dart';
+import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart';
 
 /// How far apart the samples of a genus must be taken, in metres.
@@ -162,7 +163,7 @@ class ExplorationTracker {
         _system = _s(json['StarSystem']) ?? _system;
         _organic = null;
       case 'Scan':
-        if (json['ScanType'] == 'NavBeaconDetail') break;
+        if (isBeaconScan(json)) break;
         final body = SystemBody.fromScan(json);
         if (body == null || body.kind == BodyKind.barycentre) break;
         final key = _key(json);

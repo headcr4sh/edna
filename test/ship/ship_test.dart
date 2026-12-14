@@ -6,6 +6,7 @@ import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/ship/loadout_panel.dart';
 import 'package:edna/ship/module_names.dart';
+import 'package:edna/ship/ship_fuel.dart';
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/ship/ship_tracker.dart';
 import 'package:edna/status/session_storage.dart';
@@ -68,6 +69,104 @@ void main() {
       expect(ship.modules, hasLength(4));
       expect(ship.modules.first.blueprint, 'FSD_LongRange');
       expect(ship.modules.first.grade, 5);
+    });
+
+    test('ranges use the main tank only, and the current cargo mass', () {
+      // The 5A drive uses five tonnes at maximum range.
+      final ranges = estimateJumpRanges(tracker.ship, fuel: 8, cargo: 3);
+      expect(ranges.laden, closeTo(32.5 * 205 / 232, 1e-8));
+      expect(ranges.unladen, closeTo(32.5 * 205 / 216, 1e-8));
+      expect(ranges.maximum, 32.5);
+      expect(ranges.current, closeTo(32.5 * 205 / 211, 1e-8));
+      expect(estimateJumpRanges(tracker.ship, fuel: 8).current, isNull);
+      tracker.apply({
+        ...loadout,
+        'CargoCapacity': 0,
+        'FuelCapacity': {'Main': 16},
+      });
+      final empty = estimateJumpRanges(tracker.ship, fuel: 16);
+      expect(empty.laden, ranges.unladen);
+      expect(empty.current, empty.unladen);
+      expect(estimateJumpRanges(tracker.ship, fuel: 5).current, 32.5);
+      expect(estimateJumpRanges(tracker.ship, fuel: 2).current, lessThan(32.5));
+      expect(estimateJumpRanges(tracker.ship, fuel: 0).current, 0);
+    });
+
+    test('Caspian Mk II uses 6.8 t and the special fuel exponent', () {
+      tracker.apply({
+        ...loadout,
+        'Ship': 'explorer_nx',
+        'UnladenMass': 1241.455811,
+        'MaxJumpRange': 89.151932,
+        'FuelCapacity': {'Main': 128, 'Reserve': 1.14},
+        'CargoCapacity': 112,
+        'Modules': [
+          {
+            'Slot': 'FrameShiftDrive',
+            'Item':
+                'int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii',
+          },
+          {'Slot': 'Slot01_Size5', 'Item': 'int_guardianfsdbooster_size5'},
+        ],
+      });
+      final ranges = estimateJumpRanges(tracker.ship, fuel: 64, cargo: 0);
+      expect(ranges.laden, closeTo(76.7711, .0001));
+      expect(ranges.unladen, closeTo(82.1911, .0001));
+      expect(ranges.current, closeTo(85.7057, .0001));
+      expect(
+        estimateFuelAfterTwoJumps(
+          ship: tracker.ship,
+          fuel: 114.76401,
+          cargo: 0,
+          currentDistance: 74.383265,
+          nextDistance: 80.074099,
+        ),
+        closeTo(103.393794, .0001),
+      );
+    });
+
+    test(
+      'the engineered fuel limit and fixed Guardian boost reach clients',
+      () {
+        tracker.apply({
+          ...loadout,
+          'Modules': [
+            {
+              'Slot': 'FrameShiftDrive',
+              'Item': 'int_hyperdrive_overcharge_size5_class5',
+              'Engineering': {
+                'Modifiers': [
+                  {'Label': 'MaxFuelPerJump', 'Value': 5.8},
+                ],
+              },
+            },
+            {'Slot': 'Slot01_Size5', 'Item': 'int_guardianfsdbooster_size5'},
+          ],
+        });
+        final mirrored = ShipLoadout.tryFromJson(tracker.ship!.toJson())!;
+        expect(
+          estimateJumpRanges(mirrored).laden,
+          closeTo(22 * 205.8 / 232 + 10.5, 1e-8),
+        );
+      },
+    );
+
+    test('incomplete loadouts still allow a fuel forecast when possible', () {
+      expect(estimateJumpRanges(null).maximum, isNull);
+      tracker.apply({...loadout, 'Modules': []});
+      expect(estimateJumpRanges(tracker.ship).maximum, 32.5);
+      expect(estimateJumpRanges(tracker.ship).unladen, isNull);
+      tracker.apply({...loadout}..remove('CargoCapacity'));
+      expect(estimateJumpRanges(tracker.ship).laden, isNull);
+      expect(
+        estimateFuelAfterTwoJumps(
+          ship: tracker.ship,
+          fuel: 16,
+          currentDistance: 32.5,
+          nextDistance: 32.5,
+        ),
+        6,
+      );
     });
 
     test('swap, rename', () {

@@ -1,8 +1,10 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
 import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/exploration/survey_tracker.dart' show SystemSurvey;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/system_map/system_body.dart' show SystemMap, EdsmStatus;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
@@ -93,6 +95,48 @@ class SystemLookup {
             );
 
   final RemoteData _data;
+
+  /// Stored surveys are keyed solely by address. Read them independently so
+  /// they are available even while waiting for the EDSM preview.
+  Future<({SystemMap map, SystemSurvey survey})?> scans(
+    GalaxySystem system,
+  ) async {
+    final address = system.addressKey;
+    if (address == null) return null;
+    try {
+      final result = await _data.get(DataKind.systemScans, {
+        'name': system.name,
+        'address': address,
+      });
+      if (result is! Map) return null;
+      final map = SystemMap.tryFromJson(result['map']);
+      if (map == null || map.addressKey != address) return null;
+      return (map: map, survey: SystemSurvey.tryFromJson(result['survey']));
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. reading scans of ${system.name}: $error');
+      rethrow;
+    }
+  }
+
+  /// The Galaxy Map selection, without changing the commander's live map.
+  Future<SystemMap> bodies(GalaxySystem system) async {
+    try {
+      final result = await _data.get(DataKind.edsmBodies, {
+        'name': system.name,
+        'address': ?system.addressKey,
+      });
+      final map = SystemMap.tryFromJson(result);
+      if (map != null) return map;
+    } on Object catch (error) {
+      debugPrint('E.D.N.A. EDSM: bodies of ${system.name}: $error');
+    }
+    return SystemMap(
+      name: system.name,
+      address: system.address,
+      addressKey: system.addressKey,
+      edsm: EdsmStatus.unavailable,
+    );
+  }
 
   /// Systems whose name starts with [prefix], at most [limit]; empty if there
   /// are none, `null` if EDSM cannot be reached.

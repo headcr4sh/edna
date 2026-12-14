@@ -1,13 +1,17 @@
 import 'dart:math' as math;
 
 import 'package:edna/exploration/hyperspace_leg.dart';
+import 'package:edna/exploration/jump_exploration.dart';
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/ship/ship_fuel.dart';
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
+import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/frameshift_route.dart';
-import 'package:edna/system_map/system_body.dart' show starClassName;
+import 'package:edna/system_map/system_body.dart'
+    show EdsmStatus, starClassName;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/widgets/edna_panel.dart';
@@ -22,6 +26,7 @@ class FrameshiftView extends StatefulWidget {
     this.fuelCapacity,
     this.hasFuelScoop = false,
     this.ship,
+    this.exploration,
   });
 
   final HyperspaceLeg leg;
@@ -29,6 +34,7 @@ class FrameshiftView extends StatefulWidget {
   final double? fuelCapacity;
   final bool hasFuelScoop;
   final ShipLoadout? ship;
+  final JumpExploration? exploration;
 
   @override
   State<FrameshiftView> createState() => _FrameshiftViewState();
@@ -63,7 +69,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
     final theme = Theme.of(context).textTheme;
     final leg = widget.leg;
     final distance = leg.distanceLy;
-    final starClass = leg.starClass;
+    final starClass = leg.arrivalStarClass;
     final scoopable = leg.scoopable;
     final status = widget.status;
     final fuel = status.online ? status.fuelMain : null;
@@ -82,7 +88,6 @@ class _FrameshiftViewState extends State<FrameshiftView>
             currentDistance: distance,
             nextDistance: leg.nextDistanceLy,
             cargo: status.cargoTons,
-            reservoir: status.fuelReservoir,
           )
         : null;
     final scoopBeforeNext =
@@ -127,7 +132,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
                 (bounds.maxWidth * 0.06).clamp(12.0, 56.0),
                 bounds.maxWidth / 4,
               );
-              final edge = (bounds.maxHeight * 0.055).clamp(12.0, 40.0);
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
               final width = bounds.maxWidth - inset * 2;
               final route = leg.itinerary.isEmpty
                   ? null
@@ -138,18 +143,44 @@ class _FrameshiftViewState extends State<FrameshiftView>
               final railWidth = bounds.maxWidth >= 630
                   ? (width * 0.28).clamp(210.0, 330.0)
                   : math.min(245.0, width * 0.78);
-              const routeGutter = 12.0;
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
               final stackPanels = width < 500 * scale;
-              final shipPanel = ownShip
-                  ? SizedBox(
-                      width: stackPanels ? width : railWidth,
-                      child: _JumpShipStatus(
+              final panelHeight =
+                  bounds.maxHeight -
+                  (stackPanels && route != null
+                      ? route.minimumHeight(context)
+                      : 0) -
+                  (warn || scoopBeforeNext ? 110 * scale : 0);
+              final compact = panelHeight < 660 * scale;
+              final rowGap = panelHeight < 560 * scale ? 0.0 : 4.0;
+              final edge = compact
+                  ? 8.0
+                  : (bounds.maxHeight * 0.055).clamp(12.0, 40.0);
+              final infoPanel = SizedBox(
+                width: stackPanels
+                    ? width
+                    : math.min(
+                        math.max(railWidth, 288 * scale),
+                        width - (route == null ? 0 : railWidth + 16),
+                      ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (ownShip)
+                      _JumpShipStatus(
                         ship: widget.ship,
                         tankShare: share,
+                        fuel: fuel,
+                        cargo: status.cargoTons,
+                        rowGap: rowGap,
                       ),
-                    )
-                  : null;
+                    _JumpExplorationPanel(
+                      widget.exploration ?? const JumpExploration(),
+                      rowGap: rowGap,
+                    ),
+                  ],
+                ),
+              );
               final routePanel = route == null
                   ? const SizedBox(height: 54)
                   : SizedBox(
@@ -171,32 +202,29 @@ class _FrameshiftViewState extends State<FrameshiftView>
                         letterSpacing: 0.3,
                         shadows: const [],
                       );
-              final factWidth = width < 278 * scale ? width : (width - 16) / 3;
               final metrics = [
-                _JumpDetail(
-                  label: tr('Jump distance'),
-                  value: distance == null
-                      ? tr('Unknown')
-                      : tr('{distance} ly', {
-                          'distance': formatDecimal(distance),
-                        }),
-                ),
-                _JumpDetail(
-                  label: tr('Arrival star'),
-                  value: starClass == null
-                      ? tr('Unknown')
-                      : tr(starClassName(starClass)),
-                ),
-                _JumpDetail(
-                  label: tr('Fuel scoop'),
-                  value: switch (scoopable) {
-                    true => tr('Scoopable'),
-                    false => tr('Not scoopable'),
-                    null => tr('Unknown'),
-                  },
-                  color: scoopable == true ? EdnaTheme.ok : null,
-                ),
+                if (distance != null)
+                  _JumpDetail(
+                    label: tr('Jump distance'),
+                    value: tr('{distance} ly', {
+                      'distance': formatDecimal(distance),
+                    }),
+                  ),
+                if (starClass != null)
+                  _JumpDetail(
+                    label: tr('Arrival star'),
+                    value: tr(starClassName(starClass)),
+                  ),
+                if (scoopable != null)
+                  _JumpDetail(
+                    label: tr('Fuel scoop'),
+                    value: scoopable ? tr('Scoopable') : tr('Not scoopable'),
+                    color: scoopable ? EdnaTheme.ok : null,
+                  ),
               ];
+              final factWidth = width < 278 * scale || metrics.length < 2
+                  ? width
+                  : (width + 8) / metrics.length - 8;
               return CustomScrollView(
                 slivers: [
                   SliverFillRemaining(
@@ -220,41 +248,45 @@ class _FrameshiftViewState extends State<FrameshiftView>
                                   shadows: HudFx.textBloom(accent),
                                 ),
                               ),
-                              const SizedBox(height: 15),
+                              SizedBox(height: compact ? 4 : 15),
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: _JumpDetail(
-                                      label: tr('Departure'),
-                                      value: leg.origin ?? tr('Unknown'),
-                                      style: routeStyle,
-                                      align: TextAlign.start,
+                                  if (leg.origin case final origin?) ...[
+                                    Expanded(
+                                      child: _JumpDetail(
+                                        label: tr('Departure'),
+                                        value: origin,
+                                        style: routeStyle,
+                                        align: TextAlign.start,
+                                      ),
                                     ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      8,
-                                      14,
-                                      8,
-                                      0,
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        8,
+                                        14,
+                                        8,
+                                        0,
+                                      ),
+                                      child: Icon(
+                                        Icons.arrow_forward,
+                                        color: accent,
+                                      ),
                                     ),
-                                    child: Icon(
-                                      Icons.arrow_forward,
-                                      color: accent,
-                                    ),
-                                  ),
+                                  ],
                                   Expanded(
                                     child: _JumpDetail(
                                       label: tr('Arrival'),
                                       value: leg.destination,
                                       style: routeStyle,
-                                      align: TextAlign.end,
+                                      align: leg.origin == null
+                                          ? TextAlign.center
+                                          : TextAlign.end,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 10),
+                              SizedBox(height: compact ? 5 : 10),
                               Divider(
                                 height: 1,
                                 color: accent.withValues(alpha: 0.28),
@@ -263,30 +295,30 @@ class _FrameshiftViewState extends State<FrameshiftView>
                           ),
                           Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: routeGutter,
+                              padding: EdgeInsets.symmetric(
+                                vertical: compact ? 6 : 12,
                               ),
                               child: stackPanels
                                   ? Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.stretch,
                                       children: [
-                                        ?shipPanel,
+                                        infoPanel,
                                         Expanded(child: routePanel),
                                       ],
                                     )
                                   : Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        if (shipPanel != null)
-                                          Align(
-                                            alignment:
-                                                AlignmentDirectional.topStart,
-                                            child: SingleChildScrollView(
-                                              primary: false,
-                                              child: shipPanel,
-                                            ),
+                                        PositionedDirectional(
+                                          start: 0,
+                                          top: 0,
+                                          bottom: 0,
+                                          child: SingleChildScrollView(
+                                            primary: false,
+                                            child: infoPanel,
                                           ),
+                                        ),
                                         routePanel,
                                       ],
                                     ),
@@ -301,6 +333,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
                                   ),
                                   child: _RefuelWarning(
                                     animation: _animation,
+                                    compact: compact,
                                     urgent: scoopBeforeNext,
                                     title: scoopBeforeNext
                                         ? tr('Scoop fuel before the next jump')
@@ -337,22 +370,25 @@ class _FrameshiftViewState extends State<FrameshiftView>
                                         : tr('Fuel low'),
                                   ),
                                 ),
-                                const SizedBox(height: 18),
+                                if (metrics.isNotEmpty)
+                                  SizedBox(height: compact ? 8 : 18),
                               ],
-                              Divider(
-                                height: 1,
-                                color: accent.withValues(alpha: 0.28),
-                              ),
-                              const SizedBox(height: 14),
-                              Wrap(
-                                alignment: WrapAlignment.center,
-                                spacing: 8,
-                                runSpacing: 12,
-                                children: [
-                                  for (final fact in metrics)
-                                    SizedBox(width: factWidth, child: fact),
-                                ],
-                              ),
+                              if (metrics.isNotEmpty) ...[
+                                Divider(
+                                  height: 1,
+                                  color: accent.withValues(alpha: 0.28),
+                                ),
+                                SizedBox(height: compact ? 6 : 14),
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 12,
+                                  children: [
+                                    for (final fact in metrics)
+                                      SizedBox(width: factWidth, child: fact),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ],
@@ -370,65 +406,59 @@ class _FrameshiftViewState extends State<FrameshiftView>
 }
 
 class _JumpShipStatus extends StatelessWidget {
-  const _JumpShipStatus({required this.ship, required this.tankShare});
+  const _JumpShipStatus({
+    required this.ship,
+    required this.tankShare,
+    required this.fuel,
+    required this.cargo,
+    required this.rowGap,
+  });
 
   final ShipLoadout? ship;
   final double? tankShare;
+  final double? fuel;
+  final double? cargo;
+  final double rowGap;
 
   @override
   Widget build(final BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final range = ship?.maxJumpRange;
+    final ranges = estimateJumpRanges(ship, fuel: fuel, cargo: cargo);
+    String distance(double value, {bool estimated = true}) {
+      final ly = tr('{distance} ly', {'distance': formatDecimal(value)});
+      return estimated ? '≈ $ly' : ly;
+    }
+
     final health = ship?.frameShiftDrive?.health;
     final boosts = ship?.fsdSuperchargesSinceReport ?? 0;
-    String percent(final double? share) => share == null || !share.isFinite
-        ? tr('Unknown')
-        : '${formatDecimal(share * 100, digits: 1)}%';
     final stale = health != null && ship?.fsdHealthStale == true;
     final facts = [
-      (tr('Fuel'), percent(tankShare)),
-      (tr('Hull'), percent(ship?.hullHealth)),
-      (
-        stale ? tr('Last reported FSD integrity') : tr('FSD integrity'),
-        percent(health),
-      ),
-      (
-        tr('Maximum jump range'),
-        range == null || !range.isFinite || range <= 0
-            ? tr('Unknown')
-            : tr('{distance} ly', {'distance': formatDecimal(range)}),
-      ),
+      for (final (label, share) in [
+        (tr('Fuel'), tankShare),
+        (tr('Hull'), ship?.hullHealth),
+        (
+          stale ? tr('Last reported FSD integrity') : tr('FSD integrity'),
+          health,
+        ),
+      ])
+        if (share != null && share.isFinite)
+          _JumpFact(label, '${formatDecimal(share * 100, digits: 1)}%'),
     ];
+    if (facts.isEmpty && boosts == 0 && ranges.maximum == null) {
+      return const SizedBox.shrink();
+    }
     return EdnaPanel(
       key: const ValueKey('frameshift-ship'),
       title: tr('Ship condition'),
       children: [
-        Table(
-          columnWidths: const {0: FlexColumnWidth(), 1: IntrinsicColumnWidth()},
-          children: [
-            for (final (label, value) in facts)
-              TableRow(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Text(label, style: theme.bodySmall),
-                  ),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(8, 3, 0, 3),
-                    child: Text(
-                      value,
-                      textAlign: TextAlign.end,
-                      style: theme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
+        if (facts.isNotEmpty)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: rowGap,
+            children: facts,
+          ),
         if (boosts > 0) ...[
-          const SizedBox(height: 6),
+          if (facts.isNotEmpty) const SizedBox(height: 6),
           Text(
             boosts == 1
                 ? tr('1 supercharge since last report')
@@ -438,7 +468,197 @@ class _JumpShipStatus extends StatelessWidget {
             style: theme.labelSmall?.copyWith(color: EdnaTheme.orange),
           ),
         ],
+        if (ranges.maximum case final maximum?) ...[
+          if (facts.isNotEmpty || boosts > 0) SizedBox(height: rowGap + 2),
+          Tooltip(
+            message: tr(
+              'The game reports the maximum. Other ranges are estimated from ship mass, main tank fuel and cargo, without temporary boosts. Laden and unladen assume a full tank.',
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: rowGap,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      tr('Jump range'),
+                      style: theme.labelMedium?.copyWith(
+                        color: EdnaTheme.orange,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Divider(
+                        color: EdnaTheme.orange.withValues(alpha: .28),
+                      ),
+                    ),
+                  ],
+                ),
+                if (ranges.laden case final laden?)
+                  _JumpFact(tr('Laden'), distance(laden)),
+                if (ranges.unladen case final unladen?)
+                  _JumpFact(tr('Unladen'), distance(unladen)),
+                _JumpFact(tr('Maximum'), distance(maximum, estimated: false)),
+                if (ranges.current case final current?)
+                  _JumpFact(tr('Current'), distance(current), highlight: true),
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _JumpExplorationPanel extends StatelessWidget {
+  const _JumpExplorationPanel(this.info, {required this.rowGap});
+
+  final JumpExploration info;
+  final double rowGap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    final cached = info.edsm == EdsmStatus.stale && info.listed > 0;
+    final total = info.total;
+    final status = edsmBodyStatus(
+      cached ? EdsmStatus.ok : info.edsm,
+      info.listed,
+      info.known,
+      total,
+      countsOnly: true,
+    );
+    final edsm = [
+      if (status != null)
+        Text(
+          status,
+          style: theme.bodySmall?.copyWith(
+            color:
+                info.edsm == EdsmStatus.notKnown ||
+                    (total != null && info.listed > 0 && info.listed != total)
+                ? EdnaTheme.orange
+                : info.edsm == EdsmStatus.ok && info.listed == total
+                ? EdnaTheme.ok
+                : null,
+          ),
+        ),
+      if (cached)
+        Text(
+          tr('Cached EDSM data'),
+          style: theme.labelSmall?.copyWith(
+            color: EdnaTheme.textMediumEmphasis,
+          ),
+        ),
+      if (info.value case final value?)
+        Tooltip(
+          message: tr(
+            'Estimated scan and efficient mapping payouts for the bodies listed by EDSM, using community formulae. Excludes biological data.',
+          ),
+          child: _JumpFact(
+            tr('Estimated value'),
+            tr('≈ {credits}', {'credits': formatCredits(value)}),
+            color: EdnaTheme.orange,
+          ),
+        ),
+    ];
+    final history = [
+      if (info.historyAvailable == true) ...[
+        _JumpFact(
+          tr('Last visit'),
+          info.lastVisit == null
+              ? tr('No visit recorded')
+              : formatDateTime(info.lastVisit!),
+        ),
+        if (info.fssDone)
+          _JumpFact(tr('FSS scan'), tr('Fully scanned'), color: EdnaTheme.ok)
+        else if (info.scanned > 0 || total != null)
+          _JumpFact(
+            tr('Bodies scanned'),
+            total == null
+                ? formatNumber(info.scanned)
+                : '${formatNumber(info.scanned)} / ${formatNumber(total)}',
+          ),
+        if (info.mappingLeft != null || info.bioLeft != null)
+          Tooltip(
+            message: tr(
+              'Known targets only. Each biological signal needs both a Codex entry and a completed analysis.',
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: rowGap,
+              children: [
+                if (info.mappingLeft case final count?)
+                  _JumpFact(
+                    tr('Still to map'),
+                    formatNumber(count),
+                    color: count > 0 ? EdnaTheme.orange : null,
+                  ),
+                if (info.bioLeft case final count?)
+                  _JumpFact(
+                    tr('Bio signals left'),
+                    formatNumber(count),
+                    color: count > 0 ? EdnaTheme.orange : null,
+                  ),
+              ],
+            ),
+          ),
+      ],
+    ];
+    if (edsm.isEmpty && history.isEmpty) return const SizedBox.shrink();
+    return EdnaPanel(
+      key: const ValueKey('frameshift-exploration'),
+      title: tr('Exploration'),
+      children: [
+        if (edsm.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            spacing: rowGap,
+            children: edsm,
+          ),
+        if (edsm.isNotEmpty && history.isNotEmpty)
+          Divider(height: 12, color: EdnaTheme.orange.withValues(alpha: .28)),
+        if (history.isNotEmpty)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: rowGap,
+            children: history,
+          ),
+      ],
+    );
+  }
+}
+
+class _JumpFact extends StatelessWidget {
+  const _JumpFact(this.label, this.value, {this.color, this.highlight = false});
+
+  final String label;
+  final String value;
+  final Color? color;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+      fontWeight: highlight ? FontWeight.w800 : null,
+      color: highlight ? EdnaTheme.textHighEmphasis : null,
+    );
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 8,
+        children: [
+          Text(label, style: style),
+          Text(
+            value,
+            style: style?.copyWith(
+              fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -489,12 +709,14 @@ class _JumpDetail extends StatelessWidget {
 class _RefuelWarning extends StatelessWidget {
   const _RefuelWarning({
     required this.animation,
+    required this.compact,
     required this.title,
     required this.reason,
     required this.urgent,
   });
 
   final Animation<double> animation;
+  final bool compact;
   final String title;
   final String reason;
   final bool urgent;
@@ -505,7 +727,10 @@ class _RefuelWarning extends StatelessWidget {
     child: AnimatedBuilder(
       animation: animation,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: compact ? 7 : 14,
+        ),
         child: Row(
           children: [
             Icon(Icons.local_gas_station, color: EdnaTheme.warn, size: 28),

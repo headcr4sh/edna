@@ -139,6 +139,7 @@ class WebsocketServer {
   Timer? _gameStateTimer;
   StreamSubscription<Set<int>>? _galaxyCellSubscription;
   StreamSubscription<void>? _galaxyVisitSubscription;
+  StreamSubscription<Set<int>>? _galaxyScanSubscription;
 
   /// The last game state sent to the clients, encoded, so that unchanged states
   /// are not sent again.
@@ -333,6 +334,11 @@ class WebsocketServer {
     SessionStorage().addListener(_broadcastGameState);
     _galaxyCellSubscription = GalaxyCellChanges.local.stream.listen(
       (cells) => _broadcastGalaxyUpdate(GalaxyCellsMessage(cells)),
+    );
+    _galaxyScanSubscription = GalaxyCellChanges.local.scans.listen(
+      (addresses) => _broadcastGalaxyUpdate(
+        GalaxyCellsMessage(const {}, scans: addresses),
+      ),
     );
     _galaxyVisitSubscription = GalaxyCellChanges.local.visits.listen(
       (_) => _broadcastGalaxyUpdate(
@@ -1065,6 +1071,8 @@ class WebsocketServer {
     _galaxyCellSubscription = null;
     unawaited(_galaxyVisitSubscription?.cancel());
     _galaxyVisitSubscription = null;
+    unawaited(_galaxyScanSubscription?.cancel());
+    _galaxyScanSubscription = null;
     HudColors().removeListener(_broadcastGameState);
     ServerStatus.instance.removeListener(_broadcastGameState);
     ServiceHealth.instance.removeListener(_broadcastGameState);

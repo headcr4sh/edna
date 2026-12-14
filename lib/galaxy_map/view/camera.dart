@@ -25,15 +25,24 @@ GalaxyPoint systemFocus(final GalaxyPoint point) =>
 /// edmap's perspective camera. The orbit centre is also the origin of the
 /// renderer's coordinate system, keeping the projection accurate far from Sol.
 final class OrbitCamera extends ChangeNotifier {
-  OrbitCamera({GalaxyPoint focus = (x: 0, y: 0, z: 0), GalaxyCameraPose? pose})
-    : focus = pose?.focus ?? focus,
-      _azimuth = pose?.azimuth ?? _defaultAzimuth,
-      _elevation = pose?.elevation ?? _defaultElevation,
-      _distance = pose?.distance ?? _defaultDistance;
+  OrbitCamera({
+    GalaxyPoint focus = (x: 0, y: 0, z: 0),
+    GalaxyCameraPose? pose,
+    this.galacticBounds = true,
+  }) : focus = pose?.focus ?? focus,
+       _azimuth = pose?.azimuth ?? _defaultAzimuth,
+       _elevation = pose?.elevation ?? _defaultElevation,
+       _distance = pose?.distance ?? _defaultDistance;
 
   static const _defaultAzimuth = -math.pi / 15;
   static const _defaultElevation = 0.64;
   static const _defaultDistance = 24.0;
+
+  /// The Orrery uses the same camera in kilometres around a local origin.
+  final bool galacticBounds;
+
+  /// Keep the eye outside the body being followed in a local view.
+  double? minimumDistance;
   // X and Z limits of the positioned systems in galaxy.db on 2026-12-13.
   static const _galaxyBounds = Rect.fromLTRB(
     -42213.8125,
@@ -63,6 +72,7 @@ final class OrbitCamera extends ChangeNotifier {
   ({double target, double velocity})? _wheel;
   double _progress = 0;
   bool get centering => _transition != null;
+  GalaxyCameraPose get targetPose => _transition?.to ?? pose;
   bool get animating => centering || _wheel != null;
 
   GalaxyPoint get _right => _rightAt(_azimuth);
@@ -157,6 +167,9 @@ final class OrbitCamera extends ChangeNotifier {
 
   void resetView({final bool animate = true}) =>
       _orient(_defaultAzimuth, _defaultElevation, _defaultDistance, animate);
+
+  void lookDown({final bool animate = true}) =>
+      _orient(0, math.pi / 2, _distance, animate);
 
   /// Frame every supplied waypoint in [area], which is in viewport pixels.
   void fitRoute(
@@ -306,18 +319,25 @@ final class OrbitCamera extends ChangeNotifier {
     } else {
       final t = _progress * _progress * (3 - 2 * _progress);
       final (:from, :to) = transition;
-      double lerp(final double a, final double b) => a + (b - a) * t;
+      final distance = from.distance == to.distance
+          ? from.distance
+          : from.distance * math.pow(to.distance / from.distance, t);
+      // When diving from a stellar orbit to its moons, translate in step
+      // with the exponential zoom so the target stays on screen.
+      final pan = !galacticBounds && from.distance != to.distance
+          ? (distance - from.distance) / (to.distance - from.distance)
+          : t;
+      double lerp(double a, double b, double fraction) =>
+          a + (b - a) * fraction;
       _applyPose((
         focus: (
-          x: lerp(from.focus.x, to.focus.x),
-          y: lerp(from.focus.y, to.focus.y),
-          z: lerp(from.focus.z, to.focus.z),
+          x: lerp(from.focus.x, to.focus.x, pan),
+          y: lerp(from.focus.y, to.focus.y, pan),
+          z: lerp(from.focus.z, to.focus.z, pan),
         ),
-        azimuth: lerp(from.azimuth, to.azimuth),
-        elevation: lerp(from.elevation, to.elevation),
-        distance: from.distance == to.distance
-            ? from.distance
-            : from.distance * math.pow(to.distance / from.distance, t),
+        azimuth: lerp(from.azimuth, to.azimuth, t),
+        elevation: lerp(from.elevation, to.elevation, t),
+        distance: distance,
       ));
     }
     notifyListeners();
@@ -333,8 +353,11 @@ final class OrbitCamera extends ChangeNotifier {
     final base = animate ? previous?.target ?? _distance : _distance;
     // A fitted planetary nebula can be much smaller than the normal zoom
     // limit. Keep the next wheel step continuous during such close-ups.
-    final minimum = base < 5 ? .05 : 5.0;
-    final distance = (base * factor).clamp(minimum, _zoomOutDistance(size));
+    final minimum = minimumDistance ?? (base < 5 ? .05 : 5.0);
+    final distance = (base * factor).clamp(
+      minimum,
+      galacticBounds ? _zoomOutDistance(size) : 1e15,
+    );
     if (distance == _distance && !animating) return;
     _transition = null;
     focus = _followedFocus ?? focus;
@@ -366,11 +389,16 @@ final class OrbitCamera extends ChangeNotifier {
   void move(final double right, final double forward, final double up) {
     final cos = math.cos(_azimuth);
     final sin = math.sin(_azimuth);
-    final target = (
-      x: (focus.x + right * cos - forward * sin).clamp(-49985.0, 50015.0),
-      y: (focus.y + up).clamp(-40985.0, 40925.0),
-      z: (focus.z + right * sin + forward * cos).clamp(-24105.0, 75895.0),
-    );
+    final x = focus.x + right * cos - forward * sin;
+    final y = focus.y + up;
+    final z = focus.z + right * sin + forward * cos;
+    final target = galacticBounds
+        ? (
+            x: x.clamp(-49985.0, 50015.0),
+            y: y.clamp(-40985.0, 40925.0),
+            z: z.clamp(-24105.0, 75895.0),
+          )
+        : (x: x, y: y, z: z);
     if (target == focus) return;
     _followedFocus = null;
     _transition = null;

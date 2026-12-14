@@ -705,6 +705,10 @@ enum DataKind {
   /// What EDSM knows about one system, param `name`.
   edsmSystem,
 
+  /// The system map for a Galaxy Map selection, params `name` and optional
+  /// decimal `address`. The server shares its EDSM cache with Explore.
+  edsmBodies,
+
   /// The ranks of a commander at EDSM, param `name`.
   edsmCommander,
 
@@ -760,6 +764,9 @@ enum DataKind {
   /// system name, the nearest system to XYZ, the distant overview, or its
   /// exact coordinate bounds.
   galaxyStars,
+
+  /// Stored body measurements and progress of the active commander.
+  systemScans,
 }
 
 /// A client asking its server for data of [kind], answered by the
@@ -826,17 +833,24 @@ final class DataResultMessage {
   }
 }
 
-/// Positioned systems or visits changed in a committed write on the server.
+/// Systems, visits or body scans changed in a committed write on the server.
 final class GalaxyCellsMessage {
-  const GalaxyCellsMessage(this.cells, {this.visitsChanged = false});
+  const GalaxyCellsMessage(
+    this.cells, {
+    this.visitsChanged = false,
+    this.scans = const {},
+  });
 
   final Set<int> cells;
   final bool visitsChanged;
+  final Set<int> scans;
 
   String encode() => jsonEncode({
     Protocol.typeField: 'galaxyCells',
     'cells': cells.toList(),
     if (visitsChanged) 'visitsChanged': true,
+    if (scans.isNotEmpty)
+      'scans': [for (final address in scans) address.toString()],
   });
 
   static GalaxyCellsMessage? tryDecode(final String message) {
@@ -847,9 +861,16 @@ final class GalaxyCellsMessage {
         cells.any((id) => id is! int || id < 0 || id > 0xffffffff)) {
       return null;
     }
+    final scans = json?['scans'];
+    if (scans != null && scans is! List) return null;
     return GalaxyCellsMessage(
       Set.of(cells.cast<int>()),
       visitsChanged: json?['visitsChanged'] == true,
+      scans: {
+        if (scans is List)
+          for (final address in scans.whereType<String>())
+            ?int.tryParse(address),
+      },
     );
   }
 }

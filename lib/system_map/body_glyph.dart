@@ -29,9 +29,43 @@ class BodyGlyph extends StatelessWidget {
   final List<BodyRing> rings;
   final double size;
 
+  /// Draw the same symbol directly into a projected map.
+  static void paintAt(
+    Canvas canvas,
+    Offset center,
+    SystemBody body,
+    double size,
+  ) {
+    canvas.save();
+    canvas.translate(center.dx - size / 2, center.dy - size / 2);
+    _GlyphPainter(
+      body.kind,
+      body.subType,
+      body.hasSurfaceAtmosphere,
+      false,
+      body.rings,
+      projected: true,
+    ).paint(canvas, Size.square(size));
+    canvas.restore();
+  }
+
   /// The visible disc's radius within a glyph of the given size.
   static double discRadius(final BodyKind kind, final double size) =>
       size * (kind == BodyKind.star ? 0.3 : 0.34);
+
+  /// Four exact quarter arcs avoid the GPU circle primitive, which can
+  /// paint its bounding box corners beyond 256 physical pixels in the Orrery.
+  static Path discPath(Offset center, double radius) {
+    final x = center.dx, y = center.dy, r = radius;
+    const w = math.sqrt1_2;
+    return Path()
+      ..moveTo(x + r, y)
+      ..conicTo(x + r, y + r, x, y + r, w)
+      ..conicTo(x - r, y + r, x - r, y, w)
+      ..conicTo(x - r, y - r, x, y - r, w)
+      ..conicTo(x + r, y - r, x + r, y, w)
+      ..close();
+  }
 
   static double _atmosphereRadius(final double size) =>
       discRadius(BodyKind.planet, size) * 1.43;
@@ -69,9 +103,11 @@ class _GlyphPainter extends CustomPainter {
     this.subType,
     this.hasAtmosphere,
     this.landable,
-    this.rings,
-  );
+    this.rings, {
+    this.projected = false,
+  });
 
+  final bool projected;
   final BodyKind kind;
   final String? subType;
   final bool hasAtmosphere;
@@ -126,22 +162,29 @@ class _GlyphPainter extends CustomPainter {
   @override
   void paint(final Canvas canvas, final Size size) {
     final c = size.center(Offset.zero);
+    void circle(double radius, Paint paint) {
+      if (projected) {
+        canvas.drawPath(BodyGlyph.discPath(c, radius), paint);
+      } else {
+        canvas.drawCircle(c, radius, paint);
+      }
+    }
+
     final t = (subType ?? '').toLowerCase();
     final r = BodyGlyph.discRadius(kind, size.shortestSide);
     if (kind == BodyKind.star) {
       final colour = _starColour(t);
       final glow = t.contains('neutron') ? const Color(0xFF7FE7FF) : colour;
-      canvas.drawCircle(
-        c,
-        r * 1.6,
+      final glowWidth = projected ? math.min(32.0, r * .6) : r * .6;
+      circle(
+        r + glowWidth,
         Paint()
           ..color = glow.withValues(alpha: 0.35)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r / 2),
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, glowWidth / 1.2),
       );
-      canvas.drawCircle(c, r, Paint()..color = colour);
+      circle(r, Paint()..color = colour);
       if (t.contains('black hole')) {
-        canvas.drawCircle(
-          c,
+        circle(
           r * 1.15,
           Paint()
             ..style = PaintingStyle.stroke
@@ -151,10 +194,11 @@ class _GlyphPainter extends CustomPainter {
       }
       return;
     }
-    final halo = BodyGlyph._atmosphereRadius(size.shortestSide);
+    final halo = projected
+        ? r + math.min(7.0, r * .43)
+        : BodyGlyph._atmosphereRadius(size.shortestSide);
     if (hasAtmosphere) {
-      canvas.drawCircle(
-        c,
+      circle(
         halo,
         Paint()
           ..shader = const RadialGradient(
@@ -179,8 +223,7 @@ class _GlyphPainter extends CustomPainter {
     _drawRings(canvas, c, r, outerRadius, bands, front: false);
     final (light, dark) = _planetColours(t);
     final disc = Rect.fromCircle(center: c, radius: r);
-    canvas.drawCircle(
-      c,
+    circle(
       r,
       Paint()
         ..shader = RadialGradient(
@@ -190,7 +233,7 @@ class _GlyphPainter extends CustomPainter {
     );
     if (t.contains('gas giant')) {
       canvas.save();
-      canvas.clipPath(Path()..addOval(disc));
+      canvas.clipPath(BodyGlyph.discPath(c, r));
       final band = Paint()..color = dark.withValues(alpha: 0.45);
       for (var i = -2; i <= 2; i++) {
         canvas.drawRect(

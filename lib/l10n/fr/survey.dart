@@ -50,7 +50,24 @@ const Map<String, String> frSurvey = {
   'Squadron Carrier': 'Porte-vaisseaux d’escadron',
   'Ship condition': 'État du vaisseau',
   'FSD integrity': 'Intégrité du FSD',
-  'Maximum jump range': 'Portée maximale de saut',
+  'Laden': 'En charge',
+  'Unladen': 'À vide',
+  'Maximum': 'Maximale',
+  'Current': 'Actuelle',
+  'The game reports the maximum. Other ranges are estimated from ship mass, main tank fuel and cargo, without temporary boosts. Laden and unladen assume a full tank.':
+      'Le jeu indique la portée maximale. Les autres portées sont estimées à partir de la masse du vaisseau, du carburant du réservoir principal et de la cargaison, sans bonus temporaire. Les portées en charge et à vide supposent le réservoir plein.',
+  'Estimated value': 'Valeur estimée',
+  'Estimated scan and efficient mapping payouts for the bodies listed by EDSM, using community formulae. Excludes biological data.':
+      'Gains estimés pour le scan et la cartographie efficace des corps répertoriés par EDSM, selon les formules de la communauté. Les données biologiques sont exclues.',
+  'Last visit': 'Dernière visite',
+  'No visit recorded': 'Aucune visite enregistrée',
+  'FSS scan': 'Scan FSS',
+  'Fully scanned': 'Scan complet',
+  'Still to map': 'Reste à cartographier',
+  'Bio signals left': 'Signaux bio restants',
+  'Known targets only. Each biological signal needs both a Codex entry and a completed analysis.':
+      'Seules les cibles connues sont prises en compte. Chaque signal biologique nécessite une entrée dans le Codex et une analyse complète.',
+  'Cached EDSM data': 'Données EDSM en cache',
   'Last reported FSD integrity': 'Dernier relevé d’intégrité du FSD',
   '1 supercharge since last report': '1 surcharge depuis le dernier relevé',
   '{count} supercharges since last report':
@@ -79,8 +96,6 @@ const Map<String, String> frSurvey = {
   'Jump to a system: its survey starts here.':
       'Sautez dans un système : son relevé commence ici.',
   'Honk!': 'Honk !',
-  'Fire the discovery scanner to confirm the body count.':
-      'Déclenchez le scanner de découverte pour confirmer le nombre de corps.',
   'Fire the discovery scanner to find out how many bodies the system has.':
       'Déclenchez le scanner de découverte pour savoir combien de corps '
       'compte le système.',
@@ -126,6 +141,8 @@ const Map<String, String> frSurvey = {
       'EDSM ne dispose encore d’aucun scan de corps pour ce système.',
   'EDSM only lists {known} of {total} bodies for this system.':
       'EDSM ne répertorie que {known} corps sur {total} dans ce système.',
+  'EDSM lists {known} of {total} bodies for this system.':
+      'EDSM répertorie {known} corps sur {total} dans ce système.',
   'EDSM body list complete ({count} loaded)':
       'Liste des corps complète sur EDSM ({count} chargés)',
   'EDSM body data incomplete ({count} loaded)':

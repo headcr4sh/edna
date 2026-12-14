@@ -47,6 +47,8 @@ class GalaxyNavigation extends StatefulWidget {
     required this.onHover,
     required this.onSelect,
     required this.onClear,
+    this.onHome,
+    this.rotateOnTouch = false,
     required this.child,
     this.overStar = false,
   });
@@ -56,6 +58,8 @@ class GalaxyNavigation extends StatefulWidget {
   final ValueChanged<Offset?> onHover;
   final void Function(Offset point, bool center, bool nearest) onSelect;
   final VoidCallback onClear;
+  final VoidCallback? onHome;
+  final bool rotateOnTouch;
   final Widget child;
   final bool overStar;
 
@@ -169,7 +173,11 @@ class _GalaxyNavigationState extends State<GalaxyNavigation>
       return KeyEventResult.ignored;
     }
     if (key == PhysicalKeyboardKey.home) {
-      _camera.overview(_size);
+      if (widget.onHome case final home?) {
+        home();
+      } else {
+        _camera.overview(_size);
+      }
     } else if (key == PhysicalKeyboardKey.escape) {
       widget.onClear();
     } else if (_movementKeys.contains(key)) {
@@ -233,7 +241,8 @@ class _GalaxyNavigationState extends State<GalaxyNavigation>
       final before = (pointer.position - other).distance;
       final after = (position - other).distance;
       if (before > 0 && after > 0) _camera.zoom(before / after, _size);
-    } else if (!touch && pointer.buttons == kPrimaryButton) {
+    } else if ((!touch || widget.rotateOnTouch) &&
+        pointer.buttons == kPrimaryButton) {
       _camera.rotate(-delta.dx * _turnPerPixel, delta.dy * _turnPerPixel);
     } else {
       final units = 2 * _camera.distance / (_camera.focalLength * _size.height);

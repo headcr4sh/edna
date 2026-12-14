@@ -42,6 +42,7 @@ import 'package:edna/powerplay/faction_watch.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
+import 'package:edna/exploration/jump_exploration.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/station/station_services.dart';
@@ -73,6 +74,7 @@ import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/wing/wing_model.dart';
+import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/system_map/system_tracker.dart';
@@ -96,17 +98,30 @@ class SessionStorage with ChangeNotifier {
   PlayerJournalDockedEventRecord? docked;
   PlayerJournalFSDJumpEventRecord? fsdJump;
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
+  PlayerJournalEventRecordSource? _journalSource;
+
+  /// The file the live reader follows, if it is reading a local journal.
+  String? get activeJournalFile => _journalSource?.activeFile;
 
   final _hyperspace = HyperspaceTracker();
 
   /// The current hyperspace countdown or jump, also relayed to clients.
   HyperspaceLeg? get hyperspaceJump => _hyperspace.jump;
 
+  JumpExploration? get jumpExploration => _hyperspace.exploration;
+
+  /// A delayed EDSM or database result must not replace the next jump.
+  void setJumpExploration(HyperspaceLeg leg, JumpExploration preview) {
+    if (leg != hyperspaceJump) return;
+    _hyperspace.exploration = preview;
+    notifyListeners();
+  }
+
   /// What the journal says about the bodies of the current system, see
   /// [SystemTracker]. Only filled where the journal is read.
   final SystemTracker tracker = SystemTracker();
 
-  /// Notifies when [tracker] changed - the input of `SystemMapService`.
+  /// Notifies when [tracker] or the active jump changed.
   final ValueNotifier<int> trackerChanges = ValueNotifier<int>(0);
 
   /// Where the player jumped to, see [JumpLog]. Only filled where the journal
@@ -122,7 +137,7 @@ class SessionStorage with ChangeNotifier {
   /// Notifies when [jumpLog] changed - the input of `GalaxyService`.
   final ValueNotifier<int> jumpLogChanges = ValueNotifier<int>(0);
 
-  /// The journal reported a jump target or updated the stored fleet.
+  /// New journal data to persist even when the player has not jumped.
   final ValueNotifier<int> galaxyJournalChanges = ValueNotifier<int>(0);
 
   /// What the journal says about the hold of the ship, see [CargoTracker].
@@ -908,12 +923,17 @@ class SessionStorage with ChangeNotifier {
   SystemMap? systemMap;
   String? _systemMapJson;
 
-  /// Sets [systemMap], notifying only if it is not what it was already.
-  void setSystemMap(final SystemMap? map) {
+  /// Publish a restored survey with its map in a single game state change.
+  void setSystemMap(final SystemMap? map, {SystemSurvey? restored}) {
+    final previous = _surveyJson;
+    if (restored != null) _setSurvey(restored);
     final json = map == null ? null : jsonEncode(map.toJson());
-    if (json == _systemMapJson) return;
-    _systemMapJson = json;
-    systemMap = map;
+    if (json != _systemMapJson) {
+      _systemMapJson = json;
+      systemMap = map;
+    } else if (previous == _surveyJson) {
+      return;
+    }
     notifyListeners();
   }
 
@@ -973,8 +993,20 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'hyperspace',
-        produce: () => hyperspaceJump?.toJson(),
-        apply: (json) => _hyperspace.jump = HyperspaceLeg.tryFromJson(json),
+        produce: () => hyperspaceJump == null
+            ? null
+            : {
+                ...hyperspaceJump!.toJson(),
+                'exploration': ?jumpExploration?.toJson(),
+              },
+        apply: (json) {
+          _hyperspace.jump = HyperspaceLeg.tryFromJson(json);
+          if (json is Map && hyperspaceJump != null) {
+            _hyperspace.exploration = JumpExploration.tryFromJson(
+              json['exploration'],
+            );
+          }
+        },
       ),
     );
     StateSections.instance.register(
@@ -1259,6 +1291,7 @@ class SessionStorage with ChangeNotifier {
   /// Folds the events of [source] into the state of the session.
   void listenTo(PlayerJournalEventRecordSource source) {
     _subscription?.cancel();
+    _journalSource = source;
     _hyperspace.clear();
     tracker.clear();
     jumpLog.clear();
@@ -1431,6 +1464,7 @@ class SessionStorage with ChangeNotifier {
     if (_subscription == null || _isLoading) return;
     final status = journal.status;
     var changed = _hyperspace.applyStatus(status);
+    if (changed) trackerChanges.value++;
     if (!journal.hasLocalStatus || !status.online) {
       if (changed) notifyListeners();
       return;
@@ -1538,15 +1572,14 @@ class SessionStorage with ChangeNotifier {
 
     // While catching up, those listening hear of it once at the end, see
     // [_finishLoading].
-    if (tracker.apply(event) && !_isLoading) {
-      trackerChanges.value++;
-    }
+    var mapChanged = tracker.apply(event);
     if (jumpLog.apply(event) && !_isLoading) {
       jumpLogChanges.value++;
       updated = true;
     } else if (!_isLoading &&
         (JumpLog.reportsTarget(event.rawJson) ||
             event.event == 'Commander' ||
+            storedScanEvents.contains(event.event) ||
             FleetManifest.events.contains(event.event))) {
       galaxyJournalChanges.value++;
     }
@@ -1554,9 +1587,26 @@ class SessionStorage with ChangeNotifier {
         !_isLoading) {
       cargoChanges.value++;
     }
-    if (_hyperspace.apply(event, _resolveHyperspaceLeg)) updated = true;
+    if (_hyperspace.apply(event, _resolveHyperspaceLeg)) {
+      updated = true;
+      mapChanged = true;
+    }
     if (_store(event)) updated = true;
+    final identifying =
+        event.event == 'Commander' ||
+        event.event == 'NewCommander' ||
+        event.event == 'LoadGame';
+    final oldFid = identifying ? commanderTracker.commander?.fid : null;
     if (commanderTracker.apply(event.rawJson)) {
+      if (identifying && oldFid != commanderTracker.commander?.fid) {
+        if (oldFid != null) {
+          _hyperspace.clear();
+          tracker.clear();
+          surveyTracker.clear();
+          _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
+        }
+        mapChanged = true;
+      }
       _publish(_setCmdr, () => _setCmdr(commanderTracker.commander));
       updated = true;
     }
@@ -1594,6 +1644,7 @@ class SessionStorage with ChangeNotifier {
       _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
       updated = true;
     }
+    if (mapChanged && !_isLoading) trackerChanges.value++;
     if (earningsTracker.apply(event.rawJson)) {
       _publish(_setEarnings, () => _setEarnings(earningsTracker.state));
       updated = true;
@@ -1789,6 +1840,7 @@ class SessionStorage with ChangeNotifier {
   }
 
   void clear() {
+    _journalSource = null;
     PlayerJournal().removeListener(_onStatus);
     _deferred.clear();
     _missionCheck?.cancel();

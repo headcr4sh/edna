@@ -51,7 +51,24 @@ const Map<String, String> deSurvey = {
   'Squadron Carrier': 'Geschwaderträger',
   'Ship condition': 'Schiffszustand',
   'FSD integrity': 'FSD-Integrität',
-  'Maximum jump range': 'Maximale Sprungreichweite',
+  'Laden': 'Voll beladen',
+  'Unladen': 'Unbeladen',
+  'Maximum': 'Maximum',
+  'Current': 'Aktuell',
+  'The game reports the maximum. Other ranges are estimated from ship mass, main tank fuel and cargo, without temporary boosts. Laden and unladen assume a full tank.':
+      'Das Spiel meldet die maximale Reichweite. Die übrigen Werte werden aus Schiffsmasse, Treibstoff im Haupttank und Fracht geschätzt. Temporäre Boosts sind ausgenommen. Für beide Beladungsvarianten wird ein voller Tank angenommen.',
+  'Estimated value': 'Geschätzter Wert',
+  'Estimated scan and efficient mapping payouts for the bodies listed by EDSM, using community formulae. Excludes biological data.':
+      'Geschätzter Erlös für Scans und effiziente Kartierung der bei EDSM gelisteten Körper nach den Formeln der Community. Biologische Daten sind ausgenommen.',
+  'Last visit': 'Letzter Besuch',
+  'No visit recorded': 'Kein Besuch erfasst',
+  'FSS scan': 'FSS-Scan',
+  'Fully scanned': 'Vollständig gescannt',
+  'Still to map': 'Noch zu kartieren',
+  'Bio signals left': 'Offene Biosignale',
+  'Known targets only. Each biological signal needs both a Codex entry and a completed analysis.':
+      'Nur bekannte Ziele. Für jedes biologische Signal sind ein Codex-Eintrag und eine abgeschlossene Analyse erforderlich.',
+  'Cached EDSM data': 'EDSM-Daten aus dem Cache',
   'Last reported FSD integrity': 'Zuletzt gemeldete FSD-Integrität',
   '1 supercharge since last report': '1 Aufladung seit letzter Meldung',
   '{count} supercharges since last report':
@@ -79,8 +96,6 @@ const Map<String, String> deSurvey = {
   'Jump to a system: its survey starts here.':
       'Springe in ein System: Seine Erkundung beginnt hier.',
   'Honk!': 'Honken!',
-  'Fire the discovery scanner to confirm the body count.':
-      'Löse den Entdeckungsscanner aus, um die Anzahl der Körper zu bestätigen.',
   'Fire the discovery scanner to find out how many bodies the system has.':
       'Löse den Entdeckungsscanner aus, um zu erfahren, wie viele Körper das '
       'System hat.',
@@ -125,6 +140,8 @@ const Map<String, String> deSurvey = {
       'Für dieses System liegen bei EDSM noch keine Scans von Himmelskörpern vor.',
   'EDSM only lists {known} of {total} bodies for this system.':
       'EDSM listet nur {known} von {total} Körpern in diesem System.',
+  'EDSM lists {known} of {total} bodies for this system.':
+      'EDSM listet {known} von {total} Körpern in diesem System.',
   'EDSM body list complete ({count} loaded)':
       'EDSM-Körperliste vollständig ({count} geladen)',
   'EDSM body data incomplete ({count} loaded)':

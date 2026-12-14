@@ -21,26 +21,90 @@ bool needsRefuelling({
   required final double? tankShare,
 }) => lowFuel || (tankShare != null && tankShare < 0.25);
 
+/// Single-jump ranges in light years, without a temporary FSD boost.
+/// Only the maximum comes directly from the journal. Both standard loads
+/// use a full main tank. The auxiliary reservoir never enters the equation.
+({double? laden, double? unladen, double? maximum, double? current})
+estimateJumpRanges(
+  final ShipLoadout? ship, {
+  final double? fuel,
+  final double? cargo,
+}) {
+  final drive = _jumpProfile(ship);
+  final hold = ship?.cargoCapacity;
+  final load = cargo ?? (hold == 0 ? 0.0 : null);
+  final maximum = ship?.maxJumpRange;
+  return (
+    laden: hold == null || hold < 0
+        ? null
+        : drive?.range(drive.capacity, hold.toDouble()),
+    unladen: drive?.range(drive.capacity, 0),
+    maximum: maximum != null && maximum.isFinite && maximum > 0
+        ? maximum
+        : null,
+    current:
+        fuel != null &&
+            fuel.isFinite &&
+            fuel >= 0 &&
+            load != null &&
+            load.isFinite &&
+            load >= 0
+        ? drive?.range(math.min(fuel, drive.capacity), load)
+        : null,
+  );
+}
+
 /// Estimates main-tank fuel left after the current and following jumps.
-///
-/// The journal gives the maximum range with an empty hold and one jump's
-/// fuel. Scale its FSD range to the loaded mass and use the drive's fuel
-/// exponent to estimate each burn. See `doc/fandom-wiki.md` for the data.
 double? estimateFuelAfterTwoJumps({
   required final ShipLoadout? ship,
   required final double? fuel,
   required final double? currentDistance,
   required final double? nextDistance,
   final double? cargo,
-  final double? reservoir,
 }) {
+  if (fuel == null ||
+      !fuel.isFinite ||
+      fuel < 0 ||
+      currentDistance == null ||
+      !currentDistance.isFinite ||
+      currentDistance <= 0 ||
+      nextDistance == null ||
+      !nextDistance.isFinite ||
+      nextDistance <= 0) {
+    return null;
+  }
+  final drive = _jumpProfile(ship);
+  if (drive == null) return null;
+  final load = cargo != null && cargo.isFinite && cargo > 0 ? cargo : 0.0;
+  double remaining(final double level, final double distance) {
+    if (level <= 0) return 0;
+    final loadedRange = drive.range(level, load);
+    final burn =
+        math.min(level, drive.jumpFuel) *
+        math.pow(math.min(1, distance / loadedRange), drive.power);
+    return math.max(0, level - burn);
+  }
+
+  return remaining(
+    remaining(math.min(fuel, drive.capacity), currentDistance),
+    nextDistance,
+  );
+}
+
+// The journal gives the maximum range with an empty hold and one jump's
+// fuel. Only the FSD contribution scales with mass. A Guardian booster adds
+// a fixed distance. See doc/fandom-wiki.md for fuel limits and exponents.
+({
+  double capacity,
+  double jumpFuel,
+  double power,
+  double Function(double level, double cargo) range,
+})?
+_jumpProfile(final ShipLoadout? ship) {
   final capacity = ship?.fuelMain;
   final dryMass = ship?.unladenMass;
   final maximumRange = ship?.maxJumpRange;
   if (ship == null ||
-      fuel == null ||
-      !fuel.isFinite ||
-      fuel < 0 ||
       capacity == null ||
       !capacity.isFinite ||
       capacity <= 0 ||
@@ -49,13 +113,7 @@ double? estimateFuelAfterTwoJumps({
       dryMass <= 0 ||
       maximumRange == null ||
       !maximumRange.isFinite ||
-      maximumRange <= 0 ||
-      currentDistance == null ||
-      !currentDistance.isFinite ||
-      currentDistance <= 0 ||
-      nextDistance == null ||
-      !nextDistance.isFinite ||
-      nextDistance <= 0) {
+      maximumRange <= 0) {
     return null;
   }
 
@@ -81,25 +139,27 @@ double? estimateFuelAfterTwoJumps({
   if (maximumRange <= boost) return null;
 
   final referenceMass = dryMass + jumpFuel;
-  final extraMass = _knownMass(cargo) + _knownMass(reservoir);
-  final power = 2 + 0.15 * (size - 2);
-  double remaining(final double level, final double distance) {
-    final loadedRange =
-        (maximumRange - boost) * referenceMass / (dryMass + extraMass + level) +
-        boost;
-    final burn =
-        jumpFuel * math.pow(math.min(1, distance / loadedRange), power);
-    return math.max(0, level - burn);
-  }
-
-  return remaining(
-    remaining(math.min(fuel, capacity), currentDistance),
-    nextDistance,
+  final power = symbol == _caspianDrive ? 2.5025 : 2 + 0.15 * (size - 2);
+  return (
+    capacity: capacity,
+    jumpFuel: jumpFuel,
+    power: power,
+    range: (level, cargo) {
+      if (level <= 0) return 0;
+      final range =
+          (maximumRange - boost) * referenceMass / (dryMass + cargo + level);
+      // Below one full jump's fuel, reduced mass no longer means more range.
+      final scale = level < jumpFuel
+          ? math.pow(level / jumpFuel, 1 / power)
+          : 1;
+      return range * scale + boost;
+    },
   );
 }
 
-double _knownMass(final double? mass) =>
-    mass != null && mass.isFinite && mass > 0 ? mass : 0;
+// The Caspian's 8A Mk II has its own fuel limit and exponent (see doc/edsm.md).
+const _caspianDrive =
+    'int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii';
 
 // Stock fuel limits, in rating order E, D, C, B, A.
 const _fsdFuel = {
@@ -121,10 +181,7 @@ const _scoFuel = {
 };
 
 double? _stockFuel(final String symbol, final int size, final String rating) {
-  if (symbol ==
-      'int_hyperdrive_overcharge_size8_class5_overchargebooster_mkii') {
-    return 6.8;
-  }
+  if (symbol == _caspianDrive) return 6.8;
   final grade = 'EDCBA'.indexOf(rating);
   if (grade < 0) return null;
   final table = symbol.startsWith('int_hyperdrive_overcharge_')

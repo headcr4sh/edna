@@ -4,6 +4,7 @@ import 'package:edna/exploration/bio_prediction.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
+import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart';
 
 /// Where the survey of a system stands: what the player should do next.
@@ -237,11 +238,12 @@ class SurveyBody {
       !star &&
       (valuableClass || terraformable || bio > 0 || surfaceSignals.isNotEmpty);
 
-  /// Every biological signal has its Codex scan and its analysis.
-  bool get bioDone =>
-      bio > 0 &&
-      genuses.length >= bio &&
-      genuses.every((final g) => g.done && g.codexScanned);
+  /// Count each signal once, even if it still needs both scans.
+  int get bioRemaining =>
+      (bio > genuses.length ? bio : genuses.length) -
+      genuses.where((g) => g.done && g.codexScanned).length;
+
+  bool get bioDone => bio > 0 && bioRemaining == 0;
 
   int get analysed => genuses.where((final g) => g.done).length;
 
@@ -375,6 +377,7 @@ class SystemSurvey {
     this.bodyCount,
     this.nonBodyCount,
     this.allFound = false,
+    this.lastSurfaceBodyId,
     this.bodies = const [],
     this.systemSignals = const [],
   });
@@ -393,6 +396,10 @@ class SystemSurvey {
 
   /// Complete according to the honk or `FSSAllBodiesFound`.
   final bool allFound;
+
+  /// Last body mapped with the DSS or sampled on this visit. A database
+  /// refresh can add discoveries, but cannot move the player's focus.
+  final int? lastSurfaceBodyId;
 
   /// In the order they were found.
   final List<SurveyBody> bodies;
@@ -450,6 +457,7 @@ class SystemSurvey {
       bodyCount: bodyCount,
       nonBodyCount: nonBodyCount,
       allFound: allFound,
+      lastSurfaceBodyId: lastSurfaceBodyId,
       bodies: targets.values.toList(),
       systemSignals: systemSignals,
     );
@@ -495,6 +503,7 @@ class SystemSurvey {
     'bodyCount': ?bodyCount,
     'nonBodyCount': ?nonBodyCount,
     if (allFound) 'allFound': true,
+    'lastSurfaceBodyId': ?lastSurfaceBodyId,
     'bodies': [for (final b in bodies) b.toJson()],
     if (systemSignals.isNotEmpty)
       'systemSignals': [for (final signal in systemSignals) signal.toJson()],
@@ -511,6 +520,7 @@ class SystemSurvey {
       bodyCount: (j['bodyCount'] as num?)?.toInt(),
       nonBodyCount: (j['nonBodyCount'] as num?)?.toInt(),
       allFound: j['allFound'] == true,
+      lastSurfaceBodyId: (j['lastSurfaceBodyId'] as num?)?.toInt(),
       bodies: [
         if (bodies is List)
           for (final b in bodies) ?SurveyBody.tryFromJson(b),
@@ -529,12 +539,20 @@ class SystemSurvey {
 /// `FSSBodySignals`, `FSSSignalDiscovered`, `SAAScanComplete`,
 /// `SAASignalsFound`, `CodexEntry` and `ScanOrganic` fill it.
 class SurveyTracker {
+  SurveyTracker({this.predictSpecies = true});
+
+  /// Only Explore needs the habitat estimates. Other systems opened from
+  /// the Galaxy Map need the journal's confirmed observations.
+  final bool predictSpecies;
+
   SystemSurvey _survey = const SystemSurvey();
   SystemSurvey get survey => _survey;
 
   /// The bodies by id, in the order they were found.
   final Map<int, SurveyBody> _bodies = {};
   final _scans = <int, SystemBody>{};
+  // Only live observations can supersede an incoming database snapshot.
+  final _liveScans = <int, SystemBody>{};
   final _systemSignals = <(SystemSignalKind, String), SurveySystemSignal>{};
   final _pendingSignals =
       <int, Map<(SystemSignalKind, String), SurveySystemSignal>>{};
@@ -543,6 +561,7 @@ class SurveyTracker {
     _survey = const SystemSurvey();
     _bodies.clear();
     _scans.clear();
+    _liveScans.clear();
     _systemSignals.clear();
     _pendingSignals.clear();
   }
@@ -562,6 +581,7 @@ class SurveyTracker {
     final int? bodyCount,
     final int? nonBodyCount,
     final bool? allFound,
+    final int? lastSurfaceBodyId,
   }) {
     final s = _survey;
     _survey = SystemSurvey(
@@ -571,6 +591,7 @@ class SurveyTracker {
       bodyCount: bodyCount ?? s.bodyCount,
       nonBodyCount: nonBodyCount ?? s.nonBodyCount,
       allFound: allFound ?? s.allFound,
+      lastSurfaceBodyId: lastSurfaceBodyId ?? s.lastSurfaceBodyId,
       bodies: List.unmodifiable(_bodies.values),
       systemSignals: List.unmodifiable(_systemSignals.values),
     );
@@ -632,7 +653,9 @@ class SurveyTracker {
     final key = species?.genus ?? bioSymbol(genus);
     final matches = [
       for (final (i, signal) in signals.indexed)
-        if ((signal.species?.genus ?? bioSymbol(signal.id)) == key) i,
+        if ((signal.species?.genus ?? bioSymbol(signal.id)) == key ||
+            bioSymbol(signal.id) == bioSymbol(genus))
+          i,
     ];
     int match(final bool Function(SurveyGenus) test) =>
         matches.firstWhere((final i) => test(signals[i]), orElse: () => -1);
@@ -678,22 +701,142 @@ class SurveyTracker {
       genuses: signals,
       bio: body.bio < signals.length ? signals.length : null,
     );
+  }
+
+  /// Incorporate a committed snapshot without losing scans received while
+  /// reading it. Physical observations are shared, credit belongs to one FID.
+  /// This deliberately bypasses the sale ledger and transient system signals.
+  SystemMap restore(
+    String name,
+    int address,
+    ({List<SystemBody> bodies, List<Map<String, dynamic>> progress}) rows,
+  ) {
+    if (_survey.address != address || _survey.system != name) {
+      clear();
+      _survey = SystemSurvey(system: name, address: address);
+    }
+    final flags = <int, Map<String, dynamic>>{};
+    final rings = <String, List<BodyRing>>{};
+    for (final row in rows.progress) {
+      if (row['event'] != 'BodyProgress') {
+        _apply(row, restoring: true);
+        continue;
+      }
+      final id = row['BodyID'] as int;
+      final bodyName = _s(row['BodyName']);
+      final owner = ringOwnerName(bodyName);
+      final mapped = row['Mapped'] == true;
+      if (owner != null) {
+        rings
+            .putIfAbsent(owner.toLowerCase(), () => [])
+            .add(
+              BodyRing(
+                name: bodyName!,
+                mapped: mapped ? true : row['WasMapped'] as bool?,
+              ),
+            );
+        continue;
+      }
+      flags[id] = row;
+      if (mapped) {
+        final body = _body(id, bodyName);
+        _bodies[id] = body.copyWith(
+          mapped: true,
+          mappingEfficient: body.mappingEfficient ?? mappingEfficiency(row),
+          wasMapped: row['WasMapped'] as bool?,
+        );
+      }
+    }
+    final bodies = <SystemBody>[];
+    for (final body in rows.bodies) {
+      final progress = flags[body.id];
+      final observed = rings[body.name.toLowerCase()];
+      final local = progress == null && observed == null
+          ? body
+          : body.merge(
+              SystemBody(
+                id: body.id,
+                name: body.name,
+                kind: body.kind,
+                rings: observed ?? const [],
+                scannedByPlayer: progress?['Scanned'] == true,
+                wasDiscovered: progress?['WasDiscovered'] as bool?,
+                wasMapped: progress?['WasMapped'] as bool?,
+                wasFootfalled: progress?['WasFootfalled'] as bool?,
+              ),
+            );
+      bodies.add(local);
+      if (local.countsForDiscovery && local.id != null) {
+        _recordBody(local, restoring: true);
+      }
+    }
     _publish();
+    return SystemMap(
+      name: name,
+      address: address,
+      bodyCount: _survey.bodyCount,
+      allBodiesFound: _survey.allFound,
+      bodies: bodies,
+    );
+  }
+
+  /// Use the same calculations for database rows and journal events. The
+  /// more recent live measurements take precedence over a delayed read.
+  void _recordBody(SystemBody scan, {required bool restoring}) {
+    final id = scan.id!;
+    if (!restoring) {
+      _liveScans[id] = _liveScans[id]?.merge(scan) ?? scan;
+    }
+    final live = _liveScans[id];
+    final details = _scans[id] = restoring
+        ? (live == null ? scan : scan.merge(live))
+        : _scans[id]?.merge(scan) ?? scan;
+    final body = _body(id, details.name);
+    final wasMapped = details.wasMapped ?? body.wasMapped;
+    _bodies[id] = body.copyWith(
+      name: details.name,
+      star: details.kind == BodyKind.star,
+      subType: details.subType,
+      terraformable: details.isTerraformable,
+      landable: details.landable,
+      distanceLs: details.distanceLs,
+      scanned: details.scannedByPlayer,
+      wasMapped: wasMapped,
+      scanValue: estimateScanValue(
+        details,
+        firstDiscovered: details.wasDiscovered == false,
+      ),
+      mapValue: estimateMappingValue(
+        details,
+        efficient: body.mappingEfficient ?? true,
+        firstMapped: wasMapped == false,
+      ),
+      predictedSpecies: !predictSpecies || details.atmosphere == null
+          ? null
+          : predictBioSpecies(details),
+    );
   }
 
   /// Takes the journal event [j] into account; returns whether the survey
   /// changed.
-  bool apply(final Map<String, dynamic> j) {
+  bool apply(final Map<String, dynamic> j) => _apply(j, restoring: false);
+
+  bool _apply(final Map<String, dynamic> j, {required bool restoring}) {
     final before = _survey;
     switch (j['event']) {
       case 'Location' || 'FSDJump' || 'CarrierJump':
         final name = _s(j['StarSystem']);
         final address = _i(j['SystemAddress']);
         if (name == null) return false;
-        if (address != null && address == _survey.address) return false;
+        if (address != null &&
+            address == _survey.address &&
+            name == _survey.system) {
+          return false;
+        }
         if (address == null && name == _survey.system) return false;
         _bodies.clear();
         _scans.clear();
+        _liveScans.clear();
         _systemSignals.clear();
         if (_pendingSignals[address] case final signals?) {
           _systemSignals.addAll(signals);
@@ -723,8 +866,12 @@ class SurveyTracker {
         if (!_here(j)) return false;
         _publish(
           honked: true,
-          bodyCount: _i(j['BodyCount']),
-          nonBodyCount: _i(j['NonBodyCount']),
+          bodyCount: restoring && _survey.bodyCount != null
+              ? null
+              : _i(j['BodyCount']),
+          nonBodyCount: restoring && _survey.nonBodyCount != null
+              ? null
+              : _i(j['NonBodyCount']),
           allFound: j['Progress'] == 1 ? true : null,
         );
       case 'FSSAllBodiesFound':
@@ -734,35 +881,10 @@ class SurveyTracker {
           bodyCount: _survey.bodyCount ?? _i(j['Count']),
         );
       case 'Scan':
-        if (!_here(j) || j['ScanType'] == 'NavBeaconDetail') return false;
-        final id = _i(j['BodyID']);
+        if (!_here(j) || isBeaconScan(j)) return false;
         final scan = SystemBody.fromScan(j);
-        if (id == null || scan == null) return false;
-        final details = _scans[id] = _scans[id]?.merge(scan) ?? scan;
-        final firstDiscovered = j['WasDiscovered'] == false;
-        final body = _body(id, scan.name);
-        final wasMapped = body.mapped
-            ? body.wasMapped ?? scan.wasMapped
-            : scan.wasMapped ?? body.wasMapped;
-        _bodies[id] = body.copyWith(
-          name: scan.name,
-          star: scan.kind == BodyKind.star,
-          subType: scan.subType,
-          terraformable: scan.isTerraformable,
-          landable: scan.landable,
-          distanceLs: scan.distanceLs,
-          scanned: true,
-          wasMapped: wasMapped,
-          scanValue: estimateScanValue(scan, firstDiscovered: firstDiscovered),
-          mapValue: estimateMappingValue(
-            details,
-            efficient: body.mappingEfficient ?? true,
-            firstMapped: wasMapped == false,
-          ),
-          predictedSpecies: scan.atmosphere == null
-              ? null
-              : predictBioSpecies(scan),
-        );
+        if (scan == null || scan.id == null) return false;
+        _recordBody(scan, restoring: false);
         _publish();
       case 'FSSBodySignals' || 'SAASignalsFound':
         final id = _i(j['BodyID']);
@@ -784,7 +906,7 @@ class SurveyTracker {
           return false;
         }
         final known = {
-          for (final g in body.genuses) g.species?.genus ?? bioSymbol(g.id),
+          for (final g in body.genuses) ...[bioSymbol(g.id), ?g.species?.genus],
         };
         final signals = [
           ...body.genuses,
@@ -805,7 +927,11 @@ class SurveyTracker {
           genuses: signals,
           generaKnown: reported.isNotEmpty ? true : null,
         );
-        _publish();
+        _publish(
+          lastSurfaceBodyId: !restoring && j['event'] == 'SAASignalsFound'
+              ? id
+              : null,
+        );
       case 'SAAScanComplete':
         final id = _i(j['BodyID']);
         final name = _s(j['BodyName']);
@@ -826,7 +952,7 @@ class SurveyTracker {
                   firstMapped: body.wasMapped == false,
                 ),
         );
-        _publish();
+        _publish(lastSurfaceBodyId: restoring ? null : id);
       case 'ScanOrganic':
         final id = _i(j['Body']);
         final genus = _s(j['Genus']);
@@ -837,7 +963,9 @@ class SurveyTracker {
           'Analyse' => 3,
           _ => 0,
         };
-        if (samples == 0) return false;
+        if (samples == 0 && !(restoring && j['ScanType'] == 'Identified')) {
+          return false;
+        }
         _recordOrganism(
           id,
           genus,
@@ -847,6 +975,7 @@ class SurveyTracker {
           samples: samples,
           codexScanned: j['WasLogged'] == true,
         );
+        _publish(lastSurfaceBodyId: restoring ? null : id);
       case 'CodexEntry':
         final id = _i(j['BodyID']);
         if (!_here(j) || id == null) return false;
@@ -871,6 +1000,7 @@ class SurveyTracker {
             name: _s(j['Name_Localised']),
             codexScanned: true,
           );
+          _publish();
           break;
         }
         if (entry.category == 'Geology') {
@@ -892,9 +1022,11 @@ class SurveyTracker {
           name: _s(j['Name_Localised']) ?? entry.name,
           codexScanned: true,
         );
+        _publish();
       default:
         return false;
     }
-    return before.toJson().toString() != _survey.toJson().toString();
+    return restoring ||
+        before.toJson().toString() != _survey.toJson().toString();
   }
 }

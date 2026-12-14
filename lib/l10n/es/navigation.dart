@@ -1,5 +1,29 @@
 /// Spanish texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> esNavigation = {
+  'Orrery': 'Planetario',
+  'Show orbit': 'Mostrar órbita',
+  'Focus on a body': 'Centrar en un cuerpo',
+  'Fit system': 'Encuadrar el sistema',
+  'View from above': 'Vista superior',
+  'Time scale': 'Escala de tiempo',
+  'Real time': 'Tiempo real',
+  'Paused': 'En pausa',
+  '1 hour per second': '1 hora por segundo',
+  '1 day per second': '1 día por segundo',
+  '30 days per second': '30 días por segundo',
+  'Return to real time': 'Volver al tiempo real',
+  'Barycentre {id}': 'Baricentro {id}',
+  'Positions are estimated from scan times and orbital elements. Bodies are shown to scale above a minimum size when their radius is known.':
+      'Las posiciones se estiman a partir de las horas de escaneo y los elementos orbitales. Los cuerpos de radio conocido se muestran a escala a partir de un tamaño mínimo.',
+  'Double-click a body or barycentre to follow it, or an orbit to frame it.':
+      'Haz doble clic en un cuerpo o baricentro para seguirlo, o en una órbita para verla completa.',
+  'Dashed orbits have no known position. Missing node angles use 0°.':
+      'Las órbitas discontinuas indican una posición desconocida. Los ángulos de nodo desconocidos se fijan en 0°.',
+  'Scan bodies to reveal their orbits.':
+      'Escanea los cuerpos para ver sus órbitas.',
+  'Orbit data incomplete': 'Datos orbitales incompletos',
+  'Body details': 'Detalles del cuerpo',
+  'Local view': 'Vista local',
   '3D rendering is unavailable.': 'El renderizado 3D no está disponible.',
   'Search systems': 'Buscar sistemas',
   'Current Position': 'Posición actual',

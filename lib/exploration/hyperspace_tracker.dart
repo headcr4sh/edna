@@ -1,10 +1,18 @@
 import 'package:edna/exploration/hyperspace_leg.dart';
+import 'package:edna/exploration/jump_exploration.dart';
 import 'package:edna/player_journal/player_journal.dart';
 
 /// The hyperspace jump in progress, from the FSD countdown to arrival.
 class HyperspaceTracker {
   /// The latest hyperspace countdown which has not ended or been cancelled.
-  HyperspaceLeg? jump;
+  HyperspaceLeg? _jump;
+  HyperspaceLeg? get jump => _jump;
+  set jump(HyperspaceLeg? leg) {
+    _jump = leg;
+    exploration = null;
+  }
+
+  JumpExploration? exploration;
 
   void clear() => jump = null;
 

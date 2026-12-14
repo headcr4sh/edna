@@ -646,6 +646,47 @@ void main() {
       expect(organism.codexScanned, isTrue);
     });
 
+    test('only DSS and sampling on this visit move the active body', () {
+      final t = surveyed();
+      expect(t.survey.lastSurfaceBodyId, isNull);
+      t.apply(ev('SAAScanComplete', {'BodyID': 2}));
+      expect(t.survey.lastSurfaceBodyId, 2);
+      t
+        ..apply(signals(1, 1))
+        ..apply(codex(_tectonicasLime, body: 1))
+        ..apply(
+          ev('SAAScanComplete', {'BodyID': 9, 'BodyName': '$_sys 1 A Ring'}),
+        );
+      expect(t.survey.lastSurfaceBodyId, 2);
+      t.apply(
+        signals(1, 1, [
+          {'Genus': _stratum},
+        ]),
+      );
+      expect(t.survey.lastSurfaceBodyId, 1);
+      final rows = (
+        bodies: const <SystemBody>[],
+        progress: [signals(1, 1, []), organic(1, 'Stratum', 'Analyse')],
+      );
+      for (final sample in ['Log', 'Sample', 'Analyse']) {
+        t.apply(ev('SAAScanComplete', {'BodyID': 1}));
+        t.apply(organic(2, 'Bacterial', sample));
+        t.restore(_sys, _address, rows);
+        final client = SystemSurvey.tryFromJson(t.survey.toJson());
+        expect(client.lastSurfaceBodyId, 2);
+        expect(
+          client.withEdsmTargets(const SystemMap(name: _sys)).lastSurfaceBodyId,
+          2,
+        );
+      }
+      t.apply(
+        ev('FSDJump', {'StarSystem': 'Sol', 'SystemAddress': 10477373803}),
+      );
+      expect(t.survey.lastSurfaceBodyId, isNull);
+      t.restore(_sys, _address, rows);
+      expect(t.survey.lastSurfaceBodyId, isNull);
+    });
+
     test('other systems are left out; a jump starts a new survey', () {
       final t = surveyed();
       expect(
@@ -743,7 +784,7 @@ void main() {
     });
 
     testWidgets(
-      'EDSM previews the count, mapping targets and sights before the honk',
+      'EDSM previews targets and sights without replacing the honk prompt',
       (tester) async {
         const arrived = SystemSurvey(system: _sys, address: _address);
         final planet = SystemBody.fromEdsm({
@@ -782,9 +823,8 @@ void main() {
           SurveyPayout.estimate(arrived, map).potential,
         );
         await show(tester, arrived, map: map, size: const Size(1024, 940));
-        final count = find.byKey(const ValueKey('survey-count'));
-        expect(tester.widget<Text>(count).data, '18');
-        expect(find.byIcon(Icons.campaign), findsNothing);
+        expect(find.byKey(const ValueKey('survey-count')), findsNothing);
+        expect(find.byIcon(Icons.campaign), findsOneWidget);
         expect(find.text('Honk!'), findsOneWidget);
         expect(
           find.text('EDSM body list complete (18 loaded)'),
@@ -1188,8 +1228,8 @@ void main() {
       final partial = find.text(
         'EDSM only lists 1 of 3 bodies for this system.',
       );
-      final count = find.byKey(const ValueKey('survey-count'));
-      expect(tester.widget<Text>(count).data, '3');
+      final honk = find.byIcon(Icons.campaign);
+      expect(honk, findsOneWidget);
       final pulse = find.descendant(
         of: find.byKey(const ValueKey('survey-honk')),
         matching: find.byType(CustomPaint),
@@ -1209,7 +1249,7 @@ void main() {
         ),
       );
       expect(find.text('EDSM body data incomplete (1 loaded)'), findsOneWidget);
-      expect(tester.widget<Text>(count).data, '≥2');
+      expect(honk, findsOneWidget);
       await show(
         tester,
         arrived,
@@ -1222,7 +1262,7 @@ void main() {
         ),
       );
       expect(find.text('EDSM body list complete (1 loaded)'), findsOneWidget);
-      expect(tester.widget<Text>(count).data, '1');
+      expect(honk, findsOneWidget);
       await show(
         tester,
         arrived,
@@ -1233,7 +1273,7 @@ void main() {
           bodies: listed,
         ),
       );
-      expect(tester.widget<Text>(count).data, '≥1');
+      expect(honk, findsOneWidget);
       expect(find.text('EDSM bodies loaded: 1'), findsOneWidget);
       await show(
         tester,
@@ -1424,20 +1464,22 @@ void main() {
           ],
         );
 
-        Future<void> render(final SurveyBody updated) => tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: SurveyView(
-                survey: SystemSurvey(
-                  system: _sys,
-                  honked: true,
-                  bodyCount: 3,
-                  bodies: [second, complete, updated],
+        Future<void> render(final SurveyBody updated, {int? latest}) =>
+            tester.pumpWidget(
+              MaterialApp(
+                home: Scaffold(
+                  body: SurveyView(
+                    survey: SystemSurvey(
+                      system: _sys,
+                      honked: true,
+                      bodyCount: 3,
+                      lastSurfaceBodyId: latest,
+                      bodies: [second, complete, updated],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        );
+            );
         double y(final String panel, final int id) =>
             tester.getTopLeft(find.byKey(ValueKey('survey-$panel-$id'))).dy;
 
@@ -1478,6 +1520,13 @@ void main() {
           expect(y(panel, 2), lessThan(y(panel, 3)));
           expect(y(panel, 3), lessThan(y(panel, 1)));
         }
+
+        // Even a just-completed planet stays on top of the bio list alone.
+        await render(first, latest: 3);
+        await tester.pumpAndSettle();
+        expect(y('bio', 3), lessThan(y('bio', 2)));
+        expect(y('bio', 2), lessThan(y('bio', 1)));
+        expect(y('map', 3), greaterThan(y('map', 2)));
       },
     );
 
@@ -1844,6 +1893,47 @@ void main() {
       expect(find.text('1 of 2 logged in Codex'), findsOneWidget);
       expect(find.text('0 of 2 analysed'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('samples set signal priority independently of Codex progress', (
+      tester,
+    ) async {
+      final t = surveyed()
+        ..apply(oxygenWorld())
+        ..apply(
+          signals(2, 2, [
+            {'Genus': _stratum, 'Genus_Localised': 'Stratum'},
+            {
+              'Genus': r'$Codex_Ent_Bacterial_Genus_Name;',
+              'Genus_Localised': 'Bacterium',
+            },
+          ]),
+        )
+        ..apply(codex(r'$Codex_Ent_Bacterial_09_Technetium_Name;'));
+      final bacterium = find.text('Bacterium Volu - Lime');
+      final stratum = find.text('Stratum');
+      Future<void> check({required bool bacteriumFirst}) async {
+        await show(tester, t.survey);
+        await tester.scrollUntilVisible(bacterium, 160, scrollable: vertical);
+        expect(
+          tester.getTopLeft(bacterium).dy < tester.getTopLeft(stratum).dy,
+          bacteriumFirst,
+        );
+      }
+
+      await check(bacteriumFirst: false); // Codex only, sort by value.
+      t.apply(organic(2, 'Bacterial', 'Log'));
+      await check(bacteriumFirst: true);
+      t.apply(organic(2, 'Bacterial', 'Sample'));
+      await check(bacteriumFirst: true);
+      t.apply(organic(2, 'Stratum', 'Log'));
+      await check(
+        bacteriumFirst: false,
+      ); // Both in progress, higher value first.
+      t.apply(organic(2, 'Stratum', 'Analyse'));
+      await check(bacteriumFirst: true); // 3/3, even without the Codex entry.
+      t.apply(organic(2, 'Bacterial', 'Analyse'));
+      await check(bacteriumFirst: false);
     });
 
     testWidgets('nothing yet, and German', (tester) async {

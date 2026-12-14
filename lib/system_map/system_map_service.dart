@@ -1,41 +1,82 @@
 import 'dart:async';
 
 import 'package:edna/edsm/edsm_api.dart';
+import 'package:edna/edsm/edsm_client.dart' show redactError;
+import 'package:edna/exploration/hyperspace_leg.dart';
+import 'package:edna/exploration/jump_exploration.dart';
+import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 
-/// Keeps `SessionStorage.systemMap` current on the instance which reads the
-/// journal: what the journal says about the system the player is in, plus what
-/// EDSM knows - asked once per system, see [EdsmApi].
-///
-/// Clients do not run this; they take the map over from their server.
-class SystemMapService {
-  SystemMapService({EdsmApi? api}) : _api = api ?? EdsmApi();
+typedef _SystemKey = ({String name, int? address, String? fid});
 
-  static final SystemMapService _instance = SystemMapService();
-  static SystemMapService get instance => _instance;
+/// Independent of the departure system's live tracker. The arrival map can
+/// reuse this request even when the ship arrives before EDSM responds.
+final class _Destination {
+  _Destination(this.leg, this.fid, this.request);
+
+  final HyperspaceLeg leg;
+  final String? fid;
+  final Future<EdsmBodies> request;
+  EdsmBodies? edsm;
+  SystemSurvey? survey;
+  DateTime? lastVisit;
+  bool historyUnavailable = false;
+  int read = 0;
+}
+
+/// Publishes the current journal, local observations and EDSM preview together.
+/// Clients receive the result in their game state.
+class SystemMapService {
+  SystemMapService({EdsmApi? api, this._visited}) : _api = api ?? EdsmApi();
+
+  static final instance = SystemMapService(visited: VisitedSystems.instance);
 
   final EdsmApi _api;
+  final _inFlight = <String, Future<EdsmBodies>>{};
+  final VisitedSystems? _visited;
   SessionStorage? _session;
-  String? _requestedSystem;
+  StreamSubscription<Set<int>>? _changes;
+  _SystemKey? _current;
+  _Destination? _destination;
   EdsmBodies? _edsm;
-  String? _edsmSystem;
+  SystemMap? _stored;
+  int _read = 0;
 
-  /// Starts following [session].
   void start([final SessionStorage? session]) {
     stop();
     _session = session ?? SessionStorage();
     _session!.trackerChanges.addListener(_update);
+    _changes = _visited?.scanChanges.listen((addresses) {
+      final current = _current;
+      if (current != null && addresses.contains(current.address)) {
+        unawaited(_load(current));
+      }
+      final destination = _destination;
+      if (destination != null &&
+          addresses.contains(destination.leg.destinationAddress)) {
+        unawaited(_readDestination(destination));
+      }
+    });
     _update();
   }
 
   void stop() {
     _session?.trackerChanges.removeListener(_update);
+    unawaited(_changes?.cancel());
+    _changes = null;
     _session = null;
-    _requestedSystem = null;
+    _destination = null;
+    _reset();
+  }
+
+  void _reset() {
+    _current = null;
     _edsm = null;
-    _edsmSystem = null;
+    _stored = null;
+    _read++;
   }
 
   void _update() {
@@ -43,37 +84,156 @@ class SystemMapService {
     if (session == null) return;
     final tracker = session.tracker;
     final name = tracker.systemName;
-    if (name == null) {
+    final previous = _destination;
+    final leg = session.isLoading ? null : session.hyperspaceJump;
+    final fid = session.cmdr?.fid;
+    if (leg == null) {
+      _destination = null;
+    } else if (leg != previous?.leg || fid != previous?.fid) {
+      final next = _Destination(leg, fid, _bodies(leg.destination));
+      _destination = next;
+      unawaited(_readDestination(next));
+      unawaited(_fetchDestination(next));
+    }
+    if (name == null || session.isLoading) {
+      _reset();
       session.setSystemMap(null);
       return;
     }
-    // EDSM is asked once for every system the player enters - not for
-    // those the start replays of the journal passes on the way.
-    if (_requestedSystem != name && !session.isLoading) {
-      _requestedSystem = name;
-      _edsm = null;
-      _edsmSystem = null;
-      unawaited(_fetch(name));
+    final key = (
+      name: name,
+      address: tracker.systemAddress,
+      fid: session.cmdr?.fid,
+    );
+    if (_current != key) {
+      _reset();
+      _current = key;
+      unawaited(_load(key));
+      final arriving =
+          previous != null &&
+          previous.leg.destination.toLowerCase() == name.toLowerCase() &&
+          (previous.leg.destinationAddress == null ||
+              key.address == null ||
+              previous.leg.destinationAddress == key.address);
+      unawaited(_fetch(key, arriving ? previous.request : _bodies(name)));
     }
-    final edsm = _edsmSystem == name ? _edsm : null;
+    _publish();
+  }
+
+  void _publish({bool restored = false}) {
+    final session = _session!;
+    final edsm = _edsm;
     session.setSystemMap(
-      tracker.toMap(
+      session.tracker.toMap(
+        stored: _stored,
         edsmBodyCount: edsm?.bodyCount,
         edsmBodies: edsm?.bodies ?? const [],
         edsm: edsm?.status ?? EdsmStatus.unknown,
       ),
+      restored: restored ? session.surveyTracker.survey : null,
     );
   }
 
-  Future<void> _fetch(final String system) async {
-    final answer = await _api.bodies(system);
-    if (_requestedSystem != system || _session == null) return;
-    debugPrint(
-      'E.D.N.A. EDSM: $system: ${answer.status.name}, '
-      '${answer.bodies.length} bodies',
+  Future<void> _load(_SystemKey key) async {
+    final (:name, :address, :fid) = key;
+    final db = _visited;
+    if (address == null || db == null) return;
+    final request = ++_read;
+    try {
+      final rows = await db.scans(address, fid);
+      if (request != _read || key != _current) return;
+      if (rows.bodies.isEmpty && rows.progress.isEmpty) return;
+      _stored = _session!.surveyTracker.restore(name, address, rows);
+      _publish(restored: true);
+    } on Object catch (error, stack) {
+      debugPrint('E.D.N.A. reading scans of $name: $error\n$stack');
+    }
+  }
+
+  // Status.json can clear the jump just before FSDJump arrives. Share any
+  // outstanding lookup across that gap and across a restarted countdown.
+  Future<EdsmBodies> _bodies(String name) {
+    final key = name.toLowerCase();
+    return _inFlight.putIfAbsent(key, () async {
+      try {
+        return await _api.bodies(name);
+      } on Object catch (error) {
+        debugPrint('E.D.N.A. EDSM bodies of $name: ${redactError(error)}');
+        return const EdsmBodies(EdsmStatus.unavailable);
+      } finally {
+        _inFlight.remove(key);
+      }
+    });
+  }
+
+  static EdsmBodies _checked(EdsmBodies answer, int? address) {
+    // The EDSM endpoint uses a name. Do not mix up namesakes.
+    return answer.address != null &&
+            address != null &&
+            answer.address != address
+        ? const EdsmBodies(EdsmStatus.unavailable)
+        : answer;
+  }
+
+  Future<void> _fetch(_SystemKey key, Future<EdsmBodies> request) async {
+    final answer = await request;
+    if (_current != key) return;
+    _edsm = _checked(answer, key.address);
+    _publish();
+  }
+
+  Future<void> _fetchDestination(_Destination target) async {
+    final answer = await target.request;
+    if (_destination != target) return;
+    target.edsm = _checked(answer, target.leg.destinationAddress);
+    _publishDestination(target);
+  }
+
+  Future<void> _readDestination(_Destination target) async {
+    final db = _visited;
+    final address = target.leg.destinationAddress;
+    final fid = target.fid;
+    if (db == null || address == null || fid == null || fid.isEmpty) {
+      target.historyUnavailable = true;
+      _publishDestination(target);
+      return;
+    }
+    final read = ++target.read;
+    try {
+      final (rows, visit) = await (
+        db.scans(address, fid),
+        db.lastVisit(address, fid),
+      ).wait;
+      if (target != _destination || read != target.read) return;
+      final tracker = SurveyTracker(predictSpecies: false);
+      tracker.restore(target.leg.destination, address, rows);
+      target.survey = tracker.survey;
+      target.lastVisit = visit;
+    } on Object catch (error, stack) {
+      if (target != _destination || read != target.read) return;
+      debugPrint('E.D.N.A. reading jump destination: $error\n$stack');
+      target.historyUnavailable = true;
+    }
+    _publishDestination(target);
+  }
+
+  void _publishDestination(_Destination target) {
+    final data = target.edsm;
+    final leg = target.leg;
+    _session!.setJumpExploration(
+      leg,
+      JumpExploration.summarize(
+        SystemMap(
+          name: leg.destination,
+          address: leg.destinationAddress,
+          bodies: data?.bodies ?? const [],
+          bodyCount: data?.bodyCount,
+          edsm: data?.status ?? EdsmStatus.unknown,
+        ),
+        local: target.survey,
+        lastVisit: target.lastVisit,
+        historyUnavailable: target.historyUnavailable,
+      ),
     );
-    _edsm = answer;
-    _edsmSystem = system;
-    _update();
   }
 }

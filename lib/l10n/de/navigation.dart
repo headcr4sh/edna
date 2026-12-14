@@ -1,5 +1,29 @@
 /// German texts, see `tr`: the sections and pages of the navigation.
 const Map<String, String> deNavigation = {
+  'Orrery': 'Orrery',
+  'Show orbit': 'Umlaufbahn anzeigen',
+  'Focus on a body': 'Himmelskörper zentrieren',
+  'Fit system': 'System einpassen',
+  'View from above': 'Ansicht von oben',
+  'Time scale': 'Zeitmaßstab',
+  'Real time': 'Echtzeit',
+  'Paused': 'Pausiert',
+  '1 hour per second': '1 Stunde pro Sekunde',
+  '1 day per second': '1 Tag pro Sekunde',
+  '30 days per second': '30 Tage pro Sekunde',
+  'Return to real time': 'Zurück zur Echtzeit',
+  'Barycentre {id}': 'Baryzentrum {id}',
+  'Positions are estimated from scan times and orbital elements. Bodies are shown to scale above a minimum size when their radius is known.':
+      'Die Positionen sind aus Scanzeitpunkten und Bahnelementen geschätzt. Körper mit bekanntem Radius werden ab einer Mindestgröße maßstäblich dargestellt.',
+  'Double-click a body or barycentre to follow it, or an orbit to frame it.':
+      'Doppelklick auf einen Körper oder ein Baryzentrum folgt ihm. Doppelklick auf eine Umlaufbahn zeigt die ganze Bahn.',
+  'Dashed orbits have no known position. Missing node angles use 0°.':
+      'Gestrichelte Bahnen zeigen Körper mit unbekannter Position. Fehlende Knotenwinkel werden mit 0° angesetzt.',
+  'Scan bodies to reveal their orbits.':
+      'Scanne Himmelskörper, um ihre Umlaufbahnen zu sehen.',
+  'Orbit data incomplete': 'Bahndaten unvollständig',
+  'Body details': 'Details zum Himmelskörper',
+  'Local view': 'Lokale Ansicht',
   '3D rendering is unavailable.': '3D-Darstellung ist nicht verfügbar.',
   'Search systems': 'Systeme suchen',
   'Current Position': 'Aktuelle Position',

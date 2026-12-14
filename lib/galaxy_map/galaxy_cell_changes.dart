@@ -1,6 +1,6 @@
 import 'dart:async';
 
-/// Committed changes to the positioned systems and visits of a galaxy store.
+/// Committed changes to the systems, scans and visits of a galaxy store.
 final class GalaxyCellChanges {
   /// The server forwards only its own database writes.
   static final local = GalaxyCellChanges();
@@ -10,10 +10,12 @@ final class GalaxyCellChanges {
 
   final _events = StreamController<Set<int>>.broadcast();
   final _visits = StreamController<void>.broadcast();
+  final _scans = StreamController<Set<int>>.broadcast();
   int _revision = 0;
 
   Stream<Set<int>> get stream => _events.stream;
   Stream<void> get visits => _visits.stream;
+  Stream<Set<int>> get scans => _scans.stream;
 
   /// Lets a cached sample of the entire galaxy detect committed changes.
   int get revision => _revision;
@@ -25,4 +27,10 @@ final class GalaxyCellChanges {
   }
 
   void publishVisits() => _visits.add(null);
+
+  void publishScans(final Set<int> addresses) {
+    if (addresses.isNotEmpty && _scans.hasListener) {
+      _scans.add(Set.unmodifiable(addresses));
+    }
+  }
 }

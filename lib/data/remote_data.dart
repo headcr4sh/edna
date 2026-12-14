@@ -18,6 +18,8 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.galnet => const Duration(minutes: 15),
   DataKind.edsmSearch => const Duration(days: 1),
   DataKind.edsmSystem => const Duration(days: 7),
+  // EdsmApi already caches these and refreshes incomplete lists sooner.
+  DataKind.edsmBodies => Duration.zero,
   // Commanders change rank now and then; EDSM is asked once an hour at most.
   DataKind.edsmCommander => const Duration(minutes: 60),
   // Commanders move: a position is old news soon.
@@ -39,7 +41,9 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.edcasTick => const Duration(minutes: 30),
   // Live queries against the server's own data. Never copy them into the
   // persistent response cache, which can outlive a change of server.
-  DataKind.logs || DataKind.galaxyStars => Duration.zero,
+  DataKind.logs ||
+  DataKind.galaxyStars ||
+  DataKind.systemScans => Duration.zero,
 };
 
 /// Where data of the internet comes from, on servers and clients alike.
@@ -103,6 +107,9 @@ class RemoteData {
   /// otherwise from the source - and from an outdated cache entry if the
   /// source cannot be reached. Throws if there is nothing at all.
   Future<Object?> get(final DataKind kind, final Map<String, Object?> params) {
+    // A previous request may belong to another active commander or have
+    // started before a new scan was committed.
+    if (kind == DataKind.systemScans) return _fetch(kind, params);
     final within = scope?.call(kind, params);
     final key =
         '${kind.name}:${jsonEncode(params)}${within == null ? '' : ':$within'}';

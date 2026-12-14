@@ -1,5 +1,6 @@
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord;
+import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart';
 
 /// What the player journal says about the bodies of the system the player is in:
@@ -15,7 +16,7 @@ class SystemTracker {
   int? _bodyCount;
   bool _allBodiesFound = false;
   final Map<String, SystemBody> _bodies = {};
-  final _observedRings = <(String, String), Map<String, BodyRing>>{};
+  final _observedRings = <(Object, String), Map<String, BodyRing>>{};
 
   /// The name of the current system, `null` while no event told.
   String? get systemName => _name;
@@ -65,7 +66,10 @@ class SystemTracker {
         return _observeRing(json, true);
       case 'Scan' || 'ScanBaryCentre':
         if (!_inSystem(json)) return false;
-        final body = SystemBody.fromScan(json);
+        final body = SystemBody.fromScan(
+          json,
+          scannedByPlayer: !isBeaconScan(json),
+        );
         if (body == null) {
           final mapped = json['WasMapped'];
           return _observeRing(json, mapped is bool ? mapped : null);
@@ -96,7 +100,7 @@ class SystemTracker {
     final owner = ringOwnerName(name);
     if (owner == null) return false;
     final rings = _observedRings.putIfAbsent((
-      _name!,
+      _address ?? _name!,
       owner.toLowerCase(),
     ), () => {});
     final key = name.toLowerCase();
@@ -113,6 +117,7 @@ class SystemTracker {
 
   /// The current journal data augmented by the available EDSM bodies.
   SystemMap? toMap({
+    final SystemMap? stored,
     final Iterable<SystemBody> edsmBodies = const [],
     final int? edsmBodyCount,
     final EdsmStatus edsm = EdsmStatus.unknown,
@@ -122,11 +127,17 @@ class SystemTracker {
     return SystemMap(
       name: name,
       address: _address,
-      bodyCount: _bodyCount ?? edsmBodyCount,
-      allBodiesFound: _allBodiesFound,
+      bodyCount: _bodyCount ?? stored?.bodyCount ?? edsmBodyCount,
+      allBodiesFound: _allBodiesFound || stored?.allBodiesFound == true,
       bodies: [
-        for (final body in SystemMap.mergeBodies(edsmBodies, _bodies.values))
-          if (_observedRings[(name, body.name.toLowerCase())] case final rings?)
+        for (final body in SystemMap.mergeBodies(
+          edsmBodies,
+          stored == null
+              ? _bodies.values
+              : SystemMap.mergeBodies(stored.bodies, _bodies.values),
+        ))
+          if (_observedRings[(_address ?? name, body.name.toLowerCase())]
+              case final rings?)
             body.merge(
               SystemBody(
                 id: body.id,
