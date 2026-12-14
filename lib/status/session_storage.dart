@@ -1007,6 +1007,11 @@ class SessionStorage with ChangeNotifier {
   /// `null` while the game is not known to run. Announced via mDNS.
   final ValueNotifier<String?> gameVersion = ValueNotifier<String?>(null);
 
+  /// The file header and the `LoadGame` of the running game, `null` while
+  /// none is known: what `Telemetry` tells of the game.
+  PlayerJournalFileheaderEventRecord? fileheader;
+  PlayerJournalLoadGameEventRecord? loadGame;
+
   bool _isGameRunning = true;
   bool get isGameRunning => _isGameRunning;
 
@@ -1443,6 +1448,8 @@ class SessionStorage with ChangeNotifier {
         _isGameRunning = false;
         _hyperspace.clear();
         gameVersion.value = null;
+        fileheader = null;
+        loadGame = null;
         notifyListeners();
       },
     );
@@ -1467,6 +1474,8 @@ class SessionStorage with ChangeNotifier {
     _isGameRunning = false;
     _hyperspace.clear();
     gameVersion.value = null;
+    fileheader = null;
+    loadGame = null;
     wingTracker.clear();
     _setWing(null);
     notifyListeners();
@@ -1620,6 +1629,10 @@ class SessionStorage with ChangeNotifier {
     if (!_isLoading) _watchGameProcess();
     if (event is PlayerJournalFileheaderEventRecord) {
       gameVersion.value = event.gameVersion;
+      fileheader = event;
+      loadGame = null;
+    } else if (event is PlayerJournalLoadGameEventRecord) {
+      loadGame = event;
     }
 
     // While catching up, those listening hear of it once at the end, see
@@ -1967,6 +1980,8 @@ class SessionStorage with ChangeNotifier {
     _setChat(const []);
     ServerStatus.instance.applyFromServer(null);
     gameVersion.value = null;
+    fileheader = null;
+    loadGame = null;
     galaxyMap = null;
     _galaxyMapJson = null;
     systemMap = null;

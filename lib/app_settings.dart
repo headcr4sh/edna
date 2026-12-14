@@ -49,6 +49,11 @@ const _eddnSendDataSinceKey = 'eddn.sendDataSince';
 const _eddnQueueKey = 'eddn.queue';
 const _mcpEnabledKey = 'mcp.enabled';
 const _edcasFetchDataKey = 'edcas.fetchData';
+const _telemetryEnabledKey = 'telemetry.enabled';
+const _telemetryEndpointKey = 'telemetry.endpoint';
+const _telemetryHeadersKey = 'telemetry.headers';
+const _telemetryLogsKey = 'telemetry.logs';
+const _telemetryMetricsKey = 'telemetry.metrics';
 const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _mcpTokenKey = 'mcp.token';
@@ -66,6 +71,7 @@ const settingsSecretKeys = [
   _inaraApiKey,
   _edsmApiKey,
   _mcpTokenKey,
+  _telemetryHeadersKey,
 ];
 
 class EdnaAppSettings with ChangeNotifier {
@@ -755,6 +761,57 @@ class EdnaAppSettings with ChangeNotifier {
   set edcasFetchData(final bool enabled) {
     if (!_isInitialized) return;
     _save([_preferences.setBool(_edcasFetchDataKey, enabled)]);
+  }
+
+  /// Whether a server instance sends telemetry to an OpenTelemetry
+  /// endpoint of the player's, see `Telemetry`. Off until they turn it on.
+  bool get telemetryEnabled => _isInitialized
+      ? _preferences.getBool(_telemetryEnabledKey) ?? false
+      : false;
+
+  set telemetryEnabled(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_telemetryEnabledKey, enabled)]);
+  }
+
+  /// The base address of the OTLP/HTTP endpoint, empty for the default, see
+  /// `Telemetry.endpoint`.
+  String get telemetryEndpoint =>
+      _isInitialized ? _preferences.getString(_telemetryEndpointKey) ?? '' : '';
+
+  set telemetryEndpoint(final String endpoint) {
+    if (!_isInitialized) return;
+    _save([
+      endpoint.isEmpty
+          ? _preferences.remove(_telemetryEndpointKey)
+          : _preferences.setString(_telemetryEndpointKey, endpoint),
+    ]);
+  }
+
+  /// The headers sent with every export, as `OTEL_EXPORTER_OTLP_HEADERS`
+  /// has them: `key=value,key=value`. A secret: they carry credentials.
+  String get telemetryHeaders => Secrets.instance[_telemetryHeadersKey] ?? '';
+
+  set telemetryHeaders(final String headers) =>
+      _secret(_telemetryHeadersKey, headers.isEmpty ? null : headers);
+
+  /// Whether the log is sent, once telemetry is on.
+  bool get telemetryLogs =>
+      _isInitialized ? _preferences.getBool(_telemetryLogsKey) ?? true : true;
+
+  set telemetryLogs(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_telemetryLogsKey, enabled)]);
+  }
+
+  /// Whether the metrics are sent, once telemetry is on.
+  bool get telemetryMetrics => _isInitialized
+      ? _preferences.getBool(_telemetryMetricsKey) ?? true
+      : true;
+
+  set telemetryMetrics(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_telemetryMetricsKey, enabled)]);
   }
 
   void _save(final List<Future<bool>> writes) {

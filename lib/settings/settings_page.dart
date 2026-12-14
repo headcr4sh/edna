@@ -1,4 +1,7 @@
-import 'package:edna/l10n/dates.dart' show TimeDisplay, formatDate;
+import 'package:edna/l10n/dates.dart'
+    show TimeDisplay, formatDate, formatDateTime;
+import 'package:edna/host_environment.dart' show HostEnvironment;
+import 'package:edna/telemetry/telemetry.dart' show Telemetry;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -264,6 +267,30 @@ class _SettingsPageState extends State<SettingsPage> {
                 'and changes nothing. Off until you switch it on.',
               ),
               build: _aiPanels,
+            ),
+          // Only a server instance sends telemetry, see `Telemetry`.
+          if (server)
+            PreferenceCategory(
+              id: 'telemetry',
+              icon: Icons.insights,
+              title: tr('Telemetry'),
+              subtitle: 'OpenTelemetry',
+              explanation: tr(
+                'For those who watch their computers with OpenTelemetry: '
+                'E.D.N.A. sends its log and its state to your collector, '
+                'next to everything else you watch there. Nothing goes to the '
+                'developers of E.D.N.A. or to anyone else. Off until you '
+                'switch it on.',
+              ),
+              credits: const [
+                ThirdPartyCredit(
+                  name: 'OpenTelemetry',
+                  author: 'The OpenTelemetry Authors (CNCF)',
+                  license: 'OTLP, Apache-2.0',
+                  url: 'https://opentelemetry.io',
+                ),
+              ],
+              build: _telemetryPanels,
             ),
           // Every device keeps its own: whichever the player would call for
           // help from.
@@ -1101,6 +1128,140 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             );
           },
+        ),
+      ],
+    ),
+  ];
+
+  List<Widget> _telemetryPanels() => [
+    const _NoCredentialStore(),
+    PreferenceGroup(
+      title: 'OTLP/HTTP',
+      children: [
+        ListenableBuilder(
+          listenable: Telemetry.instance,
+          builder: (final BuildContext context, final Widget? _) {
+            final telemetry = Telemetry.instance;
+            return _SettingTile(
+              leading: const Icon(Icons.insights),
+              title: tr('Send telemetry'),
+              value: !_settings.telemetryEnabled
+                  ? null
+                  : telemetry.error != null
+                  ? tr('Failed: {error}', {'error': telemetry.error})
+                  : telemetry.lastSent != null
+                  ? tr('Sent at {time}', {
+                      'time': formatDateTime(
+                        telemetry.lastSent!,
+                        seconds: true,
+                      ),
+                    })
+                  : tr('Not sent yet'),
+              description: Text(
+                tr(
+                  'Sends to an OpenTelemetry endpoint of yours, such as a '
+                  'collector, with OTLP over HTTP, as JSON.',
+                ),
+              ),
+              trailing: Switch(
+                key: const ValueKey('telemetry-enabled'),
+                value: _settings.telemetryEnabled,
+                onChanged: (final bool enabled) => setState(() {
+                  _settings.telemetryEnabled = enabled;
+                }),
+              ),
+            );
+          },
+        ),
+        _SettingTile(
+          leading: const Icon(Icons.dns_outlined),
+          title: tr('Endpoint'),
+          value: _settings.telemetryEndpoint.isNotEmpty
+              ? _settings.telemetryEndpoint
+              : (HostEnvironment.variable('OTEL_EXPORTER_OTLP_ENDPOINT') ??
+                        Telemetry.defaultEndpoint) +
+                    tr(' (default)'),
+          description: Text(
+            tr(
+              'The base address: logs go to /v1/logs, metrics to '
+              '/v1/metrics. Left empty, OTEL_EXPORTER_OTLP_ENDPOINT or '
+              '{endpoint}.',
+              {'endpoint': Telemetry.defaultEndpoint},
+            ),
+          ),
+          onTap: () => _showTextDialog(
+            title: tr('Endpoint'),
+            hint: Telemetry.defaultEndpoint,
+            value: _settings.telemetryEndpoint,
+            problem: (final String value) =>
+                value.isEmpty || Telemetry.isEndpoint(value)
+                ? null
+                : tr('Not an http or https address: {url}', {'url': value}),
+            save: (final String value) => _settings.telemetryEndpoint = value,
+          ),
+        ),
+        _SettingTile(
+          leading: const Icon(Icons.key_outlined),
+          title: tr('Headers'),
+          value: _settings.telemetryHeaders.isNotEmpty
+              ? tr('Configured')
+              : tr('Not configured'),
+          description: Text(
+            tr(
+              'Sent with every export, such as the credentials of the '
+              'endpoint: key=value pairs separated by commas, as in '
+              'OTEL_EXPORTER_OTLP_HEADERS. Left empty, that variable.',
+            ),
+          ),
+          onTap: () => _showTextDialog(
+            title: tr('Headers'),
+            hint: 'Authorization=Bearer …',
+            value: _settings.telemetryHeaders,
+            obscure: true,
+            save: (final String value) => _settings.telemetryHeaders = value,
+          ),
+        ),
+      ],
+    ),
+    PreferenceGroup(
+      title: tr('Signals'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.receipt_long_outlined),
+          title: tr('Logs'),
+          description: Text(
+            tr(
+              'Every entry of the log from the moment telemetry is switched '
+              'on: what E.D.N.A. says and its requests to other services, as '
+              'the debug page shows them, keys and tokens blanked out.',
+            ),
+          ),
+          trailing: Switch(
+            key: const ValueKey('telemetry-logs'),
+            value: _settings.telemetryLogs,
+            onChanged: (final bool enabled) => setState(() {
+              _settings.telemetryLogs = enabled;
+            }),
+          ),
+        ),
+        _SettingTile(
+          leading: const Icon(Icons.speed_outlined),
+          title: tr('Metrics'),
+          description: Text(
+            tr(
+              'edna.info, once a minute: the version and installation of '
+              'E.D.N.A., the operating system, and the version, build, '
+              'language and mode of the running game. Nothing about your '
+              'commander.',
+            ),
+          ),
+          trailing: Switch(
+            key: const ValueKey('telemetry-metrics'),
+            value: _settings.telemetryMetrics,
+            onChanged: (final bool enabled) => setState(() {
+              _settings.telemetryMetrics = enabled;
+            }),
+          ),
         ),
       ],
     ),

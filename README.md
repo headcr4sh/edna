@@ -45,6 +45,9 @@ same data.
 - **AI assistants (opt-in, server only):** a read-only MCP server on this
   computer, so that an assistant such as Claude can answer questions about
   your game. See [doc/mcp.md](doc/mcp.md).
+- **Telemetry (opt-in, server only):** logs and an `edna.info` metric for an
+  [OpenTelemetry](https://opentelemetry.io) collector of your own, over
+  OTLP/HTTP. See [doc/opentelemetry.md](doc/opentelemetry.md).
 
 E.D.N.A. gets its data from the game, the Frontier Companion API and
 community services: [EDSM](https://www.edsm.net), [Inara](https://inara.cz),
