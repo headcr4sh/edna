@@ -72,6 +72,17 @@ flutter test
 
 ## Linux
 
+The Flatpak, with updates, from the repository of the website (rebuilt from
+the latest release whenever the website is published, see
+`tool/flatpak_repo.sh`):
+
+```sh
+flatpak install https://headcr4sh.github.io/edna/repo/edna.flatpakref
+```
+
+`https://headcr4sh.github.io/edna/repo/edna.flatpakrepo` adds just the
+repository. The runtime comes from Flathub.
+
 E.D.N.A. runs once per desktop session: starting it again (from the
 launcher or with `edna` in a terminal) brings the running window to the
 front. The .deb and .rpm install the `edna` command. A Flatpak can only put

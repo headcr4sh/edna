@@ -20,6 +20,7 @@ cd "$(dirname "$0")/.."
 
 APP_ID=com.cathive.edna
 PKG=linux/packaging
+FLATPAK_REPO=https://headcr4sh.github.io/edna/repo/
 BUNDLE=${BUNDLE:-build/linux/x64/release/bundle}
 VERSION=${VERSION:-$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)}
 RELEASE=${RELEASE:-1}
@@ -117,8 +118,15 @@ flatpak_package() {
   flatpak-builder --force-clean --disable-rofiles-fuse \
     --state-dir="$WORK/flatpak-state" \
     --repo="$WORK/flatpak-repo" "$WORK/flatpak-build" "$WORK/$APP_ID.yml"
+  # Installed from the bundle, E.D.N.A. is updated from the repository of
+  # the website (see tool/flatpak_repo.sh), once its key is known.
+  local origin=()
+  if [ -f "$PKG/$APP_ID.gpg" ]; then
+    origin=(--repo-url="$FLATPAK_REPO" --gpg-keys="$PKG/$APP_ID.gpg")
+  fi
   flatpak build-bundle "$WORK/flatpak-repo" "$OUT/$NAME.flatpak" "$APP_ID" \
-    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+    "${origin[@]}"
 }
 
 for f in "${formats[@]}"; do
