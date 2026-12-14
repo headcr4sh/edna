@@ -126,21 +126,11 @@ List<List<Object?>> _systems(
   if (query['prefix'] case final String text) {
     final prefix = text.trim();
     if (prefix.isEmpty || prefix.length > 200) return const [];
-    final runes = prefix.runes.toList();
-    // Binary range on system_name. A literal prefix can contain SQL wildcard
-    // characters and still use the same index as an exact name.
-    while (runes.isNotEmpty && runes.last == 0x10ffff) {
-      runes.removeLast();
-    }
-    if (runes.isEmpty) {
-      return db.select('${fields}name >= ? ORDER BY name, address LIMIT 12', [
-        prefix,
-      ]).rows;
-    }
-    runes.last += runes.last == 0xd7ff ? 0x801 : 1;
+    // Bound the prefix in both old BINARY and new NOCASE indexes. Incrementing
+    // the last letter fails for Z because NOCASE sorts '[' before 'Z'.
     return db.select(
       '${fields}name >= ? AND name < ? ORDER BY name, address LIMIT 12',
-      [prefix, String.fromCharCodes(runes)],
+      [prefix, '$prefix\u{10ffff}'],
     ).rows;
   }
   if (query['nearest'] case [

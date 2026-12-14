@@ -541,6 +541,7 @@ void main() {
             for (final sql in [
               'CREATE TABLE system (address INTEGER PRIMARY KEY, name TEXT NOT NULL, '
                   'x REAL, y REAL, z REAL, cell INTEGER, star_class TEXT)',
+              'CREATE INDEX system_name ON system (name)',
               'CREATE TABLE commander (id INTEGER PRIMARY KEY, fid TEXT NOT NULL UNIQUE, name TEXT)',
               'CREATE TABLE visit (commander_id INTEGER, system_address INTEGER, at INTEGER, '
                   'PRIMARY KEY (commander_id, system_address, at)) WITHOUT ROWID',
@@ -583,6 +584,10 @@ void main() {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
           4,
+        );
+        expect(
+          (await db.rawQuery('PRAGMA index_xinfo(system_name)')).first['coll'],
+          'BINARY',
         );
         expect(
           await db.query(
