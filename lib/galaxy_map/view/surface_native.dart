@@ -73,6 +73,22 @@ const _cornerBuffer = gpu.VertexBuffer(
   ],
 );
 
+const _regionLayout = gpu.VertexLayout(
+  buffers: [
+    _cornerBuffer,
+    gpu.VertexBuffer(
+      strideInBytes: 16,
+      stepMode: gpu.VertexStepMode.instance,
+      attributes: [
+        gpu.VertexAttribute(
+          name: 'segment',
+          format: gpu.VertexFormat.float32x4,
+        ),
+      ],
+    ),
+  ],
+);
+
 const _starLayout = gpu.VertexLayout(
   buffers: [
     _cornerBuffer,
@@ -132,6 +148,7 @@ class _Renderer {
           vertexLayout: switch (name) {
             'Stars' => _starLayout,
             'Overview' => _overviewLayout,
+            'Regions' => _regionLayout,
             _ => null,
           },
         ),
@@ -152,6 +169,11 @@ class _Renderer {
     sourceColorBlendFactor: gpu.BlendFactor.sourceAlpha,
   );
   final _alpha = gpu.ColorBlendEquation();
+  final _firstStroke = gpu.StencilConfig(
+    compareFunction: gpu.CompareFunction.equal,
+    depthStencilPassOperation: gpu.StencilOperation.incrementClamp,
+  );
+  final _noStencil = gpu.StencilConfig();
   late final gpu.UniformSlot _nebulaSlot;
   final _nebulaSampler = gpu.SamplerOptions(
     minFilter: gpu.MinMagFilter.linear,
@@ -160,6 +182,7 @@ class _Renderer {
   gpu.Texture? _nebulaTexture;
   gpu.GpuImageSurface? _surface;
   gpu.Texture? _multisample;
+  gpu.Texture? _regionStencil;
 
   gpu.BufferView _buffer(final Float32List data) {
     final cached = _buffers[data];
@@ -187,6 +210,16 @@ class _Renderer {
         enableRenderTargetUsage: false,
       )..overwrite(ByteData.sublistView(atlas.pixels));
     }
+    // Impeller caches framebuffer attachments with the colour texture.
+    // Keep them stable through zooms and release the mask with the layer.
+    final useStencil =
+        scene.regionBoundaries != null &&
+        context.defaultDepthStencilFormat != gpu.PixelFormat.unknown;
+    if (useStencil != (_regionStencil != null)) {
+      _surface = null;
+      _multisample = null;
+      _regionStencil = null;
+    }
     final surface = _surface ??= context.createImageSurface(
       scene.width,
       scene.height,
@@ -194,6 +227,7 @@ class _Renderer {
     if (scene.width != surface.width || scene.height != surface.height) {
       surface.resize(scene.width, scene.height);
       _multisample = null;
+      _regionStencil = null;
     }
     if (context.doesSupportOffscreenMSAA) {
       _multisample ??= context.createTexture(
@@ -202,6 +236,16 @@ class _Renderer {
         scene.height,
         format: surface.format,
         sampleCount: 4,
+        enableShaderReadUsage: false,
+      );
+    }
+    if (useStencil) {
+      _regionStencil ??= context.createTexture(
+        gpu.StorageMode.deviceTransient,
+        scene.width,
+        scene.height,
+        format: context.defaultDepthStencilFormat,
+        sampleCount: _multisample == null ? 1 : 4,
         enableShaderReadUsage: false,
       );
     }
@@ -217,6 +261,9 @@ class _Renderer {
                 ? gpu.StoreAction.store
                 : gpu.StoreAction.multisampleResolve,
           ),
+          depthStencilAttachment: _regionStencil != null
+              ? gpu.DepthStencilAttachment(texture: _regionStencil!)
+              : null,
         ),
       );
       _uniforms.reset();
@@ -225,6 +272,11 @@ class _Renderer {
         final program = _pipelines[layer.shader]!;
         pass.clearBindings();
         pass.bindPipeline(program.pipeline);
+        if (useStencil && scene.fadingRegions) {
+          pass.setStencilConfig(
+            layer == GalaxyLayer.regions ? _firstStroke : _noStencil,
+          );
+        }
         pass.bindUniform(
           program.slot,
           _uniforms.emplace(ByteData.sublistView(uniforms)),

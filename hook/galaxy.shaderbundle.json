@@ -5,6 +5,8 @@
   "NebulaFragment": {"type": "fragment", "file": "assets/galaxy/nebula.frag"},
   "GridVertex": {"type": "vertex", "file": "assets/galaxy/grid.vert"},
   "GridFragment": {"type": "fragment", "file": "assets/galaxy/grid.frag"},
+  "RegionsVertex": {"type": "vertex", "file": "assets/galaxy/regions.vert"},
+  "RegionsFragment": {"type": "fragment", "file": "assets/galaxy/regions.frag"},
   "OverviewVertex": {"type": "vertex", "file": "assets/galaxy/overview.vert"},
   "OverviewFragment": {"type": "fragment", "file": "assets/galaxy/overview.frag"},
   "StarsVertex": {"type": "vertex", "file": "assets/galaxy/stars.vert"},

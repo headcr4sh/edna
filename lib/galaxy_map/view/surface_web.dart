@@ -90,6 +90,7 @@ class _Renderer {
                 antialias: true,
                 alpha: false,
                 depth: false,
+                stencil: true,
               ),
             )
             as _GL?;
@@ -136,6 +137,8 @@ class _Renderer {
       if (name == 'Stars') {
         gl.bindAttribLocation(program, 1, 'positionTime');
         gl.bindAttribLocation(program, 2, 'starColor');
+      } else if (name == 'Regions') {
+        gl.bindAttribLocation(program, 1, 'segment');
       }
     }
     gl.linkProgram(program);
@@ -209,6 +212,11 @@ class _Renderer {
     if (canvas.width != scene.width) canvas.width = scene.width;
     if (canvas.height != scene.height) canvas.height = scene.height;
     gl.viewport(0, 0, scene.width, scene.height);
+    if (scene.fadingRegions) {
+      gl.clear(_GL.STENCIL_BUFFER_BIT);
+      gl.stencilFunc(_GL.EQUAL, 0, 0xff);
+      gl.stencilOp(_GL.KEEP, _GL.KEEP, _GL.INCR);
+    }
     gl.enableVertexAttribArray(0);
     scene.draw((final layer, final vertices, final count, final uniforms) {
       gl.useProgram(_programs[layer.shader]);
@@ -233,17 +241,23 @@ class _Renderer {
       final lines = layer == GalaxyLayer.grid;
       _bind(lines ? vertices : quad);
       gl.vertexAttribPointer(0, lines ? 4 : 2, _GL.FLOAT, false, 0, 0);
-      if (layer == GalaxyLayer.systems) {
+      if (layer.instanced) {
+        final stars = layer == GalaxyLayer.systems;
+        final mask = layer == GalaxyLayer.regions && scene.fadingRegions;
+        if (mask) gl.enable(_GL.STENCIL_TEST);
         _bind(vertices);
         gl.enableVertexAttribArray(1);
-        gl.enableVertexAttribArray(2);
-        gl.vertexAttribPointer(1, 4, _GL.FLOAT, false, 28, 0);
-        gl.vertexAttribPointer(2, 3, _GL.FLOAT, false, 28, 16);
+        gl.vertexAttribPointer(1, 4, _GL.FLOAT, false, stars ? 28 : 16, 0);
         gl.vertexAttribDivisor(1, 1);
-        gl.vertexAttribDivisor(2, 1);
+        if (stars) {
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 3, _GL.FLOAT, false, 28, 16);
+          gl.vertexAttribDivisor(2, 1);
+        }
         gl.drawArraysInstanced(_GL.TRIANGLE_STRIP, 0, 4, count);
+        if (mask) gl.disable(_GL.STENCIL_TEST);
         gl.disableVertexAttribArray(1);
-        gl.disableVertexAttribArray(2);
+        if (stars) gl.disableVertexAttribArray(2);
       } else {
         gl.drawArrays(lines ? _GL.LINES : _GL.TRIANGLE_STRIP, 0, count);
       }

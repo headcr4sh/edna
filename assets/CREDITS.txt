@@ -98,7 +98,7 @@
   source: https://github.com/kayahr/edmap
   author: Klaus Reimer
   license: no licence stated
-- filename: galaxy/regions/RegionMapData.json (Codex region boundaries)
+- filename: galaxy/regions/RegionMapData.json and galaxy/regions/borders.bin (Codex regions and display lines fitted by E.D.N.A.)
   source: https://github.com/klightspeed/EliteDangerousRegionMap/blob/6c1191a58e1e593966f44f16235ab39d1ad24d84/RegionMapData.json
   author: Ben Peddell
   license: MIT (Copyright (c) 2020 Ben Peddell, see licenses/EliteDangerousRegionMap.txt)

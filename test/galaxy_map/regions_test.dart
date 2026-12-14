@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:edna/galaxy_map/view/annotations.dart';
@@ -20,37 +21,58 @@ void main() {
     expect(regions.regionAt((x: -49000, y: 0, z: -24000)), isNull);
     expect(regions.regionAt((x: 0, y: 0, z: -50000)), isNull);
     expect(regions.regionAt((x: 51000, y: 0, z: 0)), isNull);
+    // This raster cell lies just outside the fitted display arc.
+    expect(regions.regionAt((x: -42706, y: 0, z: 8984)), "Aquila's Halo");
+    expect(regions.regionAt((x: -42756, y: 0, z: 8984)), isNull);
   });
 
-  test('each edge separates different regions and is drawn once', () {
+  test('display lines join up and trace each raster boundary once', () {
     final lines = regions.vertices;
-    final segments = <(double, double, double, double)>{};
-    for (var i = 0; i < lines.length; i += 8) {
-      final x = lines[i], z = lines[i + 2];
-      final right = lines[i + 4], top = lines[i + 6];
-      final mx = (x + right) / 2, mz = (z + top) / 2;
-      final dx = x == right ? 1.0 : 0.0, dz = z == top ? 1.0 : 0.0;
-      if (dx == dz ||
-          lines[i + 1] != 0 ||
-          lines[i + 5] != 0 ||
-          lines[i + 3] != 2 ||
-          lines[i + 7] != 2 ||
-          !segments.add((x, z, right, top)) ||
-          regions.regionAt((x: mx - dx, y: 0, z: mz - dz)) ==
-              regions.regionAt((x: mx + dx, y: 0, z: mz + dz))) {
-        fail('Invalid or duplicate boundary ($x, $z) to ($right, $top)');
+    final neighbors = <Offset, Set<Offset>>{};
+    for (var i = 0; i < lines.length; i += 4) {
+      final a = Offset(lines[i], lines[i + 1]);
+      final b = Offset(lines[i + 2], lines[i + 3]);
+      if (a == b ||
+          !(neighbors[a] ??= {}).add(b) ||
+          !(neighbors[b] ??= {}).add(a)) {
+        fail('Invalid or duplicate boundary $a to $b');
+      }
+
+      // The original IDs must change within one raster cell of the line.
+      final center = (a + b) / 2;
+      final nearby = {
+        for (final dx in [-50, 0, 50])
+          for (final dz in [-50, 0, 50])
+            regions.regionAt((x: center.dx + dx, y: 0, z: center.dy + dz)),
+      };
+      if (nearby.length < 2) {
+        fail('No raster boundary near $center');
       }
     }
-    expect(segments, isNotEmpty);
+    expect(neighbors.values.every((edges) => edges.length >= 2), isTrue);
+
+    // The junction at the outer edge of Aquila's Halo has a straight
+    // crossbar and a perpendicular arc, even at high magnification.
+    final junction = neighbors.keys.singleWhere(
+      (p) => (p - const Offset(-42189, 7799)).distance < 1,
+    );
+    final directions = [
+      for (final p in neighbors[junction]!) (p - junction).direction,
+    ]..sort();
+    expect(directions, hasLength(3));
+    expect(directions[2] - directions[1], closeTo(math.pi / 2, 0.005));
+    expect(directions[1] - directions[0], closeTo(math.pi, 0.001));
   });
 
-  test('boundaries add one optional draw to the existing GPU grid pass', () {
-    final camera = OrbitCamera();
+  test('opaque outlines precede the centre lines on the same plane', () {
+    final camera = OrbitCamera()
+      ..topView(const Size(1280, 720), animate: false);
     addTearDown(camera.dispose);
-    final view = camera.view(const Size(1280, 720));
-    final grid = GalaxyGrid(view);
-    List<GalaxyLayer> draw(final bool enabled) {
+    List<GalaxyLayer> draw(final bool enabled, {double planeY = 0}) {
+      final view = camera.view(const Size(1280, 720));
+      final grid = GalaxyGrid(view);
       final layers = <GalaxyLayer>[];
+      final passes = <double>[];
       GalaxyFrame(
         view: view,
         grid: grid,
@@ -60,20 +82,84 @@ void main() {
         systems: [],
       ).draw((layer, vertices, count, uniforms) {
         layers.add(layer);
-        if (vertices == regions.vertices) {
+        if (layer == GalaxyLayer.regions) {
+          expect(vertices, same(regions.vertices));
           expect(count, regions.vertices.length ~/ 4);
-          expect(uniforms[24], grid.radius);
+          passes.add(uniforms[24]);
           expect(uniforms[25], 1);
+          expect(uniforms[26], planeY - view.focus.y);
+          expect(
+            uniforms[27],
+            closeTo(view.size.height * view.focalLength / 2, 0.001),
+          );
         }
       });
+      expect(passes, enabled ? [0, 1] : isEmpty);
       return layers;
     }
 
     expect(draw(false), [GalaxyLayer.background, GalaxyLayer.grid]);
-    expect(draw(true), [...draw(false), GalaxyLayer.grid]);
+    final withBorders = [
+      GalaxyLayer.background,
+      GalaxyLayer.regions,
+      GalaxyLayer.regions,
+      GalaxyLayer.grid,
+    ];
+    for (final (focusY, planeY) in _planeHeights) {
+      camera.move(0, 0, focusY - camera.focus.y);
+      expect(draw(true, planeY: planeY), withBorders);
+    }
   });
 
-  testWidgets('labels stay on Y=0 in their regions and clear controls', (
+  test('the two strokes fade together and disappear at local scales', () {
+    // Framing of the Aquila's Halo / Errant Marches junction in the game.
+    List<double> strokes(double distance, Size size, double dpr) {
+      final camera = OrbitCamera(
+        pose: (
+          focus: (x: -39796, y: 1061, z: 10385),
+          azimuth: 0.409,
+          elevation: 1.358,
+          distance: distance,
+        ),
+      );
+      addTearDown(camera.dispose);
+      final view = camera.view(size);
+      final passes = <double>[];
+      final opacity = <double>[];
+      final frame = GalaxyFrame(
+        view: view,
+        grid: GalaxyGrid(view),
+        regionBoundaries: regions.vertices,
+        dpr: dpr,
+        seconds: 0,
+        systems: [],
+      );
+      frame.draw((layer, vertices, count, uniforms) {
+        if (layer != GalaxyLayer.regions) return;
+        passes.add(uniforms[24]);
+        opacity.add(uniforms[25]);
+      });
+      if (frame.fadingRegions) expect(passes, [1, 0]);
+      return opacity;
+    }
+
+    for (final (size, dpr) in [
+      (const Size(2560, 1440), 1.0),
+      (const Size(900, 600), 2.0),
+    ]) {
+      expect(strokes(18000, size, dpr), [1, 1]);
+      final middle = strokes(14000, size, dpr);
+      expect(middle, hasLength(2));
+      expect(middle, everyElement(inInclusiveRange(0.5, 0.75)));
+      final faint = strokes(11313, size, dpr);
+      expect(faint, hasLength(2));
+      expect(faint, everyElement(closeTo(0.22, 0.01)));
+      expect(strokes(8400, size, dpr), isEmpty);
+      expect(strokes(24, size, dpr), isEmpty);
+    }
+  });
+
+  testWidgets('labels follow the bounded region plane and clear controls', (
     tester,
   ) async {
     // Leave room for all 42 names, even in the test font.
@@ -83,7 +169,7 @@ void main() {
     addTearDown(camera.dispose);
     addTearDown(cache.dispose);
     final anchors = <String, GalaxyPoint>{};
-    int paint({final List<Rect> controls = const []}) {
+    int paint({final double planeY = 0, final List<Rect> controls = const []}) {
       final canvas = TestRecordingCanvas();
       final labels = <(String, Size)>[];
       final view = camera.view(size);
@@ -110,7 +196,8 @@ void main() {
           expect(regions.regionAt(position), name);
           anchors[name] = position;
         } else {
-          final expected = view.project(anchors[name]!)!;
+          final anchor = anchors[name]!;
+          final expected = view.project((x: anchor.x, y: planeY, z: anchor.z))!;
           expect(center.dx, closeTo(expected.dx, 0.01));
           expect(center.dy, closeTo(expected.dy, 0.01));
         }
@@ -120,9 +207,21 @@ void main() {
 
     expect(paint(), 0);
     camera.overview(size);
-    expect(paint(), 42);
-    camera.move(0, 0, 7000);
-    expect(paint(), 42);
+    for (final (focusY, planeY) in _planeHeights) {
+      camera.move(0, 0, focusY - camera.focus.y);
+      expect(paint(planeY: planeY), 42);
+    }
     expect(paint(controls: [Offset.zero & size]), 0);
   });
 }
+
+// Navigation grid Y and expected Codex plane Y, in light years.
+const _planeHeights = <(double, double)>[
+  (0, 0),
+  (1700, 1700),
+  (3500, 3500),
+  (7000, 3500),
+  (-1700, -1700),
+  (-3500, -3500),
+  (-7000, -3500),
+];

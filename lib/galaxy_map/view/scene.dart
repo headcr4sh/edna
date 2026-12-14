@@ -5,6 +5,7 @@ import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/overview.dart';
+import 'package:edna/galaxy_map/view/regions.dart';
 
 final quad = Float32List.fromList([-1, -1, 1, -1, -1, 1, 1, 1]);
 
@@ -14,12 +15,13 @@ enum GalaxyLayer {
   starlight('Overview'),
   nebula('Nebula'),
   grid('Grid'),
+  regions('Regions'),
   systems('Stars');
 
   const GalaxyLayer(this.shader);
   final String shader;
   bool get isOverview => this == clouds || this == starlight;
-  bool get instanced => isOverview || this == systems;
+  bool get instanced => isOverview || this == systems || this == regions;
 }
 
 /// Shared draw order and shader parameters for Flutter GPU and WebGL2.
@@ -49,6 +51,13 @@ final class GalaxyFrame {
   final Float32List? regionBoundaries;
 
   late final double overviewOpacity = _overviewOpacity();
+  late final double regionOpacity = regionBoundaries == null
+      ? 0
+      : GalaxyRegions.borderOpacity(view);
+
+  // Rounded segments overlap at their ends. During the fade the stencil
+  // lets only the first stroke covering each sample contribute to its colour.
+  bool get fadingRegions => regionOpacity > 0 && regionOpacity < 1;
 
   double _overviewOpacity() {
     final t = ((view.distance - 450) / 5800).clamp(0.0, 1.0);
@@ -104,6 +113,16 @@ final class GalaxyFrame {
         uniforms,
       );
     }
+    final boundaries = regionBoundaries;
+    if (boundaries != null && regionOpacity > 0) {
+      // The centre line gets priority with both stencil and opaque painting.
+      uniforms[24] = fadingRegions ? 1 : 0;
+      uniforms[25] = regionOpacity;
+      uniforms[26] = GalaxyRegions.planeY(view) - focus.y;
+      submit(GalaxyLayer.regions, boundaries, boundaries.length ~/ 4, uniforms);
+      uniforms[24] = 1 - uniforms[24];
+      submit(GalaxyLayer.regions, boundaries, boundaries.length ~/ 4, uniforms);
+    }
     uniforms[24] = grid.radius;
     uniforms[25] = GalaxyGrid.opacity(view);
     uniforms[26] = grid.center.x - focus.x;
@@ -125,11 +144,6 @@ final class GalaxyFrame {
       for (final (_, data) in visible) {
         submit(GalaxyLayer.nebula, quad, 4, data);
       }
-    }
-    final boundaries = regionBoundaries;
-    if (boundaries != null && view.elevation != 0) {
-      uniforms[25] = (view.elevation.abs() / 0.15).clamp(0.0, 1.0);
-      submit(GalaxyLayer.grid, boundaries, boundaries.length ~/ 4, uniforms);
     }
     uniforms[25] = view.frustum.near;
     uniforms[26] = view.frustum.far;

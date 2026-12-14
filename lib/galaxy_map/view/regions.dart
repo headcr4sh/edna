@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:edna/galaxy_map/view/camera.dart';
-import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +10,6 @@ import 'package:flutter/services.dart';
 // minimum Z. The data describes positions, independent of system addresses.
 const _minX = -49985.0;
 const _minZ = -24105.0;
-const _planeY = 0.0;
 const _step = 4096 / 83;
 const _labelSize = 13.5; // Same 75% of edmap's text size as system names.
 
@@ -26,38 +24,50 @@ final class GalaxyRegions {
   final List<_Label?> _labels;
   final Float32List vertices;
 
-  static Future<GalaxyRegions> load() async {
-    final json = await rootBundle.loadString(
-      'assets/galaxy/regions/RegionMapData.json',
-    );
-    return compute(_decode, json);
+  /// The Codex overlay follows the navigation grid within the galactic disc.
+  static double planeY(final ViewProjection view) =>
+      view.focus.y.clamp(-3500.0, 3500.0);
+
+  /// Fade by the vertical span at the camera focus, in light years. This
+  /// keeps the same framing on different screen sizes and pixel densities.
+  static double borderOpacity(final ViewProjection view) {
+    // Matched to the junction of Aquila's Halo and Errant Marches.
+    const hidden = 7000.0, visible = 14750.0;
+    final height = 2 * view.distance / view.focalLength;
+    final t = ((height - hidden) / (visible - hidden)).clamp(0.0, 1.0);
+    final horizon = (view.elevation.abs() / 0.15).clamp(0.0, 1.0);
+    return t * t * (3 - 2 * t) * horizon;
   }
 
-  static GalaxyRegions _decode(final String source) {
+  static Future<GalaxyRegions> load() async {
+    const path = 'assets/galaxy/regions';
+    final (raster, borders) = await (
+      rootBundle
+          .loadString('$path/RegionMapData.json')
+          .then((source) => compute(_decode, source)),
+      rootBundle.load('$path/borders.bin'),
+    ).wait;
+    // Two X/Z endpoints per line, precomputed by tool/galaxy_regions.py.
+    if (borders.lengthInBytes == 0 || borders.lengthInBytes % 16 != 0) {
+      throw const FormatException('Invalid Codex region borders');
+    }
+    final (rows, labels) = raster;
+    return GalaxyRegions._(rows, labels, Float32List.sublistView(borders));
+  }
+
+  // Region membership and label centroids use the original run-length data.
+  static (List<List<_Run>>, List<_Label?>) _decode(final String source) {
     final data = jsonDecode(source) as Map<String, dynamic>;
     final names = data['regions'] as List<Object?>;
     final rows = <List<_Run>>[];
-    final lines = <double>[];
     final area = List<int>.filled(names.length, 0);
     final sumX = Float64List(names.length);
     final sumZ = Float64List(names.length);
 
-    // The grid shader uses 0 and 1 for minor and major grid lines, and 2
-    // for the region boundaries, which are already in light years.
-    void vertex(final int x, final int z) {
-      lines.add(_minX + x * _step);
-      lines.add(_planeY);
-      lines.add(_minZ + z * _step);
-      lines.add(2);
-    }
-
-    // Trace each shared edge just once, directly from the run-length data.
-    // Comparing adjacent rows avoids expanding the 2048 x 2048 raster.
     for (final encoded in data['regionmap'] as List<Object?>) {
       final z = rows.length;
-      final previous = rows.lastOrNull;
       final row = <_Run>[];
-      var x = 0, above = 0;
+      var x = 0;
       for (final run in encoded as List<Object?>) {
         final values = run as List<Object?>;
         final width = values[0] as int, id = values[1] as int;
@@ -66,35 +76,24 @@ final class GalaxyRegions {
         area[id] += width;
         sumX[id] += width * (x + width / 2);
         sumZ[id] += width * (z + 0.5);
-        if (x > 0) {
-          vertex(x, z);
-          vertex(x, z + 1);
-        }
-        while (previous != null && x < end) {
-          final other = previous[above];
-          final right = math.min(end, other.end);
-          if (other.id != id) {
-            vertex(x, z);
-            vertex(right, z);
-          }
-          x = right;
-          if (x == other.end) above++;
-        }
         x = end;
       }
       rows.add(row);
     }
     // Region zero is outside the mapped area. Every other region's area
     // centroid falls inside its footprint in this dataset.
-    return GalaxyRegions._(rows, [
-      null,
-      for (var i = 1; i < names.length; i++)
-        (
-          name: names[i] as String,
-          x: _minX + _step * sumX[i] / area[i],
-          z: _minZ + _step * sumZ[i] / area[i],
-        ),
-    ], Float32List.fromList(lines));
+    return (
+      rows,
+      [
+        null,
+        for (var i = 1; i < names.length; i++)
+          (
+            name: names[i] as String,
+            x: _minX + _step * sumX[i] / area[i],
+            z: _minZ + _step * sumZ[i] / area[i],
+          ),
+      ],
+    );
   }
 
   String? regionAt(final GalaxyPoint position) {
@@ -121,14 +120,12 @@ final class GalaxyRegions {
       math.min(1.0, view.elevation.abs() / 0.15),
     );
     if (opacity <= 0) return;
-    final radius = GalaxyGrid(view).radius * 0.9;
+    final y = planeY(view);
     final occupied = [...controls];
     final color = const Color(0xfff3dfb6).withValues(alpha: opacity);
     final outline = const Color(0xff14151a).withValues(alpha: opacity);
     for (final label in _labels.nonNulls) {
-      final dx = label.x - view.focus.x, dz = label.z - view.focus.z;
-      if (dx * dx + dz * dz > radius * radius) continue;
-      final anchor = (x: label.x, y: _planeY, z: label.z);
+      final anchor = (x: label.x, y: y, z: label.z);
       if (view.project(anchor) == null) continue;
       final text = layout(label.name, _labelSize, color, false);
       // When a destination covers the name, try one line above or below
