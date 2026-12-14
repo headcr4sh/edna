@@ -18,6 +18,7 @@ import './init_nonweb.dart'
     if (dart.library.html) 'init_web.dart'
     show configureApp;
 import './app.dart' show EdnaApp;
+import './navigation.dart' show pageArgument, requestDesktopPage;
 import './app_blocked.dart' show EdnaBlockedApp;
 import './l10n/tr.dart' show TrLocale;
 import './network/client_versions.dart' show ClientVersions;
@@ -27,6 +28,10 @@ import './network/websocket_server.dart' show WebsocketServer;
 
 Future<void> main(final List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // `edna --page <id>`: the page to start on. Once running, the runner sends
+  // it over `edna/window` instead, see `EdnaApp`.
+  final page = pageArgument(args);
+  if (page != null) requestDesktopPage(page);
   // From the start: everything said and every error, see the debug page.
   installLogCapture();
   // Who this instance is has to be known before any server or client starts.

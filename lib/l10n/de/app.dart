@@ -432,4 +432,8 @@ const Map<String, String> deApp = {
   'A to Z - show Z to A': 'A bis Z - Z bis A zeigen',
   'Z to A - show A to Z': 'Z bis A - A bis Z zeigen',
   'No book matches the search.': 'Kein Buch passt zur Suche.',
+  'E.D.N.A. keeps running while its window is closed. Start it again '
+          'to show the window.':
+      'E.D.N.A. läuft weiter, während sein Fenster geschlossen ist. Starte '
+      'es erneut, um das Fenster zu zeigen.',
 };

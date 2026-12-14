@@ -3,14 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:edna/network/state_sections.dart' show StateSections;
-import 'package:edna/network/websocket_server.dart' show WebsocketServer;
-import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/network/game_state_view.dart';
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart';
 
-/// The state of the game as a server instance knows it: what
-/// `GameStateMessage` carries, as JSON.
+/// The state of the game as a server instance knows it, see [gameStateJson].
 typedef McpStateSource = Map<String, Object?> Function();
 
 /// A Model Context Protocol server, so that an AI assistant of the player
@@ -26,7 +23,7 @@ typedef McpStateSource = Map<String, Object?> Function();
 /// The transport is the Streamable HTTP of the protocol, without streaming:
 /// one JSON-RPC message per POST to [path], answered with JSON.
 class McpServer extends ChangeNotifier {
-  McpServer({McpStateSource? state}) : _state = state ?? _gameState;
+  McpServer({McpStateSource? state}) : _state = state ?? gameStateJson;
 
   static final McpServer instance = McpServer();
 
@@ -217,22 +214,6 @@ class McpServer extends ChangeNotifier {
     'error': {'code': code, 'message': message},
   };
 
-  /// The blocks [_data] hands out: the fixed ones and the sections.
-  Map<String, Object?> _blocks(final Map<String, Object?> state) => {
-    for (final name in const ['system', 'galaxy', 'cargo', 'wing', 'chat'])
-      name: state[name],
-    ...?(state['sections'] as Map<String, Object?>?),
-  };
-
-  static const _overview = [
-    'running',
-    'loading',
-    'gameVersion',
-    'status',
-    'cmdr',
-    'edServer',
-  ];
-
   List<Map<String, Object?>> _tools() {
     final names = {
       'system',
@@ -301,19 +282,10 @@ class McpServer extends ChangeNotifier {
     final state = _state();
     switch (name) {
       case 'get_game_state':
-        final blocks = _blocks(state);
-        final journal = state['journal'] as Map<String, Object?>? ?? const {};
-        return _json({
-          for (final key in _overview) key: ?state[key],
-          'data': [
-            for (final e in blocks.entries)
-              if (e.value != null) e.key,
-          ],
-          'journalEvents': journal.keys.toList()..sort(),
-        });
+        return _json(gameStateOverview(state));
       case 'get_data':
         final block = args['name'];
-        final blocks = _blocks(state);
+        final blocks = gameStateBlocks(state);
         if (block is! String || !blocks.containsKey(block)) {
           return _failure('Unknown data: $block');
         }
@@ -344,55 +316,3 @@ class McpServer extends ChangeNotifier {
     'isError': true,
   };
 }
-
-/// What the server sends its clients, with the flags of the status named.
-Map<String, Object?> _gameState() {
-  final state =
-      jsonDecode(WebsocketServer().currentGameState().encode())
-          as Map<String, Object?>;
-  final status = PlayerJournal().status;
-  state['status'] = {
-    'online': status.online,
-    'flags': statusFlagNames(status),
-    ...status.extra,
-  };
-  return state;
-}
-
-/// The flags of [status] which are set, by name.
-@visibleForTesting
-List<String> statusFlagNames(final Status status) => [
-  for (final (name, set) in [
-    ('docked', status.docked),
-    ('landed', status.landed),
-    ('landingGearDown', status.landingGearDown),
-    ('shieldsUp', status.shieldsUp),
-    ('supercruise', status.supercruise),
-    ('inHyperspace', status.inHyperspace),
-    ('flightAssistOff', status.flightAssistOff),
-    ('hardpointsDeployed', status.hardpointsDeployed),
-    ('inWing', status.inWing),
-    ('lightsOn', status.lightsOn),
-    ('cargoScoopDeployed', status.cargoScoopDeployed),
-    ('silentRunning', status.silentRunning),
-    ('scoopingFuel', status.scoopingFuel),
-    ('fsdMassLocked', status.fsdMassLocked),
-    ('fsdCharging', status.fsdCharging),
-    ('fsdCooldown', status.fsdCooldown),
-    ('lowFuel', status.lowFuel),
-    ('overHeating', status.overHeating),
-    ('inDanger', status.inDanger),
-    ('beingInterdicted', status.beingInterdicted),
-    ('hudInAnalysisMode', status.hudInAnalysisMode),
-    ('inTaxi', status.inTaxi),
-    ('inMulticrew', status.inMulticrew),
-    ('onFootInStation', status.onFootInStation),
-    ('onFootOnPlanet', status.onFootOnPlanet),
-    ('lowOxygen', status.lowOxygen),
-    ('lowHealth', status.lowHealth),
-    ('cold', status.cold),
-    ('hot', status.hot),
-    ('glideMode', status.glideMode),
-  ])
-    if (set) name,
-];

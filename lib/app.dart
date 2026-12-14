@@ -17,6 +17,7 @@ import 'package:edna/status/on_foot_page.dart';
 import 'package:edna/status/srv_page.dart';
 import 'package:edna/status/pilot_information_page.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:flutter/services.dart' show MethodCall, MissingPluginException;
 import 'package:material_ui/material_ui.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/data/remote_data.dart' show RemoteData;
@@ -24,6 +25,8 @@ import 'package:edna/adaptive_shell.dart';
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/desktop/desktop_bus.dart'
+    show DesktopBus, requestBackground;
 import 'package:edna/navigation.dart';
 import 'package:edna/nav_structure.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -302,6 +305,40 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     if (page == null || !mounted) return;
     pageRequest.value = null;
     if (_pages.containsKey(page)) currentPage = page;
+  }
+
+  /// What the desktop asks the running instance for, through the runner: the
+  /// D-Bus actions `show-page` and `toggle-fullscreen` (`edna --page` while
+  /// E.D.N.A. runs, `gapplication action com.cathive.edna ...`), see
+  /// `linux/runner/my_application.cc`.
+  Future<void> _onRunnerCall(final MethodCall call) async {
+    switch (call.method) {
+      case 'showPage':
+        requestDesktopPage(call.arguments as String);
+      case 'toggleFullscreen':
+        await FullscreenKey.toggle();
+      case 'windowHidden':
+        await _keepRunningInBackground();
+      default:
+        throw MissingPluginException(call.method);
+    }
+  }
+
+  /// Whether the desktop lets E.D.N.A. run without a window, asked once.
+  bool? _background;
+
+  /// The window of the Flatpak was closed and only hidden: E.D.N.A. keeps
+  /// running if the desktop allows it, and quits otherwise.
+  Future<void> _keepRunningInBackground() async {
+    _background ??= await requestBackground(
+      tr(
+        'E.D.N.A. keeps running while its window is closed. Start it again '
+        'to show the window.',
+      ),
+    );
+    if (_background == false) {
+      await FullscreenKey.channel.invokeMethod<void>('quit');
+    }
   }
 
   /// What the player sees of a page in words.
@@ -666,6 +703,10 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);
     pageRequest.removeListener(_onPageRequest);
+    if (FullscreenKey.supported) {
+      FullscreenKey.channel.setMethodCallHandler(null);
+    }
+    unawaited(DesktopBus.instance.stop());
     _sessionStorage.gameVersion.removeListener(_onGameVersion);
     EdnaAppSettings().removeListener(_onSettingsChanged);
     HudColors().removeListener(_onSettingsChanged);
@@ -746,6 +787,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     Inara().addListener(_onCommanderMatch);
     EdsmAccount.instance.addListener(_onCommanderMatch);
     pageRequest.addListener(_onPageRequest);
+    // A page asked for before the app was built (`edna --page`).
+    _onPageRequest();
+    if (FullscreenKey.supported) {
+      FullscreenKey.channel.setMethodCallHandler(_onRunnerCall);
+    }
+    // The state of the game for the Linux desktop, see `DesktopBus`.
+    unawaited(DesktopBus.instance.start());
     // A journal of a game version E.D.N.A. does not know: told once, quietly.
     _sessionStorage.gameVersion.addListener(_onGameVersion);
     // Use addPostFrameCallback to initialize after build has run and settings loaded correctly

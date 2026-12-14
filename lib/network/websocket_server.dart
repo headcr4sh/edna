@@ -944,15 +944,17 @@ class WebsocketServer {
     );
   }
 
+  /// Whether the game runs. It is over once its status file goes stale, the
+  /// same judgement this instance's own user interface makes.
+  static bool get gameRunning =>
+      SessionStorage().isGameRunning &&
+      (!PlayerJournal().hasLocalStatus || PlayerJournal().status.online);
+
   /// The complete state of the game as this instance knows it right now.
   GameStateMessage currentGameState() {
     final session = SessionStorage();
     final status = PlayerJournal().status;
-    // The state of the game is over once its status file goes stale, the same
-    // judgement this instance's own user interface makes.
-    final running =
-        session.isGameRunning &&
-        (!PlayerJournal().hasLocalStatus || status.online);
+    final running = gameRunning;
     return GameStateMessage(
       loading: session.isLoading,
       running: running,

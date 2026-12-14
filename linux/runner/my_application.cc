@@ -1,6 +1,7 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <string.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -10,6 +11,8 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  // Whether the application is held to keep running without a window.
+  gboolean held;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -33,10 +36,89 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
     }
     g_autoptr(FlValue) result = fl_value_new_bool(!fullscreen);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  } else if (g_strcmp0(fl_method_call_get_name(call), "quit") == 0) {
+    // The desktop does not let E.D.N.A. run in the background.
+    g_application_quit(g_application_get_default());
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
   fl_method_call_respond(call, response, nullptr);
+}
+
+// Sends [method] to the app on "edna/window" (see _onRunnerCall in
+// lib/app.dart), if the window is there.
+static void send_to_dart(GApplication* application, const gchar* method,
+                         FlValue* args) {
+  GtkWindow* window =
+      gtk_application_get_active_window(GTK_APPLICATION(application));
+  if (window == nullptr) return;
+  FlMethodChannel* channel = FL_METHOD_CHANNEL(
+      g_object_get_data(G_OBJECT(window), "edna-window-channel"));
+  fl_method_channel_invoke_method(channel, method, args, nullptr, nullptr,
+                                  nullptr);
+}
+
+// The action "show-page": shows the page of the given id and raises the
+// window. Also `edna --page <id>` while E.D.N.A. runs, or
+// `gapplication action com.cathive.edna show-page "'galaxy_map'"`.
+static void show_page_cb(GSimpleAction* action, GVariant* parameter,
+                         gpointer user_data) {
+  GApplication* application = G_APPLICATION(user_data);
+  g_autoptr(FlValue) page =
+      fl_value_new_string(g_variant_get_string(parameter, nullptr));
+  send_to_dart(application, "showPage", page);
+  GtkWindow* window =
+      gtk_application_get_active_window(GTK_APPLICATION(application));
+  if (window != nullptr) gtk_window_present(window);
+}
+
+// The action "quit": also `edna --quit`, and how GNOME's list of background
+// apps ends E.D.N.A.
+static void quit_cb(GSimpleAction* action, GVariant* parameter,
+                    gpointer user_data) {
+  g_application_quit(G_APPLICATION(user_data));
+}
+
+// Closing the window of the Flatpak hides it: E.D.N.A. keeps serving its
+// clients and the desktop. The app asks the Background portal whether that is
+// allowed and answers "quit" if not (see _onRunnerCall in lib/app.dart).
+// Starting E.D.N.A. again shows the window.
+static gboolean window_delete_cb(GtkWidget* widget, GdkEvent* event,
+                                 gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  gtk_widget_hide(widget);
+  if (!self->held) {
+    g_application_hold(G_APPLICATION(self));
+    self->held = TRUE;
+  }
+  send_to_dart(G_APPLICATION(self), "windowHidden", nullptr);
+  return TRUE;
+}
+
+// The action "toggle-fullscreen", the same as F11.
+static void toggle_fullscreen_cb(GSimpleAction* action, GVariant* parameter,
+                                 gpointer user_data) {
+  send_to_dart(G_APPLICATION(user_data), "toggleFullscreen", nullptr);
+}
+
+static const GActionEntry app_actions[] = {
+    {"show-page", show_page_cb, "s", nullptr, nullptr, {0}},
+    {"toggle-fullscreen", toggle_fullscreen_cb, nullptr, nullptr, nullptr, {0}},
+    {"quit", quit_cb, nullptr, nullptr, nullptr, {0}},
+};
+
+// The value of `--page <id>` or `--page=<id>` in [argv], nullptr if none.
+static gchar* page_argument(gchar** argv) {
+  for (gchar** arg = argv; *arg != nullptr; arg++) {
+    if (g_str_has_prefix(*arg, "--page=")) {
+      return g_strdup(*arg + strlen("--page="));
+    }
+    if (g_strcmp0(*arg, "--page") == 0 && arg[1] != nullptr) {
+      return g_strdup(arg[1]);
+    }
+  }
+  return nullptr;
 }
 
 // Called when first Flutter frame received.
@@ -47,6 +129,16 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  // Started again (`edna` in a terminal, the launcher, the Flatpak): the
+  // second process hands its activation over D-Bus to this one and exits,
+  // so raise the window instead of opening another one.
+  GtkWindow* existing =
+      gtk_application_get_active_window(GTK_APPLICATION(application));
+  if (existing != nullptr) {
+    gtk_window_present(existing);
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
@@ -111,6 +203,11 @@ static void my_application_activate(GApplication* application) {
   g_object_set_data_full(G_OBJECT(window), "edna-window-channel",
                          window_channel, g_object_unref);
 
+  if (g_file_test("/.flatpak-info", G_FILE_TEST_EXISTS)) {
+    g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_cb),
+                     self);
+  }
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -129,6 +226,27 @@ static gboolean my_application_local_command_line(GApplication* application,
     return TRUE;
   }
 
+  // `edna --quit` ends the running instance and starts none.
+  if (g_strv_contains(*arguments, "--quit")) {
+    if (g_application_get_is_remote(application)) {
+      g_action_group_activate_action(G_ACTION_GROUP(application), "quit",
+                                     nullptr);
+    }
+    *exit_status = 0;
+    return TRUE;
+  }
+
+  // A second instance hands `--page` to the first one as the action
+  // "show-page"; the first instance gets it as a Dart argument, see main().
+  g_autofree gchar* page = page_argument(*arguments);
+  if (page != nullptr && g_application_get_is_remote(application)) {
+    g_action_group_activate_action(G_ACTION_GROUP(application), "show-page",
+                                   g_variant_new_string(page));
+    *exit_status = 0;
+    return TRUE;
+  }
+
+  // In a second instance this asks the first one to activate.
   g_application_activate(application);
   *exit_status = 0;
 
@@ -137,11 +255,12 @@ static gboolean my_application_local_command_line(GApplication* application,
 
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application startup.
-
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+
+  // Exported on the session bus (org.gtk.Actions) by the instance that owns
+  // APPLICATION_ID: hotkeys, macro pads and scripts can use them.
+  g_action_map_add_action_entries(G_ACTION_MAP(application), app_actions,
+                                  G_N_ELEMENTS(app_actions), application);
 }
 
 // Implements GApplication::shutdown.
@@ -178,7 +297,16 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
+  // One instance per session: a release build owns APPLICATION_ID on the
+  // session bus (a Flatpak may own its own ID without asking), and starting
+  // it again raises the running window. Debug builds stay non-unique so that
+  // `flutter run` works next to an installed E.D.N.A.
+#ifdef NDEBUG
+  GApplicationFlags flags = static_cast<GApplicationFlags>(0);
+#else
+  GApplicationFlags flags = G_APPLICATION_NON_UNIQUE;
+#endif
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     flags, nullptr));
 }

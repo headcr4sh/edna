@@ -498,4 +498,8 @@ const Map<String, String> esApp = {
   'Z to A - show A to Z': 'De la Z a la A - mostrar de la A a la Z',
   'No book matches the search.':
       'No hay ningún libro que coincida con la búsqueda.',
+  'E.D.N.A. keeps running while its window is closed. Start it again '
+          'to show the window.':
+      'E.D.N.A. sigue funcionando mientras su ventana está cerrada. '
+      'Vuelve a iniciarlo para mostrar la ventana.',
 };

@@ -465,4 +465,8 @@ const Map<String, String> frApp = {
   'A to Z - show Z to A': 'A à Z - afficher de Z à A',
   'Z to A - show A to Z': 'Z à A - afficher de A à Z',
   'No book matches the search.': 'Aucun livre ne correspond à la recherche.',
+  'E.D.N.A. keeps running while its window is closed. Start it again '
+          'to show the window.':
+      'E.D.N.A. continue de fonctionner lorsque sa fenêtre est fermée. '
+      'Relancez-le pour afficher la fenêtre.',
 };
