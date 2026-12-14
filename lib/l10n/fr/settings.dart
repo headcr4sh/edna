@@ -342,4 +342,50 @@ const Map<String, String> frSettings = {
           'packages of E.D.N.A. bring this rule along; the Flatpak cannot.':
       'Débranchez ensuite le X52 et rebranchez-le. Les paquets .deb et '
       '.rpm d’E.D.N.A. apportent cette règle ; le Flatpak ne le peut pas.',
+  // Preferences > Telemetry.
+  'For those who watch their computers with OpenTelemetry: E.D.N.A. sends '
+          'its log and its state to your collector, next to everything else you '
+          'watch there. Nothing goes to the developers of E.D.N.A. or to anyone '
+          'else. Off until you switch it on.':
+      'Pour celles et ceux qui surveillent leurs ordinateurs avec '
+      'OpenTelemetry : E.D.N.A. envoie son journal et son état à votre '
+      'collecteur, à côté de tout ce que vous y surveillez déjà. Rien ne '
+      'part vers les développeurs d’E.D.N.A. ni vers qui que ce soit '
+      'd’autre. Désactivé tant que vous ne l’activez pas.',
+  'Send telemetry': 'Envoyer la télémétrie',
+  'Sent at {time}': 'Envoyé à {time}',
+  'Not sent yet': 'Rien envoyé pour l’instant',
+  'Sends to an OpenTelemetry endpoint of yours, such as a collector, with '
+          'OTLP over HTTP, as JSON.':
+      'Envoie à un point de terminaison OpenTelemetry à vous, par exemple'
+      ' un collecteur, en OTLP sur HTTP, au format JSON.',
+  'Endpoint': 'Point de terminaison',
+  'The base address: logs go to /v1/logs, metrics to /v1/metrics. Left '
+          'empty, OTEL_EXPORTER_OTLP_ENDPOINT or {endpoint}.':
+      'L’adresse de base : les journaux vont à /v1/logs, les métriques à '
+      '/v1/metrics. Vide : OTEL_EXPORTER_OTLP_ENDPOINT ou {endpoint}.',
+  'Not an http or https address: {url}':
+      'Pas une adresse http ou https : {url}',
+  'Headers': 'En-têtes',
+  'Sent with every export, such as the credentials of the endpoint: '
+          'key=value pairs separated by commas, as in '
+          'OTEL_EXPORTER_OTLP_HEADERS. Left empty, that variable.':
+      'Envoyés avec chaque export, par exemple les identifiants du point '
+      'de terminaison : des paires clé=valeur séparées par des virgules, '
+      'comme dans OTEL_EXPORTER_OTLP_HEADERS. Vide : cette variable.',
+  'Signals': 'Signaux',
+  'Every entry of the log from the moment telemetry is switched on: what '
+          'E.D.N.A. says and its requests to other services, as the debug page '
+          'shows them, keys and tokens blanked out.':
+      'Chaque entrée du journal dès que la télémétrie est activée : ce '
+      'que dit E.D.N.A. et ses requêtes aux autres services, comme la '
+      'page de débogage les montre, clés et jetons masqués.',
+  'Metrics': 'Métriques',
+  'edna.info, once a minute: the version and installation of E.D.N.A., the '
+          'operating system, and the version, build, language and mode of the '
+          'running game. Nothing about your commander.':
+      'edna.info, une fois par minute : la version et l’installation '
+      'd’E.D.N.A., le système d’exploitation, ainsi que la version, le '
+      'build, la langue et le mode du jeu en cours. Rien sur votre '
+      'commandant.',
 };

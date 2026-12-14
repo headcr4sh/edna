@@ -138,3 +138,7 @@
   source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines and LEDs - and its udev rule
   author: Nirenjan Krishnan
   license: GPL-2.0; E.D.N.A. uses the protocol only, no code of libx52
+- filename: (no file) lib/telemetry/telemetry.dart (Preferences > Telemetry, see doc/opentelemetry.md)
+  source: OpenTelemetry (https://opentelemetry.io): the OpenTelemetry Protocol (OTLP, https://github.com/open-telemetry/opentelemetry-proto), its environment variables and its semantic conventions
+  author: The OpenTelemetry Authors, a project of the Cloud Native Computing Foundation
+  license: Apache-2.0; E.D.N.A. speaks the protocol and uses no code of OpenTelemetry

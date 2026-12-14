@@ -129,14 +129,19 @@ class LogStore extends ChangeNotifier {
     ),
   );
 
-  void addEntry(final LogEntry entry) {
+  /// Hears of every entry as it is logged, see `Telemetry`.
+  void Function(LogEntry entry)? tap;
+
+  void addEntry(final LogEntry logged) {
+    final entry = logged.bounded();
+    tap?.call(entry);
     // In memory, no timer is needed: tests end with none left running.
     if (_backend case final MemoryLogBackend memory) {
-      memory.add(entry.bounded());
+      memory.add(entry);
       _notifySoon();
       return;
     }
-    _pending.add(entry.bounded());
+    _pending.add(entry);
     if (_pending.length > maxPending) {
       _pending.removeRange(0, _pending.length - maxPending);
     }

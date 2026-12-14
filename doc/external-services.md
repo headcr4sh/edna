@@ -27,6 +27,7 @@ the gaps known.
 | Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |
 | ICARUS Terminal (icons bundled with the app) | [icarus.md](icarus.md) |
 | Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |
+| OpenTelemetry (the player's own endpoint, opt-in) | [opentelemetry.md](opentelemetry.md) |
 
 Only the instance in server mode talks to them (`ExternalAccess`); clients ask
 their server. Uploads queued before the mode of the instance is known wait

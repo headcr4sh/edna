@@ -345,4 +345,49 @@ const Map<String, String> deSettings = {
       'Zieh den X52 dann ab und steck ihn wieder ein. Die .deb- und '
       '.rpm-Pakete von E.D.N.A. bringen diese Regel mit, das Flatpak kann '
       'das nicht.',
+  // Preferences > Telemetry.
+  'For those who watch their computers with OpenTelemetry: E.D.N.A. sends '
+          'its log and its state to your collector, next to everything else you '
+          'watch there. Nothing goes to the developers of E.D.N.A. or to anyone '
+          'else. Off until you switch it on.':
+      'Für alle, die ihre Rechner mit OpenTelemetry beobachten: E.D.N.A. '
+      'schickt sein Protokoll und seinen Zustand an deinen Collector, '
+      'neben alles andere, was du dort beobachtest. Nichts geht an die '
+      'Entwickler von E.D.N.A. oder an sonst wen. Aus, bis du es '
+      'einschaltest.',
+  'Send telemetry': 'Telemetrie senden',
+  'Sent at {time}': 'Gesendet um {time}',
+  'Not sent yet': 'Noch nichts gesendet',
+  'Sends to an OpenTelemetry endpoint of yours, such as a collector, with '
+          'OTLP over HTTP, as JSON.':
+      'Sendet an einen OpenTelemetry-Endpunkt von dir, etwa einen '
+      'Collector, mit OTLP über HTTP, als JSON.',
+  'Endpoint': 'Endpunkt',
+  'The base address: logs go to /v1/logs, metrics to /v1/metrics. Left '
+          'empty, OTEL_EXPORTER_OTLP_ENDPOINT or {endpoint}.':
+      'Die Basisadresse: Protokolle gehen an /v1/logs, Metriken an '
+      '/v1/metrics. Leer: OTEL_EXPORTER_OTLP_ENDPOINT oder {endpoint}.',
+  'Not an http or https address: {url}':
+      'Keine http- oder https-Adresse: {url}',
+  'Headers': 'Header',
+  'Sent with every export, such as the credentials of the endpoint: '
+          'key=value pairs separated by commas, as in '
+          'OTEL_EXPORTER_OTLP_HEADERS. Left empty, that variable.':
+      'Werden mit jedem Export gesendet, etwa die Zugangsdaten des '
+      'Endpunkts: Paare key=value, durch Kommas getrennt, wie in '
+      'OTEL_EXPORTER_OTLP_HEADERS. Leer: diese Variable.',
+  'Signals': 'Signale',
+  'Every entry of the log from the moment telemetry is switched on: what '
+          'E.D.N.A. says and its requests to other services, as the debug page '
+          'shows them, keys and tokens blanked out.':
+      'Jeder Eintrag des Protokolls, sobald die Telemetrie eingeschaltet '
+      'ist: was E.D.N.A. sagt und seine Anfragen an andere Dienste, wie '
+      'die Debug-Seite sie zeigt, Schlüssel und Tokens geschwärzt.',
+  'Metrics': 'Metriken',
+  'edna.info, once a minute: the version and installation of E.D.N.A., the '
+          'operating system, and the version, build, language and mode of the '
+          'running game. Nothing about your commander.':
+      'edna.info, einmal pro Minute: Version und Installation von '
+      'E.D.N.A., das Betriebssystem sowie Version, Build, Sprache und '
+      'Modus des laufenden Spiels. Nichts über deinen Commander.',
 };

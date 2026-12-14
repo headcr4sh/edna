@@ -44,6 +44,7 @@ import 'package:edna/network/pairing.dart'
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/network/websocket_server.dart';
 
+import 'package:edna/telemetry/telemetry.dart' show Telemetry;
 import 'package:edna/mcp/mcp_server.dart' show McpServer;
 import 'package:edna/app_mode.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -744,7 +745,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   bool _isServer = false;
 
   /// The MCP server runs on a server instance whose player turned it on; so
-  /// does the display of the X52, the stick next to the game.
+  /// do the display of the X52, the stick next to the game, and telemetry.
   void _configureMcp() {
     final settings = EdnaAppSettings();
     unawaited(
@@ -754,6 +755,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       ),
     );
     X52Display.instance.configure(enabled: _isServer && settings.x52Display);
+    Telemetry.instance.configure(
+      enabled: _isServer && settings.telemetryEnabled,
+      endpoint: settings.telemetryEndpoint,
+      headers: settings.telemetryHeaders,
+      logs: settings.telemetryLogs,
+      metrics: settings.telemetryMetrics,
+    );
   }
 
   void _onSettingsChanged() {
