@@ -298,4 +298,9 @@ const Map<String, String> itNetwork = {
   'Landscape': 'Orizzontale',
   'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
       'Telefoni e tablet orientano lo schermo così; i browser solo a schermo intero, le finestre desktop mai.',
+  // Why the server does not run.
+  'Port {port} is used by another program, most likely another E.D.N.A. that is still running. Quit it and start E.D.N.A. again.':
+      'La porta {port} è usata da un altro programma, molto probabilmente un altro E.D.N.A. ancora in esecuzione. Chiudilo e riavvia E.D.N.A.',
+  'The server cannot listen at port {port}: {error}':
+      'Il server non può restare in ascolto sulla porta {port}: {error}',
 };

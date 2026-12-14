@@ -316,4 +316,9 @@ const Map<String, String> frNetwork = {
   'Landscape': 'Paysage',
   'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
       'Les téléphones et tablettes orientent leur écran ainsi ; les navigateurs seulement en plein écran, les fenêtres de bureau jamais.',
+  // Why the server does not run.
+  'Port {port} is used by another program, most likely another E.D.N.A. that is still running. Quit it and start E.D.N.A. again.':
+      'Le port {port} est utilisé par un autre programme, très probablement un autre E.D.N.A. encore en cours d\'exécution. Quittez-le et relancez E.D.N.A.',
+  'The server cannot listen at port {port}: {error}':
+      'Le serveur ne peut pas écouter sur le port {port} : {error}',
 };

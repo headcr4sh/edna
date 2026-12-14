@@ -99,6 +99,11 @@ class PairedClientsList extends StatelessWidget {
                 ],
               ),
             ),
+          if (server.startFailure case final failure?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Text(failure, style: TextStyle(color: EdnaTheme.warn)),
+            ),
           if (server.browsersConnecting > 0)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -268,10 +273,11 @@ Future<void> showPairingModeDialog(final BuildContext context) async {
       builder: (final context) => AlertDialog(
         title: Text(tr('Server not running')),
         content: Text(
-          tr(
-            'Pairing needs the E.D.N.A. server, which only runs while the game '
-            'does and E.D.N.A. is in server mode.',
-          ),
+          server.startFailure ??
+              tr(
+                'Pairing needs the E.D.N.A. server, which only runs while the '
+                'game does and E.D.N.A. is in server mode.',
+              ),
         ),
         actions: [
           TextButton(
