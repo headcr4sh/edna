@@ -9,7 +9,19 @@ const Map<String, String> itNavigation = {
   'Flight history options': 'Opzioni della cronologia di volo',
   'Back to map layers': 'Torna ai livelli della mappa',
   'Flight history': 'Cronologia di volo',
-  'Last visits': 'Ultime visite',
+  'From': 'Da',
+  'To': 'A',
+  'Now': 'Adesso',
+  'Date and time': 'Data e ora',
+  'Day (24 h)': 'Giorno (24 h)',
+  'Week (7 d)': 'Settimana (7 g)',
+  'Month (31 d)': 'Mese (31 g)',
+  'Year (365 d)': 'Anno (365 g)',
+  'Enter a time in HH:mm:ss format.':
+      'Inserisci un orario nel formato HH:mm:ss.',
+  'Choose a time within the date range.':
+      'Scegli un orario nell’intervallo indicato.',
+  'Last visit: {time}': 'Ultima visita: {time}',
   'Map layers': 'Livelli della mappa',
   'Fit layer to view': 'Inquadra livello',
   'Open in Galactic Exploration Catalog':
@@ -67,6 +79,7 @@ const Map<String, String> itNavigation = {
   'Finance': 'Finanze',
   'Jump': 'Salto',
   'Fleet Carrier': 'Fleet Carrier',
+  'Fleet Carrier Destination': 'Destinazione del Fleet Carrier',
   'No fleet carrier known yet. Open the carrier management in the game.':
       'Ancora nessun Fleet Carrier noto. Apri la gestione del carrier nel '
       'gioco.',

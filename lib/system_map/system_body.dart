@@ -25,6 +25,13 @@ final class BodyParent {
   final String type;
   final int id;
 
+  BodyKind? get kind => switch (type.toLowerCase()) {
+    'star' => BodyKind.star,
+    'planet' => BodyKind.planet,
+    'null' || 'barycentre' || 'barycenter' => BodyKind.barycentre,
+    _ => null,
+  };
+
   Map<String, Object?> toJson() => {type: id};
 
   static List<BodyParent> listFrom(final Object? json) => [
@@ -214,6 +221,19 @@ final class SystemBody {
 
   /// Whether EDSM knows the body.
   final bool knownToEdsm;
+
+  /// Distances in a common unit for comparing orbits, surfaces and rings.
+  double? get semiMajorAxisKm => semiMajorAxisAu == null
+      ? null
+      : semiMajorAxisAu! * (_metresPerAu / _metresPerKm);
+
+  double? get physicalRadiusKm => solarRadii == null
+      ? radiusKm
+      : solarRadii! * (_solarRadiusMetres / _metresPerKm);
+
+  /// Surface gravity in m/s², as reported by a journal scan.
+  double? get surfaceGravity =>
+      gravityG == null ? null : gravityG! * _gravityOfEarth;
 
   /// Whether this is a star or planet counted by the discovery scanner.
   bool get countsForDiscovery =>

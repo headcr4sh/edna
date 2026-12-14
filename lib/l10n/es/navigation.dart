@@ -9,7 +9,18 @@ const Map<String, String> esNavigation = {
   'Flight history options': 'Opciones del historial de vuelo',
   'Back to map layers': 'Volver a las capas del mapa',
   'Flight history': 'Historial de vuelo',
-  'Last visits': 'Últimas visitas',
+  'From': 'Desde',
+  'To': 'Hasta',
+  'Now': 'Ahora',
+  'Date and time': 'Fecha y hora',
+  'Day (24 h)': 'Día (24 h)',
+  'Week (7 d)': 'Semana (7 d)',
+  'Month (31 d)': 'Mes (31 d)',
+  'Year (365 d)': 'Año (365 d)',
+  'Enter a time in HH:mm:ss format.': 'Introduce la hora en formato HH:mm:ss.',
+  'Choose a time within the date range.':
+      'Elige una hora dentro del intervalo.',
+  'Last visit: {time}': 'Última visita: {time}',
   'Map layers': 'Capas del mapa',
   'Fit layer to view': 'Encuadrar la capa',
   'Open in Galactic Exploration Catalog':
@@ -67,6 +78,7 @@ const Map<String, String> esNavigation = {
   'Finance': 'Finanzas',
   'Jump': 'Salto',
   'Fleet Carrier': 'Portanaves',
+  'Fleet Carrier Destination': 'Destino del portanaves',
   'No fleet carrier known yet. Open the carrier management in the '
           'game.':
       'Aún no se conoce ningún portanaves. Abre la gestión del portanaves en '

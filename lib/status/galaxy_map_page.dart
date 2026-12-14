@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
+import 'package:edna/galaxy_map/flight_history.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
@@ -15,6 +17,7 @@ import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:edna/galaxy_map/view/history_options.dart';
 import 'package:edna/galaxy_map/view/layer_panel.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
@@ -23,11 +26,11 @@ import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:edna/galaxy_map/view/search.dart';
 import 'package:edna/galaxy_map/view/surface_native.dart'
     if (dart.library.js_interop) 'package:edna/galaxy_map/view/surface_web.dart';
+import 'package:edna/l10n/dates.dart' show formatCountdown;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show galaxyMapFocus;
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 class GalaxyMapPage extends StatelessWidget {
@@ -45,6 +48,7 @@ class GalaxyMapPage extends StatelessWidget {
         route: session.navRoute,
         bookmarks: session.bookmarks,
         fleet: session.fleetLocations,
+        carrierJump: session.carrier.jump,
       ),
     );
   }
@@ -59,7 +63,9 @@ class GalaxyMapView extends StatefulWidget {
     this.route = const NavRoute(),
     this.bookmarks = const [],
     this.fleet = const [],
+    this.carrierJump,
     this.catalogue,
+    this.now,
     this.surface = GalaxySurface.new,
   });
 
@@ -68,7 +74,9 @@ class GalaxyMapView extends StatefulWidget {
   final NavRoute route;
   final List<Bookmark> bookmarks;
   final List<FleetLocation> fleet;
+  final CarrierJumpPlan? carrierJump;
   final GalaxyStars? catalogue;
+  final DateTime Function()? now;
   final Widget Function({
     required GalaxyFrame frame,
     required void Function(Object, StackTrace) onError,
@@ -104,9 +112,10 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   Set<int> _historyCells = const {};
   bool _historyHasGaps = false;
   bool get _showHistory => _layers.enabled.contains(MapLayer.history);
-  int _historyLimit = EdnaAppSettings().galaxyHistoryLimit;
-  final _historyInput = TextEditingController();
-  final _historyFocus = FocusNode();
+  FlightHistoryFilter _historyFilter = EdnaAppSettings().galaxyHistoryFilter;
+  Timer? _historyExpiry;
+  Timer? _departureTick;
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
   Set<String> get _bookmarkAddresses => {
     for (final bookmark in widget.bookmarks) bookmark.systemAddress,
   };
@@ -184,10 +193,6 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     _visitSubscription = _catalogue.visits.listen((_) {
       _refreshOverlays(history: true);
     });
-    _historyInput.text = '$_historyLimit';
-    _historyFocus.addListener(() {
-      if (!_historyFocus.hasFocus) _applyHistoryLimit();
-    });
     final saved = EdnaAppSettings().galaxyLayers;
     if (saved != null) {
       _layers.enabled = {
@@ -195,7 +200,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           if (saved.contains(layer.name)) layer,
       };
     }
-    _layers.rebuild(widget.fleet, refreshFleet: true);
+    _rebuildLayers(refreshFleet: true);
     _refreshOverlays(
       bookmarks: widget.bookmarks.isNotEmpty,
       history: _showHistory,
@@ -219,8 +224,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _setHistory(const []);
       _refreshOverlays(history: true);
     }
-    if (widget.fleet != oldWidget.fleet) {
-      _layers.rebuild(widget.fleet, refreshFleet: true);
+    if (widget.fleet != oldWidget.fleet ||
+        widget.carrierJump != oldWidget.carrierJump) {
+      _rebuildLayers(refreshFleet: true);
       _refreshOverlays();
     }
     final current = widget.current;
@@ -261,12 +267,44 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           if (layers && _layers.needsLoad) _loadLayers(),
           if (bookmarks) _loadBookmarks(),
           if (history && _showHistory && widget.commander != null)
-            _loadHistory(widget.commander!, _historyLimit),
+            _loadHistory(widget.commander!, _historyFilter),
         ]);
       }
     } finally {
       _loadingOverlays = false;
     }
+  }
+
+  void _rebuildLayers({bool refreshFleet = false}) {
+    _departureTick?.cancel();
+    final now = _now;
+    final jump = widget.carrierJump;
+    _layers.rebuild(
+      widget.fleet,
+      refreshFleet: refreshFleet,
+      carrierJump: jump != null && jump.departure.isAfter(now) ? jump : null,
+    );
+    final departure = _layers.carrierDeparture;
+    if (departure != null) _scheduleDeparture(departure, now);
+  }
+
+  // Align ticks with the scheduled departure. A tick only changes the text,
+  // so keep the resolved stars and layer lists until the plan expires.
+  void _scheduleDeparture(DateTime departure, DateTime now) {
+    final remaining = departure.difference(now).inMicroseconds;
+    final delay = (remaining - 1) % Duration.microsecondsPerSecond ~/ 1000 + 1;
+    _departureTick = Timer(Duration(milliseconds: delay), () {
+      final now = _now;
+      if (!departure.isAfter(now)) {
+        setState(() => _rebuildLayers());
+        return;
+      }
+      if (_panelOpen ||
+          _layers.markers[_selected?.addressKey]?.isDestination == true) {
+        setState(() {});
+      }
+      _scheduleDeparture(departure, now);
+    });
   }
 
   void _toggleLayer(MapLayer layer) {
@@ -276,7 +314,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       if (layer == MapLayer.history && !_showHistory) _setHistory(const []);
       if (layer.hasPlaces || layer == MapLayer.regions) {
         _layers.failed = false;
-        _layers.rebuild(widget.fleet, refreshFleet: layer.fleet);
+        _rebuildLayers(refreshFleet: layer.fleet);
       }
       EdnaAppSettings().galaxyLayers = {
         for (final layer in enabled) layer.name,
@@ -294,7 +332,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     }
     if (!mounted) return;
     setState(() {
-      _layers.rebuild(widget.fleet);
+      _rebuildLayers();
       final address = _selected?.addressKey;
       final star =
           _layers.markers[address]?.star ?? _layers.nebulae[address]?.star;
@@ -327,13 +365,21 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     }
   }
 
-  Future<void> _loadHistory(final String commander, final int limit) async {
+  Future<void> _loadHistory(
+    final String commander,
+    final FlightHistoryFilter filter,
+  ) async {
     try {
-      final history = await _catalogue.history(commander, limit);
+      final range = filter.range(_now);
+      final history = await _catalogue.history(
+        commander,
+        from: range.from,
+        to: range.to,
+      );
       if (mounted &&
           _showHistory &&
           commander == widget.commander &&
-          limit == _historyLimit) {
+          filter == _historyFilter) {
         setState(() => _setHistory(history));
       }
     } catch (error, stack) {
@@ -342,23 +388,49 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   }
 
   void _setHistory(final List<GalaxySystem?> history) {
+    _historyExpiry?.cancel();
     _history = history;
     _historyCells = {
       for (final s in history)
         if (s != null) ?galaxyCell(s.x, s.y, s.z),
     };
     _historyHasGaps = history.contains(null);
+    _scheduleHistoryExpiry();
   }
 
-  void _applyHistoryLimit() {
-    final limit = math.max(
-      1,
-      int.tryParse(_historyInput.text) ?? _historyLimit,
+  // Expire old points without polling the database while the ship is idle.
+  void _scheduleHistoryExpiry() {
+    if (_historyFilter.from != null || _historyFilter.to != null) return;
+    final first = _history.nonNulls.firstOrNull?.lastVisit;
+    if (first == null) return;
+    final expiry = first.add(
+      _historyFilter.period.duration + const Duration(seconds: 1),
     );
-    if (_historyInput.text != '$limit') _historyInput.text = '$limit';
-    if (limit == _historyLimit || !mounted) return;
-    setState(() => _historyLimit = limit);
-    EdnaAppSettings().galaxyHistoryLimit = limit;
+    final delay = expiry.difference(_now);
+    // Browser timers cannot represent an entire month or year.
+    const day = Duration(days: 1);
+    _historyExpiry = Timer(delay > day ? day : delay, () {
+      final start = _historyFilter.range(_now).from;
+      var skip = 0;
+      for (final (index, star) in _history.indexed) {
+        if (star == null) continue;
+        if (!star.lastVisit!.isBefore(start)) break;
+        skip = index + 1;
+      }
+      if (skip > 0) {
+        setState(() => _setHistory(_history.sublist(skip)));
+      } else {
+        _scheduleHistoryExpiry();
+      }
+    });
+  }
+
+  void _applyHistoryFilter(FlightHistoryFilter filter) {
+    setState(() {
+      _historyFilter = filter;
+      _setHistory(const []);
+    });
+    EdnaAppSettings().galaxyHistoryFilter = filter;
     _refreshOverlays(history: true);
   }
 
@@ -387,8 +459,8 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     unawaited(_visitSubscription.cancel());
     _overlayRefresh?.cancel();
     _refineNebulae?.cancel();
-    _historyFocus.dispose();
-    _historyInput.dispose();
+    _historyExpiry?.cancel();
+    _departureTick?.cancel();
     _annotationCache.dispose();
     _orbit?.dispose();
     _fade.dispose();
@@ -806,6 +878,14 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           searchRight - searchWidth,
         );
         final marker = _layers.markers[_selected?.addressKey];
+        final departure = _panelOpen || marker?.isDestination == true
+            ? _layers.carrierDeparture
+            : null;
+        final countdown = departure == null
+            ? null
+            : tr('departs in {time}', {
+                'time': formatCountdown(departure.difference(_now)),
+              });
         final annotations = GalaxyAnnotations(
           cache: _annotationCache,
           devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
@@ -819,6 +899,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           bookmarks: _bookmarkAnchors,
           history: _history,
           markers: _layers.markers,
+          carrierCountdown: marker?.isDestination == true ? countdown : null,
           nebulae: _layers.nebulae,
           regions: regions,
           controlBounds: [
@@ -918,6 +999,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                     layers: _layers,
                     current: widget.current,
                     selection: marker,
+                    carrierCountdown: countdown,
                     showSelection: _showSelection,
                     onClose: () => setState(() => _panelOpen = false),
                     onToggle: _toggleLayer,
@@ -937,17 +1019,10 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                       _refreshOverlays();
                     },
                     onSelect: (star, layer) => _visitPlace(star, layer, size),
-                    historyOptions: TextField(
-                      controller: _historyInput,
-                      focusNode: _historyFocus,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: tr('Last visits'),
-                        isDense: true,
-                      ),
-                      onSubmitted: (_) => _applyHistoryLimit(),
-                      onTapOutside: (_) => _historyFocus.unfocus(),
+                    historyOptions: FlightHistoryOptions(
+                      filter: _historyFilter,
+                      now: widget.now ?? DateTime.now,
+                      onChanged: _applyHistoryFilter,
                     ),
                   ),
                 )
@@ -963,7 +1038,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                         _showSelection = true;
                         _panelOpen = true;
                       }),
-                      icon: Icon(marker.layer.icon, color: marker.layer.color),
+                      icon: marker.layer.icon(
+                        destination: marker.isDestination,
+                      ),
                       label: Text(
                         size.width < 420
                             ? marker.places.length.toString()

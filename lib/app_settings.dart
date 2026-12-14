@@ -4,6 +4,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
@@ -46,7 +47,7 @@ const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
 const _galaxyLayersKey = 'galaxy.layers';
-const _galaxyHistoryLimitKey = 'galaxy.historyLimit';
+const _galaxyHistoryFilterKey = 'galaxy.historyFilter';
 const _miningHighlightsKey = 'mining.highlights';
 const _materialsSortKey = 'materials.sort';
 
@@ -743,17 +744,18 @@ class EdnaAppSettings with ChangeNotifier {
     if (layers != null) _saveList(_galaxyLayersKey, layers);
   }
 
-  /// Number of recent visits shown by the flight history layer.
-  int get galaxyHistoryLimit {
-    final limit = _isInitialized
-        ? _preferences.getInt(_galaxyHistoryLimitKey)
-        : null;
-    return limit != null && limit > 0 ? limit : 100;
-  }
+  FlightHistoryFilter get galaxyHistoryFilter =>
+      FlightHistoryFilter.fromSettings(
+        _isInitialized
+            ? _preferences.getStringList(_galaxyHistoryFilterKey)
+            : null,
+      );
 
-  set galaxyHistoryLimit(final int limit) {
-    if (!_isInitialized || limit < 1) return;
-    _save([_preferences.setInt(_galaxyHistoryLimitKey, limit)]);
+  set galaxyHistoryFilter(final FlightHistoryFilter filter) {
+    if (!_isInitialized) return;
+    _save([
+      _preferences.setStringList(_galaxyHistoryFilterKey, filter.toSettings()),
+    ]);
   }
 
   /// The materials this device highlights in prospector results, by the

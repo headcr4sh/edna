@@ -9,7 +9,18 @@ const Map<String, String> frNavigation = {
   'Flight history options': 'Options de l’historique de vol',
   'Back to map layers': 'Retour aux calques de la carte',
   'Flight history': 'Historique de vol',
-  'Last visits': 'Dernières visites',
+  'From': 'Du',
+  'To': 'Au',
+  'Now': 'Maintenant',
+  'Date and time': 'Date et heure',
+  'Day (24 h)': 'Jour (24 h)',
+  'Week (7 d)': 'Semaine (7 j)',
+  'Month (31 d)': 'Mois (31 j)',
+  'Year (365 d)': 'Année (365 j)',
+  'Enter a time in HH:mm:ss format.': 'Saisissez une heure au format HH:mm:ss.',
+  'Choose a time within the date range.':
+      'Choisissez une heure dans la période indiquée.',
+  'Last visit: {time}': 'Dernière visite à {time}',
   'Map layers': 'Couches de la carte',
   'Fit layer to view': 'Cadrer la couche',
   'Open in Galactic Exploration Catalog':
@@ -67,6 +78,7 @@ const Map<String, String> frNavigation = {
   'Finance': 'Finances',
   'Jump': 'Saut',
   'Fleet Carrier': 'Porte-vaisseaux',
+  'Fleet Carrier Destination': 'Destination du porte-vaisseaux',
   'No fleet carrier known yet. Open the carrier management in the game.':
       'Aucun porte-vaisseaux connu pour le moment. Ouvrez la gestion du '
       'porte-vaisseaux dans le jeu.',

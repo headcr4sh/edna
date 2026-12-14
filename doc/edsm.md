@@ -71,6 +71,7 @@ seconds; going over is answered with `429`. EDSM tells in
   the journal is replayed. With the star catalogue downloaded, nearby systems
   are asked for only if the catalogue cannot be read.
 - Empty and incomplete body lists are reused for 15 minutes. Explore uses the same lookup as the system map. It distinguishes an unlisted system from a listed system with no body scans and detects gaps from the body count or from journal scans of bodies absent from the EDSM list.
+- Before the discovery scan, Explore shows the reported body count or a lower bound if the total is unknown. A complete list means EDSM lists every expected star and planet. It says nothing about surface signals or the commander's progress. The same records supply mapping targets and [astronomical curiosities](astronomical-curiosities.md). The journal takes precedence as scans arrive.
 
 ### Nightly dumps: download once, then only what is new
 *Nightly dumps page.* EDSM publishes the systems it knows as files made once

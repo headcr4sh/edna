@@ -9,7 +9,18 @@ const Map<String, String> deNavigation = {
   'Flight history options': 'Optionen für den Flugverlauf',
   'Back to map layers': 'Zurück zu den Kartenebenen',
   'Flight history': 'Flugverlauf',
-  'Last visits': 'Letzte Besuche',
+  'From': 'Von',
+  'To': 'Bis',
+  'Now': 'Jetzt',
+  'Date and time': 'Datum und Uhrzeit',
+  'Day (24 h)': 'Tag (24 h)',
+  'Week (7 d)': 'Woche (7 T.)',
+  'Month (31 d)': 'Monat (31 T.)',
+  'Year (365 d)': 'Jahr (365 T.)',
+  'Enter a time in HH:mm:ss format.': 'Gib die Uhrzeit im Format HH:mm:ss ein.',
+  'Choose a time within the date range.':
+      'Wähle eine Uhrzeit innerhalb des Zeitraums.',
+  'Last visit: {time}': 'Letzter Besuch: {time}',
   'Map layers': 'Kartenebenen',
   'Fit layer to view': 'Ebene einpassen',
   'Open in Galactic Exploration Catalog':
@@ -64,6 +75,7 @@ const Map<String, String> deNavigation = {
   'Finance': 'Finanzen',
   'Jump': 'Sprung',
   'Fleet Carrier': 'Flottenträger',
+  'Fleet Carrier Destination': 'Sprungziel des Flottenträgers',
   'No fleet carrier known yet. Open the carrier management in the game.':
       'Noch kein Flottenträger bekannt. Öffne die Carrier-Verwaltung im Spiel.',
   'Jump to {system}': 'Sprung nach {system}',

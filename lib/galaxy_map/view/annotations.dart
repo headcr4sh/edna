@@ -3,12 +3,14 @@ import 'dart:typed_data';
 
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
-import 'package:edna/galaxy_map/view/bookmark_marker.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
+import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
+import 'package:edna/l10n/dates.dart' show formatDateTime;
+import 'package:edna/l10n/tr.dart' show tr;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
@@ -65,23 +67,25 @@ enum _TextPass { grid, outline, name }
 final class GalaxyAnnotationCache {
   final _layouts = <(String, double, int, _TextPass), TextPainter>{};
   final _icons = <MapLayer, TextPainter>{};
+  final _visits = Expando<Map<String, GalaxySystem>>();
 
   TextPainter label(String text, double size, Color color, bool outline) =>
       _layout(text, size, color, outline ? _TextPass.outline : _TextPass.name);
 
-  TextPainter _icon(MapLayer layer) => _icons[layer] ??= TextPainter(
-    text: TextSpan(
-      text: String.fromCharCode(layer.icon.codePoint),
-      style: TextStyle(
-        fontFamily: layer.icon.fontFamily,
-        package: layer.icon.fontPackage,
-        color: layer.color,
-        fontSize: 16,
-        height: 1,
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
+  TextPainter _icon(MapLayer layer, IconData glyph) =>
+      _icons[layer] ??= TextPainter(
+        text: TextSpan(
+          text: String.fromCharCode(glyph.codePoint),
+          style: TextStyle(
+            fontFamily: glyph.fontFamily,
+            package: glyph.fontPackage,
+            color: layer.color,
+            fontSize: 16,
+            height: 1,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
 
   TextPainter _layout(
     final String text,
@@ -143,6 +147,7 @@ class GalaxyAnnotations extends CustomPainter {
     this.history = const [],
     this.regions,
     this.markers = const {},
+    this.carrierCountdown,
     this.nebulae = const {},
     this.controlBounds = const [],
   });
@@ -160,6 +165,7 @@ class GalaxyAnnotations extends CustomPainter {
   final List<GalaxySystem?> history;
   final GalaxyRegions? regions;
   final Map<String, MapMarker> markers;
+  final String? carrierCountdown;
   final Map<String, Nebula> nebulae;
   final List<Rect> controlBounds;
   // Cursor, captions and guides share this frame's projected positions.
@@ -171,29 +177,61 @@ class GalaxyAnnotations extends CustomPainter {
   late final _bookmarkPoints = [
     for (final star in bookmarks) ?_projectMarker(star),
   ];
-  late final _historyPoints = _projectHistory();
-  // Like personal bookmarks, destinations remain pickable beyond the
-  // local star volume, even while looking along the galactic plane.
-  late final _places = [
-    for (final marker in markers.values) ?_projectMarker(marker.star),
-  ];
-
-  List<_Point> _projectHistory() {
-    final seen = <String?>{};
-    return [
-      for (final star in history.nonNulls)
-        if (seen.add(star.addressKey)) ?_projectMarker(star),
-    ];
-  }
-
-  late final _bookmarkIcons = {
-    for (final point in _bookmarkPoints)
-      point.screen: bookmarkMarkerBounds(point.screen),
+  // The trace uses every visit in chronological order. Keep the last one
+  // per address for dots and captions, even if another layer owns the dot.
+  late final _latestVisits = cache._visits[history] ??= {
+    for (final star in history.nonNulls) ?star.addressKey: star,
   };
+  late final _historyPoints = [
+    for (final star in _latestVisits.values) ?_projectMarker(star),
+  ];
+  late final _destinations = _projectDestinations();
   late final _points = _project().toList();
   late final GalaxySystem? hovered = pointer == null
       ? null
       : systemAt(pointer!);
+
+  // Keep the carrier in the same pick list as other destinations, even
+  // beyond the local star volume. Only its symbol moves above the star.
+  ({
+    List<_Point> places,
+    Map<Offset, MapPin> pins,
+    GalaxyPoint? carrier,
+    GalaxyPoint? destination,
+  })
+  _projectDestinations() {
+    final places = <_Point>[];
+    GalaxyPoint? carrier, destination;
+    final pins = {
+      for (final point in _bookmarkPoints)
+        point.screen: const MapPin.bookmark(),
+    };
+    for (final marker in markers.values) {
+      // The jump can cross the viewport even with both stars off screen.
+      if (marker.layer == MapLayer.carrier) {
+        if (marker.isDestination) {
+          destination = marker.star.position;
+        } else {
+          carrier = marker.star.position;
+        }
+      }
+      final point = _projectMarker(marker.star);
+      if (point == null) continue;
+      places.add(point);
+      if (marker.layer == MapLayer.carrier) {
+        pins[point.screen] = MapPin.fleet(
+          destination: marker.isDestination,
+          bookmarked: pins[point.screen]?.bookmarked ?? false,
+        );
+      }
+    }
+    return (
+      places: places,
+      pins: pins,
+      carrier: carrier,
+      destination: destination,
+    );
+  }
 
   Offset? get playerMarker => _playerPoint?.screen;
   Offset? get selectionMarker => _selectionPoint?.screen;
@@ -240,7 +278,7 @@ class GalaxyAnnotations extends CustomPainter {
         yield point;
       }
     }
-    for (final point in [..._places, ..._historyPoints]) {
+    for (final point in [..._destinations.places, ..._historyPoints]) {
       final address = point.star.addressKey;
       if (address != null && !markerAddresses.add(address)) continue;
       yield point;
@@ -264,7 +302,8 @@ class GalaxyAnnotations extends CustomPainter {
     for (final point in _points) {
       final distance = (point.screen - p).distanceSquared;
       if (distance < closest &&
-          _bookmarkIcons[point.screen]?.contains(p) != true) {
+          _destinations.pins[point.screen]?.bounds(point.screen).contains(p) !=
+              true) {
         closest = distance;
         nearest = point.star;
       }
@@ -284,11 +323,24 @@ class GalaxyAnnotations extends CustomPainter {
       layout: cache.label,
       controls: [
         ...controlBounds,
+        for (final pin in _destinations.pins.entries) pin.value.bounds(pin.key),
         for (final p in icons) Rect.fromCircle(center: p.screen, radius: 10),
       ],
     );
     _drawHistory(canvas);
     _routeLines(canvas);
+    final from = _destinations.carrier;
+    final to = _destinations.destination;
+    if (from != null && to != null && from != to) {
+      _connection(
+        canvas,
+        from,
+        to,
+        Paint()
+          ..color = MapLayer.carrier.color
+          ..strokeWidth = 2,
+      );
+    }
     final dot = Paint();
     for (final (:index, :point) in _routePoints) {
       if (_sameSystem(point.star, current)) continue;
@@ -300,13 +352,13 @@ class GalaxyAnnotations extends CustomPainter {
     final core = Paint()
       ..isAntiAlias = false
       ..color = const Color(0xffe4ecf7);
-    for (final entry in _bookmarkIcons.entries) {
+    for (final entry in _destinations.pins.entries) {
       final point = entry.key;
       canvas.drawRect(
         Rect.fromLTWH(point.dx.floorToDouble(), point.dy.floorToDouble(), 1, 1),
         core,
       );
-      drawBookmarkMarker(canvas, entry.value);
+      entry.value.draw(canvas, point);
     }
     final ring = _outline(view.focus, view.distance * 0.034);
     if (ring != null) {
@@ -328,16 +380,17 @@ class GalaxyAnnotations extends CustomPainter {
   }
 
   List<_Point> _drawPlaces(Canvas canvas) {
-    if (_places.isEmpty) return const [];
+    if (_destinations.places.isEmpty) return const [];
     final ink = Paint();
     final background = Paint()..color = const Color(0xe9121a26);
     // At overview scale a whole survey can fit under a single icon. Keep
     // every location as a pickable dot and thin out only the large glyphs.
     final occupied = <(int, int)>{};
     final icons = <_Point>[];
-    for (final point in _places) {
+    for (final point in _destinations.places) {
       final p = point.screen;
       final layer = markers[point.star.addressKey]!.layer;
+      if (layer == MapLayer.carrier) continue;
       final x = (p.dx / 12).floor(), y = (p.dy / 12).floor();
       if (!occupied.contains((x, y))) {
         icons.add(point);
@@ -352,7 +405,7 @@ class GalaxyAnnotations extends CustomPainter {
     }
     for (final point in icons.reversed) {
       final layer = markers[point.star.addressKey]!.layer;
-      final icon = cache._icon(layer);
+      final icon = cache._icon(layer, layer.glyph!);
       final p = point.screen;
       canvas.drawCircle(p, 9.5, background);
       icon.paint(canvas, p - icon.size.center(Offset.zero));
@@ -639,12 +692,24 @@ class GalaxyAnnotations extends CustomPainter {
       fontSize *= maxTextWidth / layout.width;
       layout = cache._layout(name, fontSize, color, _TextPass.name);
     }
-    final marker = markers[point.star.addressKey];
-    final detail = active
-        ? marker?.caption(selected: chosen) ??
-              nebulae[point.star.addressKey]?.title
+    final address = point.star.addressKey;
+    final marker = markers[address];
+    final place = active
+        ? marker?.caption(selected: chosen, countdown: carrierCountdown) ??
+              nebulae[address]?.title
         : null;
-    final accent = marker?.layer.color ?? MapLayer.volumes.color;
+    final at = active ? _latestVisits[address]?.lastVisit : null;
+    final detail = at == null
+        ? place
+        : [
+            tr('Last visit: {time}', {
+              'time': formatDateTime(at, seconds: true),
+            }),
+            ?place,
+          ].join('\n');
+    final accent =
+        marker?.layer.color ??
+        (place == null ? MapLayer.history.color : MapLayer.volumes.color);
     final details = detail == null
         ? null
         : cache.label(detail, 13, accent, false);
@@ -662,7 +727,10 @@ class GalaxyAnnotations extends CustomPainter {
             .max(layout.width, math.min(maxTextWidth, detailWidth))
             .ceilToDouble() +
         6;
-    final gap = _bookmarkIcons.containsKey(point.screen) || marker != null
+    final pin = _destinations.pins[point.screen];
+    final gap = pin != null
+        ? pin.width / 2 + 3
+        : marker != null
         ? 16.0
         : 9.0;
     var left = point.screen.dx + gap;
@@ -761,6 +829,7 @@ class GalaxyAnnotations extends CustomPainter {
       bookmarks != old.bookmarks ||
       history != old.history ||
       markers != old.markers ||
+      carrierCountdown != old.carrierCountdown ||
       nebulae != old.nebulae ||
       regions != old.regions ||
       !listEquals(controlBounds, old.controlBounds) ||

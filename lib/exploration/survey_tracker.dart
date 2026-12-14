@@ -8,8 +8,7 @@ import 'package:edna/system_map/system_body.dart';
 
 /// Where the survey of a system stands: what the player should do next.
 enum SurveyStep {
-  /// Fire the discovery scanner ("honk"): until then nobody knows how many
-  /// bodies there are.
+  /// Fire the discovery scanner ("honk") to confirm the system's body count.
   honk,
 
   /// Find the bodies in the Full Spectrum Scanner.
@@ -407,6 +406,54 @@ class SystemSurvey {
   bool matchesMap(final SystemMap map) =>
       system == map.name &&
       (address == null || map.address == null || address == map.address);
+
+  /// Preview targets without adding community scans to the journal or to
+  /// the commander's progress. A body can already have signals before Scan.
+  SystemSurvey withEdsmTargets(SystemMap map) {
+    if (!matchesMap(map)) return this;
+    final targets = {for (final b in bodies) b.id: b};
+    final byName = {for (final b in bodies) b.name: b};
+    for (final (index, planet) in map.bodies.indexed) {
+      if (!planet.knownToEdsm ||
+          planet.kind != BodyKind.planet ||
+          !planet.countsForDiscovery) {
+        continue;
+      }
+      final local = targets[planet.id] ?? byName[planet.name];
+      if (local?.scanned == true) continue;
+      // Old EDSM entries can lack a BodyID. Use a view-only key outside
+      // the journal ID range until the body can be matched by name.
+      final body =
+          local ?? SurveyBody(id: planet.id ?? -1 - index, name: planet.name);
+      final preview = body.copyWith(
+        name: planet.name,
+        subType: planet.subType,
+        terraformable: planet.isTerraformable,
+        landable: planet.landable,
+        distanceLs: planet.distanceLs,
+      );
+      if (!preview.worthMapping) continue;
+      targets[body.id] = preview.copyWith(
+        scanValue: estimateScanValue(planet),
+        mapValue: estimateMappingValue(
+          planet,
+          efficient: body.mappingEfficient ?? true,
+          firstMapped: body.wasMapped == false,
+        ),
+        predictedSpecies: body.bio > 0 ? predictBioSpecies(planet) : null,
+      );
+    }
+    return SystemSurvey(
+      system: system,
+      address: address,
+      honked: honked,
+      bodyCount: bodyCount,
+      nonBodyCount: nonBodyCount,
+      allFound: allFound,
+      bodies: targets.values.toList(),
+      systemSignals: systemSignals,
+    );
+  }
 
   /// Stars and planets scanned.
   int get scanned => bodies.where((final b) => b.scanned).length;

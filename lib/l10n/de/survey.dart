@@ -1,5 +1,43 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
+  'EDSM': 'EDSM',
+  'Astronomical curiosities': 'Astronomische Besonderheiten',
+  'Possible surface contact': 'Oberflächen könnten sich berühren',
+  '≈ {distance} overlap at closest approach':
+      'Bei größter Annäherung ≈ {distance} Überlappung',
+  'Possible close encounter': 'Mögliche enge Begegnung',
+  'Paths allow contact. Timing unknown.':
+      'Die Bahnen lassen eine Berührung zu. Zeitpunkt unbekannt.',
+  'Extreme spin': 'Extreme Eigenrotation',
+  'Equatorial acceleration ≈ {factor}× surface gravity':
+      'Beschleunigung am Äquator ≈ {factor}× Oberflächengravitation',
+  'Close approach': 'Enge Annäherung',
+  '≈ {distance} between surfaces': '≈ {distance} zwischen den Oberflächen',
+  'Giant in the sky': 'Riese am Himmel',
+  '{body} spans up to ≈ {angle}°':
+      '{body} nimmt bis zu ≈ {angle}° am Himmel ein',
+  'Moon in a ring gap': 'Mond in einer Ringlücke',
+  'Near a ring edge': 'Nahe am Ringrand',
+  'Radial clearance ≈ {distance}': 'Radialer Abstand ≈ {distance}',
+  'Fast orbit': 'Kurze Umlaufzeit',
+  'Fast rotation': 'Schnelle Eigenrotation',
+  'Fast orbit and rotation': 'Schneller Umlauf und schnelle Eigenrotation',
+  'Highly eccentric orbit': 'Stark exzentrische Umlaufbahn',
+  'Extreme axial tilt': 'Extreme Achsneigung',
+  'High-gravity landing': 'Landung bei hoher Schwerkraft',
+  'Extreme surface heat': 'Extreme Oberflächenhitze',
+  'Tiny world': 'Winzige Welt',
+  'Radius {distance}': 'Radius {distance}',
+  'Vast rings': 'Riesige Ringe',
+  'Outer radius {distance}': 'Außenradius {distance}',
+  'Ringed moon': 'Mond mit Ringen',
+  'Ringed Earth-like world': 'Erdähnliche Welt mit Ringen',
+  'Ringed water world': 'Wasserwelt mit Ringen',
+  'Ringed ammonia world': 'Ammoniakwelt mit Ringen',
+  'Moon of a moon of a moon': 'Mond eines Mondes eines Mondes',
+  'Approach estimates use orbital paths and body radii.':
+      'Die Annäherung wird anhand der Umlaufbahnen und Körperradien geschätzt.',
+  '{minutes} min {seconds} s': '{minutes} min {seconds} s',
   'Noteworthy system signals': 'Auffällige Systemsignale',
   'Notable stellar phenomena': 'Bemerkenswerte Sternphänomene',
   'Guardian Beacon': 'Wächter-Signalbake',
@@ -41,6 +79,8 @@ const Map<String, String> deSurvey = {
   'Jump to a system: its survey starts here.':
       'Springe in ein System: Seine Erkundung beginnt hier.',
   'Honk!': 'Honken!',
+  'Fire the discovery scanner to confirm the body count.':
+      'Löse den Entdeckungsscanner aus, um die Anzahl der Körper zu bestätigen.',
   'Fire the discovery scanner to find out how many bodies the system has.':
       'Löse den Entdeckungsscanner aus, um zu erfahren, wie viele Körper das '
       'System hat.',
@@ -85,6 +125,8 @@ const Map<String, String> deSurvey = {
       'Für dieses System liegen bei EDSM noch keine Scans von Himmelskörpern vor.',
   'EDSM only lists {known} of {total} bodies for this system.':
       'EDSM listet nur {known} von {total} Körpern in diesem System.',
+  'EDSM body list complete ({count} loaded)':
+      'EDSM-Körperliste vollständig ({count} geladen)',
   'EDSM body data incomplete ({count} loaded)':
       'EDSM-Daten unvollständig ({count} Körper geladen)',
   'EDSM bodies loaded: {count}': 'Körper aus EDSM geladen: {count}',

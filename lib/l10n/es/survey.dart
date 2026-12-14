@@ -1,5 +1,42 @@
 /// The Spanish texts of the exploration helper (survey page).
 const Map<String, String> esSurvey = {
+  'EDSM': 'EDSM',
+  'Astronomical curiosities': 'Curiosidades astronómicas',
+  'Possible surface contact': 'Posible contacto entre superficies',
+  '≈ {distance} overlap at closest approach':
+      'Solapamiento máximo ≈ {distance}',
+  'Possible close encounter': 'Posible encuentro cercano',
+  'Paths allow contact. Timing unknown.':
+      'Las órbitas permiten el contacto. Se desconoce cuándo.',
+  'Extreme spin': 'Rotación extrema',
+  'Equatorial acceleration ≈ {factor}× surface gravity':
+      'Aceleración ecuatorial ≈ {factor}× la gravedad superficial',
+  'Close approach': 'Paso cercano',
+  '≈ {distance} between surfaces': '≈ {distance} entre superficies',
+  'Giant in the sky': 'Gigante en el cielo',
+  '{body} spans up to ≈ {angle}°': '{body} ocupa hasta ≈ {angle}° del cielo',
+  'Moon in a ring gap': 'Luna entre dos anillos',
+  'Near a ring edge': 'Cerca del borde de un anillo',
+  'Radial clearance ≈ {distance}': 'Separación radial ≈ {distance}',
+  'Fast orbit': 'Órbita rápida',
+  'Fast rotation': 'Rotación rápida',
+  'Fast orbit and rotation': 'Órbita y rotación rápidas',
+  'Highly eccentric orbit': 'Órbita muy excéntrica',
+  'Extreme axial tilt': 'Inclinación axial extrema',
+  'High-gravity landing': 'Aterrizaje con alta gravedad',
+  'Extreme surface heat': 'Calor extremo en la superficie',
+  'Tiny world': 'Mundo diminuto',
+  'Radius {distance}': 'Radio de {distance}',
+  'Vast rings': 'Anillos gigantescos',
+  'Outer radius {distance}': 'Radio exterior de {distance}',
+  'Ringed moon': 'Luna con anillos',
+  'Ringed Earth-like world': 'Mundo de tipo terrestre con anillos',
+  'Ringed water world': 'Mundo acuático con anillos',
+  'Ringed ammonia world': 'Mundo de amoníaco con anillos',
+  'Moon of a moon of a moon': 'Luna de una luna de una luna',
+  'Approach estimates use orbital paths and body radii.':
+      'Las aproximaciones se estiman a partir de las órbitas y los radios de los cuerpos.',
+  '{minutes} min {seconds} s': '{minutes} min {seconds} s',
   'Noteworthy system signals': 'Señales destacadas del sistema',
   'Notable stellar phenomena': 'Fenómenos estelares notables',
   'Guardian Beacon': 'Baliza guardiana',
@@ -42,6 +79,8 @@ const Map<String, String> esSurvey = {
   'Jump to a system: its survey starts here.':
       'Salta a un sistema: aquí empieza su reconocimiento.',
   'Honk!': '¡Honk!',
+  'Fire the discovery scanner to confirm the body count.':
+      'Usa el escáner de descubrimiento para confirmar el número de cuerpos.',
   'Fire the discovery scanner to find out how many bodies the system '
           'has.':
       'Dispara el escáner de descubrimiento para saber cuántos cuerpos tiene '
@@ -88,6 +127,8 @@ const Map<String, String> esSurvey = {
       'EDSM aún no tiene escaneos de cuerpos de este sistema.',
   'EDSM only lists {known} of {total} bodies for this system.':
       'EDSM solo tiene registrados {known} de {total} cuerpos en este sistema.',
+  'EDSM body list complete ({count} loaded)':
+      'Lista de cuerpos completa en EDSM ({count} cargados)',
   'EDSM body data incomplete ({count} loaded)':
       'Datos de EDSM incompletos (cuerpos cargados: {count})',
   'EDSM bodies loaded: {count}': 'Cuerpos cargados de EDSM: {count}',

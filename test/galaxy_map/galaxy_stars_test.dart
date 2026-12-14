@@ -177,6 +177,7 @@ void main() {
     final client = GalaxyStars(data: data);
     expect(await client.byName('Unknown'), isNull);
     expect((await client.byName('A'))?.address, 234);
+    expect(await client.byName('A', unique: true), isNull);
     expect((await client.complete('A')).map((s) => s.address), [234, 235]);
     expect(await client.complete('Unk'), isEmpty);
     expect(await client.complete('A%'), isEmpty);
@@ -188,6 +189,7 @@ void main() {
     expect(await client.byName('Pending'), isNull);
     writer.execute('COMMIT');
     expect((await client.byName('Pending'))?.address, 99);
+    expect((await client.byName('Pending', unique: true))?.address, 99);
     expect(
       (await server.cells([galaxyCell(0, 0, 0)!])).single.stars,
       hasLength(2),
@@ -211,19 +213,41 @@ void main() {
     expect((await client.nearest(1800, 0, 0))?.address, 235);
     expect((await client.nearest(110000, 40000, 135000))?.address, 237);
 
+    const wide = 19919648686512641;
+    await db.upsertSystems([
+      const GalaxySystem(name: 'Wide', address: wide, x: 2, y: 1, z: 1),
+    ]);
     writer.execute(
       "INSERT INTO commander (id, fid) VALUES (1, 'F1'), (2, 'F2')",
     );
     writer.execute(
       'INSERT INTO visit (commander_id, system_address, at) '
-      'VALUES (1, 234, 1), (1, 235, 8), (1, 10, 4), (1, 234, 9), (2, 99, 99)',
+      'VALUES (1, 234, 1), (1, 235, 8), (1, 10, 4), (1, 234, 9), '
+      '(1, $wide, 9), (2, 99, 8)',
     );
-    expect((await client.history('F1', 3)).map((s) => s?.address), [
-      null,
-      235,
-      234,
-    ]);
-    expect((await client.history('F2', 10)).single?.address, 99);
-    expect(await client.history('F3', 10), isEmpty);
+    DateTime at(int seconds) =>
+        DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
+    final visits = await client.history('F1', from: at(1), to: at(9));
+    expect(visits.map((s) => s?.address), [234, null, 235, 234, wide]);
+    expect(visits.map((s) => s?.lastVisit), [at(1), null, at(8), at(9), at(9)]);
+    expect(visits.last?.addressKey, '$wide');
+    expect(visits.first?.lastVisit?.isUtc, isTrue);
+    expect((await client.byAddress('234'))?.lastVisit, isNull);
+    final part = await client.history('F1', from: at(4), to: at(8));
+    expect(part.map((s) => s?.address), [null, 235]);
+    final other = await client.history('F2', from: at(8), to: at(8));
+    expect(other.single?.address, 99);
+    expect(await client.history('F3', from: at(1), to: at(9)), isEmpty);
+    for (final (fid, range) in [
+      ('', [1, 2]),
+      ('F1', [8, 7]),
+      ('F1', [1, '2']),
+      ('F1', [1]),
+    ]) {
+      await expectLater(
+        data.get(DataKind.galaxyStars, {'commander': fid, 'history': range}),
+        throwsFormatException,
+      );
+    }
   });
 }

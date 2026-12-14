@@ -15,8 +15,7 @@ same data.
   controls that send key presses to the game from a second device.
 - **Navigation:** the plotted route with fuel stars, a system map with body
   values, a galaxy map of where you are and have been, and bookmarks.
-- **Exploration:** a survey guide (honk, scan, map, sample) that shows what is
-  still worth doing in the current system.
+- **Exploration:** a survey guide (honk, scan, map, sample) that shows what is still worth doing and flags [astronomical curiosities](doc/astronomical-curiosities.md) in the current system.
 - **Activities:** missions, mining, cargo selling prices, materials and the
   locker, bounty hunting grounds, Powerplay, colonisation, fleet carrier,
   crimes and earnings for the session.

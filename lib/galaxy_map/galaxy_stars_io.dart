@@ -69,6 +69,12 @@ List<List<Object?>> _systems(
     return db.select('${fields}address IN (${landmarks.join(',')})').rows;
   }
   if (query['name'] case final String name) {
+    if (query['unique'] == true) {
+      return db.select(
+        '${fields}name = ? AND (SELECT COUNT(*) FROM system WHERE name = ?) = 1',
+        [name, name],
+      ).rows;
+    }
     return db.select('${fields}name = ? ORDER BY address LIMIT 1', [name]).rows;
   }
   if (query['addresses'] case final List<Object?> addresses) {
@@ -85,20 +91,20 @@ List<List<Object?>> _systems(
     return db.select('${fields}address IN ($placeholders)', ids).rows;
   }
   if (query.containsKey('history')) {
-    final limit = query['history'];
-    final fid = query['commander'];
-    if (limit is! int || limit < 1 || fid is! String || fid.isEmpty) {
-      throw const FormatException('Invalid galaxy history query');
+    if ((query['history'], query['commander']) case (
+      [final int from, final int to],
+      final String fid,
+    ) when from <= to && fid.isNotEmpty) {
+      return db.select(
+        'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.at '
+        'FROM visit v LEFT JOIN system s ON s.address = v.system_address '
+        'AND s.cell IS NOT NULL '
+        'WHERE v.commander_id = (SELECT id FROM commander WHERE fid = ?) '
+        'AND v.at BETWEEN ? AND ? ORDER BY v.at, v.system_address',
+        [fid, from, to],
+      ).rows;
     }
-    return db.select(
-      'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class '
-      'FROM (SELECT system_address, at FROM visit '
-      'WHERE commander_id = (SELECT id FROM commander WHERE fid = ?) '
-      'ORDER BY at DESC, system_address DESC LIMIT ?) v '
-      'LEFT JOIN system s ON s.address = v.system_address '
-      'AND s.cell IS NOT NULL ORDER BY v.at, v.system_address',
-      [fid, limit],
-    ).rows;
+    throw const FormatException('Invalid galaxy history query');
   }
   if (query['prefix'] case final String text) {
     final prefix = text.trim();

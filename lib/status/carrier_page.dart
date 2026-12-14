@@ -148,7 +148,7 @@ class CarrierView extends StatelessWidget {
                 title: Text(tr('Jump to {system}', {'system': plan.system})),
                 subtitle: Text(
                   tr('departs in {time}', {
-                    'time': _clock(countdown ?? Duration.zero),
+                    'time': formatCountdown(countdown ?? Duration.zero),
                   }),
                 ),
                 onTap: () => onShowSystem?.call(plan.system),
@@ -208,12 +208,5 @@ class CarrierView extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  static String _clock(final Duration d) {
-    final total = d.inSeconds < 0 ? 0 : d.inSeconds;
-    final m = (total ~/ 60).toString().padLeft(2, '0');
-    final s = (total % 60).toString().padLeft(2, '0');
-    return total >= 3600 ? '${total ~/ 3600}:$m:$s' : '$m:$s';
   }
 }

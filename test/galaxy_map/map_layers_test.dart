@@ -13,9 +13,13 @@ import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/layer_panel.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
+import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
+import 'package:edna/network/protocol.dart' show GameStateMessage;
+import 'package:edna/network/websocket_server.dart' show WebsocketServer;
 import 'package:edna/status/galaxy_map_page.dart';
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,13 +119,13 @@ void main() {
         ),
       );
       const fleet = [
+        FleetLocation(label: 'Ship', address: id, system: 'Old name'),
         FleetLocation(
           label: 'Carrier',
           address: id,
           system: 'Old name',
           carrier: true,
         ),
-        FleetLocation(label: 'Ship', address: id, system: 'Old name'),
         FleetLocation(label: 'Unresolved', system: 'Ambiguous'),
       ];
       final layers = MapLayers()
@@ -132,6 +136,7 @@ void main() {
       final marker = layers.markers.values.single;
       expect(marker.star.addressKey, id);
       expect(marker.star.name, 'Current name');
+      expect(marker.layer, MapLayer.carrier);
       expect(marker.places.length, 2);
       expect(marker.caption(selected: false), 'Carrier  +1');
       expect(marker.caption(selected: true), 'Carrier\nShip');
@@ -147,6 +152,152 @@ void main() {
       expect(requests, 2);
       layers.rebuild(const []);
       expect(layers.markers, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a live carrier jump absent from the fleet snapshot appears on the map',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'galaxy.layers': ['carrier'],
+      });
+      await tester.runAsync(() => EdnaAppSettings().initialize());
+      var reads = 0;
+      final db = GalaxyStars(
+        data: RemoteData(
+          persist: false,
+          direct: (_, params) async {
+            if (params.containsKey('cells')) return {'rows': []};
+            expect(params['addresses'], unorderedEquals(['41', '42']));
+            reads++;
+            return [
+              [41, 'Origin', -4, 0, 0, 'K'],
+              [42, 'Destination', 4, 0, 0, 'G'],
+            ];
+          },
+        ),
+      );
+      final clock = tester.binding.clock;
+      final departure = clock.now().add(const Duration(seconds: 4));
+      const fleet = [
+        FleetLocation(
+          system: 'Origin',
+          label: 'Carrier',
+          address: '41',
+          carrier: true,
+        ),
+      ];
+      final session = (await tester.runAsync(
+        () async => SessionStorage()..clear(),
+      ))!;
+      addTearDown(session.clear);
+      Future<void> show({bool cancelled = false}) {
+        final tracker = session.carrierTracker;
+        tracker.apply({
+          'event': cancelled ? 'CarrierJumpCancelled' : 'CarrierJumpRequest',
+          'CarrierID': 34,
+          if (!cancelled) ...{
+            'SystemName': 'Destination',
+            'SystemAddress': 42,
+            'DepartureTime': departure.toIso8601String(),
+          },
+        });
+        session.carrier = tracker.state;
+        session.setFleetLocations(fleet);
+        session.applyServerState(
+          GameStateMessage.tryDecode(
+            WebsocketServer().currentGameState().encode(),
+          )!,
+        );
+        return tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) {
+                // Use the real page's session binding with a test map surface.
+                final page =
+                    const GalaxyMapPage().build(context) as ListenableBuilder;
+                final view = page.builder(context, null) as GalaxyMapView;
+                return GalaxyMapView(
+                  catalogue: db,
+                  now: clock.now,
+                  surface: ({required frame, required onError}) =>
+                      const SizedBox.expand(),
+                  fleet: view.fleet,
+                  carrierJump: view.carrierJump,
+                );
+              },
+            ),
+          ),
+        );
+      }
+
+      GalaxyAnnotations map() => tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<GalaxyAnnotations>()
+          .single;
+      List<Invocation> lines() {
+        final canvas = TestRecordingCanvas();
+        map().paint(canvas, map().view.size);
+        return canvas.invocations
+            .map((call) => call.invocation)
+            .where(
+              (call) =>
+                  call.memberName == #drawLine &&
+                  (call.positionalArguments.last as Paint).color.toARGB32() ==
+                      mapPinOrange,
+            )
+            .toList();
+      }
+
+      await show();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump();
+      final origin = map().markers['41']!;
+      final target = map().markers['42']!;
+      final from = map().view.project(origin.star.position)!;
+      final to = map().view.project(target.star.position)!;
+      expect(lines().single.positionalArguments.take(2), [from, to]);
+      expect(map().systemAt(to), target.star);
+      expect(map().systemAt(to.translate(0, -10)), isNull);
+      expect(target.caption(selected: false), 'Fleet Carrier Destination');
+      await tester.tapAt(to);
+      await tester.pump();
+      final selected = map();
+      expect(selected.selected?.addressKey, '42');
+      expect(selected.carrierCountdown, 'departs in 00:04');
+      await tester.pump(const Duration(seconds: 1));
+      expect(map().shouldRepaint(selected), isTrue);
+      expect(map().markers, same(selected.markers));
+      expect(
+        target.caption(selected: true, countdown: map().carrierCountdown),
+        'Fleet Carrier Destination\ndeparts in 00:03',
+      );
+      await tester.tap(find.byTooltip('Map layers'));
+      await tester.pump();
+      await tester.tap(find.text('Fleet Carrier'));
+      await tester.pump();
+      expect(map().markers, isEmpty);
+      expect(lines(), isEmpty);
+      expect(map().carrierCountdown, isNull);
+      await tester.tap(find.text('Fleet Carrier'));
+      await tester.pump();
+      expect(lines(), hasLength(1));
+      await tester.tap(find.byTooltip('Browse Fleet Carrier'));
+      await tester.pump();
+      expect(find.text('Fleet Carrier Destination'), findsOneWidget);
+      expect(find.text('departs in 00:03'), findsOneWidget);
+      await show(cancelled: true);
+      expect(map().markers.keys, ['41']);
+      expect(lines(), isEmpty);
+      await show();
+      expect(lines(), hasLength(1));
+      await tester.pump(const Duration(seconds: 3));
+      expect(map().markers.keys, ['41']);
+      expect(map().carrierCountdown, isNull);
+      expect(find.text('Fleet Carrier Destination'), findsNothing);
+      expect(lines(), isEmpty);
+      expect(reads, 1);
     },
   );
 
@@ -195,6 +346,10 @@ void main() {
     expect(toolbar.dx, tester.getCenter(find.byTooltip('Zoom In')).dx);
     await tester.tap(button);
     await tester.pump();
+    final carrierIcon = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is FleetCarrierGlyph,
+    );
+    expect(tester.getSize(carrierIcon), const Size.square(19));
     final panel = tester.getRect(find.byType(GalaxyLayerPanel));
     expect(panel.right, lessThan(toolbar.dx));
     expect(panel.top, lessThan(24));
@@ -250,6 +405,7 @@ void main() {
     await tester.tap(find.text('12'));
     await tester.pump();
     expect(find.text('My Carrier'), findsOneWidget);
+    expect(tester.getSize(carrierIcon), const Size.square(18));
     await tester.scrollUntilVisible(
       find.text('Ship 11'),
       160,

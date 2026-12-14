@@ -1,16 +1,20 @@
 import 'package:edna/exploration/bio_catalogue.dart';
 import 'package:edna/system_map/system_body.dart';
 
-/// Species whose habitat conditions match a planet's journal scan.
+/// Species whose habitat conditions match a planet's scan or EDSM data.
 /// Read the result as candidates for the signal count reported by the game.
 List<String> predictBioSpecies(final SystemBody body) {
-  final atmosphere = _key(
-    body.atmosphere,
-  ).replaceFirst(RegExp(r'^thin'), '').replaceFirst(RegExp(r'atmosphere$'), '');
+  final atmosphere = _key(body.atmosphere)
+      .replaceFirst(RegExp(r'^(?:hot)?thin'), '')
+      .replaceFirst(RegExp(r'atmosphere$'), '');
   if (body.landable != true || atmosphere.isEmpty || atmosphere == 'no') {
     return const [];
   }
-  final planet = _key(body.subType);
+  final planet = switch (_key(body.subType)) {
+    'highmetalcontentworld' => 'highmetalcontentbody',
+    'rockyiceworld' => 'rockyicebody',
+    final type => type,
+  };
   final volcanism = _key(body.volcanism);
   final temperature = body.temperatureK;
   final gravity = body.gravityG;

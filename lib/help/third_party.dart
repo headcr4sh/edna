@@ -118,6 +118,18 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/',
   ),
   ThirdPartyCredit(
+    name: 'Elite Dangerous Astrometrics – Planets and Moons',
+    author: 'CMDR Orvidius and EDAstro contributors',
+    license: 'Website',
+    url: 'https://edastro.com/mapcharts/files.html',
+  ),
+  ThirdPartyCredit(
+    name: 'EDMC-Canonn – Orbital encounters',
+    author: 'Canonn Interstellar Research Group',
+    license: 'Website',
+    url: 'https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.7.0',
+  ),
+  ThirdPartyCredit(
     name: 'Hyperspace fuel equation and FSD specifications',
     author: 'Elite Dangerous Wiki contributors',
     license: 'Community research and game data',

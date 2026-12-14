@@ -6,6 +6,8 @@ import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:edna/galaxy_map/view/map_layers.dart';
+import 'package:edna/l10n/dates.dart' show formatDateTime;
 import 'package:flutter/widgets.dart' show Matrix4, MatrixUtils;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,6 +15,15 @@ void main() {
   const size = Size(800, 600);
   const a = GalaxySystem(name: 'A', address: 1, x: 0, y: 0, z: 0);
   const b = GalaxySystem(name: 'A', address: 2, x: 0.25, y: 0, z: 0);
+  final carrier = MapMarker(a)
+    ..places.add((
+      layer: MapLayer.carrier,
+      title: 'Carrier',
+      system: a.name,
+      star: a,
+      gecId: null,
+      departure: null,
+    ));
 
   GalaxyAnnotations annotations(
     final ViewProjection view, {
@@ -21,6 +32,8 @@ void main() {
     final Offset? pointer,
     final NavRoute route = const NavRoute(),
     final List<GalaxySystem?> history = const [],
+    final List<GalaxySystem> bookmarks = const [],
+    final Map<String, MapMarker> markers = const {},
   }) {
     final cache = GalaxyAnnotationCache();
     addTearDown(cache.dispose);
@@ -33,6 +46,8 @@ void main() {
       pointer: pointer,
       route: route,
       history: history,
+      bookmarks: bookmarks,
+      markers: markers,
     );
   }
 
@@ -100,6 +115,45 @@ void main() {
     expect(overlay.systemAt(Offset.zero), isNull);
   });
 
+  testWidgets(
+    'a carrier shares the bookmark pin and keeps its distant star pickable',
+    (tester) async {
+      final camera = OrbitCamera()..zoom(8, size);
+      addTearDown(camera.dispose);
+      final view = camera.view(size);
+      final center = size.center(Offset.zero);
+      expect(view.depth(a.position), greaterThan(view.frustum.far));
+      for (final (bookmark, fleet) in [
+        (true, false),
+        (false, true),
+        (true, true),
+      ]) {
+        final map = annotations(
+          view,
+          bookmarks: [if (bookmark) a],
+          markers: {if (fleet) a.addressKey!: carrier},
+        );
+        expect(map.systemAt(center), a);
+        expect(map.systemAt(center.translate(0, -11)), isNull);
+        final canvas = TestRecordingCanvas();
+        map.paint(canvas, size);
+        final calls = canvas.invocations.map((call) => call.invocation);
+        final frame = calls
+            .where((call) => call.memberName == #drawRect)
+            .map((call) => call.positionalArguments.first as Rect)
+            .singleWhere((rect) => rect.height == 25);
+        expect(frame.bottomCenter, center.translate(0, -10));
+        expect(frame.width, bookmark && fleet ? greaterThan(26) : equals(26));
+        expect(calls.where((call) => call.memberName == #drawCircle), isEmpty);
+        final tip = calls
+            .where((call) => call.memberName == #drawPath)
+            .map((call) => (call.positionalArguments.first as Path).getBounds())
+            .first;
+        expect(tip.bottomCenter, center.translate(0, -5));
+      }
+    },
+  );
+
   testWidgets('selection and route stops retain labels beyond local depth', (
     tester,
   ) async {
@@ -154,6 +208,62 @@ void main() {
     ]) {
       expect(label.dx, greaterThan(star.dx));
       expect(label.dy, closeTo(star.dy, 0.01));
+    }
+  });
+
+  testWidgets('hover and selection show the latest filtered visit by address', (
+    tester,
+  ) async {
+    final camera = OrbitCamera()..zoom(8, size);
+    addTearDown(camera.dispose);
+    final view = camera.view(size);
+    final center = size.center(Offset.zero);
+    GalaxySystem visit(int day) => GalaxySystem(
+      name: a.name,
+      address: a.address,
+      x: 0,
+      y: 0,
+      z: 0,
+      lastVisit: DateTime.utc(2026, 2, day, 9, 3, 42),
+    );
+    final latest = visit(18);
+    final history = [visit(15), null, latest];
+    final stamp =
+        'Last visit: ${formatDateTime(latest.lastVisit!, seconds: true)}';
+    // Match the exact shaped paragraph, not just its number of lines.
+    bool paints(GalaxyAnnotations map, String text, MapLayer layer) {
+      final canvas = TestRecordingCanvas();
+      map.paint(canvas, size);
+      final reference = TestRecordingCanvas();
+      map.cache
+          .label(text, 13, layer.color, false)
+          .paint(reference, Offset.zero);
+      final expected =
+          reference.invocations.single.invocation.positionalArguments.first;
+      return canvas.invocations.any(
+        (call) =>
+            call.invocation.memberName == #drawParagraph &&
+            call.invocation.positionalArguments.first == expected,
+      );
+    }
+
+    final hovered = annotations(view, history: history, pointer: center);
+    expect(hovered.hovered, latest);
+    expect(paints(hovered, stamp, MapLayer.history), isTrue);
+    final selected = annotations(
+      view,
+      history: history,
+      selected: a,
+      bookmarks: [a],
+      markers: {a.addressKey!: carrier},
+    );
+    expect(paints(selected, '$stamp\nCarrier', MapLayer.carrier), isTrue);
+    for (final map in [
+      annotations(view, history: history),
+      annotations(view, history: history, selected: b),
+      annotations(view, selected: latest),
+    ]) {
+      expect(paints(map, stamp, MapLayer.history), isFalse);
     }
   });
 

@@ -67,16 +67,27 @@ void main() {
 
   test('jump request, countdown, cancel and jump', () {
     final t = CarrierTracker();
-    t.apply(ev('CarrierStats', {'Name': 'A', 'Callsign': 'C'}));
+    t.apply(
+      ev('CarrierStats', {'CarrierID': 34, 'Name': 'A', 'Callsign': 'C'}),
+    );
     t.apply(
       ev('CarrierJumpRequest', {
         'SystemName': 'Sol',
+        'SystemAddress': 9007199254740993,
         'DepartureTime': '2026-12-08T10:10:00Z',
       }),
     );
     final now = DateTime.utc(2026, 12, 8, 10, 5);
     expect(t.state.pendingJump(now)?.system, 'Sol');
+    expect(
+      CarrierState.tryFromJson(t.state.toJson())?.pendingJump(now)?.address,
+      '9007199254740993',
+    );
     expect(t.state.countdown(now), const Duration(minutes: 5));
+    t.apply(ev('CarrierJumpCancelled', {'CarrierID': 55}));
+    t.apply(ev('CarrierJumpCancelled', {'CarrierType': 'SquadronCarrier'}));
+    t.apply(ev('CarrierJump', {'MarketID': 55, 'StarSystem': 'Other'}));
+    expect(t.state.pendingJump(now)?.system, 'Sol');
     t.apply(ev('CarrierJumpCancelled'));
     expect(t.state.pendingJump(now), isNull);
     t.apply(

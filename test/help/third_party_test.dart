@@ -52,6 +52,8 @@ void main() {
       scrollable: scrollable,
     );
     for (final key in [
+      'credit-Elite Dangerous Astrometrics – Planets and Moons',
+      'credit-EDMC-Canonn – Orbital encounters',
       'credit-EDSM - Elite Dangerous Star Map',
       'credit-Spansh',
       // The licence of the wiki is linked, its text is not bundled.

@@ -132,8 +132,11 @@ class GalaxyStars {
     return active;
   }
 
-  Future<GalaxySystem?> byName(final String name) async =>
-      (await _systems({'name': name})).firstOrNull;
+  Future<GalaxySystem?> byName(
+    final String name, {
+    bool unique = false,
+  }) async =>
+      (await _systems({'name': name, if (unique) 'unique': true})).firstOrNull;
 
   Future<GalaxySystem?> byAddress(final String address) async =>
       (await byAddresses([address])).firstOrNull;
@@ -157,15 +160,29 @@ class GalaxyStars {
     return systems;
   }
 
-  /// The latest visits in chronological order, with gaps for absent positions.
-  Future<List<GalaxySystem?>> history(final String fid, final int limit) async {
+  /// Visits within the inclusive journal seconds, in chronological order.
+  /// Missing coordinates leave a gap so the map never connects across them.
+  Future<List<GalaxySystem?>> history(
+    final String fid, {
+    required DateTime from,
+    required DateTime to,
+  }) async {
     final rows =
         await _data.get(DataKind.galaxyStars, {
-              'history': limit,
+              'history': [
+                from.millisecondsSinceEpoch ~/ 1000,
+                to.millisecondsSinceEpoch ~/ 1000,
+              ],
               'commander': fid,
             })
             as List<Object?>;
-    return rows.map(_decodeStar).toList();
+    return [
+      for (final row in rows)
+        if (row case [...final star, final int at])
+          _decodeStar(star, at: at)
+        else
+          null,
+    ];
   }
 
   /// Bounded prefix completion from the indexed system names.
@@ -188,7 +205,7 @@ class GalaxyStars {
     for (final row in rows as List<Object?>) ?_decodeStar(row),
   ];
 
-  GalaxySystem? _decodeStar(final Object? row) => switch (row) {
+  GalaxySystem? _decodeStar(final Object? row, {int? at}) => switch (row) {
     [
       final Object address,
       final String name,
@@ -206,6 +223,9 @@ class GalaxyStars {
         y: y.toDouble(),
         z: z.toDouble(),
         starClass: type,
+        lastVisit: at == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(at * 1000, isUtc: true),
       ),
     _ => null,
   };

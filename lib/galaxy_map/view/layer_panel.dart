@@ -15,6 +15,7 @@ class GalaxyLayerPanel extends StatefulWidget {
     required this.layers,
     required this.current,
     required this.selection,
+    this.carrierCountdown,
     required this.historyOptions,
     required this.onToggle,
     required this.onSelect,
@@ -28,6 +29,7 @@ class GalaxyLayerPanel extends StatefulWidget {
   final MapLayers layers;
   final GalaxySystem? current;
   final MapMarker? selection;
+  final String? carrierCountdown;
   final Widget historyOptions;
   final ValueChanged<MapLayer> onToggle;
   final void Function(GalaxySystem, MapLayer) onSelect;
@@ -198,7 +200,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
               padding: const EdgeInsets.fromLTRB(12, 2, 0, 2),
               child: Row(
                 children: [
-                  Icon(layer.icon, color: layer.color, size: 19),
+                  layer.icon(size: 19),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -330,7 +332,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
             padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
             child: Row(
               children: [
-                Icon(p.layer.icon, color: p.layer.color, size: 18),
+                p.layer.icon(size: 18, destination: p.departure != null),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -344,6 +346,12 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
                         subtitle,
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
+                      if (p.departure != null &&
+                          widget.carrierCountdown != null)
+                        Text(
+                          widget.carrierCountdown!,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                     ],
                   ),
                 ),

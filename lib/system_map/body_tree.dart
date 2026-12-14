@@ -46,12 +46,7 @@ final class BodyTree {
       var child = node;
       final seen = {node};
       for (final reference in node.body.parents) {
-        final kind = switch (reference.type.toLowerCase()) {
-          'star' => BodyKind.star,
-          'planet' => BodyKind.planet,
-          'null' || 'barycentre' || 'barycenter' => BodyKind.barycentre,
-          _ => null,
-        };
+        final kind = reference.kind;
         if (kind == null) break;
         final parent = byId.putIfAbsent((kind, reference.id), () {
           final placeholder = BodyNode(

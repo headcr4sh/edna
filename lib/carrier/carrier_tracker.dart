@@ -40,15 +40,34 @@ class CarrierJumpPlan {
   const CarrierJumpPlan({
     required this.system,
     required this.departure,
+    this.address,
     this.body,
   });
 
   final String system;
+  final String? address;
   final String? body;
   final DateTime departure;
 
+  /// Older journal entries may omit the departure time. Never assume a
+  /// fixed delay after the request, as the jump queue can vary.
+  static CarrierJumpPlan? fromRequest(final Map<String, dynamic> event) {
+    final system = event['SystemName'];
+    final departure = DateTime.tryParse('${event['DepartureTime']}');
+    if (system is! String || system.isEmpty || departure == null) return null;
+    final address = event['SystemAddress'] ?? event['SystemID'];
+    final body = event['Body'];
+    return CarrierJumpPlan(
+      system: system,
+      address: address is int ? address.toString() : null,
+      body: body is String && body.isNotEmpty ? body : null,
+      departure: departure.toUtc(),
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'system': system,
+    'address': ?address,
     'body': ?body,
     'departure': departure.toUtc().toIso8601String(),
   };
@@ -59,6 +78,7 @@ class CarrierJumpPlan {
     if (departure == null) return null;
     return CarrierJumpPlan(
       system: json['system'] as String,
+      address: json['address'] as String?,
       body: json['body'] as String?,
       departure: departure,
     );
@@ -343,6 +363,11 @@ class CarrierTracker {
   bool apply(final Map<String, dynamic> json) {
     final before = _state.toJson().toString();
     final at = _time(json['timestamp']);
+    final id = _int(json['CarrierID']);
+    final type = json['CarrierType'];
+    final personal = type == null || type == 'FleetCarrier';
+    final own =
+        personal && (id == null || _state.id == null || _state.id == id);
     switch (json['event']) {
       case 'Docked' || 'Location':
         final docked = json['event'] == 'Docked' || json['Docked'] == true;
@@ -367,11 +392,12 @@ class CarrierTracker {
         _move(at, _dockedCarrier, json['Type'], _int(json['Count']), 1);
       case 'MarketBuy' when _int(json['MarketID']) == _dockedCarrier:
         _move(at, _dockedCarrier, json['Type'], _int(json['Count']), -1);
-      case 'CarrierStats':
+      case 'CarrierStats' when personal:
         final fin = json['Finance'];
         final space = json['SpaceUsage'];
         _state = _state.copyWith(
-          id: _int(json['CarrierID']),
+          id: id,
+          clearJump: _state.id != null && id != null && id != _state.id,
           callsign: _s(json['Callsign']),
           name: _s(json['Name']),
           tritium: _int(json['FuelLevel']),
@@ -461,21 +487,21 @@ class CarrierTracker {
           list.add(next);
         }
         _state = _state.copyWith(services: list);
-      case 'CarrierJumpRequest':
-        final system = _s(json['SystemName']);
-        final departure = _time(json['DepartureTime']);
-        if (system != null && departure != null) {
-          _state = _state.copyWith(
-            jump: CarrierJumpPlan(
-              system: system,
-              body: _s(json['Body']),
-              departure: departure,
-            ),
-          );
-        }
-      case 'CarrierJumpCancelled':
+      case 'CarrierJumpRequest' when own:
+        final plan = CarrierJumpPlan.fromRequest(json);
+        _state = _state.copyWith(id: id, jump: plan, clearJump: plan == null);
+      case 'CarrierJumpCancelled' when own:
         _state = _state.copyWith(clearJump: true);
-      case 'CarrierJump':
+      case 'CarrierJump' when personal:
+        final market = _int(json['MarketID']);
+        if (market != null && _state.id != null && market != _state.id) break;
+        if (_state.jump case final plan? when market == null) {
+          final address = json['SystemAddress'];
+          final matches = address != null && plan.address != null
+              ? address.toString() == plan.address
+              : json['StarSystem'] == plan.system;
+          if (!matches) break;
+        }
         // The player was aboard: this is where the carrier is now.
         _state = _state.copyWith(
           system: _s(json['StarSystem']),

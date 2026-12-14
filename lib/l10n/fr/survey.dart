@@ -1,5 +1,42 @@
 /// The French texts of the exploration helper (survey page).
 const Map<String, String> frSurvey = {
+  'EDSM': 'EDSM',
+  'Astronomical curiosities': 'Curiosités astronomiques',
+  'Possible surface contact': 'Contact possible entre les surfaces',
+  '≈ {distance} overlap at closest approach':
+      'Chevauchement maximal ≈ {distance}',
+  'Possible close encounter': 'Rapprochement possible',
+  'Paths allow contact. Timing unknown.':
+      'Les orbites permettent un contact. Moment indéterminé.',
+  'Extreme spin': 'Rotation extrême',
+  'Equatorial acceleration ≈ {factor}× surface gravity':
+      'Accélération à l’équateur ≈ {factor}× la gravité de surface',
+  'Close approach': 'Passage rapproché',
+  '≈ {distance} between surfaces': '≈ {distance} entre les surfaces',
+  'Giant in the sky': 'Géant dans le ciel',
+  '{body} spans up to ≈ {angle}°': '{body} occupe jusqu’à ≈ {angle}° du ciel',
+  'Moon in a ring gap': 'Lune entre deux anneaux',
+  'Near a ring edge': 'Près du bord d’un anneau',
+  'Radial clearance ≈ {distance}': 'Écart radial ≈ {distance}',
+  'Fast orbit': 'Orbite rapide',
+  'Fast rotation': 'Rotation rapide',
+  'Fast orbit and rotation': 'Orbite et rotation rapides',
+  'Highly eccentric orbit': 'Orbite très excentrique',
+  'Extreme axial tilt': 'Inclinaison extrême de l’axe',
+  'High-gravity landing': 'Atterrissage à forte gravité',
+  'Extreme surface heat': 'Chaleur extrême en surface',
+  'Tiny world': 'Monde minuscule',
+  'Radius {distance}': 'Rayon de {distance}',
+  'Vast rings': 'Anneaux immenses',
+  'Outer radius {distance}': 'Rayon extérieur de {distance}',
+  'Ringed moon': 'Lune à anneaux',
+  'Ringed Earth-like world': 'Monde de type Terre à anneaux',
+  'Ringed water world': 'Monde aquatique à anneaux',
+  'Ringed ammonia world': 'Monde d’ammoniac à anneaux',
+  'Moon of a moon of a moon': 'Lune d’une lune d’une lune',
+  'Approach estimates use orbital paths and body radii.':
+      'Les rapprochements sont estimés à partir des orbites et des rayons des corps.',
+  '{minutes} min {seconds} s': '{minutes} min {seconds} s',
   'Noteworthy system signals': 'Signaux remarquables du système',
   'Notable stellar phenomena': 'Phénomènes stellaires remarquables',
   'Guardian Beacon': 'Balise gardienne',
@@ -42,6 +79,8 @@ const Map<String, String> frSurvey = {
   'Jump to a system: its survey starts here.':
       'Sautez dans un système : son relevé commence ici.',
   'Honk!': 'Honk !',
+  'Fire the discovery scanner to confirm the body count.':
+      'Déclenchez le scanner de découverte pour confirmer le nombre de corps.',
   'Fire the discovery scanner to find out how many bodies the system has.':
       'Déclenchez le scanner de découverte pour savoir combien de corps '
       'compte le système.',
@@ -87,6 +126,8 @@ const Map<String, String> frSurvey = {
       'EDSM ne dispose encore d’aucun scan de corps pour ce système.',
   'EDSM only lists {known} of {total} bodies for this system.':
       'EDSM ne répertorie que {known} corps sur {total} dans ce système.',
+  'EDSM body list complete ({count} loaded)':
+      'Liste des corps complète sur EDSM ({count} chargés)',
   'EDSM body data incomplete ({count} loaded)':
       'Données EDSM incomplètes (corps chargés : {count})',
   'EDSM bodies loaded: {count}': 'Corps chargés depuis EDSM : {count}',

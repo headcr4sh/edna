@@ -341,7 +341,7 @@ void main() {
   );
 
   testWidgets(
-    'an empty layer selection and the history limit survive a restart',
+    'an empty layer selection and the history period survive a restart',
     (tester) async {
       const sol = RouteStop(system: 'Sol', x: 0, y: 0, z: 0);
       const first = NavRoute(
@@ -396,8 +396,8 @@ void main() {
         isNull,
       );
       await tap(find.byTooltip('Flight history options'));
-      final limit = find.widgetWithText(TextField, 'Last visits');
-      await tester.enterText(limit, '7');
+      final week = find.widgetWithText(ChoiceChip, 'Week (7 d)');
+      await tap(week);
       await tap(find.byTooltip('Back to map layers'));
       await show(null);
       SharedPreferences.resetStatic();
@@ -409,7 +409,7 @@ void main() {
       await tap(find.text('Nav Route'));
       expect(_annotations(tester).route, same(second));
       await tap(find.byTooltip('Flight history options'));
-      expect(tester.widget<TextField>(limit).controller!.text, '7');
+      expect(tester.widget<ChoiceChip>(week).selected, isTrue);
       await show(null);
     },
   );
@@ -418,20 +418,25 @@ void main() {
     tester,
   ) async {
     final changes = GalaxyCellChanges();
-    final requests = <int>[];
+    final requests = <(int, int)>[];
+    var now = 1800000000;
+    const day = Duration.secondsPerDay;
     final visits = <List<Object?>>[
-      [1, 'Sol', 0, 0, 0, 'G'],
-      [2, 'Visit B', 5, 0, 0, 'M'],
+      [1, 'Sol', 0, 0, 0, 'G', now - day],
+      [2, 'Visit B', 5, 0, 0, 'M', now],
     ];
     final catalogue = GalaxyStars(
       cellChanges: changes,
       data: RemoteData(
         persist: false,
         direct: (_, params) async {
-          if (params['history'] case final int limit) {
+          if (params['history'] case [final int from, final int to]) {
             expect(params['commander'], 'F1');
-            requests.add(limit);
-            return visits.reversed.take(limit).toList().reversed.toList();
+            requests.add((from, to));
+            return visits.where((row) {
+              final at = row.last as int;
+              return at >= from && at <= to;
+            }).toList();
           }
           return {'rows': []};
         },
@@ -442,6 +447,8 @@ void main() {
         home: GalaxyMapView(
           catalogue: catalogue,
           commander: 'F1',
+          now: () =>
+              DateTime.fromMillisecondsSinceEpoch(now * 1000, isUtc: true),
           surface: ({required frame, required onError}) =>
               const SizedBox.expand(),
         ),
@@ -456,24 +463,31 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Flight history'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(requests, [100]);
+    expect(requests, [(now - day, now)]);
     expect(_annotations(tester).history.map((s) => s?.name), [
       'Sol',
       'Visit B',
     ]);
-    expect(find.widgetWithText(TextField, 'Last visits'), findsNothing);
+    // The oldest visit expires even without a new jump or a database read.
+    now++;
+    await tester.pump(const Duration(seconds: 1));
+    expect(_annotations(tester).history.single?.name, 'Visit B');
+    expect(requests, hasLength(1));
+    expect(find.text('Month (31 d)'), findsNothing);
     await tester.tap(find.byTooltip('Flight history options'));
     await tester.pump();
-    await tester.enterText(find.widgetWithText(TextField, 'Last visits'), '2');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.text('Month (31 d)'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(requests, [100, 2]);
-    visits.add([3, 'Visit C', 9, 0, 0, 'K']);
+    expect(requests.last, (now - 31 * day, now));
+    now += 60;
+    visits.add([3, 'Visit C', 9, 0, 0, 'K', now]);
     changes.publishVisits();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(requests, [100, 2, 2]);
+    expect(requests, hasLength(3));
+    expect(requests.last, (now - 31 * day, now));
     expect(_annotations(tester).history.map((s) => s?.name), [
+      'Sol',
       'Visit B',
       'Visit C',
     ]);
@@ -483,7 +497,7 @@ void main() {
     changes.publishVisits();
     await tester.pump(const Duration(milliseconds: 100));
     expect(_annotations(tester).history, isEmpty);
-    expect(requests, [100, 2, 2]);
+    expect(requests, hasLength(3));
   });
 
   testWidgets('map bookmarks can be toggled and their distant stars picked', (

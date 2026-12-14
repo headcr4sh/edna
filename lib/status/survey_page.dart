@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
+import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
@@ -9,6 +10,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/status/survey_curiosities_panel.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_orbits.dart';
@@ -69,8 +71,7 @@ class SurveyView extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final s = survey;
-    if (s.isEmpty) {
+    if (survey.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -83,6 +84,7 @@ class SurveyView extends StatelessWidget {
       );
     }
     final map = _currentSystemMap;
+    final s = map == null ? survey : survey.withEdsmTargets(map);
     final orbitalBodies =
         map?.bodies.where(
           (final body) =>
@@ -90,13 +92,13 @@ class SurveyView extends StatelessWidget {
         ) ??
         const <SystemBody>[];
     final orbitalById = {for (final body in orbitalBodies) body.id: body};
-    final orbitalNames = {for (final body in orbitalBodies) body.name};
+    final orbitalByName = {for (final body in orbitalBodies) body.name: body};
+    SystemBody? detailsFor(SurveyBody b) =>
+        orbitalById[b.id] ?? orbitalByName[b.name];
     final bodies = [
       ...orbitalBodies,
       for (final body in s.bodies)
-        if (body.scanned &&
-            !orbitalById.containsKey(body.id) &&
-            !orbitalNames.contains(body.name))
+        if (body.scanned && detailsFor(body) == null)
           SystemBody(
             id: body.id,
             name: body.name,
@@ -107,13 +109,17 @@ class SurveyView extends StatelessWidget {
     ];
     final surveyById = {for (final body in s.bodies) body.id: body};
     final surveyByName = {for (final body in s.bodies) body.name: body};
-    final found = bodies
-        .where(
-          (final b) =>
-              b.countsForDiscovery &&
-              hasBodyScan(b, surveyById[b.id] ?? surveyByName[b.name]),
-        )
-        .length;
+    var found = 0, listed = 0, known = 0;
+    for (final body in bodies) {
+      if (!body.countsForDiscovery) continue;
+      known++;
+      if (body.knownToEdsm) listed++;
+      if (hasBodyScan(body, surveyById[body.id] ?? surveyByName[body.name])) {
+        found++;
+      }
+    }
+    // The EDSM count is useful before the honk, but only the game can
+    // confirm completion of the commander's FSS scan.
     final mapComplete = map?.allBodiesFound == true;
     final total = s.bodyCount ?? (mapComplete ? map?.bodyCount : null);
     final fssDone =
@@ -121,13 +127,22 @@ class SurveyView extends StatelessWidget {
     final step = s.stepWithDiscovery(fssDone: fssDone);
     // The FSS can be complete after a revisit without any body scan data.
     final done = step == SurveyStep.done && (total == null || found >= total);
-    final edsmStatus = _edsmStatus(map);
+    final reported = s.bodyCount ?? map?.bodyCount;
+    final edsmStatus = _edsmStatus(map, listed, known, reported);
+    final curiosities = map == null
+        ? const <SurveyCuriosity>[]
+        : surveyCuriosities(map);
     final mapTargets = s.mapTargets;
     final payout = SurveyPayout.estimate(s, map);
     final bioTargets = _rankBioTargets(s, payout);
     final systemKey = ValueKey(s.address ?? s.system);
     final progress = step == SurveyStep.honk
         ? _HonkPrompt(
+            count: reported != null && reported > 0 && reported >= known
+                ? formatNumber(reported)
+                : listed > 0
+                ? '≥${formatNumber(known)}'
+                : null,
             payout: payout.potential.high > 0 ? payout : null,
             edsmStatus: edsmStatus,
           )
@@ -158,7 +173,7 @@ class SurveyView extends StatelessWidget {
                     key: ValueKey(b.id),
                     body: b,
                     system: s,
-                    systemBody: orbitalById[b.id],
+                    systemBody: detailsFor(b),
                   ),
               ],
             ),
@@ -182,7 +197,7 @@ class SurveyView extends StatelessWidget {
                     key: ValueKey(b.id),
                     body: b,
                     system: s,
-                    systemBody: orbitalById[b.id],
+                    systemBody: detailsFor(b),
                   ),
               ],
             ),
@@ -195,6 +210,8 @@ class SurveyView extends StatelessWidget {
         'Species estimates use Deep Space Network habitat data. '
         'Canonn provides base payouts before bonuses.',
       ),
+      if (curiosities.any((f) => f.other != null))
+        tr('Approach estimates use orbital paths and body radii.'),
     ];
     return ListView(
       key: const PageStorageKey('survey'),
@@ -229,11 +246,17 @@ class SurveyView extends StatelessWidget {
                 key: systemKey,
                 system: s.system!,
                 bodies: bodies,
-                bodyCount: s.bodyCount ?? map?.bodyCount,
+                bodyCount: reported,
                 surveyBodies: s.bodies,
                 showSurveyProgress: true,
               ),
             ],
+          ),
+        if (curiosities.isNotEmpty)
+          SurveyCuriositiesPanel(
+            system: s.system!,
+            findings: curiosities,
+            surveyById: surveyById,
           ),
         if (s.systemSignals.isNotEmpty)
           _SystemSignals(key: systemKey, signals: s.systemSignals),
@@ -278,13 +301,11 @@ class SurveyView extends StatelessWidget {
     return map != null && survey.matchesMap(map) ? map : null;
   }
 
-  String? _edsmStatus(final SystemMap? map) {
+  String? _edsmStatus(final SystemMap? map, int listed, int known, int? total) {
     if (map == null || map.edsm == EdsmStatus.unknown) return null;
     if (map.edsm == EdsmStatus.notKnown) {
       return tr('This system is not listed in EDSM.');
     }
-    final bodies = map.bodies.where((final b) => b.countsForDiscovery);
-    final listed = bodies.where((final b) => b.knownToEdsm).length;
     final stale = map.edsm == EdsmStatus.stale;
     if (map.edsm == EdsmStatus.unavailable || (stale && listed == 0)) {
       return tr('Could not check whether EDSM lists this system.');
@@ -296,17 +317,17 @@ class SurveyView extends StatelessWidget {
     if (stale) {
       return tr('EDSM bodies loaded from cache: {count}', {'count': count});
     }
-    final total = survey.bodyCount ?? map.bodyCount;
     if (total != null && listed < total) {
       return tr('EDSM only lists {known} of {total} bodies for this system.', {
         'known': count,
         'total': formatNumber(total),
       });
     }
-    if (bodies.any(
-      (final b) => b.scannedByPlayer && b.subType != null && !b.knownToEdsm,
-    )) {
+    if (known > listed || (total != null && total < listed)) {
       return tr('EDSM body data incomplete ({count} loaded)', {'count': count});
+    }
+    if (total == listed) {
+      return tr('EDSM body list complete ({count} loaded)', {'count': count});
     }
     return tr('EDSM bodies loaded: {count}', {'count': count});
   }
@@ -349,8 +370,9 @@ const _progressValueStyle = TextStyle(
 
 /// Rings going out from the ship, like the discovery scanner's pulse.
 class _HonkPrompt extends StatefulWidget {
-  const _HonkPrompt({this.payout, this.edsmStatus});
+  const _HonkPrompt({this.count, this.payout, this.edsmStatus});
 
+  final String? count;
   final SurveyPayout? payout;
   final String? edsmStatus;
 
@@ -392,11 +414,27 @@ class _HonkPromptState extends State<_HonkPrompt>
       dimension: _progressDiameter,
       child: AnimatedBuilder(
         animation: _pulse,
-        builder: (final context, _) => CustomPaint(
+        builder: (final context, child) => CustomPaint(
           painter: _PulsePainter(_pulse.value, EdnaTheme.orange),
-          child: Center(
-            child: Icon(Icons.campaign, size: 28, color: EdnaTheme.orange),
-          ),
+          child: child,
+        ),
+        child: Center(
+          child: widget.count == null
+              ? Icon(Icons.campaign, size: 28, color: EdnaTheme.orange)
+              : SizedBox(
+                  width: 32,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.count!,
+                      key: const ValueKey('survey-count'),
+                      semanticsLabel: '${widget.count} ${tr('bodies')}',
+                      style: _progressValueStyle.copyWith(
+                        color: EdnaTheme.orange,
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ),
     ),
@@ -406,10 +444,12 @@ class _HonkPromptState extends State<_HonkPrompt>
         style: _progressValueStyle.copyWith(color: EdnaTheme.orange),
       ),
       Text(
-        tr(
-          'Fire the discovery scanner to find out how many bodies the '
-          'system has.',
-        ),
+        widget.count != null
+            ? tr('Fire the discovery scanner to confirm the body count.')
+            : tr(
+                'Fire the discovery scanner to find out how many bodies the '
+                'system has.',
+              ),
       ),
     ],
   );
@@ -899,6 +939,10 @@ class _MapTarget extends StatelessWidget {
                     [
                       ?b.subType,
                       _ls(b.distanceLs),
+                      if (systemBody?.knownToEdsm == true &&
+                          !b.scanned &&
+                          !b.mapped)
+                        tr('EDSM'),
                     ].where((s) => s.isNotEmpty).join('  ·  '),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),

@@ -1,8 +1,10 @@
+import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/landmarks.dart';
+import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
 import 'package:edna/l10n/tr.dart';
@@ -15,7 +17,7 @@ enum MapLayer {
   regions(Icons.public, 0xfff3dfb6),
   volumes(Icons.blur_on, 0xffc7a6fa),
   nebulae(Icons.cloud_outlined, 0xffe6a3ff),
-  carrier(Icons.view_week_outlined, 0xff67acff),
+  carrier(null, mapPinOrange),
   ships(Icons.navigation_outlined, 0xff9edbff),
   ruins(Icons.change_history, 0xff5fe6ff),
   structures(Icons.details, 0xff729fff),
@@ -28,10 +30,17 @@ enum MapLayer {
   planetary(Icons.public, 0xff7ddedf),
   sights(Icons.camera_alt_outlined, 0xfffba6bf);
 
-  const MapLayer(this.icon, this._rgb);
-  final IconData icon;
+  const MapLayer(this.glyph, this._rgb);
+  final IconData? glyph;
   final int _rgb;
   Color get color => Color(_rgb);
+
+  Widget icon({double? size, bool destination = false}) => this == carrier
+      ? CustomPaint(
+          size: Size.square(size ?? 18),
+          painter: FleetCarrierGlyph(destination: destination),
+        )
+      : Icon(glyph, color: color, size: size);
 
   bool get fleet => this == ships || this == carrier;
   bool get hasPlaces => this != route && this != history && this != regions;
@@ -64,6 +73,7 @@ typedef MapPlace = ({
   String system,
   GalaxySystem? star,
   int? gecId,
+  DateTime? departure,
 });
 
 /// A single pick target even for multiple sites or ships at the same star.
@@ -72,21 +82,24 @@ final class MapMarker {
   final GalaxySystem star;
   final List<MapPlace> places = [];
   MapLayer get layer => places.first.layer;
+  bool get isDestination => places.first.departure != null;
 
-  String caption({required bool selected}) {
+  String caption({required bool selected, String? countdown}) {
     if (layer.fleet && !selected) {
       final count = places.length;
       return count == 1
           ? places.first.title
           : '${places.first.title}  +${count - 1}';
     }
-    return places
-        .map(
-          (p) => p.layer.fleet || p.layer == MapLayer.nebulae || p.gecId != null
-              ? p.title
-              : '${p.layer.label}  ${p.title}',
-        )
-        .join(layer.fleet ? '\n' : ' · ');
+    return [
+      for (final p in places) ...[
+        if (p.layer.fleet || p.layer == MapLayer.nebulae || p.gecId != null)
+          p.title
+        else
+          '${p.layer.label}  ${p.title}',
+        if (p.departure != null) ?countdown,
+      ],
+    ].join(layer.fleet ? '\n' : ' · ');
   }
 }
 
@@ -111,15 +124,21 @@ final class MapLayers {
   final _cells = <int, Set<String>>{};
   final _dirty = <String>{};
   final _unlocated = <String>{};
+  String? _destinationName;
+  GalaxySystem? _namedDestination;
+  bool _lookupDestination = false;
   Map<String, MapMarker> markers = const {};
   Map<MapLayer, List<MapPlace>> listings = const {};
+  DateTime? get carrierDeparture =>
+      listings[MapLayer.carrier]?.map((p) => p.departure).nonNulls.firstOrNull;
   bool failed = false;
 
   bool get needsLoad =>
       (enabled.contains(MapLayer.regions) && _regions == null) ||
       (_showVolumes && _atlas == null) ||
       (_needsCatalogue && _catalogue == null) ||
-      (_dirty.isNotEmpty && enabled.any((l) => l.hasPlaces));
+      (_dirty.isNotEmpty && enabled.any((l) => l.hasPlaces)) ||
+      _lookupDestination;
 
   void invalidate(final Set<int> cells) {
     for (final id in cells) {
@@ -128,6 +147,11 @@ final class MapLayers {
     }
     // A ship's system can acquire coordinates after StoredShips arrived.
     _dirty.addAll(_unlocated);
+    if (_destinationName != null) {
+      final star = _namedDestination;
+      _lookupDestination |=
+          star == null || cells.contains(galaxyCell(star.x, star.y, star.z));
+    }
   }
 
   Future<void> load(final GalaxyStars db) async {
@@ -144,6 +168,17 @@ final class MapLayers {
       }
     }
     if (_showVolumes) _atlas ??= await NebulaAtlas.load();
+    if (_lookupDestination) {
+      final name = _destinationName!;
+      _lookupDestination = false;
+      try {
+        final star = await db.byName(name, unique: true);
+        if (_destinationName == name) _namedDestination = star;
+      } catch (_) {
+        if (_destinationName == name) _lookupDestination = true;
+        rethrow;
+      }
+    }
     if (_dirty.isNotEmpty) {
       final addresses = _dirty.toList();
       _dirty.clear();
@@ -179,25 +214,41 @@ final class MapLayers {
   }
 
   /// Rebuild only on changes to the enabled layers, fleet or data.
-  void rebuild(final List<FleetLocation> fleet, {bool refreshFleet = false}) {
+  void rebuild(
+    final List<FleetLocation> fleet, {
+    bool refreshFleet = false,
+    CarrierJumpPlan? carrierJump,
+  }) {
     final grouped = <MapLayer, List<MapPlace>>{};
     final visible = <String, MapMarker>{};
     final clouds = <String, Nebula>{};
     _unlocated.clear();
+    final jump = enabled.contains(MapLayer.carrier) ? carrierJump : null;
+    final name = jump?.address == null ? jump?.system : null;
+    if (name != _destinationName) {
+      _destinationName = name;
+      _namedDestination = null;
+      _lookupDestination = name != null;
+    }
+
     void add(
       MapLayer layer,
       String title,
       String name,
       String? address, {
       int? gecId,
+      DateTime? departure,
     }) {
-      final star = _stars[address];
+      final star = departure != null && address == null
+          ? _namedDestination
+          : _stars[address];
       final place = (
         layer: layer,
         title: title,
         system: star?.name ?? name,
         star: star,
         gecId: gecId,
+        departure: departure,
       );
       (grouped[layer] ??= []).add(place);
       if (layer == MapLayer.volumes) {
@@ -206,7 +257,15 @@ final class MapLayers {
           if (cloud != null) clouds[address!] = cloud;
         }
       } else if (star != null) {
-        (visible[address!] ??= MapMarker(star)).places.add(place);
+        final places = (visible[star.addressKey!] ??= MapMarker(star)).places;
+        // A pending intra-system jump takes precedence over the carrier
+        // itself, which in turn takes precedence over any ships on board.
+        if (layer == MapLayer.carrier &&
+            (places.isEmpty || places.first.departure == null)) {
+          places.insert(0, place);
+        } else {
+          places.add(place);
+        }
       } else if (layer.fleet && address != null) {
         _unlocated.add(address);
       }
@@ -227,6 +286,19 @@ final class MapLayers {
           item.address,
         );
       }
+    }
+    if (jump != null) {
+      final address = jump.address;
+      if (refreshFleet && address != null && !_stars.containsKey(address)) {
+        _dirty.add(address);
+      }
+      add(
+        MapLayer.carrier,
+        tr('Fleet Carrier Destination'),
+        jump.system,
+        address,
+        departure: jump.departure,
+      );
     }
     if (_catalogue != null && _needsCatalogue) {
       for (final entry in _catalogue!) {

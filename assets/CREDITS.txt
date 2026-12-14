@@ -62,6 +62,14 @@
   source: https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/
   author: MattG and contributors to the Exploration value formulae thread
   license: no licence stated. E.D.N.A. implements the formulas independently
+- filename: lib/exploration/survey_curiosities.dart (ideas for unusual bodies)
+  source: https://edastro.com/mapcharts/files.html and https://edastro.com/gec/view/295
+  author: CMDR Orvidius, EDAstro and Galactic Exploration Catalog contributors
+  license: community research, independent implementation using local scan data
+- filename: lib/exploration/orbit_paths.dart (idea for checking orbital paths in three dimensions)
+  source: https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.7.0
+  author: Canonn Interstellar Research Group
+  license: community research, independent implementation using local scan data
 - filename: lib/ship/ship_fuel.dart (hyperspace fuel estimates)
   source: https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive, https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive_(SCO), https://elite-dangerous.fandom.com/wiki/Guardian_Frame_Shift_Drive_Booster
   author: Elite Dangerous Wiki contributors

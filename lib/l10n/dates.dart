@@ -15,6 +15,18 @@ const int gameYearOffset = 1286;
 
 String _two(final int n) => n.toString().padLeft(2, '0');
 
+/// Remaining time in mm:ss or h:mm:ss, counting the last partial second.
+String formatCountdown(final Duration remaining) {
+  if (remaining <= Duration.zero) return '00:00';
+  final total = (remaining.inMicroseconds / Duration.microsecondsPerSecond)
+      .ceil();
+  final minutes = _two(total ~/ 60 % 60);
+  final seconds = _two(total % 60);
+  return total >= 3600
+      ? '${total ~/ 3600}:$minutes:$seconds'
+      : '$minutes:$seconds';
+}
+
 /// [t] in the zone of [timeDisplay]: the year of the game is only added when
 /// formatting, a [DateTime] cannot hold it (29 February).
 DateTime _zoned(final DateTime t) =>
