@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:edna/camera/gallery.dart';
+import 'package:edna/camera/gallery_actions.dart';
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
@@ -10,6 +13,7 @@ import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -53,9 +57,32 @@ class _Source implements PhotoSource {
   @override
   File? localFile(final String name) => file;
   @override
-  Future<Uint8List> thumbnail(final String name, final int width) async {
-    asked.add(name);
+  Future<Uint8List> thumbnail(final GalleryEntry entry, final int width) async {
+    asked.add(entry.file);
     throw StateError('no server');
+  }
+}
+
+class _Actions implements GalleryActions {
+  final copied = <String>[], deleted = <String>[];
+  bool failDelete = false;
+
+  @override
+  bool get canDelete => true;
+
+  @override
+  Future<void> copy(
+    GalleryEntry entry,
+    File? localFile,
+    Future<Uint8List> Function() thumbnail,
+  ) async {
+    copied.add(localFile!.path);
+  }
+
+  @override
+  Future<void> delete(GalleryEntry entry) async {
+    if (failDelete) throw StateError('Delete failed');
+    deleted.add(entry.file);
   }
 }
 
@@ -80,19 +107,8 @@ void main() {
   });
 
   test(
-    'Screenshot events are noted; the converted file wins over the bmp',
+    'untagged files do not borrow location from a matching game filename',
     () async {
-      final notes = GalleryNotes();
-      expect(
-        notes.apply({
-          'event': 'Screenshot',
-          'Filename': r'\ED_Pictures\Screenshot_0001.bmp',
-          'System': 'Sol',
-          'Body': 'Earth',
-        }),
-        isTrue,
-      );
-      expect(notes.apply({'event': 'FSDJump'}), isFalse);
       File('${root.path}/Screenshot_0001.png').writeAsBytesSync([1]);
       Directory('${root.path}/ED_Pictures').createSync();
       File(
@@ -102,16 +118,16 @@ void main() {
         '${root.path}/ED_Pictures/Screenshot_0002.bmp',
       ).writeAsBytesSync([1]);
       File('${root.path}/notes.txt').writeAsStringSync('x');
-      final list = await scanGallery(root, notes);
+      final list = await scanGallery(root);
       expect(list.map((e) => e.file).toSet(), {
         'Screenshot_0001.png',
         'Screenshot_0002.bmp',
       });
       final one = list.firstWhere((e) => e.file == 'Screenshot_0001.png');
-      expect(one.system, 'Sol');
-      expect(one.body, 'Earth');
-      expect(await scanGallery(Directory('${root.path}/none'), notes), isEmpty);
-      expect((await scanGallery(root, notes, limit: 1)), hasLength(1));
+      expect(one.system, isNull);
+      expect(one.body, isNull);
+      expect(await scanGallery(Directory('${root.path}/none')), isEmpty);
+      expect((await scanGallery(root, limit: 1)), hasLength(1));
     },
   );
 
@@ -119,11 +135,50 @@ void main() {
     File('${root.path}/a.png').writeAsBytesSync([1]);
     expect(galleryFile(root, 'a.png'), isNotNull);
     expect(galleryFile(root, '../a.png'), isNull);
+    expect(galleryFile(root, r'..\a.png'), isNull);
     expect(galleryFile(root, 'sub/a.png'), isNull);
     expect(galleryFile(root, '.hidden.png'), isNull);
     expect(galleryFile(root, 'a.txt'), isNull);
     expect(galleryFile(root, 'missing.png'), isNull);
   });
+
+  test('the filename dates a converted photo even if copied later', () async {
+    final old = File('${root.path}/2026-02-14T215912-Sol_1.bmp')
+      ..writeAsBytesSync(bmp());
+    final current = File('${root.path}/Screenshot_0001.bmp')
+      ..writeAsBytesSync(bmp());
+    old.setLastModifiedSync(DateTime.utc(2026, 12, 14));
+    current.setLastModifiedSync(DateTime.utc(2026, 4, 20));
+    final entries = await scanGallery(root);
+    expect(entries.first.at, DateTime.utc(2026, 4, 20));
+    final converted = GalleryEntry.tryFromJson(entries.last.toJson())!;
+    expect(converted.at, DateTime.utc(2026, 2, 14, 21, 59, 12));
+    expect(converted.modified, DateTime.utc(2026, 12, 14));
+    expect(converted.caption, converted.file);
+    expect(converted.system, isNull);
+    expect(converted.body, isNull);
+    expect((converted.width, converted.height, converted.bytes), (2, 2, 70));
+  });
+
+  test(
+    'a reused screenshot number gets a fresh thumbnail on clients',
+    () async {
+      var fetched = 0;
+      final data = RemoteData(persist: false)
+        ..remote = (kind, params) async => {
+          'png': base64Encode([++fetched]),
+        };
+      final source = DefaultPhotoSource(data: data);
+      GalleryEntry shot(int day) => GalleryEntry(
+        file: 'Screenshot_0001.bmp',
+        at: DateTime.utc(2026, 1, day),
+        modified: DateTime.utc(2026, 1, day),
+      );
+      expect(await source.thumbnail(shot(1), 480), [1]);
+      expect(await source.thumbnail(shot(1), 480), [1]);
+      expect(await source.thumbnail(shot(2), 480), [2]);
+    },
+  );
 
   testWidgets('a thumbnail is made as PNG for clients', (tester) async {
     File('${root.path}/Screenshot_0001.bmp').writeAsBytesSync(bmp());
@@ -175,16 +230,32 @@ void main() {
     );
   });
 
-  testWidgets('the grid shows photos and opens the viewer', (tester) async {
+  testWidgets('photos are grouped using the same clock as the viewer', (
+    tester,
+  ) async {
+    final old = timeDisplay;
+    addTearDown(() => timeDisplay = old);
+    timeDisplay = TimeDisplay.game;
     final file = File('${root.path}/a.png')..writeAsBytesSync(bmp());
     final entries = [
       GalleryEntry(
         file: 'a.png',
-        at: DateTime.utc(2026, 1, 1),
+        at: DateTime.utc(2026, 1, 2, 1),
+        originalFile: 'Screenshot_0042.bmp',
+        commander: 'Avery',
         system: 'Sol',
+        systemAddress: '18446744073709551615',
         body: 'Earth',
+        width: 2560,
+        height: 1440,
+        bytes: 11059254,
       ),
       GalleryEntry(file: 'b.png', at: DateTime.utc(2026, 1, 2)),
+      GalleryEntry(
+        file: 'c.png',
+        at: DateTime.utc(2026, 1, 1, 23, 59, 58),
+        system: 'Vega',
+      ),
     ];
     final source = _Source(file: file);
     await tester.pumpWidget(
@@ -194,13 +265,173 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Sol · Earth'), findsOneWidget);
+    expect(find.text('Earth'), findsOneWidget);
     expect(find.text('b.png'), findsOneWidget);
+    expect(find.text('Vega'), findsOneWidget);
+    expect(find.text('Sol'), findsNothing);
+    expect(find.textContaining(RegExp(r'\d\d:\d\d')), findsNothing);
+    expect(find.text('3312-01-02'), findsOneWidget);
+    expect(find.text('3312-01-01'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('3312-01-01')).dy,
+      greaterThan(tester.getTopLeft(find.text('b.png')).dy),
+    );
     await tester.tap(find.byKey(const ValueKey('photo-a.png')));
     await tester.pumpAndSettle();
     expect(find.byType(PhotoViewer), findsOneWidget);
+    expect(find.text('2560 × 1440 px · 11.06 MB'), findsOneWidget);
+    expect(find.text('Date and time'), findsOneWidget);
+    expect(find.text('3312-01-02 01:00:00'), findsOneWidget);
+    expect(find.text('Original filename'), findsOneWidget);
+    expect(find.text('Screenshot_0042.bmp'), findsOneWidget);
+    expect(find.text('Commander'), findsOneWidget);
+    expect(find.text('Avery'), findsOneWidget);
+    expect(find.text('System'), findsOneWidget);
+    expect(find.text('Sol'), findsOneWidget);
+    expect(find.text('System address'), findsOneWidget);
+    expect(find.text('18446744073709551615'), findsOneWidget);
+    expect(find.text('Body'), findsOneWidget);
+    expect(find.text('Earth'), findsOneWidget);
     expect(find.textContaining('reduced size'), findsNothing);
   });
+
+  testWidgets('hover shows capture details or the actual file timestamp', (
+    tester,
+  ) async {
+    final old = timeDisplay;
+    addTearDown(() => timeDisplay = old);
+    timeDisplay = TimeDisplay.game;
+    const name = '2026-01-02T010000-Long_filename_without_metadata.png';
+    final entries = [
+      GalleryEntry(
+        file: 'a.png',
+        at: DateTime.utc(2026, 1, 2, 1, 2, 3),
+        originalFile: 'Screenshot_0042.bmp',
+        commander: 'Avery',
+        system: 'Sol',
+        systemAddress: '18446744073709551615',
+        body: 'Earth',
+      ),
+      GalleryEntry(
+        file: name,
+        at: DateTime.utc(2026, 1, 2, 1),
+        modified: DateTime.utc(2026, 3, 4, 5, 6, 7),
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalleryView(entries: entries, source: _Source()),
+        ),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    Future<void> hover(String file) async {
+      await mouse.moveTo(tester.getCenter(find.byKey(ValueKey('photo-$file'))));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+    }
+
+    Finder showing(String text) =>
+        find.textContaining(text, findRichText: true);
+    expect(showing('Avery'), findsNothing);
+    await hover('a.png');
+    expect(showing('3312-01-02 01:02:03'), findsOneWidget);
+    expect(showing('Screenshot_0042.bmp'), findsOneWidget);
+    expect(showing('Avery'), findsOneWidget);
+    expect(showing('Sol'), findsOneWidget);
+    expect(showing('18446744073709551615'), findsOneWidget);
+    expect(showing('Earth'), findsNWidgets(2)); // Caption and tooltip.
+    await mouse.moveTo(Offset.zero);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    await hover(name);
+    expect(showing(name), findsNWidgets(2));
+    expect(showing('3312-03-04 05:06:07'), findsOneWidget);
+    expect(showing('3312-01-02 01:00:00'), findsNothing);
+    expect(showing('Avery'), findsNothing);
+    await mouse.removePointer();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a filename alone supplies no system or body details', (
+    tester,
+  ) async {
+    const name = '2026-01-02T010000-Sol_1.png';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhotoViewer(
+          entry: GalleryEntry(file: name, at: DateTime.utc(2026, 1, 2, 1)),
+          source: _Source(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+    expect(find.text('Date and time'), findsOneWidget);
+    expect(find.text('Original filename'), findsNothing);
+    expect(find.text('Commander'), findsNothing);
+    expect(find.text('System'), findsNothing);
+    expect(find.text('System address'), findsNothing);
+    expect(find.text('Body'), findsNothing);
+    expect(find.text('Sol 1'), findsNothing);
+  });
+
+  testWidgets(
+    'the same photo menu copies, confirms and deletes in both views',
+    (tester) async {
+      final file = File('${root.path}/a.png')..writeAsBytesSync(bmp());
+      final actions = _Actions();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GalleryView(
+              entries: [GalleryEntry(file: 'a.png', at: DateTime.utc(2026))],
+              source: _Source(file: file),
+              actions: actions,
+            ),
+          ),
+        ),
+      );
+      final tile = find.byKey(const ValueKey('photo-a.png'));
+      await tester.tap(
+        tile,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      expect(actions.copied, [file.path]);
+      expect(find.byType(PhotoViewer), findsNothing);
+
+      Future<void> deleteFrom(Finder photo, {bool cancel = false}) async {
+        await tester.longPress(photo);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('a.png', findRichText: true), findsWidgets);
+        expect(actions.deleted, isEmpty);
+        await tester.tap(find.text(cancel ? 'Cancel' : 'Delete'));
+        await tester.pumpAndSettle();
+      }
+
+      await deleteFrom(tile, cancel: true);
+      expect(actions.deleted, isEmpty);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      actions.failDelete = true;
+      await deleteFrom(find.byType(InteractiveViewer));
+      expect(find.byType(PhotoViewer), findsOneWidget);
+      expect(actions.deleted, isEmpty);
+      actions.failDelete = false;
+      await deleteFrom(find.byType(InteractiveViewer));
+      expect(actions.deleted, ['a.png']);
+      expect(find.byType(PhotoViewer), findsNothing);
+    },
+  );
 
   testWidgets('clients ask the server; empty and German', (tester) async {
     final source = _Source();

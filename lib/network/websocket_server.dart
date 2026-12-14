@@ -919,10 +919,13 @@ class WebsocketServer {
     try {
       result = DataResultMessage(
         request.id,
-        // The log of this server is no data of the internet: never cached.
-        data: request.kind == DataKind.logs
-            ? await LogStore.instance.answer(request.params)
-            : await RemoteData.instance.get(request.kind, request.params),
+        data: switch (request.kind) {
+          DataKind.logs => await LogStore.instance.answer(request.params),
+          DataKind.deleteScreenshot => await SessionStorage().deletePhoto(
+            request.params,
+          ),
+          _ => await RemoteData.instance.get(request.kind, request.params),
+        },
       );
     } on Object catch (error) {
       result = DataResultMessage(request.id, error: '$error');

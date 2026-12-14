@@ -163,6 +163,20 @@ const Map<String, String> frNavigation = {
       'apparaissent ici.',
   'reduced size, the original is on the server':
       'taille réduite, l’original est sur le serveur',
+  'Original filename': 'Nom du fichier d’origine',
+  'System address': 'Adresse du système',
+  'Body': 'Corps céleste',
+  'Delete screenshot?': 'Supprimer la capture d’écran ?',
+  'This permanently deletes {file} from the game PC.':
+      'Le fichier {file} sera définitivement supprimé du PC de jeu.',
+  'Image copied to clipboard.': 'Image copiée dans le presse-papiers.',
+  'Preview copied to clipboard.': 'Aperçu copié dans le presse-papiers.',
+  'Could not copy the image.': 'Impossible de copier l’image.',
+  'Could not delete the screenshot.':
+      'Impossible de supprimer la capture d’écran.',
+  '{w} × {h} px': '{w} × {h} px',
+  '{n} B': '{n} o',
+  '{n} kB': '{n} ko',
   'Local': 'Local',
   'Local News': 'Actualités locales',
   'Galnet, Frontier & Local News': 'Galnet, Frontier et actualités locales',

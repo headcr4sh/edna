@@ -144,6 +144,24 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://newp.io/fc-calculator',
   ),
   ThirdPartyCredit(
+    name: 'Dart Image Library',
+    author: 'Brendan Duncan',
+    license: 'MIT',
+    url: 'https://pub.dev/packages/image',
+  ),
+  ThirdPartyCredit(
+    name: 'Dart Archive',
+    author: 'Brendan Duncan',
+    license: 'MIT',
+    url: 'https://pub.dev/packages/archive',
+  ),
+  ThirdPartyCredit(
+    name: 'Dart XML',
+    author: 'Lukas Renggli',
+    license: 'MIT',
+    url: 'https://pub.dev/packages/xml',
+  ),
+  ThirdPartyCredit(
     name: 'Hyperspace fuel equation and FSD specifications',
     author: 'Elite Dangerous Wiki contributors',
     license: 'Community research and game data',

@@ -54,6 +54,48 @@ void main() {
     expect(memory.pageFor(NavSection.vehicle), 'ship_controls');
   });
 
+  testWidgets('camera opens Gallery first and offers Suite only on clients', (
+    tester,
+  ) async {
+    final memory = SectionMemory();
+    expect(memory.pageFor(NavSection.camera), 'gallery');
+    await tester.pumpWidget(
+      host('gallery', PlayerLocation.ship, memory.remember),
+    );
+    final gallery = find.byKey(const ValueKey('nav-gallery'));
+    final suite = find.byKey(const ValueKey('nav-camera_suite'));
+    expect(tester.getCenter(gallery).dx, lessThan(tester.getCenter(suite).dx));
+    await tester.tap(suite);
+    expect(memory.pageFor(NavSection.camera), 'camera_suite');
+
+    for (final page in ['gallery', 'camera_suite']) {
+      expect(
+        subNavigationBar(
+          currentPage: page,
+          showCameraControls: false,
+          location: PlayerLocation.ship,
+          onPage: memory.remember,
+        ),
+        isNull,
+      );
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EdnaSectionNavigation(
+            currentPage: 'gallery',
+            showCameraControls: false,
+            location: PlayerLocation.ship,
+            header: const SizedBox(),
+            onSection: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.text('Photo & Free Camera'), findsNothing);
+  });
+
   testWidgets('the bottom bar lists the section and follows the location', (
     tester,
   ) async {

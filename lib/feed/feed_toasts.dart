@@ -147,7 +147,9 @@ class _FeedToastsState extends State<FeedToasts> {
                     onClose: () => _dismiss(e),
                     onOpen: () {
                       _dismiss(e);
-                      pageRequest.value = 'feed';
+                      pageRequest.value = e.kind == 'screenshot'
+                          ? 'gallery'
+                          : 'feed';
                     },
                   ),
               ],

@@ -16,6 +16,7 @@ same data.
 - **Navigation:** the plotted route with fuel stars, a system map with body
   values, a galaxy map of where you are and have been, and bookmarks.
 - **Exploration:** a survey guide (honk, scan, map, sample) that shows what is still worth doing and flags [astronomical curiosities](doc/astronomical-curiosities.md) in the current system.
+- **Camera Suite** groups screenshots by day. Open the gallery from the screenshot notification, then right-click or long-press a photo to copy or delete it. Paired clients also offer the game's camera controls.
 - **Activities:** missions, mining, cargo selling prices, materials and the
   locker, bounty hunting grounds, Powerplay, colonisation, fleet carrier,
   crimes and earnings for the session.
@@ -61,6 +62,16 @@ permission of Frontier Developments plc, for non-commercial purposes. It is
 not endorsed by nor reflects the views or opinions of Frontier Developments
 and no employee of Frontier Developments was involved in the making of it.
 
+## Screenshots
+
+On the game PC, **Preferences > Camera Suite** offers PNG, JPEG and WebP. PNG and the default WebP mode are lossless. JPEG and lossy WebP have independent quality controls. Automatic conversion is off by default and only processes new journal events. **Convert now** checks the existing BMPs against the journal history, matching by filename, capture time and reported dimensions. It skips unrelated files and existing destinations.
+
+The converted photo keeps the BMP's modification time. Names such as `2026-12-14T101639-Phroea_Phio_RM-U_b20-1.png` use the journal time in UTC and the body name, falling back to the system or original filename. Additional captures in the same second at the same location get a numeric suffix. By default, successful conversion moves the BMP into `originals`, outside the gallery.
+
+Conversion embeds [XMP metadata](https://developer.adobe.com/xmp/docs/xmp-specifications/) in PNG, JPEG and WebP files. This includes the original filename and UTC capture time, plus the commander name, system, system address and body when available in the journal. **Sharing the file also shares these details.** The gallery reads them directly from the photo, even after a rename. If the capture time is missing, it uses the timestamp in the filename or the file's modification time.
+
+**Copy** puts only the pixels on the clipboard, at full resolution on the game PC or up to 1920 pixels wide on a paired device. Confirming **Delete** removes the selected file on the game PC. Archived BMPs remain untouched. Screenshot notifications can be muted under **Comms > Feed**.
+
 ## Building
 
 ```sh
@@ -97,6 +108,12 @@ A server instance can control the display and the button lights of a
 Saitek/Logitech X52 or X52 Pro (Preferences > Input; Linux only). The .deb
 and .rpm bring the udev rule it needs; with the Flatpak, add it yourself:
 the preferences show how.
+
+Screenshot conversion needs write access to the game's pictures folder. For a Flatpak with a custom Steam library, grant access to just that directory using a [Flatpak filesystem override](https://docs.flatpak.org/en/latest/sandbox-permissions.html#filesystem-access). Replace `/path/to/SteamLibrary` with the library containing the Proton prefix and restart EDNA.
+
+```sh
+flatpak override --user --filesystem="/path/to/SteamLibrary/steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Pictures/Frontier Developments/Elite Dangerous" com.cathive.edna
+```
 
 For hotkeys, macro pads and scripts:
 

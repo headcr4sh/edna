@@ -11,6 +11,20 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     Keychain.register(messenger: flutterViewController.engine.binaryMessenger)
+    let channel = FlutterMethodChannel(
+      name: "edna/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "copyImage" else { return result(FlutterMethodNotImplemented) }
+      guard let png = call.arguments as? FlutterStandardTypedData else {
+        return result(FlutterError(code: "arguments", message: "Expected PNG bytes", details: nil))
+      }
+      NSPasteboard.general.clearContents()
+      if NSPasteboard.general.setData(png.data, forType: .png) {
+        result(nil)
+      } else {
+        result(FlutterError(code: "clipboard", message: "Could not copy image", details: nil))
+      }
+    }
 
     super.awakeFromNib()
   }

@@ -31,7 +31,7 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.spanshSystems => const Duration(days: 1),
   // The same plot is rarely wanted twice; do not keep it for long.
   DataKind.spanshRoute => const Duration(hours: 6),
-  // A photo does not change.
+  // Thumbnail requests include the file's modification time.
   DataKind.screenshot => const Duration(days: 30),
   // Frontier posts a few times a month; update notes are long.
   DataKind.frontierNews => const Duration(hours: 1),
@@ -41,6 +41,7 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.edcasTick => const Duration(minutes: 30),
   // Live queries against the server's own data. Never copy them into the
   // persistent response cache, which can outlive a change of server.
+  DataKind.deleteScreenshot ||
   DataKind.logs ||
   DataKind.galaxyStars ||
   DataKind.systemScans => Duration.zero,
@@ -109,7 +110,9 @@ class RemoteData {
   Future<Object?> get(final DataKind kind, final Map<String, Object?> params) {
     // A previous request may belong to another active commander or have
     // started before a new scan was committed.
-    if (kind == DataKind.systemScans) return _fetch(kind, params);
+    if (kind == DataKind.systemScans || kind == DataKind.deleteScreenshot) {
+      return _fetch(kind, params);
+    }
     final within = scope?.call(kind, params);
     final key =
         '${kind.name}:${jsonEncode(params)}${within == null ? '' : ':$within'}';

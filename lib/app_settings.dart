@@ -4,6 +4,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
@@ -21,6 +22,12 @@ const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appExpertModeKey = 'app.expertMode';
 const _appHudEffectsKey = 'app.hudEffects';
 const _inputX52DisplayKey = 'input.x52Display';
+const _convertScreenshotsKey = 'camera.convertScreenshots';
+const _screenshotFormatKey = 'camera.screenshotFormat';
+const _screenshotJpegQualityKey = 'camera.screenshotJpegQuality';
+const _screenshotWebpLosslessKey = 'camera.screenshotWebpLossless';
+const _screenshotWebpQualityKey = 'camera.screenshotWebpQuality';
+const _archiveOriginalScreenshotsKey = 'camera.archiveOriginalScreenshots';
 const _appTimeDisplayKey = 'app.timeDisplay';
 const _debugLogMaxMegabytesKey = 'debug.logMaxMegabytes';
 const _appServerIdKey = 'app.serverId';
@@ -393,6 +400,71 @@ class EdnaAppSettings with ChangeNotifier {
             return false;
           },
         );
+  }
+
+  /// Convert screenshots as the game reports them in the live journal.
+  bool get convertScreenshots =>
+      _isInitialized && (_preferences.getBool(_convertScreenshotsKey) ?? false);
+
+  set convertScreenshots(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_convertScreenshotsKey, enabled)]);
+  }
+
+  /// The format used for both live and manual screenshot conversion.
+  ScreenshotFormat get screenshotFormat {
+    final name = _isInitialized
+        ? _preferences.getString(_screenshotFormatKey)
+        : null;
+    return ScreenshotFormat.values.asNameMap()[name] ?? ScreenshotFormat.png;
+  }
+
+  set screenshotFormat(final ScreenshotFormat format) {
+    if (!_isInitialized) return;
+    _save([_preferences.setString(_screenshotFormatKey, format.name)]);
+  }
+
+  int _screenshotQuality(final String key, final int fallback) => _isInitialized
+      ? (_preferences.getInt(key) ?? fallback).clamp(1, 100)
+      : fallback;
+
+  void _saveScreenshotQuality(final String key, final int quality) {
+    if (!_isInitialized) return;
+    _save([_preferences.setInt(key, quality.clamp(1, 100))]);
+  }
+
+  /// JPEG quality, from 1 to 100.
+  int get screenshotJpegQuality =>
+      _screenshotQuality(_screenshotJpegQualityKey, 95);
+
+  set screenshotJpegQuality(final int value) =>
+      _saveScreenshotQuality(_screenshotJpegQualityKey, value);
+
+  /// Preserve every pixel in WebP screenshots by default.
+  bool get screenshotWebpLossless =>
+      !_isInitialized ||
+      (_preferences.getBool(_screenshotWebpLosslessKey) ?? true);
+
+  set screenshotWebpLossless(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_screenshotWebpLosslessKey, enabled)]);
+  }
+
+  /// Quality of lossy WebP screenshots, independent of the JPEG setting.
+  int get screenshotWebpQuality =>
+      _screenshotQuality(_screenshotWebpQualityKey, 90);
+
+  set screenshotWebpQuality(final int value) =>
+      _saveScreenshotQuality(_screenshotWebpQualityKey, value);
+
+  /// Move successfully converted BMPs into the originals subfolder.
+  bool get archiveOriginalScreenshots =>
+      !_isInitialized ||
+      (_preferences.getBool(_archiveOriginalScreenshotsKey) ?? true);
+
+  set archiveOriginalScreenshots(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_archiveOriginalScreenshotsKey, enabled)]);
   }
 
   /// The smallest and largest size the log database may be given, and the

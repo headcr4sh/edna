@@ -5,6 +5,8 @@ import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show unawaited;
 
 import 'package:edna/app_settings.dart';
+import 'package:edna/camera/screenshot_converter.dart' show ScreenshotProgress;
+import 'package:edna/camera/screenshot_format.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/emergency/rescue_accounts.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
@@ -151,6 +153,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 'screen, such as the display of a Logitech X52 Pro.',
               ),
               build: _inputPanels,
+            ),
+          if (server)
+            PreferenceCategory(
+              id: 'camera',
+              icon: Icons.photo_camera_outlined,
+              title: tr('Camera Suite'),
+              subtitle: tr('Screenshot conversion'),
+              explanation: tr(
+                'E.D.N.A. names converted screenshots using the capture date, time '
+                'and body or system name. It skips files that already exist.',
+              ),
+              build: _cameraPanels,
             ),
           // Only a server instance logs in and out of Frontier; other
           // instances just show how it went in the status and information
@@ -1135,6 +1149,213 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
     ),
   ];
+
+  List<Widget> _cameraPanels() => [
+    ValueListenableBuilder<ScreenshotProgress?>(
+      valueListenable: SessionStorage().screenshots.progress,
+      builder: (final context, final progress, _) {
+        final busy = progress?.running == true;
+        final format = _settings.screenshotFormat;
+        final auto = tr('Automatically convert new screenshots');
+        final archive = tr('Archive original BMP files');
+        final lossless = tr('Lossless WebP');
+        return PreferenceGroup(
+          title: tr('Screenshots'),
+          children: [
+            _SettingTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: auto,
+              trailingWidth: 48,
+              trailing: Checkbox(
+                key: const ValueKey('screenshots-auto'),
+                semanticLabel: auto,
+                value: _settings.convertScreenshots,
+                onChanged: (value) =>
+                    setState(() => _settings.convertScreenshots = value!),
+              ),
+            ),
+            _SettingTile(
+              leading: const Icon(Icons.image_outlined),
+              title: tr('Output format'),
+              description: Text(
+                tr(
+                  'Shared files may reveal your commander name and location. '
+                  'Use Copy in the gallery to share only the image.',
+                ),
+              ),
+              trailing: _PreferenceDropdown<ScreenshotFormat>(
+                key: const ValueKey('screenshots-format'),
+                value: format,
+                onChanged: busy
+                    ? null
+                    : (format) {
+                        if (format != null) {
+                          setState(() => _settings.screenshotFormat = format);
+                        }
+                      },
+                items: [
+                  for (final format in ScreenshotFormat.values)
+                    DropdownMenuItem(value: format, child: Text(format.label)),
+                ],
+              ),
+            ),
+            if (format == ScreenshotFormat.webp)
+              _SettingTile(
+                leading: const Icon(Icons.high_quality_outlined),
+                title: lossless,
+                trailingWidth: 48,
+                trailing: Checkbox(
+                  key: const ValueKey('screenshots-webp-lossless'),
+                  semanticLabel: lossless,
+                  value: _settings.screenshotWebpLossless,
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(
+                          () => _settings.screenshotWebpLossless = value!,
+                        ),
+                ),
+              ),
+            if (format == ScreenshotFormat.jpeg ||
+                (format == ScreenshotFormat.webp &&
+                    !_settings.screenshotWebpLossless))
+              _screenshotQuality(format, busy),
+            _SettingTile(
+              leading: const Icon(Icons.archive_outlined),
+              title: archive,
+              description: Text(
+                tr(
+                  'Moves each BMP to the “originals” subfolder after successful conversion.',
+                ),
+              ),
+              trailingWidth: 48,
+              trailing: Checkbox(
+                key: const ValueKey('screenshots-archive'),
+                semanticLabel: archive,
+                value: _settings.archiveOriginalScreenshots,
+                onChanged: busy
+                    ? null
+                    : (value) => setState(
+                        () => _settings.archiveOriginalScreenshots = value!,
+                      ),
+              ),
+            ),
+            _SettingTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: tr('Existing screenshots'),
+              description: progress == null
+                  ? Text(
+                      tr(
+                        'Checks your journals and converts only BMP files with a matching Screenshot event.',
+                      ),
+                    )
+                  : _conversionProgress(progress),
+              trailingWidth: 248,
+              trailing: busy
+                  ? TextButton(
+                      key: const ValueKey('screenshots-stop'),
+                      onPressed: SessionStorage().screenshots.stop,
+                      child: Text(tr('Stop')),
+                    )
+                  : FilledButton(
+                      key: const ValueKey('screenshots-convert'),
+                      onPressed: SessionStorage().screenshots.convertExisting,
+                      child: Text(
+                        tr('Convert now'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+            ),
+          ],
+        );
+      },
+    ),
+  ];
+
+  Widget _screenshotQuality(final ScreenshotFormat format, final bool busy) {
+    final jpeg = format == ScreenshotFormat.jpeg;
+    final title = jpeg ? tr('JPEG quality') : tr('WebP quality');
+    var quality = jpeg
+        ? _settings.screenshotJpegQuality
+        : _settings.screenshotWebpQuality;
+    // Keep dragging local to the slider and write the preference once.
+    return _SettingTile(
+      leading: const Icon(Icons.tune),
+      title: title,
+      trailingWidth: 280,
+      trailing: StatefulBuilder(
+        builder: (context, update) => Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: title,
+                child: Slider(
+                  key: ValueKey('screenshots-${format.name}-quality'),
+                  min: 1,
+                  max: 100,
+                  divisions: 99,
+                  value: quality.toDouble(),
+                  semanticFormatterCallback: (value) => '${value.round()}',
+                  onChanged: busy
+                      ? null
+                      : (value) => update(() => quality = value.round()),
+                  onChangeEnd: (value) {
+                    if (jpeg) {
+                      _settings.screenshotJpegQuality = value.round();
+                    } else {
+                      _settings.screenshotWebpQuality = value.round();
+                    }
+                  },
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 36,
+              child: Text('$quality', textAlign: TextAlign.end),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _conversionProgress(final ScreenshotProgress progress) {
+    if (progress.directoryError || progress.journalError) {
+      return Text(
+        progress.journalError
+            ? tr('Could not read the journal folder.')
+            : tr('Could not read the screenshots folder.'),
+        style: TextStyle(color: EdnaTheme.danger),
+      );
+    }
+    if (progress.running) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (progress.total == 0)
+            Text(tr('Looking up screenshots in journals…'))
+          else
+            Text(
+              tr('{done} of {total} processed', {
+                'done': formatNumber(progress.done),
+                'total': formatNumber(progress.total),
+              }),
+            ),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(
+            value: progress.total == 0 ? null : progress.done / progress.total,
+          ),
+        ],
+      );
+    }
+    if (progress.total == 0) return Text(tr('No matching BMP files found.'));
+    return Text(
+      tr('{converted} converted, {skipped} skipped, {failed} failed', {
+        'converted': formatNumber(progress.converted),
+        'skipped': formatNumber(progress.skipped),
+        'failed': formatNumber(progress.failed),
+      }),
+    );
+  }
 
   List<Widget> _eddnPanels() => [
     PreferenceGroup(

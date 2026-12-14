@@ -158,6 +158,20 @@ const Map<String, String> deNavigation = {
       'Keine Fotos gefunden. Im Spiel aufgenommene Screenshots erscheinen hier.',
   'reduced size, the original is on the server':
       'verkleinert, das Original liegt auf dem Server',
+  'Original filename': 'Ursprünglicher Dateiname',
+  'System address': 'Systemadresse',
+  'Body': 'Himmelskörper',
+  'Delete screenshot?': 'Screenshot löschen?',
+  'This permanently deletes {file} from the game PC.':
+      'Dadurch wird {file} auf dem Spiel-PC endgültig gelöscht.',
+  'Image copied to clipboard.': 'Bild in die Zwischenablage kopiert.',
+  'Preview copied to clipboard.': 'Vorschau in die Zwischenablage kopiert.',
+  'Could not copy the image.': 'Das Bild konnte nicht kopiert werden.',
+  'Could not delete the screenshot.':
+      'Der Screenshot konnte nicht gelöscht werden.',
+  '{w} × {h} px': '{w} × {h} px',
+  '{n} B': '{n} B',
+  '{n} kB': '{n} kB',
   'Local': 'Lokal',
   'Local News': 'Lokale Nachrichten',
   'Galnet, Frontier & Local News': 'Galnet, Frontier & lokale Nachrichten',

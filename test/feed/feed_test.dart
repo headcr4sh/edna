@@ -6,6 +6,7 @@ import 'package:edna/feed/feed_toasts.dart';
 import 'package:edna/feed/feed_tracker.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/missions/mission_model.dart';
+import 'package:edna/navigation.dart' show pageRequest;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -283,6 +284,31 @@ void main() {
       );
     });
 
+    test('only live screenshots announce the body or system', () {
+      final tracker = FeedTracker();
+      final screenshot = ev('Screenshot', {
+        'Filename': r'\ED_Pictures\Screenshot_0001.bmp',
+        'System': 'Sol',
+        'Body': 'Earth',
+      });
+      expect(tracker.apply(screenshot, replayed: true), isFalse);
+      expect(tracker.entries, isEmpty);
+      final (entry, text) = one(screenshot, t: tracker);
+      expect(entry.category, FeedCategory.camera);
+      expect(entry.args, {'location': 'Earth'});
+      expect(text, 'Screenshot taken · Earth');
+      expect(
+        one(ev('Screenshot', {'System': 'Sol', 'Body': ''})).$2,
+        'Screenshot taken · Sol',
+      );
+      expect(one(ev('Screenshot')).$2, 'Screenshot taken');
+      TrLocale.language = 'de';
+      expect(
+        feedText(FeedEntry.tryFromJson(entry.toJson())!),
+        'Screenshot aufgenommen · Earth',
+      );
+    });
+
     test('status flags make an entry when they come on', () {
       final t = FeedTracker();
       final now = DateTime.utc(2026);
@@ -352,6 +378,7 @@ void main() {
   });
 
   testWidgets('toasts for news only, not for what was there', (tester) async {
+    addTearDown(() => pageRequest.value = null);
     final now = DateTime.utc(2026, 12, 8, 12);
     final feed = ValueNotifier<List<FeedEntry>>(const []);
     final t = FeedTracker()..apply(ev('CockpitBreached'));
@@ -375,6 +402,16 @@ void main() {
     feed.value = t.entries;
     await tester.pump();
     expect(find.text('Shields down'), findsOneWidget);
+    t.apply(ev('Screenshot'));
+    feed.value = t.entries;
+    await tester.pump();
+    await tester.tap(find.text('Screenshot taken'));
+    expect(pageRequest.value, 'gallery');
+    off.add('camera');
+    t.apply(ev('Screenshot'));
+    feed.value = t.entries;
+    await tester.pump();
+    expect(find.text('Screenshot taken'), findsNothing);
     // Too old to be news.
     t.apply(ev('HeatWarning', {}, '2026-12-08T11:00:00Z'));
     feed.value = t.entries;

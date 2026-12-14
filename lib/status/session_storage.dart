@@ -1,8 +1,10 @@
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
+import 'dart:io' show FileSystemException;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/protocol.dart'
     show
@@ -53,7 +55,8 @@ import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/camera/gallery.dart'
-    show GalleryEntry, GalleryNotes, picturesDirectory, scanGallery;
+    show GalleryEntry, galleryFile, picturesDirectory, scanGallery;
+import 'package:edna/camera/screenshot_converter.dart';
 import 'package:edna/news/local_news.dart'
     show LocalNewsState, LocalNewsTracker;
 import 'package:edna/materials/locker_tracker.dart'
@@ -473,9 +476,8 @@ class SessionStorage with ChangeNotifier {
     localNews = value;
   }
 
-  /// What the `Screenshot` events told about the photos, see [GalleryNotes].
-  /// Only filled where the journal is read.
-  final GalleryNotes galleryNotes = GalleryNotes();
+  late final screenshots = ScreenshotConverter(refresh: refreshGallery);
+  int _galleryScan = 0;
 
   /// The photos of the game, the newest first: found in the pictures directory
   /// of this machine, and from the server on clients - the `gallery` block of
@@ -494,9 +496,53 @@ class SessionStorage with ChangeNotifier {
   /// the server tells.
   Future<void> refreshGallery() async {
     if (EdnaAppSettings().mode == EdnaAppMode.client) return;
-    final found = await scanGallery(picturesDirectory(), galleryNotes);
-    _setGallery(found);
+    final scan = ++_galleryScan;
+    try {
+      final found = await scanGallery(picturesDirectory(), previous: gallery);
+      if (scan != _galleryScan ||
+          EdnaAppSettings().mode == EdnaAppMode.client) {
+        return;
+      }
+      _setGallery(found);
+    } on FileSystemException catch (error) {
+      app.log(
+        'Could not refresh the gallery',
+        name: 'Camera',
+        level: 900,
+        error: error,
+      );
+      return;
+    }
     notifyListeners();
+  }
+
+  /// Resolve the selected gallery entry again on the game PC. A delayed
+  /// confirmation must never delete a different photo using the same name.
+  Future<bool> deletePhoto(Map<String, Object?> selection) async {
+    if (EdnaAppSettings().mode != EdnaAppMode.server) return false;
+    final selected = gallery
+        .where(
+          (entry) =>
+              entry.file == selection['file'] &&
+              entry.modified?.microsecondsSinceEpoch == selection['version'] &&
+              entry.bytes == selection['bytes'],
+        )
+        .firstOrNull;
+    if (selected == null ||
+        selected.modified == null ||
+        selected.bytes == null) {
+      return false;
+    }
+    final file = galleryFile(picturesDirectory(), selected.file);
+    if (file == null) return false;
+    final stat = file.statSync();
+    if (stat.size != selected.bytes ||
+        stat.modified.toUtc() != selected.modified) {
+      return false;
+    }
+    file.deleteSync();
+    await refreshGallery();
+    return true;
   }
 
   /// The fleet carrier of the player, see [CarrierTracker]. Only filled where
@@ -1326,7 +1372,8 @@ class SessionStorage with ChangeNotifier {
     _setLocker(const LockerState());
     localNewsTracker.clear();
     _setLocalNews(const LocalNewsState());
-    galleryNotes.clear();
+    screenshots.clearContext();
+    _galleryScan++;
     _setGallery(const []);
     plannedTracker.clear();
     _setPlanned(const PlannedRoute());
@@ -1372,6 +1419,8 @@ class SessionStorage with ChangeNotifier {
     _anyEvent = false;
     _replayMarked = source is LocalPlayerJournalEventRecordSource;
     _deferred.clear();
+    // Paired clients need the gallery even if the current log has no photos.
+    if (_replayMarked) _publish(_setGallery, () => unawaited(refreshGallery()));
     _settleTimer?.cancel();
     _processCheck?.cancel();
     _processCheck = null;
@@ -1402,6 +1451,7 @@ class SessionStorage with ChangeNotifier {
     Timer(const Duration(seconds: 2), () {
       if (_isLoading && !_anyEvent) {
         _applyPendingNavRouteFile();
+        if (_replayMarked) unawaited(refreshGallery());
         _isLoading = false;
         _isGameRunning = false;
         notifyListeners();
@@ -1546,6 +1596,7 @@ class SessionStorage with ChangeNotifier {
 
   void _applyEvent(final PlayerJournalEventRecord event) {
     _anyEvent = true;
+    unawaited(screenshots.onJournalEvent(event, loading: _isLoading));
     // Sources which do not mark the end of the replay: the state is known
     // once the burst of the replay is over - not with its first events, the
     // game might have ended since.
@@ -1644,10 +1695,6 @@ class SessionStorage with ChangeNotifier {
       );
       updated = true;
     }
-    if (galleryNotes.apply(event.rawJson)) {
-      // A new photo: it takes the game a moment to write the file.
-      Future<void>.delayed(const Duration(seconds: 3), refreshGallery);
-    }
     if (localNewsTracker.apply(event.rawJson)) {
       _publish(_setLocalNews, () => _setLocalNews(localNewsTracker.state));
       updated = true;
@@ -1735,7 +1782,10 @@ class SessionStorage with ChangeNotifier {
       );
       updated = true;
     }
-    if (feedTracker.apply(event.rawJson)) {
+    if (feedTracker.apply(
+      event.rawJson,
+      replayed: _isLoading || event.replayed || event.endsReplay,
+    )) {
       _publish(_setFeed, () => _setFeed(feedTracker.entries));
       updated = true;
     }
@@ -1906,7 +1956,8 @@ class SessionStorage with ChangeNotifier {
     materialTracker.clear();
     lockerTracker.clear();
     localNewsTracker.clear();
-    galleryNotes.clear();
+    screenshots.clearContext();
+    _galleryScan++;
     plannedTracker.clear();
     carrierTracker.clear();
     StateSections.instance.applyAll(null);

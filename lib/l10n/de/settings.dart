@@ -22,6 +22,45 @@ const Map<String, String> deSettings = {
       'E.D.N.A. muss wissen, von welchem Spieler es das Journal liest, '
       'und kann Frontier nach Informationen über die Galaxie fragen.',
   'Log in with Frontier': 'Mit Frontier anmelden',
+  'Screenshot conversion': 'Screenshot-Konvertierung',
+  'E.D.N.A. names converted screenshots using the capture date, time and '
+          'body or system name. It skips files that already exist.':
+      'E.D.N.A. benennt konvertierte Screenshots nach Aufnahmedatum, '
+      'Uhrzeit und dem Namen des Himmelskörpers oder Systems. Ist die '
+      'Zieldatei schon vorhanden, überspringt E.D.N.A. die Konvertierung.',
+  'Screenshots': 'Screenshots',
+  'Automatically convert new screenshots':
+      'Neue Screenshots automatisch konvertieren',
+  'Output format': 'Zielformat',
+  'Shared files may reveal your commander name and location. '
+          'Use Copy in the gallery to share only the image.':
+      'Die Datei kann deinen Commander-Namen und Standort enthalten. '
+      'Mit „Kopieren“ in der Galerie teilst du nur das Bild.',
+  'Lossless WebP': 'Verlustfreies WebP',
+  'JPEG quality': 'JPEG-Qualität',
+  'WebP quality': 'WebP-Qualität',
+  'Archive original BMP files': 'BMP-Originale archivieren',
+  'Moves each BMP to the “originals” subfolder after successful '
+          'conversion.':
+      'Verschiebt jede BMP-Datei nach erfolgreicher Konvertierung in den '
+      'Unterordner „originals“.',
+  'Checks your journals and converts only BMP files with a matching '
+          'Screenshot event.':
+      'Durchsucht deine Journals und konvertiert nur BMP-Dateien mit einem '
+      'passenden Screenshot-Eintrag.',
+  'Existing screenshots': 'Vorhandene Screenshots',
+  'Convert now': 'Jetzt konvertieren',
+  'Could not read the screenshots folder.':
+      'Der Screenshot-Ordner konnte nicht gelesen werden.',
+  'Could not read the journal folder.':
+      'Der Journal-Ordner konnte nicht gelesen werden.',
+  'Looking up screenshots in journals…':
+      'Suche nach Screenshots in den Journals…',
+  '{done} of {total} processed': '{done} von {total} verarbeitet',
+  'No matching BMP files found.': 'Keine passenden BMP-Dateien gefunden.',
+  '{converted} converted, {skipped} skipped, {failed} failed':
+      '{converted} konvertiert, {skipped} übersprungen, {failed} '
+      'fehlgeschlagen',
   'Dates and times': 'Datum und Uhrzeit',
   "Local time, or the game's: UTC, in the year of the game (3312 for 2026).":
       'Ortszeit oder die des Spiels: UTC, im Jahr des Spiels (3312 für 2026).',

@@ -22,6 +22,43 @@ const Map<String, String> itSettings = {
       'E.D.N.A. deve sapere di quale giocatore sta leggendo il journal e può '
       'chiedere a Frontier informazioni sulla galassia.',
   'Log in with Frontier': 'Accedi con Frontier',
+  'Screenshot conversion': 'Conversione delle schermate',
+  'E.D.N.A. names converted screenshots using the capture date, time and '
+          'body or system name. It skips files that already exist.':
+      'E.D.N.A. assegna a ogni schermata convertita un nome con la data e '
+      'l’ora di acquisizione e il nome del corpo celeste o del sistema. Se '
+      'il file di destinazione esiste già, salta la conversione.',
+  'Screenshots': 'Schermate',
+  'Automatically convert new screenshots':
+      'Converti automaticamente le nuove schermate',
+  'Output format': 'Formato di destinazione',
+  'Shared files may reveal your commander name and location. '
+          'Use Copy in the gallery to share only the image.':
+      'Il file può rivelare il tuo nome di Commander e la tua posizione. '
+      'Usa «Copia» nella galleria per condividere solo l’immagine.',
+  'Lossless WebP': 'WebP senza perdita di qualità',
+  'JPEG quality': 'Qualità JPEG',
+  'WebP quality': 'Qualità WebP',
+  'Archive original BMP files': 'Archivia i file BMP originali',
+  'Moves each BMP to the “originals” subfolder after successful '
+          'conversion.':
+      'Sposta ogni BMP nella sottocartella «originals» dopo averlo '
+      'convertito correttamente.',
+  'Checks your journals and converts only BMP files with a matching '
+          'Screenshot event.':
+      'Cerca nei journal e converte solo i file BMP associati a un evento '
+      'Screenshot.',
+  'Existing screenshots': 'Schermate esistenti',
+  'Convert now': 'Converti ora',
+  'Could not read the screenshots folder.':
+      'Impossibile leggere la cartella delle schermate.',
+  'Could not read the journal folder.':
+      'Impossibile leggere la cartella del journal.',
+  'Looking up screenshots in journals…': 'Ricerca delle schermate nei journal…',
+  '{done} of {total} processed': '{done} di {total} elaborati',
+  'No matching BMP files found.': 'Nessun file BMP corrispondente trovato.',
+  '{converted} converted, {skipped} skipped, {failed} failed':
+      '{converted} convertiti, {skipped} ignorati, {failed} non riusciti',
   'Dates and times': 'Date e orari',
   "Local time, or the game's: UTC, in the year of the game (3312 for 2026).":
       "Ora locale, oppure quella del gioco: UTC, nell'anno del gioco (3312 "

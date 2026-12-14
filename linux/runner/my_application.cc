@@ -19,6 +19,35 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+// Offer the original PNG on demand. A high-resolution screenshot would take
+// hundreds of MB if we decoded it into a pixbuf just to encode it again.
+static gboolean copy_image(GtkWindow* window, FlValue* png) {
+  if (fl_value_get_type(png) != FL_VALUE_TYPE_UINT8_LIST ||
+      fl_value_get_length(png) > G_MAXINT) {
+    return FALSE;
+  }
+  GtkClipboard* clipboard =
+      gtk_widget_get_clipboard(GTK_WIDGET(window), GDK_SELECTION_CLIPBOARD);
+  gchar mime[] = "image/png";
+  GtkTargetEntry target = {mime, 0, 0};
+  auto provide = [](GtkClipboard*, GtkSelectionData* data, guint, gpointer arg) {
+    auto* bytes = static_cast<FlValue*>(arg);
+    gtk_selection_data_set(data, gtk_selection_data_get_target(data), 8,
+                           fl_value_get_uint8_list(bytes),
+                           static_cast<gint>(fl_value_get_length(bytes)));
+  };
+  auto clear = [](GtkClipboard*, gpointer arg) {
+    fl_value_unref(static_cast<FlValue*>(arg));
+  };
+  if (!gtk_clipboard_set_with_data(clipboard, &target, 1, provide, clear,
+                                   fl_value_ref(png))) {
+    fl_value_unref(png);
+    return FALSE;
+  }
+  gtk_clipboard_set_can_store(clipboard, &target, 1);
+  return TRUE;
+}
+
 // Handles "edna/window": toggleFullscreen (F11 and the fullscreen button in
 // the app, see lib/window/fullscreen.dart) switches the window in and out of
 // fullscreen and answers with the new state.
@@ -38,6 +67,13 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
     }
     g_autoptr(FlValue) result = fl_value_new_bool(!fullscreen);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  } else if (g_strcmp0(fl_method_call_get_name(call), "copyImage") == 0) {
+    if (copy_image(window, fl_method_call_get_args(call))) {
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    } else {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "clipboard", "Could not copy image", nullptr));
+    }
   } else if (g_strcmp0(fl_method_call_get_name(call), "quit") == 0) {
     // The desktop does not let E.D.N.A. run in the background.
     g_application_quit(g_application_get_default());

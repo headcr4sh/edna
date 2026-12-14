@@ -217,7 +217,7 @@ class DirectFetchers {
       DataKind.spanshStations ||
       DataKind.spanshSystems ||
       DataKind.spanshRoute => 'Spansh',
-      DataKind.screenshot => 'photos',
+      DataKind.screenshot || DataKind.deleteScreenshot => 'photos',
       DataKind.logs => 'the log',
       DataKind.galaxyStars || DataKind.systemScans => 'the galaxy database',
       DataKind.ravenProject => 'Raven Colonial',
@@ -331,6 +331,7 @@ class DirectFetchers {
       case DataKind.spanshRoute:
         return _spanshRoute(params);
       case DataKind.screenshot:
+      case DataKind.deleteScreenshot:
         // Read from disk, see `readThumbnail`; nothing to fetch.
         throw UnsupportedError('Photos are not fetched from the internet.');
       case DataKind.intraSearch:

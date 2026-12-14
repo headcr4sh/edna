@@ -29,6 +29,11 @@ finish-args:
   - --filesystem=/mnt:ro
   - --filesystem=/media:ro
   - --filesystem=/run/media:ro
+  # Optional screenshot conversion only needs to write to the game's
+  # own pictures folder. Other Steam libraries may need a per-user override.
+  - --filesystem=xdg-pictures/Frontier Developments/Elite Dangerous
+  - --filesystem=~/.local/share/Steam/steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Pictures/Frontier Developments/Elite Dangerous
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Pictures/Frontier Developments/Elite Dangerous
   # Finding other instances on the network (mDNS through Avahi).
   - --system-talk-name=org.freedesktop.Avahi
   # The Frontier login, kept in the keyring of the player (Secret Service:

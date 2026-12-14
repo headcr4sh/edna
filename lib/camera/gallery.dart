@@ -1,8 +1,11 @@
-import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:convert' show base64Encode;
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:edna/camera/screenshot_journal.dart' show screenshotTime;
+import 'package:edna/camera/screenshot_metadata.dart';
+import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:path/path.dart' as path;
 
@@ -13,21 +16,51 @@ class GalleryEntry {
     required this.at,
     this.system,
     this.body,
+    this.originalFile,
+    this.commander,
+    this.systemAddress,
+    this.modified,
+    this._source,
+    this.width,
+    this.height,
+    this.bytes,
   });
 
   /// The file name, without any directory.
   final String file;
   final DateTime at;
 
-  /// Where it was taken, as far as the `Screenshot` event of the journal says.
-  final String? system;
-  final String? body;
+  /// The file on the server. Its write time may differ from the capture time.
+  final DateTime? modified;
+
+  // Local cache identity only. Conversion intentionally preserves mtime.
+  final (String, DateTime)? _source;
+  final int? width, height, bytes;
+
+  /// Read from the image's embedded XMP packet, including on a fresh start.
+  final String? originalFile, system, body, commander, systemAddress;
+
+  String get caption => body ?? system ?? file;
+
+  bool get hasCaptureDetails =>
+      originalFile != null ||
+      commander != null ||
+      system != null ||
+      systemAddress != null ||
+      body != null;
 
   Map<String, Object?> toJson() => {
     'file': file,
     'at': at.toUtc().toIso8601String(),
     'system': ?system,
     'body': ?body,
+    'originalFile': ?originalFile,
+    'commander': ?commander,
+    'systemAddress': ?systemAddress,
+    'modified': ?modified?.toUtc().toIso8601String(),
+    'width': ?width,
+    'height': ?height,
+    'bytes': ?bytes,
   };
 
   static GalleryEntry? tryFromJson(final Object? json) {
@@ -39,6 +72,13 @@ class GalleryEntry {
       at: at,
       system: json['system'] as String?,
       body: json['body'] as String?,
+      originalFile: json['originalFile'] as String?,
+      commander: json['commander'] as String?,
+      systemAddress: json['systemAddress'] as String?,
+      modified: DateTime.tryParse('${json['modified']}'),
+      width: json['width'] as int?,
+      height: json['height'] as int?,
+      bytes: json['bytes'] as int?,
     );
   }
 
@@ -48,7 +88,7 @@ class GalleryEntry {
   ];
 }
 
-const _extensions = {'.png', '.jpg', '.jpeg', '.bmp'};
+const _extensions = {'.png', '.jpg', '.jpeg', '.bmp', '.webp'};
 
 /// Where the game keeps its photos: `Pictures/Frontier Developments/Elite
 /// Dangerous` of the same user whose `Saved Games` hold the journal.
@@ -82,85 +122,130 @@ Directory? picturesDirectory([final Directory? journal]) {
         );
 }
 
-/// What `Screenshot` events told about the photos, by file name without
-/// extension, lower case: the game names the file of the event `.bmp` and
-/// converts it to the format the player chose.
-class GalleryNotes {
-  final Map<String, ({String? system, String? body})> _notes = {};
-
-  static String _stem(final String file) {
-    final name = file.split(RegExp(r'[\\/]')).last;
-    final dot = name.lastIndexOf('.');
-    return (dot > 0 ? name.substring(0, dot) : name).toLowerCase();
+/// The gallery also includes photos previously stored in a real ED_Pictures
+/// subfolder. New screenshots go directly into the game's pictures folder.
+Iterable<Directory> galleryDirectories(Directory dir) sync* {
+  yield dir;
+  final sub = Directory(path.join(dir.path, 'ED_Pictures'));
+  if (FileSystemEntity.typeSync(sub.path, followLinks: false) ==
+      FileSystemEntityType.directory) {
+    yield sub;
   }
-
-  /// Takes the journal event [json] into account, returns whether it was a
-  /// photo.
-  bool apply(final Map<String, dynamic> json) {
-    if (json['event'] != 'Screenshot' || json['Filename'] is! String) {
-      return false;
-    }
-    _notes[_stem(json['Filename'] as String)] = (
-      system: json['System'] as String?,
-      body: json['Body'] as String?,
-    );
-    return true;
-  }
-
-  void clear() => _notes.clear();
-
-  ({String? system, String? body})? of(final String file) =>
-      _notes[_stem(file)];
 }
 
-/// The photos in [dir], the newest first, at most [limit].
+/// Use just the files on disk. A matching name or a recent journal entry
+/// cannot establish the location of a particular photo.
 Future<List<GalleryEntry>> scanGallery(
-  final Directory? dir,
-  final GalleryNotes notes, {
+  final Directory? dir, {
   final int limit = 200,
+  final List<GalleryEntry> previous = const [],
 }) async {
   if (dir == null || !dir.existsSync()) return const [];
-  final found = <String, GalleryEntry>{};
-  for (final d in [dir, Directory(path.join(dir.path, 'ED_Pictures'))]) {
-    if (!d.existsSync()) continue;
+  final found = <String, File>{};
+  final converted = <String>{};
+  for (final d in galleryDirectories(dir)) {
     await for (final e in d.list(followLinks: false)) {
-      if (e is! File ||
-          !_extensions.contains(path.extension(e.path).toLowerCase())) {
-        continue;
-      }
+      if (e is! File) continue;
       final name = path.basename(e.path);
-      final note = notes.of(name);
-      final stem = GalleryNotes._stem(name);
-      final entry = GalleryEntry(
-        file: name,
-        at: (await e.lastModified()).toUtc(),
-        system: note?.system,
-        body: note?.body,
-      );
-      // The converted photo wins over the bmp it came from.
-      final old = found[stem];
-      if (old == null || path.extension(name).toLowerCase() != '.bmp') {
-        found[stem] = entry;
+      final ext = path.extension(name).toLowerCase();
+      if (!_extensions.contains(ext) || name.startsWith('.')) continue;
+      // Use the same directory precedence as galleryFile.
+      found.putIfAbsent(name, () => e);
+      if (ext != '.bmp') {
+        converted.add(path.basenameWithoutExtension(name).toLowerCase());
       }
     }
   }
-  final list = found.values.toList()..sort((a, b) => b.at.compareTo(a.at));
-  return list.length > limit ? list.sublist(0, limit) : list;
+  final cached = {for (final entry in previous) entry.file: entry};
+  final photos =
+      <({String name, DateTime at, Future<GalleryEntry> Function() load})>[];
+  for (final item in found.entries) {
+    final name = item.key;
+    // Keep converted photos in preference to a legacy BMP of the same name.
+    if (name.toLowerCase().endsWith('.bmp') &&
+        converted.contains(path.basenameWithoutExtension(name).toLowerCase())) {
+      continue;
+    }
+    final file = item.value;
+    final stat = await file.stat();
+    if (stat.type != FileSystemEntityType.file) continue;
+    final modified = stat.modified.toUtc();
+    final source = (file.absolute.path, stat.changed);
+    final old = cached[name];
+    if (old != null &&
+        old._source == source &&
+        old.modified == modified &&
+        old.bytes == stat.size) {
+      photos.add((name: name, at: old.at, load: () async => old));
+      continue;
+    }
+    final metadata = await readScreenshotMetadata(file);
+    final at = metadata?.at ?? screenshotTime(name) ?? modified;
+    // Only open image descriptors for the photos that make the display limit.
+    photos.add((
+      name: name,
+      at: at,
+      load: () async {
+        final size = await _dimensions(file);
+        return GalleryEntry(
+          file: name,
+          at: at,
+          system: metadata?.system,
+          body: metadata?.body,
+          originalFile: metadata?.originalFile,
+          commander: metadata?.commander,
+          systemAddress: metadata?.systemAddress,
+          source: source,
+          modified: modified,
+          bytes: stat.size,
+          width: size.$1,
+          height: size.$2,
+        );
+      },
+    ));
+  }
+  photos.sort((a, b) {
+    final byDate = b.at.compareTo(a.at);
+    return byDate != 0 ? byDate : b.name.compareTo(a.name);
+  });
+  return [for (final photo in photos.take(limit)) await photo.load()];
+}
+
+/// Read the encoded image header without allocating a full-resolution frame.
+Future<(int?, int?)> _dimensions(File file) async {
+  ui.ImmutableBuffer? buffer;
+  ui.ImageDescriptor? descriptor;
+  try {
+    buffer = await ui.ImmutableBuffer.fromFilePath(file.path);
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    return (descriptor.width, descriptor.height);
+  } on Exception {
+    // A broken or disappearing photo must not hide the rest of the gallery.
+    return (null, null);
+  } finally {
+    descriptor?.dispose();
+    buffer?.dispose();
+  }
 }
 
 /// The file [name] of [dir] if it is a photo directly in it (or in its
 /// `ED_Pictures`), else `null`: names with directories in them are refused.
 File? galleryFile(final Directory? dir, final String name) {
   if (dir == null ||
-      name != path.basename(name) ||
+      name != path.windows.basename(name) ||
+      name.contains(':') ||
+      name.contains('\x00') ||
       name.isEmpty ||
       name.startsWith('.') ||
       !_extensions.contains(path.extension(name).toLowerCase())) {
     return null;
   }
-  for (final d in [dir, Directory(path.join(dir.path, 'ED_Pictures'))]) {
+  for (final d in galleryDirectories(dir)) {
     final f = File(path.join(d.path, name));
-    if (f.existsSync()) return f;
+    if (FileSystemEntity.typeSync(f.path, followLinks: false) ==
+        FileSystemEntityType.file) {
+      return f;
+    }
   }
   return null;
 }
@@ -177,12 +262,26 @@ Future<Object?> readThumbnail(
   );
   if (file == null) throw StateError('No such photo.');
   final width = ((params['width'] as num?)?.toInt() ?? 480).clamp(64, 1920);
+  return {'png': base64Encode(await photoPng(file, width: width))};
+}
+
+/// Native clipboard writes use the full resolution. Only remote previews resize.
+Future<Uint8List> photoPng(File file, {int? width}) async {
   final bytes = await file.readAsBytes();
-  final codec = await ui.instantiateImageCodec(bytes, targetWidth: width);
-  final frame = await codec.getNextFrame();
-  final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-  frame.image.dispose();
-  codec.dispose();
-  if (png == null) throw StateError('The photo could not be read.');
-  return {'png': base64Encode(png.buffer.asUint8List())};
+  // Copy pixels only. The clipboard should not disclose the commander's name.
+  final codec = await ui.instantiateImageCodec(
+    bytes,
+    targetWidth: width,
+    allowUpscaling: false,
+  );
+  ui.Image? image;
+  try {
+    image = (await codec.getNextFrame()).image;
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (png == null) throw StateError('The photo could not be read');
+    return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+  } finally {
+    image?.dispose();
+    codec.dispose();
+  }
 }

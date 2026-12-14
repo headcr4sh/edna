@@ -738,6 +738,10 @@ enum DataKind {
   /// `{'png': base64}`.
   screenshot,
 
+  /// Remove one confirmed gallery entry on the paired server. The name,
+  /// modification timestamp and size must match its current inventory.
+  deleteScreenshot,
+
   /// Elite Dangerous news of Frontier, params `language`, `country`, `feed`
   /// (`news`: announcements and dev logs, `updates`: the update notes),
   /// `offset`, `limit`; the answer is Frontier's.

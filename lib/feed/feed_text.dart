@@ -120,6 +120,7 @@ String feedText(final FeedEntry entry) {
       'body': str('body'),
       'probes': str('probes'),
     }),
+    'screenshot' => [tr('Screenshot taken'), ?a['location']].join(' · '),
     'directMessage' => tr('CMDR {from}: {text}', {
       'from': str('from'),
       'text': str('text'),
@@ -190,6 +191,7 @@ String feedCategoryName(final FeedCategory category) => switch (category) {
   FeedCategory.carrier => tr('Fleet carrier'),
   FeedCategory.mining => tr('Mining'),
   FeedCategory.factions => tr('Factions'),
+  FeedCategory.camera => tr('Camera Suite'),
 };
 
 IconData feedCategoryIcon(final FeedCategory category) => switch (category) {
@@ -204,4 +206,5 @@ IconData feedCategoryIcon(final FeedCategory category) => switch (category) {
   FeedCategory.carrier => Icons.directions_boat_outlined,
   FeedCategory.mining => Icons.diamond_outlined,
   FeedCategory.factions => Icons.account_balance_outlined,
+  FeedCategory.camera => Icons.photo_camera_outlined,
 };

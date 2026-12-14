@@ -12,6 +12,7 @@ enum FeedCategory {
   carrier,
   mining,
   factions,
+  camera,
 }
 
 /// How much a feed entry matters: it decides its colour.

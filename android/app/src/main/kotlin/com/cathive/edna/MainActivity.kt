@@ -1,11 +1,18 @@
 package com.cathive.edna
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
+import java.io.File
+
+class ClipboardProvider : FileProvider()
 
 class MainActivity: FlutterActivity() {
 
@@ -21,6 +28,33 @@ class MainActivity: FlutterActivity() {
                 "requestNearbyWifiPermission" -> requestNearbyWifiPermission(result)
                 else -> result.notImplemented()
             }
+        }
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(
+            messenger, "edna/window", StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue()
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "copyImage" -> copyImage(call.arguments as ByteArray, result)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    // Android pastes images by content URI. A fresh URI for each image keeps
+    // an older grant from ever giving access to the next screenshot.
+    private fun copyImage(png: ByteArray, result: MethodChannel.Result) {
+        try {
+            val directory = File(cacheDir, "clipboard").apply { mkdirs() }
+            val file = File.createTempFile("edna-", ".png", directory)
+            file.writeBytes(png)
+            val uri = FileProvider.getUriForFile(this, "$packageName.clipboard", file)
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newUri(contentResolver, "E.D.N.A.", uri))
+            directory.listFiles()?.forEach { if (it != file) it.delete() }
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("clipboard", error.message, null)
         }
     }
 

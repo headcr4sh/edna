@@ -40,7 +40,7 @@ class FeedTracker {
 
   /// Takes the journal event [json] into account; returns whether an entry
   /// was added.
-  bool apply(final Map<String, dynamic> json) {
+  bool apply(final Map<String, dynamic> json, {final bool replayed = false}) {
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
     String? s(final String key) {
@@ -236,6 +236,10 @@ class FeedTracker {
           'probes': ?probes,
           if (probes != null && target != null && probes <= target)
             'efficient': true,
+        });
+      case 'Screenshot' when !replayed:
+        return add('screenshot', FeedCategory.camera, FeedSeverity.success, {
+          'location': ?s('Body') ?? s('System'),
         });
       case 'ReceiveText':
         if (json['Channel'] != 'player') return false;

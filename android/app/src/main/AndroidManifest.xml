@@ -17,6 +17,15 @@
    <application
         android:label="E.D.N.A."
         android:icon="@mipmap/ic_launcher">
+        <provider
+            android:name=".ClipboardProvider"
+            android:authorities="${applicationId}.clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/clipboard_paths" />
+        </provider>
         <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU"
                    android:value="true" />
         <activity

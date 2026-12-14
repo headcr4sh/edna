@@ -257,6 +257,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// those pages, in a ship - or while no game session tells where the player
   /// is - the ship pages.
   String _effectivePage(final String page) {
+    // A direct page request or a remembered client tab can outlive a mode change.
+    if (page == 'camera_suite' && !_followsServer) return 'gallery';
     if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
       return _linkSettled ? _connectionLostPage : _startingPage;
     }
@@ -889,11 +891,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
                 ),
                 bottomNavigationBar: subNavigationBar(
                   currentPage: _currentPage,
+                  showCameraControls: _followsServer,
                   location: _location,
                   onPage: (page) => currentPage = page,
                 ),
                 navigation: EdnaSectionNavigation(
                   currentPage: _currentPage,
+                  showCameraControls: _followsServer,
                   location: _location,
                   // Nothing of what the server tells can be shown without
                   // it: say why the pages are empty.

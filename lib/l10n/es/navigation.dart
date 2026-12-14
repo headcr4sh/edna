@@ -164,6 +164,20 @@ const Map<String, String> esNavigation = {
       'hechas en el juego.',
   'reduced size, the original is on the server':
       'tamaño reducido, el original está en el servidor',
+  'Original filename': 'Nombre de archivo original',
+  'System address': 'Dirección del sistema',
+  'Body': 'Cuerpo celeste',
+  'Delete screenshot?': '¿Eliminar la captura de pantalla?',
+  'This permanently deletes {file} from the game PC.':
+      'Se eliminará {file} de forma permanente del PC de juego.',
+  'Image copied to clipboard.': 'Imagen copiada al portapapeles.',
+  'Preview copied to clipboard.': 'Vista previa copiada al portapapeles.',
+  'Could not copy the image.': 'No se ha podido copiar la imagen.',
+  'Could not delete the screenshot.':
+      'No se ha podido eliminar la captura de pantalla.',
+  '{w} × {h} px': '{w} × {h} px',
+  '{n} B': '{n} B',
+  '{n} kB': '{n} kB',
   'Local': 'Local',
   'Local News': 'Noticias locales',
   'Galnet, Frontier & Local News': 'Galnet, Frontier y noticias locales',

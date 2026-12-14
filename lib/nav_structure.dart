@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 /// The top level of the navigation: what the side navigation lists. Every
 /// section has pages of its own, which the bottom navigation bar lists.
 ///
-/// Nothing is ever left out: a page which cannot be shown now (the game is
-/// not running, the server is out of reach) says so itself.
+/// Camera controls are only offered on clients. Pages that are temporarily
+/// unavailable (the game is not running, the server is out of reach) say so.
 enum NavSection {
   cmdr,
   vehicle,
@@ -74,8 +74,8 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('feed', Icons.notifications_none, 'Feed'),
   ],
   NavSection.camera: [
-    NavItem('camera_suite', Icons.photo_camera, 'Suite'),
     NavItem('gallery', Icons.photo_library_outlined, 'Gallery'),
+    NavItem('camera_suite', Icons.photo_camera, 'Suite'),
   ],
   NavSection.news: [
     NavItem('galnet_news', Icons.newspaper, 'Galnet'),
@@ -184,6 +184,7 @@ class EdnaSectionNavigation extends StatelessWidget {
     required this.location,
     required this.onSection,
     required this.header,
+    this.showCameraControls = true,
     this.trailing = const [],
   });
 
@@ -193,6 +194,7 @@ class EdnaSectionNavigation extends StatelessWidget {
   /// Called with the section the player chose.
   final void Function(NavSection section) onSection;
   final Widget header;
+  final bool showCameraControls;
   final List<Widget> trailing;
 
   @override
@@ -210,7 +212,9 @@ class EdnaSectionNavigation extends StatelessWidget {
             alert: section == NavSection.emergency,
             icon: sectionIcon(section, location),
             title: sectionTitle(section, location).toUpperCase(),
-            subtitle: sectionSubtitle(section, location),
+            subtitle: section == NavSection.camera && !showCameraControls
+                ? tr('Gallery')
+                : sectionSubtitle(section, location),
             onTap: () {
               onSection(section);
               Scaffold.maybeOf(context)?.closeDrawer();
@@ -230,9 +234,11 @@ Widget? subNavigationBar({
   required final String currentPage,
   required final PlayerLocation location,
   required final void Function(String page) onPage,
+  final bool showCameraControls = true,
 }) {
   final section = navSectionOf(currentPage);
   if (section == null) return null;
+  if (section == NavSection.camera && !showCameraControls) return null;
   final items = navItems[section]!;
   // A bar needs two destinations; a section of one page has nothing to choose.
   if (items.length < 2) return null;

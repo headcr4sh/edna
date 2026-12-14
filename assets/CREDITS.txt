@@ -74,6 +74,18 @@
   source: https://newp.io/fc-calculator
   author: New Pilots Initiative (NEWP)
   license: community formula, independent implementation, see doc/frontier.md
+- filename: lib/camera/screenshot_converter.dart (screenshot conversion using the Dart Image Library)
+  source: https://pub.dev/packages/image
+  author: Brendan Duncan
+  license: MIT (included in Flutter's package licences)
+- filename: lib/camera/screenshot_metadata.dart (PNG checksums using Dart Archive)
+  source: https://pub.dev/packages/archive
+  author: Brendan Duncan
+  license: MIT (included in Flutter's package licences)
+- filename: lib/camera/screenshot_metadata.dart (XMP reading and writing using Dart XML)
+  source: https://pub.dev/packages/xml
+  author: Lukas Renggli
+  license: MIT (included in Flutter's package licences)
 - filename: lib/ship/ship_fuel.dart (hyperspace fuel estimates)
   source: https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive, https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive_(SCO), https://elite-dangerous.fandom.com/wiki/Guardian_Frame_Shift_Drive_Booster
   author: Elite Dangerous Wiki contributors

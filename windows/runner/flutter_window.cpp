@@ -1,10 +1,70 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 
+#include <cstdint>
+#include <limits>
 #include <optional>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
+
+// Decode straight into a top-down clipboard DIB. This also lets applications
+// that only understand Windows bitmap formats paste the screenshot.
+static bool CopyPngToClipboard(HWND window, const std::vector<uint8_t>& png) {
+  using Microsoft::WRL::ComPtr;
+  constexpr auto max_size = std::numeric_limits<UINT>::max();
+  ComPtr<IWICImagingFactory> factory;
+  ComPtr<IWICStream> stream;
+  ComPtr<IWICBitmapDecoder> decoder;
+  ComPtr<IWICBitmapFrameDecode> frame;
+  ComPtr<IWICBitmapSource> pixels;
+  UINT width = 0, height = 0;
+  if (png.empty() || png.size() > max_size ||
+      FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                              CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) ||
+      FAILED(factory->CreateStream(&stream)) ||
+      FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(png.data()),
+                                          static_cast<DWORD>(png.size()))) ||
+      FAILED(factory->CreateDecoderFromStream(stream.Get(), nullptr,
+                                              WICDecodeMetadataCacheOnLoad,
+                                              &decoder)) ||
+      FAILED(decoder->GetFrame(0, &frame)) ||
+      FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppBGRA, frame.Get(),
+                                    &pixels)) ||
+      FAILED(pixels->GetSize(&width, &height)) || !width || !height ||
+      width > max_size / 4 / height) {
+    return false;
+  }
+  const UINT size = width * height * 4;
+  HGLOBAL data = GlobalAlloc(GHND, sizeof(BITMAPINFOHEADER) + size);
+  if (!data) return false;
+  auto* header = static_cast<BITMAPINFOHEADER*>(GlobalLock(data));
+  if (!header) {
+    GlobalFree(data);
+    return false;
+  }
+  header->biSize = sizeof(BITMAPINFOHEADER);
+  header->biWidth = static_cast<LONG>(width);
+  header->biHeight = -static_cast<LONG>(height);
+  header->biPlanes = 1;
+  header->biBitCount = 32;
+  header->biCompression = BI_RGB;
+  header->biSizeImage = size;
+  HRESULT hr = pixels->CopyPixels(nullptr, width * 4, size,
+                                  reinterpret_cast<BYTE*>(header + 1));
+  GlobalUnlock(data);
+  bool copied = false;
+  if (SUCCEEDED(hr) && OpenClipboard(window)) {
+    copied = EmptyClipboard() && SetClipboardData(CF_DIB, data);
+    CloseClipboard();
+  }
+  // The system owns the DIB after a successful SetClipboardData.
+  if (!copied) GlobalFree(data);
+  return copied;
+}
 
 FlutterWindow::FlutterWindow(RunLoop* run_loop,
                              const flutter::DartProject& project)
@@ -39,6 +99,13 @@ bool FlutterWindow::OnCreate() {
                  result) {
         if (call.method_name() == "toggleFullscreen") {
           result->Success(flutter::EncodableValue(ToggleFullscreen()));
+        } else if (call.method_name() == "copyImage") {
+          const auto* png = std::get_if<std::vector<uint8_t>>(call.arguments());
+          if (png && CopyPngToClipboard(GetHandle(), *png)) {
+            result->Success();
+          } else {
+            result->Error("clipboard", "Could not copy image");
+          }
         } else {
           result->NotImplemented();
         }
