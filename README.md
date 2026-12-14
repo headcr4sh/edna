@@ -151,7 +151,7 @@ busctl --user get-property com.cathive.edna.GameState \
 ## Windows
 
 Download `edna-windows-x64-….msi` from the latest release and open it: it
-installs E.D.N.A. in `Program Files\E.D.N.A.` with an entry in the Start
+installs E.D.N.A. in `Program Files\EDNA` with an entry in the Start
 menu. A newer installer replaces the installed version; uninstalling (Settings
 > Apps) leaves the data of E.D.N.A. in `%LOCALAPPDATA%\edna` alone. The
 installer is not signed, so Windows SmartScreen asks first: "More info", then

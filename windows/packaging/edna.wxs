@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The Windows installer of E.D.N.A.: the release bundle of
-  `flutter build windows` in "Program Files\E.D.N.A.", with an entry in the
+  `flutter build windows` in "Program Files\EDNA", with an entry in the
   Start menu. Installing a newer version replaces the older one; uninstalling
   leaves the data of the player (%LOCALAPPDATA%\edna) alone.
 
@@ -34,7 +34,8 @@
     <Property Id="ARPHELPLINK" Value="https://github.com/headcr4sh/edna/issues" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="E.D.N.A." />
+      <!-- Not "E.D.N.A.": Windows drops the last dot of a folder name. -->
+      <Directory Id="INSTALLFOLDER" Name="EDNA" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
@@ -52,12 +53,14 @@
             Advertise="yes" />
         </File>
       </Component>
-      <!-- Everything else of the bundle: DLLs, data\, the web client. -->
-      <ComponentGroup Id="Bundle" Directory="INSTALLFOLDER">
-        <Files Include="$(SourceDir)\**">
-          <Exclude Files="$(SourceDir)\edna.exe" />
-        </Files>
-      </ComponentGroup>
+      <ComponentGroupRef Id="Bundle" />
     </Feature>
+
+    <!-- Everything else of the bundle: DLLs, data\, the web client. -->
+    <ComponentGroup Id="Bundle" Directory="INSTALLFOLDER">
+      <Files Include="$(SourceDir)\**">
+        <Exclude Files="$(SourceDir)\edna.exe" />
+      </Files>
+    </ComponentGroup>
   </Package>
 </Wix>
