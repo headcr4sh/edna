@@ -12,7 +12,7 @@ void main() {
     bool boundary = line.w == 2.0;
     vec3 relative = line.xyz;
     if (boundary) {
-        relative.xz -= frame.focusDistance.xz;
+        relative -= frame.focusDistance.xyz;
         tint = vec4(0.83, 0.75, 0.57, 0.77);
     } else {
         relative *= frame.options.x;

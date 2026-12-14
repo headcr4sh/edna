@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 // minimum Z. The data describes positions, independent of system addresses.
 const _minX = -49985.0;
 const _minZ = -24105.0;
+const _planeY = 0.0;
 const _step = 4096 / 83;
 const _labelSize = 13.5; // Same 75% of edmap's text size as system names.
 
@@ -45,7 +46,7 @@ final class GalaxyRegions {
     // for the region boundaries, which are already in light years.
     void vertex(final int x, final int z) {
       lines.add(_minX + x * _step);
-      lines.add(0);
+      lines.add(_planeY);
       lines.add(_minZ + z * _step);
       lines.add(2);
     }
@@ -127,7 +128,7 @@ final class GalaxyRegions {
     for (final label in _labels.nonNulls) {
       final dx = label.x - view.focus.x, dz = label.z - view.focus.z;
       if (dx * dx + dz * dz > radius * radius) continue;
-      final anchor = (x: label.x, y: view.focus.y, z: label.z);
+      final anchor = (x: label.x, y: _planeY, z: label.z);
       if (view.project(anchor) == null) continue;
       final text = layout(label.name, _labelSize, color, false);
       // When a destination covers the name, try one line above or below
@@ -147,7 +148,7 @@ final class GalaxyRegions {
                   view.matrix[8] *
                   view.size.aspectRatio /
                   view.focalLength,
-          y: view.focus.y,
+          y: anchor.y,
           z:
               label.z +
               offset *

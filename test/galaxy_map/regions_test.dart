@@ -31,6 +31,8 @@ void main() {
       final mx = (x + right) / 2, mz = (z + top) / 2;
       final dx = x == right ? 1.0 : 0.0, dz = z == top ? 1.0 : 0.0;
       if (dx == dz ||
+          lines[i + 1] != 0 ||
+          lines[i + 5] != 0 ||
           lines[i + 3] != 2 ||
           lines[i + 7] != 2 ||
           !segments.add((x, z, right, top)) ||
@@ -71,7 +73,7 @@ void main() {
     expect(draw(true), [...draw(false), GalaxyLayer.grid]);
   });
 
-  testWidgets('labels stay in their regions and clear controls', (
+  testWidgets('labels stay on Y=0 in their regions and clear controls', (
     tester,
   ) async {
     // Leave room for all 42 names, even in the test font.
@@ -80,12 +82,14 @@ void main() {
     final cache = GalaxyAnnotationCache();
     addTearDown(camera.dispose);
     addTearDown(cache.dispose);
+    final anchors = <String, GalaxyPoint>{};
     int paint({final List<Rect> controls = const []}) {
       final canvas = TestRecordingCanvas();
       final labels = <(String, Size)>[];
+      final view = camera.view(size);
       regions.paint(
         canvas,
-        camera.view(size),
+        view,
         layout: (name, fontSize, color, outline) {
           final painter = cache.label(name, fontSize, color, outline);
           if (outline) labels.add((name, painter.size));
@@ -100,14 +104,24 @@ void main() {
       expect(calls, hasLength(labels.length * 2));
       for (final (index, (name, bounds)) in labels.indexed) {
         final origin = calls[index * 2].positionalArguments.last as Offset;
-        final position = camera.gridPoint(bounds.center(origin), size)!;
-        expect(regions.regionAt(position), name);
+        final center = bounds.center(origin);
+        if (view.focus.y == 0) {
+          final position = camera.gridPoint(center, size)!;
+          expect(regions.regionAt(position), name);
+          anchors[name] = position;
+        } else {
+          final expected = view.project(anchors[name]!)!;
+          expect(center.dx, closeTo(expected.dx, 0.01));
+          expect(center.dy, closeTo(expected.dy, 0.01));
+        }
       }
       return labels.length;
     }
 
     expect(paint(), 0);
     camera.overview(size);
+    expect(paint(), 42);
+    camera.move(0, 0, 7000);
     expect(paint(), 42);
     expect(paint(controls: [Offset.zero & size]), 0);
   });
