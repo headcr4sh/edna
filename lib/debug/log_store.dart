@@ -132,9 +132,13 @@ class LogStore extends ChangeNotifier {
   /// Hears of every entry as it is logged, see `Telemetry`.
   void Function(LogEntry entry)? tap;
 
+  /// Hears of every entry as well while E.D.N.A. starts, see `StartupLog`.
+  void Function(LogEntry entry)? mirror;
+
   void addEntry(final LogEntry logged) {
     final entry = logged.bounded();
     tap?.call(entry);
+    mirror?.call(entry);
     // In memory, no timer is needed: tests end with none left running.
     if (_backend case final MemoryLogBackend memory) {
       memory.add(entry);

@@ -74,4 +74,19 @@ const Map<String, String> deDebug = {
       'Das Protokoll des E.D.N.A.-Servers, wie er es sendet.',
   'The log of the server cannot be read: {error}':
       'Das Protokoll des Servers kann nicht gelesen werden: {error}',
+  // The start of E.D.N.A.
+  'Reading the identity of this device':
+      'Die Identität dieses Geräts wird gelesen',
+  'Loading the preferences': 'Die Einstellungen werden geladen',
+  'Opening the log': 'Das Protokoll wird geöffnet',
+  'Checking whether this version may run':
+      'Es wird geprüft, ob diese Version laufen darf',
+  'Preparing the pages': 'Die Seiten werden vorbereitet',
+  'This takes longer than it should.': 'Das dauert länger als es sollte.',
+  'E.D.N.A. could not start.': 'E.D.N.A. konnte nicht starten.',
+  'Failed while: {step}': 'Fehlgeschlagen bei: {step}',
+  'The startup log tells what happened. Please send it along when you report the problem:':
+      'Das Startprotokoll sagt, was passiert ist. Bitte schicke es mit, wenn du das Problem meldest:',
+  'Copy details': 'Details kopieren',
+  'Copied.': 'Kopiert.',
 };
