@@ -81,7 +81,10 @@ final class EmergencyVitals {
 /// Help in distress: the Fuel Rats and the Hull Seals, with what the
 /// ship tells of the trouble the commander is in, and what to tell them.
 class EmergencyPage extends StatelessWidget {
-  const EmergencyPage({super.key});
+  const EmergencyPage({super.key, this.logoFor = emergencyLogo});
+
+  /// The logo of a group, see [EmergencyView.logoFor].
+  final ImageProvider? Function(EmergencyService service) logoFor;
 
   @override
   Widget build(final BuildContext context) {
@@ -104,6 +107,7 @@ class EmergencyPage extends StatelessWidget {
             system: session.fsdJump?.starsystem ?? session.location?.starsystem,
             gameMode: cmdr?.gameMode,
             group: cmdr?.group,
+            logoFor: logoFor,
           );
         },
       ),

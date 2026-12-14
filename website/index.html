@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#070605">
   <meta property="og:title" content="E.D.N.A. – Elite Dangerous Navigation Assistant">
   <meta property="og:description" content="A free, open source second screen for Elite Dangerous, on every device you have.">
-  <meta property="og:image" content="screenshots/tablet_landscape/ship_controls.png">
+  <meta property="og:image" content="screenshots/tablet_landscape/missions.png">
   <link rel="icon" href="assets/favicon.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -166,7 +166,7 @@
         <circle cx="240" cy="560" r="12" fill="#2a2a2e"/><circle cx="300" cy="600" r="12" fill="#2a2a2e"/>
         <rect x="260" y="648" width="80" height="30" rx="4" fill="#222225" stroke="#333"/>
         <rect x="48" y="218" width="384" height="276" rx="20" fill="#0c0c0d" stroke="#ff7100" stroke-opacity="0.35"/>
-        <image href="screenshots/tablet_landscape/ship_controls.png" x="62" y="232" width="356" height="248"
+        <image href="screenshots/tablet_landscape/missions.png" x="62" y="232" width="356" height="248"
                preserveAspectRatio="xMidYMid slice" clip-path="url(#tabletScreen)"/>
       </g>
 
@@ -212,7 +212,7 @@
 
       <!-- Callouts -->
       <g font-family="Oxanium, sans-serif" font-size="21" letter-spacing="2" fill="#ff7100">
-        <text x="48" y="200">TABLET · SHIP CONTROLS</text>
+        <text x="48" y="200">TABLET · MISSIONS</text>
         <text x="1214" y="168">PHONE · GALAXY MAP</text>
         <text x="452" y="78">PC · ELITE DANGEROUS + E.D.N.A. SERVER</text>
       </g>
@@ -272,24 +272,24 @@
 <section id="features">
   <div class="wrap">
     <h2>What it does</h2>
-    <div class="grid">
-      <div class="panel"><h3>Ship, SRV, on foot</h3><p>Fuel, hull, cargo, modules and loadout, and ship
-        controls that press the game's keys from a second device.</p></div>
-      <div class="panel"><h3>Navigation</h3><p>Your plotted route with fuel stars, a system map with
-        body values, a galaxy map of where you are and have been, and bookmarks.</p></div>
-      <div class="panel"><h3>Exploration</h3><p>A survey guide – honk, scan, map, sample – that shows
-        what is still worth doing in the current system.</p></div>
-      <div class="panel"><h3>Activities</h3><p>Missions, mining, cargo prices, materials and the locker,
-        bounty hunting, Powerplay, colonisation, fleet carrier, crimes and session earnings.</p></div>
-      <div class="panel"><h3>Commander</h3><p>Ranks, reputation, engineers and statistics, plus comms
-        with look-ups of other commanders.</p></div>
-      <div class="panel"><h3>News &amp; codex</h3><p>Galnet, Frontier news and local news; ships, modules,
-        engineering, materials and codex entries, each linked to the community wiki.</p></div>
-      <div class="panel"><h3>Emergencies</h3><p>Reach the Fuel Rats or the Hull Seals in one tap, with
-        your position ready to paste.</p></div>
-      <div class="panel"><h3>Sharing, if you want</h3><p>Uploads to EDDN, EDSM and Inara are opt-in, and
-        only for the commander whose key it is.</p></div>
-    </div>
+    <ul class="features">
+      <li><strong>Ship, SRV, on foot</strong> Fuel, hull, cargo, modules and loadout; ship controls
+        that press the game's keys from a second device.</li>
+      <li><strong>Navigation</strong> Your route with fuel stars, a system map with body values, a 3D
+        galaxy map of where you are and have been, bookmarks.</li>
+      <li><strong>Exploration</strong> A survey guide – honk, scan, map, sample – of what is still
+        worth doing in the current system.</li>
+      <li><strong>Activities</strong> Missions, mining, materials and the locker, bounty hunting,
+        Powerplay, colonisation, fleet carrier, crimes and session earnings.</li>
+      <li><strong>Commander</strong> Ranks, reputation, engineers and statistics; comms with look-ups
+        of other commanders.</li>
+      <li><strong>News &amp; codex</strong> Galnet, Frontier and local news; ships, modules,
+        engineering and codex entries, linked to the community wiki.</li>
+      <li><strong>Emergencies</strong> The Fuel Rats or the Hull Seals in one tap, your position
+        ready to paste.</li>
+      <li><strong>Sharing, if you want</strong> Uploads to EDDN, EDSM and Inara are opt-in, and only
+        for the commander whose key it is.</li>
+    </ul>
   </div>
 </section>
 
@@ -320,7 +320,13 @@
       <button type="button" data-device="phone_portrait" aria-pressed="false">Phone portrait</button>
       <button type="button" data-device="phone_landscape" aria-pressed="false">Phone landscape</button>
     </div>
-    <div class="shots desktop" id="shots"></div>
+    <div class="carousel desktop" id="carousel" role="region" aria-roledescription="carousel"
+         aria-label="Screenshots">
+      <button type="button" class="nav prev" aria-label="Previous screenshot">&#8249;</button>
+      <div class="track" id="shots" tabindex="0"></div>
+      <button type="button" class="nav next" aria-label="Next screenshot">&#8250;</button>
+    </div>
+    <div class="dots" id="dots" role="group" aria-label="Choose a screenshot"></div>
     <noscript><p>Browse the screenshots in the
       <a href="https://github.com/headcr4sh/edna/tree/main/website/screenshots">repository</a>.</p></noscript>
   </div>
@@ -329,23 +335,76 @@
 <section id="download" class="downloads">
   <div class="wrap">
     <h2>Get E.D.N.A.</h2>
-    <p class="intro">Free and open source under the MIT licence. Builds for every version are on
-      the GitHub releases page.</p>
-    <div class="grid">
-      <a class="panel" href="https://github.com/headcr4sh/edna/releases/latest"><h3>Windows</h3>
-        <p>Run it on the PC that runs the game.</p></a>
-      <a class="panel" href="https://github.com/headcr4sh/edna/releases/latest"><h3>Linux</h3>
-        <p>.deb, .rpm, Flatpak or a tarball; finds the journal of a Steam/Proton install.</p></a>
-      <a class="panel" href="https://github.com/headcr4sh/edna/releases/latest"><h3>Android</h3>
-        <p>APKs for your phone or tablet, to pair with your server.</p></a>
-      <a class="panel" href="https://github.com/headcr4sh/edna"><h3>Source</h3>
-        <p>Dart and Flutter, on GitHub. Build it yourself for macOS, iOS and the web.</p></a>
-      <a class="panel" href="https://github.com/headcr4sh/edna/issues"><h3>Issues &amp; ideas</h3>
-        <p>Found a bug or miss something? Tell us on GitHub.</p></a>
-    </div>
-    <p class="intro">Flatpak with updates: open <a href="repo/edna.flatpakref">edna.flatpakref</a>
-      in your software centre, or run
-      <code>flatpak install https://headcr4sh.github.io/edna/repo/edna.flatpakref</code>.</p>
+    <p class="intro">Free and open source under the MIT licence. Every version is on the
+      <a href="https://github.com/headcr4sh/edna/releases/latest">GitHub releases page</a>. Install the server on the PC that runs the game;
+      tablets, phones and other computers pair with it.</p>
+    <ul class="platforms">
+      <li>
+        <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M5 9.5 21 7.3v15.2H5zM23 7l20-2.8v18.3H23zM5 24.5h16v15.2L5 37.5zM23 24.5h20v18.3L23 40z"/>
+        </svg>
+        <div>
+          <h3>Windows</h3>
+          <p>Download <code>edna-windows-x64-….zip</code> from the <a href="https://github.com/headcr4sh/edna/releases/latest">latest release</a>,
+            unpack it anywhere and start <code>edna.exe</code>. It finds the journal of the game by
+            itself.</p>
+        </div>
+      </li>
+      <li>
+        <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="13" r="9"/>
+          <ellipse cx="24" cy="31" rx="12.5" ry="13"/>
+          <path d="M12.5 23c-5 6-6 12-4.5 17 2.5-1.5 4.5-4.5 5.5-8zM35.5 23c5 6 6 12 4.5 17-2.5-1.5-4.5-4.5-5.5-8z"/>
+          <ellipse class="cut" cx="24" cy="32" rx="8" ry="10.5"/>
+          <ellipse class="cut" cx="24" cy="15.5" rx="4.6" ry="3.2"/>
+          <circle class="cut" cx="20.6" cy="10.8" r="2.1"/><circle class="cut" cx="27.4" cy="10.8" r="2.1"/>
+          <circle cx="21" cy="11.2" r="1"/><circle cx="27" cy="11.2" r="1"/>
+          <path d="M20.6 14.6h6.8L24 18.2z"/>
+          <ellipse cx="17" cy="43.6" rx="6" ry="2.6"/><ellipse cx="31" cy="43.6" rx="6" ry="2.6"/>
+        </svg>
+        <div>
+          <h3>Linux</h3>
+          <dl>
+            <dt>Flatpak, with updates</dt>
+            <dd>Open <a href="repo/edna.flatpakref">edna.flatpakref</a> in your software centre, or
+              <code>flatpak install https://headcr4sh.github.io/edna/repo/edna.flatpakref</code></dd>
+            <dt>Debian, Ubuntu</dt>
+            <dd>Download the <code>.deb</code> of the <a href="https://github.com/headcr4sh/edna/releases/latest">latest release</a>, then
+              <code>sudo apt install ./edna-linux-x64-*.deb</code></dd>
+            <dt>Fedora, openSUSE</dt>
+            <dd>Download the <code>.rpm</code>, then <code>sudo dnf install ./edna-linux-x64-*.rpm</code>
+              (or <code>zypper install</code>)</dd>
+            <dt>Anything else</dt>
+            <dd>Unpack the <code>.tar.gz</code> and start <code>edna/edna</code>.</dd>
+          </dl>
+          <p>It finds the journal of a Steam/Proton install. The ship controls press keys through
+            <code>/dev/uinput</code>: the .deb and .rpm allow that; for the Flatpak and the tarball,
+            install your distribution's <code>steam-devices</code> package.</p>
+        </div>
+      </li>
+      <li>
+        <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M15 3h18a4 4 0 0 1 4 4v34a4 4 0 0 1-4 4H15a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zm0 5v29h18V8zm9 31.5a2 2 0 1 0 0 .01z"/>
+        </svg>
+        <div>
+          <h3>Android</h3>
+          <p>Download the APK for your device from the <a href="https://github.com/headcr4sh/edna/releases/latest">latest release</a> –
+            <code>arm64-v8a</code> for nearly every phone and tablet – and install it. It finds
+            your server on the network and pairs with it.</p>
+        </div>
+      </li>
+      <li>
+        <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M45.1 21.9 26.1 2.9a2.8 2.8 0 0 0-4 0l-4 4 5 5a3.3 3.3 0 0 1 4.2 4.2l4.8 4.8a3.3 3.3 0 1 1-2 1.9l-4.5-4.5v11.8a3.3 3.3 0 1 1-2.7-.1V18.1a3.3 3.3 0 0 1-1.8-4.4l-5-5L2.9 21.9a2.8 2.8 0 0 0 0 4l19 19a2.8 2.8 0 0 0 4 0l19.2-19a2.8 2.8 0 0 0 0-4z"/>
+        </svg>
+        <div>
+          <h3>Source</h3>
+          <p>Dart and Flutter: <code>git clone https://github.com/headcr4sh/edna.git</code>, then
+            <code>flutter run</code>. Build it yourself for macOS, iOS and the web, or
+            <a href="https://github.com/headcr4sh/edna/issues">tell us about a bug or an idea</a>.</p>
+        </div>
+      </li>
+    </ul>
   </div>
 </section>
 
@@ -367,6 +426,8 @@
       <a href="https://elite-dangerous.fandom.com/wiki/Elite_logo">a vector by Univero</a>
       (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>). Icons in the app from
       <a href="https://github.com/iaincollins/icarus">ICARUS Terminal</a> by Iain Collins (ISC).
+      The Git icon after the <a href="https://git-scm.com/downloads/logos">Git logo</a> by Jason Long
+      (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>).
       Everyone else E.D.N.A. builds on is named in
       <a href="https://github.com/headcr4sh/edna/blob/main/assets/CREDITS.txt">CREDITS.txt</a>.</p>
     <p>E.D.N.A. is MIT licensed ·

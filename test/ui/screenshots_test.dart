@@ -27,19 +27,11 @@ import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/cargo_page.dart' show CargoPage;
 import 'package:edna/status/chat_page.dart' show ChatPage;
-import 'package:edna/status/earnings_page.dart' show EarningsPage;
+import 'package:edna/status/emergency_page.dart' show EmergencyPage;
 import 'package:edna/status/galaxy_map_page.dart' show GalaxyMapPage;
-import 'package:edna/status/materials_page.dart' show MaterialsPage;
-import 'package:edna/status/mining_page.dart' show MiningPage;
 import 'package:edna/status/missions_page.dart' show MissionsPage;
-import 'package:edna/status/pilot_information_page.dart'
-    show PilotInformationPage;
-import 'package:edna/status/route_page.dart' show RoutePage;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
-import 'package:edna/status/ship_controls_page.dart' show ShipControlsPage;
-import 'package:edna/status/ship_status_page.dart' show ShipStatusPage;
 import 'package:edna/status/survey_page.dart' show SurveyPage;
-import 'package:edna/status/system_map_page.dart' show SystemMapPage;
 import 'package:edna/system_map/system_body.dart' show EdsmStatus;
 import 'package:edna/system_map/system_map_service.dart' show SystemMapService;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
@@ -61,7 +53,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Like `portrait_preview_test.dart` this is a scratch harness, skipped by
 /// default (see `dart_test.yaml`). Run it with
-/// `flutter test --run-skipped --update-goldens test/ui/screenshots_test.dart`.
+/// `flutter test --run-skipped --update-goldens --enable-impeller
+/// --enable-flutter-gpu test/ui/screenshots_test.dart`; without Flutter GPU
+/// the galaxy map has no 3D view.
 
 /// A device: its screen in logical pixels and how many physical pixels it has
 /// per logical one.
@@ -75,21 +69,17 @@ const List<_Device> _devices = [
   (name: 'tablet_landscape', size: Size(1180, 820), ratio: 2),
 ];
 
-/// The pages shown, by their id in the navigation.
+/// The pages shown, by their id in the navigation; the website shows them in
+/// this order (website/script.js).
 final Map<String, Widget Function()> _pages = {
-  'ship_controls': () => const ShipControlsPage(),
-  'ship_status': () => const ShipStatusPage(),
-  'pilot_information': () => const PilotInformationPage(),
   'missions': () => const MissionsPage(),
   'cargo': () => const CargoPage(),
-  'materials': () => const MaterialsPage(),
-  'survey': () => const SurveyPage(),
-  'mining': () => const MiningPage(),
-  'earnings': () => const EarningsPage(),
-  'galaxy_map': () => const GalaxyMapPage(),
-  'system_map': () => const SystemMapPage(),
-  'route': () => const RoutePage(),
   'comms': () => const ChatPage(),
+  'survey': () => const SurveyPage(),
+  'galaxy_map': () => const GalaxyMapPage(),
+  // The logos come from the groups' websites, which the test does not ask:
+  // the page as it is without them, not as if the websites were down.
+  'emergency': () => EmergencyPage(logoFor: (_) => null),
 };
 
 /// The status file at the end of the session: in supercruise in Diso, on
@@ -222,6 +212,11 @@ List<PlayerJournalEventRecord> _session() {
                 'timestamp': DateTime.parse(
                   event['timestamp'] as String,
                 ).add(shift).toIso8601String(),
+                // Missions expire as long after the end as they did then.
+                if (event['Expiry'] case final String expiry)
+                  'Expiry': DateTime.parse(
+                    expiry,
+                  ).add(shift).toUtc().toIso8601String(),
               }),
             )
             as Map<String, dynamic>,
@@ -364,7 +359,9 @@ void main() {
         await tester.pump();
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile('../../build/screenshots/${device.name}/$page.png'),
+          matchesGoldenFile(
+            '../../website/screenshots/${device.name}/$page.png',
+          ),
         );
         await tester.pumpWidget(const SizedBox.shrink());
         session.clear();

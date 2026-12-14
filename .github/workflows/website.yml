@@ -44,9 +44,11 @@ jobs:
 
       - run: flutter pub get
 
+      # Impeller and Flutter GPU: the galaxy map draws in 3D with them.
       - name: Render the screenshots
         run: >-
           flutter test --run-skipped --update-goldens
+          --enable-impeller --enable-flutter-gpu
           test/ui/screenshots_test.dart
 
       # `latest` names the newest stable release - one whose downloads

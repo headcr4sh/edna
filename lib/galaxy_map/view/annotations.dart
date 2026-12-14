@@ -9,6 +9,7 @@ import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
+import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
@@ -104,6 +105,8 @@ final class GalaxyAnnotationCache {
       text: TextSpan(
         text: text,
         style: TextStyle(
+          // Painted outside of the theme: its font named, like all text.
+          fontFamily: EdnaTheme.fontFamily,
           fontSize: size,
           fontWeight: pass == _TextPass.grid
               ? FontWeight.w400
