@@ -126,50 +126,54 @@ class _HostileAlertState extends State<HostileAlert>
               opacity: _visible ? 1 : 0,
               duration: const Duration(milliseconds: 250),
               child: Center(
-                child: Material(
-                  key: const ValueKey('hostile-alert'),
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () {
-                      _hide();
-                      unawaited(openHostileCommanders(context));
-                    },
-                    child: FadeTransition(
-                      opacity: Tween<double>(
-                        begin: 0.45,
-                        end: 1,
-                      ).animate(_blink),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: EdnaTheme.panelBg.withValues(alpha: 0.92),
-                          border: Border.all(color: EdnaTheme.danger),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.gpp_maybe_outlined,
-                              size: 18,
-                              color: EdnaTheme.danger,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                text,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: EdnaTheme.danger,
-                                  fontWeight: FontWeight.bold,
+                // Read out by screen readers when it comes up.
+                child: Semantics(
+                  liveRegion: _visible,
+                  child: Material(
+                    key: const ValueKey('hostile-alert'),
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () {
+                        _hide();
+                        unawaited(openHostileCommanders(context));
+                      },
+                      child: FadeTransition(
+                        opacity: Tween<double>(
+                          begin: 0.45,
+                          end: 1,
+                        ).animate(_blink),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: EdnaTheme.panelBg.withValues(alpha: 0.92),
+                            border: Border.all(color: EdnaTheme.danger),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.gpp_maybe_outlined,
+                                size: 18,
+                                color: EdnaTheme.danger,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  text,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: EdnaTheme.danger,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

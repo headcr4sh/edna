@@ -544,91 +544,94 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               ? activeColor.withValues(alpha: 0.6)
               : EdnaTheme.panelBorder);
 
-    return Container(
-      key: ValueKey('control-$title'),
-      decoration: BoxDecoration(
-        color: tileBg,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: borderColor,
-          width: isActive && isGameRunning ? 1.5 : 1.0,
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Row(
-        children: [
-          Icon(icon, color: effectiveColor, size: 22),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: effectiveColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  !isGameRunning
-                      ? tr('OFFLINE')
-                      : (isActive ? onText : offText),
-                  style: TextStyle(
-                    color: isActive && isGameRunning
-                        ? activeColor
-                        : EdnaTheme.textDisabled,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+    // One node for screen readers: the name and state with the switch.
+    return MergeSemantics(
+      child: Container(
+        key: ValueKey('control-$title'),
+        decoration: BoxDecoration(
+          color: tileBg,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: borderColor,
+            width: isActive && isGameRunning ? 1.5 : 1.0,
           ),
-          if (action == null || !_actions.canTriggerFromUserInterface)
-            // A system whose state E.D.N.A. can show but not change here.
-            _buildStateIndicator(effectiveColor)
-          else if (_actions.isBusy(action))
-            // Sent to the server, which has not reported the change yet: no
-            // second press until it did, see `EdnaActions.trigger`.
-            SizedBox(
-              width: 60,
-              height: 32,
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: activeColor,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, color: effectiveColor, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: effectiveColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.8,
+                    ),
                   ),
-                ),
-              ),
-            )
-          else
-            Tooltip(
-              message: blocked == null
-                  ? _triggerDescription(action)
-                  : tr('{action}: {reason}', {
-                      'action': action.label,
-                      'reason': blocked,
-                    }),
-              child: Switch(
-                value: isGameRunning && isActive,
-                onChanged: canTrigger ? (_) => _trigger(action) : null,
-                activeThumbColor: activeColor,
-                activeTrackColor: activeColor.withValues(alpha: 0.3),
-                inactiveThumbColor: Colors.grey.shade600,
-                inactiveTrackColor: Colors.black45,
+                  const SizedBox(height: 2),
+                  Text(
+                    !isGameRunning
+                        ? tr('OFFLINE')
+                        : (isActive ? onText : offText),
+                    style: TextStyle(
+                      color: isActive && isGameRunning
+                          ? activeColor
+                          : EdnaTheme.textDisabled,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
-        ],
+            if (action == null || !_actions.canTriggerFromUserInterface)
+              // A system whose state E.D.N.A. can show but not change here.
+              _buildStateIndicator(effectiveColor)
+            else if (_actions.isBusy(action))
+              // Sent to the server, which has not reported the change yet: no
+              // second press until it did, see `EdnaActions.trigger`.
+              SizedBox(
+                width: 60,
+                height: 32,
+                child: Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: activeColor,
+                    ),
+                  ),
+                ),
+              )
+            else
+              Tooltip(
+                message: blocked == null
+                    ? _triggerDescription(action)
+                    : tr('{action}: {reason}', {
+                        'action': action.label,
+                        'reason': blocked,
+                      }),
+                child: Switch(
+                  value: isGameRunning && isActive,
+                  onChanged: canTrigger ? (_) => _trigger(action) : null,
+                  activeThumbColor: activeColor,
+                  activeTrackColor: activeColor.withValues(alpha: 0.3),
+                  inactiveThumbColor: Colors.grey.shade600,
+                  inactiveTrackColor: Colors.black45,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -428,6 +428,40 @@ void main() {
     expect(find.text('Shields down'), findsNothing);
   });
 
+  testWidgets('toasts stay for screen readers and are read out', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final feed = ValueNotifier<List<FeedEntry>>(const []);
+    final t = FeedTracker();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(accessibleNavigation: true),
+          child: FeedToasts(
+            feed: feed,
+            now: () => DateTime.utc(2026, 12, 8, 12),
+            noToast: () => {},
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 4; i++) {
+      t.apply(ev('ShieldState', {'ShieldsUp': i.isOdd}));
+    }
+    feed.value = t.entries;
+    await tester.pump(const Duration(minutes: 1));
+    // Not gone after a while, but still no more than the few shown.
+    expect(find.text('Shields down'), findsOneWidget);
+    expect(find.text('Shields are back up'), findsNWidgets(2));
+    expect(
+      tester.getSemantics(find.text('Shields down')),
+      isSemantics(isLiveRegion: true),
+    );
+    handle.dispose();
+  });
+
   testWidgets('converting screenshot toasts follow their own completion', (
     tester,
   ) async {

@@ -28,25 +28,28 @@ class HudSectionHeading extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: accent, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title.toUpperCase(),
-                  style: TextStyle(
-                    fontFamily: EdnaTheme.fontFamily,
-                    fontSize: 15,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.w700,
-                    color: accent,
-                    shadows: HudFx.textBloom(accent),
+          Semantics(
+            header: true,
+            child: Row(
+              children: [
+                Icon(icon, color: accent, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title.toUpperCase(),
+                    style: TextStyle(
+                      fontFamily: EdnaTheme.fontFamily,
+                      fontSize: 15,
+                      letterSpacing: 2,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                      shadows: HudFx.textBloom(accent),
+                    ),
                   ),
                 ),
-              ),
-              ?trailing,
-            ],
+                ?trailing,
+              ],
+            ),
           ),
           const SizedBox(height: 6),
           Container(height: 1, color: accent.withValues(alpha: 0.4)),

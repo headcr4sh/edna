@@ -360,44 +360,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     return AppExitResponse.exit;
   }
 
-  /// What the player sees of a page in words.
-  String _pageTitle(final String page) => switch (page) {
-    'ship_controls' => tr('Ship Controls'),
-    'ship_status' => tr('Ship Status'),
-    'srv' => 'SRV',
-    'on_foot' => tr('On Foot'),
-    'system_map' => tr('System Map'),
-    'galaxy_map' => tr('Galaxy Map'),
-    'bounty_hunting' => tr('Bounty Hunting'),
-    'cargo' => tr('Cargo'),
-    'materials' => tr('Materials'),
-    'locker' => tr('Locker'),
-    'missions' => tr('Missions'),
-    'route' => tr('Route'),
-    'mining' => tr('Mining'),
-    'earnings' => tr('Earnings'),
-    'colonisation' => tr('Colonisation'),
-    'powerplay' => tr('Powerplay'),
-    'codex' => tr('Codex'),
-    'emergency' => tr('Emergency'),
-    'survey' => tr('Exploration'),
-    'camera_suite' => tr('Camera Suite'),
-    'gallery' => tr('Gallery'),
-    'bookmarks' => tr('Bookmarks'),
-    'carrier' => tr('Fleet Carrier'),
-    'station' => tr('Station'),
-    'wing' => tr('Wing'),
-    'pilot_information' => tr('Pilot Information'),
-    'comms' => tr('Comms'),
-    'feed' => tr('Feed'),
-    'crime' => tr('Vouchers & Legal'),
-    'fleet' => tr('Fleet & Carrier'),
-    'galnet_news' => tr('Galnet News'),
-    'frontier_news' => tr('News from Frontier'),
-    'local_news' => tr('Local News'),
-    _ => page,
-  };
-
   /// Remembers the page of the player when it stops being viewable, tells them
   /// so, and tells them again when it is back. The page itself comes back
   /// without any help: [_currentPage] is not touched, only what is shown for it
@@ -424,7 +386,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       _notify(
         tr(
           '{page} is not available: {reason}. It opens again as soon as it is.',
-          {'page': _pageTitle(_currentPage), 'reason': reason},
+          {'page': pageTitle(_currentPage) ?? _currentPage, 'reason': reason},
         ),
       );
     } else if (!unavailable) {
@@ -434,7 +396,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       _toldUnavailable = false;
       if (told && remembered != null && remembered == _currentPage) {
         _notify(
-          tr('{page} is available again.', {'page': _pageTitle(remembered)}),
+          tr('{page} is available again.', {
+            'page': pageTitle(remembered) ?? remembered,
+          }),
         );
       }
     }

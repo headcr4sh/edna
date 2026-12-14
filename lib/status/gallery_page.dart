@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert' show base64Decode;
 import 'dart:io';
 import 'dart:math' show max;
@@ -17,7 +18,8 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/services.dart' show BrowserContextMenu;
+import 'package:flutter/services.dart'
+    show BrowserContextMenu, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 /// The photos taken in the game, the newest first. Where the game runs they
@@ -409,23 +411,38 @@ class _PhotoMenu extends StatelessWidget {
   final bool canDrag;
 
   @override
-  Widget build(final BuildContext context) => GestureDetector(
-    supportedDevices: const {PointerDeviceKind.mouse},
-    behavior: HitTestBehavior.opaque,
-    onSecondaryTapUp: (details) => _open(context, details.globalPosition),
-    onPanStart: canDrag && actions.canUseFiles ? (_) => _drag(context) : null,
-    // Holding the mouse button before dragging must not open the touch menu.
+  Widget build(final BuildContext context) => CallbackShortcuts(
+    // From the keyboard too, at the middle of the photo: the menu key or
+    // Shift+F10, as elsewhere on the desktop.
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.contextMenu): () =>
+          _openFromKeyboard(context),
+      const SingleActivator(LogicalKeyboardKey.f10, shift: true): () =>
+          _openFromKeyboard(context),
+    },
     child: GestureDetector(
-      supportedDevices: const {
-        PointerDeviceKind.touch,
-        PointerDeviceKind.stylus,
-        PointerDeviceKind.invertedStylus,
-      },
+      supportedDevices: const {PointerDeviceKind.mouse},
       behavior: HitTestBehavior.opaque,
-      onLongPressStart: (details) => _open(context, details.globalPosition),
-      child: child,
+      onSecondaryTapUp: (details) => _open(context, details.globalPosition),
+      onPanStart: canDrag && actions.canUseFiles ? (_) => _drag(context) : null,
+      // Holding the mouse button before dragging must not open the touch menu.
+      child: GestureDetector(
+        supportedDevices: const {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.invertedStylus,
+        },
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: (details) => _open(context, details.globalPosition),
+        child: child,
+      ),
     ),
   );
+
+  void _openFromKeyboard(final BuildContext context) {
+    final box = context.findRenderObject()! as RenderBox;
+    unawaited(_open(context, box.localToGlobal(box.size.center(Offset.zero))));
+  }
 
   Future<void> _drag(BuildContext context) async {
     RawTooltip.dismissAllToolTips();

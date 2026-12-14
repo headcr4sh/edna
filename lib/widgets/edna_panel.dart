@@ -65,29 +65,33 @@ class EdnaPanel extends StatelessWidget {
     ),
   );
 
-  Widget _heading(final String title) => Row(
-    children: [
-      Container(
-        width: 3,
-        height: 14,
-        margin: const EdgeInsets.only(right: 8),
-        decoration: BoxDecoration(
-          color: EdnaTheme.orange,
-          boxShadow: HudFx.bloom(EdnaTheme.orange, strength: 0.7),
-        ),
-      ),
-      Expanded(
-        child: Text(
-          title,
-          style: TextStyle(
+  // A heading for screen readers, which can jump from one to the next.
+  Widget _heading(final String title) => Semantics(
+    header: true,
+    child: Row(
+      children: [
+        Container(
+          width: 3,
+          height: 14,
+          margin: const EdgeInsets.only(right: 8),
+          decoration: BoxDecoration(
             color: EdnaTheme.orange,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1.2,
-            shadows: HudFx.textBloom(EdnaTheme.orange, strength: 0.6),
+            boxShadow: HudFx.bloom(EdnaTheme.orange, strength: 0.7),
           ),
         ),
-      ),
-      ?trailing,
-    ],
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              color: EdnaTheme.orange,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.2,
+              shadows: HudFx.textBloom(EdnaTheme.orange, strength: 0.6),
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
   );
 }

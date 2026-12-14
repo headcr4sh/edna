@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
 import 'package:edna/nav_structure.dart' show navSectionOf;
 import 'package:edna/network/service_health.dart' show ServiceHealth;
@@ -8,6 +10,7 @@ import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:material_ui/material_ui.dart';
 
 /// The pieces of the navigation the app and the web app share, so that both
@@ -79,6 +82,45 @@ String appBarText(final String page, {String? selectedSystem}) {
   return parts.join('  ·  ');
 }
 
+/// What the player sees of [page] in words; `null` for pages outside of the
+/// navigation, such as the notices shown in place of a page.
+String? pageTitle(final String page) => switch (page) {
+  'ship_controls' => tr('Ship Controls'),
+  'ship_status' => tr('Ship Status'),
+  'srv' => 'SRV',
+  'on_foot' => tr('On Foot'),
+  'system_map' => tr('System Map'),
+  'galaxy_map' => tr('Galaxy Map'),
+  'bounty_hunting' => tr('Bounty Hunting'),
+  'cargo' => tr('Cargo'),
+  'materials' => tr('Materials'),
+  'locker' => tr('Locker'),
+  'missions' => tr('Missions'),
+  'route' => tr('Route'),
+  'mining' => tr('Mining'),
+  'earnings' => tr('Earnings'),
+  'colonisation' => tr('Colonisation'),
+  'powerplay' => tr('Powerplay'),
+  'codex' => tr('Codex'),
+  'emergency' => tr('Emergency'),
+  'survey' => tr('Exploration'),
+  'camera_suite' => tr('Camera Suite'),
+  'gallery' => tr('Gallery'),
+  'bookmarks' => tr('Bookmarks'),
+  'carrier' => tr('Fleet Carrier'),
+  'station' => tr('Station'),
+  'wing' => tr('Wing'),
+  'pilot_information' => tr('Pilot Information'),
+  'comms' => tr('Comms'),
+  'feed' => tr('Feed'),
+  'crime' => tr('Vouchers & Legal'),
+  'fleet' => tr('Fleet & Carrier'),
+  'galnet_news' => tr('Galnet News'),
+  'frontier_news' => tr('News from Frontier'),
+  'local_news' => tr('Local News'),
+  _ => null,
+};
+
 /// What the app bar says below [appBarText], in small letters: on the galaxy
 /// map how many systems of the sector of the player were visited.
 String appBarSubtext(final String page) {
@@ -134,26 +176,52 @@ String appBarSubtext(final String page) {
 
 /// The title of the app bar: what [appBarText] says for [page], nothing if
 /// there is nothing to say.
-class EdnaAppBarTitle extends StatelessWidget {
+///
+/// Screen readers hear it as a heading named after the page, see [pageTitle],
+/// and are told the name when another page is shown: what the app bar shows
+/// is about the game, not which page this is.
+class EdnaAppBarTitle extends StatefulWidget {
   const EdnaAppBarTitle({super.key, this.page = ''});
 
   final String page;
 
   @override
-  Widget build(final BuildContext context) => StreamBuilder<int>(
+  State<EdnaAppBarTitle> createState() => _EdnaAppBarTitleState();
+}
+
+class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
+  @override
+  void didUpdateWidget(final EdnaAppBarTitle old) {
+    super.didUpdateWidget(old);
+    final title = pageTitle(widget.page);
+    if (title == null || pageTitle(old.page) == title) return;
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        title,
+        Directionality.of(context),
+      ),
+    );
+  }
+
+  @override
+  Widget build(final BuildContext context) =>
+      Semantics(header: true, label: pageTitle(widget.page), child: _text());
+
+  Widget _text() => StreamBuilder<int>(
     // The age of the last message goes on while nothing else happens.
     stream: Stream.periodic(const Duration(seconds: 30), (i) => i),
     builder: (final context, _) => ListenableBuilder(
       listenable: Listenable.merge([SessionStorage(), daysSinceLastArticle]),
       builder: (final context, _) {
         final text = appBarText(
-          page,
-          selectedSystem: page == 'system_map'
+          widget.page,
+          selectedSystem: widget.page == 'system_map'
               ? selectedOtherSystem(context, SessionStorage().systemMap)?.name
               : null,
         );
         if (text.isEmpty) return const SizedBox.shrink();
-        final sub = appBarSubtext(page);
+        final sub = appBarSubtext(widget.page);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

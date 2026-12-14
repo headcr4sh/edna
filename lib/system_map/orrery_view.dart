@@ -357,6 +357,7 @@ class _OrreryViewState extends State<OrreryView>
             icon: const Icon(Icons.my_location, size: 18),
           ),
           IconButton(
+            tooltip: tr('Close'),
             onPressed: () => setState(() => _selected = null),
             icon: const Icon(Icons.close, size: 18),
           ),

@@ -62,6 +62,16 @@ class _FeedToastsState extends State<FeedToasts> {
   final List<FeedEntry> _shown = [];
   final Map<int, Timer> _timers = {};
 
+  /// Whether a screen reader or switch access is used: then toasts stay until
+  /// closed, as a [SnackBar] does - they could not be reached in time.
+  bool _keep = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _keep = MediaQuery.accessibleNavigationOf(context);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -110,7 +120,7 @@ class _FeedToastsState extends State<FeedToasts> {
       _shown.removeWhere(conversionEnded);
       for (final e in news) {
         _shown.add(e);
-        if (e.isConvertingScreenshot) continue;
+        if (e.isConvertingScreenshot || _keep) continue;
         _timers[e.id] = Timer(
           e.severity == FeedSeverity.danger
               ? const Duration(seconds: 10)
@@ -118,7 +128,9 @@ class _FeedToastsState extends State<FeedToasts> {
           () => _dismiss(e),
         );
       }
-      var excess = _timers.length - FeedToasts.maxShown;
+      var excess =
+          _shown.where((e) => !e.isConvertingScreenshot).length -
+          FeedToasts.maxShown;
       _shown.removeWhere((e) {
         if (excess <= 0 || e.isConvertingScreenshot) return false;
         _timers.remove(e.id)?.cancel();
@@ -187,34 +199,45 @@ class _Toast extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final color = feedSeverityColor(entry.severity);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: EdnaTheme.panelBg,
-        elevation: 6,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: color),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: InkWell(
-          onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(feedCategoryIcon(entry.category), color: color, size: 20),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(feedText(entry), style: TextStyle(color: color)),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: tr('Close'),
-                  icon: const Icon(Icons.close, size: 16),
-                  onPressed: onClose,
-                ),
-              ],
+    // Read out by screen readers when it comes up.
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Material(
+          color: EdnaTheme.panelBg,
+          elevation: 6,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: color),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: InkWell(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    feedCategoryIcon(entry.category),
+                    color: color,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      feedText(entry),
+                      style: TextStyle(color: color),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: tr('Close'),
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
