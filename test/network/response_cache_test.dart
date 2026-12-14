@@ -5,29 +5,29 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:edna/network/response_cache.dart' show ResponseCache;
 
-/// A cache of the test run, believed for a heartbeat so that nothing has to
-/// wait ten minutes for an answer to grow old.
+/// A cache of the test run, with a clock of its own: answers grow old when
+/// the test says so, however slowly the machine runs it.
 class _Caches {
   _Caches()
     : directory = Directory.systemTemp.createTempSync(
         'edna_response_cache_test',
       );
 
-  static const Duration ttl = Duration(milliseconds: 60);
-
-  /// Longer than [ttl], so that an answer stored before is too old afterwards.
+  static const Duration ttl = Duration(minutes: 10);
 
   final Directory directory;
+  DateTime now = DateTime(2026, 12, 14);
 
   ResponseCache of(final String table) => ResponseCache(
     file: () => File('${directory.path}/$table.db'),
     table: table,
     maxAge: ttl,
+    clock: () => now,
   );
 
-  /// Long enough for what was stored before to be too old afterwards.
-  Future<void> growOld() =>
-      Future<void>.delayed(ttl + const Duration(milliseconds: 20));
+  /// Lets what was stored before grow too old.
+  Future<void> growOld() async =>
+      now = now.add(ttl + const Duration(seconds: 1));
 
   void dispose() => directory.deleteSync(recursive: true);
 }
