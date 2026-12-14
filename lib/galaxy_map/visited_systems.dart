@@ -506,16 +506,24 @@ class VisitedSystems {
   }) async {
     final db = sqlite3.open(path, mode: OpenMode.readWrite);
     try {
-      db.execute('PRAGMA busy_timeout = 10000');
+      // The dump is not ordered by address, so every row lands on a random
+      // page of the table and both indexes. A large cache and few, large
+      // commits write each page far less often. With WAL, NORMAL can lose
+      // only the last commits on a crash, and a rerun adds them again.
+      db
+        ..execute('PRAGMA busy_timeout = 10000')
+        ..execute('PRAGMA cache_size = -262144')
+        ..execute('PRAGMA synchronous = NORMAL');
       final insert = db.prepare(_insertExternalSystemSql);
       try {
         final changed = <int>{};
-        var inBatch = 0;
+        var inBatch = false;
+        final sinceCommit = Stopwatch();
         void commit() {
           db.execute('COMMIT');
           onCommit(Set.of(changed));
           changed.clear();
-          inBatch = 0;
+          inBatch = false;
         }
 
         var complete = false;
@@ -525,15 +533,21 @@ class VisitedSystems {
           if (system == null) continue;
           final observation = _positionedSystem(system);
           if (observation == null) continue;
-          if (inBatch == 0) db.execute('BEGIN IMMEDIATE');
+          if (!inBatch) {
+            db.execute('BEGIN IMMEDIATE');
+            inBatch = true;
+            sinceCommit.reset();
+            sinceCommit.start();
+          }
           insert.execute(_systemValues(observation));
           if (db.updatedRows != 0) changed.add(observation.cell!);
-          if (++inBatch == 10000) commit();
+          // Commit by time, so the map still fills in as the import goes on.
+          if (sinceCommit.elapsed >= const Duration(seconds: 2)) commit();
         }
         if (!complete) {
           throw const FormatException('Incomplete EDSM systems dump');
         }
-        if (inBatch != 0) commit();
+        if (inBatch) commit();
       } finally {
         insert.close();
       }
