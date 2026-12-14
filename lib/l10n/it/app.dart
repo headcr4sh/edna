@@ -256,6 +256,7 @@ const Map<String, String> itApp = {
       'da Frontier Developments né ne riflette le opinioni, e nessun '
       'dipendente di Frontier Developments ha partecipato alla sua '
       'realizzazione.',
+  'Authors': 'Autori',
   'Fonts, artwork and data': 'Font, grafica e dati',
   'Licence: {license}': 'Licenza: {license}',
   'Data services': 'Servizi di dati',

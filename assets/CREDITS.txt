@@ -1,3 +1,10 @@
+# Authors of E.D.N.A. (MIT licence, see LICENSE)
+# - Benjamin P. Jung (CMDR headcr4sh), https://github.com/headcr4sh, Inara: https://inara.cz/elite/searchglobal/?search=headcr4sh
+# - Klaus Reimer (CMDR Kayahr), https://github.com/kayahr, Inara: https://inara.cz/elite/searchglobal/?search=Kayahr
+- filename: authors/headcr4sh.jpg, authors/kayahr.jpg (Status & information > Licenses > Authors)
+  source: the authors' own avatars on Inara (https://inara.cz), uploaded there by the authors
+  author: Benjamin P. Jung and Klaus Reimer; portraits of their commanders in Elite Dangerous
+  license: used with the authors' permission; imagery of Elite Dangerous is the intellectual property of Frontier Developments plc, used under Frontier's media usage rules for non-commercial purposes
 - filename: icons/**/ed_logo_clean.png
   source: https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png
   author: "Univero" (https://elite-dangerous.fandom.com/wiki/User:Univero)
