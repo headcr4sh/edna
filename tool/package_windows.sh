@@ -30,9 +30,22 @@ fi
 # An MSI knows versions of three numbers alone: 0.34.0-beta.1 is 0.34.0.
 MSI_VERSION=${VERSION%%[-+]*}
 
+# Absolute, as Windows writes it: WiX looks for a relative path beside
+# edna.wxs, and harvests nothing if it is not there.
+SOURCE_DIR=$(cd "$BUNDLE" && pwd -W)
+
 mkdir -p "$OUT"
-wix build windows/packaging/edna.wxs -arch x64 \
+# Warnings are errors: a folder WiX cannot harvest is only a warning to it.
+wix build windows/packaging/edna.wxs -arch x64 -wx \
   -d "Version=$MSI_VERSION" \
-  -d "SourceDir=$BUNDLE" \
+  -d "SourceDir=$SOURCE_DIR" \
   -o "$OUT/$NAME.msi"
-echo "Built $OUT/$NAME.msi"
+
+# The bundle is far larger than 10 MB, even compressed: an installer below
+# that lacks most of it.
+SIZE=$(stat -c %s "$OUT/$NAME.msi")
+if [ "$SIZE" -lt 10000000 ]; then
+  echo "$OUT/$NAME.msi has only $SIZE bytes: the bundle is missing." >&2
+  exit 1
+fi
+echo "Built $OUT/$NAME.msi ($SIZE bytes)"
