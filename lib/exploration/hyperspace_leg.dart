@@ -1,3 +1,5 @@
+import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
+import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/galaxy_map/system_address.dart';
@@ -15,10 +17,40 @@ class HyperspaceLeg {
     this.distanceLy,
     this.starClass,
     this.taxi = false,
+    this.carrier,
     this.itinerary = const [],
     this.nextDistanceLy,
     this.nextScoopable,
   });
+
+  /// CarrierLocation names the target but has no coordinates. Only use
+  /// the ship's plotted route for an exact match, never as the itinerary.
+  factory HyperspaceLeg.aboard(
+    DateTime at,
+    CarrierJumpPlan plan,
+    CarrierTransit carrier, {
+    required NavRoute route,
+    GalaxySystem? current,
+    String? origin,
+  }) {
+    final address = parseSystemAddress(plan.address);
+    final target = address == null
+        ? null
+        : route.stops.where((s) => s.address == address).firstOrNull;
+    final to = _positionOf(target);
+    return HyperspaceLeg(
+      startedAt: at,
+      destination: plan.system,
+      destinationAddress: address,
+      origin: current?.name ?? origin,
+      distanceLy: address != null && address == current?.address
+          ? 0
+          : to == null
+          ? null
+          : current?.distanceTo(to),
+      carrier: carrier,
+    );
+  }
 
   /// Resolves the jump distance from the plotted route or known coordinates.
   static HyperspaceLeg? fromJournal(
@@ -117,6 +149,9 @@ class HyperspaceLeg {
   /// Whether this trip is in a taxi.
   final bool taxi;
 
+  /// Present only during a confirmed ride on the commander's carrier.
+  final CarrierTransit? carrier;
+
   /// The rest of the plotted route, starting at this jump's arrival system.
   final List<RouteStop> itinerary;
 
@@ -140,6 +175,7 @@ class HyperspaceLeg {
     'distanceLy': ?distanceLy,
     'starClass': ?starClass,
     if (taxi) 'taxi': true,
+    'carrier': ?carrier?.toJson(),
     if (itinerary.isNotEmpty)
       'itinerary': [for (final stop in itinerary) stop.toJson()],
     'nextDistanceLy': ?nextDistanceLy,
@@ -173,6 +209,7 @@ class HyperspaceLeg {
           ? json['starClass'] as String
           : null,
       taxi: json['taxi'] == true,
+      carrier: CarrierTransit.tryFromJson(json['carrier']),
       itinerary: [
         if (itinerary is List)
           for (final stop in itinerary)

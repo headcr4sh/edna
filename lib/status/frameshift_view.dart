@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/jump_exploration.dart';
 import 'package:edna/l10n/dates.dart';
@@ -10,6 +11,7 @@ import 'package:edna/ship/ship_fuel.dart';
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/frameshift_route.dart';
+import 'package:edna/status/hyperspace_painter.dart';
 import 'package:edna/system_map/system_body.dart'
     show EdsmStatus, starClassName;
 import 'package:edna/theme/edna_theme.dart';
@@ -42,9 +44,10 @@ class FrameshiftView extends StatefulWidget {
 
 class _FrameshiftViewState extends State<FrameshiftView>
     with SingleTickerProviderStateMixin {
+  static const _carrierLoop = Duration(seconds: 20);
   late final _animation = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 6),
+    duration: widget.leg.carrier == null ? _carrierLoop ~/ 2 : _carrierLoop,
     value: 0.23,
   );
 
@@ -68,7 +71,10 @@ class _FrameshiftViewState extends State<FrameshiftView>
   Widget build(final BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final leg = widget.leg;
-    final distance = leg.distanceLy;
+    final carrier = leg.carrier;
+    final distance = leg.distanceLy ?? widget.exploration?.catalogueDistanceLy;
+    final forecast = carrier?.forecast(distance);
+    final refill = forecast?.depotRange.jumps == 0;
     final starClass = leg.arrivalStarClass;
     final scoopable = leg.scoopable;
     final status = widget.status;
@@ -76,7 +82,10 @@ class _FrameshiftViewState extends State<FrameshiftView>
     final capacity = widget.fuelCapacity;
     final share = fuelTankShare(fuel, capacity);
     final ownShip =
-        !leg.taxi && !status.inTaxi && !status.telepresenceMulticrew;
+        carrier == null &&
+        !leg.taxi &&
+        !status.inTaxi &&
+        !status.telepresenceMulticrew;
     final projected =
         ownShip &&
             widget.hasFuelScoop &&
@@ -106,7 +115,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
       children: [
         RepaintBoundary(
           key: const ValueKey('frameshift-background'),
-          child: CustomPaint(painter: _HyperspacePainter(_animation)),
+          child: CustomPaint(painter: HyperspacePainter(_animation)),
         ),
         const DecoratedBox(
           decoration: BoxDecoration(
@@ -149,15 +158,22 @@ class _FrameshiftViewState extends State<FrameshiftView>
                   (stackPanels && route != null
                       ? route.minimumHeight(context)
                       : 0) -
-                  (warn || scoopBeforeNext ? 110 * scale : 0);
+                  (warn || scoopBeforeNext || refill ? 110 * scale : 0);
               final compact = panelHeight < 660 * scale;
               final rowGap = panelHeight < 560 * scale ? 0.0 : 4.0;
               final edge = compact
                   ? 8.0
                   : (bounds.maxHeight * 0.055).clamp(12.0, 40.0);
+              final exploration = _JumpExplorationPanel(
+                widget.exploration ?? const JumpExploration(),
+                rowGap: rowGap,
+              );
+              final split = carrier != null && !stackPanels;
               final infoPanel = SizedBox(
                 width: stackPanels
                     ? width
+                    : split
+                    ? math.min(railWidth, (width - 16) / 2)
                     : math.min(
                         math.max(railWidth, 288 * scale),
                         width - (route == null ? 0 : railWidth + 16),
@@ -166,6 +182,8 @@ class _FrameshiftViewState extends State<FrameshiftView>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (carrier != null)
+                      _CarrierFuelPanel(carrier, forecast, rowGap: rowGap),
                     if (ownShip)
                       _JumpShipStatus(
                         ship: widget.ship,
@@ -174,14 +192,24 @@ class _FrameshiftViewState extends State<FrameshiftView>
                         cargo: status.cargoTons,
                         rowGap: rowGap,
                       ),
-                    _JumpExplorationPanel(
-                      widget.exploration ?? const JumpExploration(),
-                      rowGap: rowGap,
-                    ),
+                    if (!split) exploration,
                   ],
                 ),
               );
-              final routePanel = route == null
+              final routePanel = split
+                  ? PositionedDirectional(
+                      end: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: SizedBox(
+                          width: math.min(railWidth, (width - 16) / 2),
+                          child: exploration,
+                        ),
+                      ),
+                    )
+                  : route == null
                   ? const SizedBox(height: 54)
                   : SizedBox(
                       height: route.minimumHeight(context),
@@ -203,13 +231,23 @@ class _FrameshiftViewState extends State<FrameshiftView>
                         shadows: const [],
                       );
               final metrics = [
-                if (distance != null)
+                if (distance != null || forecast != null)
                   _JumpDetail(
-                    label: tr('Jump distance'),
+                    label: distance == null
+                        ? tr('Assumed jump distance')
+                        : tr('Jump distance'),
                     value: tr('{distance} ly', {
-                      'distance': formatDecimal(distance),
+                      'distance': formatDecimal(distance ?? forecast!.distance),
                     }),
                   ),
+                if (forecast != null) ...[
+                  _CarrierRangeDetail(
+                    tr('Range on depot'),
+                    forecast.depotRange,
+                  ),
+                  if (forecast.withReserves case final range?)
+                    _CarrierRangeDetail(tr('Range with reserves'), range),
+                ],
                 if (starClass != null)
                   _JumpDetail(
                     label: tr('Arrival star'),
@@ -240,7 +278,13 @@ class _FrameshiftViewState extends State<FrameshiftView>
                           Column(
                             children: [
                               Text(
-                                tr('Hyperspace jump'),
+                                carrier == null
+                                    ? tr('Hyperspace jump')
+                                    : [
+                                        tr('Fleet Carrier jump'),
+                                        if (carrier.label.isNotEmpty)
+                                          carrier.label,
+                                      ].join('  ·  '),
                                 textAlign: TextAlign.center,
                                 style: theme.labelLarge?.copyWith(
                                   color: accent,
@@ -326,7 +370,31 @@ class _FrameshiftViewState extends State<FrameshiftView>
                           ),
                           Column(
                             children: [
-                              if (warn || scoopBeforeNext) ...[
+                              if (refill && carrier != null) ...[
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 540,
+                                  ),
+                                  child: _RefuelWarning(
+                                    animation: _animation,
+                                    compact: compact,
+                                    urgent: true,
+                                    carrier: true,
+                                    title: tr(
+                                      'Refill the Tritium depot on arrival',
+                                    ),
+                                    reason: tr(
+                                      'The depot may not cover another {distance} ly jump.',
+                                      {
+                                        'distance': formatDecimal(
+                                          carrier.jumpLimit,
+                                        ),
+                                      },
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(height: compact ? 8 : 18),
+                              ] else if (warn || scoopBeforeNext) ...[
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     maxWidth: 540,
@@ -399,6 +467,122 @@ class _FrameshiftViewState extends State<FrameshiftView>
               );
             },
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CarrierFuelPanel extends StatelessWidget {
+  const _CarrierFuelPanel(this.carrier, this.forecast, {required this.rowGap});
+
+  final CarrierTransit carrier;
+  final CarrierForecast? forecast;
+  final double rowGap;
+
+  @override
+  Widget build(BuildContext context) {
+    String tons(int value) => tr('{tons} t', {'tons': formatNumber(value)});
+    final arrival = forecast;
+    final fuel = carrier.depot;
+    final rows = [
+      if (fuel != null) _JumpFact(tr('Departure depot'), tons(fuel)),
+      if (carrier.hold case final hold?)
+        _JumpFact(
+          tr('Carrier cargo'),
+          carrier.minimumHold ? '≥ ${tons(hold)}' : tons(hold),
+        ),
+      if (carrier.ship case final ship?)
+        _JumpFact(tr('Current ship'), tons(ship)),
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return EdnaPanel(
+      key: const ValueKey('carrier-tritium'),
+      title: tr('Tritium'),
+      trailing: arrival == null
+          ? null
+          : Tooltip(
+              message: tr(
+                'NEWP estimate using jump distance, carrier load and depot fuel. Range assumes full jumps, then a shorter final jump. Reserves include known Tritium in the carrier and current ship, transferred as needed.',
+              ),
+              child: Icon(
+                Icons.info_outline,
+                color: EdnaTheme.orange,
+                size: 18,
+              ),
+            ),
+      children: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: rowGap,
+          children: [
+            ...rows,
+            if (arrival != null && fuel != null) ...[
+              const SizedBox(height: 4),
+              _JumpFact(
+                tr('Estimated burn'),
+                '≈ ${tons(arrival.burn)}',
+                color: EdnaTheme.orange,
+              ),
+              _JumpFact(
+                tr('Depot on arrival'),
+                '≈ ${tons(arrival.remaining)}',
+                highlight: true,
+              ),
+              const SizedBox(height: 2),
+              Stack(
+                children: [
+                  LinearProgressIndicator(
+                    value: fuel / 1000,
+                    minHeight: 6,
+                    color: EdnaTheme.orange.withValues(alpha: .42),
+                    backgroundColor: EdnaTheme.orange.withValues(alpha: .10),
+                  ),
+                  LinearProgressIndicator(
+                    value: arrival.remaining / 1000,
+                    minHeight: 6,
+                    color: arrival.depotRange.jumps == 0
+                        ? EdnaTheme.warn
+                        : EdnaTheme.orange,
+                    backgroundColor: Colors.transparent,
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _CarrierRangeDetail extends StatelessWidget {
+  const _CarrierRangeDetail(this.title, this.range);
+
+  final String title;
+  final CarrierRange range;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _JumpDetail(
+          label: title,
+          value:
+              '≈ ${tr('{distance} ly', {'distance': formatNumber(range.ly.floor())})}',
+          style: theme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: EdnaTheme.textHighEmphasis,
+          ),
+        ),
+        Text(
+          range.jumps == 1
+              ? tr('1 full jump')
+              : tr('{count} full jumps', {'count': formatNumber(range.jumps)}),
+          textAlign: TextAlign.center,
+          style: theme.bodySmall?.copyWith(color: EdnaTheme.textMediumEmphasis),
         ),
       ],
     );
@@ -713,13 +897,15 @@ class _RefuelWarning extends StatelessWidget {
     required this.title,
     required this.reason,
     required this.urgent,
+    this.carrier = false,
   });
 
-  final Animation<double> animation;
+  final AnimationController animation;
   final bool compact;
   final String title;
   final String reason;
   final bool urgent;
+  final bool carrier;
 
   @override
   Widget build(final BuildContext context) => Semantics(
@@ -747,7 +933,7 @@ class _RefuelWarning extends StatelessWidget {
                       letterSpacing: 0.5,
                     ),
                   ),
-                  if (urgent)
+                  if (urgent && !carrier)
                     Tooltip(
                       message: tr(
                         'Fuel estimate from the jump distances, FSD and loaded ship mass.',
@@ -763,8 +949,12 @@ class _RefuelWarning extends StatelessWidget {
         ),
       ),
       builder: (final context, final child) {
-        final pulse =
-            (1 + math.cos(animation.value * (urgent ? 8 : 4) * math.pi)) / 2;
+        // Warning cadence is independent of the tunnel's loop duration.
+        final seconds =
+            (animation.lastElapsedDuration?.inMicroseconds ?? 0) /
+            Duration.microsecondsPerSecond;
+        final period = carrier ? 5 / 3 : (urgent ? 1.5 : 3.0);
+        final pulse = (1 + math.cos(seconds * 2 * math.pi / period)) / 2;
         return DecoratedBox(
           decoration: ShapeDecoration(
             color: Color.alphaBlend(
@@ -787,132 +977,4 @@ class _RefuelWarning extends StatelessWidget {
       },
     ),
   );
-}
-
-class _HyperspacePainter extends CustomPainter {
-  _HyperspacePainter(this.animation) : super(repaint: animation);
-
-  final Animation<double> animation;
-  static const _turn = 2 * math.pi;
-  static const _blue = Color(0xFF79CFFF);
-  static const _white = Color(0xFFEAF9FF);
-  static const _violet = Color(0xFFA3A0F8);
-
-  static final _stars = _starField();
-
-  static List<
-    ({double angle, double delay, double trail, int laps, Color color})
-  >
-  _starField() {
-    final random = math.Random(47);
-    return [
-      for (var i = 0; i < 170; i++)
-        (
-          angle: random.nextDouble() * _turn,
-          delay: random.nextDouble(),
-          trail: 0.035 + random.nextDouble() * 0.14,
-          laps: 2 + random.nextInt(3),
-          color: i % 5 == 0 ? _white : (i.isEven ? _blue : _violet),
-        ),
-    ];
-  }
-
-  @override
-  void paint(final Canvas canvas, final Size size) {
-    if (size.isEmpty) return;
-    final bounds = Offset.zero & size;
-    final time = animation.value;
-    final drift = math.sin(time * _turn);
-    final centre = Offset(
-      size.width * (0.50 + 0.017 * drift),
-      size.height * (0.48 + 0.012 * math.cos(time * _turn)),
-    );
-    final reach = size.longestSide * 0.76;
-    final lightRadius = size.shortestSide * 0.70;
-    final lightBounds = Rect.fromCircle(center: centre, radius: lightRadius);
-    final paint = Paint();
-    canvas.drawRect(bounds, paint..color = const Color(0xFF030610));
-    const glow = RadialGradient(
-      colors: [
-        Color(0xFFD4F5FF),
-        Color(0xFF4F97C4),
-        Color(0xFF23486E),
-        Color(0x00152146),
-      ],
-      stops: [0, 0.10, 0.38, 1],
-      radius: 0.5,
-    );
-    canvas.save();
-    canvas.clipRect(bounds);
-    canvas.drawRect(bounds, paint..shader = glow.createShader(lightBounds));
-
-    // Broad, faint arcs move out through the star field with the light.
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9);
-    for (var i = 0; i < 6; i++) {
-      final phase = (time * 2 + i / 6) % 1;
-      final radius = 12 + phase * phase * reach;
-      final light = 0.20 * math.sin(phase * math.pi);
-      canvas.drawArc(
-        Rect.fromCenter(
-          center: centre,
-          width: radius * 2,
-          height: radius * 1.7,
-        ),
-        (time + i * 0.38) * _turn + phase,
-        math.pi * 0.87,
-        false,
-        arc
-          ..strokeWidth = 3 + phase * 25
-          ..color = (i.isEven ? _blue : _violet).withValues(alpha: light),
-      );
-    }
-
-    final streak = Paint()..strokeCap = StrokeCap.round;
-    for (final star in _stars) {
-      final phase = (time * star.laps + star.delay) % 1;
-      final opacity = math.sin(phase * math.pi);
-      final rotation = star.angle + 0.22 * drift;
-      final head = centre + _point(rotation, phase, reach);
-      if (!bounds.contains(head)) continue;
-      final tail =
-          centre + _point(rotation, math.max(0, phase - star.trail), reach);
-      final core = Offset.lerp(tail, head, 0.7)!;
-      canvas
-        ..drawLine(
-          tail,
-          head,
-          streak
-            ..color = star.color.withValues(alpha: opacity * 0.23)
-            ..strokeWidth = 1.6 + phase * 2.8,
-        )
-        ..drawLine(
-          core,
-          head,
-          streak
-            ..color = star.color.withValues(alpha: opacity * 0.85)
-            ..strokeWidth = 0.6 + phase * 1.3,
-        );
-      if (star.color == _white) {
-        canvas.drawCircle(head, 0.7 + phase * 0.65, streak);
-      }
-    }
-    canvas.restore();
-  }
-
-  // The sparks accelerate away from the core and bend along the tunnel.
-  static Offset _point(
-    final double angle,
-    final double depth,
-    final double reach,
-  ) {
-    final radius = depth * depth * reach;
-    return Offset.fromDirection(angle + 0.9 * depth * depth, radius);
-  }
-
-  @override
-  bool shouldRepaint(final _HyperspacePainter oldDelegate) =>
-      oldDelegate.animation != animation;
 }

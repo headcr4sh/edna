@@ -22,6 +22,7 @@ final class _Destination {
   final Future<EdsmBodies> request;
   EdsmBodies? edsm;
   SystemSurvey? survey;
+  double? distanceLy;
   DateTime? lastVisit;
   bool historyUnavailable = false;
   int read = 0;
@@ -193,13 +194,28 @@ class SystemMapService {
     final db = _visited;
     final address = target.leg.destinationAddress;
     final fid = target.fid;
-    if (db == null || address == null || fid == null || fid.isEmpty) {
+    if (db == null || address == null) {
       target.historyUnavailable = true;
       _publishDestination(target);
       return;
     }
     final read = ++target.read;
     try {
+      final origin = _session?.currentGalaxySystem;
+      if (target.leg.carrier != null &&
+          target.leg.distanceLy == null &&
+          origin != null) {
+        final destination = await db.position(address);
+        if (target != _destination || read != target.read) return;
+        if (destination != null) {
+          target.distanceLy = origin.distanceTo(destination);
+        }
+      }
+      if (fid == null || fid.isEmpty) {
+        target.historyUnavailable = true;
+        _publishDestination(target);
+        return;
+      }
       final (rows, visit) = await (
         db.scans(address, fid),
         db.lastVisit(address, fid),
@@ -231,6 +247,7 @@ class SystemMapService {
           edsm: data?.status ?? EdsmStatus.unknown,
         ),
         local: target.survey,
+        catalogueDistanceLy: target.distanceLy,
         lastVisit: target.lastVisit,
         historyUnavailable: target.historyUnavailable,
       ),

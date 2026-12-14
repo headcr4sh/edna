@@ -70,6 +70,10 @@
   source: https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.7.0
   author: Canonn Interstellar Research Group
   license: community research, independent implementation using local scan data
+- filename: lib/carrier/carrier_transit.dart (Fleet Carrier fuel and range estimates)
+  source: https://newp.io/fc-calculator
+  author: New Pilots Initiative (NEWP)
+  license: community formula, independent implementation, see doc/frontier.md
 - filename: lib/ship/ship_fuel.dart (hyperspace fuel estimates)
   source: https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive, https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive_(SCO), https://elite-dangerous.fandom.com/wiki/Guardian_Frame_Shift_Drive_Booster
   author: Elite Dangerous Wiki contributors

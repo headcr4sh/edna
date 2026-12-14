@@ -35,6 +35,7 @@ import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
+import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
@@ -1613,6 +1614,28 @@ class SessionStorage with ChangeNotifier {
     if (carrierTracker.apply(event.rawJson)) {
       _publish(_setCarrier, () => _setCarrier(carrierTracker.state));
       updated = true;
+    }
+    if (carrierTracker.rideStarted case final plan?
+        when !_isLoading && !event.replayed) {
+      _hyperspace.startCarrierJump(
+        HyperspaceLeg.aboard(
+          event.timestamp,
+          plan,
+          CarrierTransit.atDeparture(
+            carrierTracker,
+            cargoTracker,
+            capi?.carrier,
+          ),
+          route: navRouteTracker.route,
+          current: currentGalaxySystem,
+          origin: tracker.systemName,
+        ),
+        () {
+          trackerChanges.value++;
+          notifyListeners();
+        },
+      );
+      mapChanged = updated = true;
     }
     if (plannedTracker.apply(event.rawJson)) {
       _publish(

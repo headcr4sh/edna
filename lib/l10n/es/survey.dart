@@ -78,6 +78,22 @@ const Map<String, String> esSurvey = {
   'Other surface signals': 'Otras señales de superficie',
   'Noteworthy surface signals': 'Señales de superficie destacadas',
   'Hyperspace jump': 'Salto al hiperespacio',
+  'Fleet Carrier jump': 'Salto del portanaves',
+  'Departure depot': 'Depósito al salir',
+  'Carrier cargo': 'Bodega del portanaves',
+  'Estimated burn': 'Consumo estimado',
+  'Depot on arrival': 'Depósito al llegar',
+  'Assumed jump distance': 'Distancia de salto supuesta',
+  'Range on depot': 'Alcance sin reservas',
+  'Range with reserves': 'Alcance con reservas',
+  '1 full jump': '1 salto de alcance máximo',
+  '{count} full jumps': '{count} saltos de alcance máximo',
+  'Refill the Tritium depot on arrival':
+      'Rellena el depósito de tritio al llegar',
+  'The depot may not cover another {distance} ly jump.':
+      'Puede que el tritio del depósito no alcance para otro salto de {distance} al.',
+  'NEWP estimate using jump distance, carrier load and depot fuel. Range assumes full jumps, then a shorter final jump. Reserves include known Tritium in the carrier and current ship, transferred as needed.':
+      'La estimación de NEWP tiene en cuenta la distancia del salto, la carga del portanaves y el combustible del depósito. El alcance se calcula con saltos de alcance máximo y un último salto más corto. Las reservas incluyen el tritio conocido en las bodegas del portanaves y de la nave actual, que se transfiere al depósito según sea necesario.',
   'Departure': 'Salida',
   'Arrival': 'Llegada',
   'Jump distance': 'Distancia del salto',

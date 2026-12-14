@@ -112,6 +112,163 @@ void main() {
     expect(t.state.pendingDecommission, isFalse);
   });
 
+  group('carrier rides', () {
+    final request = ev('CarrierJumpRequest', {
+      'CarrierID': 34,
+      'SystemName': 'Sol',
+      'SystemAddress': 42,
+      'DepartureTime': '2026-12-08T10:16:00Z',
+    });
+    final departure = ev('CarrierLocation', {
+      'timestamp': request['DepartureTime'],
+      'CarrierID': 34,
+      'CarrierType': 'FleetCarrier',
+      'StarSystem': 'Sol',
+      'SystemAddress': 42,
+    });
+    final dock = ev('Docked', {'StationType': 'FleetCarrier', 'MarketID': 34});
+    final stats = ev('CarrierStats', {
+      'CarrierID': 34,
+      'FuelLevel': 831,
+      'SpaceUsage': {'TotalCapacity': 25000, 'FreeSpace': 17124, 'Cargo': 1505},
+    });
+
+    test('a boarding after the request counts, including on foot', () {
+      final t = CarrierTracker()
+        ..apply(stats)
+        ..apply(request)
+        ..apply(dock)
+        ..apply(ev('Disembark', {'OnStation': false, 'OnPlanet': false}));
+      expect(t.rideStarted, isNull);
+      t.apply(departure);
+      expect(t.rideStarted?.address, '42');
+      expect(t.departureFuel, 831);
+      expect(t.state.system, 'Sol');
+      expect(t.state.jump, isNull);
+      t.apply(departure);
+      expect(t.rideStarted, isNull);
+      expect(t.departureFuel, isNull);
+      t.apply(
+        ev('CarrierJump', {
+          'timestamp': '2026-12-08T10:16:51Z',
+          'StarSystem': 'Sol',
+          'Docked': false,
+          'OnFoot': true,
+        }),
+      );
+      expect(t.state.jumpedAt, DateTime.utc(2026, 12, 8, 10, 16, 51));
+      t.apply(ev('Embark', {'OnStation': false, 'OnPlanet': false}));
+      t.apply({...request, 'DepartureTime': '2026-12-08T10:36:00Z'});
+      t.apply({...departure, 'timestamp': '2026-12-08T10:35:57Z'});
+      expect(t.rideStarted, isNotNull);
+      expect(t.departureFuel, isNull);
+    });
+
+    test('on-foot login at the carrier star requires the exact orbit', () {
+      for (final (change, aboard) in [
+        (<String, Object>{}, true),
+        ({'SystemAddress': 95}, false),
+        ({'BodyID': 3}, false),
+        ({'BodyType': 'Planet'}, false),
+        ({'MarketID': 99}, false),
+        ({'OnFoot': false}, false),
+      ]) {
+        final t = CarrierTracker()
+          ..apply(
+            ev('CarrierLocation', {
+              'CarrierID': 34,
+              'SystemAddress': 94,
+              'BodyID': 2,
+            }),
+          )
+          ..apply(ev('LoadGame'))
+          ..apply(
+            ev('Location', {
+              'SystemAddress': 94,
+              'BodyID': 2,
+              'BodyType': 'Star',
+              'OnFoot': true,
+              'Docked': false,
+              ...change,
+            }),
+          )
+          ..apply(request)
+          ..apply(departure);
+        expect(t.rideStarted != null, aboard, reason: change.toString());
+      }
+    });
+
+    test('startup, cancellations and jumps without the player are ignored', () {
+      for (final event in [
+        ev('LoadGame'),
+        ev('CarrierJumpCancelled', {'CarrierID': 34}),
+        ev('Undocked'),
+        ev('FSDJump'),
+        {...dock, 'MarketID': 88},
+        {...dock, 'StationType': 'Coriolis'},
+        ev('Location', {'Docked': false}),
+      ]) {
+        final t = CarrierTracker()
+          ..apply(dock)
+          ..apply(request)
+          ..apply(event)
+          ..apply(departure);
+        expect(t.rideStarted, isNull, reason: event.toString());
+      }
+      final t = CarrierTracker()
+        ..apply(stats)
+        ..apply(dock)
+        ..apply(departure);
+      expect(t.rideStarted, isNull);
+    });
+
+    test('requires matching carrier, address and departure time', () {
+      final t = CarrierTracker()
+        ..apply({...dock, 'event': 'Location', 'Docked': true})
+        ..apply(request);
+      for (final change in [
+        {'CarrierID': 88},
+        {'CarrierType': 'SquadronCarrier'},
+        {'SystemAddress': 99},
+        {'timestamp': '2026-12-08T10:01:00Z'},
+        {'timestamp': '2026-12-08T11:16:00Z'},
+      ]) {
+        t.apply({...departure, ...change});
+        expect(t.rideStarted, isNull, reason: change.toString());
+      }
+      t.apply({...departure, 'StarSystem': 'Renamed'});
+      expect(t.rideStarted?.address, '42');
+    });
+
+    test('cargo transfers and refuelling count once on each replay', () {
+      final t = CarrierTracker();
+      for (var i = 0; i < 2; i++) {
+        t.clear();
+        t.apply(stats);
+        t.apply(dock);
+        t.apply(ev('ShipyardSwap', {'MarketID': 34}));
+        t.apply(
+          ev('CargoTransfer', {
+            'timestamp': '2026-12-08T10:02:00Z',
+            'Transfers': [
+              {'Type': 'tritium', 'Count': 1302, 'Direction': 'toship'},
+            ],
+          }),
+        );
+        t.apply(ev('CarrierDepositFuel', {'CarrierID': 34, 'Total': 1000}));
+        t.apply(ev('CarrierDepositFuel', {'CarrierID': 88, 'Total': 1}));
+        t.apply(request);
+        t.apply(departure);
+        expect(t.departureFuel, 1000);
+        expect(t.cargoTons, 203);
+        expect(t.state.spaceFree, 18426);
+        expect(t.state.cargoOf(34, {'tritium': 1457}, DateTime.utc(2026)), {
+          'tritium': 155,
+        });
+      }
+    });
+  });
+
   testWidgets('view shows the countdown and services', (tester) async {
     final t = CarrierTracker();
     t.apply(

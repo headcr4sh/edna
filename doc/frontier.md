@@ -83,6 +83,16 @@ something changed (e.g. the market after docking) and not more than needed.
   `gameversion` of `Fileheader` and `LoadGame`): Legacy (before 4.0) and beta
   players are asked for at their own host.
 
+### Fleet Carrier jumps and Tritium
+
+Explore recognises a ride on the commander's Fleet Carrier locally. A live `CarrierLocation` must match both the carrier and destination of a pending `CarrierJumpRequest` within 15 seconds of its scheduled departure. The last docking must still be on that carrier, including when walking on its concourse. For an on-foot login with no station information, EDNA infers boarding if the system address and parent star ID match the carrier's reported orbit. `CarrierJump` ends the display on arrival. The server clears a missing arrival after three minutes.
+
+The depot comes from `CarrierStats` and `CarrierDepositFuel`. The current ship's personal inventory comes from `Cargo` and the matching `Cargo.json`. The journal gives total carrier cargo and individual transfers and trades. These provide a lower bound (≥) for Tritium in the hold, which is discarded when a subsequent cargo total disagrees. A cached CAPI manifest for that same carrier can fill the gap when the journal movements reconcile it with the latest total and agree on the amount of Tritium. The jump triggers no CAPI requests and works without a Frontier login.
+
+Fuel estimates follow the [New Pilots Initiative calculator](https://newp.io/fc-calculator). Each jump costs an estimated `5 + ceil(distance in ly × (25000 + occupied capacity + depot tons) / 200000)` tons. The distance comes from matching the destination address in the route or local galaxy database. With no coordinates the display labels an assumed jump up to the carrier's limit and available depot fuel.
+
+Both ranges start after the current jump. They simulate full jumps at decreasing mass and one final shorter jump. The reserve estimate refills the depot up to 1,000 t after each jump, first from the current ship, then from the carrier hold. Moving carrier cargo into the depot leaves total mass unchanged. Ship cargo adds to it only when donated.
+
 ### Wait when Frontier asks to
 *HTTP.* `429 Too Many Requests` and `503 Service Unavailable` ask a client to
 wait, for as long as `Retry-After` says.

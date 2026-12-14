@@ -6,6 +6,7 @@ import 'package:edna/system_map/system_body.dart';
 /// stay on the server until the player actually arrives.
 final class JumpExploration {
   const JumpExploration({
+    this.catalogueDistanceLy,
     this.edsm = EdsmStatus.unknown,
     this.listed = 0,
     this.known = 0,
@@ -20,6 +21,7 @@ final class JumpExploration {
   });
 
   final EdsmStatus edsm;
+  final double? catalogueDistanceLy;
   final int listed;
   final int known;
 
@@ -39,6 +41,7 @@ final class JumpExploration {
   /// journal determines completion and which known targets are still open.
   factory JumpExploration.summarize(
     SystemMap catalogue, {
+    double? catalogueDistanceLy,
     SystemSurvey? local,
     DateTime? lastVisit,
     bool historyUnavailable = false,
@@ -75,6 +78,7 @@ final class JumpExploration {
     // Avoid claiming that nothing remains when observations are missing.
     final covered = total != null && scanned >= total && scanned >= known;
     return JumpExploration(
+      catalogueDistanceLy: catalogueDistanceLy,
       edsm: catalogue.edsm,
       listed: listed,
       known: known,
@@ -94,6 +98,7 @@ final class JumpExploration {
   }
 
   Map<String, Object?> toJson() => {
+    'catalogueDistanceLy': ?catalogueDistanceLy,
     'edsm': edsm.name,
     'listed': listed,
     'known': known,
@@ -111,6 +116,7 @@ final class JumpExploration {
     if (json is! Map) return null;
     final time = json['lastVisit'];
     return JumpExploration(
+      catalogueDistanceLy: (json['catalogueDistanceLy'] as num?)?.toDouble(),
       edsm: EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown,
       listed: json['listed'] as int? ?? 0,
       known: json['known'] as int? ?? 0,

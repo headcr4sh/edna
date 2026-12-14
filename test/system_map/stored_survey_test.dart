@@ -6,6 +6,7 @@ import 'package:edna/data/direct_fetchers.dart';
 import 'package:edna/edsm/edsm_api.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
+import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/player_journal.dart';
@@ -132,6 +133,70 @@ Future<void> _until(SessionStorage session, bool Function() condition) async {
 }
 
 void main() {
+  test(
+    'a carrier ride gets its distance from the local system address before EDSM responds',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('edna-carrier');
+      final store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+      final session = SessionStorage()..clear();
+      final source = _Source();
+      final api = _DelayedApi();
+      final service = SystemMapService(visited: store, api: api);
+      addTearDown(() async {
+        service.stop();
+        session.clear();
+        await source.controller.close();
+        await store.close();
+        dir.deleteSync(recursive: true);
+      });
+      await store.upsertSystems(const [
+        GalaxySystem(address: 42, name: 'Previous name', x: 301, y: 402, z: 3),
+        GalaxySystem(address: 45, name: 'Home', x: 15, y: 12, z: 3),
+      ]);
+      session.listenTo(source);
+      service.start(session);
+      source.send(_commander);
+      source.send({..._arrival, 'StarSystem': 'Away', 'SystemAddress': 7});
+      source.send({
+        'event': 'Docked',
+        'MarketID': 34,
+        'StationType': 'FleetCarrier',
+      }, end: true);
+      await _until(
+        session,
+        () => session.systemMap?.edsm == EdsmStatus.notKnown,
+      );
+      source.send({
+        'event': 'CarrierJumpRequest',
+        'CarrierID': 34,
+        'SystemName': 'Home',
+        'SystemAddress': 42,
+        'DepartureTime': '2026-12-10T00:16:00Z',
+      });
+      source.send({
+        'event': 'CarrierLocation',
+        'CarrierID': 34,
+        'StarSystem': 'Home',
+        'SystemAddress': 42,
+        'timestamp': '2026-12-10T00:15:58Z',
+      });
+      await _until(
+        session,
+        () => session.jumpExploration?.catalogueDistanceLy != null,
+      );
+      expect(session.jumpExploration!.catalogueDistanceLy, 500);
+      expect(session.hyperspaceJump!.origin, 'Away');
+      expect(session.hyperspaceJump!.carrier, isNotNull);
+      api.reply.complete(const EdsmBodies(EdsmStatus.notKnown));
+      await _until(
+        session,
+        () => session.jumpExploration?.edsm == EdsmStatus.notKnown,
+      );
+      expect(session.jumpExploration!.catalogueDistanceLy, 500);
+      expect(api.requests, ['Away', 'Home']);
+    },
+  );
+
   test('a cancelled destination cannot overwrite a subsequent jump', () async {
     final session = SessionStorage()..clear();
     final source = _Source();

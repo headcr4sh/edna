@@ -138,6 +138,12 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.7.0',
   ),
   ThirdPartyCredit(
+    name: 'Fleet Carrier fuel estimates',
+    author: 'New Pilots Initiative (NEWP)',
+    license: 'Community formula',
+    url: 'https://newp.io/fc-calculator',
+  ),
+  ThirdPartyCredit(
     name: 'Hyperspace fuel equation and FSD specifications',
     author: 'Elite Dangerous Wiki contributors',
     license: 'Community research and game data',

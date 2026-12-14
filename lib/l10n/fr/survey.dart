@@ -78,6 +78,22 @@ const Map<String, String> frSurvey = {
   'Other surface signals': 'Autres signaux de surface',
   'Noteworthy surface signals': 'Signaux de surface remarquables',
   'Hyperspace jump': 'Saut en hyperespace',
+  'Fleet Carrier jump': 'Saut du porte-vaisseaux',
+  'Departure depot': 'Dépôt au départ',
+  'Carrier cargo': 'Soute du porte-vaisseaux',
+  'Estimated burn': 'Consommation estimée',
+  'Depot on arrival': 'Dépôt à l’arrivée',
+  'Assumed jump distance': 'Distance de saut supposée',
+  'Range on depot': 'Autonomie sans réserves',
+  'Range with reserves': 'Autonomie avec réserves',
+  '1 full jump': '1 saut à portée maximale',
+  '{count} full jumps': '{count} sauts à portée maximale',
+  'Refill the Tritium depot on arrival':
+      'Remplissez le dépôt de tritium à l’arrivée',
+  'The depot may not cover another {distance} ly jump.':
+      'Le tritium du dépôt risque de ne pas suffire pour un autre saut de {distance} al.',
+  'NEWP estimate using jump distance, carrier load and depot fuel. Range assumes full jumps, then a shorter final jump. Reserves include known Tritium in the carrier and current ship, transferred as needed.':
+      'L’estimation de NEWP tient compte de la distance du saut, de la charge du porte-vaisseaux et du carburant du dépôt. Le calcul de la portée suppose des sauts à portée maximale suivis d’un dernier saut plus court. Les réserves comprennent le tritium connu dans les soutes du porte-vaisseaux et du vaisseau actuel, transféré au dépôt selon les besoins.',
   'Departure': 'Départ',
   'Arrival': 'Arrivée',
   'Jump distance': 'Distance du saut',

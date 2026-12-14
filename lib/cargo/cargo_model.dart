@@ -252,10 +252,12 @@ typedef OpenedMarket = ({
 /// market the player opened, from `Market.json` the same way.
 class CargoTracker {
   List<CargoItem> _items = const [];
+  bool _hasInventory = false;
   int? _capacity;
   OpenedMarket? _market;
 
   List<CargoItem> get items => _items;
+  bool get hasInventory => _hasInventory;
   int? get capacity => _capacity;
 
   /// The market the player opened last, `null` before any (or when the file
@@ -270,11 +272,21 @@ class CargoTracker {
     final Map<String, dynamic>? companion,
   }) {
     switch (json['event']) {
+      case 'CarrierDepositFuel' || 'CargoTransfer' || 'ShipyardSwap':
+        // Wait for the ship's next Cargo report. The previous manifest
+        // can still include fuel which is already in the carrier.
+        _hasInventory = false;
       case 'Cargo':
         if (json['Vessel'] != null && json['Vessel'] != 'Ship') return false;
-        final inventory = json['Inventory'] ?? companion?['Inventory'];
+        final inventory = json['Count'] == 0
+            ? const []
+            : json['Inventory'] ?? companion?['Inventory'];
         // Replayed from an old journal: Cargo.json is of a later event.
-        if (inventory is! List) return false;
+        if (inventory is! List) {
+          _hasInventory = false;
+          return false;
+        }
+        _hasInventory = true;
         _items = _sorted([
           for (final i in inventory) ?CargoItem.fromJournal(i),
         ]);
@@ -319,6 +331,7 @@ class CargoTracker {
 
   void clear() {
     _items = const [];
+    _hasInventory = false;
     _capacity = null;
     _market = null;
   }

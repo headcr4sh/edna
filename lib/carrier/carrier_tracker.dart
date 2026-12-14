@@ -49,6 +49,13 @@ class CarrierJumpPlan {
   final String? body;
   final DateTime departure;
 
+  bool _matches(final Map<String, dynamic> event) {
+    final actual = event['SystemAddress'];
+    return address != null && actual != null
+        ? actual.toString() == address
+        : event['StarSystem'] == system;
+  }
+
   /// Older journal entries may omit the departure time. Never assume a
   /// fixed delay after the request, as the jump queue can vary.
   static CarrierJumpPlan? fromRequest(final Map<String, dynamic> event) {
@@ -347,10 +354,35 @@ class CarrierTracker {
 
   /// The market id of the fleet carrier the player is docked at.
   int? _dockedCarrier;
+  ({int carrier, int address, int body})? _carrierOrbit;
+
+  /// Only set for the event which starts a jump with the commander aboard.
+  CarrierJumpPlan? get rideStarted => _rideStarted;
+  CarrierJumpPlan? _rideStarted;
+
+  /// Journal depot reading before [rideStarted], if fresh for this jump.
+  int? get departureFuel => _departureFuel;
+  int? _departureFuel;
+  int? _knownFuel;
+
+  /// Cargo tonnage from CarrierStats, updated for subsequent transfers.
+  int? get cargoTons => _cargoTons;
+  int? _cargoTons;
+  DateTime? _statsAt;
+  // The journal lists transfers by commodity but only the total hold in
+  // CarrierStats. Start at zero and discard the bound on unobserved changes.
+  int _knownTritium = 0;
+  int get knownTritium => _knownTritium;
 
   void clear() {
     _state = const CarrierState();
     _dockedCarrier = null;
+    _carrierOrbit = null;
+    _rideStarted = null;
+    _departureFuel = _knownFuel = null;
+    _cargoTons = null;
+    _knownTritium = 0;
+    _statsAt = null;
   }
 
   static int? _int(final Object? v) => v is num ? v.toInt() : null;
@@ -361,6 +393,8 @@ class CarrierTracker {
   /// Takes the journal event [json] into account, returns whether the carrier
   /// changed.
   bool apply(final Map<String, dynamic> json) {
+    _rideStarted = null;
+    _departureFuel = null;
     final before = _state.toJson().toString();
     final at = _time(json['timestamp']);
     final id = _int(json['CarrierID']);
@@ -374,7 +408,31 @@ class CarrierTracker {
         _dockedCarrier = docked && json['StationType'] == 'FleetCarrier'
             ? _int(json['MarketID'])
             : null;
-      case 'Undocked' || 'FSDJump':
+        // When logging in on the concourse, Location can report the parent
+        // star instead of a station. Only infer a ride for that same orbit.
+        final orbit = _carrierOrbit;
+        _carrierOrbit = null;
+        if (!docked &&
+            orbit != null &&
+            json['OnFoot'] == true &&
+            json['BodyType'] == 'Star' &&
+            json['StationType'] == null &&
+            json['MarketID'] == null &&
+            json['SystemAddress'] == orbit.address &&
+            json['BodyID'] == orbit.body) {
+          _dockedCarrier = orbit.carrier;
+        }
+      // Disembark on a carrier can say OnStation=false even on its
+      // concourse. Walking out of the hangar keeps the docking context.
+      case 'Undocked' ||
+          'FSDJump' ||
+          'SupercruiseEntry' ||
+          'Died' ||
+          'Commander':
+        _dockedCarrier = null;
+        _carrierOrbit = null;
+      case 'LoadGame':
+        // CarrierLocation can precede LoadGame by a fraction of a second.
         _dockedCarrier = null;
       case 'CargoTransfer':
         final transfers = json['Transfers'];
@@ -395,12 +453,33 @@ class CarrierTracker {
       case 'CarrierStats' when personal:
         final fin = json['Finance'];
         final space = json['SpaceUsage'];
+        if (_state.id != null && id != null && id != _state.id) {
+          _state = CarrierState(cargoMoves: _state.cargoMoves);
+          _knownFuel = null;
+          _knownTritium = 0;
+          _statsAt = null;
+        }
+        final reported = space is Map ? _int(space['Cargo']) : null;
+        if (_statsAt == null && id != null) {
+          // A commander can unload the ship before opening carrier management
+          // for the first time in this session.
+          for (final move in _state.cargoMoves) {
+            if (move.marketId == id && move.symbol == 'tritium') {
+              _knownTritium = (_knownTritium + move.tons).clamp(0, 25000);
+            }
+          }
+          if (_knownTritium > (reported ?? 0)) _knownTritium = 0;
+        } else if (reported != _cargoTons) {
+          _knownTritium = 0;
+        }
+        _statsAt = at;
+        _cargoTons = reported;
+        _knownFuel = _int(json['FuelLevel']) ?? _knownFuel;
         _state = _state.copyWith(
           id: id,
-          clearJump: _state.id != null && id != null && id != _state.id,
           callsign: _s(json['Callsign']),
           name: _s(json['Name']),
-          tritium: _int(json['FuelLevel']),
+          tritium: _knownFuel,
           jumpRange: (json['JumpRangeCurr'] as num?)?.toDouble(),
           jumpRangeMax: (json['JumpRangeMax'] as num?)?.toDouble(),
           dockingAccess: _s(json['DockingAccess']),
@@ -434,8 +513,10 @@ class CarrierTracker {
         );
       case 'CarrierBankTransfer':
         _state = _state.copyWith(balance: _int(json['CarrierBalance']));
-      case 'CarrierDepositFuel':
-        _state = _state.copyWith(tritium: _int(json['Total']));
+      case 'CarrierDepositFuel'
+          when personal && (id == null || id == _state.id):
+        _knownFuel = _int(json['Total']) ?? _knownFuel;
+        _state = _state.copyWith(tritium: _knownFuel);
       case 'CarrierDockingPermission':
         _state = _state.copyWith(
           dockingAccess: _s(json['DockingAccess']),
@@ -492,17 +573,40 @@ class CarrierTracker {
         _state = _state.copyWith(id: id, jump: plan, clearJump: plan == null);
       case 'CarrierJumpCancelled' when own:
         _state = _state.copyWith(clearJump: true);
+      case 'CarrierLocation' when personal && id != null:
+        final address = _int(json['SystemAddress']);
+        final body = _int(json['BodyID']);
+        _carrierOrbit = address != null && body != null
+            ? (carrier: id, address: address, body: body)
+            : null;
+        if (id != _state.id) break;
+        final plan = _state.jump;
+        if (plan == null || at == null || !plan._matches(json)) break;
+        // The game also emits CarrierLocation on login and for remote
+        // jumps. Actual departures can lead DepartureTime by a few seconds.
+        if (at.difference(plan.departure).abs() > const Duration(seconds: 15)) {
+          break;
+        }
+        if (_dockedCarrier == id) {
+          _rideStarted = plan;
+          _departureFuel = _knownFuel;
+        }
+        _knownFuel = null;
+        _state = _state.copyWith(system: plan.system, clearJump: true);
       case 'CarrierJump' when personal:
+        // On foot, CarrierJump has no MarketID. Check the planned
+        // destination, or use the last docking after CarrierLocation.
         final market = _int(json['MarketID']);
-        if (market != null && _state.id != null && market != _state.id) break;
-        if (_state.jump case final plan? when market == null) {
-          final address = json['SystemAddress'];
-          final matches = address != null && plan.address != null
-              ? address.toString() == plan.address
-              : json['StarSystem'] == plan.system;
-          if (!matches) break;
+        if (market != null) {
+          _dockedCarrier = market;
+          if (market != _state.id) break;
+        } else if (_state.jump case final plan?) {
+          if (!plan._matches(json)) break;
+        } else if (_state.id == null || _dockedCarrier != _state.id) {
+          break;
         }
         // The player was aboard: this is where the carrier is now.
+        _knownFuel = null;
         _state = _state.copyWith(
           system: _s(json['StarSystem']),
           clearJump: true,
@@ -537,16 +641,24 @@ class CarrierTracker {
   ) {
     if (at == null || carrier == null || type is! String) return;
     if (count == null || count <= 0 || sign == 0) return;
+    final tons = sign * count;
+    final free = _state.spaceFree;
+    final adjust =
+        carrier == _state.id && _statsAt != null && !at.isBefore(_statsAt!);
+    final symbol = commoditySymbol(type);
+    if (adjust && _cargoTons != null) {
+      _cargoTons = _cargoTons! + tons;
+      if (symbol == 'tritium') {
+        _knownTritium = (_knownTritium + tons).clamp(0, 25000);
+      }
+      if (_knownTritium > _cargoTons!) _knownTritium = 0;
+    }
     final moves = [
       ..._state.cargoMoves,
-      CarrierCargoMove(
-        at: at,
-        marketId: carrier,
-        symbol: commoditySymbol(type),
-        tons: sign * count,
-      ),
+      CarrierCargoMove(at: at, marketId: carrier, symbol: symbol, tons: tons),
     ];
     _state = _state.copyWith(
+      spaceFree: adjust && free != null ? free - tons : null,
       cargoMoves: moves.length > CarrierState.maxCargoMoves
           ? moves.sublist(moves.length - CarrierState.maxCargoMoves)
           : moves,

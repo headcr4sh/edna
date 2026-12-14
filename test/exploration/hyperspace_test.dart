@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/exploration/jump_exploration.dart';
@@ -298,6 +299,139 @@ void main() {
         ),
         isFalse,
       );
+    },
+  );
+
+  testWidgets(
+    'Explore shows a live carrier ride without Frontier until arrival',
+    (tester) async {
+      final session = SessionStorage();
+      final source = _LiveJournal();
+      final oldCheck = SessionStorage.gameProcessCheck;
+      SessionStorage.gameProcessCheck = () async => true;
+      addTearDown(() async {
+        session.clear();
+        await source.controller.close();
+        SessionStorage.gameProcessCheck = oldCheck;
+      });
+      final time = DateTime.now().toUtc();
+      final at = time.add(const Duration(minutes: 16));
+      session.listenTo(source);
+      source.controller
+        ..add(
+          _event('Location', time, {
+            ..._departure,
+            'Docked': true,
+            'StationType': 'FleetCarrier',
+            'MarketID': 34,
+          }),
+        )
+        ..add(
+          _event('CarrierStats', time, {
+            'CarrierID': 34,
+            'FuelLevel': 126,
+            'Name': 'Test carrier',
+            'Callsign': 'ABC-123',
+            'SpaceUsage': {
+              'Cargo': 48,
+              'TotalCapacity': 25000,
+              'FreeSpace': 18581,
+            },
+          }),
+        )
+        ..add(
+          _event('Cargo', time, {'Vessel': 'Ship', 'Count': 1203})
+            ..companion = {
+              'Inventory': [
+                {'Name': 'tritium', 'Count': 1203},
+              ],
+            },
+        )
+        ..add(
+          _event('CarrierJumpRequest', time, {
+            'CarrierID': 34,
+            'SystemName': 'Alpha Test',
+            'SystemAddress': 42,
+            'DepartureTime': at.toIso8601String(),
+          })..endsReplay = true,
+        );
+      await tester.pumpWidget(
+        MaterialApp(theme: EdnaTheme.darkTheme, home: const SurveyPage()),
+      );
+      expect(find.byType(FrameshiftView), findsNothing);
+      source.controller.add(
+        _event('CarrierLocation', at, {
+          'CarrierID': 34,
+          'StarSystem': 'Alpha Test',
+          'SystemAddress': 42,
+        }),
+      );
+      await tester.pump();
+      expect(find.textContaining('Test carrier · ABC-123'), findsOneWidget);
+      expect(find.text('Sol'), findsOneWidget);
+      expect(find.text('Alpha Test'), findsOneWidget);
+      expect(find.text('Ship condition'), findsNothing);
+      expect(find.text('Assumed jump distance'), findsOneWidget);
+      expect(find.text('Refill the Tritium depot on arrival'), findsOneWidget);
+      expect(find.text('Current ship'), findsOneWidget);
+      expect(find.text('Range with reserves'), findsOneWidget);
+      session.setJumpExploration(
+        session.hyperspaceJump!,
+        const JumpExploration(
+          catalogueDistanceLy: 473.58,
+          edsm: EdsmStatus.notKnown,
+        ),
+      );
+      await tester.pump(const Duration(seconds: 60));
+      expect(find.text('473.58 ly'), findsOneWidget);
+      expect(find.text('This system is not listed in EDSM.'), findsOneWidget);
+      final data = StateSections.instance.produceAll()['hyperspace'] as Map;
+      expect(HyperspaceLeg.tryFromJson(data)!.carrier!.ship, 1203);
+      expect(
+        JumpExploration.tryFromJson(data['exploration'])!.catalogueDistanceLy,
+        473.58,
+      );
+      source.controller.add(
+        _event('CarrierJump', at.add(const Duration(seconds: 61)), {
+          ..._arrival,
+          'MarketID': 34,
+          'Docked': true,
+        }),
+      );
+      await tester.pump();
+      expect(find.byType(FrameshiftView), findsNothing);
+      expect(session.jumpExploration, isNull);
+      session.clear();
+    },
+  );
+
+  testWidgets(
+    'a docked ship keeps the jump visible but a lost arrival times out',
+    (tester) async {
+      final tracker = HyperspaceTracker();
+      final time = DateTime.now().toUtc();
+      var expired = false;
+      tracker.startCarrierJump(
+        HyperspaceLeg(
+          startedAt: time,
+          destination: 'Home',
+          carrier: const CarrierTransit(label: 'Carrier'),
+        ),
+        () => expired = true,
+      );
+      expect(
+        tracker.applyStatus(
+          Status(
+            timestamp: time.add(const Duration(seconds: 30)),
+            event: 'Status',
+            flags: 1,
+          ),
+        ),
+        isFalse,
+      );
+      await tester.pump(const Duration(minutes: 3));
+      expect(expired, isTrue);
+      expect(tracker.jump, isNull);
     },
   );
 
@@ -677,82 +811,99 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Explore animates the tunnel with HUD effects switched off', (
-    tester,
-  ) async {
-    final oldStill = HudFx.still;
-    final oldEnabled = HudFx.enabled.value;
-    HudFx.still = false;
-    HudFx.enabled.value = false;
-    addTearDown(() {
-      HudFx.enabled.value = oldEnabled;
-      HudFx.still = oldStill;
-    });
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 640);
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'Explore shares the tunnel at double speed in a ship and respects reduced motion',
+    (tester) async {
+      final oldStill = HudFx.still;
+      final oldEnabled = HudFx.enabled.value;
+      HudFx.still = false;
+      HudFx.enabled.value = false;
+      addTearDown(() {
+        HudFx.enabled.value = oldEnabled;
+        HudFx.still = oldStill;
+      });
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.reset);
 
-    final leg = HyperspaceLeg(
-      startedAt: DateTime.utc(2026, 12, 12),
-      origin: 'Outopps BT-U d2-9',
-      destination: 'Outopps LO-K c8-0',
-      distanceLy: 38,
-      starClass: 'K',
-    );
-    final state = GameStateMessage(
-      loading: false,
-      running: true,
-      status: Status.fromServer(
-        online: true,
-        flags: 1 << 30,
-        flags2: 0,
-        guiFocus: 0,
-      ),
-      journal: const {},
-      sections: {'hyperspace': leg.toJson()},
-    );
-    final session = SessionStorage()..applyServerState(state);
-    final journal = PlayerJournal()..followServer(state);
-    addTearDown(() {
-      journal.followLocal();
-      session.applyServerState(null);
-    });
-
-    Future<void> show({required final bool reduceMotion}) => tester.pumpWidget(
-      MaterialApp(
-        theme: EdnaTheme.darkTheme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(disableAnimations: reduceMotion),
-          child: child!,
-        ),
-        home: const SurveyPage(),
-      ),
-    );
-
-    Future<List<int>> frame() async => (await tester.runAsync(() async {
-      final tunnel = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(const ValueKey('frameshift-background')),
+      final leg = HyperspaceLeg(
+        startedAt: DateTime.utc(2026, 12, 12),
+        origin: 'Outopps BT-U d2-9',
+        destination: 'Outopps LO-K c8-0',
+        distanceLy: 38,
+        starClass: 'K',
       );
-      final image = await tunnel.toImage(pixelRatio: 0.25);
-      try {
-        return (await image.toByteData())!.buffer.asUint8List();
-      } finally {
-        image.dispose();
-      }
-    }))!;
+      GameStateMessage stateFor(HyperspaceLeg jump) => GameStateMessage(
+        loading: false,
+        running: true,
+        status: Status.fromServer(
+          online: true,
+          flags: 1 << 30,
+          flags2: 0,
+          guiFocus: 0,
+        ),
+        journal: const {},
+        sections: {'hyperspace': jump.toJson()},
+      );
+      final state = stateFor(leg);
+      final session = SessionStorage()..applyServerState(state);
+      final journal = PlayerJournal()..followServer(state);
+      addTearDown(() {
+        journal.followLocal();
+        session.applyServerState(null);
+      });
 
-    await show(reduceMotion: false);
-    final first = await frame();
-    await tester.pump(const Duration(milliseconds: 520));
-    expect(await frame(), isNot(orderedEquals(first)));
+      Future<void> show({required final bool reduceMotion}) =>
+          tester.pumpWidget(
+            MaterialApp(
+              theme: EdnaTheme.darkTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(disableAnimations: reduceMotion),
+                child: child!,
+              ),
+              home: const SurveyPage(),
+            ),
+          );
 
-    await show(reduceMotion: true);
-    final still = await frame();
-    await tester.pump(const Duration(milliseconds: 520));
-    expect(await frame(), orderedEquals(still));
-  });
+      Future<List<int>> frame() async => (await tester.runAsync(() async {
+        final tunnel = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(const ValueKey('frameshift-background')),
+        );
+        final image = await tunnel.toImage(pixelRatio: 0.25);
+        try {
+          return (await image.toByteData())!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      }))!;
+
+      await show(reduceMotion: false);
+      final first = await frame();
+      await tester.pump(const Duration(milliseconds: 520));
+      final shipFrame = await frame();
+      expect(shipFrame, isNot(orderedEquals(first)));
+
+      session.applyServerState(
+        stateFor(
+          HyperspaceLeg(
+            startedAt: leg.startedAt.add(const Duration(minutes: 1)),
+            destination: leg.destination,
+            carrier: const CarrierTransit(label: 'Carrier'),
+          ),
+        ),
+      );
+      await show(reduceMotion: false);
+      await tester.pump(const Duration(milliseconds: 1040));
+      expect(await frame(), orderedEquals(shipFrame));
+
+      await show(reduceMotion: true);
+      final still = await frame();
+      await tester.pump(const Duration(milliseconds: 520));
+      expect(await frame(), orderedEquals(still));
+    },
+  );
 
   test('arrival ends the hyperspace record', () {
     final time = DateTime.now().toUtc();

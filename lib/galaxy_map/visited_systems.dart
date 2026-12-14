@@ -551,6 +551,18 @@ class VisitedSystems {
     }
   }
 
+  /// A carrier's jump request gives the system address without a position.
+  Future<GalaxySystem?> position(int address) async {
+    final db = await _database();
+    if (db == null) return null;
+    final rows = await db.rawQuery(
+      'SELECT address, name, x, y, z, star_class AS starClass '
+      'FROM system WHERE address = ? AND cell IS NOT NULL',
+      [address],
+    );
+    return GalaxySystem.tryFromJson(rows.firstOrNull);
+  }
+
   /// Last recorded arrival in [address] by [fid], in UTC. An unavailable
   /// database throws so that only a missing visit yields null.
   Future<DateTime?> lastVisit(final int address, final String fid) async {
