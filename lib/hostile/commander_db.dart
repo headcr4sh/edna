@@ -171,25 +171,45 @@ class CommanderDb {
         ),
   ];
 
-  Future<void> put(final CommanderRecord c) => _db.insert('commander', {
-    'key': c.key,
-    'name': c.name,
-    'first_seen': c.firstSeen?.millisecondsSinceEpoch,
-    'last_seen': c.lastSeen.millisecondsSinceEpoch,
-    'last_system': c.lastSystem,
-    'ship': c.ship,
-    'rank': c.rank,
-    'cleared_at': c.clearedAt?.millisecondsSinceEpoch,
-  }, conflictAlgorithm: ConflictAlgorithm.replace);
+  /// Writes not yet done; [close] waits for them.
+  final Set<Future<void>> _writes = {};
 
-  Future<void> add(final Encounter e) => _db.insert('encounter', {
-    'key': e.key,
-    'name': e.name,
-    'at': e.at.millisecondsSinceEpoch,
-    'kind': e.kind.name,
-    'system': e.system,
-    'detail': e.detail,
-  }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  Future<void> _write(final Future<int> insert) {
+    final Future<void> done = insert.then((_) {});
+    _writes.add(done);
+    return done.whenComplete(() => _writes.remove(done));
+  }
 
-  Future<void> close() => _db.close();
+  Future<void> put(final CommanderRecord c) => _write(
+    _db.insert('commander', {
+      'key': c.key,
+      'name': c.name,
+      'first_seen': c.firstSeen?.millisecondsSinceEpoch,
+      'last_seen': c.lastSeen.millisecondsSinceEpoch,
+      'last_system': c.lastSystem,
+      'ship': c.ship,
+      'rank': c.rank,
+      'cleared_at': c.clearedAt?.millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace),
+  );
+
+  Future<void> add(final Encounter e) => _write(
+    _db.insert('encounter', {
+      'key': e.key,
+      'name': e.name,
+      'at': e.at.millisecondsSinceEpoch,
+      'kind': e.kind.name,
+      'system': e.system,
+      'detail': e.detail,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore),
+  );
+
+  /// Closes the database once every write started before is done.
+  Future<void> close() async {
+    await Future.wait(
+      _writes.toList(),
+      eagerError: false,
+    ).catchError((_) => const <void>[]);
+    await _db.close();
+  }
 }

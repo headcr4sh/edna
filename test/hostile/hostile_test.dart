@@ -222,18 +222,16 @@ void main() {
       for (final e in events) {
         first.apply(e);
       }
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect((await db.encounters()).length, 2);
       await db.close();
 
       final again = await open();
+      expect((await again.encounters()).length, 2);
       final second = HostileTracker();
       expect(await second.attach(again), isTrue);
       expect(second.report.hostiles.single.name, 'Jameson');
       expect(second.commander('JAMESON')!.rank, 'Elite');
 
       second.clearAll(DateTime.now().toUtc());
-      await Future<void>.delayed(const Duration(milliseconds: 50));
       await again.close();
       final last = await open();
       final third = HostileTracker();
