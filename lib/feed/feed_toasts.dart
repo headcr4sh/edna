@@ -45,7 +45,7 @@ class FeedToasts extends StatefulWidget {
   /// The categories without toasts, the settings by default (for tests).
   final Set<String> Function()? noToast;
 
-  /// How many toasts are shown at once.
+  /// How many timed toasts are visible alongside active conversions.
   static const int maxShown = 3;
 
   /// How old an entry may be to still be news.
@@ -85,25 +85,32 @@ class _FeedToastsState extends State<FeedToasts> {
     final seen = _lastSeen;
     // The first look, a replay, or a server which started anew: no news.
     final replaying = widget.feed == null && SessionStorage().isLoading;
-    if (seen == null || last < seen || replaying) {
-      _lastSeen = last;
-      return;
-    }
-    if (last == seen) return;
     _lastSeen = last;
+    final reset = seen == null || last < seen || replaying;
+    final converting = {
+      if (!reset)
+        for (final e in feed)
+          if (e.isConvertingScreenshot) e.id,
+    };
+    bool conversionEnded(FeedEntry entry) =>
+        entry.isConvertingScreenshot && !converting.contains(entry.id);
+
     final now = (widget.now ?? DateTime.now)();
     final off = (widget.noToast ?? () => EdnaAppSettings().feedNoToast)();
     final news = [
-      for (final e in feed)
-        if (e.id > seen &&
-            !off.contains(e.category.name) &&
-            now.difference(e.at).abs() < FeedToasts.fresh)
-          e,
+      if (!reset && last > seen)
+        for (final e in feed)
+          if (e.id > seen &&
+              !off.contains(e.category.name) &&
+              now.difference(e.at).abs() < FeedToasts.fresh)
+            e,
     ];
-    if (news.isEmpty) return;
+    if (news.isEmpty && !_shown.any(conversionEnded)) return;
     void show() {
+      _shown.removeWhere(conversionEnded);
       for (final e in news) {
         _shown.add(e);
+        if (e.isConvertingScreenshot) continue;
         _timers[e.id] = Timer(
           e.severity == FeedSeverity.danger
               ? const Duration(seconds: 10)
@@ -111,9 +118,13 @@ class _FeedToastsState extends State<FeedToasts> {
           () => _dismiss(e),
         );
       }
-      while (_shown.length > FeedToasts.maxShown) {
-        _timers.remove(_shown.removeAt(0).id)?.cancel();
-      }
+      var excess = _timers.length - FeedToasts.maxShown;
+      _shown.removeWhere((e) {
+        if (excess <= 0 || e.isConvertingScreenshot) return false;
+        _timers.remove(e.id)?.cancel();
+        excess--;
+        return true;
+      });
     }
 
     if (mounted) setState(show);
@@ -219,13 +230,12 @@ class _SessionFeed extends ChangeNotifier
     SessionStorage().addListener(_changed);
   }
 
-  int _last = -1;
+  List<FeedEntry>? _last;
 
   void _changed() {
     final feed = SessionStorage().feed;
-    final last = feed.isEmpty ? 0 : feed.last.id;
-    if (last == _last) return;
-    _last = last;
+    if (identical(feed, _last)) return;
+    _last = feed;
     notifyListeners();
   }
 

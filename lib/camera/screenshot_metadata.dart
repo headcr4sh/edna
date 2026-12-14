@@ -25,6 +25,7 @@ typedef ScreenshotMetadata = ({
   String? body,
   String? commander,
   String? systemAddress,
+  bool? highRes,
 });
 
 Uint8List _packet(JournalScreenshot shot) {
@@ -53,6 +54,9 @@ Uint8List _packet(JournalScreenshot shot) {
               'edna:Body': ?shot.body,
               'edna:Commander': ?shot.commander,
               'edna:SystemAddress': ?shot.systemAddress,
+              'edna:HighRes': isHighResScreenshotFilename(shot.file)
+                  ? 'True'
+                  : 'False',
             },
           );
         },
@@ -89,6 +93,7 @@ ScreenshotMetadata _parse(Uint8List packet) {
     body: field(_edna, 'Body'),
     commander: field(_edna, 'Commander'),
     systemAddress: field(_edna, 'SystemAddress'),
+    highRes: bool.tryParse(field(_edna, 'HighRes') ?? '', caseSensitive: false),
   );
 }
 

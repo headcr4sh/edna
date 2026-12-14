@@ -164,8 +164,15 @@ const Map<String, String> frNavigation = {
   'reduced size, the original is on the server':
       'taille réduite, l’original est sur le serveur',
   'Original filename': 'Nom du fichier d’origine',
+  'HI-RES': 'HI-RES',
+  'High-resolution screenshot': 'Capture d’écran haute résolution',
   'System address': 'Adresse du système',
   'Body': 'Corps céleste',
+  'Open containing folder': 'Ouvrir le dossier contenant le fichier',
+  'Could not open the containing folder.':
+      'Impossible d’ouvrir le dossier contenant le fichier.',
+  'Could not drag the screenshot.':
+      'Impossible de faire glisser la capture d’écran.',
   'Delete screenshot?': 'Supprimer la capture d’écran ?',
   'This permanently deletes {file} from the game PC.':
       'Le fichier {file} sera définitivement supprimé du PC de jeu.',

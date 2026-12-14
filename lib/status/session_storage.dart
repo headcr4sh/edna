@@ -55,7 +55,7 @@ import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/camera/gallery.dart'
-    show GalleryEntry, galleryFile, picturesDirectory, scanGallery;
+    show GalleryEntry, picturesDirectory, scanGallery;
 import 'package:edna/camera/screenshot_converter.dart';
 import 'package:edna/news/local_news.dart'
     show LocalNewsState, LocalNewsTracker;
@@ -503,7 +503,12 @@ class SessionStorage with ChangeNotifier {
           EdnaAppSettings().mode == EdnaAppMode.client) {
         return;
       }
-      _setGallery(found);
+      // Local file identities can change even if the public metadata is
+      // identical. scanGallery reuses the entries of unchanged files.
+      if (!listEquals(gallery, found)) {
+        _galleryJson = null;
+        gallery = found;
+      }
     } on FileSystemException catch (error) {
       app.log(
         'Could not refresh the gallery',
@@ -528,18 +533,8 @@ class SessionStorage with ChangeNotifier {
               entry.bytes == selection['bytes'],
         )
         .firstOrNull;
-    if (selected == null ||
-        selected.modified == null ||
-        selected.bytes == null) {
-      return false;
-    }
-    final file = galleryFile(picturesDirectory(), selected.file);
+    final file = selected?.currentFile(picturesDirectory());
     if (file == null) return false;
-    final stat = file.statSync();
-    if (stat.size != selected.bytes ||
-        stat.modified.toUtc() != selected.modified) {
-      return false;
-    }
     file.deleteSync();
     await refreshGallery();
     return true;
@@ -876,7 +871,15 @@ class SessionStorage with ChangeNotifier {
 
   void _setFeed(final List<FeedEntry> value) {
     final last = value.isEmpty ? 0 : value.last.id;
-    if (last == _feedLastId && value.length == feed.length) return;
+    if (last == _feedLastId &&
+        value.length == feed.length &&
+        value.indexed.every(
+          (item) =>
+              item.$2.isConvertingScreenshot ==
+              feed[item.$1].isConvertingScreenshot,
+        )) {
+      return;
+    }
     _feedLastId = last;
     feed = value;
   }
@@ -1605,7 +1608,7 @@ class SessionStorage with ChangeNotifier {
 
   void _applyEvent(final PlayerJournalEventRecord event) {
     _anyEvent = true;
-    unawaited(screenshots.onJournalEvent(event, loading: _isLoading));
+    final conversion = screenshots.onJournalEvent(event, loading: _isLoading);
     // Sources which do not mark the end of the replay: the state is known
     // once the burst of the replay is over - not with its first events, the
     // game might have ended since.
@@ -1798,8 +1801,19 @@ class SessionStorage with ChangeNotifier {
     if (feedTracker.apply(
       event.rawJson,
       replayed: _isLoading || event.replayed || event.endsReplay,
+      convertingScreenshot: conversion != null,
     )) {
       _publish(_setFeed, () => _setFeed(feedTracker.entries));
+      if (conversion != null) {
+        final id = feedTracker.entries.last.id;
+        unawaited(
+          conversion.whenComplete(() {
+            if (!feedTracker.finishScreenshot(id)) return;
+            _setFeed(feedTracker.entries);
+            notifyListeners();
+          }),
+        );
+      }
       updated = true;
     }
     final said = chatLog.apply(event);

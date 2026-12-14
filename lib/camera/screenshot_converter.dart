@@ -77,7 +77,8 @@ final class ScreenshotConverter {
 
   void clearContext() => _names.clear();
 
-  /// Replay establishes who is flying and where. Only new photos trigger work.
+  /// Replay establishes who is flying and where. Returns the completion of a
+  /// live conversion when one starts.
   Future<void>? onJournalEvent(
     PlayerJournalEventRecord event, {
     bool loading = false,
@@ -90,24 +91,27 @@ final class ScreenshotConverter {
         EdnaAppSettings().mode != EdnaAppMode.server) {
       return null;
     }
-    return _onPhoto(shot);
+    final directory = _directory();
+    if (directory == null) return null;
+    if (shot != null && EdnaAppSettings().convertScreenshots) {
+      return _convertPhoto(directory, shot, _options);
+    }
+    unawaited(Future<void>.delayed(const Duration(seconds: 3), _refresh));
+    return null;
   }
 
-  Future<void> _onPhoto(JournalScreenshot? shot) async {
+  Future<void> _convertPhoto(
+    Directory directory,
+    JournalScreenshot shot,
+    _Options options,
+  ) async {
+    // The game can report the capture before it finishes writing the BMP.
+    final file = await _waitForBitmap(directory, shot.file);
     final settings = EdnaAppSettings();
-    final options = settings.convertScreenshots ? _options : null;
-    final directory = _directory();
-    if (directory == null) return;
-    if (options != null && shot != null) {
-      // The game can report the capture before it finishes writing the BMP.
-      final file = await _waitForBitmap(directory, shot.file);
-      if (file != null &&
-          settings.mode == EdnaAppMode.server &&
-          settings.convertScreenshots) {
-        await _enqueue(file, options, shot);
-      }
-    } else {
-      await Future<void>.delayed(const Duration(seconds: 3));
+    if (file != null &&
+        settings.mode == EdnaAppMode.server &&
+        settings.convertScreenshots) {
+      await _enqueue(file, options, shot);
     }
     await _refresh();
   }

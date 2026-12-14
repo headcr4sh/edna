@@ -120,7 +120,12 @@ String feedText(final FeedEntry entry) {
       'body': str('body'),
       'probes': str('probes'),
     }),
-    'screenshot' => [tr('Screenshot taken'), ?a['location']].join(' · '),
+    'screenshot' => [
+      entry.isConvertingScreenshot
+          ? tr('Converting screenshot…')
+          : tr('Screenshot taken'),
+      ?a['location'],
+    ].join(' · '),
     'directMessage' => tr('CMDR {from}: {text}', {
       'from': str('from'),
       'text': str('text'),

@@ -48,14 +48,54 @@ static gboolean copy_image(GtkWindow* window, FlValue* png) {
   return TRUE;
 }
 
-// Handles "edna/window": toggleFullscreen (F11 and the fullscreen button in
-// the app, see lib/window/fullscreen.dart) switches the window in and out of
-// fullscreen and answers with the new state.
+// Offer a file URI, so other applications get the encoded screenshot with
+// its original name and metadata. The drop target may only copy the file.
+static void drag_data_get_cb(GtkWidget*, GdkDragContext* context,
+                             GtkSelectionData* data, guint, guint, gpointer) {
+  auto* uri = static_cast<gchar*>(
+      g_object_get_data(G_OBJECT(context), "edna-photo-uri"));
+  if (uri == nullptr) return;
+  gchar* uris[] = {uri, nullptr};
+  gtk_selection_data_set_uris(data, uris);
+}
+
+static gboolean drag_file(GtkWidget* widget, const gchar* path) {
+  g_autofree gchar* uri = g_filename_to_uri(path, nullptr, nullptr);
+  if (uri == nullptr) return FALSE;
+  GdkWindow* window = gtk_widget_get_window(widget);
+  GdkSeat* seat = gdk_display_get_default_seat(gtk_widget_get_display(widget));
+  GdkDevice* pointer = seat ? gdk_seat_get_pointer(seat) : nullptr;
+  if (window == nullptr || pointer == nullptr) return FALSE;
+  GdkModifierType buttons = {};
+  gint x = 0, y = 0;
+  gdk_window_get_device_position(window, pointer, &x, &y, &buttons);
+  // The user may already have released the button during the channel call.
+  if (!(buttons & GDK_BUTTON1_MASK)) return TRUE;
+  GtkTargetList* targets = gtk_target_list_new(nullptr, 0);
+  gtk_target_list_add_uri_targets(targets, 0);
+  GdkDragContext* context = gtk_drag_begin_with_coordinates(
+      widget, targets, GDK_ACTION_COPY, GDK_BUTTON_PRIMARY, nullptr, x, y);
+  gtk_target_list_unref(targets);
+  if (context == nullptr) return FALSE;
+  g_object_set_data_full(G_OBJECT(context), "edna-photo-uri",
+                         g_steal_pointer(&uri), g_free);
+  gtk_drag_set_icon_name(context, "image-x-generic", 0, 0);
+  return TRUE;
+}
+
+static gboolean open_folder(GtkWindow* window, const gchar* path) {
+  g_autofree gchar* directory = g_path_get_dirname(path);
+  g_autofree gchar* uri = g_filename_to_uri(directory, nullptr, nullptr);
+  return uri && gtk_show_uri_on_window(window, uri, GDK_CURRENT_TIME, nullptr);
+}
+
+// Handles "edna/window" for fullscreen, gallery actions and quitting.
 static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
                              gpointer user_data) {
   GtkWindow* window = GTK_WINDOW(user_data);
   g_autoptr(FlMethodResponse) response = nullptr;
-  if (g_strcmp0(fl_method_call_get_name(call), "toggleFullscreen") == 0) {
+  const gchar* method = fl_method_call_get_name(call);
+  if (g_strcmp0(method, "toggleFullscreen") == 0) {
     GdkWindow* gdk_window = gtk_widget_get_window(GTK_WIDGET(window));
     gboolean fullscreen =
         gdk_window != nullptr &&
@@ -67,14 +107,30 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
     }
     g_autoptr(FlValue) result = fl_value_new_bool(!fullscreen);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
-  } else if (g_strcmp0(fl_method_call_get_name(call), "copyImage") == 0) {
+  } else if (g_strcmp0(method, "copyImage") == 0) {
     if (copy_image(window, fl_method_call_get_args(call))) {
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
     } else {
       response = FL_METHOD_RESPONSE(fl_method_error_response_new(
           "clipboard", "Could not copy image", nullptr));
     }
-  } else if (g_strcmp0(fl_method_call_get_name(call), "quit") == 0) {
+  } else if (g_strcmp0(method, "dragFile") == 0 ||
+             g_strcmp0(method, "revealFile") == 0) {
+    FlValue* arg = fl_method_call_get_args(call);
+    const gchar* path = fl_value_get_type(arg) == FL_VALUE_TYPE_STRING
+                            ? fl_value_get_string(arg)
+                            : nullptr;
+    const bool drag = g_strcmp0(method, "dragFile") == 0;
+    if (path && g_path_is_absolute(path) &&
+        g_file_test(path, G_FILE_TEST_IS_REGULAR) &&
+        (drag ? drag_file(GTK_WIDGET(window), path)
+              : open_folder(window, path))) {
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    } else {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "file", "Could not access screenshot", nullptr));
+    }
+  } else if (g_strcmp0(method, "quit") == 0) {
     // The desktop does not let E.D.N.A. run in the background.
     g_application_quit(g_application_get_default());
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
@@ -215,6 +271,8 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  g_signal_connect(window, "drag-data-get", G_CALLBACK(drag_data_get_cb),
+                   nullptr);
   // Before the Flutter view: it handles "delete-event" too (as an exit
   // request to the app, which then quits), and the first handler that
   // returns TRUE ends the emission.

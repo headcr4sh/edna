@@ -1,15 +1,67 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <ole2.h>
+#include <shlobj.h>
 #include <wincodec.h>
 #include <wrl/client.h>
 
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
+
+// Use Explorer's data object so drop targets receive the actual file,
+// including its original name, encoding and metadata.
+static HRESULT DragPhoto(HWND view, PCIDLIST_ABSOLUTE file) {
+  Microsoft::WRL::ComPtr<IShellFolder> folder;
+  PCUITEMID_CHILD child = nullptr;
+  HRESULT hr = SHBindToParent(file, IID_PPV_ARGS(&folder), &child);
+  if (FAILED(hr)) return hr;
+  Microsoft::WRL::ComPtr<IDataObject> data;
+  hr = folder->GetUIObjectOf(view, 1, &child, IID_IDataObject, nullptr,
+                             reinterpret_cast<void**>(data.GetAddressOf()));
+  if (FAILED(hr)) return hr;
+
+  // The press may already be over by the time the platform call arrives.
+  if (GetCapture() != view || GetKeyState(VK_LBUTTON) >= 0) {
+    return DRAGDROP_S_CANCEL;
+  }
+  // OLE consumes the eventual mouse-up. End the Flutter view's capture now
+  // so another drag can start even when this drop happens outside the app.
+  POINT cursor{};
+  GetCursorPos(&cursor);
+  ScreenToClient(view, &cursor);
+  SendMessageW(view, WM_LBUTTONUP, 0, MAKELPARAM(cursor.x, cursor.y));
+  DWORD effect = DROPEFFECT_NONE;
+  return SHDoDragDrop(view, data.Get(), nullptr, DROPEFFECT_COPY, &effect);
+}
+
+static bool ShowPhotoInShell(HWND view, const std::string& path, bool drag) {
+  if (path.empty() || path.find('\0') != std::string::npos) return false;
+  const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                        path.c_str(), -1, nullptr, 0);
+  if (!count) return false;
+  std::wstring name(count, L'\0');
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path.c_str(), -1,
+                           name.data(), count)) {
+    return false;
+  }
+  // The runner already uses an STA. Enable OLE for this shell operation.
+  if (FAILED(OleInitialize(nullptr))) return false;
+  PIDLIST_ABSOLUTE file = nullptr;
+  HRESULT hr = SHParseDisplayName(name.c_str(), nullptr, &file, 0, nullptr);
+  if (SUCCEEDED(hr)) {
+    hr = drag ? DragPhoto(view, file)
+              : SHOpenFolderAndSelectItems(file, 0, nullptr, 0);
+    CoTaskMemFree(file);
+  }
+  OleUninitialize();
+  return SUCCEEDED(hr);
+}
 
 // Decode straight into a top-down clipboard DIB. This also lets applications
 // that only understand Windows bitmap formats paste the screenshot.
@@ -99,6 +151,17 @@ bool FlutterWindow::OnCreate() {
                  result) {
         if (call.method_name() == "toggleFullscreen") {
           result->Success(flutter::EncodableValue(ToggleFullscreen()));
+        } else if (call.method_name() == "dragFile" ||
+                   call.method_name() == "revealFile") {
+          const auto* path = std::get_if<std::string>(call.arguments());
+          const bool drag = call.method_name() == "dragFile";
+          HWND view = flutter_controller_->view()->GetNativeWindow();
+          if (path && ShowPhotoInShell(view, *path, drag)) {
+            result->Success();
+          } else {
+            result->Error("file", drag ? "Could not drag file"
+                                       : "Could not reveal file");
+          }
         } else if (call.method_name() == "copyImage") {
           const auto* png = std::get_if<std::vector<uint8_t>>(call.arguments());
           if (png && CopyPngToClipboard(GetHandle(), *png)) {

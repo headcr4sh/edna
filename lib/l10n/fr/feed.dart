@@ -7,6 +7,7 @@ const Map<String, String> frFeed = {
       'Rien de notable ne s’est encore produit pendant cette session.',
   'Feed on this device': 'Fil sur cet appareil',
   'Toast': 'Pop-up',
+  'Converting screenshot…': 'Conversion de la capture d’écran…',
   'Screenshot taken': 'Capture d’écran effectuée',
   'Interdicted by {by}': 'Intercepté par {by}',
   'Interdicted': 'Intercepté',

@@ -92,22 +92,23 @@ void main() {
     (ScreenshotFormat.webp, 'webp'),
   ]) {
     test(
-      'manual $suffix preserves pixels, date and journal association',
+      'manual $suffix preserves pixels, date and high-res journal metadata',
       () async {
         final when = taken.add(const Duration(seconds: 2));
-        final original = bitmap('Photo.BMP', at: when);
+        const originalName = 'HighResScreenShot_2026-12-09_20-12-22.BMP';
+        final original = bitmap(originalName, at: when);
         file('Journal.2026-12-09T200001.01.log').writeAsStringSync(
           '{"event":"Commander","Name":"Étoile & Co"}\n'
           '{"event":"Location","StarSystem":"Sol","SystemAddress":9007199254740993}\n',
         );
-        record('Photo.BMP');
+        record(originalName);
         settings.screenshotFormat = format;
         expect(settings.convertScreenshots, isFalse);
         await converter.convertExisting();
         expect(converter.progress.value!.converted, 1);
         expect(refreshed, 1);
         expect(original.existsSync(), isFalse);
-        expect(file('originals/Photo.BMP').readAsBytesSync(), bmp());
+        expect(file('originals/$originalName').readAsBytesSync(), bmp());
         final target = file('$stem.$suffix');
         expect(target.lastModifiedSync().toUtc(), when);
         final bytes = target.readAsBytesSync();
@@ -132,7 +133,9 @@ void main() {
           photo.toJson(),
         );
         expect(photo.caption, 'Earth');
-        expect(photo.originalFile, 'Photo.BMP');
+        expect((await readScreenshotMetadata(target))?.highRes, isTrue);
+        expect(photo.highRes, isTrue);
+        expect(photo.originalFile, originalName);
         expect(photo.commander, 'Étoile & Co');
         expect(photo.systemAddress, '9007199254740993');
         expect(photo.system, 'Sol');
@@ -149,7 +152,8 @@ void main() {
             .setLastModifiedSync(DateTime.utc(2025));
         final copy = (await scanGallery(root)).single;
         expect(copy.at, taken);
-        expect(copy.originalFile, 'Photo.BMP');
+        expect(copy.highRes, isTrue);
+        expect(copy.originalFile, originalName);
         expect(copy.commander, 'Étoile & Co');
         expect(copy.systemAddress, '9007199254740993');
         expect(copy.caption, 'Earth');
@@ -422,7 +426,9 @@ void main() {
       2,
     );
     expect(file('$stem.webp').readAsBytesSync(), expected.readAsBytesSync());
-    expect((await readScreenshotMetadata(file('$stem.webp')))?.body, 'Earth');
+    final metadata = await readScreenshotMetadata(file('$stem.webp'));
+    expect(metadata?.body, 'Earth');
+    expect(metadata?.highRes, isFalse);
     settings.screenshotFormat = ScreenshotFormat.jpeg;
     await converter.convertExisting();
     writeScreenshot(
@@ -488,9 +494,17 @@ void main() {
       final source = _Journal();
       final check = SessionStorage.gameProcessCheck;
       SessionStorage.gameProcessCheck = () async => true;
+      final converting = Completer<void>();
       final observed = Completer<void>();
       void inspect() {
+        final shot = session.feed
+            .where((e) => e.kind == 'screenshot')
+            .lastOrNull;
+        if (!converting.isCompleted && shot?.isConvertingScreenshot == true) {
+          converting.complete();
+        }
         if (!observed.isCompleted &&
+            shot?.isConvertingScreenshot == false &&
             session.gallery.any((p) => p.file == '$stem-2.png')) {
           observed.complete();
         }
@@ -525,9 +539,17 @@ void main() {
           ..endsReplay = true,
       );
       await Future<void>.delayed(Duration.zero);
-      fresh.writeAsBytesSync(bmp());
       source.events.add(_photo('new.bmp'));
+      await converting.future.timeout(const Duration(seconds: 5));
+      final screenshot = session.feed
+          .where((e) => e.kind == 'screenshot')
+          .single;
+      expect(screenshot.isConvertingScreenshot, isTrue);
+      fresh.writeAsBytesSync(bmp());
       await observed.future.timeout(const Duration(seconds: 5));
+      final finished = session.feed.where((e) => e.kind == 'screenshot').single;
+      expect(finished.id, screenshot.id);
+      expect(finished.isConvertingScreenshot, isFalse);
       expect(
         session.gallery.map((p) => p.file),
         unorderedEquals(['old.bmp', '$stem-2.png']),

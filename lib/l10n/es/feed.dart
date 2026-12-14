@@ -7,6 +7,7 @@ const Map<String, String> esFeed = {
       'Aún no ha pasado nada destacable en esta sesión.',
   'Feed on this device': 'Feed en este dispositivo',
   'Toast': 'Aviso emergente',
+  'Converting screenshot…': 'Convirtiendo captura de pantalla…',
   'Screenshot taken': 'Captura de pantalla realizada',
   'Interdicted by {by}': 'Interdicción de {by}',
   'Interdicted': 'Interdicción',

@@ -6,6 +6,7 @@ const Map<String, String> deFeed = {
       'In dieser Sitzung ist noch nichts Wichtiges passiert.',
   'Feed on this device': 'Ereignisse auf diesem Gerät',
   'Toast': 'Einblenden',
+  'Converting screenshot…': 'Screenshot wird konvertiert…',
   'Screenshot taken': 'Screenshot aufgenommen',
   'Interdicted by {by}': 'Abgefangen von {by}',
   'Interdicted': 'Abgefangen',

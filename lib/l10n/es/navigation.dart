@@ -165,8 +165,15 @@ const Map<String, String> esNavigation = {
   'reduced size, the original is on the server':
       'tamaño reducido, el original está en el servidor',
   'Original filename': 'Nombre de archivo original',
+  'HI-RES': 'HI-RES',
+  'High-resolution screenshot': 'Captura de pantalla de alta resolución',
   'System address': 'Dirección del sistema',
   'Body': 'Cuerpo celeste',
+  'Open containing folder': 'Abrir la carpeta del archivo',
+  'Could not open the containing folder.':
+      'No se ha podido abrir la carpeta del archivo.',
+  'Could not drag the screenshot.':
+      'No se ha podido arrastrar la captura de pantalla.',
   'Delete screenshot?': '¿Eliminar la captura de pantalla?',
   'This permanently deletes {file} from the game PC.':
       'Se eliminará {file} de forma permanente del PC de juego.',

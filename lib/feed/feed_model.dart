@@ -47,6 +47,9 @@ final class FeedEntry {
   /// The details: names, amounts, ...
   final Map<String, Object?> args;
 
+  bool get isConvertingScreenshot =>
+      kind == 'screenshot' && args['converting'] == true;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'at': at.toUtc().toIso8601String(),

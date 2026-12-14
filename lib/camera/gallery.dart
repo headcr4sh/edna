@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:edna/camera/screenshot_journal.dart' show screenshotTime;
+import 'package:edna/camera/screenshot_journal.dart'
+    show isHighResScreenshotFilename, screenshotTime;
 import 'package:edna/camera/screenshot_metadata.dart';
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -19,6 +20,7 @@ class GalleryEntry {
     this.originalFile,
     this.commander,
     this.systemAddress,
+    this._highRes,
     this.modified,
     this._source,
     this.width,
@@ -39,8 +41,13 @@ class GalleryEntry {
 
   /// Read from the image's embedded XMP packet, including on a fresh start.
   final String? originalFile, system, body, commander, systemAddress;
+  final bool? _highRes;
 
   String get caption => body ?? system ?? file;
+
+  /// Older conversions still have their original BMP name in the XMP packet.
+  bool get highRes =>
+      _highRes ?? isHighResScreenshotFilename(originalFile ?? file);
 
   bool get hasCaptureDetails =>
       originalFile != null ||
@@ -48,6 +55,21 @@ class GalleryEntry {
       system != null ||
       systemAddress != null ||
       body != null;
+
+  /// Resolve the file again before acting on an open photo. The game may
+  /// already have reused the same name for a different screenshot.
+  File? currentFile(Directory? directory) {
+    if (modified == null || bytes == null) return null;
+    final photo = galleryFile(directory, file);
+    if (photo == null) return null;
+    final stat = photo.statSync();
+    if (stat.size != bytes ||
+        stat.modified.toUtc() != modified ||
+        (_source != null && _source != (photo.absolute.path, stat.changed))) {
+      return null;
+    }
+    return photo;
+  }
 
   Map<String, Object?> toJson() => {
     'file': file,
@@ -57,6 +79,7 @@ class GalleryEntry {
     'originalFile': ?originalFile,
     'commander': ?commander,
     'systemAddress': ?systemAddress,
+    'highRes': highRes,
     'modified': ?modified?.toUtc().toIso8601String(),
     'width': ?width,
     'height': ?height,
@@ -75,6 +98,7 @@ class GalleryEntry {
       originalFile: json['originalFile'] as String?,
       commander: json['commander'] as String?,
       systemAddress: json['systemAddress'] as String?,
+      highRes: json['highRes'] as bool?,
       modified: DateTime.tryParse('${json['modified']}'),
       width: json['width'] as int?,
       height: json['height'] as int?,
@@ -195,6 +219,7 @@ Future<List<GalleryEntry>> scanGallery(
           originalFile: metadata?.originalFile,
           commander: metadata?.commander,
           systemAddress: metadata?.systemAddress,
+          highRes: metadata?.highRes,
           source: source,
           modified: modified,
           bytes: stat.size,

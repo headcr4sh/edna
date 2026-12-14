@@ -73,6 +73,8 @@ The converted photo keeps the BMP's modification time. Names such as `2026-12-14
 
 Conversion embeds [XMP metadata](https://developer.adobe.com/xmp/docs/xmp-specifications/) in PNG, JPEG and WebP files. This includes the original filename and UTC capture time, plus the commander name, system, system address and body when available in the journal. **Sharing the file also shares these details.** The gallery reads them directly from the photo, even after a rename. If the capture time is missing, it uses the timestamp in the filename or the file's modification time.
 
+On the game PC, drag a gallery thumbnail or an open photo into another application to share the original file, including its metadata. When zoomed in, dragging pans the photo. Right-click a photo and choose **Open containing folder** to find it in your file manager.
+
 **Copy** puts only the pixels on the clipboard, at full resolution on the game PC or up to 1920 pixels wide on a paired device. Confirming **Delete** removes the selected file on the game PC. Archived BMPs remain untouched. Screenshot notifications can be muted under **Comms > Feed**.
 
 ## Building

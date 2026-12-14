@@ -18,6 +18,15 @@ DateTime? screenshotTime(String filename) {
   return time != null && _stamp(time) == stamp ? time : null;
 }
 
+final _highResFilename = RegExp(
+  r'^HighResScreenShot_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.bmp$',
+  caseSensitive: false,
+);
+
+/// Whether the game's original filename identifies a high-resolution capture.
+bool isHighResScreenshotFilename(String filename) =>
+    _highResFilename.hasMatch(filename);
+
 final _invalid = RegExp(r'[\s\x00-\x1f<>:"/\\|?*]');
 String? _text(Object? value) =>
     value is String && value.trim().isNotEmpty ? value.trim() : null;

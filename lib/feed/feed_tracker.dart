@@ -40,7 +40,11 @@ class FeedTracker {
 
   /// Takes the journal event [json] into account; returns whether an entry
   /// was added.
-  bool apply(final Map<String, dynamic> json, {final bool replayed = false}) {
+  bool apply(
+    final Map<String, dynamic> json, {
+    final bool replayed = false,
+    final bool convertingScreenshot = false,
+  }) {
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
     String? s(final String key) {
@@ -240,6 +244,7 @@ class FeedTracker {
       case 'Screenshot' when !replayed:
         return add('screenshot', FeedCategory.camera, FeedSeverity.success, {
           'location': ?s('Body') ?? s('System'),
+          if (convertingScreenshot) 'converting': true,
         });
       case 'ReceiveText':
         if (json['Channel'] != 'player') return false;
@@ -402,6 +407,22 @@ class FeedTracker {
           added;
     }
     return added;
+  }
+
+  /// Complete the existing notice without adding another feed entry.
+  bool finishScreenshot(int id) {
+    final index = _entries.lastIndexWhere((e) => e.id == id);
+    if (index < 0 || !_entries[index].isConvertingScreenshot) return false;
+    final entry = _entries[index];
+    _entries[index] = FeedEntry(
+      id: entry.id,
+      at: entry.at,
+      kind: entry.kind,
+      category: entry.category,
+      severity: entry.severity,
+      args: {...entry.args}..remove('converting'),
+    );
+    return true;
   }
 
   bool _repeats(final String kind, final DateTime at) {

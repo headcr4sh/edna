@@ -16,6 +16,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show BrowserContextMenu;
 import 'package:material_ui/material_ui.dart';
 
@@ -221,29 +222,60 @@ class _Tile extends StatelessWidget {
     child: RawTooltip(
       semanticsTooltip: null,
       triggerMode: TooltipTriggerMode.manual,
+      enableTapToDismiss: false,
       hoverDelay: const Duration(milliseconds: 350),
-      ignorePointer: true,
+      dismissDelay: const Duration(milliseconds: 250),
       positionDelegate: (p) => positionDependentBox(
         size: p.overlaySize,
         childSize: p.tooltipSize,
         target: p.target,
-        verticalOffset: p.targetSize.height / 2 + 6,
+        verticalOffset: p.targetSize.height / 2,
         preferBelow: true,
       ),
       tooltipBuilder: (context, animation) =>
           FadeTransition(opacity: animation, child: _PhotoTooltip(entry)),
       child: InkWell(
         key: ValueKey('photo-${entry.file}'),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (final context) =>
-                PhotoViewer(entry: entry, source: source, actions: actions),
-          ),
-        ),
+        onTap: () {
+          RawTooltip.dismissAllToolTips();
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (final context) =>
+                  PhotoViewer(entry: entry, source: source, actions: actions),
+            ),
+          );
+        },
         child: Stack(
           fit: StackFit.expand,
           children: [
             Photo(entry: entry, source: source, width: 480),
+            if (entry.highRes)
+              Positioned(
+                top: 5,
+                right: 5,
+                child: Semantics(
+                  label: tr('High-resolution screenshot'),
+                  excludeSemantics: true,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: EdnaTheme.panelBg,
+                      border: Border.all(color: EdnaTheme.orange),
+                    ),
+                    child: Text(
+                      tr('HI-RES'),
+                      style: TextStyle(
+                        color: EdnaTheme.orange,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             Positioned(
               left: 0,
               right: 0,
@@ -266,49 +298,89 @@ class _Tile extends StatelessWidget {
   );
 }
 
-class _PhotoTooltip extends StatelessWidget {
+class _PhotoTooltip extends StatefulWidget {
   const _PhotoTooltip(this.entry);
 
   final GalleryEntry entry;
 
   @override
+  State<_PhotoTooltip> createState() => _PhotoTooltipState();
+}
+
+class _PhotoTooltipState extends State<_PhotoTooltip> {
+  final _horizontalScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _horizontalScroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final entry = widget.entry;
     final theme = Theme.of(context).textTheme;
     final details = entry.dimensionsAndSize;
-    return Material(
-      color: EdnaTheme.panelBg,
-      shape: EdnaTheme.panelShape(cut: 6, color: EdnaTheme.orange, holo: false),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
+    Text line(String value, TextStyle? style) =>
+        Text(value, style: style, softWrap: false, maxLines: 1);
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Material(
+        color: EdnaTheme.panelBg,
+        shape: EdnaTheme.panelShape(
+          cut: 6,
+          color: EdnaTheme.orange,
+          holo: false,
+        ),
+        clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
           primary: false,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Text(entry.file, style: theme.titleSmall),
-              if (entry.hasCaptureDetails) ...[
-                if (details.isNotEmpty) Text(details, style: theme.labelMedium),
-                Table(
-                  defaultColumnWidth: const IntrinsicColumnWidth(),
-                  children: [
-                    for (final (label, value) in entry.captureDetails)
-                      TableRow(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 14, top: 2),
-                            child: Text(label, style: theme.bodySmall),
+          // Lay out all text at its natural width. Scroll when a line is
+          // longer than the viewport, without wrapping or losing any data.
+          child: Scrollbar(
+            controller: _horizontalScroll,
+            thumbVisibility: true,
+            thickness: 4,
+            child: SingleChildScrollView(
+              controller: _horizontalScroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  line(entry.file, theme.titleSmall),
+                  if (entry.highRes)
+                    line(tr('High-resolution screenshot'), theme.labelMedium),
+                  if (entry.hasCaptureDetails) ...[
+                    if (details.isNotEmpty) line(details, theme.labelMedium),
+                    Table(
+                      defaultColumnWidth: const IntrinsicColumnWidth(),
+                      children: [
+                        for (final (label, value) in entry.captureDetails)
+                          TableRow(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  right: 14,
+                                  top: 2,
+                                ),
+                                child: line(label, theme.bodySmall),
+                              ),
+                              line(value, theme.bodyMedium),
+                            ],
                           ),
-                          Text(value, style: theme.bodyMedium),
-                        ],
-                      ),
-                  ],
-                ),
-              ] else
-                Text(formatDateTime(entry.modified ?? entry.at, seconds: true)),
-            ],
+                      ],
+                    ),
+                  ] else
+                    line(
+                      formatDateTime(entry.modified ?? entry.at, seconds: true),
+                      theme.bodyMedium,
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -316,7 +388,7 @@ class _PhotoTooltip extends StatelessWidget {
   }
 }
 
-enum _Action { copy, delete }
+enum _Action { copy, reveal, delete }
 
 /// A secondary click or a long press on either the tile or the open photo.
 class _PhotoMenu extends StatelessWidget {
@@ -326,6 +398,7 @@ class _PhotoMenu extends StatelessWidget {
     required this.actions,
     required this.child,
     this.closeOnDelete = false,
+    this.canDrag = true,
   });
 
   final GalleryEntry entry;
@@ -333,16 +406,45 @@ class _PhotoMenu extends StatelessWidget {
   final GalleryActions actions;
   final Widget child;
   final bool closeOnDelete;
+  final bool canDrag;
 
   @override
   Widget build(final BuildContext context) => GestureDetector(
+    supportedDevices: const {PointerDeviceKind.mouse},
     behavior: HitTestBehavior.opaque,
     onSecondaryTapUp: (details) => _open(context, details.globalPosition),
-    onLongPressStart: (details) => _open(context, details.globalPosition),
-    child: child,
+    onPanStart: canDrag && actions.canUseFiles ? (_) => _drag(context) : null,
+    // Holding the mouse button before dragging must not open the touch menu.
+    child: GestureDetector(
+      supportedDevices: const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+      },
+      behavior: HitTestBehavior.opaque,
+      onLongPressStart: (details) => _open(context, details.globalPosition),
+      child: child,
+    ),
   );
 
+  Future<void> _drag(BuildContext context) async {
+    RawTooltip.dismissAllToolTips();
+    try {
+      await actions.drag(entry);
+    } on Object {
+      if (!context.mounted) return;
+      _feedback(context, tr('Could not drag the screenshot.'));
+    }
+  }
+
+  void _feedback(BuildContext context, String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _open(final BuildContext context, final Offset pointer) async {
+    RawTooltip.dismissAllToolTips();
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final action = await showMenu<_Action>(
@@ -359,6 +461,17 @@ class _PhotoMenu extends StatelessWidget {
             children: [const Icon(Icons.copy), Text(tr('Copy'))],
           ),
         ),
+        if (actions.canUseFiles)
+          PopupMenuItem(
+            value: _Action.reveal,
+            child: Row(
+              spacing: 12,
+              children: [
+                const Icon(Icons.folder_open),
+                Flexible(child: Text(tr('Open containing folder'))),
+              ],
+            ),
+          ),
         if (actions.canDelete)
           PopupMenuItem(
             value: _Action.delete,
@@ -399,23 +512,19 @@ class _PhotoMenu extends StatelessWidget {
       if (confirmed != true || !context.mounted) return;
     }
 
-    void feedback(final String message) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
-      }
-    }
-
     try {
       if (action == _Action.copy) {
         final file = source.localFile(entry.file);
         await actions.copy(entry, file, () => source.thumbnail(entry, 1920));
-        feedback(
+        if (!context.mounted) return;
+        _feedback(
+          context,
           file == null
               ? tr('Preview copied to clipboard.')
               : tr('Image copied to clipboard.'),
         );
+      } else if (action == _Action.reveal) {
+        await actions.reveal(entry);
       } else {
         await actions.delete(entry);
         if (closeOnDelete &&
@@ -425,11 +534,12 @@ class _PhotoMenu extends StatelessWidget {
         }
       }
     } on Object {
-      feedback(
-        action == _Action.copy
-            ? tr('Could not copy the image.')
-            : tr('Could not delete the screenshot.'),
-      );
+      if (!context.mounted) return;
+      _feedback(context, switch (action) {
+        _Action.copy => tr('Could not copy the image.'),
+        _Action.reveal => tr('Could not open the containing folder.'),
+        _Action.delete => tr('Could not delete the screenshot.'),
+      });
     }
   }
 }
@@ -496,7 +606,7 @@ class Photo extends StatelessWidget {
 }
 
 /// One photo, large.
-class PhotoViewer extends StatelessWidget {
+class PhotoViewer extends StatefulWidget {
   const PhotoViewer({
     super.key,
     required this.entry,
@@ -509,7 +619,22 @@ class PhotoViewer extends StatelessWidget {
   final GalleryActions actions;
 
   @override
+  State<PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<PhotoViewer> {
+  final _transform = TransformationController();
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(final BuildContext context) {
+    final entry = widget.entry;
+    final source = widget.source;
     final local = source.localFile(entry.file) != null;
     final theme = Theme.of(context).textTheme;
     final details = entry.dimensionsAndSize;
@@ -526,12 +651,19 @@ class PhotoViewer extends StatelessWidget {
       body: Column(
         children: [
           Expanded(
-            child: _PhotoMenu(
-              entry: entry,
-              source: source,
-              actions: actions,
-              closeOnDelete: true,
-              child: InteractiveViewer(
+            child: InteractiveViewer(
+              transformationController: _transform,
+              child: ValueListenableBuilder(
+                valueListenable: _transform,
+                builder: (context, transform, child) => _PhotoMenu(
+                  entry: entry,
+                  source: source,
+                  actions: widget.actions,
+                  closeOnDelete: true,
+                  // A zoomed photo still needs the drag gesture for panning.
+                  canDrag: local && transform.getMaxScaleOnAxis() <= 1.000001,
+                  child: child!,
+                ),
                 child: Center(
                   child: Photo(
                     entry: entry,

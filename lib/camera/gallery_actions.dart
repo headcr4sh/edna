@@ -8,14 +8,29 @@ import 'package:edna/camera/image_clipboard.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 
-/// Both the grid and viewer copy to the local clipboard and delete only
-/// the selected file on the game PC.
+/// File, clipboard and deletion actions shared by the grid and viewer.
 class GalleryActions {
   const GalleryActions();
 
+  static const _window = MethodChannel('edna/window');
+
   bool get _local => EdnaAppSettings().mode == EdnaAppMode.server;
   bool get canDelete => _local || RemoteData.instance.remote != null;
+
+  /// Only the game PC has the actual files. Never export a client's preview.
+  bool get canUseFiles => !kIsWeb && currentPlatformIsDesktop() && _local;
+
+  Future<void> drag(GalleryEntry entry) => _useFile('dragFile', entry);
+  Future<void> reveal(GalleryEntry entry) => _useFile('revealFile', entry);
+
+  Future<void> _useFile(String method, GalleryEntry entry) async {
+    final file = canUseFiles ? entry.currentFile(picturesDirectory()) : null;
+    if (file == null) throw StateError('The selected photo is unavailable');
+    await _window.invokeMethod<void>(method, file.absolute.path);
+  }
 
   Future<void> copy(
     GalleryEntry entry,

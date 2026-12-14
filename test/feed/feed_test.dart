@@ -427,4 +427,57 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     expect(find.text('Shields down'), findsNothing);
   });
+
+  testWidgets('converting screenshot toasts follow their own completion', (
+    tester,
+  ) async {
+    final feed = ValueNotifier<List<FeedEntry>>(const []);
+    final tracker = FeedTracker();
+    void publish() {
+      feed.value = FeedEntry.listFromJson(
+        jsonDecode(jsonEncode(tracker.entries.map((e) => e.toJson()).toList())),
+      );
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FeedToasts(
+          feed: feed,
+          now: () => DateTime.utc(2026, 12, 8, 12),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    tracker.apply(
+      ev('Screenshot', {'Body': 'Earth'}),
+      convertingScreenshot: true,
+    );
+    tracker.apply(
+      ev('Screenshot', {'Body': 'Mars'}),
+      convertingScreenshot: true,
+    );
+    final (first, second) = (tracker.entries.first.id, tracker.entries.last.id);
+    for (var i = 0; i < 4; i++) {
+      tracker.apply(ev('ShieldState', {'ShieldsUp': true}));
+    }
+    publish();
+    await tester.pump(const Duration(seconds: 12));
+    final earth = find.text('Converting screenshot… · Earth');
+    final mars = find.text('Converting screenshot… · Mars');
+    expect(earth, findsOneWidget);
+    expect(mars, findsOneWidget);
+
+    expect(tracker.finishScreenshot(first), isTrue);
+    publish();
+    await tester.pump();
+    expect(earth, findsNothing);
+    expect(mars, findsOneWidget);
+    expect(find.textContaining('Screenshot taken'), findsNothing);
+
+    expect(tracker.finishScreenshot(second), isTrue);
+    publish();
+    await tester.pump();
+    expect(mars, findsNothing);
+    expect(tracker.entries.where((e) => e.kind == 'screenshot').length, 2);
+  });
 }

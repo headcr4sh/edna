@@ -65,7 +65,17 @@ class _Source implements PhotoSource {
 
 class _Actions implements GalleryActions {
   final copied = <String>[], deleted = <String>[];
+  final dragged = <String>[], revealed = <String>[];
   bool failDelete = false;
+
+  @override
+  bool canUseFiles = true;
+
+  @override
+  Future<void> drag(GalleryEntry entry) async => dragged.add(entry.file);
+
+  @override
+  Future<void> reveal(GalleryEntry entry) async => revealed.add(entry.file);
 
   @override
   bool get canDelete => true;
@@ -141,6 +151,36 @@ void main() {
     expect(galleryFile(root, 'a.txt'), isNull);
     expect(galleryFile(root, 'missing.png'), isNull);
   });
+
+  test(
+    'high-res metadata and original BMP names survive a gallery round trip',
+    () async {
+      const highResBmp = 'HighResScreenShot_2026-12-14_15-24-21.BMP';
+      File('${root.path}/$highResBmp').writeAsBytesSync(bmp());
+      File('${root.path}/Screenshot_0052.bmp').writeAsBytesSync(bmp());
+      final gallery = {
+        for (final entry in await scanGallery(root)) entry.file: entry,
+      };
+      expect(gallery[highResBmp]!.highRes, isTrue);
+      expect(gallery['Screenshot_0052.bmp']!.highRes, isFalse);
+      final legacy = GalleryEntry.tryFromJson({
+        'file': 'copied.webp',
+        'at': '2026-12-14T15:24:19Z',
+        'originalFile': highResBmp,
+      })!;
+      expect(legacy.highRes, isTrue);
+      final tagged = {...legacy.toJson(), 'file': 'renamed.webp'}
+        ..remove('originalFile');
+      expect(GalleryEntry.tryFromJson(tagged)!.highRes, isTrue);
+      expect(
+        GalleryEntry.tryFromJson({
+          ...legacy.toJson(),
+          'highRes': false,
+        })!.highRes,
+        isFalse,
+      );
+    },
+  );
 
   test('the filename dates a converted photo even if copied later', () async {
     final old = File('${root.path}/2026-02-14T215912-Sol_1.bmp')
@@ -302,11 +342,15 @@ void main() {
     addTearDown(() => timeDisplay = old);
     timeDisplay = TimeDisplay.game;
     const name = '2026-01-02T010000-Long_filename_without_metadata.png';
+    const converted = '2026-01-02T010203-Phroea_Phio_RM-U_b20-1_A_1.png';
+    await tester.binding.setSurfaceSize(const Size(1000, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final entries = [
       GalleryEntry(
-        file: 'a.png',
+        file: converted,
         at: DateTime.utc(2026, 1, 2, 1, 2, 3),
         originalFile: 'Screenshot_0042.bmp',
+        highRes: true,
         commander: 'Avery',
         system: 'Sol',
         systemAddress: '18446744073709551615',
@@ -336,13 +380,28 @@ void main() {
     Finder showing(String text) =>
         find.textContaining(text, findRichText: true);
     expect(showing('Avery'), findsNothing);
-    await hover('a.png');
+    expect(find.text('HI-RES'), findsOneWidget);
+    await hover(converted);
+    expect(find.text('High-resolution screenshot'), findsOneWidget);
     expect(showing('3312-01-02 01:02:03'), findsOneWidget);
     expect(showing('Screenshot_0042.bmp'), findsOneWidget);
     expect(showing('Avery'), findsOneWidget);
     expect(showing('Sol'), findsOneWidget);
     expect(showing('18446744073709551615'), findsOneWidget);
     expect(showing('Earth'), findsNWidgets(2)); // Caption and tooltip.
+    final scroll = find.ancestor(
+      of: find.text('Avery'),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+      ),
+    );
+    expect(tester.getSize(scroll).width, greaterThan(400));
+    for (final content in [converted, 'Original filename', 'Avery']) {
+      final text = tester.widget<Text>(find.text(content));
+      expect(text.softWrap, isFalse);
+      expect(text.maxLines, 1);
+    }
     await mouse.moveTo(Offset.zero);
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -351,6 +410,24 @@ void main() {
     expect(showing('3312-03-04 05:06:07'), findsOneWidget);
     expect(showing('3312-01-02 01:00:00'), findsNothing);
     expect(showing('Avery'), findsNothing);
+    await mouse.moveTo(Offset.zero);
+    await tester.binding.setSurfaceSize(const Size(320, 620));
+    await tester.pumpAndSettle();
+    await hover(converted);
+    expect(tester.getSize(scroll).width, lessThan(320));
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: scroll, matching: find.byType(Scrollable)),
+    );
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    await mouse.moveTo(tester.getCenter(scroll));
+    await tester.pumpAndSettle();
+    expect(scroll, findsOneWidget);
+    final titleLeft = tester.getTopLeft(find.text(converted)).dx;
+    await tester.drag(scroll, const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(scrollable.position.pixels, greaterThan(0));
+    expect(tester.getTopLeft(find.text(converted)).dx, lessThan(titleLeft));
+    expect(tester.takeException(), isNull);
     await mouse.removePointer();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
@@ -377,6 +454,74 @@ void main() {
     expect(find.text('System address'), findsNothing);
     expect(find.text('Body'), findsNothing);
     expect(find.text('Sol 1'), findsNothing);
+  });
+
+  testWidgets('drag files and open their folder from either view', (
+    tester,
+  ) async {
+    final file = File('${root.path}/a.webp')..writeAsBytesSync(bmp());
+    final actions = _Actions();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalleryView(
+            entries: [GalleryEntry(file: 'a.webp', at: DateTime.utc(2026))],
+            source: _Source(file: file),
+            actions: actions,
+          ),
+        ),
+      ),
+    );
+    final tile = find.byKey(const ValueKey('photo-a.webp'));
+    Future<void> drag(Finder target) async {
+      final mouse = await tester.startGesture(
+        tester.getCenter(target),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await mouse.moveBy(const Offset(35, 18));
+      await mouse.moveBy(const Offset(32, 24));
+      await mouse.up();
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reveal(Finder target) async {
+      await tester.tap(
+        target,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open containing folder'));
+      await tester.pumpAndSettle();
+    }
+
+    await drag(tile);
+    expect(actions.dragged, ['a.webp']);
+    expect(find.byType(PhotoViewer), findsNothing);
+    await reveal(tile);
+    expect(actions.revealed, ['a.webp']);
+    await tester.tap(tile, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    final photo = find.byType(InteractiveViewer);
+    await drag(photo);
+    expect(actions.dragged, ['a.webp', 'a.webp']);
+    await reveal(photo);
+    expect(actions.revealed, ['a.webp', 'a.webp']);
+    expect(actions.copied, isEmpty);
+    expect(actions.deleted, isEmpty);
+
+    final controller = tester
+        .widget<InteractiveViewer>(photo)
+        .transformationController!;
+    controller.value = Matrix4.diagonal3Values(2, 2, 1)
+      ..setTranslationRaw(-200, -100, 0);
+    await tester.pumpAndSettle();
+    final before = controller.value.clone();
+    await drag(photo);
+    expect(actions.dragged, hasLength(2));
+    expect(controller.value, isNot(before));
   });
 
   testWidgets(
@@ -435,12 +580,14 @@ void main() {
 
   testWidgets('clients ask the server; empty and German', (tester) async {
     final source = _Source();
+    final actions = _Actions()..canUseFiles = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: GalleryView(
             entries: [GalleryEntry(file: 'x.png', at: DateTime.utc(2026))],
             source: source,
+            actions: actions,
           ),
         ),
       ),
@@ -448,6 +595,19 @@ void main() {
     await tester.pump();
     expect(source.asked, ['x.png']);
     expect(find.byIcon(Icons.broken_image), findsOneWidget);
+    final tile = find.byKey(const ValueKey('photo-x.png'));
+    await tester.drag(tile, const Offset(50, 0), kind: PointerDeviceKind.mouse);
+    expect(actions.dragged, isEmpty);
+    await tester.tap(
+      tile,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Copy'), findsOneWidget);
+    expect(find.text('Open containing folder'), findsNothing);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
     TrLocale.language = 'de';
     await tester.pumpWidget(
       MaterialApp(

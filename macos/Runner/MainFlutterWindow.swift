@@ -2,7 +2,18 @@ import Cocoa
 import FlutterMacOS
 import Security
 
-class MainFlutterWindow: NSWindow {
+class MainFlutterWindow: NSWindow, NSDraggingSource {
+  private var mousePress: NSEvent?
+  private var dragResult: FlutterResult?
+
+  // The Flutter gesture crosses the platform channel asynchronously. AppKit
+  // needs the original mouse-down event even if another event has arrived.
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown { mousePress = event }
+    if event.type == .leftMouseUp { mousePress = nil }
+    super.sendEvent(event)
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController.init()
     let windowFrame = self.frame
@@ -13,7 +24,20 @@ class MainFlutterWindow: NSWindow {
     Keychain.register(messenger: flutterViewController.engine.binaryMessenger)
     let channel = FlutterMethodChannel(
       name: "edna/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
-    channel.setMethodCallHandler { call, result in
+    channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "dragFile" || call.method == "revealFile" {
+        guard let window = self, let path = call.arguments as? String, path.hasPrefix("/"),
+          FileManager.default.isReadableFile(atPath: path)
+        else {
+          return result(FlutterError(code: "file", message: "Cannot access screenshot", details: nil))
+        }
+        let url = URL(fileURLWithPath: path)
+        if call.method == "revealFile" {
+          NSWorkspace.shared.activateFileViewerSelecting([url])
+          return result(nil)
+        }
+        return window.dragFile(url, result: result)
+      }
       guard call.method == "copyImage" else { return result(FlutterMethodNotImplemented) }
       guard let png = call.arguments as? FlutterStandardTypedData else {
         return result(FlutterError(code: "arguments", message: "Expected PNG bytes", details: nil))
@@ -27,6 +51,46 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  private func dragFile(_ url: URL, result: @escaping FlutterResult) {
+    guard let view = contentView, let press = mousePress, dragResult == nil,
+      NSEvent.pressedMouseButtons & 1 != 0
+    else { return result(nil) }
+
+    // The icon is only the drag preview. The pasteboard carries the file URL.
+    let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+    let point = view.convert(press.locationInWindow, from: nil)
+    item.setDraggingFrame(
+      NSRect(x: point.x - 16, y: point.y - 16, width: 32, height: 32),
+      contents: NSWorkspace.shared.icon(forFile: url.path))
+    dragResult = result
+    _ = view.beginDraggingSession(with: [item], event: press, source: self)
+  }
+
+  func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext)
+    -> NSDragOperation
+  {
+    return .copy
+  }
+
+  func draggingSession(
+    _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
+  ) {
+    // AppKit can consume mouse-up during a drag. Release Flutter's button
+    // state so the next click starts a fresh gesture, even after cancellation.
+    if let press = mousePress, let up = NSEvent.mouseEvent(
+      with: .leftMouseUp, location: mouseLocationOutsideOfEventStream,
+      modifierFlags: NSEvent.modifierFlags, timestamp: ProcessInfo.processInfo.systemUptime,
+      windowNumber: windowNumber, context: nil, eventNumber: press.eventNumber,
+      clickCount: press.clickCount, pressure: 0)
+    {
+      mousePress = nil
+      contentViewController?.mouseUp(with: up)
+    }
+    let result = dragResult
+    dragResult = nil
+    result?(nil)
   }
 }
 

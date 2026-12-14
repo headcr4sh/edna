@@ -159,8 +159,15 @@ const Map<String, String> deNavigation = {
   'reduced size, the original is on the server':
       'verkleinert, das Original liegt auf dem Server',
   'Original filename': 'Ursprünglicher Dateiname',
+  'HI-RES': 'HI-RES',
+  'High-resolution screenshot': 'Hochauflösender Screenshot',
   'System address': 'Systemadresse',
   'Body': 'Himmelskörper',
+  'Open containing folder': 'Enthaltenden Ordner öffnen',
+  'Could not open the containing folder.':
+      'Der Ordner konnte nicht geöffnet werden.',
+  'Could not drag the screenshot.':
+      'Der Screenshot konnte nicht gezogen werden.',
   'Delete screenshot?': 'Screenshot löschen?',
   'This permanently deletes {file} from the game PC.':
       'Dadurch wird {file} auf dem Spiel-PC endgültig gelöscht.',

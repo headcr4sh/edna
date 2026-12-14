@@ -163,8 +163,14 @@ const Map<String, String> itNavigation = {
   'reduced size, the original is on the server':
       "dimensioni ridotte, l'originale è sul server",
   'Original filename': 'Nome file originale',
+  'HI-RES': 'HI-RES',
+  'High-resolution screenshot': 'Screenshot ad alta risoluzione',
   'System address': 'Indirizzo del sistema',
   'Body': 'Corpo celeste',
+  'Open containing folder': 'Apri la cartella del file',
+  'Could not open the containing folder.':
+      'Impossibile aprire la cartella del file.',
+  'Could not drag the screenshot.': 'Impossibile trascinare lo screenshot.',
   'Delete screenshot?': 'Eliminare lo screenshot?',
   'This permanently deletes {file} from the game PC.':
       'Il file {file} verrà eliminato definitivamente dal PC di gioco.',

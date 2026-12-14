@@ -7,6 +7,7 @@ const Map<String, String> itFeed = {
       'In questa sessione non è ancora successo nulla di rilevante.',
   'Feed on this device': 'Feed su questo dispositivo',
   'Toast': 'Popup',
+  'Converting screenshot…': 'Conversione dello screenshot…',
   'Screenshot taken': 'Schermata acquisita',
   'Interdicted by {by}': 'Interdetto da {by}',
   'Interdicted': 'Interdetto',
