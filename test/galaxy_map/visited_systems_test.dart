@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:io' show Directory, File, FileMode;
 
 import 'package:edna/galaxy_map/galaxy_cells.dart';
@@ -48,6 +49,64 @@ void main() {
   });
 
   File log(final String name) => File('${journal.path}/$name');
+
+  test(
+    'scans read committed data while catalogue writes wait their turn',
+    () async {
+      const address = 1000000000;
+      log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+        _commander('10:00:00Z', 'F1') +
+            _location('10:00:01Z', 'Sol', 0) +
+            _scan(1),
+      );
+      await visited.importJournals(journal);
+      final db = await databaseFactoryFfi.openDatabase(
+        await visited.openPath(),
+      );
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final transaction = db.transaction((txn) async {
+        await txn.rawUpdate(
+          'UPDATE body SET name = ? WHERE system_address = ? AND body_id = 1',
+          ['Updated', address],
+        );
+        started.complete();
+        await release.future;
+      });
+      await started.future;
+      // Keep a full 64-bit address through the bulk INSERT.
+      const wide = 19919648686512641;
+      final catalogue = visited.writeCatalogueBatch(
+        VisitedSystems.encodeCatalogueBatch(const [
+          GalaxySystem(
+            address: address,
+            name: 'External name',
+            x: 1,
+            y: 1,
+            z: 1,
+          ),
+          GalaxySystem(address: wide, name: 'Imported', x: 2, y: 2, z: 2),
+        ]),
+      );
+      try {
+        final scans = await visited
+            .scans(address, 'F1')
+            .timeout(const Duration(seconds: 3));
+        expect(scans.bodies.single.name, 'Star 1');
+        expect(scans.progress.single['BodyID'], 1);
+      } finally {
+        release.complete();
+        await transaction;
+        await catalogue;
+      }
+      expect(
+        (await visited.scans(address, 'F1')).bodies.single.name,
+        'Updated',
+      );
+      expect((await visited.position(address))!.name, 'Sol');
+      expect((await visited.position(wide))!.name, 'Imported');
+    },
+  );
 
   test(
     'a position correction notifies both cells and a no-op notifies neither',
