@@ -367,8 +367,7 @@ class _StartupShip extends StatelessWidget {
                     'E.D.N.A.',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontSize: 30,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 6,
+                      letterSpacing: 3,
                     ),
                   ),
                 ),
