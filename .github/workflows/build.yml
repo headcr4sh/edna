@@ -88,7 +88,8 @@ jobs:
       - uses: actions/checkout@v7
 
       # Pinned: android/gradle/verification-metadata.xml lists the checksums
-      # of this Flutter version's engine artifacts. Bump both together.
+      # of this Flutter version's engine artifacts. Bump both together, and
+      # the version in website.yml, which shares the cached SDK.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -154,14 +155,23 @@ jobs:
     name: Linux packages (deb, rpm)
     needs: [check, linux]
     runs-on: ubuntu-latest
+    env:
+      NFPM_VERSION: v2.49.2
     steps:
       - uses: actions/checkout@v7
 
+      # Built from source once per version (the Go checksum database verifies
+      # the module) and kept between runs: pinned, so the cache knows which.
+      - uses: actions/cache@v5
+        with:
+          path: ~/go/bin/nfpm
+          key: nfpm-${{ env.NFPM_VERSION }}
+
       - name: Install nfpm
-        # Built from source: the Go checksum database verifies the module.
         run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          [ -x ~/go/bin/nfpm ] ||
+            go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
 
       - uses: actions/download-artifact@v8
         with:
@@ -198,13 +208,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install flatpak-builder and the runtime
+      - name: Install flatpak-builder
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
+
+      # The runtime and the SDK are kept between runs: Flathub is not asked
+      # for all of them on every release, only for their updates.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.local/share/flatpak
+          key: flatpak-freedesktop-26.08
+
+      - name: Install the runtime
+        run: |
           flatpak remote-add --user --if-not-exists flathub \
             https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y --noninteractive flathub \
+          flatpak install --user -y --noninteractive --or-update flathub \
             org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
 
       - uses: actions/download-artifact@v8
@@ -321,9 +341,23 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          # Gradle's downloads are kept between runs: Maven Central is not
-          # asked for all of them again (it answers 429 to busy runners).
-          cache: gradle
+
+      # Gradle's downloads are kept between runs: Maven Central is not asked
+      # for all of them again (it answers 429 to busy runners). A change of
+      # the build files, or of the Flutter version whose engine artifacts
+      # verification-metadata.xml lists, starts from the last cache and only
+      # downloads what is new.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            gradle-${{ runner.os }}-${{ hashFiles(
+              'android/**/*.gradle*',
+              'android/gradle/wrapper/gradle-wrapper.properties',
+              'android/gradle/verification-metadata.xml') }}
+          restore-keys: gradle-${{ runner.os }}-
 
       # The committed gradle-wrapper.jar must be one Gradle released. The
       # distribution it downloads is checked against distributionSha256Sum,
@@ -337,6 +371,31 @@ jobs:
           channel: stable
           flutter-version: 3.50.3
           cache: true
+
+      # The NDK and the CMake the build needs are not on the runner: Gradle
+      # installs them (3 minutes, and a download which breaks now and then),
+      # so they are kept between runs. The NDK is the one of this Flutter
+      # version (flutter.ndkVersion); CMake 3.22.1 is the one the Android
+      # Gradle Plugin builds the native code of plugins (package:jni) with.
+      - name: Find the NDK of Flutter
+        id: ndk
+        run: |
+          flutter_root=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
+          version=$(sed -n 's/.*val ndkVersion: String = "\(.*\)".*/\1/p' \
+            "$flutter_root/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt")
+          if [ -z "$version" ]; then
+            echo "::error::No ndkVersion in the Flutter SDK."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sdk=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ${{ steps.ndk.outputs.sdk }}/ndk/${{ steps.ndk.outputs.version }}
+            ${{ steps.ndk.outputs.sdk }}/cmake/3.22.1
+          key: android-ndk-${{ steps.ndk.outputs.version }}-cmake-3.22.1
 
       - name: Set up release signing
         env:
