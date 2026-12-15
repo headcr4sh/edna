@@ -34,6 +34,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show galaxyMapFocus;
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 class GalaxyMapPage extends StatelessWidget {
@@ -828,18 +829,32 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
               Material(
                 color: controlsColor,
                 shape: const HudBorder(),
-                child: IconButton(
-                  tooltip: bookmark == null
-                      ? tr('Add Bookmark')
-                      : tr('Remove Bookmark'),
-                  icon: Icon(
-                    bookmark == null
-                        ? Icons.bookmark_add_outlined
-                        : Icons.bookmark_remove_outlined,
-                  ),
-                  onPressed: address == null || _bookmarkBusy
-                      ? null
-                      : () => _toggleBookmark(selection!, bookmark),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: bookmark == null
+                          ? tr('Add Bookmark')
+                          : tr('Remove Bookmark'),
+                      icon: Icon(
+                        bookmark == null
+                            ? Icons.bookmark_add_outlined
+                            : Icons.bookmark_remove_outlined,
+                      ),
+                      onPressed: address == null || _bookmarkBusy
+                          ? null
+                          : () => _toggleBookmark(selection!, bookmark),
+                    ),
+                    IconButton(
+                      tooltip: tr('Copy the system name'),
+                      icon: const Icon(Icons.copy),
+                      onPressed: selection == null
+                          ? null
+                          : () => Clipboard.setData(
+                              ClipboardData(text: selection.name),
+                            ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -931,7 +946,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           regions: regions,
           controlBounds: [
             if (!hideSearch) Rect.fromLTWH(searchLeft, 12, searchWidth, 48),
-            Rect.fromLTWH(size.width - 60, 72, 48, 344),
+            Rect.fromLTWH(size.width - 60, 72, 48, 8 * 48 + 8),
             if (panelOpen)
               Rect.fromLTWH(panelLeft, 12, panelWidth, size.height - 24)
             else if (marker != null)

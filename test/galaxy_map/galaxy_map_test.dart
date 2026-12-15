@@ -33,6 +33,7 @@ import 'package:edna/status/system_map_page.dart';
 import 'package:edna/system_map/orrery_view.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -726,11 +727,22 @@ void main() {
     expect(requests, hasLength(3));
   });
 
-  testWidgets('map bookmarks can be toggled and their distant stars picked', (
+  testWidgets('distant stars can be bookmarked, picked and copied by name', (
     tester,
   ) async {
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     const star = GalaxySystem(
-      name: 'Distant',
+      name: 'Distant AA-A b1-2',
       x: 0,
       y: 0,
       z: 0,
@@ -774,6 +786,12 @@ void main() {
       ),
     );
     await show(star);
+    final copyButton = find.widgetWithIcon(IconButton, Icons.copy);
+    expect(tester.widget<IconButton>(copyButton).onPressed, isNull);
+    expect(
+      tester.getCenter(copyButton).dy,
+      greaterThan(tester.getCenter(find.byTooltip('Add Bookmark')).dy),
+    );
     await tester.tap(find.byTooltip('Zoom Out'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -797,6 +815,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     final map = _annotations(tester);
     expect(map.selected, isNull);
+    expect(tester.widget<IconButton>(copyButton).onPressed, isNull);
     expect(map.stars, isEmpty);
     expect(map.view.depth(star.position), greaterThan(map.view.frustum.far));
     final icon = point.translate(0, -11);
@@ -817,6 +836,9 @@ void main() {
     await tester.tapAt(movedPoint);
     await tester.pump();
     expect(_annotations(tester).selected?.addressKey, star.addressKey);
+    await tester.tap(copyButton);
+    await tester.pump();
+    expect(copied, star.name);
     await tester.tap(find.byTooltip('Remove Bookmark'));
     await tester.pump();
     expect(storage.bookmarks, isEmpty);
