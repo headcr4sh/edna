@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' show Paragraph;
 
+import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
@@ -356,7 +357,7 @@ void main() {
     expect(panel.top, lessThan(24));
     expect(panel.bottom, greaterThan(516));
     expect(find.byType(TextField), findsNothing);
-    final checkboxes = find.byType(Checkbox);
+    final checkboxes = find.byType(HudToggle);
     final column = tester.getCenter(checkboxes.first).dx;
     for (var i = 1; i < checkboxes.evaluate().length; i++) {
       expect(tester.getCenter(checkboxes.at(i)).dx, column);

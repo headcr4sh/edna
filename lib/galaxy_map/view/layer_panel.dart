@@ -5,6 +5,8 @@ import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/widgets/hud_row.dart';
+import 'package:edna/widgets/hud_toggle.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Legend and destination browser. Opening a category also shows it on the map.
@@ -194,7 +196,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
     return Row(
       children: [
         Expanded(
-          child: InkWell(
+          child: HudRow(
             onTap: () => widget.onToggle(layer),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 2, 0, 2),
@@ -203,15 +205,18 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
                   layer.icon(size: 19),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      layer.label,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                    child: Builder(
+                      builder: (context) => Text(
+                        layer.label,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: HudRow.isLit(context) ? HudRow.onLit : null,
+                        ),
+                      ),
                     ),
                   ),
-                  Checkbox(
+                  HudToggle(
                     value: active,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shrinkWrap: true,
                     onChanged: (_) => widget.onToggle(layer),
                   ),
                 ],

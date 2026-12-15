@@ -403,17 +403,6 @@ abstract final class EdnaTheme {
         color: accent,
         linearTrackColor: accent.withValues(alpha: 0.15),
       ),
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? accent : textMediumEmphasis,
-        ),
-        trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? accent.withValues(alpha: 0.3)
-              : Colors.white10,
-        ),
-        trackOutlineColor: WidgetStatePropertyAll(panelBorder),
-      ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: panelBg,
         shape: panelShape(color: accent),
