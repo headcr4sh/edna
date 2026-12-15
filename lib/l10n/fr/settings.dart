@@ -99,15 +99,23 @@ const Map<String, String> frSettings = {
   'Frontier Login': 'Connexion Frontier',
   'Client Id': 'ID client',
   'Not configured': 'Non configuré',
-  'E.D.N.A. logs players into Frontier on this machine: they enter their '
-          'Frontier account in a browser, this instance receives the answer. '
-          'Empty uses the client id built into E.D.N.A.':
-      'E.D.N.A. connecte les joueurs à Frontier sur cette machine : ils '
-      'saisissent leur compte Frontier dans un navigateur, cette instance '
-      'reçoit la réponse. Vide, l’ID client intégré à E.D.N.A. est utilisé.',
+  'Needed to log in': 'Nécessaire pour se connecter',
+  'This build of E.D.N.A. has no Frontier client id of its own. '
+          'Register an application at Frontier with the redirect URI '
+          'below and enter the client id it was given.':
+      'Cette version d’E.D.N.A. n’a pas d’ID client Frontier à elle. '
+      'Enregistrez une application chez Frontier avec l’URI de '
+      'redirection ci-dessous et saisissez l’ID client obtenu.',
+  'Register at Frontier': 'S’enregistrer chez Frontier',
+  'A client id is a UUID: 32 hex digits in groups of 8-4-4-4-12.':
+      'Un ID client est un UUID : 32 chiffres hexadécimaux en groupes '
+      'de 8-4-4-4-12.',
+  'No Frontier client id': 'Aucun ID client Frontier',
+  'This build of E.D.N.A. has no client id of its own. Enter one '
+          'under Frontier Login to log in.':
+      'Cette version d’E.D.N.A. n’a pas d’ID client à elle. '
+      'Saisissez-en un sous Connexion Frontier pour vous connecter.',
   'Frontier Client Id': 'ID client Frontier',
-  'Id issued by the Frontier Auth service':
-      'ID délivré par le service Frontier Auth',
   'Client Secret': 'Secret client',
   'None, E.D.N.A. logs in without one':
       'Aucun, E.D.N.A. se connecte sans secret',
@@ -200,11 +208,6 @@ const Map<String, String> frSettings = {
   'Adds glow to the HUD and animates the backdrop and page transitions.':
       'Fait briller le HUD et anime l’arrière-plan et les transitions '
       'entre les pages.',
-  'Expert Settings': 'Paramètres experts',
-  'Shows the settings which rarely need a change, like the Frontier login'
-          ' of a server.':
-      'Affiche les paramètres rarement modifiés, comme la connexion '
-      'Frontier d’un serveur.',
   'Player Journal is Online': 'Le journal du joueur est en ligne',
   'Player Journal is Offline': 'Le journal du joueur est hors ligne',
   'Save': 'Enregistrer',

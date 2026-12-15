@@ -10,6 +10,8 @@ import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
 import 'package:edna/secrets/secrets.dart' show Secrets;
+import 'package:edna/frontier/frontier_oauth.dart'
+    show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier, Locale;
 import 'package:logger/logger.dart' show Logger;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,7 +21,6 @@ final logger = Logger();
 const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
-const _appExpertModeKey = 'app.expertMode';
 const _appHudEffectsKey = 'app.hudEffects';
 const _inputX52DisplayKey = 'input.x52Display';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
@@ -214,15 +215,18 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
-  /// A client id of the player's own for the Frontier login, `null` to log
-  /// in with the one E.D.N.A. ships with (`frontierBuiltInClientId`), as
-  /// most players do.
+  /// The client id the player entered for the Frontier login, `null` if they
+  /// entered none. Only used by a build without one of its own, see
+  /// [frontierLoginClientId].
   String? get frontierClientId =>
       _isInitialized ? _preferences.getString(_frontierClientIdKey) : null;
 
-  set frontierClientId(final String? clientId) {
+  /// Keeps [clientId] if it is one (see `frontierClientIdOf`), and forgets
+  /// the one kept otherwise.
+  set frontierClientId(String? clientId) {
+    clientId = frontierClientIdOf(clientId);
     Future<bool> f;
-    if (clientId == null || clientId.isEmpty) {
+    if (clientId == null) {
       f = _preferences.remove(_frontierClientIdKey);
     } else {
       f = _preferences.setString(_frontierClientIdKey, clientId);
@@ -242,6 +246,12 @@ class EdnaAppSettings with ChangeNotifier {
       },
     );
   }
+
+  /// The client id Frontier logins are made with: the one built into this
+  /// build of E.D.N.A., else the one the player entered, `null` if there is
+  /// none - then nobody can log in.
+  String? get frontierLoginClientId =>
+      frontierBuiltInClientId ?? frontierClientIdOf(frontierClientId);
 
   /// The address Frontier sends the player back to, empty while E.D.N.A. is
   /// to pick one itself, see `FrontierAuth.redirectUri`.
@@ -501,30 +511,6 @@ class EdnaAppSettings with ChangeNotifier {
           _debugLogMaxMegabytesKey,
           megabytes.clamp(logMinMegabytes, logMaxMegabytesLimit),
         )
-        .then(
-          (_) {
-            notifyListeners();
-            return true;
-          },
-          onError: (error, stackTrace) {
-            logger.e(
-              'Error while saving settings.',
-              error: error,
-              stackTrace: stackTrace is StackTrace ? stackTrace : null,
-            );
-            return false;
-          },
-        );
-  }
-
-  /// Whether the expert settings are shown in the preferences, e.g. the Frontier
-  /// login. Off until the player says otherwise, as those rarely need a change.
-  bool get expertMode =>
-      _isInitialized ? _preferences.getBool(_appExpertModeKey) ?? false : false;
-
-  set expertMode(final bool enabled) {
-    _preferences
-        .setBool(_appExpertModeKey, enabled)
         .then(
           (_) {
             notifyListeners();

@@ -98,15 +98,23 @@ const Map<String, String> itSettings = {
   'Frontier Login': 'Accesso a Frontier',
   'Client Id': 'Client id',
   'Not configured': 'Non configurato',
-  'E.D.N.A. logs players into Frontier on this machine: they enter their '
-          'Frontier account in a browser, this instance receives the answer. '
-          'Empty uses the client id built into E.D.N.A.':
-      'E.D.N.A. fa accedere i giocatori a Frontier su questa macchina: '
-      'inseriscono il loro account Frontier in un browser, questa istanza '
-      'riceve la risposta. Se vuoto, usa il client id integrato in E.D.N.A.',
+  'Needed to log in': "Necessario per l'accesso",
+  'This build of E.D.N.A. has no Frontier client id of its own. '
+          'Register an application at Frontier with the redirect URI '
+          'below and enter the client id it was given.':
+      'Questa build di E.D.N.A. non ha un proprio client id Frontier. '
+      "Registra un'applicazione presso Frontier con il redirect URI "
+      'qui sotto e inserisci il client id ricevuto.',
+  'Register at Frontier': 'Registrati presso Frontier',
+  'A client id is a UUID: 32 hex digits in groups of 8-4-4-4-12.':
+      'Un client id è un UUID: 32 cifre esadecimali in gruppi di '
+      '8-4-4-4-12.',
+  'No Frontier client id': 'Nessun client id Frontier',
+  'This build of E.D.N.A. has no client id of its own. Enter one '
+          'under Frontier Login to log in.':
+      'Questa build di E.D.N.A. non ha un proprio client id. '
+      'Inseriscine uno in Accesso a Frontier per accedere.',
   'Frontier Client Id': 'Client id Frontier',
-  'Id issued by the Frontier Auth service':
-      'Id rilasciato dal servizio Frontier Auth',
   'Client Secret': 'Client secret',
   'None, E.D.N.A. logs in without one': 'Nessuno, E.D.N.A. accede senza',
   'Configured': 'Configurato',
@@ -198,11 +206,6 @@ const Map<String, String> itSettings = {
   'HUD Effects': 'Effetti HUD',
   'Adds glow to the HUD and animates the backdrop and page transitions.':
       "Fa brillare l'HUD e anima lo sfondo e le transizioni tra le pagine.",
-  'Expert Settings': 'Impostazioni avanzate',
-  'Shows the settings which rarely need a change, like the Frontier login of '
-          'a server.':
-      "Mostra le impostazioni che raramente vanno cambiate, come l'accesso a "
-      'Frontier di un server.',
   'Player Journal is Online': 'Il Player Journal è online',
   'Player Journal is Offline': 'Il Player Journal è offline',
   'Save': 'Salva',

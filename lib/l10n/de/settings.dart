@@ -101,16 +101,23 @@ const Map<String, String> deSettings = {
   'Frontier Login': 'Frontier-Anmeldung',
   'Client Id': 'Client-ID',
   'Not configured': 'Nicht konfiguriert',
-  'E.D.N.A. logs players into Frontier on this machine: they enter their '
-          'Frontier account in a browser, this instance receives the answer. '
-          'Empty uses the client id built into E.D.N.A.':
-      'E.D.N.A. meldet Spieler auf diesem Rechner bei Frontier an: Sie '
-      'geben ihr Frontier-Konto in einem Browser ein, diese Instanz '
-      'erhält die Antwort. Leer verwendet die in E.D.N.A. eingebaute '
-      'Client-ID.',
+  'Needed to log in': 'Zum Anmelden nötig',
+  'This build of E.D.N.A. has no Frontier client id of its own. '
+          'Register an application at Frontier with the redirect URI '
+          'below and enter the client id it was given.':
+      'Dieser Build von E.D.N.A. hat keine eigene Frontier-Client-ID. '
+      'Eine Anwendung bei Frontier mit der Redirect-URI unten '
+      'registrieren und die erhaltene Client-ID hier eintragen.',
+  'Register at Frontier': 'Bei Frontier registrieren',
+  'A client id is a UUID: 32 hex digits in groups of 8-4-4-4-12.':
+      'Eine Client-ID ist eine UUID: 32 Hex-Ziffern in Gruppen zu '
+      '8-4-4-4-12.',
+  'No Frontier client id': 'Keine Frontier-Client-ID',
+  'This build of E.D.N.A. has no client id of its own. Enter one '
+          'under Frontier Login to log in.':
+      'Dieser Build von E.D.N.A. hat keine eigene Client-ID. Zum '
+      'Anmelden eine unter Frontier-Anmeldung eintragen.',
   'Frontier Client Id': 'Frontier-Client-ID',
-  'Id issued by the Frontier Auth service':
-      'ID, die der Frontier-Auth-Dienst ausgestellt hat',
   'Client Secret': 'Client-Secret',
   'None, E.D.N.A. logs in without one': 'Keins, E.D.N.A. meldet sich ohne an',
   'Configured': 'Konfiguriert',
@@ -205,11 +212,6 @@ const Map<String, String> deSettings = {
   'Adds glow to the HUD and animates the backdrop and page transitions.':
       'Lässt das HUD leuchten und animiert den Hintergrund und die '
       'Seitenübergänge.',
-  'Expert Settings': 'Experteneinstellungen',
-  'Shows the settings which rarely need a change, like the Frontier login'
-          ' of a server.':
-      'Zeigt Einstellungen, die selten geändert werden müssen, etwa die '
-      'Frontier-Anmeldung eines Servers.',
   'Player Journal is Online': 'Spieler-Journal ist online',
   'Player Journal is Offline': 'Spieler-Journal ist offline',
   'Save': 'Speichern',

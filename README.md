@@ -85,6 +85,12 @@ flutter run        # or: make linux, make webclient
 flutter test
 ```
 
+A build of your own has no Frontier client id: enter one under **Preferences >
+Frontier > Frontier Login** (register it at
+<https://auth.frontierstore.net/client/signup> for
+`https://localhost:7500/oauth/callback`), or build it in with
+`--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`.
+
 ## Linux
 
 The Flatpak, with updates, from the repository of the website (rebuilt from

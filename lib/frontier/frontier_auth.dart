@@ -97,6 +97,10 @@ class FrontierAuth with ChangeNotifier {
   /// The OAuth2 client of Frontier, only set in server mode.
   FrontierOAuth? _oauth;
 
+  /// Whether [_oauth] was made from the preferences, and is made again when
+  /// they change, see [_currentOAuth].
+  bool _oauthOfSettings = false;
+
   /// The login of the player of this machine, server mode only.
   FrontierSession? _session;
 
@@ -129,6 +133,13 @@ class FrontierAuth with ChangeNotifier {
   /// Whether this instance performs logins itself instead of asking a server.
   bool get isServer => _oauth != null;
 
+  /// Whether this instance can start a login: a client always can (its server
+  /// says whether that works), a server only with a client id, see
+  /// `EdnaAppSettings.frontierLoginClientId`.
+  bool get hasClientId => _oauthOfSettings
+      ? EdnaAppSettings().frontierLoginClientId != null
+      : _oauth?.clientId.isNotEmpty ?? true;
+
   /// Decides what [login] and [logout] do, releasing what the previous mode
   /// needed.
   ///
@@ -152,6 +163,7 @@ class FrontierAuth with ChangeNotifier {
     _transport = mode == EdnaAppMode.client ? transport : null;
     _redirectEndpoints = redirectEndpoints;
     _broadcast = broadcast;
+    _oauthOfSettings = mode == EdnaAppMode.server && oauth == null;
     _oauth = mode == EdnaAppMode.server
         ? (oauth?.call() ?? _oauthFromSettings())
         : null;
@@ -178,7 +190,7 @@ class FrontierAuth with ChangeNotifier {
   /// shows it to every E.D.N.A. instance until the player finished there, see
   /// [handleCallback]. A client instance asks its server to do that.
   Future<void> login() async {
-    final oauth = _oauth;
+    final oauth = _currentOAuth();
     if (oauth == null) {
       return _askServer((final transport) => transport.requestLogin());
     }
@@ -186,9 +198,8 @@ class FrontierAuth with ChangeNotifier {
       if (oauth.clientId.isEmpty) {
         throw FrontierAuthException(
           tr(
-            'E.D.N.A. has no client id of its own at Frontier yet. Get one at '
-            'the Frontier Auth service and enter it in the preferences of the '
-            'E.D.N.A. server.',
+            'This build of E.D.N.A. has no Frontier client id. Enter one in '
+            'the Frontier preferences of the E.D.N.A. server.',
           ),
         );
       }
@@ -313,7 +324,10 @@ class FrontierAuth with ChangeNotifier {
   /// accept the self-signed certificate of it once. Who registered a client id
   /// for another address enters that address in the preferences, see [login].
   String? get redirectUri {
-    final configured = EdnaAppSettings().frontierRedirectUri;
+    // The built-in client id is registered for the loopback, nothing else.
+    final configured = frontierBuiltInClientId == null
+        ? EdnaAppSettings().frontierRedirectUri
+        : '';
     if (configured.isNotEmpty) {
       return configured;
     }
@@ -467,16 +481,32 @@ class FrontierAuth with ChangeNotifier {
     _publish(_transport?.authState ?? _loggedOut, toClients: false);
   }
 
-  FrontierOAuth _oauthFromSettings() {
-    final settings = EdnaAppSettings();
-    return FrontierOAuth(
-      clientId: settings.frontierClientId?.isNotEmpty == true
-          ? settings.frontierClientId!
-          : frontierBuiltInClientId,
-      clientSecret: settings.frontierClientSecret,
-      cache: FrontierCache(),
-    );
+  /// [_oauth], made again if the player changed the client id or its secret
+  /// since it was made.
+  FrontierOAuth? _currentOAuth() {
+    final oauth = _oauth;
+    if (oauth == null ||
+        !_oauthOfSettings ||
+        (oauth.clientId == _clientId() &&
+            oauth.clientSecret == _clientSecret())) {
+      return oauth;
+    }
+    oauth.close();
+    return _oauth = _oauthFromSettings();
   }
+
+  FrontierOAuth _oauthFromSettings() => FrontierOAuth(
+    clientId: _clientId(),
+    clientSecret: _clientSecret(),
+    cache: FrontierCache(),
+  );
+
+  String _clientId() => EdnaAppSettings().frontierLoginClientId ?? '';
+
+  /// The built-in client id is a public one: it logs in without a secret.
+  String _clientSecret() => frontierBuiltInClientId == null
+      ? EdnaAppSettings().frontierClientSecret
+      : '';
 
   /// Makes [state] the state of this instance and, in server mode, of every
   /// connected client.

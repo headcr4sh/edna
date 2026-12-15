@@ -1,3 +1,4 @@
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
@@ -13,9 +14,12 @@ class FrontierAccountTile extends StatelessWidget {
   Widget build(final BuildContext context) {
     final auth = FrontierAuth();
     return ListenableBuilder(
-      listenable: auth,
+      // The client id the player enters decides whether they can log in.
+      listenable: Listenable.merge([auth, EdnaAppSettings()]),
       builder: (final context, _) {
         final state = auth.state;
+        // Without a client id a login cannot even start.
+        final login = auth.hasClientId ? auth.login : null;
         final scheme = Theme.of(context).colorScheme;
         final (
           String title,
@@ -52,13 +56,29 @@ class FrontierAccountTile extends StatelessWidget {
               ),
             ],
           ),
+          FrontierAuthStatus.failed ||
+          FrontierAuthStatus.loggedOut when login == null => (
+            tr('No Frontier client id'),
+            tr(
+              'This build of E.D.N.A. has no client id of its own. Enter one '
+              'under Frontier Login to log in.',
+            ),
+            [
+              FilledButton.icon(
+                key: const ValueKey('frontier-login'),
+                onPressed: null,
+                icon: const Icon(Icons.login),
+                label: Text(tr('Log in with Frontier')),
+              ),
+            ],
+          ),
           FrontierAuthStatus.failed => (
             tr('The login at Frontier did not work'),
             state.message,
             [
               FilledButton.icon(
                 key: const ValueKey('frontier-login'),
-                onPressed: auth.login,
+                onPressed: login,
                 icon: const Icon(Icons.login),
                 label: Text(tr('Try again')),
               ),
@@ -74,7 +94,7 @@ class FrontierAccountTile extends StatelessWidget {
             [
               FilledButton.icon(
                 key: const ValueKey('frontier-login'),
-                onPressed: auth.login,
+                onPressed: login,
                 icon: const Icon(Icons.login),
                 label: Text(tr('Log in with Frontier')),
               ),

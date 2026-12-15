@@ -26,13 +26,34 @@ const String frontierDefaultScope = 'auth capi';
 /// accepts every login Frontier offers.
 const String frontierDefaultAudience = 'all';
 
-/// The client id E.D.N.A. logs in with when the player configured none.
+/// The client id this build of E.D.N.A. logs in with, `null` for a build
+/// without one (a developer's own): then the player enters one in the
+/// preferences, see [frontierClientIdOf].
 ///
-/// Registered for `https://localhost:7500/oauth/callback`, the address a server
-/// instance answers at, see `FrontierAuth.redirectUri`. Public on purpose: it
-/// ships with the app, needs no secret and PKCE protects every login, so nobody
-/// has to hand out credentials to use E.D.N.A.
-const String frontierBuiltInClientId = 'd24f7154-ba9d-452c-a1d2-3e57b75c9f97';
+/// Baked in by the build pipeline from the `FRONTIER_CLIENT_ID` secret, with
+/// `--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`, and registered for
+/// `https://localhost:7500/oauth/callback`, the address a server instance
+/// answers at, see `FrontierAuth.redirectUri`. It is not secret: it ships with
+/// the app, needs no client secret and PKCE protects every login. It is kept
+/// out of the code only so that one registration can be swapped for another
+/// without a commit.
+final String? frontierBuiltInClientId = frontierClientIdOf(
+  const String.fromEnvironment('EDNA_FRONTIER_CLIENT_ID'),
+);
+
+/// The client id in [text], `null` if it is none.
+///
+/// Frontier hands out UUIDs (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, hex
+/// digits). Spaces around it and capital letters, as they come with copying,
+/// are forgiven; the result is in lower case, as Frontier shows it.
+String? frontierClientIdOf(final String? text) {
+  final id = text?.trim().toLowerCase();
+  return id != null && _uuid.hasMatch(id) ? id : null;
+}
+
+final RegExp _uuid = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+);
 
 /// Frontier did not log the player in.
 ///

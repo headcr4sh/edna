@@ -411,6 +411,42 @@ void main() {
       expect(auth.state.status, FrontierAuthStatus.failed);
       expect(auth.state.message, contains('port 7500'));
     });
+
+    test(
+      'a build without a client id logs in with the one the player enters',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        await EdnaAppSettings().initialize();
+        auth.configure(
+          EdnaAppMode.server,
+          redirectEndpoints: () => const <String>[_address],
+          broadcast: broadcast.add,
+        );
+        expect(auth.hasClientId, isFalse);
+
+        await auth.login();
+        expect(auth.state.status, FrontierAuthStatus.failed);
+        expect(auth.state.message, contains('no Frontier client id'));
+
+        // Not a UUID: not kept.
+        EdnaAppSettings().frontierClientId = 'edna-test';
+        await settle();
+        expect(EdnaAppSettings().frontierClientId, isNull);
+        expect(auth.hasClientId, isFalse);
+
+        EdnaAppSettings().frontierClientId =
+            ' 72674C25-F965-44D3-B09F-148DF41CB6A5 ';
+        await settle();
+        expect(auth.hasClientId, isTrue);
+        await auth.login();
+        expect(auth.state.status, FrontierAuthStatus.awaitingLogin);
+        expect(
+          Uri.parse(auth.state.loginUrl!).queryParameters['client_id'],
+          '72674c25-f965-44d3-b09f-148df41cb6a5',
+        );
+        auth.configure(EdnaAppMode.client);
+      },
+    );
   });
 
   group('client', () {

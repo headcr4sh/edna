@@ -103,16 +103,25 @@ const Map<String, String> esSettings = {
   'Frontier Login': 'Inicio de sesión de Frontier',
   'Client Id': 'ID de cliente',
   'Not configured': 'Sin configurar',
-  'E.D.N.A. logs players into Frontier on this machine: they enter '
-          'their Frontier account in a browser, this instance receives the '
-          'answer. Empty uses the client id built into E.D.N.A.':
-      'E.D.N.A. inicia la sesión de los jugadores en Frontier en este '
-      'equipo: introducen su cuenta de Frontier en un navegador y esta '
-      'instancia recibe la respuesta. Si está vacío, se usa el ID de cliente '
-      'integrado en E.D.N.A.',
+  'Needed to log in': 'Necesario para iniciar sesión',
+  'This build of E.D.N.A. has no Frontier client id of its own. '
+          'Register an application at Frontier with the redirect URI '
+          'below and enter the client id it was given.':
+      'Esta compilación de E.D.N.A. no tiene un ID de cliente de '
+      'Frontier propio. Registra una aplicación en Frontier con la '
+      'URI de redirección de abajo e introduce el ID de cliente que '
+      'te den.',
+  'Register at Frontier': 'Registrarse en Frontier',
+  'A client id is a UUID: 32 hex digits in groups of 8-4-4-4-12.':
+      'Un ID de cliente es un UUID: 32 dígitos hexadecimales en '
+      'grupos de 8-4-4-4-12.',
+  'No Frontier client id': 'Sin ID de cliente de Frontier',
+  'This build of E.D.N.A. has no client id of its own. Enter one '
+          'under Frontier Login to log in.':
+      'Esta compilación de E.D.N.A. no tiene un ID de cliente propio. '
+      'Introduce uno en Inicio de sesión de Frontier para iniciar '
+      'sesión.',
   'Frontier Client Id': 'ID de cliente de Frontier',
-  'Id issued by the Frontier Auth service':
-      'ID emitido por el servicio Frontier Auth',
   'Client Secret': 'Secreto de cliente',
   'None, E.D.N.A. logs in without one':
       'Ninguno, E.D.N.A. inicia sesión sin él',
@@ -210,11 +219,6 @@ const Map<String, String> esSettings = {
   'HUD Effects': 'Efectos del HUD',
   'Adds glow to the HUD and animates the backdrop and page transitions.':
       'Hace brillar el HUD y anima el fondo y las transiciones entre páginas.',
-  'Expert Settings': 'Ajustes avanzados',
-  'Shows the settings which rarely need a change, like the Frontier '
-          'login of a server.':
-      'Muestra los ajustes que rara vez hace falta cambiar, como el inicio '
-      'de sesión de Frontier de un servidor.',
   'Player Journal is Online': 'El diario del jugador está en línea',
   'Player Journal is Offline': 'El diario del jugador está fuera de línea',
   'Save': 'Guardar',

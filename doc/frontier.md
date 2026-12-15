@@ -12,13 +12,22 @@ The CAPI needs a client id, which a developer registers with Frontier
 (<https://auth.frontierstore.net/client/signup>, Frontier account needed).
 Each player logs in themselves; E.D.N.A. never sees their password.
 
-E.D.N.A. ships its client id in the app (`frontierBuiltInClientId` in
-`lib/frontier/frontier_oauth.dart`), registered for
+E.D.N.A. ships its client id in the app, registered for
 `https://localhost:7500/oauth/callback`. It has to: a player who installs the
 app cannot be asked to register an application with Frontier first. It is a
 public client - no secret, every login protected by PKCE - so the id alone
-logs nobody in. A player may enter a client id of their own in the settings
-instead.
+logs nobody in.
+
+The id is not in the code: the build pipeline bakes it in from the
+`FRONTIER_CLIENT_ID` secret of the repository
+(`--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`, see
+`.github/workflows/build.yml` and `frontierBuiltInClientId` in
+`lib/frontier/frontier_oauth.dart`), so the registration can be replaced
+without a commit; the pipeline refuses a secret which is not a UUID, and a
+release without one. A build without it (a developer's own) shows the
+**Frontier Login** preferences instead, where a client id of one's own is
+entered, with its secret and redirect URI if it has them; until then the
+login button stays off. Builds with an id of their own show none of these.
 
 ## Where the rules are written down
 
