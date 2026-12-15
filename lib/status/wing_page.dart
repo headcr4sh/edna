@@ -82,17 +82,31 @@ class _WingViewState extends State<WingView> {
     final wing = widget.wing;
     final text = Theme.of(context).textTheme;
     final since = wing.since;
+    final own = wing.symbolOf();
     return ListView(
       key: const PageStorageKey('wing'),
       padding: const EdgeInsets.all(12),
       children: [
         EdnaPanel(
           title: tr('Wing members ({count})', {'count': wing.members.length}),
-          trailing: since == null
+          trailing: since == null && own == null
               ? null
-              : Text(
-                  tr('since {time}', {'time': _hhmm(since)}),
-                  style: text.bodySmall?.copyWith(color: EdnaTheme.label),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (since != null)
+                      Text(
+                        tr('since {time}', {'time': _hhmm(since)}),
+                        style: text.bodySmall?.copyWith(color: EdnaTheme.label),
+                      ),
+                    if (own != null) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: tr('Your wing symbol'),
+                        child: WingSymbol(own, size: 24),
+                      ),
+                    ],
+                  ],
                 ),
           children: [
             if (!wing.membersKnown)
@@ -116,7 +130,21 @@ class _WingViewState extends State<WingView> {
                 info: _info(name),
                 position: _position(name),
                 lastHeard: wing.lastHeard(name),
+                symbol: wing.symbolOf(name),
                 onTap: () => _open(name),
+              ),
+            if (own != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  tr(
+                    'The symbols follow the order in which the wing was '
+                    'joined; the game may give other ones. Wing icons by '
+                    'CMDR SpyTec, EDAssets.',
+                  ),
+                  key: const ValueKey('wing-symbols-note'),
+                  style: text.bodySmall?.copyWith(color: EdnaTheme.label),
+                ),
               ),
           ],
         ),
@@ -151,6 +179,25 @@ class _WingViewState extends State<WingView> {
 
 String _hhmm(final DateTime t) => formatClock(t);
 
+/// A wing symbol as the game shows it: hexagon, cross, diamond or triangle
+/// ([index] 0 to 3) in a ring - the fan-made icons of EDAssets by CMDR
+/// SpyTec, without the gauge below them (`assets/wing/`).
+class WingSymbol extends StatelessWidget {
+  const WingSymbol(this.index, {super.key, this.size = 40});
+
+  final int index;
+  final double size;
+
+  @override
+  Widget build(final BuildContext context) => Image.asset(
+    'assets/wing/wing_${index + 1}.png',
+    key: ValueKey('wing-symbol-$index'),
+    width: size,
+    height: size,
+    semanticLabel: tr('Wing symbol {n}', {'n': index + 1}),
+  );
+}
+
 /// A wing mate: the top ranks EDSM knows, where they were last seen and how
 /// far that is; tapping opens all there is, see `CommanderDetailsPage`.
 class _MemberTile extends StatelessWidget {
@@ -161,9 +208,13 @@ class _MemberTile extends StatelessWidget {
     required this.position,
     required this.onTap,
     this.lastHeard,
+    this.symbol,
   });
 
   final String name;
+
+  /// The wing symbol, see `Wing.symbolOf`.
+  final int? symbol;
   final Future<CommanderInfo> info;
   final Future<CommanderPosition?> position;
   final DateTime? lastHeard;
@@ -177,7 +228,10 @@ class _MemberTile extends StatelessWidget {
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: Icon(Icons.person, color: EdnaTheme.orange),
+      leading: switch (symbol) {
+        final i? => WingSymbol(i),
+        null => Icon(Icons.person, color: EdnaTheme.orange),
+      },
       title: Text(tr('CMDR {name}', {'name': name})),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,

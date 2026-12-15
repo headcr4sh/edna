@@ -26,6 +26,7 @@ the gaps known.
 | EliteDangerousRegionMap (Codex regions) | [region-map.md](region-map.md) |
 | Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |
 | ICARUS Terminal (icons bundled with the app) | [icarus.md](icarus.md) |
+| EDAssets (wing icons bundled with the app) | [edassets.md](edassets.md) |
 | Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |
 | OpenTelemetry (the player's own endpoint, opt-in) | [opentelemetry.md](opentelemetry.md) |
 

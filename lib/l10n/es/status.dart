@@ -290,6 +290,10 @@ const Map<String, String> esStatus = {
   'Roll right': 'Alabeo derecha',
   // Wing
   'You are not in a wing.': 'No estás en un ala.',
+  "Your wing symbol": "Tu símbolo de ala",
+  "The symbols follow the order in which the wing was joined; the game may give other ones. Wing icons by CMDR SpyTec, EDAssets.":
+      "Los símbolos siguen el orden en que se unieron al ala; el juego puede asignar otros. Iconos de ala de CMDR SpyTec, EDAssets.",
+  "Wing symbol {n}": "Símbolo de ala {n}",
   'Wing members ({count})': 'Miembros del ala ({count})',
   'Nobody else in the wing yet.': 'Aún no hay nadie más en el ala.',
   'CMDR {name}': 'CMDR {name}',

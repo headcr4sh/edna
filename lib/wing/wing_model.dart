@@ -50,7 +50,27 @@ final class Wing {
     this.activity = const [],
     this.since,
     this.membersKnown = true,
+    this.ownPlace,
   });
+
+  /// Where the player is in the order of joining the wing, among
+  /// [members]: after those `WingJoin` listed, first in a wing they started.
+  /// `null` when the journal does not tell.
+  final int? ownPlace;
+
+  /// The wing symbol of [name] (0 to 3: hexagon, cross, diamond, triangle),
+  /// or of the player for `null`, by the order of joining - an estimate: the
+  /// game gives the symbols by wing slot, which the journal does not tell.
+  /// `null` where even the order is not known.
+  int? symbolOf([final String? name]) {
+    final own = ownPlace;
+    if (!membersKnown || own == null) return null;
+    if (name == null) return own < 4 ? own : null;
+    final i = members.indexOf(name);
+    if (i < 0) return null;
+    final place = i < own ? i : i + 1;
+    return place < 4 ? place : null;
+  }
 
   /// Whether the journal told who is in the wing. Not when the player joined
   /// before the log E.D.N.A. reads began: then only Status.json knows that
@@ -83,6 +103,7 @@ final class Wing {
     'activity': [for (final e in activity) e.toJson()],
     if (since != null) 'since': since!.toIso8601String(),
     if (!membersKnown) 'membersKnown': false,
+    'ownPlace': ?ownPlace,
   };
 
   static Wing? tryFromJson(final Object? json) {
@@ -101,6 +122,7 @@ final class Wing {
       ],
       since: DateTime.tryParse('${json['since']}'),
       membersKnown: json['membersKnown'] != false,
+      ownPlace: (json['ownPlace'] as num?)?.toInt(),
     );
   }
 }
@@ -128,6 +150,7 @@ class WingTracker {
   /// When the last wing event of the journal happened.
   DateTime? _lastWingEvent;
   DateTime? _since;
+  int? _ownPlace;
   final List<String> _members = [];
   final List<String> _invited = [];
   final List<WingEntry> _activity = [];
@@ -141,6 +164,7 @@ class WingTracker {
           activity: List.unmodifiable(_activity),
           since: _since,
           membersKnown: _membersKnown,
+          ownPlace: _ownPlace,
         );
 
   /// Takes the `InWing` flag of the live Status.json into account; returns
@@ -169,6 +193,7 @@ class WingTracker {
     _inWing = false;
     _membersKnown = true;
     _since = null;
+    _ownPlace = null;
     _members.clear();
     _invited.clear();
     _activity.clear();
@@ -193,10 +218,15 @@ class WingTracker {
             _members.add(name);
           }
         }
+        // Those already in the wing joined before the player.
+        _ownPlace = _members.length;
         return true;
       case 'WingAdd':
         final name = json['Name'];
         if (name is! String) return false;
+        // Somebody joined a wing the journal did not see the player join:
+        // the player started it, unless it was joined before the log began.
+        if (!_inWing) _ownPlace = 0;
         _inWing = true;
         _since ??= event.timestamp;
         if (!_members.contains(name)) _members.add(name);

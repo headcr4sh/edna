@@ -82,6 +82,15 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://github.com/iaincollins/icarus',
     licenseAsset: 'assets/licenses/ICARUS-ISC.txt',
   ),
+  // The wing symbols of the Wing page (assets/wing/), rendered from the SVGs
+  // of EDAssets without the gauge below them.
+  ThirdPartyCredit(
+    name: 'EDAssets wing icons',
+    author: 'CMDR SpyTec (fan-made, after the icons of Elite Dangerous)',
+    license: 'MIT',
+    url: 'https://edassets.org/#/wings',
+    licenseAsset: 'assets/licenses/EDAssets-MIT.txt',
+  ),
   // Served to browsers by the web client itself, in place of Google Fonts:
   // the engine's default font and the fallbacks for characters the bundled
   // fonts lack, see tool/web_fallback_fonts.cmake.

@@ -280,6 +280,10 @@ const Map<String, String> itStatus = {
   'Roll left': 'Rollio a sinistra',
   'Roll right': 'Rollio a destra',
   'You are not in a wing.': 'Non sei in un wing.',
+  "Your wing symbol": "Il tuo simbolo del wing",
+  "The symbols follow the order in which the wing was joined; the game may give other ones. Wing icons by CMDR SpyTec, EDAssets.":
+      "I simboli seguono l'ordine in cui ci si è uniti al wing; il gioco può assegnarne altri. Icone del wing di CMDR SpyTec, EDAssets.",
+  "Wing symbol {n}": "Simbolo del wing {n}",
   'Wing members ({count})': 'Membri del wing ({count})',
   'Nobody else in the wing yet.': 'Ancora nessun altro nel wing.',
   'CMDR {name}': 'CMDR {name}',

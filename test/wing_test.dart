@@ -45,6 +45,44 @@ void main() {
     expect(t.wing, isNull);
   });
 
+  test('wing symbols follow the order of joining', () {
+    final joined = WingTracker()
+      ..apply(
+        ev('WingJoin', {
+          'Others': ['A', 'B'],
+        }),
+      )
+      ..apply(ev('WingAdd', {'Name': 'C'}));
+    final w = Wing.tryFromJson(joined.wing!.toJson())!;
+    expect(
+      [w.symbolOf('A'), w.symbolOf('B'), w.symbolOf(), w.symbolOf('C')],
+      [0, 1, 2, 3],
+    );
+    // The player started the wing: they came first.
+    final started = WingTracker()..apply(ev('WingAdd', {'Name': 'X'}));
+    expect([started.wing!.symbolOf(), started.wing!.symbolOf('X')], [0, 1]);
+    // Joined before the log began: the order is not known.
+    final unknown = WingTracker()..applyStatus(inWing: true);
+    unknown.apply(ev('WingAdd', {'Name': 'Y'}));
+    expect(unknown.wing!.symbolOf('Y'), isNull);
+  });
+
+  testWidgets('wing view shows the symbols, saying how they were chosen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: WingView(wing: Wing(members: ['Alice', 'Bob'], ownPlace: 1)),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('wing-symbol-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wing-symbol-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wing-symbol-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('wing-symbols-note')), findsOneWidget);
+  });
+
   test('wing is carried by the game state message', () {
     final msg = GameStateMessage(
       loading: false,

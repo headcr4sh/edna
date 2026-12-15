@@ -87,6 +87,7 @@ flutter:
   - assets/icons/3.0x/
   - assets/icons/4.0x/
   - assets/books/
+  - assets/wing/
   - assets/authors/
   - assets/podcasts/
   - assets/fonts/Oxanium-OFL.txt
