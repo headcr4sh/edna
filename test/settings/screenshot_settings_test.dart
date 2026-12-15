@@ -113,7 +113,8 @@ void main() {
       final manual = find.byKey(const ValueKey('screenshots-convert'));
       expect(tester.widget<FilledButton>(manual).onPressed, isNotNull);
 
-      await tester.tap(find.byKey(const ValueKey('screenshots-format')));
+      // Selecting the row opens its dropdown, as in the game.
+      await tester.tap(find.text('Output format'));
       await tester.pumpAndSettle();
       expect(find.text('JPEG').hitTestable(), findsOneWidget);
       await tester.tap(find.text('WebP').hitTestable());

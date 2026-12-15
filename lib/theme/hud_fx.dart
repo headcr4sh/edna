@@ -779,28 +779,44 @@ class _LitRule extends CustomPainter {
   @override
   void paint(final Canvas canvas, final Size size) {
     final y = size.height - 1;
-    // As bright all along, fading in and out over a few pixels at its ends.
-    final fade = size.width <= 0 ? 0.0 : (24 / size.width).clamp(0.0, 0.5);
-    final line = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          accent.withValues(alpha: 0.15),
-          accent.withValues(alpha: 0.7),
-          accent.withValues(alpha: 0.7),
-          accent.withValues(alpha: 0.15),
-        ],
-        stops: [0, fade, 1 - fade, 1],
-      ).createShader(Offset.zero & size);
+    // As bright all along, a faint glow above and below it, fading in and
+    // out over a few pixels at its ends. Plain fills with the ends taken
+    // out: Impeller draws one gradient across the width, with its stops
+    // close together at the ends, lit on far past its first stops.
+    final fade = math.min(24.0, size.width / 2);
     canvas
-      ..drawLine(
-        Offset(0, y),
-        Offset(size.width, y),
-        Paint()
-          ..shader = line.shader
-          ..strokeWidth = 2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      ..saveLayer(Offset.zero & size, Paint())
+      ..drawRect(
+        Rect.fromLTRB(0, y - 2, size.width, y + 3),
+        Paint()..color = accent.withValues(alpha: 0.12),
       )
-      ..drawLine(Offset(0, y), Offset(size.width, y), line..strokeWidth = 1);
+      ..drawRect(
+        Rect.fromLTRB(0, y - 1, size.width, y + 2),
+        Paint()..color = accent.withValues(alpha: 0.15),
+      )
+      ..drawRect(
+        Rect.fromLTRB(0, y, size.width, y + 1),
+        Paint()..color = accent.withValues(alpha: 0.7),
+      );
+    for (final (end, from) in [
+      (Rect.fromLTRB(0, 0, fade, size.height), Alignment.centerLeft),
+      (
+        Rect.fromLTRB(size.width - fade, 0, size.width, size.height),
+        Alignment.centerRight,
+      ),
+    ]) {
+      canvas.drawRect(
+        end,
+        Paint()
+          ..blendMode = BlendMode.dstOut
+          ..shader = LinearGradient(
+            begin: from,
+            end: -from,
+            colors: const [Color(0xCC000000), Color(0x00000000)],
+          ).createShader(end),
+      );
+    }
+    canvas.restore();
     // The pulse runs along the rule in the first 1.6 s of the period.
     final p = pulse.value * 7 / 1.6;
     if (pulse.isAnimating && p <= 1) {
@@ -968,115 +984,4 @@ class _UprightRule extends CustomPainter {
 
   @override
   bool shouldRepaint(final _UprightRule old) => old.accent != accent;
-}
-
-/// A ring of ticks slowly turning around [child], like the ones around the
-/// targets of the HUD.
-class HudRing extends StatefulWidget {
-  const HudRing({
-    super.key,
-    required this.child,
-    required this.size,
-    this.color,
-  });
-
-  final Widget child;
-  final double size;
-  final Color? color;
-
-  @override
-  State<HudRing> createState() => _HudRingState();
-}
-
-class _HudRingState extends State<HudRing> with SingleTickerProviderStateMixin {
-  late final AnimationController _turn = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 24),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    HudFx.enabled.addListener(_update);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _update();
-  }
-
-  void _update() {
-    if (!mounted) return;
-    if (HudFx.animate(context)) {
-      if (!_turn.isAnimating) _turn.repeat();
-    } else {
-      _turn.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    HudFx.enabled.removeListener(_update);
-    _turn.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(final BuildContext context) => SizedBox.square(
-    dimension: widget.size,
-    child: CustomPaint(
-      painter: _Ring(
-        widget.color ?? Theme.of(context).colorScheme.primary,
-        _turn,
-      ),
-      child: Center(child: widget.child),
-    ),
-  );
-}
-
-class _Ring extends CustomPainter {
-  _Ring(this.color, this.turn) : super(repaint: turn);
-
-  final Color color;
-  final Animation<double> turn;
-
-  @override
-  void paint(final Canvas canvas, final Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2 - 2;
-    final angle = turn.value * math.pi * 2;
-    final glow = Paint()
-      ..color = color.withValues(alpha: 0.5)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
-    final line = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    for (var i = 0; i < 3; i++) {
-      final start = angle + i * math.pi * 2 / 3;
-      canvas
-        ..drawArc(rect, start, math.pi / 2, false, glow)
-        ..drawArc(rect, start, math.pi / 2, false, line);
-    }
-    // Ticks on an inner ring, turning the other way.
-    final tick = Paint()
-      ..color = color.withValues(alpha: 0.6)
-      ..strokeWidth = 1;
-    for (var i = 0; i < 24; i++) {
-      final a = -angle * 0.5 + i * math.pi / 12;
-      final d = Offset(math.cos(a), math.sin(a));
-      canvas.drawLine(
-        center + d * (radius - 6),
-        center + d * (radius - (i % 6 == 0 ? 11 : 8)),
-        tick,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(final _Ring old) => old.color != color;
 }
