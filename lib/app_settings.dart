@@ -6,6 +6,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
+import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
@@ -64,6 +65,7 @@ const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
 const _galaxyLayersKey = 'galaxy.layers';
 const _galaxyHistoryFilterKey = 'galaxy.historyFilter';
+const _galaxyMapOptionsKey = 'galaxy.mapOptions';
 const _miningHighlightsKey = 'mining.highlights';
 const _materialsSortKey = 'materials.sort';
 
@@ -111,6 +113,7 @@ const settingsPreferenceKeys = {
   _feedHiddenKey,
   _galaxyLayersKey,
   _galaxyHistoryFilterKey,
+  _galaxyMapOptionsKey,
   _miningHighlightsKey,
   _materialsSortKey,
   // Only read by builds without a Frontier client id of their own (a
@@ -700,9 +703,11 @@ class EdnaAppSettings with ChangeNotifier {
 
   /// The colours a client got from its server last, see `HudColors.toJson`:
   /// shown from the start until the server tells again.
-  Object? get rememberedHud {
+  Object? get rememberedHud => _readJson(_hudRememberedKey);
+
+  Object? _readJson(final String key) {
     if (!_isInitialized) return null;
-    final text = _preferences.getString(_hudRememberedKey);
+    final text = _preferences.getString(key);
     if (text == null) return null;
     try {
       return jsonDecode(text);
@@ -965,6 +970,19 @@ class EdnaAppSettings with ChangeNotifier {
     if (!_isInitialized) return;
     _save([
       _preferences.setStringList(_galaxyHistoryFilterKey, filter.toSettings()),
+    ]);
+  }
+
+  /// The Galaxy Map's camera and rendering settings on this device.
+  GalaxyMapOptions get galaxyMapOptions =>
+      GalaxyMapOptions.fromJson(_readJson(_galaxyMapOptionsKey));
+
+  set galaxyMapOptions(final GalaxyMapOptions options) {
+    if (!_isInitialized) return;
+    _save([
+      options.isDefault
+          ? _preferences.remove(_galaxyMapOptionsKey)
+          : _preferences.setString(_galaxyMapOptionsKey, jsonEncode(options)),
     ]);
   }
 

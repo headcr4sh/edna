@@ -22,8 +22,6 @@ const _remainingRouteColor = Color(0xfaffac54);
 const _fleetCarrierJumpRange = 500.0;
 const _gridTextScale = 0.75;
 const _systemTextScale = 1.125;
-const _guideRadius = 50.0;
-const _guideHeight = 5.0;
 
 typedef _Point = ({GalaxySystem star, Offset screen});
 typedef _Guide = ({
@@ -39,6 +37,7 @@ typedef _Caption = ({
   Rect bounds,
   double cameraDistance,
   double fontSize,
+  double detailSize,
   Color color,
   bool active,
 });
@@ -66,7 +65,7 @@ enum _TextPass { grid, outline, name }
 /// Reuse shaped text as the camera moves. Limit the cache because panning
 /// through the galaxy introduces an unbounded number of distinct labels.
 final class GalaxyAnnotationCache {
-  final _layouts = <(String, double, int, _TextPass), TextPainter>{};
+  final _layouts = <(String, double, int, _TextPass, double), TextPainter>{};
   final _icons = <MapLayer, TextPainter>{};
   final _visits = Expando<Map<String, GalaxySystem>>();
 
@@ -92,9 +91,10 @@ final class GalaxyAnnotationCache {
     final String text,
     final double size,
     final Color color,
-    final _TextPass pass,
-  ) {
-    final key = (text, size, color.toARGB32(), pass);
+    final _TextPass pass, {
+    final double outlineScale = 1,
+  }) {
+    final key = (text, size, color.toARGB32(), pass, outlineScale);
     final previous = _layouts.remove(key);
     if (previous != null) return _layouts[key] = previous;
     if (_layouts.length >= 512) _layouts.remove(_layouts.keys.first)!.dispose();
@@ -103,7 +103,7 @@ final class GalaxyAnnotationCache {
       ink
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round
-        ..strokeWidth = 2.4 * _systemTextScale;
+        ..strokeWidth = 2.4 * _systemTextScale * outlineScale;
     }
     return _layouts[key] = TextPainter(
       text: TextSpan(
@@ -315,6 +315,15 @@ class GalaxyAnnotations extends CustomPainter {
     return nearest;
   }
 
+  TextPainter _label(String text, double size, Color color, bool outline) =>
+      cache._layout(
+        text,
+        size,
+        color,
+        outline ? _TextPass.outline : _TextPass.name,
+        outlineScale: outline ? math.min(view.options.textScale, size / 13) : 1,
+      );
+
   @override
   void paint(final Canvas canvas, final Size size) {
     canvas.save();
@@ -324,7 +333,7 @@ class GalaxyAnnotations extends CustomPainter {
     regions?.paint(
       canvas,
       view,
-      layout: cache.label,
+      layout: _label,
       controls: [
         ...controlBounds,
         for (final pin in _destinations.pins.entries) pin.value.bounds(pin.key),
@@ -502,7 +511,7 @@ class GalaxyAnnotations extends CustomPainter {
     if (opacity <= 0 || view.elevation.abs() < 0.0001) return;
     final m = view.matrix;
     final step = grid.step;
-    final height = 0.3 * step * _gridTextScale;
+    final height = 0.3 * step * _gridTextScale * view.options.textScale;
     // Map X/Z straight to screen space while retaining perspective.
     final transform = Float64List(16);
     for (final (from, to) in const [(0, 0), (8, 4), (12, 12)]) {
@@ -526,8 +535,22 @@ class GalaxyAnnotations extends CustomPainter {
     transform[10] = 1;
     canvas.save();
     canvas.transform(transform);
-    for (final point in grid.intersections) {
+    // At a wide FOV a large grid can have thousands of intersections.
+    // Space labels at least 24 px apart at the focus and leave room in
+    // the 512-entry text cache for system names. The widest coordinates
+    // take about nine times the height of the text.
+    final rows = math.min(
+      math.sqrt(360 / view.size.aspectRatio),
+      view.size.height / 24,
+    );
+    final depthLimit = 5 * step * view.focalLength * rows / 2;
+    final stride = math
+        .max(9 * height / (5 * step), view.distance / depthLimit)
+        .ceil();
+    final maxDepth = stride * depthLimit;
+    for (final point in grid.intersections(stride)) {
       final dx = point.x - view.focus.x, dz = point.z - view.focus.z;
+      if (m[3] * dx + m[11] * dz + m[15] > maxDepth) continue;
       final fade = _fade(0.9, 1, math.sqrt(dx * dx + dz * dz) / grid.radius);
       if (fade == 0) continue;
       final text = '${point.x.round()}:${point.y.round()}:${point.z.round()}';
@@ -573,10 +596,8 @@ class GalaxyAnnotations extends CustomPainter {
   void _systemLabels(final Canvas canvas, final double guideOpacity) {
     final showRegular = guideOpacity > 0 || view.distance < 105;
     if (!showRegular && selected == null && hovered == null) return;
-    final radius = math.max(
-      guideOpacity > 0 ? _guideRadius : 8.0,
-      view.distance * 0.85,
-    );
+    final guideRadius = guideOpacity > 0 ? view.options.guideRadius : 0.0;
+    final radius = math.max(guideRadius, math.max(8.0, view.distance * 0.85));
     final candidates = <({double distance, _Point point, bool active})>[];
     for (final point in _points) {
       final distance = _distance(point.star.position, view.focus);
@@ -588,11 +609,17 @@ class GalaxyAnnotations extends CustomPainter {
     candidates.sort((a, b) => a.distance.compareTo(b.distance));
     final area = view.size.width * view.size.height;
     var remaining = (area / 44000).round().clamp(8, 34);
+    // At very large text sizes almost no regular label may fit. Limit
+    // layout attempts while always trying the hovered and selected names.
+    final budget = remaining * 4;
     final captions = <_Caption>[];
     final above = <_Guide>[], below = <_Guide>[], active = <_Guide>[];
-    for (final candidate in candidates) {
+    for (final (index, candidate) in candidates.indexed) {
       final regular =
-          showRegular && remaining > 0 && candidate.distance < radius;
+          showRegular &&
+          remaining > 0 &&
+          index < budget &&
+          candidate.distance < radius;
       if (!regular && !candidate.active) continue;
       final point = candidate.point;
       final chosen = _sameSystem(point.star, selected);
@@ -602,7 +629,8 @@ class GalaxyAnnotations extends CustomPainter {
         if (regular) remaining--;
       }
       final pos = point.star.position;
-      if (guideOpacity <= 0 || (pos.y - view.focus.y).abs() > _guideHeight) {
+      if (guideOpacity <= 0 ||
+          (pos.y - view.focus.y).abs() > view.options.maxGuideLength) {
         continue;
       }
       final focused = chosen && systemFocus(pos) == view.focus;
@@ -619,16 +647,13 @@ class GalaxyAnnotations extends CustomPainter {
           foot: foot,
           opacity: 0.78,
         ));
-      } else if (candidate.distance < _guideRadius) {
+      } else if (candidate.distance < guideRadius) {
         final guides = pos.y > origin.y ? above : below;
         guides.add((
           origin: origin,
           top: point.screen,
           foot: foot,
-          opacity: math.min(
-            0.65,
-            (1 - candidate.distance / _guideRadius) * 2.8,
-          ),
+          opacity: math.min(0.65, (1 - candidate.distance / guideRadius) * 2.8),
         ));
       }
     }
@@ -666,7 +691,7 @@ class GalaxyAnnotations extends CustomPainter {
   void _drawGuide(final Canvas canvas, final _Guide guide, final double alpha) {
     final stroke = Paint()
       ..color = const Color(0xff66c3d0).withValues(alpha: alpha)
-      ..strokeWidth = 1.5
+      ..strokeWidth = view.options.guideWidth
       ..style = PaintingStyle.stroke;
     canvas.drawLine(guide.top, guide.foot, stroke);
     final outline = _outline(guide.origin, view.distance * 0.0065);
@@ -681,7 +706,9 @@ class GalaxyAnnotations extends CustomPainter {
   _Caption? _caption(final _Point point, final bool chosen, final bool active) {
     final pos = point.star.position;
     final scale = math.sqrt(view.distance / view.depth(pos));
-    var fontSize = (15 * scale).clamp(12, 19).round() * _systemTextScale;
+    final textScale = view.options.textScale;
+    var fontSize =
+        (15 * scale).clamp(12, 19).round() * _systemTextScale * textScale;
     final color = chosen
         ? _selectionColor
         : _sameSystem(point.star, current)
@@ -714,9 +741,21 @@ class GalaxyAnnotations extends CustomPainter {
     final accent =
         marker?.layer.color ??
         (place == null ? MapLayer.history.color : MapLayer.volumes.color);
-    final details = detail == null
+    var detailSize = 13 * textScale;
+    var details = detail == null
         ? null
-        : cache.label(detail, 13, accent, false);
+        : cache.label(detail, detailSize, accent, false);
+    if (details != null) {
+      // Keep the entire visit time or ship list on screen at large scales.
+      final fit = math.min(
+        maxTextWidth / details.width,
+        math.max(1.0, view.size.height - 21 - fontSize) / details.height,
+      );
+      if (fit < 1) {
+        detailSize *= fit;
+        details = cache.label(detail!, detailSize, accent, false);
+      }
+    }
     final height = fontSize + 5 + (details?.height ?? 0);
     final top = point.screen.dy - (fontSize + 5) / 2;
     // Keep multi-ship lists clear of the search and history controls.
@@ -751,6 +790,7 @@ class GalaxyAnnotations extends CustomPainter {
       detail: detail,
       accent: accent,
       fontSize: fontSize,
+      detailSize: detailSize,
       color: color,
       bounds: Rect.fromLTWH(
         left,
@@ -792,11 +832,11 @@ class GalaxyAnnotations extends CustomPainter {
                   0.98,
                 ) *
                 (1 - 0.4 * math.min(1, overlap * 2));
-      final outline = cache._layout(
+      final outline = _label(
         label.name,
         label.fontSize,
         const Color(0xff111921).withValues(alpha: opacity * 0.85),
-        _TextPass.outline,
+        true,
       );
       final fill = cache._layout(
         label.name,
@@ -811,8 +851,18 @@ class GalaxyAnnotations extends CustomPainter {
       outline.paint(canvas, origin);
       fill.paint(canvas, origin);
       if (label.detail case final detail?) {
-        final fill = cache.label(detail, 13, label.accent!, false);
-        final stroke = cache.label(detail, 13, const Color(0xff111921), true);
+        final fill = cache.label(
+          detail,
+          label.detailSize,
+          label.accent!,
+          false,
+        );
+        final stroke = _label(
+          detail,
+          label.detailSize,
+          const Color(0xff111921),
+          true,
+        );
         final offset = Offset(origin.dx, bounds.bottom - fill.height - 1);
         canvas.save();
         canvas.clipRect(bounds);

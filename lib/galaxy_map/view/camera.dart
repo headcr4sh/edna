@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
+import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/foundation.dart';
 
@@ -29,6 +30,7 @@ final class OrbitCamera extends ChangeNotifier {
   OrbitCamera({
     GalaxyPoint focus = (x: 0, y: 0, z: 0),
     GalaxyCameraPose? pose,
+    this._options = const GalaxyMapOptions(),
     this.galacticBounds = true,
   }) : focus = pose?.focus ?? focus,
        _azimuth = pose?.azimuth ?? _defaultAzimuth,
@@ -65,9 +67,28 @@ final class OrbitCamera extends ChangeNotifier {
   double get distance => _distance;
   GalaxyPoint? _followedFocus;
   bool get following => _followedFocus != null;
-  final double focalLength = 1 / math.tan(math.pi / 8);
-  final double starNear = 0.5;
-  final double starFar = 50;
+  GalaxyMapOptions _options;
+  GalaxyMapOptions get options => _options;
+  double get focalLength => 1 / math.tan(options.fieldOfView * math.pi / 360);
+  double get starNear => options.starNear;
+  double get starFar => options.starFar;
+
+  void applyOptions(GalaxyMapOptions options, Size size) {
+    if (_options == options) return;
+    final lensChanged = _options.fieldOfView != options.fieldOfView;
+    _options = options;
+    if (lensChanged && galacticBounds) {
+      final limit = _zoomOutDistance(size);
+      if (_distance > limit ||
+          targetPose.distance > limit ||
+          (_wheel?.target ?? 0) > limit) {
+        _wheel = null;
+        _transition = null;
+        _distance = math.min(_distance, limit);
+      }
+    }
+    notifyListeners();
+  }
 
   ({GalaxyCameraPose from, GalaxyCameraPose to})? _transition;
   ({double target, double velocity})? _wheel;
@@ -441,6 +462,7 @@ extension on GalaxyPoint {
 final class ViewProjection {
   ViewProjection._(final OrbitCamera camera, this.size)
     : focus = camera.focus,
+      options = camera.options,
       distance = camera.distance,
       elevation = camera.elevation,
       focalLength = camera.focalLength,
@@ -474,6 +496,7 @@ final class ViewProjection {
   }
 
   final Size size;
+  final GalaxyMapOptions options;
   final GalaxyPoint focus;
   final double distance;
   final double elevation;

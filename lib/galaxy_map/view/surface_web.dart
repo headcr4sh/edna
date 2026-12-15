@@ -1,6 +1,7 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:edna/galaxy_map/star_buffer.dart' show starStrideBytes;
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:flutter/services.dart';
@@ -247,11 +248,12 @@ class _Renderer {
         if (mask) gl.enable(_GL.STENCIL_TEST);
         _bind(vertices);
         gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 4, _GL.FLOAT, false, stars ? 28 : 16, 0);
+        final stride = stars ? starStrideBytes : 16;
+        gl.vertexAttribPointer(1, 4, _GL.FLOAT, false, stride, 0);
         gl.vertexAttribDivisor(1, 1);
         if (stars) {
           gl.enableVertexAttribArray(2);
-          gl.vertexAttribPointer(2, 3, _GL.FLOAT, false, 28, 16);
+          gl.vertexAttribPointer(2, 4, _GL.FLOAT, false, stride, 16);
           gl.vertexAttribDivisor(2, 1);
         }
         gl.drawArraysInstanced(_GL.TRIANGLE_STRIP, 0, 4, count);

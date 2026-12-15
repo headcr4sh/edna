@@ -77,9 +77,9 @@ final class GalaxyFrame {
     submit,
   ) {
     final focus = view.focus;
-    // Common std140 Frame for the map shaders. The last vec4 holds
-    // pass-specific options. Each submit copies the uniforms immediately.
-    final uniforms = Float32List.fromList([
+    // Common std140 Frame for the map shaders. Each submit copies these
+    // uniforms immediately. Stars append one more vec4 for their appearance.
+    final frame = <double>[
       ...view.matrix,
       focus.x,
       focus.y,
@@ -93,7 +93,8 @@ final class GalaxyFrame {
       view.frustum.near,
       view.frustum.far,
       height * view.focalLength / 2,
-    ]);
+    ];
+    final uniforms = Float32List.fromList(frame);
     submit(GalaxyLayer.background, quad, 4, uniforms);
     final distant = overview;
     if (distant != null && overviewOpacity > 0) {
@@ -145,10 +146,22 @@ final class GalaxyFrame {
         submit(GalaxyLayer.nebula, quad, 4, data);
       }
     }
-    uniforms[25] = view.frustum.near;
-    uniforms[26] = view.frustum.far;
+    if (systems.isEmpty) return;
+    final options = view.options;
+    final starUniforms = Float32List.fromList([
+      ...frame,
+      options.starScale,
+      options.starSizeVariation,
+      options.starDistanceFalloff,
+      options.starOpacityFalloff,
+    ]);
     for (final cell in systems) {
-      submit(GalaxyLayer.systems, cell, cell.length ~/ starStride, uniforms);
+      submit(
+        GalaxyLayer.systems,
+        cell,
+        cell.length ~/ starStride,
+        starUniforms,
+      );
     }
   }
 }

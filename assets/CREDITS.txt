@@ -114,7 +114,7 @@
   source: https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive, https://elite-dangerous.fandom.com/wiki/Frame_Shift_Drive_(SCO), https://elite-dangerous.fandom.com/wiki/Guardian_Frame_Shift_Drive_Booster
   author: Elite Dangerous Wiki contributors
   license: game facts and community research, used with credit in an independent implementation
-- filename: lib/galaxy_map/view/** and assets/galaxy/*.vert, assets/galaxy/*.frag (galaxy map rendering and controls)
+- filename: lib/galaxy_map/view/**, lib/galaxy_map/star_buffer.dart and assets/galaxy/*.vert, assets/galaxy/*.frag (galaxy map rendering and controls)
   source: https://github.com/kayahr/edmap
   author: Klaus Reimer
   license: no licence stated

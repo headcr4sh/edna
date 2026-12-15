@@ -14,6 +14,8 @@ import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:edna/galaxy_map/view/search.dart';
@@ -344,6 +346,29 @@ void main() {
       expect(camera().pose.azimuth, before.azimuth);
       expect(camera().elevation, before.elevation);
       expect(camera().distance, before.distance);
+
+      // Reusing a suggestion after panning must fly back even though the
+      // selected star and the contents of the search field haven't changed.
+      final destination = camera().pose;
+      final suggestion = find.widgetWithText(InkWell, 'Okinura');
+      for (final byKeyboard in [false, true]) {
+        await tester.dragFrom(const Offset(300, 240), const Offset(80, 0));
+        await tester.pump();
+        expect(camera().focus, isNot(destination.focus));
+        await tester.tap(find.byType(TextField));
+        await tester.pump();
+        expect(suggestion, findsOneWidget);
+        if (byKeyboard) {
+          await tester.testTextInput.receiveAction(TextInputAction.search);
+        } else {
+          await tester.tap(suggestion);
+        }
+        await tester.pump(const Duration(milliseconds: 160));
+        await finishAnimation();
+        expect(camera().pose, destination);
+        expect(suggestion, findsNothing);
+      }
+      expect(searches, ['Oki']);
 
       await tester.tap(find.byTooltip('Zoom Out'));
       await tester.pump();
@@ -897,23 +922,56 @@ void main() {
     expect(formatLightYears(5), '5.0 ly');
   });
 
-  test('each database row supplies one star coloured by spectral class', () {
+  test('each database row supplies a star coloured and sized by class', () {
     const stars = [
       GalaxySystem(address: 1, name: 'A', x: 1, y: 2, z: 3, starClass: 'M'),
       GalaxySystem(address: 2, name: 'B', x: 4, y: 5, z: 6, starClass: 'O'),
       GalaxySystem(address: 3, name: 'C', x: 7, y: 8, z: 9),
     ];
     final points = packStars(stars, arrival: 0.5, previous: {'2'});
-    expect(points, hasLength(3 * 7));
+    expect(points, hasLength(stars.length * starStride));
     expect(points.take(4), [1, 2, 3, 0.5]);
     expect(points[starStride + 3], -1);
     expect(points[4], greaterThan(points[6]));
-    expect(points[11], lessThan(points[13]));
+    expect(points[starStride + 4], lessThan(points[starStride + 6]));
+    expect(points[7], closeTo(0.83, 1e-6));
+    expect(points[starStride + 7], closeTo(1.38, 1e-6));
+    expect(points[2 * starStride + 7], closeTo(0.87, 1e-6));
     expect(starColor('M (Red dwarf) Star'), starColor('M'));
     expect(starColor('Neutron Star'), starColor('N'));
     expect(starColor('White Dwarf (DA) Star'), starColor('DA'));
     expect(starColor(null), starColor(''));
     expect(packStars(const []), isEmpty);
+  });
+
+  test('star controls update GPU uniforms without repacking cells', () {
+    final cell = packStars(const [GalaxySystem(name: 'A', x: 1, y: 2, z: 3)]);
+    final options = const GalaxyMapOptions()
+        .withValue(MapOption.starNear, 2)
+        .withValue(MapOption.starFar, 125)
+        .withValue(MapOption.starScale, 7)
+        .withValue(MapOption.starSizeVariation, 1.5)
+        .withValue(MapOption.starDistanceFalloff, 3)
+        .withValue(MapOption.starOpacityFalloff, -2);
+    final camera = OrbitCamera(options: options);
+    addTearDown(camera.dispose);
+    final view = camera.view(const Size(1280, 720));
+    final frame = GalaxyFrame(
+      view: view,
+      grid: GalaxyGrid(view),
+      dpr: 2,
+      seconds: 1,
+      systems: [cell],
+    );
+    late List<double> starUniforms;
+    frame.draw((layer, vertices, count, uniforms) {
+      if (layer != GalaxyLayer.systems) return;
+      expect(vertices, same(cell));
+      expect(count, 1);
+      starUniforms = uniforms;
+    });
+    expect(starUniforms.sublist(25, 27), [2, 125]);
+    expect(starUniforms.sublist(28), [7, 1.5, 3, -2]);
   });
 
   for (final known in [true, false]) {

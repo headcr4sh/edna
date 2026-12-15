@@ -1,9 +1,17 @@
 import 'dart:io' show Directory, File;
 
-import 'package:edna/app_settings.dart' show settingsSecretKeys;
+import 'package:edna/app_settings.dart'
+    show EdnaAppSettings, settingsSecretKeys;
+import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/preferences.dart'
-    show FilePreferences, isPreferenceKey, preferences, preferencesFile;
+    show
+        FilePreferences,
+        debugPreferences,
+        forgetPreferences,
+        isPreferenceKey,
+        preferences,
+        preferencesFile;
 import 'package:path/path.dart' as path;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,6 +56,12 @@ void main() {
     await first.setString('app.mode', 'server');
 
     expect(identical(await preferences(), first), isTrue);
+  });
+
+  test('unreadable Galaxy Map options fall back to defaults', () async {
+    mockPreferences({'galaxy.mapOptions': '{'});
+    final settings = await EdnaAppSettings().initialize();
+    expect(settings.galaxyMapOptions.isDefault, isTrue);
   });
 
   // A key missing from the lists would lose its setting at every start.
@@ -161,6 +175,29 @@ void main() {
         path.join(dir.path, 'edna'),
         file.path,
       ]);
+    });
+
+    test('Galaxy Map options survive restart alongside the layers', () async {
+      final file = File(path.join(dir.path, 'preferences.json'));
+      Future<EdnaAppSettings> start() async {
+        debugPreferences = await FilePreferences.open(file);
+        forgetPreferences();
+        return EdnaAppSettings().initialize();
+      }
+
+      final settings = await start();
+      settings.galaxyMapOptions = const GalaxyMapOptions().withValue(
+        MapOption.starFar,
+        75,
+      );
+      // Desktop writes are queued. Awaiting the next one also flushes the first.
+      await (await preferences()).setStringList('galaxy.layers', ['route']);
+      final restarted = await start();
+      expect(restarted.galaxyMapOptions.starFar, 75);
+      expect(restarted.galaxyLayers, {'route'});
+      restarted.galaxyMapOptions = const GalaxyMapOptions();
+      await (await preferences()).remove('galaxy.layers');
+      expect((await start()).galaxyMapOptions.isDefault, isTrue);
     });
 
     test('a file which cannot be read is kept aside', () async {

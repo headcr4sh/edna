@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:edna/galaxy_map/star_buffer.dart' show starStrideBytes;
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_gpu/gpu.dart' as gpu;
@@ -93,7 +94,7 @@ const _starLayout = gpu.VertexLayout(
   buffers: [
     _cornerBuffer,
     gpu.VertexBuffer(
-      strideInBytes: 28,
+      strideInBytes: starStrideBytes,
       stepMode: gpu.VertexStepMode.instance,
       attributes: [
         gpu.VertexAttribute(
@@ -102,7 +103,7 @@ const _starLayout = gpu.VertexLayout(
         ),
         gpu.VertexAttribute(
           name: 'starColor',
-          format: gpu.VertexFormat.float32x3,
+          format: gpu.VertexFormat.float32x4,
           offsetInBytes: 16,
         ),
       ],

@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
+import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -170,6 +171,7 @@ void main() {
       (8400.0, math.pi / 2),
     ]) {
       final camera = OrbitCamera(
+        options: const GalaxyMapOptions().withValue(MapOption.textScale, 1.25),
         pose: (
           focus: (x: 25, y: 0, z: 25899),
           azimuth: 0,
@@ -192,6 +194,7 @@ void main() {
         TestRecordingCanvas(),
         view,
         layout: (name, fontSize, color, outline) {
+          expect(fontSize, 13.5 * 1.25);
           expect(color.a, closeTo(frame.regionOpacity, 1e-6));
           passes.add(outline);
           return cache.label(name, fontSize, color, outline);

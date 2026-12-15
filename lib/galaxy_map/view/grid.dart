@@ -7,49 +7,63 @@ import 'package:edna/galaxy_map/view/camera.dart';
 final class GalaxyGrid {
   GalaxyGrid(final ViewProjection view)
     : step = _step(view.distance),
+      _radiusSteps = _baseRadius * view.options.gridExtent,
       center = _snap(view.focus, _step(view.distance));
 
+  static const _baseRadius = 17;
   final double step;
   final GalaxyPoint center;
-  static const _radius = 34;
-  double get radius => _radius * step;
-  late final intersections = [
-    for (var x = -35; x <= 35; x += 5)
-      for (var z = -35; z <= 35; z += 5)
-        (x: center.x + x * step, y: center.y, z: center.z + z * step),
-  ];
+  final double _radiusSteps;
+  double get radius => _radiusSteps * step;
 
-  // The GPU scales and translates this one mesh. Snap to a major intersection
-  // so every fifth line stays major. Three extra intervals cover the shift.
-  static final _mesh = _makeMesh();
-  Float32List get vertices => _mesh;
+  /// Anchor labels to major lines even when a large font skips some of them.
+  Iterable<GalaxyPoint> intersections(int stride) sync* {
+    final spacing = 5 * step * stride;
+    final reach = radius + 2.5 * step;
+    final firstX = ((center.x - reach) / spacing).ceil() * spacing;
+    final firstZ = ((center.z - reach) / spacing).ceil() * spacing;
+    for (var x = firstX; x <= center.x + reach; x += spacing) {
+      for (var z = firstZ; z <= center.z + reach; z += spacing) {
+        yield (x: x, y: center.y, z: z);
+      }
+    }
+  }
 
-  static Float32List _makeMesh() {
-    const n = _radius + 3;
-    final vertices = Float32List((2 * n + 1) * (2 * n) * 4 * 4);
+  // Keep the same GPU buffer across pan and zoom. Only the extent changes
+  // the mesh, and only the most recent slider setting needs to be cached.
+  static (double, Float32List)? _mesh;
+  late final Float32List vertices = _makeMesh(_radiusSteps);
+
+  static Float32List _makeMesh(double radiusSteps) {
+    final cached = _mesh;
+    if (cached != null && cached.$1 == radiusSteps) return cached.$2;
+    // Three extra intervals cover the shift to the nearest major line.
+    final n = radiusSteps.ceil() + 3;
+    final vertices = Float32List((2 * n + 1) * 4 * 4);
     var offset = 0;
     void vertex(final int x, final int z, final bool major) {
-      vertices[offset++] = x / _radius;
+      vertices[offset++] = x / radiusSteps;
       vertices[offset++] = 0;
-      vertices[offset++] = z / _radius;
+      vertices[offset++] = z / radiusSteps;
       vertices[offset++] = major ? 1 : 0;
     }
 
-    // Subdivide at intersections to preserve the radial fade near the eye.
+    // grid.frag evaluates the fade per pixel, so a line needs only two ends.
     for (var i = -n; i <= n; i++) {
       final major = i % 5 == 0;
-      for (var j = -n; j < n; j++) {
-        vertex(i, j, major);
-        vertex(i, j + 1, major);
-        vertex(j, i, major);
-        vertex(j + 1, i, major);
-      }
+      vertex(i, -n, major);
+      vertex(i, n, major);
+      vertex(-n, i, major);
+      vertex(n, i, major);
     }
+    _mesh = (radiusSteps, vertices);
     return vertices;
   }
 
   bool covers(final ViewProjection view) =>
-      step == _step(view.distance) && center == _snap(view.focus, step);
+      _radiusSteps == _baseRadius * view.options.gridExtent &&
+      step == _step(view.distance) &&
+      center == _snap(view.focus, step);
 
   static GalaxyPoint _snap(final GalaxyPoint focus, final double step) => (
     x: (focus.x / (5 * step)).round() * (5 * step),

@@ -118,12 +118,13 @@ final class GalaxyRegions {
     if (opacity <= 0) return;
     final y = planeY(view);
     final occupied = [...controls];
+    final size = _labelSize * view.options.textScale;
     final color = const Color(0xfff3dfb6).withValues(alpha: opacity);
     final outline = const Color(0xff14151a).withValues(alpha: opacity);
     for (final label in _labels.nonNulls) {
       final anchor = (x: label.x, y: y, z: label.z);
       if (view.project(anchor) == null) continue;
-      final text = layout(label.name, _labelSize, color, false);
+      final text = layout(label.name, size, color, false);
       // When a destination covers the name, try one line above or below
       // on the map plane. Keep the new anchor inside the same region.
       final step =
@@ -165,12 +166,7 @@ final class GalaxyRegions {
           continue;
         }
         occupied.add(box);
-        layout(
-          label.name,
-          _labelSize,
-          outline,
-          true,
-        ).paint(canvas, box.topLeft);
+        layout(label.name, size, outline, true).paint(canvas, box.topLeft);
         text.paint(canvas, box.topLeft);
         break;
       }

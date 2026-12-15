@@ -7,6 +7,7 @@ import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
+import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/l10n/dates.dart' show formatDateTime;
 import 'package:flutter/widgets.dart' show Matrix4, MatrixUtils;
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +52,102 @@ void main() {
     );
   }
 
+  test('grid extent scales the radius without stretching the grid', () {
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    final normal = GalaxyGrid(camera.view(size));
+    for (final extent in [0.2, 20.0]) {
+      camera.applyOptions(
+        camera.options.withValue(MapOption.gridExtent, extent),
+        size,
+      );
+      final view = camera.view(size);
+      expect(normal.covers(view), isFalse);
+      final grid = GalaxyGrid(view);
+      expect(grid.step, normal.step);
+      expect(grid.radius, closeTo(normal.radius * extent / 2, 1e-8));
+      final vertices = grid.vertices;
+      expect(vertices.lengthInBytes, lessThan(50000));
+      expect(
+        (vertices[16] - vertices[0]) * grid.radius,
+        closeTo(grid.step, 1e-4),
+      );
+      camera.move(10, 0, 0);
+      expect(GalaxyGrid(camera.view(size)).vertices, same(vertices));
+    }
+  });
+
+  testWidgets('guide limits and width update independently', (_) async {
+    const star = GalaxySystem(name: 'Test', x: 6, y: 2, z: 0);
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    Iterable<double> widths(GalaxyMapOptions options, {bool selected = false}) {
+      camera.applyOptions(options, size);
+      final canvas = TestRecordingCanvas();
+      annotations(
+        camera.view(size),
+        stars: [star],
+        selected: selected ? star : null,
+      ).paint(canvas, size);
+      // The focus ring is drawn before the guide line and its circular foot.
+      return canvas.invocations
+          .map((c) => c.invocation)
+          .skipWhile((call) => call.memberName != #drawLine)
+          .where(
+            (call) =>
+                call.memberName == #drawLine || call.memberName == #drawPath,
+          )
+          .map((call) => call.positionalArguments.last as Paint)
+          .where((paint) => paint.style == PaintingStyle.stroke)
+          .map((paint) => paint.strokeWidth);
+    }
+
+    const defaults = GalaxyMapOptions();
+    expect(widths(defaults), [1.5, 1.5]);
+    final nearby = defaults.withValue(MapOption.guideRadius, 5);
+    expect(widths(nearby), isEmpty);
+    expect(widths(nearby, selected: true), [1.5, 1.5]);
+    expect(widths(defaults.withValue(MapOption.maxGuideLength, 1)), isEmpty);
+    expect(widths(defaults.withValue(MapOption.guideWidth, 4)), [4, 4]);
+  });
+
+  testWidgets('text size applies to the grid, system and place caption', (
+    _,
+  ) async {
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    List<double> scales(double factor) {
+      camera.applyOptions(
+        camera.options.withValue(MapOption.textScale, factor),
+        size,
+      );
+      final canvas = TestRecordingCanvas();
+      annotations(
+        camera.view(size),
+        selected: a,
+        markers: {a.addressKey!: carrier},
+      ).paint(canvas, size);
+      final calls = canvas.invocations.map((c) => c.invocation);
+      final scale = calls.firstWhere((call) => call.memberName == #scale);
+      final heights = calls
+          .where((call) => call.memberName == #drawParagraph)
+          .map((call) => (call.positionalArguments.first as Paragraph).height)
+          .toList();
+      return [
+        (scale.positionalArguments.last as double).abs(),
+        heights[heights.length - 4],
+        heights.last,
+      ];
+    }
+
+    final normal = scales(1);
+    final larger = scales(2);
+    expect(larger.first, closeTo(normal.first * 2, 1e-8));
+    for (final i in [1, 2]) {
+      expect(larger[i], closeTo(normal[i] * 2, 1));
+    }
+  });
+
   testWidgets('grid labels keep perspective within Impeller’s glyph limit', (
     tester,
   ) async {
@@ -60,10 +157,16 @@ void main() {
     final cache = GalaxyAnnotationCache();
     addTearDown(camera.dispose);
     addTearDown(cache.dispose);
+    final wide = camera.options
+        .withValue(MapOption.fieldOfView, MapOption.fieldOfView.valueAt(1))
+        .withValue(MapOption.gridExtent, 20);
     for (final view in [
       camera.view(viewport),
       (camera..zoom(0.01, viewport)).view(viewport),
       (camera..overview(viewport)).view(viewport),
+      (camera..applyOptions(wide, viewport)).view(viewport),
+      (camera..applyOptions(wide.withValue(MapOption.textScale, 10), viewport))
+          .view(viewport),
     ]) {
       final canvas = TestRecordingCanvas();
       GalaxyAnnotations(
@@ -94,6 +197,7 @@ void main() {
       expect((projected - target).distance, lessThan(0.001));
       final scales = calls.where((call) => call.memberName == #scale);
       expect(scales, isNotEmpty);
+      expect(scales.length, lessThan(512));
       for (final call in scales) {
         for (final axis in [0, 1]) {
           final scale = call.positionalArguments[axis] as double;

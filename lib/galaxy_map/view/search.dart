@@ -4,6 +4,16 @@ import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// One navigation action for a search hit.
+final class _SearchOption {
+  _SearchOption(this.hit);
+
+  final GalaxyCompletion hit;
+
+  String get label =>
+      hit.alias == null ? hit.system.name : '${hit.system.name} (${hit.alias})';
+}
+
 class GalaxySearch extends StatefulWidget {
   const GalaxySearch({
     super.key,
@@ -21,14 +31,20 @@ class GalaxySearch extends StatefulWidget {
 class _GalaxySearchState extends State<GalaxySearch> {
   String _prefix = '';
   Future<List<GalaxyCompletion>>? _pending;
+  final _choices = <GalaxyCompletion, _SearchOption>{};
 
-  Future<List<GalaxyCompletion>> _options(final TextEditingValue value) async {
+  Future<Iterable<_SearchOption>> _options(final TextEditingValue value) async {
     final prefix = value.text.trim();
     if (prefix != _prefix) {
       _prefix = prefix;
+      _choices.clear();
       _pending = prefix.isEmpty ? null : _complete(prefix);
     }
-    return await _pending ?? const [];
+    final hits = await _pending ?? const [];
+    // Autocomplete reuses this iterable when the field regains focus and
+    // ignores its last selected option. Keep each row stable until chosen,
+    // then offer a fresh action for the same system on the next visit.
+    return hits.map((hit) => _choices[hit] ??= _SearchOption(hit));
   }
 
   Future<List<GalaxyCompletion>> _complete(final String prefix) async {
@@ -43,12 +59,16 @@ class _GalaxySearchState extends State<GalaxySearch> {
   }
 
   @override
-  Widget build(final BuildContext context) => Autocomplete<GalaxyCompletion>(
+  Widget build(final BuildContext context) => Autocomplete<_SearchOption>(
     optionsBuilder: _options,
-    displayStringForOption: (hit) => hit.alias == null
-        ? hit.system.name
-        : '${hit.system.name} (${hit.alias})',
-    onSelected: (hit) => widget.onSelected(hit.system),
+    displayStringForOption: (option) => option.label,
+    onSelected: (option) {
+      _choices.remove(option.hit);
+      // Moving the caret in the completed name isn't a new catalogue query.
+      _prefix = option.label;
+      _pending = Future.value([option.hit]);
+      widget.onSelected(option.hit.system);
+    },
     fieldViewBuilder: (context, controller, focus, submit) => Material(
       type: MaterialType.transparency,
       child: TextField(

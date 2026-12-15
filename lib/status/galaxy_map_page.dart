@@ -21,6 +21,7 @@ import 'package:edna/galaxy_map/view/history_options.dart';
 import 'package:edna/galaxy_map/view/layer_panel.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
+import 'package:edna/galaxy_map/view/options_panel.dart';
 import 'package:edna/galaxy_map/view/overview.dart';
 import 'package:edna/galaxy_map/view/saved_view.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
@@ -88,6 +89,8 @@ class GalaxyMapView extends StatefulWidget {
   State<GalaxyMapView> createState() => _GalaxyMapViewState();
 }
 
+enum _MapPanel { layers, selection, options }
+
 class _GalaxyMapViewState extends State<GalaxyMapView>
     with SingleTickerProviderStateMixin {
   late final _catalogue = widget.catalogue ?? GalaxyStars();
@@ -124,8 +127,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   bool _historyDirty = false;
   final _layers = MapLayers();
   bool _layersDirty = false;
-  bool _panelOpen = false;
-  bool _showSelection = false;
+  _MapPanel? _panel;
+  bool get _layersOpen =>
+      _panel == _MapPanel.layers || _panel == _MapPanel.selection;
   bool _loadingOverlays = false;
   Timer? _overlayRefresh;
   Timer? _refineNebulae;
@@ -154,8 +158,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     if (widget.key is PageStorageKey) _storage = PageStorage.maybeOf(context);
     final saved = _storage == null ? null : savedGalaxyView(context);
     final current = widget.current;
+    final options = EdnaAppSettings().galaxyMapOptions;
     if (saved case (:final pose, :final selected, :final following)) {
-      _orbit = OrbitCamera(pose: pose);
+      _orbit = OrbitCamera(pose: pose, options: options);
       _selected = selected;
       if (following) {
         _camera.centerOn(
@@ -167,6 +172,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       }
     } else {
       _orbit = OrbitCamera(
+        options: options,
         focus: current == null
             ? (x: 0, y: 0, z: 0)
             : systemFocus(current.position),
@@ -296,7 +302,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
         setState(() => _rebuildLayers());
         return;
       }
-      if (_panelOpen ||
+      if (_layersOpen ||
           _layers.markers[_selected?.addressKey]?.isDestination == true) {
         setState(() {});
       }
@@ -467,6 +473,19 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   void _redraw() => setState(() => _frame = null);
 
   void _cameraChanged() {
+    // Appearance sliders need a new frame but the same projection. Keep the
+    // current cells even with a wide field of view and a distant far plane.
+    final previous = _view;
+    final options = _camera.options;
+    if (previous != null &&
+        previous.options != options &&
+        previous.options.fieldOfView == options.fieldOfView &&
+        previous.options.starNear == options.starNear &&
+        previous.options.starFar == options.starFar) {
+      _view = _camera.view(previous.size);
+      _redraw();
+      return;
+    }
     // Limit expensive volume sampling while navigating. After the last
     // gesture, draw once more at full quality, even for an empty star cell.
     if (_layers.nebulae.isNotEmpty) {
@@ -630,11 +649,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   void _visitPlace(GalaxySystem star, MapLayer layer, Size size) {
     final cloud = _layers.nebulae[star.addressKey];
     if (layer != MapLayer.volumes || cloud == null) {
-      if (size.width < 850) _panelOpen = false;
+      if (size.width < 850) _panel = null;
       _select(star, center: true);
       return;
     }
-    _panelOpen = false;
+    _panel = null;
     _select(star);
     // Avoid a nearly edge-on grid through the cloud.
     final pitch = cloud.elevation;
@@ -786,10 +805,19 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                       tooltip: tr('Map layers'),
                       icon: const Icon(Icons.layers_outlined),
                       selectedIcon: const Icon(Icons.layers),
-                      isSelected: _panelOpen,
+                      isSelected: _layersOpen,
                       onPressed: () => setState(() {
-                        _showSelection = false;
-                        _panelOpen = !_panelOpen;
+                        _panel = _layersOpen ? null : _MapPanel.layers;
+                      }),
+                    ),
+                    IconButton(
+                      tooltip: tr('Map options'),
+                      icon: const Icon(Icons.tune),
+                      isSelected: _panel == _MapPanel.options,
+                      onPressed: () => setState(() {
+                        _panel = _panel == _MapPanel.options
+                            ? null
+                            : _MapPanel.options;
                       }),
                     ),
                   ],
@@ -866,16 +894,17 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
         final panelLeft = size.width - panelRight - panelWidth;
         // Keep the search centred until the open panel needs that space.
         // Preserve the query even when the viewport only fits one control.
-        final hideSearch = _panelOpen && panelLeft < 240;
+        final panelOpen = _panel != null;
+        final hideSearch = panelOpen && panelLeft < 240;
         final searchRight =
-            (_panelOpen && !hideSearch ? panelLeft : size.width) - 12;
+            (panelOpen && !hideSearch ? panelLeft : size.width) - 12;
         final searchWidth = (searchRight - 12).clamp(0.0, 360.0);
         final searchLeft = math.min(
           (size.width - searchWidth) / 2,
           searchRight - searchWidth,
         );
         final marker = _layers.markers[_selected?.addressKey];
-        final departure = _panelOpen || marker?.isDestination == true
+        final departure = _layersOpen || marker?.isDestination == true
             ? _layers.carrierDeparture
             : null;
         final countdown = departure == null
@@ -901,8 +930,8 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           regions: regions,
           controlBounds: [
             if (!hideSearch) Rect.fromLTWH(searchLeft, 12, searchWidth, 48),
-            Rect.fromLTWH(size.width - 60, 72, 48, 296),
-            if (_panelOpen)
+            Rect.fromLTWH(size.width - 60, 72, 48, 344),
+            if (panelOpen)
               Rect.fromLTWH(panelLeft, 12, panelWidth, size.height - 24)
             else if (marker != null)
               Rect.fromLTWH(12, 72, size.width < 420 ? 76 : 200, 48),
@@ -981,47 +1010,67 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                   ),
                 ),
               _viewToolbar(size, controlsColor, route),
-              if (_panelOpen)
+              if (panelOpen)
                 Positioned(
                   right: panelRight,
                   width: panelWidth,
                   top: 12,
                   bottom: 12,
-                  child: GalaxyLayerPanel(
-                    // The layers button is the fifth control below the search bar.
-                    anchor: FractionalOffset(
-                      1,
-                      math.min(1.0, 240 / math.max(1.0, size.height - 24)),
-                    ),
-                    layers: _layers,
-                    current: widget.current,
-                    selection: marker,
-                    carrierCountdown: countdown,
-                    showSelection: _showSelection,
-                    onClose: () => setState(() => _panelOpen = false),
-                    onToggle: _toggleLayer,
-                    onFit: (stars) {
-                      setState(() => _panelOpen = false);
-                      final positions = stars
-                          .map((star) => star.position)
-                          .toSet();
-                      if (positions.length == 1) {
-                        _select(stars.first, center: true);
-                      } else {
-                        _fitRoute(size, positions.toList());
-                      }
-                    },
-                    onRetry: () {
-                      setState(() => _layers.failed = false);
-                      _refreshOverlays();
-                    },
-                    onSelect: (star, layer) => _visitPlace(star, layer, size),
-                    historyOptions: FlightHistoryOptions(
-                      filter: _historyFilter,
-                      now: widget.now ?? DateTime.now,
-                      onChanged: _applyHistoryFilter,
-                    ),
-                  ),
+                  child: _panel == _MapPanel.options
+                      ? GalaxyOptionsPanel(
+                          anchor: FractionalOffset(
+                            1,
+                            math.min(
+                              1.0,
+                              288 / math.max(1.0, size.height - 24),
+                            ),
+                          ),
+                          options: _camera.options,
+                          onChanged: (options) =>
+                              _camera.applyOptions(options, size),
+                          onCommit: () => EdnaAppSettings().galaxyMapOptions =
+                              _camera.options,
+                          onClose: () => setState(() => _panel = null),
+                        )
+                      : GalaxyLayerPanel(
+                          // The layers button is the fifth control below the search bar.
+                          anchor: FractionalOffset(
+                            1,
+                            math.min(
+                              1.0,
+                              240 / math.max(1.0, size.height - 24),
+                            ),
+                          ),
+                          layers: _layers,
+                          current: widget.current,
+                          selection: marker,
+                          carrierCountdown: countdown,
+                          showSelection: _panel == _MapPanel.selection,
+                          onClose: () => setState(() => _panel = null),
+                          onToggle: _toggleLayer,
+                          onFit: (stars) {
+                            setState(() => _panel = null);
+                            final positions = stars
+                                .map((star) => star.position)
+                                .toSet();
+                            if (positions.length == 1) {
+                              _select(stars.first, center: true);
+                            } else {
+                              _fitRoute(size, positions.toList());
+                            }
+                          },
+                          onRetry: () {
+                            setState(() => _layers.failed = false);
+                            _refreshOverlays();
+                          },
+                          onSelect: (star, layer) =>
+                              _visitPlace(star, layer, size),
+                          historyOptions: FlightHistoryOptions(
+                            filter: _historyFilter,
+                            now: widget.now ?? DateTime.now,
+                            onChanged: _applyHistoryFilter,
+                          ),
+                        ),
                 )
               else if (marker != null)
                 Positioned(
@@ -1031,10 +1080,8 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                     color: controlsColor,
                     borderRadius: BorderRadius.circular(8),
                     child: TextButton.icon(
-                      onPressed: () => setState(() {
-                        _showSelection = true;
-                        _panelOpen = true;
-                      }),
+                      onPressed: () =>
+                          setState(() => _panel = _MapPanel.selection),
                       icon: marker.layer.icon(
                         destination: marker.isDestination,
                       ),
