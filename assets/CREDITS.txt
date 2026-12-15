@@ -141,6 +141,14 @@
   source: https://www.edsm.net/en/nightly-dumps and Elite Dangerous journals via the local galaxy.db
   author: EDSM and its contributors, Frontier Developments
   license: system identifiers and positions matched against the local catalogue, see doc/edsm.md
+- filename: lib/galaxy_map/star_catalogue.dart (optional system catalogue and updates, downloaded separately)
+  source: https://www.spansh.co.uk/dumps
+  author: CMDR Spansh and contributors
+  license: community data, no licence stated for the dumps, see doc/spansh.md
+- filename: edna_zlib.dll (Windows, streaming and resuming Spansh catalogue downloads)
+  source: https://zlib.net/ (https://github.com/madler/zlib/releases/tag/v1.4)
+  author: Jean-loup Gailly and Mark Adler
+  license: zlib (https://github.com/madler/zlib/blob/v1.4/LICENSE)
 - filename: lib/ship/ship_fuel.dart (Caspian Explorer Mk II FSD fuel limit and exponent)
   source: https://www.edsm.net/en/faq/outfitting/index/compareWith/1322/id/4/name/Core%2BInternal/sub/FSD%2BHousing
   author: EDSM and its contributors

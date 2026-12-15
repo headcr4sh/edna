@@ -321,30 +321,40 @@ const Map<String, String> esSettings = {
       'inicios de sesión, las claves de API y los tokens se guardan hasta '
       'que se cierra E.D.N.A., nunca en texto plano.',
   'Star catalogue': 'Catálogo estelar',
-  'Downloading…': 'Descargando…',
+  'The Spansh file has changed or cannot be resumed. Start a new download.':
+      'El archivo de Spansh ha cambiado o no se puede reanudar la descarga. Inicia una nueva descarga.',
+  'Spansh provides system positions and main star types for the '
+          'Galaxy Map. The local catalogue lets you search offline.':
+      'Spansh proporciona las posiciones de los sistemas y los tipos de '
+      'las estrellas principales para el Mapa de la galaxia. El catálogo '
+      'local te permite buscar sin conexión.',
   'Importing…': 'Importando…',
   'Updating…': 'Actualizando…',
+  '{processed} processed · {added} added':
+      '{processed} procesados · {added} añadidos',
+  '{n} systems/s': '{n} sistemas/s',
+  '{minutes} min': '{minutes} min',
+  '{seconds} s': '{seconds} s',
+  'Estimated time left at the current import rate':
+      'Tiempo restante estimado al ritmo de importación actual',
+  'Finalizing catalogue…': 'Finalizando el catálogo…',
+  'Pause': 'Pausar',
+  'Resume': 'Reanudar',
   '{systems} systems, as of {date}': '{systems} sistemas, a fecha de {date}',
   'Not downloaded': 'No descargado',
-  'All systems of EDSM': 'Todos los sistemas de EDSM',
-  'Imports system positions from the nightly EDSM dump into the galaxy '
-          'database for local searches. The download is about 4 GB. After import,'
-          ' EDNA checks daily for systems updated in the last seven days.':
-      'Importa las posiciones del volcado nocturno de EDSM en la base de '
-      'datos galáctica para búsquedas locales. La descarga ocupa unos 4 '
-      'GB. Tras la importación, EDNA comprueba a diario qué sistemas se '
-      'han actualizado en los últimos siete días.',
+  'E.D.N.A. imports the full catalogue as it downloads (about 6.6 '
+          'GB), then checks daily for smaller updates.':
+      'E.D.N.A. importa el catálogo completo durante la descarga (unos '
+      '6,6 GB) y luego busca actualizaciones más pequeñas a diario.',
+  'Spansh updates cover up to six months. Download the full catalogue '
+          'again to catch up.':
+      'Las actualizaciones de Spansh cubren hasta seis meses. Vuelve a '
+      'descargar el catálogo completo para ponerte al día.',
   'Failed: {error}': 'Error: {error}',
   'Stop': 'Detener',
   'Download': 'Descargar',
   'Update': 'Actualizar',
   'Delete': 'Eliminar',
-  'Not brought up to date for more than seven days: the systems EDSM '
-          'learned since {date} and more than seven days ago are missing until it'
-          ' is downloaded again.':
-      'Sin actualizar desde hace más de siete días: los sistemas que EDSM'
-      ' conoció desde el {date} y hace más de siete días faltan hasta que'
-      ' se descargue de nuevo.',
   'Input': 'Entrada',
   'Joysticks & HOTAS': 'Joysticks y HOTAS',
   'Devices on this computer which E.D.N.A. uses besides the '

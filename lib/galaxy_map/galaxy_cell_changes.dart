@@ -14,13 +14,14 @@ final class GalaxyCellChanges {
   int _revision = 0;
 
   Stream<Set<int>> get stream => _events.stream;
+  bool get hasCellListeners => _events.hasListener;
   Stream<void> get visits => _visits.stream;
   Stream<Set<int>> get scans => _scans.stream;
 
   /// Lets a cached sample of the entire galaxy detect committed changes.
   int get revision => _revision;
 
-  void publish(final Set<int> cells) {
+  void publish(final Iterable<int> cells) {
     if (cells.isEmpty) return;
     _revision++;
     if (_events.hasListener) _events.add(Set.unmodifiable(cells));

@@ -21,12 +21,14 @@ import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/galaxy_map/star_catalogue.dart'
     show StarCatalogue, StarCatalogueState, StarCatalogueTask;
-import 'package:edna/l10n/numbers.dart' show formatDecimal, formatNumber;
+import 'package:edna/l10n/numbers.dart'
+    show formatDecimal, formatDuration, formatNumber;
 import 'package:edna/mcp/mcp_server.dart' show McpServer;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart' show serverConnectionIssue;
+import 'package:edna/network/service_health.dart' show ExternalService;
 import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
@@ -229,6 +231,19 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               credits: [_credit('edsm.net')],
               build: _edsmPanels,
+            ),
+          if (server)
+            PreferenceCategory(
+              id: 'spansh',
+              icon: Icons.scatter_plot_outlined,
+              title: ExternalService.spansh.label,
+              subtitle: tr('Star catalogue'),
+              explanation: tr(
+                'Spansh provides system positions and main star types for '
+                'the Galaxy Map. The local catalogue lets you search offline.',
+              ),
+              credits: [_credit('spansh.co.uk/dumps')],
+              build: _spanshPanels,
             ),
           // Only a server instance reads the journal: it is the one which
           // sends to EDDN, see `EddnUpload`.
@@ -904,8 +919,10 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
     ),
+  ];
+
+  List<Widget> _spanshPanels() => [
     PreferenceGroup(
-      title: tr('Star catalogue'),
       children: [
         ValueListenableBuilder<StarCatalogueState>(
           valueListenable: StarCatalogue.instance.state,
@@ -916,14 +933,18 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   ];
 
-  /// The catalogue of all systems EDSM knows, see [StarCatalogue].
   Widget _starCatalogueTile(final StarCatalogueState c) {
     final stars = StarCatalogue.instance;
+    Widget cancel() => TextButton(
+      key: const ValueKey('stars-cancel'),
+      onPressed: stars.cancel,
+      child: Text(tr('Cancel')),
+    );
     final percent = c.progress == null
         ? ''
         : ' ${formatDecimal(c.progress! * 100, digits: 1)} %';
     final value = switch (c.task) {
-      StarCatalogueTask.downloading => tr('Downloading…') + percent,
+      _ when c.paused => tr('Paused') + percent,
       StarCatalogueTask.importing => tr('Importing…') + percent,
       StarCatalogueTask.updating => tr('Updating…') + percent,
       StarCatalogueTask.idle when c.installed =>
@@ -933,54 +954,129 @@ class _SettingsPageState extends State<SettingsPage> {
         }),
       StarCatalogueTask.idle => tr('Not downloaded'),
     };
-    final busy = c.task != StarCatalogueTask.idle;
     return _SettingTile(
-      leading: const Icon(Icons.scatter_plot_outlined),
-      title: tr('All systems of EDSM'),
+      leading: const Icon(Icons.storage_outlined),
+      title: tr('Star catalogue'),
       value: value,
-      description: Text(
-        [
-          tr(
-            'Imports system positions from the nightly EDSM dump into the '
-            'galaxy database for local searches. The download is about 4 GB. '
-            'After import, EDNA checks daily for systems updated in the last '
-            'seven days.',
+      wrapValue: true,
+      description: c.paused || c.task != StarCatalogueTask.idle
+          ? _catalogueProgress(c)
+          : Text(
+              [
+                tr(
+                  'E.D.N.A. imports the full catalogue as it downloads '
+                  '(about 6.6 GB), then checks daily for smaller updates.',
+                ),
+                if (c.installed && c.needsFullDownload)
+                  tr(
+                    'Spansh updates cover up to six months. Download the '
+                    'full catalogue again to catch up.',
+                  ),
+                if (c.error != null) tr('Failed: {error}', {'error': c.error!}),
+              ].join('\n\n'),
+            ),
+      trailing: switch (c.task) {
+        _ when c.paused => Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          children: [
+            TextButton(
+              key: const ValueKey('stars-resume'),
+              onPressed: stars.resume,
+              child: Text(tr('Resume')),
+            ),
+            cancel(),
+          ],
+        ),
+        StarCatalogueTask.idle when !c.installed || c.needsFullDownload =>
+          TextButton(
+            key: const ValueKey('stars-install'),
+            onPressed: () => unawaited(stars.install()),
+            child: Text(tr('Download')),
           ),
-          if (c.dumpOf case final of?
-              when c.installed &&
-                  DateTime.now().difference(of) > const Duration(days: 7))
-            tr(
-              'Not brought up to date for more than seven days: the systems '
-              'EDSM learned since {date} and more than seven days ago are '
-              'missing until it is downloaded again.',
-              {'date': formatDate(of)},
-            ),
-          if (c.error != null) tr('Failed: {error}', {'error': c.error!}),
-        ].join('\n\n'),
-      ),
-      trailingWidth: 200,
-      trailing: Wrap(
-        spacing: 8,
-        alignment: WrapAlignment.end,
+        StarCatalogueTask.idle => TextButton(
+          key: const ValueKey('stars-update'),
+          onPressed: () => unawaited(stars.updateIfDue(force: true)),
+          child: Text(tr('Update')),
+        ),
+        _ when c.stats?.finishing == true => null,
+        _ when c.stats != null => TextButton(
+          key: const ValueKey('stars-pause'),
+          onPressed: stars.pause,
+          child: Text(tr('Pause')),
+        ),
+        _ => cancel(),
+      },
+    );
+  }
+
+  String _catalogueTimeLeft(final Duration remaining) {
+    if (remaining.inMinutes == 0) {
+      return tr('{seconds} s', {'seconds': remaining.inSeconds});
+    }
+    final minutes = (remaining.inSeconds / Duration.secondsPerMinute).round();
+    return minutes < Duration.minutesPerHour
+        ? tr('{minutes} min', {'minutes': minutes})
+        : formatDuration(Duration(minutes: minutes));
+  }
+
+  Widget _catalogueProgress(final StarCatalogueState c) {
+    final bar = LinearProgressIndicator(value: c.progress);
+    final stats = c.stats;
+    if (stats == null) return bar;
+
+    String mb(int bytes) => formatDecimal(bytes / 1000000);
+    final accent = TextStyle(
+      color: EdnaTheme.orange,
+      fontWeight: FontWeight.w600,
+    );
+    Widget line(String detail, String rate) => Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 12,
+      children: [
+        Text(detail),
+        if (!c.paused) Text(rate, style: accent),
+      ],
+    );
+
+    return DefaultTextStyle.merge(
+      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (busy)
-            TextButton(
-              key: const ValueKey('stars-cancel'),
-              onPressed: stars.cancel,
-              child: Text(tr('Stop')),
-            )
-          else ...[
-            TextButton(
-              key: const ValueKey('stars-install'),
-              onPressed: () => unawaited(stars.install()),
-              child: Text(tr('Download')),
+          bar,
+          const SizedBox(height: 8),
+          line(
+            tr('{n} MB', {
+              'n': '${mb(stats.receivedBytes)} / ${mb(stats.totalBytes)}',
+            }),
+            tr('{n} MB/s', {'n': formatDecimal(stats.megabytesPerSecond)}),
+          ),
+          const SizedBox(height: 4),
+          line(
+            tr('{processed} processed · {added} added', {
+              'processed': formatNumber(stats.processed),
+              'added': formatNumber(stats.added),
+            }),
+            tr('{n} systems/s', {
+              'n': formatNumber(stats.systemsPerSecond.round()),
+            }),
+          ),
+          if (stats.finishing || !c.paused && stats.remaining != null)
+            const SizedBox(height: 4),
+          if (stats.finishing)
+            Text(tr('Finalizing catalogue…'), style: accent)
+          else if (stats.remaining case final remaining? when !c.paused)
+            line(
+              tr('Estimated time left at the current import rate'),
+              _catalogueTimeLeft(remaining),
             ),
-            if (c.installed)
-              TextButton(
-                key: const ValueKey('stars-update'),
-                onPressed: () => unawaited(stars.updateIfDue(force: true)),
-                child: Text(tr('Update')),
-              ),
+          if (c.error case final error?) ...[
+            const SizedBox(height: 4),
+            Text(
+              tr('Failed: {error}', {'error': error}),
+              style: TextStyle(color: EdnaTheme.danger),
+            ),
           ],
         ],
       ),
@@ -1924,6 +2020,7 @@ class _SettingTile extends StatelessWidget {
     required this.title,
     this.description,
     this.value,
+    this.wrapValue = false,
     this.trailing,
     this.trailingTooltip,
     this.onTap,
@@ -1941,6 +2038,7 @@ class _SettingTile extends StatelessWidget {
   /// A text showing the current value, for preferences which are changed on
   /// another screen, like a directory or the address of a server.
   final String? value;
+  final bool wrapValue;
   final Widget? trailing;
   final String? trailingTooltip;
   final VoidCallback? onTap;
@@ -1977,7 +2075,7 @@ class _SettingTile extends StatelessWidget {
               final body = _body(context, control, sideBySide);
               // The value of a preference, a directory for example, rarely
               // fits into one line: a long press shows all of it.
-              return value == null
+              return value == null || wrapValue
                   ? body
                   : Tooltip(message: value!, child: body);
             },
@@ -2012,8 +2110,8 @@ class _SettingTile extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             value!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: wrapValue ? null : 1,
+            overflow: wrapValue ? TextOverflow.visible : TextOverflow.ellipsis,
             style: textTheme.bodyMedium?.copyWith(
               color: lit ? HudRow.onLit : EdnaTheme.orange,
             ),

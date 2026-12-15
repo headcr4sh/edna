@@ -2,9 +2,10 @@ import 'dart:convert' show LineSplitter, Utf8Decoder, jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File, FileSystemException;
 import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:math' as math;
-import 'dart:typed_data' show BytesBuilder;
+import 'dart:typed_data' show BytesBuilder, Uint32List;
 
 import 'package:edna/galaxy_map/fleet_locations.dart';
+import 'package:edna/galaxy_map/catalogue_gzip.dart' show GzipPoint;
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
 import 'package:edna/galaxy_map/galaxy_model.dart';
@@ -18,7 +19,7 @@ import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_progress_store.dart';
 import 'package:edna/system_map/system_body.dart' show SystemBody;
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
+import 'package:sqlite3/sqlite3.dart' show OpenMode, jsonb, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show
         Database,
@@ -44,8 +45,22 @@ typedef JournalByteProgress = ({
   int totalBytes,
 });
 
-/// JSON arrays prepared by the dump reader, committed together by the writer.
-typedef CatalogueBatch = ({String systems, String sectors});
+/// Rows prepared by one Spansh parser.
+typedef CatalogueBatch = ({Object systems, String sectors, Uint32List cells});
+
+/// Commit consecutive parser batches and report inserted rows per batch.
+typedef CatalogueWrite = Future<List<int>> Function(List<CatalogueBatch>);
+
+/// One resumable position in a specific generation of a Spansh file.
+typedef CatalogueResume = ({
+  String path,
+  DateTime modified,
+  String? etag,
+  int total,
+  int processed,
+  int added,
+  GzipPoint point,
+});
 
 const _insertSectorsSql =
     'INSERT OR IGNORE INTO sector (id, name) '
@@ -60,7 +75,7 @@ const _insertSystemSql =
     'INSERT INTO system (address, name, x, y, z, cell, star_class) '
     'VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(address)';
 
-/// Both EDSM ingestion paths add a row only when the address is unknown.
+/// External data never replaces a system we already know.
 const _insertExternalSystemSql = '$_insertSystemSql DO NOTHING';
 
 /// Known systems and commander visits, with a resumable journal import.
@@ -647,48 +662,154 @@ class VisitedSystems {
 
   /// Prepare the rows in the import isolate before sending them to the writer.
   static CatalogueBatch encodeCatalogueBatch(
-    final List<GalaxySystem> systems, {
-    final Set<int>? seenSectors,
+    final Iterable<GalaxySystem> systems, {
+    required final Set<int> seenSectors,
   }) {
     final sectors = <int>{};
-    final rows = jsonEncode([
-      for (final system in systems)
-        if (_positionedSystem(system) case final observation?)
-          _systemValues(observation, sectors),
-    ]);
-    // The full dump can cover the same sectors in thousands of batches.
+    final rows = <List<Object?>>[];
+    final cells = <int>[];
+    for (final system in systems) {
+      final observation = _positionedSystem(system);
+      if (observation == null) continue;
+      rows.add(_systemValues(observation, sectors));
+      cells.add(observation.cell!);
+    }
     return (
-      systems: rows,
-      sectors: _encodeSectors(
-        seenSectors == null ? sectors : sectors.where(seenSectors.add),
-      ),
+      systems: sqlite3.version.versionNumber >= 3045000
+          ? jsonb.encode(rows)
+          : jsonEncode(rows),
+      // The full dump can cover the same sectors in thousands of batches.
+      sectors: _encodeSectors(sectors.where(seenSectors.add)),
+      cells: Uint32List.fromList(cells),
     );
   }
 
-  /// Use the same writer as the journal. Report failures to the importer.
-  Future<void> writeCatalogueBatch(final CatalogueBatch batch) async {
-    if (batch.systems == '[]') return;
+  /// Serialize Spansh with journal writes. Nothing holds a transaction open
+  /// while waiting for the network, decoding or checkpointing.
+  Future<void> importCatalogue(
+    Future<void> Function(CatalogueWrite write) produce,
+    DateTime dumpOf, {
+    required bool Function() cancelled,
+    required DateTime checkedAt,
+  }) async {
     final db = await _database();
     if (db == null) throw StateError('Galaxy database could not be opened');
-    // Keep the usual single statement per batch once all sectors are known.
-    const sql =
-        'INSERT INTO system (address, name, x, y, z, cell, star_class) '
-        'SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, '
-        'value ->> 4, value ->> 5, value ->> 6 FROM json_each(?) WHERE true '
-        'ON CONFLICT(address) DO NOTHING RETURNING cell';
-    final rows = batch.sectors == '[]'
-        ? await db.rawQuery(sql, [batch.systems])
-        : await db.transaction((txn) async {
-            await txn.execute(_insertSectorsSql, [batch.sectors]);
-            return txn.rawQuery(sql, [batch.systems]);
-          });
-    cellChanges.publish({for (final row in rows) row['cell'] as int});
+    if (cancelled()) return;
+    final previous =
+        (await db.rawQuery('PRAGMA wal_autocheckpoint')).single.values.single
+            as int;
+    Future<void>? checkpoint;
+    var inserted = 0;
+    var valid = false;
+    try {
+      // Keep a fallback threshold while checkpointing in the background.
+      await db.rawQuery('PRAGMA wal_autocheckpoint = 262144');
+      await produce((batches) async {
+        if (batches.every((batch) => batch.cells.isEmpty)) {
+          return List.filled(batches.length, 0);
+        }
+        valid = true;
+        final added = await _writeCatalogueBatches(db, batches);
+        for (final count in added) {
+          inserted += count;
+        }
+        // Nearby batches revisit many of the same index pages. Let SQLite
+        // copy just the latest version of each page to the main database.
+        if (inserted >= 600000) {
+          await checkpoint;
+          checkpoint = _checkpoint(db.path)..ignore();
+          inserted = 0;
+        }
+        // Give the journal and cancellation listeners a turn before the
+        // next batch, even when all parser results are already available.
+        await Future<void>.delayed(Duration.zero);
+        return added;
+      });
+      if (!valid && !cancelled()) {
+        throw const FormatException('Spansh dump has no usable systems');
+      }
+    } finally {
+      try {
+        await checkpoint;
+        if (inserted > 0) await _checkpoint(db.path);
+      } finally {
+        await db.rawQuery('PRAGMA wal_autocheckpoint = $previous');
+      }
+    }
+    if (!cancelled()) {
+      await _finishCatalogueImport(db, dumpOf, checkedAt, cancelled);
+    }
   }
 
+  // SQLite 3.51+ can keep each nested row in binary form while extracting
+  // its columns, avoiding a round trip through text for every system.
+  static final _catalogueRows = sqlite3.version.versionNumber >= 3051000
+      ? 'jsonb_each'
+      : 'json_each';
+  static final _insertCatalogueSql =
+      'INSERT INTO system (address, name, x, y, z, cell, star_class) '
+      'SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, '
+      'value ->> 4, value ->> 5, value ->> 6 FROM $_catalogueRows(?) WHERE true '
+      'ON CONFLICT(address) DO NOTHING';
+
+  Future<List<int>> _writeCatalogueBatches(
+    Database db,
+    List<CatalogueBatch> batches,
+  ) async {
+    // Consecutive systems often change the same cell index pages. Commit
+    // those pages just once, preserving insertion order and per-block counts.
+    final returnCells = cellChanges.hasCellListeners;
+    final transaction = db.batch();
+    for (final batch in batches) {
+      if (batch.sectors != '[]') {
+        transaction.execute(_insertSectorsSql, [batch.sectors]);
+      }
+      if (returnCells) {
+        transaction.rawQuery('$_insertCatalogueSql RETURNING cell', [
+          batch.systems,
+        ]);
+      } else {
+        transaction.rawUpdate(_insertCatalogueSql, [batch.systems]);
+      }
+    }
+    final results = await transaction.commit();
+    if (!returnCells) {
+      // SQLite returns an affected-row count per INSERT. If a map opened
+      // during this transaction, invalidate the candidate cells it may have
+      // read before the commit. With no listener the iterable stays lazy.
+      final added = results.whereType<int>().toList();
+      cellChanges.publish(
+        batches.indexed
+            .where((entry) => added[entry.$1] > 0)
+            .expand((entry) => entry.$2.cells),
+      );
+      return added;
+    }
+    final rows = results.whereType<List<Map<String, Object?>>>().toList();
+    cellChanges.publish(
+      rows.expand((block) => block.map((row) => row['cell'] as int)),
+    );
+    return [for (final block in rows) block.length];
+  }
+
+  // A passive checkpoint copies committed pages without waiting for readers.
+  // Never run an INSERT through a second connection.
+  static Future<void> _checkpoint(String path) => Isolate.run(() {
+    final connection = sqlite3.open(path, mode: OpenMode.readWrite);
+    try {
+      connection.execute('PRAGMA main.wal_checkpoint(PASSIVE)');
+    } finally {
+      connection.close();
+    }
+  });
+
   /// Advance the dump date only after the importer commits its final batch.
-  Future<void> finishCatalogueImport(final DateTime dumpOf) async {
-    final db = await _database();
-    if (db == null) throw StateError('Galaxy database could not be opened');
+  Future<void> _finishCatalogueImport(
+    Database db,
+    DateTime dumpOf,
+    DateTime checkedAt,
+    bool Function() cancelled,
+  ) async {
     final path = db.path;
     // Count millions of systems without occupying the write connection.
     final count = await Isolate.run(() {
@@ -704,9 +825,58 @@ class VisitedSystems {
         reader.close();
       }
     });
+    if (cancelled()) return;
+    await db.transaction((txn) async {
+      await txn.execute(
+        'INSERT OR REPLACE INTO spansh_catalogue (id, systems, dump_of, checked_at) VALUES (1, ?, ?, ?)',
+        [
+          count,
+          dumpOf.toUtc().toIso8601String(),
+          checkedAt.toUtc().toIso8601String(),
+        ],
+      );
+      await txn.delete('spansh_resume');
+    });
+  }
+
+  /// Always saved after the corresponding systems commit. A crash can
+  /// replay a few batches, but cannot leave a gap in the catalogue.
+  Future<void> saveCatalogueResume(CatalogueResume? resume) async {
+    final db = await _database();
+    if (db == null) throw StateError('Galaxy database could not be opened');
+    if (resume == null) {
+      await db.delete('spansh_resume');
+      return;
+    }
+    final point = resume.point;
     await db.execute(
-      'INSERT OR REPLACE INTO edsm_catalogue (id, systems, dump_of) VALUES (1, ?, ?)',
-      [count, dumpOf.toIso8601String()],
+      'INSERT OR REPLACE INTO spansh_resume '
+      '(id, path, modified, etag, total, processed, added, offset, bits, value, crc, length, dictionary) '
+      'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        resume.path,
+        resume.modified.toUtc().toIso8601String(),
+        resume.etag,
+        resume.total,
+        resume.processed,
+        resume.added,
+        point.offset,
+        point.bits,
+        point.value,
+        point.crc,
+        point.length,
+        point.window,
+      ],
+    );
+  }
+
+  /// A conditional request also counts toward the daily check after restart.
+  Future<void> markCatalogueChecked(DateTime now) async {
+    final db = await _database();
+    if (db == null) throw StateError('Galaxy database could not be opened');
+    await db.execute(
+      'UPDATE spansh_catalogue SET checked_at = ? WHERE id = 1',
+      [now.toUtc().toIso8601String()],
     );
   }
 
@@ -804,11 +974,11 @@ class VisitedSystems {
       return _db = await factory.openDatabase(
         file.path,
         options: OpenDatabaseOptions(
-          version: 5,
+          version: 6,
           onConfigure: (db) async {
             await db.execute('PRAGMA busy_timeout = 10000');
             await db.rawQuery('PRAGMA journal_mode = WAL');
-            // EDSM inserts touch scattered pages in the table and indexes.
+            // Bulk imports touch scattered pages in the cell index.
             await db.execute('PRAGMA cache_size = -262144');
             await db.execute('PRAGMA foreign_keys = ON');
           },
@@ -817,6 +987,8 @@ class VisitedSystems {
             if (from < 5) {
               await _rebuild(db);
               rebuilt = true;
+            } else if (from < 6) {
+              await _createSpanshTables(db);
             }
           },
           onOpen: (db) async {
@@ -847,7 +1019,7 @@ class VisitedSystems {
     }
   }
 
-  /// Replay local journals from the start and leave the EDSM download to
+  /// Replay local journals from the start and leave the Spansh download to
   /// the player. Drop children first, including any unfinished v3 backfill.
   static Future<void> _rebuild(final Database db) async {
     for (final table in [
@@ -856,6 +1028,8 @@ class VisitedSystems {
       'visited_system',
       'sector',
       'edsm_catalogue',
+      'spansh_catalogue',
+      'spansh_resume',
       'galaxy_fleet',
       'commander_organism',
       'body_organism',
@@ -910,12 +1084,25 @@ class VisitedSystems {
       'offset INTEGER NOT NULL, commander_id INTEGER REFERENCES commander(id), '
       'last_system_address INTEGER, scan_system_address INTEGER)',
     );
-    await db.execute(
-      'CREATE TABLE edsm_catalogue (id INTEGER PRIMARY KEY, '
-      'systems INTEGER NOT NULL, dump_of TEXT NOT NULL)',
-    );
     await BodyStore.create(db);
     await ScanProgressStore.create(db);
+    await _createSpanshTables(db);
+  }
+
+  // Some development builds already wrote Spansh state under v5. Keep it
+  // and leave any earlier EDSM catalogue available for offline lookups.
+  static Future<void> _createSpanshTables(final Database db) async {
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS spansh_catalogue (id INTEGER PRIMARY KEY, '
+      'systems INTEGER NOT NULL, dump_of TEXT NOT NULL, checked_at TEXT NOT NULL)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS spansh_resume (id INTEGER PRIMARY KEY, '
+      'path TEXT NOT NULL, modified TEXT NOT NULL, etag TEXT, total INTEGER NOT NULL, '
+      'processed INTEGER NOT NULL, added INTEGER NOT NULL, offset INTEGER NOT NULL, '
+      'bits INTEGER NOT NULL, value INTEGER NOT NULL, crc INTEGER NOT NULL, '
+      'length INTEGER NOT NULL, dictionary BLOB NOT NULL)',
+    );
   }
 }
 

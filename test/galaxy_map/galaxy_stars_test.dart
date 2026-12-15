@@ -9,6 +9,8 @@ import 'package:edna/network/protocol.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
+import 'catalogue_fixture.dart';
+
 void main() {
   test('boxes cover cell boundaries on all axes', () {
     final cells = galaxyCellsInBox(-65, -25, -25, 15, 55, 55);
@@ -186,9 +188,7 @@ void main() {
         y: -824.3125,
         z: -6664.25,
       );
-      await db.writeCatalogueBatch(
-        VisitedSystems.encodeCatalogueBatch([first, second, third]),
-      );
+      await importCatalogue(db, [first, second, third]);
       await db.upsertSystems(const [
         GalaxySystem(
           name: 'Synuefe EN-H d11-91',
@@ -299,9 +299,7 @@ void main() {
         y: -134.21875,
         z: 65269.75,
       );
-      await db.writeCatalogueBatch(
-        VisitedSystems.encodeCatalogueBatch([beagle]),
-      );
+      await importCatalogue(db, [beagle]);
       await db.close();
       final stars = GalaxyStars();
       for (final prefix in [

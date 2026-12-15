@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show OpenDatabaseOptions, databaseFactoryFfi, sqfliteFfiInit;
 
+import 'catalogue_fixture.dart';
+
 String _jump(
   final String time,
   final String system,
@@ -51,6 +53,130 @@ void main() {
   File log(final String name) => File('${journal.path}/$name');
 
   test(
+    'catalogue counts inserts without returning cells for an idle map',
+    () async {
+      const known = GalaxySystem(address: 1, name: 'Local', x: 1, y: 0, z: 0);
+      const other = GalaxySystem(address: 2, name: 'Other', x: 100, y: 0, z: 0);
+      await visited.upsertSystems([known]);
+      final revision = visited.cellChanges.revision;
+      final date = DateTime.utc(2026, 12, 15);
+      final sectors = <int>{};
+      CatalogueBatch block(List<GalaxySystem> systems) =>
+          VisitedSystems.encodeCatalogueBatch(systems, seenSectors: sectors);
+      await visited.importCatalogue(
+        (write) async {
+          expect(visited.cellChanges.hasCellListeners, isFalse);
+          expect(
+            await write([
+              block([known, other, other]),
+              block([other]),
+            ]),
+            [1, 0],
+          );
+          expect(visited.cellChanges.revision, revision + 1);
+          expect(
+            await write([
+              block([known, other]),
+            ]),
+            [0],
+          );
+          expect(visited.cellChanges.revision, revision + 1);
+        },
+        date,
+        cancelled: () => false,
+        checkedAt: date,
+      );
+    },
+  );
+
+  test(
+    'one catalogue transaction counts each block and publishes once',
+    () async {
+      final events = <Set<int>>[];
+      final subscription = visited.cellChanges.stream.listen(events.add);
+      addTearDown(subscription.cancel);
+      final sectors = <int>{};
+      CatalogueBatch block(List<GalaxySystem> systems) =>
+          VisitedSystems.encodeCatalogueBatch(systems, seenSectors: sectors);
+      const first = GalaxySystem(address: 1, name: 'First', x: 1, y: 0, z: 0);
+      const duplicate = GalaxySystem(
+        address: 1,
+        name: 'Duplicate',
+        x: 80,
+        y: 0,
+        z: 0,
+      );
+      const last = GalaxySystem(address: 2, name: 'Last', x: 160, y: 0, z: 0);
+      final date = DateTime.utc(2026, 12, 15);
+      await visited.importCatalogue(
+        (write) async {
+          final added = await write([
+            block([first]),
+            block([duplicate]),
+            block([duplicate, last]),
+          ]);
+          expect(added, [1, 0, 1]);
+        },
+        date,
+        cancelled: () => false,
+        checkedAt: date,
+      );
+      expect((await visited.position(1))?.name, 'First');
+      expect(events, [
+        {galaxyCell(1, 0, 0), galaxyCell(160, 0, 0)},
+      ]);
+    },
+  );
+
+  test(
+    'a failed catalogue write restores the shared writer for retry',
+    () async {
+      final db = await databaseFactoryFfi.openDatabase(
+        await visited.openPath(),
+      );
+      await db.rawQuery('PRAGMA wal_autocheckpoint = 137');
+      await db.execute(
+        "CREATE TRIGGER reject BEFORE INSERT ON system WHEN NEW.address = 2 "
+        "BEGIN SELECT RAISE(ABORT, 'test failure'); END",
+      );
+      const stars = [
+        GalaxySystem(address: 1, name: 'First', x: 1, y: 0, z: 0),
+        GalaxySystem(address: 2, name: 'Second', x: 2, y: 0, z: 0),
+      ];
+      final date = DateTime.utc(2026, 12, 15);
+      // The failure in the second block must roll back the first as well.
+      await expectLater(
+        visited.importCatalogue(
+          (write) async {
+            await write([
+              for (final star in stars)
+                VisitedSystems.encodeCatalogueBatch([star], seenSectors: {}),
+            ]);
+          },
+          date,
+          cancelled: () => false,
+          checkedAt: date,
+        ),
+        throwsA(isA<Exception>()),
+      );
+      expect(await visited.position(1), isNull);
+      expect(await db.query('spansh_catalogue'), isEmpty);
+      expect(
+        (await db.rawQuery('PRAGMA wal_autocheckpoint')).single.values.single,
+        137,
+      );
+      expect(
+        (await db.rawQuery('PRAGMA database_list')).map((row) => row['name']),
+        isNot(contains('catalogue')),
+      );
+
+      await db.execute('DROP TRIGGER reject');
+      await importCatalogue(visited, stars);
+      expect((await visited.position(2))?.name, 'Second');
+    },
+  );
+
+  test(
     'scans read committed data while catalogue writes wait their turn',
     () async {
       const address = 1000000000;
@@ -76,18 +202,10 @@ void main() {
       await started.future;
       // Keep a full 64-bit address through the bulk INSERT.
       const wide = 19919648686512641;
-      final catalogue = visited.writeCatalogueBatch(
-        VisitedSystems.encodeCatalogueBatch(const [
-          GalaxySystem(
-            address: address,
-            name: 'External name',
-            x: 1,
-            y: 1,
-            z: 1,
-          ),
-          GalaxySystem(address: wide, name: 'Imported', x: 2, y: 2, z: 2),
-        ]),
-      );
+      final catalogue = importCatalogue(visited, const [
+        GalaxySystem(address: address, name: 'External name', x: 1, y: 1, z: 1),
+        GalaxySystem(address: wide, name: 'Imported', x: 2, y: 2, z: 2),
+      ]);
       try {
         final scans = await visited
             .scans(address, 'F1')
@@ -688,7 +806,7 @@ void main() {
     },
   );
 
-  test('version 5 rebuilds version 2 state from the journal', () async {
+  test('version 6 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -730,7 +848,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        5,
+        6,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -883,13 +1001,14 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          5,
+          6,
         );
         for (final table in [
           'system',
           'visit',
           'journal_read',
-          'edsm_catalogue',
+          'spansh_catalogue',
+          'spansh_resume',
         ]) {
           expect(await db.query(table), isEmpty, reason: table);
         }
@@ -902,7 +1021,7 @@ void main() {
         expect((await visited.scans(address, 'F1')).bodies.single.id, 2);
         expect((await db.query('system')).single['name'], isNull);
         expect((await db.query('sector')).single['name'], 'Synuefe');
-        expect(await db.query('edsm_catalogue'), isEmpty);
+        expect(await db.query('spansh_catalogue'), isEmpty);
         expect(
           (await db.query('journal_read')).single['offset'],
           file.lengthSync(),
@@ -945,9 +1064,7 @@ void main() {
           (await db.rawQuery('PRAGMA index_xinfo(system_name)')).first['coll'],
           'NOCASE',
         );
-        await visited.writeCatalogueBatch(
-          VisitedSystems.encodeCatalogueBatch([canonical]),
-        );
+        await importCatalogue(visited, [canonical]);
         expect((await db.query('system')).single['name'], isNull);
         expect((await db.query('sector')).single['name'], 'Synuefe');
         expect((await visited.position(address))!.name, canonical.name);

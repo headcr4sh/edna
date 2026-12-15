@@ -1,9 +1,6 @@
 # Spansh (spansh.co.uk)
 
-E.D.N.A. asks [Spansh](https://spansh.co.uk) for the nearest services, the
-best nearby selling prices, where to buy what a construction site needs,
-the nearest scoopable star and neutron routes.
-This file records how E.D.N.A. uses it and the rules it keeps.
+E.D.N.A. asks [Spansh](https://spansh.co.uk) for the nearest services, the best nearby selling prices, where to buy what a construction site needs, the nearest scoopable star and neutron routes. Players can also download a local [star catalogue](#star-catalogue) for the Galaxy Map.
 
 ## Registration
 
@@ -11,15 +8,7 @@ None. The API is used without a key.
 
 ## Where the rules are written down
 
-Spansh publishes **no API documentation and no usage rules**: the API is the
-one its website uses, unofficial and undocumented. What E.D.N.A. does follows
-the website and other open-source clients, and was checked live on
-2026-12-08.
-
-- Website: <https://spansh.co.uk>
-- Source of the website: <https://github.com/spansh/spansh-website>
-
-Should Spansh publish rules, they win: update this file.
+Spansh documents the [API](https://docs.spansh.co.uk/api.openapi.json), [nightly dumps](https://www.spansh.co.uk/dumps), [download requests](https://github.com/spansh/elite_dangerous_schemas/blob/main/systems.downloads.openapi.json) and [system records](https://docs.spansh.co.uk/systems.schema.json). The [schema repository](https://github.com/spansh/elite_dangerous_schemas) tracks format changes. No download frequency or rate limit was specified when checked on 2026-12-15. The limits below are E.D.N.A.'s own.
 
 ## What E.D.N.A. asks
 
@@ -28,6 +17,7 @@ Should Spansh publish rules, they win: update this file.
 | `POST /api/stations/search` | nearest services, nearby selling prices, where to buy for colonisation (market `supply`, `has_large_pad` / `medium_pads`; checked live 2026-12-10) | `lib/data/direct_fetchers.dart`, `lib/galaxy_map/service_search.dart`, `lib/cargo/nearby_prices.dart` |
 | `POST /api/systems/search` | nearest scoopable star | same |
 | `POST /api/route` + `GET /api/results/{job}` | neutron route of the planner | `lib/data/direct_fetchers.dart`, `lib/status/session_storage.dart` |
+| `GET https://downloads.spansh.co.uk/systems*.json.gz` | star catalogue and updates | `lib/galaxy_map/star_catalogue.dart` |
 
 `/api/generic/route` and `/api/fleetcarrier/route` are defined but not used.
 Nothing about the player goes there - no commander, no key - only systems and
@@ -35,8 +25,6 @@ search criteria. Only the instance in server mode asks (`ExternalAccess`);
 clients ask their server.
 
 ## The rules E.D.N.A. keeps
-
-Without published rules, the ones every polite client keeps:
 
 ### Identify the software
 - Every request carries `User-Agent: E.D.N.A./<version> (+<contact URL>)`
@@ -53,12 +41,21 @@ Without published rules, the ones every polite client keeps:
   commodity of a construction site, not in the background.
 
 ### Ask one thing at a time
-- Requests start at least 1 s apart (`RateLimiter`,
-  `lib/network/rate_limiter.dart`, the one limiter of every service).
-- After `429` or `503` Spansh is not asked again for 1 min, doubling up to
-  30 min while it keeps answering so - or until the time of its
-  `Retry-After` (seconds or an HTTP date, at most a day), if that is later. Requests meanwhile fail at once and
-  fall back to the cache.
+- The API and the static download host have separate limiters (`RateLimiter`, `lib/network/rate_limiter.dart`). Requests to each host start at least one second apart.
+- After `429` or `503` the affected host has a one-minute pause, doubling up to 30 minutes on repeated failures. A longer `Retry-After` in seconds or as an HTTP date extends this pause up to one day. During the pause, searches fall back to the cache and the existing star catalogue stays available.
+
+### Star catalogue
+
+- Only **Download** under **Preferences → Spansh** on the server requests the full `systems.json.gz` file (about 6.6 GB on 2026-12-15). It contains system addresses, names, coordinates, update times and optional main star types. Bodies and stations are excluded.
+- After installation, automatic checks run at most once a day. E.D.N.A. requests the smallest file covering the gap with a 12-hour overlap for dump generation time, from `systems_1day.json.gz`, `systems_1week.json.gz`, `systems_2weeks.json.gz`, `systems_1month.json.gz` and `systems_6months.json.gz`. The player can also choose **Update**. If the gap is too large, only a new manual download can bring the catalogue up to date.
+- E.D.N.A. sends `If-Modified-Since` with the last completed dump's date. A `304` response saves the transfer. Only one catalogue download runs at a time.
+- A dedicated isolate receives the HTTPS stream and queues up to 16 compressed blocks of 64 KiB each. The server decompresses it as it arrives. Four parser isolates prepare roughly 10,000 records each, aligning batches with DEFLATE boundaries where possible. Up to 18 prepared batches can wait for the shared journal writer. A full queue pauses the download. The import needs no temporary database.
+- Whenever the writer becomes available it commits the ready batches together in file order. This lets SQLite write shared cell index pages once per transaction. The first occurrence of an unknown address wins. Only journal events record visits. If a map or connected client needs cell updates, SQLite returns the affected cells for publication after commit. Otherwise the writer uses the inserted row count directly.
+- During import, Preferences shows the compressed download rate and database throughput over the last five seconds. Processed systems include known addresses. The added count covers only new rows. After five seconds, the time estimate uses the compressed file offsets of completed batches over up to 30 seconds. The final database checkpoint and count are shown separately.
+- **Pause** saves the latest committed restart point. **Resume** uses it even after an app restart. **Cancel** discards the restart point and keeps committed systems. Automatic checks leave a paused import alone.
+- The server also saves a restart point after the first suitable batch and roughly once a minute thereafter. The single `spansh_resume` row in `galaxy.db` holds the file identity, counters, compressed byte and bit position, checksum, uncompressed length and up to 32 KiB of [zlib](https://zlib.net/manual.html) history. This lets the reader restore a partially decoded record, even across a UTF-8 character. An unexpected exit may replay some committed batches. Duplicate addresses are harmless.
+- A resume requests the remaining bytes using `Range` and `If-Range`. E.D.N.A. checks the byte range, total size, modification time and available ETag. If the file has changed, start a new download. A short connection loss allows two automatic attempts to continue the active stream. Only a completed import with a valid gzip trailer advances the catalogue date and clears the restart point in the same transaction.
+- Existing addresses are skipped, including those from previous EDSM imports. Existing EDSM catalogues still support offline lookups. A Spansh download requires separate opt-in.
 
 ### Poll route jobs gently
 - A route job is first polled after 2 s; the wait grows by half each time

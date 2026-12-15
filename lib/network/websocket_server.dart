@@ -114,6 +114,11 @@ class WebsocketServer {
 
   void _track(final WebSocket socket, final String fingerprint) {
     _clients.add(socket);
+    // Let catalogue imports skip collecting cell IDs when no local map
+    // or remote client is listening.
+    _galaxyCellSubscription ??= GalaxyCellChanges.local.stream.listen(
+      (cells) => _broadcastGalaxyUpdate(GalaxyCellsMessage(cells)),
+    );
     _clientFingerprints[socket] = fingerprint;
     connectionChanges.value++;
   }
@@ -124,6 +129,10 @@ class WebsocketServer {
   void _untrack(final WebSocket socket) {
     _displays.remove(socket);
     final known = _clients.remove(socket);
+    if (_clients.isEmpty) {
+      unawaited(_galaxyCellSubscription?.cancel());
+      _galaxyCellSubscription = null;
+    }
     final named = _clientFingerprints.remove(socket) != null;
     if (known || named) connectionChanges.value++;
   }
@@ -337,9 +346,6 @@ class WebsocketServer {
     await MdnsManager.instance.startAnnouncing(server.port);
 
     SessionStorage().addListener(_broadcastGameState);
-    _galaxyCellSubscription = GalaxyCellChanges.local.stream.listen(
-      (cells) => _broadcastGalaxyUpdate(GalaxyCellsMessage(cells)),
-    );
     _galaxyScanSubscription = GalaxyCellChanges.local.scans.listen(
       (addresses) => _broadcastGalaxyUpdate(
         GalaxyCellsMessage(const {}, scans: addresses),

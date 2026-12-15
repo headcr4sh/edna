@@ -1,33 +1,36 @@
+import 'dart:async' show StreamIterator, TimeoutException, Timer;
+import 'dart:collection' show Queue;
 import 'dart:convert' show LineSplitter, jsonDecode, utf8;
-import 'dart:io'
-    show
-        File,
-        FileMode,
-        HttpClient,
-        HttpClientResponse,
-        HttpDate,
-        HttpHeaders,
-        HttpStatus,
-        gzip;
+import 'dart:io' show File, HttpDate, HttpStatus, SocketException;
 import 'dart:isolate' show Isolate, ReceivePort, SendPort;
-import 'dart:math' as math;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:edna/debug/log_store.dart' show LogLevel, LogStore, LogStream;
+import 'package:edna/galaxy_map/catalogue_client.dart' show CatalogueClient;
+import 'package:edna/galaxy_map/catalogue_gzip.dart';
+import 'package:edna/galaxy_map/catalogue_stats.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCellsAround;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
 import 'package:edna/galaxy_map/visited_systems.dart'
-    show CatalogueBatch, VisitedSystems;
+    show CatalogueBatch, CatalogueResume, CatalogueWrite, VisitedSystems;
+import 'package:edna/l10n/tr.dart' show tr;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
-import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
+import 'package:edna/network/rate_limiter.dart' show RateLimiter, retryAfterOf;
 import 'package:edna/version.dart' show ednaUserAgent;
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, debugPrint, immutable, visibleForTesting;
+import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
-/// What [StarCatalogue] is doing.
-enum StarCatalogueTask { idle, downloading, importing, updating }
+export 'package:edna/galaxy_map/catalogue_stats.dart' show CatalogueStats;
 
-/// The state of [StarCatalogue], shown in the settings.
+part 'catalogue_import.dart';
+part 'catalogue_download.dart';
+
+enum StarCatalogueTask { idle, importing, updating }
+
+/// The state of the Spansh catalogue shown in Preferences.
 @immutable
 final class StarCatalogueState {
   const StarCatalogueState({
@@ -35,90 +38,132 @@ final class StarCatalogueState {
     this.dumpOf,
     this.task = StarCatalogueTask.idle,
     this.progress,
+    this.stats,
+    this.paused = false,
     this.error,
   });
 
   /// Systems with positions in the galaxy database at the last dump import.
   final int systems;
-
-  /// When EDSM made the newest dump taken in.
   final DateTime? dumpOf;
-
   final StarCatalogueTask task;
-
-  /// How far [task] got, 0 to 1, if known.
   final double? progress;
-
-  /// Why the last task failed, `null` if it did not.
+  final CatalogueStats? stats;
+  final bool paused;
   final String? error;
 
   bool get installed => dumpOf != null;
+  bool get needsFullDownload =>
+      dumpOf == null ||
+      StarCatalogue.updateDump(dumpOf!, DateTime.now()) == null;
 }
 
-/// The place of every star system EDSM knows - from EDSM's nightly dump
-/// (<https://www.edsm.net/en/nightly-dumps>), without bodies or stations -
-/// added to the galaxy database so nearby systems can be found locally.
-///
-/// Nothing is downloaded until the player asks for it in the settings: the
-/// dump of all systems is about 4 GB. Once there, it is updated once a day with the
-/// dump of the systems of the last seven days, see [updateIfDue].
+/// Opt-in system positions from Spansh's static nightly files. Only a
+/// successful full import enables automatic rolling updates.
 class StarCatalogue {
-  StarCatalogue({final VisitedSystems? systems})
-    : _systems = systems ?? VisitedSystems.instance;
+  StarCatalogue({
+    VisitedSystems? systems,
+    http.Client Function()? client,
+    RateLimiter? limiter,
+    DateTime Function()? clock,
+  }) : _systems = systems ?? VisitedSystems.instance,
+       _client = client ?? CatalogueClient.new,
+       _limiter = limiter ?? _downloadLimiter,
+       _clock = clock ?? DateTime.now;
 
   static final StarCatalogue instance = StarCatalogue();
-
-  final VisitedSystems _systems;
-
-  static final Uri fullDump = Uri.https(
-    'www.edsm.net',
-    '/dump/systemsWithCoordinates.json.gz',
-  );
-  static final Uri weekDump = Uri.https(
-    'www.edsm.net',
-    '/dump/systemsWithCoordinates7days.json.gz',
-  );
-
-  /// How often the catalogue is brought up to date.
+  static const _host = 'downloads.spansh.co.uk';
+  static final fullDump = Uri.https(_host, '/systems.json.gz');
   static const Duration updateEvery = Duration(days: 1);
 
-  final ValueNotifier<StarCatalogueState> state = ValueNotifier(
-    const StarCatalogueState(),
-  );
+  /// Use the smallest rolling file containing the missing interval. Allow
+  /// for generation time: Last-Modified can be hours past the last record.
+  /// Never silently substitute the full download after a long absence.
+  static Uri? updateDump(DateTime previous, DateTime now) {
+    final end = now.toUtc().add(const Duration(hours: 12));
+    final gap = end.difference(previous);
+    bool withinMonths(int months) => !previous.isBefore(
+      DateTime.utc(
+        end.year,
+        end.month - months,
+        end.day,
+        end.hour,
+        end.minute,
+        end.second,
+      ),
+    );
+    final window = switch (gap) {
+      <= const Duration(days: 1) => '1day',
+      <= const Duration(days: 7) => '1week',
+      <= const Duration(days: 14) => '2weeks',
+      _ when withinMonths(1) => '1month',
+      _ when withinMonths(6) => '6months',
+      _ => null,
+    };
+    return window == null ? null : Uri.https(_host, '/systems_$window.json.gz');
+  }
 
-  HttpClient? _http;
-  Isolate? _worker;
+  final VisitedSystems _systems;
+  final DateTime Function() _clock;
+  final http.Client Function() _client;
+  final RateLimiter _limiter;
+  final state = ValueNotifier(const StarCatalogueState());
+
+  http.Client? _http;
   bool _cancelled = false;
+  bool _pausing = false;
+  CatalogueResume? _saved;
+  bool _legacyCatalogue = false;
+  DateTime? _lastChecked;
 
-  /// Reads what the catalogue holds into [state].
+  /// Load only the metadata. Existing EDSM rows remain available offline
+  /// without authorizing any Spansh downloads.
   Future<void> load() async {
-    final file = _systems.databaseFile;
-    if (!file.existsSync()) {
-      state.value = const StarCatalogueState();
-      return;
+    if (state.value.task != StarCatalogueTask.idle) return;
+    await _reload();
+  }
+
+  Future<void> _reload({String? error}) async {
+    final before = state.value;
+    if (_systems.databaseFile.existsSync()) {
+      try {
+        final path = await _systems.openPath();
+        final meta = await Isolate.run(() => _readDumpState(path));
+        if (state.value != before) return;
+        _legacyCatalogue = meta.legacy;
+        _lastChecked = meta.checkedAt;
+        _saved = meta.resume;
+        final meter = meta.resume == null
+            ? null
+            : _meter(meta.resume!.total, meta.resume);
+        state.value = StarCatalogueState(
+          systems: meta.systems,
+          dumpOf: meta.dumpOf,
+          paused: meter != null,
+          progress: meter?.progress,
+          stats: meter?.sample(Duration.zero),
+          error: error,
+        );
+        return;
+      } on Object catch (e) {
+        debugPrint('E.D.N.A. stars: the catalogue cannot be read: $e');
+      }
     }
-    try {
-      // A schema reset invalidates the dump date before any weekly update.
-      final path = await _systems.openPath();
-      final meta = await Isolate.run(() => _readDumpState(path));
-      state.value = StarCatalogueState(
-        systems: meta?.systems ?? 0,
-        dumpOf: meta?.dumpOf,
-      );
-    } on Object catch (error) {
-      debugPrint('E.D.N.A. stars: the catalogue cannot be read: $error');
-      state.value = const StarCatalogueState();
-    }
+    if (state.value != before) return;
+    _legacyCatalogue = false;
+    _lastChecked = null;
+    _saved = null;
+    state.value = StarCatalogueState(error: error);
   }
 
   /// The [limit] systems nearest to [center] within [radius] ly, nearest
-  /// first; `null` while there is no catalogue.
+  /// first. A null result allows the existing EDSM nearby lookup.
   Future<List<GalaxySystem>?> around(
     final GalaxySystem center, {
     final double radius = 100,
     final int limit = 400,
   }) async {
-    if (!state.value.installed) return null;
+    if (!state.value.installed && !_legacyCatalogue) return null;
     final path = _systems.databaseFile.path;
     try {
       return await Isolate.run(
@@ -130,335 +175,284 @@ class StarCatalogue {
     }
   }
 
-  /// Downloads the dump of all systems and builds the catalogue of it. The
-  /// systems become available as batches are committed. A download cut short
-  /// goes on where it stopped next time.
-  Future<void> install() => _run(StarCatalogueTask.downloading, () async {
-    final gz = File('${_systems.databaseFile.path}.edsm-download.gz');
-    final dumpOf = await _download(fullDump, gz, resume: true);
-    if (dumpOf == null) return;
-    _set(task: StarCatalogueTask.importing, progress: 0);
-    try {
-      await importDump(gz, dumpOf: dumpOf);
-    } on Object {
-      // A dump which cannot be read is not gone on with next time, but
-      // downloaded anew.
-      if (!_cancelled) _forget(gz);
-      rethrow;
-    }
-    if (!_cancelled) _forget(gz);
-  });
+  /// Only the Download button requests the full file.
+  Future<void> install() => _saved == null ? _run(fullDump) : resume();
 
-  /// When EDSM made the dump which is being downloaded to [gz], as it said
-  /// when the download started: a download is only gone on with if the dump
-  /// is still that one (`If-Range`).
-  static File _madeFile(final File gz) => File('${gz.path}.made');
-
-  static void _forget(final File gz) {
-    for (final f in [gz, _madeFile(gz)]) {
-      if (f.existsSync()) f.deleteSync();
-    }
+  /// Resume only on explicit request, even if an automatic update is due.
+  Future<void> resume() async {
+    final saved = _saved;
+    if (saved == null) return;
+    final url = Uri.https(_host, saved.path);
+    await _run(
+      url,
+      since: url == fullDump ? null : state.value.dumpOf,
+      saved: saved,
+    );
   }
 
-  /// Adds previously unknown systems from a dump EDSM made at [dumpOf].
-  @visibleForTesting
-  Future<void> importDump(
-    final File gz, {
-    required final DateTime dumpOf,
-  }) async {
-    await _systems.openPath();
-    if (!_cancelled) await _import(gz.path, dumpOf: dumpOf);
-  }
-
-  /// Takes in the dump of the systems of the last seven days, if the last
-  /// one is a day old - or with [force].
-  ///
-  /// EDSM is asked only whether it made a newer one (`If-Modified-Since`):
-  /// until it did, nothing is downloaded. After a failure the next try waits
-  /// an hour, then twice as long each time, up to [updateEvery].
-  Future<void> updateIfDue({final bool force = false}) async {
-    final s = state.value;
-    if (!s.installed || s.task != StarCatalogueTask.idle) return;
-    final dumpOf = s.dumpOf;
-    final now = DateTime.now();
-    if (!force &&
-        (dumpOf != null && now.difference(dumpOf) < updateEvery ||
-            _retryAt != null && now.isBefore(_retryAt!))) {
+  Future<void> updateIfDue({bool force = false}) async {
+    final previous = state.value.dumpOf;
+    if (previous == null ||
+        state.value.task != StarCatalogueTask.idle ||
+        _saved != null) {
       return;
     }
-    var failed = false;
-    await _run(StarCatalogueTask.updating, () async {
-      final gz = File('${_systems.databaseFile.path}.edsm-update.gz');
-      try {
-        final made = await _download(
-          weekDump,
-          gz,
-          resume: false,
-          newerThan: dumpOf,
-        );
-        if (made == null || made == dumpOf) return;
-        await importDump(gz, dumpOf: made);
-      } on Object {
-        failed = true;
-        rethrow;
-      } finally {
-        _forget(gz);
-      }
-    });
-    if (failed) {
-      _retryPause = _retryPause == Duration.zero
-          ? const Duration(hours: 1)
-          : _retryPause * 2 > updateEvery
-          ? updateEvery
-          : _retryPause * 2;
-      _retryAt = DateTime.now().add(_retryPause);
-    } else {
-      _retryPause = Duration.zero;
-      _retryAt = null;
+    final now = _clock();
+    if (!force && now.difference(_lastChecked ?? previous) < updateEvery) {
+      return;
+    }
+    final url = updateDump(previous, now);
+    if (url != null) await _run(url, since: previous);
+  }
+
+  void pause() {
+    if (state.value.task == StarCatalogueTask.idle) return;
+    _pausing = true;
+    _cancelled = true;
+    _closeDownload();
+  }
+
+  Future<void> cancel() async {
+    _pausing = false;
+    _cancelled = true;
+    _closeDownload();
+    if (state.value.task == StarCatalogueTask.idle && _saved != null) {
+      _set(StarCatalogueTask.importing);
+      await _reload(error: await _discardResume());
     }
   }
 
-  /// Not to try [updateIfDue] again before, after it failed.
-  DateTime? _retryAt;
-  Duration _retryPause = Duration.zero;
-
-  /// Stops what is being done; a download goes on where it stopped next time.
-  void cancel() {
-    _cancelled = true;
-    _http?.close(force: true);
-    // A batch already submitted to the database can finish committing.
-    _worker?.kill(priority: Isolate.beforeNextEvent);
+  Future<String?> _discardResume() async {
+    try {
+      await _systems.saveCatalogueResume(null);
+      _saved = null;
+      return null;
+    } on Object catch (error) {
+      return '$error';
+    }
   }
 
-  Future<void> _run(
-    final StarCatalogueTask task,
-    final Future<void> Function() body,
-  ) async {
+  void _closeDownload() {
+    _http?.close();
+    _http = null;
+  }
+
+  Future<void> _run(Uri url, {DateTime? since, CatalogueResume? saved}) async {
     if (state.value.task != StarCatalogueTask.idle) return;
     _cancelled = false;
-    _set(task: task, progress: null, error: null);
+    _pausing = false;
+    _set(
+      since == null ? StarCatalogueTask.importing : StarCatalogueTask.updating,
+      progress: state.value.progress,
+      stats: state.value.stats,
+    );
+    String? error;
     try {
-      ExternalAccess.require('EDSM');
-      await body();
-      await load();
-    } on Object catch (error) {
-      await load();
+      ExternalAccess.check(url);
+      await _systems.openPath();
+      final checkedAt = _clock();
+      if (since != null) await _systems.markCatalogueChecked(checkedAt);
+      if (_cancelled) return;
+      final client = _http = _client();
+      final download = _Download(client, url, _limiter, () => _http == null);
+      final response = await download.open(since, saved);
+      if (response == null || _cancelled) return;
+      final size = saved?.total ?? response.contentLength!;
+      await _import(
+        download.read(response, size, saved?.point.offset ?? 0),
+        download.modified,
+        size,
+        checkedAt,
+        path: url.path,
+        etag: response.headers['etag'],
+        saved: saved,
+      );
+    } on Object catch (e) {
       if (!_cancelled) {
+        error = e is _DumpChanged
+            ? await _discardResume() ??
+                  tr(
+                    'The Spansh file has changed or cannot be resumed. Start a new download.',
+                  )
+            : '$e';
         debugPrint('E.D.N.A. stars: $error');
-        _set(error: '$error');
       }
     } finally {
-      _http = null;
-      _worker = null;
+      _closeDownload();
+      if (_cancelled && !_pausing && _saved != null) {
+        error = await _discardResume();
+      }
+      await _reload(error: error);
     }
   }
 
-  void _set({
-    final StarCatalogueTask? task,
-    final double? progress,
-    final String? error,
-  }) {
+  void _set(StarCatalogueTask task, {double? progress, CatalogueStats? stats}) {
     final s = state.value;
     state.value = StarCatalogueState(
       systems: s.systems,
       dumpOf: s.dumpOf,
-      task: task ?? s.task,
+      task: task,
       progress: progress,
-      error: error,
+      stats: stats,
     );
   }
 
-  /// Downloads [url] to [to] - going on with what is there with [resume] -
-  /// and returns when EDSM made it; `null` if it was cancelled, [newerThan]
-  /// itself if EDSM made none since.
-  ///
-  /// Goes through [edsmLimiter], like every request to EDSM.
-  Future<DateTime?> _download(
-    final Uri url,
-    final File to, {
-    required final bool resume,
-    final DateTime? newerThan,
-  }) async {
-    ExternalAccess.check(url);
-    await to.parent.create(recursive: true);
-    await edsmLimiter.acquire();
-    final log = LogStore.instance;
-    final stream = LogStream.ofHost(url.host);
-    final http = _http = HttpClient()
-      ..userAgent = ednaUserAgent
-      ..connectionTimeout = const Duration(seconds: 30);
-    final madeFile = _madeFile(to);
-    // Gone on with only if it is known which dump the bytes there are of.
-    final made = resume && to.existsSync() && madeFile.existsSync()
-        ? madeFile.readAsStringSync()
-        : null;
-    final have = made != null ? to.lengthSync() : 0;
-    final HttpClientResponse response;
-    try {
-      final request = await http.getUrl(url);
-      if (have > 0) {
-        request.headers
-          ..set(HttpHeaders.rangeHeader, 'bytes=$have-')
-          ..set('If-Range', made!);
-      }
-      if (newerThan != null) request.headers.ifModifiedSince = newerThan;
-      log.add(stream, '→ GET $url${have > 0 ? ' from byte $have' : ''}');
-      response = await request.close().timeout(const Duration(minutes: 1));
-    } on Object {
-      http.close(force: true);
-      if (_cancelled) return null;
-      rethrow;
-    }
-    final status = response.statusCode;
-    edsmLimiter.observe(status, {
-      for (final name in const [
-        'retry-after',
-        'x-rate-limit-remaining',
-        'x-rate-limit-reset',
-      ])
-        if (response.headers.value(name) case final String value) name: value,
-    });
-    log.add(
-      stream,
-      '← $status GET $url',
-      level: status >= 400 ? LogLevel.error : LogLevel.info,
-    );
-    if (status == HttpStatus.notModified && newerThan != null) {
-      await response.drain<void>();
-      return newerThan;
-    }
-    if (status == HttpStatus.requestedRangeNotSatisfiable && have > 0) {
-      // All of it is there already - of the dump it was started with, or
-      // EDSM would have sent the new one whole.
-      await response.drain<void>();
-      try {
-        return HttpDate.parse(made!);
-      } on FormatException {
-        _forget(to);
-        rethrow;
-      }
-    }
-    if (status != HttpStatus.ok && status != HttpStatus.partialContent) {
-      await response.drain<void>();
-      throw Exception('EDSM answered $status for ${url.path}');
-    }
-    final append = status == HttpStatus.partialContent && have > 0;
-    if (!append) {
-      madeFile.writeAsStringSync(HttpDate.format(_madeAt(response)));
-    }
-    final total = (append ? have : 0) + response.contentLength;
-    var got = append ? have : 0;
-    final sink = to.openWrite(mode: append ? FileMode.append : FileMode.write);
-    try {
-      // A download which stalls is given up, and gone on with next time.
-      await for (final chunk in response.timeout(const Duration(minutes: 1))) {
-        sink.add(chunk);
-        got += chunk.length;
-        if (total > 0) _set(progress: got / total);
-      }
-    } on Object {
-      http.close(force: true);
-      if (_cancelled) return null;
-      rethrow;
-    } finally {
-      await sink.close();
-    }
-    if (_cancelled) return null;
-    return _madeAt(response);
-  }
+  /// Exercise the production pipeline without a network request.
+  @visibleForTesting
+  Future<void> importDump(File gz, {required DateTime dumpOf}) =>
+      _import(gz.openRead(), dumpOf, gz.lengthSync(), dumpOf);
 
-  static DateTime _madeAt(final HttpClientResponse response) {
-    final modified = response.headers.value(HttpHeaders.lastModifiedHeader);
-    if (modified != null) {
-      try {
-        return HttpDate.parse(modified);
-      } on FormatException {
-        // Then now.
-      }
-    }
-    return DateTime.now().toUtc();
-  }
-
-  /// Decode in a worker and send one batch at a time to the shared writer.
-  Future<void> _import(
-    final String gzPath, {
-    required final DateTime dumpOf,
-  }) async {
-    final port = ReceivePort();
-    Isolate? worker;
-    try {
-      _worker = worker = await Isolate.spawn(
-        _importWorker,
-        (port.sendPort, gzPath),
-        onExit: port.sendPort,
-        onError: port.sendPort,
+  static CatalogueMeter _meter(int size, CatalogueResume? saved) =>
+      CatalogueMeter(
+        size,
+        offset: saved?.point.offset ?? 0,
+        processed: saved?.processed ?? 0,
+        added: saved?.added ?? 0,
       );
-      if (_cancelled) return;
-      var lastReported = 0.0;
-      await for (final message in port) {
-        if (_cancelled) return;
-        switch (message) {
-          case (
-            final SendPort ready,
-            final CatalogueBatch batch,
-            final double progress,
-          ):
-            await _systems.writeCatalogueBatch(batch);
-            if (_cancelled) return;
-            if (progress - lastReported >= 0.001) {
-              _set(progress: progress);
-              lastReported = progress;
-            }
-            ready.send(null);
-          case true:
-            await _systems.finishCatalogueImport(dumpOf);
-            return;
-          case [final String error, final String stack]:
-            Error.throwWithStackTrace(
-              Exception(error),
-              StackTrace.fromString(stack),
-            );
-          case null:
-            throw StateError('EDSM catalogue worker exited before finishing');
-        }
+
+  Future<void> _import(
+    Stream<List<int>> source,
+    DateTime made,
+    int size,
+    DateTime checkedAt, {
+    String? path,
+    String? etag,
+    CatalogueResume? saved,
+  }) async {
+    final meter = _meter(size, saved);
+    final watch = Stopwatch()..start();
+    var lastSave = Duration.zero;
+    CatalogueResume? pending;
+    Future<void> save() async {
+      final checkpoint = pending;
+      if (checkpoint == null) return;
+      await _systems.saveCatalogueResume(checkpoint);
+      _saved = checkpoint;
+      pending = null;
+      lastSave = watch.elapsed;
+    }
+
+    Future<void> committed(GzipPoint point) async {
+      if (path == null) return;
+      pending = (
+        path: path,
+        modified: made,
+        etag: etag,
+        total: size,
+        processed: meter.processed,
+        added: meter.added,
+        point: point,
+      );
+      if (_saved == null ||
+          watch.elapsed - lastSave >= const Duration(minutes: 1)) {
+        await save();
       }
+    }
+
+    var finishing = false;
+    void publish() {
+      if (_cancelled) return;
+      _set(
+        state.value.task,
+        progress: meter.progress,
+        stats: meter.sample(watch.elapsed, finishing: finishing),
+      );
+    }
+
+    final timer = Timer.periodic(const Duration(seconds: 1), (_) => publish());
+    var completed = false;
+    try {
+      await _systems.importCatalogue(
+        (write) async {
+          await _processCatalogue(
+            source,
+            write,
+            meter,
+            () => _cancelled,
+            _closeDownload,
+            saved?.point,
+            committed,
+          );
+          finishing = true;
+          publish();
+        },
+        made,
+        checkedAt: checkedAt,
+        cancelled: () => _cancelled,
+      );
+      completed = !_cancelled;
     } finally {
-      worker?.kill(priority: Isolate.beforeNextEvent);
-      _worker = null;
-      port.close();
+      timer.cancel();
+      if (!completed && (!_cancelled || _pausing)) await save();
     }
   }
 
-  /// A system of a line of the dump, `null` for lines which are none (the
-  /// brackets around the list) and for systems without id64.
-  static GalaxySystem? parseDumpLine(final String line) {
-    var text = line.trim();
-    if (text.endsWith(',')) text = text.substring(0, text.length - 1);
+  /// Parse one record. Corrupt JSON must fail the import before marking
+  /// the catalogue current. Ignore unpositioned and internal systems.
+  static GalaxySystem? parseDumpLine(String row) {
+    final text = row.trim();
     if (!text.startsWith('{')) return null;
-    final Object? json;
-    try {
-      json = jsonDecode(text);
-    } on FormatException {
-      return null;
-    }
-    if (json is! Map<String, dynamic>) return null;
-    final system = GalaxySystem.fromEdsm(json);
+    final data = jsonDecode(
+      text.endsWith(',') ? text.substring(0, text.length - 1) : text,
+    );
+    if (data is! Map<String, dynamic>) return null;
+    final system = GalaxySystem.fromSpansh(data);
     return system?.address == null ? null : system;
   }
 }
 
-({int systems, DateTime dumpOf})? _readDumpState(final String path) {
+({
+  int systems,
+  DateTime? dumpOf,
+  DateTime? checkedAt,
+  bool legacy,
+  CatalogueResume? resume,
+})
+_readDumpState(String path) {
   final db = sqlite3.open(path, mode: OpenMode.readOnly);
   try {
     final row = db
-        .select('SELECT systems, dump_of FROM edsm_catalogue WHERE id = 1')
+        .select(
+          'SELECT systems, dump_of, checked_at FROM spansh_catalogue WHERE id = 1',
+        )
         .firstOrNull;
-    return row == null
-        ? null
-        : (
-            systems: row['systems'] as int,
-            dumpOf: DateTime.parse(row['dump_of'] as String),
-          );
+    final saved = db
+        .select('SELECT * FROM spansh_resume WHERE id = 1')
+        .firstOrNull;
+    final legacy =
+        row == null &&
+        db
+            .select(
+              "SELECT 1 FROM sqlite_master WHERE type='table' AND name='edsm_catalogue'",
+            )
+            .isNotEmpty &&
+        db.select('SELECT 1 FROM edsm_catalogue WHERE id = 1').isNotEmpty;
+    return (
+      systems: row?['systems'] as int? ?? 0,
+      dumpOf: row == null ? null : DateTime.parse(row['dump_of'] as String),
+      checkedAt: row == null
+          ? null
+          : DateTime.parse(row['checked_at'] as String),
+      legacy: legacy,
+      resume: saved == null
+          ? null
+          : (
+              path: saved['path'] as String,
+              modified: DateTime.parse(saved['modified'] as String),
+              etag: saved['etag'] as String?,
+              total: saved['total'] as int,
+              processed: saved['processed'] as int,
+              added: saved['added'] as int,
+              point: (
+                offset: saved['offset'] as int,
+                bits: saved['bits'] as int,
+                value: saved['value'] as int,
+                crc: saved['crc'] as int,
+                length: saved['length'] as int,
+                window: saved['dictionary'] as Uint8List,
+              ),
+            ),
+    );
   } finally {
     db.close();
   }
@@ -498,49 +492,4 @@ List<GalaxySystem> _around(
   } finally {
     db.close();
   }
-}
-
-Future<void> _importWorker(final (SendPort, String) args) async {
-  final (port, gzPath) = args;
-  final file = File(gzPath);
-  final size = math.max(1, file.lengthSync());
-  var read = 0;
-  final lines = file
-      .openRead()
-      .map((chunk) {
-        read += chunk.length;
-        return chunk;
-      })
-      .transform(gzip.decoder)
-      .transform(utf8.decoder)
-      .transform(const LineSplitter());
-  final batch = <GalaxySystem>[];
-  final seenSectors = <int>{};
-  Future<void>? committed;
-  Future<void> writeBatch() async {
-    final values = VisitedSystems.encodeCatalogueBatch(
-      batch,
-      seenSectors: seenSectors,
-    );
-    batch.clear();
-    // Let decoding overlap with one write. Wait before submitting another
-    // batch so other database callers can take their turn.
-    await committed;
-    final ready = ReceivePort();
-    committed = ready.first.then((_) => ready.close());
-    port.send((ready.sendPort, values, read / size));
-  }
-
-  var complete = false;
-  await for (final line in lines) {
-    if (line.trim() == ']') complete = true;
-    final system = StarCatalogue.parseDumpLine(line);
-    if (system == null) continue;
-    batch.add(system);
-    if (batch.length == 10000) await writeBatch();
-  }
-  if (!complete) throw const FormatException('Incomplete EDSM systems dump');
-  if (batch.isNotEmpty) await writeBatch();
-  await committed;
-  Isolate.exit(port, true);
 }

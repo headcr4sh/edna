@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(edna LANGUAGES CXX)
+project(edna LANGUAGES C CXX)
 
 set(BINARY_NAME "edna")
 
@@ -51,6 +51,19 @@ target_link_libraries(${BINARY_NAME} PRIVATE windowscodecs)
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Resuming the Spansh catalogue needs access to zlib's DEFLATE block boundaries.
+include(FetchContent)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
+FetchContent_Declare(zlib
+  URL https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz
+  URL_HASH SHA256=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584)
+set(ZLIB_BUILD_STATIC OFF)
+set(ZLIB_BUILD_TESTING OFF)
+set(ZLIB_INSTALL OFF)
+FetchContent_MakeAvailable(zlib)
+add_dependencies(${BINARY_NAME} zlib)
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
@@ -74,6 +87,9 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
+
+install(FILES "$<TARGET_FILE:zlib>" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  RENAME edna_zlib.dll COMPONENT Runtime)
 
 if(PLUGIN_BUNDLED_LIBRARIES)
   install(FILES "${PLUGIN_BUNDLED_LIBRARIES}"

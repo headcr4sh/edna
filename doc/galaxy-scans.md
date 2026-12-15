@@ -1,6 +1,6 @@
 # Local exploration data in galaxy.db
 
-Schema version 5 stores six scan and progress tables alongside the system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
+Schema version 6 stores six scan and progress tables alongside the system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
 
 | Table | Contents |
 | --- | --- |
@@ -21,7 +21,11 @@ The three personal tables refer to `commander.id`, resolved from the Frontier ID
 
 Upgrading from versions earlier than 5 drops the local catalogue and its EDSM import status, visits, journal cursors, commander and fleet snapshots, scans and survey progress. Keep the original journal files. The server rebuilds these records from the available journals on startup. History from missing files cannot be recovered this way. Subsequent starts resume at the saved offset.
 
-To restore the full catalogue, select **Download** under **Preferences → EDSM → Star catalogue → All systems of EDSM**. The initial download is manual. [Procedural names](edts.md) that match their system addresses exactly are reconstructed on the server.
+Upgrading from version 5 to 6 adds the two Spansh tables. Existing systems, EDSM imports, journal progress, scans, visits and any Spansh downloads started with a development build are preserved.
+
+To install the [Spansh star catalogue](spansh.md#star-catalogue), select **Download** under **Preferences → Spansh** on the server. Only a completed Spansh import enables automatic catalogue updates. The server reconstructs [procedural names](edts.md) that match their system addresses exactly.
+
+`spansh_catalogue` tracks the last completed dump and update check. `spansh_resume` stores one compressed stream restart point for a pending import. Both are separate from the journal cursor. **Resume** continues a paused download after a restart if Spansh still serves the same file.
 
 Explicit system addresses take precedence. Older events may inherit a confirmed arrival in the same journal session. The importer skips body observations without a reliable system address or body ID. The original journal files remain the source for future imports.
 

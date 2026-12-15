@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:edna/edsm/edsm_system_addresses.dart';
+import 'package:edna/galaxy_map/spansh_star_class.dart';
 import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord;
@@ -31,7 +32,7 @@ final class GalaxySystem {
   /// The full system address, including on clients that use JS numbers.
   String? get addressKey => _addressKey ?? address?.toString();
 
-  /// The main star's class as reported by the game or its type in EDSM.
+  /// Journal class (including translated Spansh types) or EDSM type.
   final String? starClass;
 
   /// How often the player jumped in, if the player was there.
@@ -83,6 +84,16 @@ final class GalaxySystem {
 
   /// A positioned EDSM system, excluding internal systems and placeholders.
   static GalaxySystem? fromEdsm(final Map<String, dynamic> json) {
+    final primary = json['primaryStar'];
+    final type = primary is Map ? primary['type'] : null;
+    return _external(json, type is String && type.isNotEmpty ? type : null);
+  }
+
+  /// A record of the Spansh systems dump. Keep the same exclusions as EDSM.
+  static GalaxySystem? fromSpansh(final Map<String, dynamic> json) =>
+      _external(json, spanshStarClass(json['mainStar']));
+
+  static GalaxySystem? _external(Map<String, dynamic> json, String? starClass) {
     final address = edsmSystemAddress(json['id64']);
     if (edsmExcludedSystemAddresses.contains(address)) return null;
     final name = json['name'];
@@ -92,15 +103,13 @@ final class GalaxySystem {
     if (x is! num || y is! num || z is! num) return null;
     final atOrigin = x == 0 && y == 0 && z == 0;
     if (atOrigin && name != 'Sol') return null;
-    final primaryStar = json['primaryStar'];
-    final starType = primaryStar is Map ? primaryStar['type'] : null;
     return GalaxySystem(
       name: name,
       x: x.toDouble(),
       y: y.toDouble(),
       z: z.toDouble(),
       address: address,
-      starClass: starType is String && starType.isNotEmpty ? starType : null,
+      starClass: starClass,
     );
   }
 }

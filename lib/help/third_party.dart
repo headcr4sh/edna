@@ -194,6 +194,13 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://pub.dev/packages/archive',
   ),
   ThirdPartyCredit(
+    name: 'zlib',
+    author: 'Jean-loup Gailly and Mark Adler',
+    license: 'zlib',
+    url: 'https://zlib.net/',
+    licenseUrl: 'https://github.com/madler/zlib/blob/v1.4/LICENSE',
+  ),
+  ThirdPartyCredit(
     name: 'Dart XML',
     author: 'Lukas Renggli',
     license: 'MIT',
@@ -294,6 +301,12 @@ const List<ThirdPartyCredit> dataServices = [
     author: 'spansh.co.uk',
     license: 'API',
     url: 'https://spansh.co.uk',
+  ),
+  ThirdPartyCredit(
+    name: 'Spansh Data Dumps',
+    author: 'CMDR Spansh and contributors',
+    license: 'Community data, no licence stated',
+    url: 'https://www.spansh.co.uk/dumps',
   ),
   ThirdPartyCredit(
     name: 'Inara',

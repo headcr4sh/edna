@@ -6,9 +6,9 @@ import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/star_catalogue.dart';
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqlite3/sqlite3.dart' show sqlite3;
+import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
-/// A dump as EDSM writes it: a JSON list, one system a line.
+/// A dump as Spansh writes it: a JSON list, one system a line.
 File _dump(final Directory dir, final String name, final List<String> lines) =>
     File(
       '${dir.path}/$name',
@@ -21,8 +21,8 @@ String _system(
   final double y,
   final double z,
 ) =>
-    '    {"name":"$name","coords":{"x":$x,"y":$y,"z":$z},"id":$id64,'
-    '"id64":$id64,"date":"2026-12-05 00:00:00"}';
+    '    {"name":"$name","coords":{"x":$x,"y":$y,"z":$z},'
+    '"id64":$id64,"updateTime":"2026-12-05T00:00:00Z"}';
 
 void main() {
   late Directory dir;
@@ -59,7 +59,10 @@ void main() {
       ),
       isNull,
     );
-    expect(StarCatalogue.parseDumpLine('{"name":"cut sho'), isNull);
+    expect(
+      () => StarCatalogue.parseDumpLine('{"name":"cut sho'),
+      throwsFormatException,
+    );
   });
 
   test('the nightly dump parser skips internal game systems by address', () {
@@ -130,6 +133,51 @@ void main() {
         const GalaxySystem(name: name, x: 5518, y: -824, z: -6664),
       );
       expect(near!.single.name, name);
+      final catalogue = sqlite3.open(
+        systems.databaseFile.path,
+        mode: OpenMode.readOnly,
+      );
+      addTearDown(catalogue.close);
+      expect(
+        catalogue.select('SELECT name FROM system').single['name'],
+        isNull,
+      );
+      expect(
+        catalogue.select('SELECT name FROM sector').single['name'],
+        'Phroea Hype',
+      );
+    },
+  );
+
+  test(
+    'the first valid row for a wide address wins across dump batches',
+    () async {
+      const wide = 9007199254740993;
+      final lines = [
+        _system(wide, 'Placeholder', 0, 0, 0),
+        // A single UTF-8 record spanning several decompression buffers.
+        '{"id64":"$wide","extra":"${'🌑' * 17000}","name":"Léon",'
+            '"coords":{"x":-150.25,"y":0,"z":0},"mainStar":"K (Yellow-Orange) Star"}',
+        for (var i = 1; i <= 10000; i++) _system(i, 'Star $i', 1, 0, 0),
+        _system(wide, 'Duplicate', 800, 0, 0),
+      ];
+      // CRLF records and no newline after the closing bracket.
+      final dump = File('${dir.path}/wide.json.gz')
+        ..writeAsBytesSync(
+          gzip.encode(utf8.encode('[\r\n${lines.join(',\r\n')}\r\n]')),
+        );
+      final changed = <int>{};
+      final subscription = systems.cellChanges.stream.listen(changed.addAll);
+      addTearDown(subscription.cancel);
+      await stars.importDump(dump, dumpOf: DateTime.utc(2026, 12, 14));
+      await stars.load();
+      expect(stars.state.value.systems, 10001);
+      final first = (await systems.position(wide))!;
+      expect(
+        (first.address, first.name, first.x, first.starClass),
+        (wide, 'Léon', -150.25, 'K'),
+      );
+      expect(changed, {galaxyCell(-150.25, 0, 0), galaxyCell(1, 0, 0)});
     },
   );
 
@@ -219,13 +267,15 @@ void main() {
     );
     await stars.load();
     expect(stars.state.value.installed, isFalse);
+    expect(await systems.position(1), isNull);
   });
 
   test(
     'cancelling between catalogue batches keeps committed systems',
     () async {
       final dump = _dump(dir, 'many.json.gz', [
-        for (var address = 1; address <= 20000; address++)
+        // Even an unsorted file must be committed in input order.
+        for (var address = 20000; address >= 1; address--)
           _system(address, 'System $address', 1, 0, 0),
       ]);
       final subscription = systems.cellChanges.stream.listen(
@@ -235,8 +285,21 @@ void main() {
       final made = DateTime.utc(2026, 12, 11);
 
       await stars.importDump(dump, dumpOf: made);
-      expect(await systems.position(1), isNotNull);
-      expect(await systems.position(20000), isNull);
+      // The first batch ends at a DEFLATE block boundary. Check the
+      // complete descending prefix, regardless of the compressor's blocks.
+      final check = sqlite3.open(
+        systems.databaseFile.path,
+        mode: OpenMode.readOnly,
+      );
+      final ids = check.select(
+        'SELECT address FROM system ORDER BY address DESC',
+      );
+      check.close();
+      expect(ids.length, inInclusiveRange(10000, 13000));
+      expect(
+        ids.map((row) => row['address']),
+        List.generate(ids.length, (i) => 20000 - i),
+      );
       await stars.load();
       expect(stars.state.value.installed, isFalse);
 

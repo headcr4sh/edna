@@ -20,7 +20,7 @@ log kept enter their own API key from <https://www.edsm.net/en/settings/api>.
   - Logs API (with the published rate limit): <https://www.edsm.net/en/api-logs-v1>
   - Journal API: <https://www.edsm.net/en/api-journal-v1>
 - **How EDSM handles each journal event** - <https://github.com/EDSM-NET/Journal-Events>
-- **Nightly dumps** - <https://www.edsm.net/en/nightly-dumps>
+- **Nightly dumps** used for the bundled Galaxy Map snapshots – <https://www.edsm.net/en/nightly-dumps>
 
 When the documents and this file disagree, the documents win: update this
 file.
@@ -36,7 +36,6 @@ file.
 | `GET /api-commander-v1/get-ranks`, `/api-logs-v1/get-position` | commander look-ups, only of a commander the player opens (not of everyone in chat) | `lib/data/direct_fetchers.dart`, `lib/chat/commander_info.dart` |
 | `GET /api-commander-v1/get-credits` | checking that the key is the player's | `lib/edsm/edsm_account.dart` |
 | `GET /api-journal-v1/discard`, `POST /api-journal-v1` | journal upload | `lib/edsm/edsm_journal_upload.dart` |
-| `GET /dump/systemsWithCoordinates.json.gz` (about 4 GB), `/dump/systemsWithCoordinates7days.json.gz` | the star catalogue: systems around the player without API requests | `lib/galaxy_map/star_catalogue.dart` |
 
 Only the instance in server mode talks to EDSM (`ExternalAccess`); clients ask
 their server.
@@ -68,7 +67,7 @@ seconds; going over is answered with `429`. EDSM tells in
   2xx) alike (`EdsmAccount.checkTtl`). The player tapping the check, or EDSM
   refusing an upload as not the commander's, asks again.
 - Outside journal replay, the server starts the destination body lookup at `StartJump` or when `CarrierLocation` confirms a ride on the commander's carrier. It reuses the result on arrival, even if the request is still in progress. The jump display estimates scan and efficient mapping payouts for the bodies EDSM lists. Visit dates and remaining tasks come from the local database and are never sent to EDSM.
-- When the player opens System Map for a different Galaxy Map selection, the server looks up its bodies through the same EDSM cache and rejects answers with a conflicting system address. Nearby systems are requested on arrival. With the star catalogue downloaded, nearby systems are requested only if the catalogue cannot be read.
+- When the player opens System Map for a different Galaxy Map selection, the server looks up its bodies through the same EDSM cache and rejects answers with a conflicting system address. On arrival E.D.N.A. looks for nearby systems in the local [star catalogue](spansh.md#star-catalogue) and asks EDSM only if the catalogue is missing or unreadable.
 - EDSM body measurements fill gaps in the displayed system map. Only local journal observations enter the [scan tables in galaxy.db](galaxy-scans.md). Scan, mapping, Codex and analysis progress belong to the active commander.
 - Empty and incomplete body lists are reused for 15 minutes. Explore uses the same lookup as the system map. It distinguishes an unlisted system from a listed system with no body scans and detects gaps from the body count or from journal scans of bodies absent from the EDSM list.
 - During a jump, Explore shows the number of bodies listed by EDSM. It compares that number with a total only when the commander's journal confirms one. Before the discovery scan, the progress circle shows the scanner prompt. EDSM data can already supply mapping targets and [astronomical curiosities](astronomical-curiosities.md). The journal takes precedence as scans arrive.
@@ -77,27 +76,9 @@ seconds; going over is answered with `429`. EDSM tells in
 
 The jump display and fuel forecast use the [EDSM outfitting data for the 8A Mk II Supercharge Optimised FSD](https://www.edsm.net/en/faq/outfitting/index/compareWith/1322/id/4/name/Core%2BInternal/sub/FSD%2BHousing). Its fuel limit is 6.8 tonnes per jump and its fuel exponent is 2.5025. These two constants require no network request.
 
-### Nightly dumps: download once, then only what is new
-*Nightly dumps page.* EDSM publishes the systems it knows as files made once
-a night, for tools which would otherwise ask the API again and again.
+### Galaxy Map snapshots
 
-- The dump of all systems is downloaded only when the player asks for it in
-  the settings (EDSM > Star catalogue), once; a download cut short goes on
-  with a `Range` request where it stopped instead of starting over - only
-  if it is still the same dump (`If-Range`, with the date EDSM gave when the
-  download started); a newer one is downloaded whole. A download which
-  stalls for a minute is given up, and gone on with next time; a dump which
-  cannot be read is downloaded anew (`StarCatalogue.install`).
-- Afterwards only the dump of the last seven days, a few MB, at most once a
-  day - checked at the start and every hour, once the newest dump in the
-  catalogue is a day old, with `If-Modified-Since`: until EDSM made a newer
-  one, it answers `304` and nothing is downloaded. A download which failed
-  is tried again after an hour, then twice as long each time, up to a day
-  (`StarCatalogue.updateIfDue`).
-- The dumps go through `edsmLimiter` too, with `ednaUserAgent`.
-- The dump adds system addresses, names and positions to `galaxy.db` in
-  batches. Nearby API results and both system dumps skip addresses already in
-  that database. Only visits read from the journal add to the travel history.
+E.D.N.A. used EDSM coordinates to match destinations in the bundled Galaxy Map layers and to generate the galaxy overview. See `assets/CREDITS.txt` for the sources. The optional [Spansh star catalogue](spansh.md#star-catalogue) supplies the runtime import and updates.
 
 ### Journal API: skip what EDSM discards
 *Journal API page.* `GET /api-journal-v1/discard` lists the events EDSM does
@@ -182,12 +163,7 @@ should not:
 
 ## Known gaps
 
-As of 2026-12-12:
-
-1. **Refusals are only logged**: the player sees nothing of events or
-   batches EDSM refused, only the count of those it took.
-2. **Star catalogue gaps**: a catalogue not updated for more than seven days
-   misses the systems EDSM learned in between, until it is downloaded anew.
+The player sees how many events EDSM accepted. Only the log shows which events or batches EDSM refused.
 
 ## Changing anything here
 
