@@ -3,7 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:material_ui/material_ui.dart';
 
 /// The issue tracker of E.D.N.A. on GitHub.
@@ -22,8 +22,7 @@ class EdnaFeedback extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: ShapeDecoration(
         color: accent.withValues(alpha: 0.05),
-        shape: HudCutBorder(
-          cut: 10,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.4)),
         ),
       ),
@@ -39,8 +38,7 @@ class EdnaFeedback extends StatelessWidget {
                 tr('Bugs, wishes and requests').toUpperCase(),
                 style: TextStyle(
                   fontFamily: EdnaTheme.fontFamily,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.5,
+                  letterSpacing: 1,
                   color: accent,
                 ),
               ),

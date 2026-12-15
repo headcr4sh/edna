@@ -381,10 +381,9 @@ List<SurveyBody> _rankBioTargets(
 // --- Honk ---
 
 const _progressDiameter = 88.0;
-const _progressValueStyle = TextStyle(
-  fontSize: 20,
-  fontWeight: FontWeight.bold,
-);
+
+/// The values of the survey: a readout, in the lettering of numbers.
+final _progressValueStyle = EdnaTheme.numbers(fontSize: 22);
 
 /// Rings going out from the ship, like the discovery scanner's pulse.
 class _BodyPredictionPanel extends StatelessWidget {

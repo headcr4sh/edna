@@ -129,7 +129,6 @@ class CentreDeltaChip extends StatelessWidget {
         style: TextStyle(
           fontFamily: EdnaTheme.fontFamily,
           fontSize: 12,
-          fontWeight: FontWeight.w600,
           color: color,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),

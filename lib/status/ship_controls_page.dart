@@ -85,7 +85,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                 tr('READING THE JOURNAL...'),
                 style: TextStyle(
                   color: EdnaTheme.orange,
-                  letterSpacing: 2.0,
+                  letterSpacing: 1,
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                 ),
@@ -182,7 +182,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                   style: TextStyle(
                     color: bannerColor,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1,
                     fontSize: 14,
                   ),
                 ),
@@ -243,7 +243,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     style: TextStyle(
                       color: modeColor.withValues(alpha: 0.7),
                       fontSize: 10,
-                      letterSpacing: 1.5,
+                      letterSpacing: 1,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -256,7 +256,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     style: TextStyle(
                       color: modeColor,
                       fontSize: 18,
-                      letterSpacing: 2.0,
+                      letterSpacing: 1,
                       fontWeight: FontWeight.bold,
                     ),
                   ),

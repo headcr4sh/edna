@@ -61,7 +61,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(
-      find.text('Orbital Construction Site: Founders Rest'),
+      find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST'),
       findsOneWidget,
     );
     expect(find.text('25.0 %'), findsOneWidget);
@@ -198,7 +198,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Buy here: Jameson Memorial'), findsOneWidget);
+    expect(find.text('BUY HERE: JAMESON MEMORIAL'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('colonisation-buy-steel')),
       findsOneWidget,

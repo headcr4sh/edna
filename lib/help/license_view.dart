@@ -4,7 +4,7 @@ import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart' show HudFx;
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:material_ui/material_ui.dart';
 
 /// The asset with E.D.N.A.'s own licence: the `LICENSE` file at the root of
@@ -47,8 +47,7 @@ class _LicenseViewState extends State<LicenseView> {
       margin: const EdgeInsets.only(bottom: 20),
       decoration: ShapeDecoration(
         color: EdnaTheme.panelBg.withValues(alpha: 0.78),
-        shape: HudCutBorder(
-          cut: 12,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.7)),
         ),
         shadows: HudFx.bloom(accent, strength: 0.35),
@@ -75,7 +74,7 @@ class _LicenseViewState extends State<LicenseView> {
                     ),
                     decoration: ShapeDecoration(
                       color: accent,
-                      shape: const HudCutBorder(cut: 6),
+                      shape: const HudBorder(),
                       shadows: HudFx.bloom(accent, strength: 0.6),
                     ),
                     child: Text(
@@ -83,8 +82,7 @@ class _LicenseViewState extends State<LicenseView> {
                       style: const TextStyle(
                         fontFamily: EdnaTheme.fontFamily,
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 2,
+                        letterSpacing: 1,
                         color: Colors.black,
                       ),
                     ),

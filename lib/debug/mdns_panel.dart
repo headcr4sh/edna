@@ -6,7 +6,7 @@ import 'package:edna/network/device_os.dart'
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/trust.dart' show EdnaTrust;
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:material_ui/material_ui.dart';
 
 const TextStyle _mono = TextStyle(
@@ -69,8 +69,7 @@ class _Status extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       decoration: ShapeDecoration(
         color: EdnaTheme.orange.withValues(alpha: 0.05),
-        shape: HudCutBorder(
-          cut: 8,
+        shape: HudBorder(
           side: BorderSide(color: EdnaTheme.orange.withValues(alpha: 0.3)),
         ),
       ),
@@ -182,8 +181,7 @@ class _ServerTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         decoration: ShapeDecoration(
           color: accent.withValues(alpha: 0.05),
-          shape: HudCutBorder(
-            cut: 8,
+          shape: HudBorder(
             side: BorderSide(color: accent.withValues(alpha: 0.45)),
           ),
         ),

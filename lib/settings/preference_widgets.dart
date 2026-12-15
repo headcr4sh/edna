@@ -224,8 +224,7 @@ class _CategoryTab extends StatelessWidget {
       button: true,
       child: Material(
         color: selected ? accent : HudSearch.fill,
-        shape: HudCutBorder(
-          cut: 6,
+        shape: HudBorder(
           side: BorderSide(color: selected ? accent : EdnaTheme.panelBorder),
         ),
         clipBehavior: Clip.antiAlias,
@@ -243,8 +242,7 @@ class _CategoryTab extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: EdnaTheme.fontFamily,
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1,
                     color: color,
                   ),
                 ),
@@ -313,8 +311,7 @@ class _CategoryPage extends StatelessWidget {
               style: TextStyle(
                 fontFamily: EdnaTheme.fontFamily,
                 fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 3,
+                letterSpacing: 1.5,
                 color: accent,
                 shadows: HudFx.textBloom(accent),
               ),
@@ -352,8 +349,7 @@ class CreditCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: accent.withValues(alpha: 0.06),
-        shape: HudCutBorder(
-          cut: 8,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.35)),
         ),
         clipBehavior: Clip.antiAlias,
@@ -375,8 +371,7 @@ class CreditCard extends StatelessWidget {
                         style: TextStyle(
                           fontFamily: EdnaTheme.fontFamily,
                           fontSize: 10,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
                           color: EdnaTheme.label,
                         ),
                       ),
@@ -445,8 +440,7 @@ class PreferenceGroup extends StatelessWidget {
                     title!,
                     style: TextStyle(
                       fontFamily: EdnaTheme.fontFamily,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.5,
+                      letterSpacing: 1,
                       color: accent,
                     ),
                   ),

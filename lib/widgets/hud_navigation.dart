@@ -63,9 +63,9 @@ class HudNavigationPanel extends StatelessWidget {
   }
 }
 
-/// An entry of the navigation as the menus of the cockpit draw them: the
-/// chosen one filled with the HUD colour, lettering dark and the bar glowing;
-/// the one pointed at lit faintly with a bar at its start.
+/// An entry of the navigation as the panels of the cockpit draw them: in the
+/// HUD colour, the chosen one filled with it, its lettering dark; the one
+/// pointed at lit with a translucent fill.
 class HudNavTile extends StatefulWidget {
   const HudNavTile({
     super.key,
@@ -102,11 +102,7 @@ class _HudNavTileState extends State<HudNavTile> {
     final accent = widget.alert ? EdnaTheme.danger : EdnaTheme.orange;
     final selected = widget.selected;
     final lit = _hover && !selected;
-    final fg = selected
-        ? Colors.black
-        : lit
-        ? accent
-        : (widget.alert ? accent : EdnaTheme.textHighEmphasis);
+    final fg = selected ? Colors.black : accent;
     final sub = selected
         ? Colors.black.withValues(alpha: 0.7)
         : EdnaTheme.label;
@@ -125,58 +121,23 @@ class _HudNavTileState extends State<HudNavTile> {
             hoverColor: Colors.transparent,
             highlightColor: accent.withValues(alpha: 0.2),
             focusColor: Colors.transparent,
-            customBorder: const HudCutBorder(cut: 8),
+            customBorder: const HudBorder(),
             child: AnimatedContainer(
               duration: duration,
               curve: Curves.easeOut,
               padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
               decoration: ShapeDecoration(
-                shape: HudCutBorder(
-                  cut: 8,
-                  // Always one pixel wide, only its colour changes: the width
-                  // of the frame is part of the layout, see
-                  // [HudCutBorder.dimensions], and the entry must not move.
-                  side: BorderSide(
-                    color: accent.withValues(alpha: lit ? 0.5 : 0),
-                  ),
-                ),
-                gradient: selected
-                    ? LinearGradient(
-                        colors: [
-                          accent,
-                          Color.lerp(accent, Colors.black, 0.2)!,
-                        ],
-                      )
-                    : LinearGradient(
-                        colors: [
-                          accent.withValues(alpha: lit ? 0.22 : 0),
-                          accent.withValues(alpha: lit ? 0.04 : 0),
-                        ],
-                      ),
+                shape: const HudBorder(),
+                color: selected
+                    ? accent
+                    : accent.withValues(alpha: lit ? 0.22 : 0.06),
                 shadows: selected
-                    ? HudFx.bloom(accent, strength: 0.8)
+                    ? HudFx.bloom(accent, strength: 0.6)
                     : const [],
               ),
               child: Row(
                 children: [
-                  AnimatedContainer(
-                    duration: duration,
-                    width: 3,
-                    height: lit ? 28 : 0,
-                    margin: const EdgeInsets.only(right: 10),
-                    decoration: BoxDecoration(
-                      color: accent,
-                      boxShadow: lit ? HudFx.bloom(accent) : const [],
-                    ),
-                  ),
-                  Icon(
-                    widget.icon,
-                    size: 22,
-                    color: fg,
-                    shadows: selected
-                        ? null
-                        : HudFx.textBloom(fg, strength: 0.4),
-                  ),
+                  Icon(widget.icon, size: 22, color: fg),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -188,10 +149,8 @@ class _HudNavTileState extends State<HudNavTile> {
                           style: TextStyle(
                             fontFamily: EdnaTheme.fontFamily,
                             fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2,
+                            letterSpacing: 1,
                             color: fg,
-                            shadows: lit ? HudFx.textBloom(accent) : null,
                           ),
                           child: Text(
                             widget.title,
@@ -207,7 +166,7 @@ class _HudNavTileState extends State<HudNavTile> {
                             style: TextStyle(
                               fontFamily: EdnaTheme.fontFamily,
                               fontSize: 11.5,
-                              letterSpacing: 0.8,
+                              letterSpacing: 0.3,
                               color: sub,
                             ),
                           ),
@@ -402,20 +361,24 @@ class HudTabBar extends StatelessWidget {
                             padding: const EdgeInsets.fromLTRB(4, 7, 4, 5),
                             child: DecoratedBox(
                               decoration: ShapeDecoration(
-                                shape: const HudCutBorder(cut: 7),
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Color.lerp(accent, Colors.white, 0.12)!,
-                                    accent,
-                                  ],
-                                ),
-                                shadows: HudFx.bloom(accent, strength: 0.8),
+                                shape: const HudBorder(),
+                                color: accent,
+                                shadows: HudFx.bloom(accent, strength: 0.6),
                               ),
                             ),
                           ),
                         ),
+                        // The thin rules between the tabs, as in the game.
+                        for (var i = 1; i < tabs.length; i++)
+                          Positioned(
+                            left: width * i,
+                            top: 14,
+                            bottom: 12,
+                            width: 1,
+                            child: ColoredBox(
+                              color: accent.withValues(alpha: 0.35),
+                            ),
+                          ),
                         Row(
                           children: [
                             for (var i = 0; i < tabs.length; i++)
@@ -468,8 +431,8 @@ class _HudTabButtonState extends State<_HudTabButton> {
     final color = selected
         ? Colors.black
         : _hover
-        ? Color.lerp(accent, Colors.white, 0.2)!
-        : EdnaTheme.label;
+        ? Color.lerp(accent, Colors.white, 0.3)!
+        : accent;
     const duration = Duration(milliseconds: 180);
     return Semantics(
       selected: selected,
@@ -487,14 +450,7 @@ class _HudTabButtonState extends State<_HudTabButton> {
             builder: (final context, final color, _) => Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  widget.tab.icon,
-                  size: 21,
-                  color: color,
-                  shadows: selected || !_hover
-                      ? null
-                      : HudFx.textBloom(accent, strength: 0.8),
-                ),
+                Icon(widget.tab.icon, size: 21, color: color),
                 const SizedBox(height: 3),
                 FittedBox(
                   fit: BoxFit.scaleDown,
@@ -504,12 +460,8 @@ class _HudTabButtonState extends State<_HudTabButton> {
                     style: TextStyle(
                       fontFamily: EdnaTheme.fontFamily,
                       fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.5,
+                      letterSpacing: 0.8,
                       color: color,
-                      shadows: selected || !_hover
-                          ? null
-                          : HudFx.textBloom(accent, strength: 0.6),
                     ),
                   ),
                 ),

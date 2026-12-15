@@ -1056,7 +1056,7 @@ void main() {
       );
       final panel = find.byKey(const ValueKey('survey-bodies'));
       final diagram = find.byType(SystemOrbits);
-      final heading = find.descendant(of: panel, matching: find.text('Bodies'));
+      final heading = find.descendant(of: panel, matching: find.text('BODIES'));
       await show(tester, survey);
       expect(find.text('12/27'), findsOneWidget);
       expect(diagram, findsOneWidget);

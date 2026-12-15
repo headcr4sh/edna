@@ -1,7 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart' show HudFx;
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:material_ui/material_ui.dart';
 
 /// What E.D.N.A. wants to be: a part of the Elite Dangerous ecosystem, built
@@ -32,8 +32,7 @@ class EdnaMission extends StatelessWidget {
             accent.withValues(alpha: 0.04),
           ],
         ),
-        shape: HudCutBorder(
-          cut: 14,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.7), width: 1.5),
         ),
         shadows: HudFx.bloom(accent, strength: 0.5),
@@ -47,8 +46,7 @@ class EdnaMission extends StatelessWidget {
             style: TextStyle(
               fontFamily: EdnaTheme.fontFamily,
               fontSize: 18,
-              letterSpacing: 2,
-              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
               color: accent,
               shadows: HudFx.textBloom(accent),
             ),

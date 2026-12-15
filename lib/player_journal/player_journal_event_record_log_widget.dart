@@ -139,7 +139,7 @@ class _PlayerJournalEventRecordLogWidgetState
                   color: EdnaTheme.orange,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5,
+                  letterSpacing: 1,
                 ),
               ),
             ],

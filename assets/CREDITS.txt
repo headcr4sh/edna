@@ -9,10 +9,18 @@
   source: https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png
   author: "Univero" (https://elite-dangerous.fandom.com/wiki/User:Univero)
   licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
-- filename: fonts/Oxanium.ttf
-  source: https://github.com/google/fonts/tree/main/ofl/oxanium
-  author: Severin Meyer
-  license: OFL-1.1 (see fonts/Oxanium-OFL.txt)
+- filename: fonts/Aldrich-Regular.ttf (headings, tabs and buttons, in place of the game's Euro Caps; see doc/fonts.md)
+  source: https://github.com/google/fonts/tree/main/ofl/aldrich (upstream https://github.com/librefonts/aldrich)
+  author: Matthew Desmond, MADType
+  license: OFL-1.1 (see fonts/Aldrich-OFL.txt)
+- filename: fonts/Sintony-Regular.ttf, fonts/Sintony-Bold.ttf (text, as in the game; see doc/fonts.md)
+  source: https://github.com/google/fonts/tree/main/ofl/sintony (upstream https://github.com/etunni/sintony)
+  author: Eduardo Rodríguez Tunni
+  license: OFL-1.1 (see fonts/Sintony-OFL.txt)
+- filename: fonts/ShareTechMono-Regular.ttf (numeric readouts, in place of the game's Telegrama; see doc/fonts.md)
+  source: https://github.com/google/fonts/tree/main/ofl/sharetechmono
+  author: Carrois Type Design, Ralph du Carrois
+  license: OFL-1.1 (see fonts/ShareTechMono-OFL.txt)
 - filename: fonts/IcarusTerminal.ttf, (generated) lib/theme/icarus_icons.dart, see doc/icarus.md
   source: https://github.com/iaincollins/icarus (ICARUS Terminal)
   author: Iain Collins; some icons inspired by those of Elite Dangerous or based on those of edassets.org

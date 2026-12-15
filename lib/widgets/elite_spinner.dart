@@ -54,7 +54,7 @@ class _EliteSpinnerState extends State<EliteSpinner>
               color: EdnaTheme.orange,
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              letterSpacing: 2.0,
+              letterSpacing: 1,
               fontFamily: 'monospace',
             ),
           ),
@@ -64,7 +64,7 @@ class _EliteSpinnerState extends State<EliteSpinner>
             style: const TextStyle(
               color: EdnaTheme.textDisabled,
               fontSize: 10,
-              letterSpacing: 1.5,
+              letterSpacing: 1,
               fontFamily: 'monospace',
             ),
           ),

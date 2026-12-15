@@ -71,7 +71,10 @@ class CargoView extends StatelessWidget {
                       'capacity': capacity,
                     }),
               key: const ValueKey('cargo-used'),
-              style: text.titleMedium,
+              style: EdnaTheme.numbers(
+                fontSize: text.titleMedium?.fontSize,
+                color: EdnaTheme.orange,
+              ),
             ),
             if (capacity != null && capacity > 0)
               Padding(

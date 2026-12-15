@@ -17,13 +17,15 @@ void main() {
     expect(blue.b, greaterThan(blue.r));
     // Meaning carrying colours pass through the matrix too.
     expect(EdnaTheme.danger.b, greaterThan(EdnaTheme.danger.r));
-    expect(
-      EdnaTheme.darkTheme.textTheme.bodyMedium?.fontFamily,
-      EdnaTheme.fontFamily,
-    );
+    // Text in Sintony, headings in Aldrich, as in the game: see doc/fonts.md.
+    final text = EdnaTheme.darkTheme.textTheme;
+    expect(text.bodyMedium?.fontFamily, EdnaTheme.bodyFontFamily);
+    expect(text.titleMedium?.fontFamily, EdnaTheme.fontFamily);
+    expect(text.titleMedium?.fontWeight, FontWeight.w400);
+    expect(text.bodyMedium?.fontFamilyFallback, EdnaTheme.fontFallback);
   });
 
-  testWidgets('panels have two cut corners', (tester) async {
+  testWidgets('panels are square tiles, as in the game', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: EdnaTheme.darkTheme,
@@ -33,16 +35,20 @@ void main() {
       ),
     );
     final card = tester.widget<Card>(find.byType(Card));
-    expect(
-      (card.shape ?? EdnaTheme.darkTheme.cardTheme.shape),
-      isA<HudCutBorder>(),
+    final shape = card.shape ?? EdnaTheme.darkTheme.cardTheme.shape;
+    expect(shape, isA<HudBorder>());
+    // No frame, like the tiles of the game's menus.
+    expect((shape! as HudBorder).side, BorderSide.none);
+    final path = const HudBorder().getOuterPath(
+      const Rect.fromLTWH(0, 0, 100, 100),
     );
-    final path = const HudCutBorder(
-      cut: 10,
-    ).getOuterPath(const Rect.fromLTWH(0, 0, 100, 100));
-    expect(path.contains(const Offset(1, 1)), isFalse); // top left is cut
-    expect(path.contains(const Offset(99, 1)), isTrue);
-    expect(path.contains(const Offset(99, 99)), isFalse); // bottom right
-    expect(path.contains(const Offset(1, 99)), isTrue);
+    for (final corner in const [
+      Offset(0.5, 0.5),
+      Offset(99.5, 0.5),
+      Offset(0.5, 99.5),
+      Offset(99.5, 99.5),
+    ]) {
+      expect(path.contains(corner), isTrue, reason: '$corner');
+    }
   });
 }

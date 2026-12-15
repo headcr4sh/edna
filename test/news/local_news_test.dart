@@ -145,7 +145,7 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('local-station')), findsOneWidget);
-    expect(find.text('Omega Mining Operation'), findsOneWidget);
+    expect(find.text('OMEGA MINING OPERATION'), findsOneWidget);
     expect(find.byKey(const ValueKey('faction-Workers Union')), findsOneWidget);
     expect(find.text('76.2 %'), findsOneWidget);
     expect(find.text('Wu Guinagi'), findsOneWidget);

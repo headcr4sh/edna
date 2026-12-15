@@ -4,7 +4,7 @@ import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/help/podcasts.dart' show PodcastsSection;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:edna/widgets/hud_section.dart' show HudSectionHeading;
 import 'package:material_ui/material_ui.dart';
 
@@ -247,8 +247,7 @@ class LinkTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: accent.withValues(alpha: 0.05),
-        shape: HudCutBorder(
-          cut: 8,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.3)),
         ),
         clipBehavior: Clip.antiAlias,

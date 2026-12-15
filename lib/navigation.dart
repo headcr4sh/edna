@@ -229,11 +229,7 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
             Text(
               text.toUpperCase(),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                letterSpacing: 2.5,
-                color: EdnaTheme.orange,
-                shadows: HudFx.textBloom(EdnaTheme.orange, strength: 0.8),
-              ),
+              style: TextStyle(letterSpacing: 1.2, color: EdnaTheme.orange),
             ),
             if (sub.isNotEmpty)
               Text(
@@ -241,7 +237,7 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 10,
-                  letterSpacing: 2.5,
+                  letterSpacing: 1.2,
                   color: EdnaTheme.orange.withValues(alpha: 0.65),
                 ),
               ),
@@ -324,8 +320,7 @@ class EdnaDrawerHeader extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: EdnaTheme.fontFamily,
                     fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 4,
+                    letterSpacing: 2,
                     color: EdnaTheme.orange,
                     shadows: HudFx.textBloom(EdnaTheme.orange),
                   ),

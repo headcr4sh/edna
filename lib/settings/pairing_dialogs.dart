@@ -398,7 +398,7 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
             SelectableText(
               '${code.substring(0, 3)} ${code.substring(3)}',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                letterSpacing: 4,
+                letterSpacing: 2,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),

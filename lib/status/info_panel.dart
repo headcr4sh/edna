@@ -21,7 +21,7 @@ import 'package:edna/player_journal/journal_format.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersionDisplay;
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/edsm/edsm_journal_upload.dart';
@@ -566,10 +566,7 @@ class _Badge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     decoration: ShapeDecoration(
       color: color.withValues(alpha: 0.15),
-      shape: HudCutBorder(
-        cut: 6,
-        side: BorderSide(color: color.withValues(alpha: 0.6)),
-      ),
+      shape: HudBorder(side: BorderSide(color: color.withValues(alpha: 0.6))),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,

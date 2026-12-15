@@ -228,15 +228,14 @@ class _MissionTile extends StatelessWidget {
               if (m.reward != null && m.reward! > 0)
                 Text(
                   formatCredits(m.reward!),
-                  style: TextStyle(color: EdnaTheme.orange),
+                  style: EdnaTheme.numbers(color: EdnaTheme.orange),
                 ),
               if (left != null && m.state == MissionState.active)
                 Text(
                   left,
                   key: ValueKey('left-${m.id}'),
-                  style: TextStyle(
+                  style: EdnaTheme.numbers(
                     color: urgent ? EdnaTheme.danger : EdnaTheme.label,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
             ],

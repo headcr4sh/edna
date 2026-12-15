@@ -329,11 +329,7 @@ class _PhotoTooltipState extends State<_PhotoTooltip> {
       padding: const EdgeInsets.all(8),
       child: Material(
         color: EdnaTheme.panelBg,
-        shape: EdnaTheme.panelShape(
-          cut: 6,
-          color: EdnaTheme.orange,
-          holo: false,
-        ),
+        shape: EdnaTheme.panelShape(color: EdnaTheme.orange, holo: false),
         clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
           primary: false,
