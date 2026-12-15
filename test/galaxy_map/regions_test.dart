@@ -159,6 +159,48 @@ void main() {
     }
   });
 
+  testWidgets('region names and outlines fade with the GPU borders', (_) async {
+    const size = Size(1280, 720);
+    final cache = GalaxyAnnotationCache();
+    addTearDown(cache.dispose);
+    for (final (distance, elevation) in [
+      (18000.0, math.pi / 2),
+      (11313.0, math.pi / 2),
+      (11313.0, 0.075),
+      (8400.0, math.pi / 2),
+    ]) {
+      final camera = OrbitCamera(
+        pose: (
+          focus: (x: 25, y: 0, z: 25899),
+          azimuth: 0,
+          elevation: elevation,
+          distance: distance,
+        ),
+      );
+      addTearDown(camera.dispose);
+      final view = camera.view(size);
+      final frame = GalaxyFrame(
+        view: view,
+        grid: GalaxyGrid(view),
+        regionBoundaries: regions.vertices,
+        dpr: 1,
+        seconds: 0,
+        systems: [],
+      );
+      final passes = <bool>{};
+      regions.paint(
+        TestRecordingCanvas(),
+        view,
+        layout: (name, fontSize, color, outline) {
+          expect(color.a, closeTo(frame.regionOpacity, 1e-6));
+          passes.add(outline);
+          return cache.label(name, fontSize, color, outline);
+        },
+      );
+      expect(passes, frame.regionOpacity == 0 ? isEmpty : {false, true});
+    }
+  });
+
   testWidgets('labels follow the bounded region plane and clear controls', (
     tester,
   ) async {

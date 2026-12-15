@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
+import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/foundation.dart';
 
 /// Galactic coordinates in light years, relative to Sol.
@@ -317,8 +318,12 @@ final class OrbitCamera extends ChangeNotifier {
       _applyPose(transition.to);
       _transition = null;
     } else {
-      final t = _progress * _progress * (3 - 2 * _progress);
       final (:from, :to) = transition;
+      // Reach cruising speed early and spend more of the flight braking.
+      // Keep orientation-only changes and the Orrery's orbital zoom symmetric.
+      final t = galacticBounds && from.focus != to.focus
+          ? Curves.fastOutSlowIn.transform(_progress)
+          : _progress * _progress * (3 - 2 * _progress);
       final distance = from.distance == to.distance
           ? from.distance
           : from.distance * math.pow(to.distance / from.distance, t);

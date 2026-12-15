@@ -106,19 +106,15 @@ final class GalaxyRegions {
     return null;
   }
 
-  /// As in edmap, keep the names upright, avoid controls and hide labels at
-  /// local scales and at grazing angles. The GPU draws the borders separately.
+  /// Keep the names upright and clear of controls. Fade both text passes
+  /// with the borders drawn separately by the GPU.
   void paint(
     final Canvas canvas,
     final ViewProjection view, {
     required TextPainter Function(String, double, Color, bool) layout,
     final List<Rect> controls = const [],
   }) {
-    final height = 2 * view.distance / view.focalLength;
-    final opacity = math.min(
-      (height - 1500) / 4000,
-      math.min(1.0, view.elevation.abs() / 0.15),
-    );
+    final opacity = borderOpacity(view);
     if (opacity <= 0) return;
     final y = planeY(view);
     final occupied = [...controls];

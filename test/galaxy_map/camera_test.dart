@@ -296,9 +296,17 @@ void main() {
 
       camera.centerOn((x: 1, y: 0, z: 1));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(camera.focus.x, 8);
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump(const Duration(milliseconds: 50));
+      final firstStep = 15 - camera.focus.x;
+      expect(firstStep, isPositive);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(15 - camera.focus.x, greaterThan(2 * firstStep));
+      // Most of the distance is covered halfway through the flight.
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(camera.focus.x, inExclusiveRange(3, 5));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(camera.focus.x - 1, inExclusiveRange(0, firstStep));
+      await tester.pump(const Duration(milliseconds: 50));
       expect(camera.focus.x, 1);
       expect(camera.centering, isFalse);
       await tester.pumpWidget(const SizedBox.shrink());
