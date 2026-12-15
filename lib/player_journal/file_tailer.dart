@@ -272,8 +272,10 @@ class _FileTailer implements FileTailer {
   }
 
   /// Waits for [timeout], or without one until woken: by a resumed listener
-  /// or a cancel.
+  /// or a cancel. Not at all once the tailer is to stop: a cancel which came
+  /// while it was reading found nobody to wake.
   Future<void> _sleep([final Duration? timeout]) async {
+    if (_shouldStop) return;
     final wake = _wake = Completer<void>();
     final timer = timeout == null ? null : Timer(timeout, _wakeUp);
     try {
