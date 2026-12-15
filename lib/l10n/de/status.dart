@@ -290,6 +290,10 @@ const Map<String, String> deStatus = {
 
   // Wing
   'You are not in a wing.': 'Du bist in keinem Wing.',
+  "Your wing symbol": "Dein Wing-Symbol",
+  "The symbols follow the order in which the wing was joined; the game may give other ones. Wing icons by CMDR SpyTec, EDAssets.":
+      "Die Symbole folgen der Reihenfolge, in der man dem Wing beigetreten ist; das Spiel kann andere vergeben. Wing-Icons von CMDR SpyTec, EDAssets.",
+  "Wing symbol {n}": "Wing-Symbol {n}",
   'Wing members ({count})': 'Wing-Mitglieder ({count})',
   'Nobody else in the wing yet.': 'Noch niemand sonst im Wing.',
   'CMDR {name}': 'CMDR {name}',

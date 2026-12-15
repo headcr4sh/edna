@@ -293,6 +293,10 @@ const Map<String, String> frStatus = {
 
   // Wing
   'You are not in a wing.': 'Vous n’êtes dans aucune escadrille.',
+  "Your wing symbol": "Votre symbole d'escadrille",
+  "The symbols follow the order in which the wing was joined; the game may give other ones. Wing icons by CMDR SpyTec, EDAssets.":
+      "Les symboles suivent l'ordre d'arrivée dans l'escadrille ; le jeu peut en attribuer d'autres. Icônes d'escadrille de CMDR SpyTec, EDAssets.",
+  "Wing symbol {n}": "Symbole d'escadrille {n}",
   'Wing members ({count})': 'Membres de l’escadrille ({count})',
   'Nobody else in the wing yet.': 'Personne d’autre dans l’escadrille.',
   'CMDR {name}': 'CMDR {name}',
