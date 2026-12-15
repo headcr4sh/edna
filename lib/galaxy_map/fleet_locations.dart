@@ -102,10 +102,6 @@ final class FleetManifest {
     'Location',
   };
 
-  static final journalLine = RegExp(
-    r'"event"\s*:\s*"(' + events.join('|') + r')"',
-  );
-
   void apply(final Map<String, dynamic> event) {
     final market = event['MarketID'];
     final system = _text(

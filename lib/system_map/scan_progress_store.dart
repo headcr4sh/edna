@@ -4,15 +4,15 @@ import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_rows.dart';
 import 'package:edna/system_map/system_body.dart' show ringOwnerName;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show Batch, Database, DatabaseExecutor;
+    show Database, DatabaseExecutor;
 
 /// Journal observations shared by all local commanders and the progress each
 /// commander made. All writes join the importer's body and cursor transaction.
 final class ScanProgressStore {
-  ScanProgressStore.batch(this._batch)
-    : _scans = ScanRows(_batch, _insertScan, _updateScan);
+  ScanProgressStore(this._write)
+    : _scans = ScanRows(_write, _insertScan, _updateScan);
 
-  final Batch _batch;
+  final ScanWrite _write;
   final ScanRows _scans;
 
   void flush() => _scans.flush();
@@ -114,7 +114,7 @@ final class ScanProgressStore {
       final count = event[beacon ? 'NumBodies' : 'Bodies'];
       if (count is! int) return;
       final field = beacon ? 'beacon_bodies' : 'discovery_bodies';
-      _batch.execute(
+      _write(
         '''
         INSERT INTO commander_system (commander_id, system_address, $field)
         VALUES (?, ?, ?)
@@ -128,7 +128,7 @@ final class ScanProgressStore {
       if (commanderId == null) return;
       final honk = type == 'FSSDiscoveryScan';
       final found = !honk || event['Progress'] == 1;
-      _batch.execute(
+      _write(
         '''
         INSERT INTO commander_system
           (commander_id, system_address, honked, honked_at, body_count,
@@ -189,7 +189,7 @@ final class ScanProgressStore {
             final key = _text(signal['Type']);
             final count = signal['Count'];
             if (key == null || count is! int || count < 0) continue;
-            _batch.execute(
+            _write(
               '''
               INSERT INTO body_signal (system_address, body_id, type, name, count, dss)
               VALUES (?, ?, ?, ?, ?, ?)
@@ -212,7 +212,7 @@ final class ScanProgressStore {
           for (final g in genuses.whereType<Map<Object?, Object?>>()) {
             final genus = _text(g['Genus']);
             if (genus == null) continue;
-            _batch.execute(
+            _write(
               '''
               INSERT INTO body_organism
                 (system_address, body_id, symbol, genus, genus_name)
@@ -232,7 +232,7 @@ final class ScanProgressStore {
           _mapped(commanderId, address, id, seconds, event);
         }
       case 'ScanOrganic' || 'CodexEntry':
-        _organism(_batch, commanderId, address, id, seconds, event);
+        _organism(commanderId, address, id, seconds, event);
     }
   }
 
@@ -245,7 +245,7 @@ final class ScanProgressStore {
   ) {
     // Mappings and scans change the same row. Apply them in journal order.
     flush();
-    _batch.execute(
+    _write(
       '''
       INSERT INTO commander_body
         (commander_id, system_address, body_id, mapped, mapped_at, probes_used, efficiency_target)
@@ -274,8 +274,7 @@ final class ScanProgressStore {
   static int? _bit(final Object? value) =>
       value is bool ? (value ? 1 : 0) : null;
 
-  static void _organism(
-    final Batch batch,
+  void _organism(
     final int? commanderId,
     final int address,
     final int id,
@@ -298,7 +297,7 @@ final class ScanProgressStore {
     final variant = _text(event[codex ? 'Name' : 'Variant']);
     final symbol = variant ?? species ?? genus ?? entry?.symbol;
     if (symbol == null) return;
-    batch.execute(
+    _write(
       '''
       INSERT INTO body_organism
         (system_address, body_id, symbol, genus, genus_name, species, species_name,
@@ -333,7 +332,7 @@ final class ScanProgressStore {
       'Analyse' => 3,
       _ => 0,
     };
-    batch.execute(
+    _write(
       '''
       INSERT INTO commander_organism
         (commander_id, organism_id, codex_scanned, codex_at, was_logged, samples, sampled_at, analysed_at)

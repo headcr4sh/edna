@@ -8,6 +8,7 @@ import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
 import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/journal_writer.dart';
 import 'package:edna/galaxy_map/procedural_names.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
@@ -22,7 +23,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show
         Database,
         OpenDatabaseOptions,
-        Transaction,
         databaseFactoryFfi,
         databaseFactoryFfiNoIsolate,
         sqfliteFfiInit;
@@ -218,6 +218,22 @@ class VisitedSystems {
     final db = await _database();
     if (db == null) return 0;
     var added = 0;
+    StartupJournalWriter? startup;
+    Future<T> writeFile<T>(Future<T> Function(JournalWriter) write) async {
+      if (!_startup) {
+        return db.transaction((txn) => write(JournalWriter.live(txn)));
+      }
+      // Use the ordinary schema and cursor handling. Switch connections
+      // only if there is actually a file to write, never in a transaction.
+      if (startup == null) {
+        final path = db.path;
+        await db.close();
+        _db = null;
+        startup = StartupJournalWriter(path);
+      }
+      return startup!.transaction(write);
+    }
+
     try {
       final rows = await db.rawQuery(
         'SELECT j.*, c.fid '
@@ -317,10 +333,10 @@ class VisitedSystems {
         if (!atCursor || read.end != offset) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
-          final (count, cells, scans) = await db.transaction((txn) async {
+          final (count, cells, scans) = await writeFile((txn) async {
             final commanders = <String, int>{};
             for (final entry in read.commanders.entries) {
-              final rows = await txn.rawQuery(
+              final rows = await txn.query(
                 'INSERT INTO commander (fid, name) VALUES (?, ?) '
                 'ON CONFLICT(fid) DO UPDATE SET name = COALESCE(excluded.name, commander.name) '
                 'RETURNING id',
@@ -333,12 +349,11 @@ class VisitedSystems {
               read.systems.values.toList(),
             );
             final changedScans = await _storeScans(txn, read.scans, commanders);
-            final batch = txn.batch();
             for (final visit in read.visits) {
               final id = commanders[visit.fid]!;
               if (visit.isLocation) {
                 if (!lastAddresses.containsKey(id)) {
-                  final last = await txn.rawQuery(
+                  final last = await txn.query(
                     'SELECT system_address FROM visit WHERE commander_id = ? '
                     'ORDER BY at DESC LIMIT 1',
                     [id],
@@ -350,7 +365,7 @@ class VisitedSystems {
                 if (lastAddresses[id] == visit.address) continue;
               }
               lastAddresses[id] = visit.address;
-              batch.rawUpdate(
+              txn.update(
                 'INSERT INTO visit (commander_id, system_address, at) '
                 'VALUES (?, ?, ?) '
                 'ON CONFLICT(commander_id, system_address, at) DO NOTHING',
@@ -358,13 +373,13 @@ class VisitedSystems {
               );
             }
             for (final fid in read.fleets) {
-              batch.execute(
+              txn.execute(
                 'INSERT OR REPLACE INTO galaxy_fleet (commander_id, snapshot) VALUES (?, ?)',
                 [commanders[fid], jsonEncode(fleets[fid]!.toJson())],
               );
             }
             final current = commanders[read.fid];
-            batch.execute(
+            txn.execute(
               'INSERT OR REPLACE INTO journal_read '
               '(id, file, offset, commander_id, last_system_address, scan_system_address) '
               'VALUES (1, ?, ?, ?, ?, ?)',
@@ -376,11 +391,8 @@ class VisitedSystems {
                 read.scanAddress,
               ],
             );
-            final results = await batch.apply();
-            final count = results.whereType<int>().fold<int>(
-              0,
-              (sum, count) => sum + count,
-            );
+            final results = await txn.flush();
+            final count = results.fold<int>(0, (sum, count) => sum + count);
             return (count, changedCells, changedScans);
           });
           added += count;
@@ -399,12 +411,14 @@ class VisitedSystems {
       }
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: the journal cannot be imported: $error');
+    } finally {
+      startup?.close();
     }
     return added;
   }
 
   static Future<Set<int>> _storeScans(
-    final Transaction txn,
+    final JournalWriter txn,
     final List<_Scan> scans,
     final Map<String, int> commanders,
   ) async {
@@ -412,22 +426,21 @@ class VisitedSystems {
     // Limit each message to the SQLite worker even for very long sessions.
     // All batches still belong to the same file transaction.
     for (var start = 0; start < scans.length; start += 128) {
-      final batch = txn.batch();
       final events = scans.getRange(start, math.min(start + 128, scans.length));
       // Body rows must exist before their commander and signal rows.
-      final bodies = BodyStore.batch(batch);
+      final bodies = BodyStore(txn.execute);
       for (final scan in events) {
         if (bodies.add(scan.address, scan.event)) changed.add(scan.address);
       }
       bodies.flush();
-      final progress = ScanProgressStore.batch(batch);
+      final progress = ScanProgressStore(txn.execute);
       for (final scan in events) {
-        final before = batch.length;
+        final before = txn.length;
         progress.add(scan.address, commanders[scan.fid], scan.event);
-        if (batch.length > before) changed.add(scan.address);
+        if (txn.length > before) changed.add(scan.address);
       }
       progress.flush();
-      if (batch.length > 0) await batch.apply(noResult: true);
+      await txn.flush();
     }
     return changed;
   }
@@ -565,7 +578,7 @@ class VisitedSystems {
       if (observations.isEmpty) return;
       final cells = await db.transaction(
         (txn) => _storeSystems(
-          txn,
+          JournalWriter.live(txn),
           observations.values.toList(),
           external: external,
         ),
@@ -592,36 +605,37 @@ class VisitedSystems {
       'OR (excluded.star_class IS NOT NULL AND system.star_class IS NOT excluded.star_class)';
 
   static Future<Set<int>> _storeSystems(
-    final Transaction txn,
+    final JournalWriter txn,
     final List<_SystemObservation> systems, {
     final bool external = false,
   }) async {
     if (systems.isEmpty) return {};
     final oldCells = <int, int>{};
-    if (!external) {
+    // No map is listening during startup. Keep per-file lists of addresses
+    // out of the prepared statement cache as well.
+    if (!external && txn is! StartupJournalWriter) {
       // Include the old cell for a position correction and for metadata-only
       // updates to a star whose coordinates are already known.
       for (var start = 0; start < systems.length; start += 512) {
         final ids = systems
             .getRange(start, math.min(start + 512, systems.length))
             .map((system) => system.address);
-        for (final row in await txn.rawQuery(
+        for (final row in await txn.query(
           'SELECT address, cell FROM system WHERE address IN (${ids.join(',')}) AND cell IS NOT NULL',
         )) {
           oldCells[row['address'] as int] = row['cell'] as int;
         }
       }
     }
-    final batch = txn.batch();
     final sql = external ? _insertExternalSystemSql : _upsertSystemSql;
     final sectors = <int>{};
     for (final system in systems) {
-      batch.rawUpdate(sql, _systemValues(system, sectors));
+      txn.update(sql, _systemValues(system, sectors));
     }
     if (sectors.isNotEmpty) {
-      batch.execute(_insertSectorsSql, [_encodeSectors(sectors)]);
+      txn.execute(_insertSectorsSql, [_encodeSectors(sectors)]);
     }
-    final counts = await batch.apply();
+    final counts = await txn.flush();
     final changed = <int>{};
     for (final (index, system) in systems.indexed) {
       if (counts[index] == 0) continue;
@@ -824,15 +838,6 @@ class VisitedSystems {
               'CREATE TABLE IF NOT EXISTS galaxy_fleet ('
               'commander_id INTEGER PRIMARY KEY REFERENCES commander(id), snapshot TEXT NOT NULL)',
             );
-            // Only the startup replay owns this connection. In WAL mode
-            // sync at checkpoints instead of flushing every small journal.
-            // Even after power loss, a rolled-back cursor replays its rows.
-            if (_startup) {
-              final mode = await db.rawQuery('PRAGMA journal_mode');
-              if (mode.single.values.single == 'wal') {
-                await db.execute('PRAGMA synchronous = NORMAL');
-              }
-            }
           },
         ),
       );
@@ -993,9 +998,10 @@ Future<Map<String, FleetManifest>> _backfillFleets(
 
 // Skip decoding unrelated events, including large inventory and route lists.
 RegExp _eventPattern(final Set<String> names) =>
-    RegExp(r'"event"\s*:\s*"(' + names.join('|') + r')"');
+    RegExp(r'"event"[ \t]*:[ \t]*"(?:' + names.join('|') + r')"');
 
 const _arrivals = {'Location', 'FSDJump', 'CarrierJump'};
+final _fleetLine = _eventPattern({'Commander', ...FleetManifest.events});
 final _journalLine = _eventPattern({
   'Commander',
   'LoadGame',
@@ -1036,17 +1042,13 @@ _readJournal(
   final visits = <_Visit>[];
   final scans = <_Scan>[];
   final updated = <String>{};
-  final relevant = fleetOnly ? FleetManifest.journalLine : _journalLine;
+  final relevant = fleetOnly ? _fleetLine : _journalLine;
   try {
     final last = knownEnd ?? await file.length();
     final limit = until == null ? last : math.min(last, until);
     var end = from;
     if (limit > from) {
       void readLine(String line) {
-        if (!relevant.hasMatch(line) &&
-            !(fleetOnly && line.contains('"Commander"'))) {
-          return;
-        }
         final Object? json;
         try {
           json = jsonDecode(line);
@@ -1150,8 +1152,25 @@ _readJournal(
           partial.add(split == block.length ? block : block.sublist(0, split));
           end += partial.length;
           final text = decoder.convert(partial.takeBytes());
-          for (final line in LineSplitter.split(text)) {
-            readLine(line);
+          // Search the whole block once. Only allocate strings for matching
+          // records, and never process a line twice for a nested event key.
+          var next = 0;
+          for (final match in relevant.allMatches(text)) {
+            if (match.start < next) continue;
+            final start = text.lastIndexOf('\n', match.start) + 1;
+            final end = text.indexOf('\n', match.end);
+            next = end + 1;
+            final line = text.substring(start, end);
+            // JSON accepts the trailing CR of CRLF. Preserve the old splitter
+            // for files that also use a bare CR between two records.
+            final cr = line.indexOf('\r');
+            if (cr >= 0 && cr < line.length - 1) {
+              for (final record in LineSplitter.split(line)) {
+                if (relevant.hasMatch(record)) readLine(record);
+              }
+            } else {
+              readLine(line);
+            }
           }
         }
         if (split < block.length) partial.add(block.sublist(split));

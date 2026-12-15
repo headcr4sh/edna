@@ -19,7 +19,7 @@ void main() {
     int address = 42,
   }) async {
     final batch = db.batch();
-    final bodies = BodyStore.batch(batch);
+    final bodies = BodyStore(batch.execute);
     for (final event in events) {
       bodies.add(address, event);
     }

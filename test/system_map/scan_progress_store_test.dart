@@ -38,7 +38,7 @@ void main() {
     final List<Map<String, dynamic>> events,
   ) async {
     final batch = db.batch();
-    final bodies = BodyStore.batch(batch);
+    final bodies = BodyStore(batch.execute);
     final observations = events
         .map(
           (fields) => <String, dynamic>{
@@ -52,7 +52,7 @@ void main() {
       bodies.add(_address, event);
     }
     bodies.flush();
-    final progress = ScanProgressStore.batch(batch);
+    final progress = ScanProgressStore(batch.execute);
     for (final event in observations) {
       progress.add(_address, commander, event);
     }

@@ -3,14 +3,14 @@ import 'dart:convert';
 import 'package:edna/system_map/scan_rows.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
-    show Batch, Database, DatabaseExecutor;
+    show Database, DatabaseExecutor;
 
 /// Shared measurements from the local journals. The composite key also
 /// identifies the subject of a commander's scan, even before a Scan arrives.
 final class BodyStore {
-  BodyStore.batch(Batch batch)
-    : _measurements = ScanRows(batch, _insert, _upsert),
-      _parents = ScanRows(batch, _insertParent, _infer);
+  BodyStore(ScanWrite write)
+    : _measurements = ScanRows(write, _insert, _upsert),
+      _parents = ScanRows(write, _insertParent, _infer);
 
   final ScanRows _measurements;
   final ScanRows _parents;

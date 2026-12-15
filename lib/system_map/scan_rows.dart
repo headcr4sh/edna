@@ -1,13 +1,14 @@
 import 'dart:math' show min;
 
-import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Batch;
+/// Append a scan statement to a live batch or run it on the startup writer.
+typedef ScanWrite = void Function(String sql, List<Object?> args);
 
 /// sqflite prepares each statement in a batch separately. Share the INSERT
 /// and its conflict handling across rows while preserving their order.
 final class ScanRows {
-  ScanRows(this._batch, this._insert, this._conflict);
+  ScanRows(this._write, this._insert, this._conflict);
 
-  final Batch _batch;
+  final ScanWrite _write;
   final String _insert;
   final String _conflict;
   final _rows = <List<Object?>>[];
@@ -24,7 +25,7 @@ final class ScanRows {
     for (var start = 0; start < _rows.length; start += limit) {
       final end = min(start + limit, _rows.length);
       final values = List.filled(end - start, row).join(',');
-      _batch.execute('$_insert VALUES $values $_conflict', [
+      _write('$_insert VALUES $values $_conflict', [
         for (final fields in _rows.getRange(start, end)) ...fields,
       ]);
     }

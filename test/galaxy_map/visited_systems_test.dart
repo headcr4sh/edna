@@ -347,6 +347,147 @@ void main() {
     },
   );
 
+  test('startup and live tail writes match a complete live replay', () async {
+    final original = visitedSystemsFile;
+    addTearDown(() => visitedSystemsFile = original);
+    visitedSystemsFile = () => visited.databaseFile;
+    const base = 'Journal.2026-12-01T100000';
+    final jump = _jump('10:05:00Z', 'Lave', 75);
+    log('$base.01.log').writeAsStringSync(
+      '${_commander('10:00:00Z', 'F1')}'
+      '${_location('10:00:01Z', 'Sol', 0)}'
+      '{"event":"FSDTarget","Name":"Lave","SystemAddress":1000000075,"StarClass":"K"}\n'
+      '$jump$jump'
+      '{"event":"FSSDiscoveryScan","BodyCount":130,"Progress":0.5}\n'
+      '${List.generate(129, (i) => _scan(i + 1)).join()}',
+    );
+    final tail = log('$base.02.log')
+      ..writeAsStringSync(
+        '${_location('10:07:00Z', 'Lave', 75)}'
+        '{"event":"FSSBodySignals","BodyID":1,"Signals":[{"Type":"Biological","Count":2}]}\n'
+        '{"event":"SAAScanComplete","BodyID":1,"ProbesUsed":3}\n'
+        '{"event":"Scan","BodyID":1,"ScanType":"AutoScan","WasMapped":true}\n'
+        '${_scan(130).trimRight()}',
+      );
+    expect(await VisitedSystems.importAtStartup(journal, onBytes: (_) {}), 2);
+    expect((await visited.scans(1000000075, 'F1')).bodies, hasLength(129));
+    tail.writeAsStringSync(
+      '\n${_jump('10:08:00Z', 'Sol', 0, event: 'CarrierJump')}',
+      mode: FileMode.append,
+    );
+    expect(await visited.importJournals(journal), 1);
+    expect((await visited.scans(1000000075, 'F1')).bodies, hasLength(130));
+
+    final replay = VisitedSystems(file: () => File('${dir.path}/replay.db'));
+    addTearDown(replay.close);
+    expect(await replay.importJournals(journal), 3);
+    final actual = await databaseFactoryFfi.openDatabase(
+      await visited.openPath(),
+    );
+    final expected = await databaseFactoryFfi.openDatabase(
+      await replay.openPath(),
+    );
+    for (final table in [
+      'commander',
+      'system',
+      'sector',
+      'visit',
+      'galaxy_fleet',
+      'body',
+      'commander_system',
+      'commander_body',
+      'body_signal',
+      'journal_read',
+    ]) {
+      expect(
+        await actual.query(table),
+        unorderedEquals(await expected.query(table)),
+        reason: table,
+      );
+    }
+    expect(await actual.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test(
+    'a failed startup cursor write rolls back the tail and retries from the saved offset',
+    () async {
+      final original = visitedSystemsFile;
+      addTearDown(() => visitedSystemsFile = original);
+      visitedSystemsFile = () => visited.databaseFile;
+      final file = log('Journal.2026-12-01T100000.01.log')
+        ..writeAsStringSync(
+          _commander('10:00:00Z', 'F1') + _jump('10:01:00Z', 'Léon', 5),
+        );
+      expect(await visited.importJournals(journal), 1);
+      await visited.close();
+      final offset = file.lengthSync();
+      file.writeAsStringSync(
+        _scan(1) + _jump('10:05:00Z', 'Lave', 75) + _scan(2),
+        mode: FileMode.append,
+      );
+      final db = await databaseFactoryFfi.openDatabase(
+        visited.databaseFile.path,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      addTearDown(db.close);
+      await db.execute(
+        'CREATE TRIGGER fail_cursor AFTER INSERT ON journal_read BEGIN '
+        "SELECT RAISE(ABORT, 'cursor write failed'); END",
+      );
+      final updates = <JournalByteProgress>[];
+      expect(
+        await VisitedSystems.importAtStartup(journal, onBytes: updates.add),
+        0,
+      );
+      expect(updates.last.bytes, 0);
+      expect((await db.query('journal_read')).single['offset'], offset);
+      expect((await db.query('system')).single['name'], 'Léon');
+      expect(await db.query('visit'), hasLength(1));
+      expect(await db.query('body'), isEmpty);
+      expect(await db.query('commander_body'), isEmpty);
+
+      await db.execute('DROP TRIGGER fail_cursor');
+      updates.clear();
+      expect(
+        await VisitedSystems.importAtStartup(journal, onBytes: updates.add),
+        1,
+      );
+      expect(updates.last.bytes, file.lengthSync() - offset);
+      expect(
+        (await db.query('journal_read')).single['offset'],
+        file.lengthSync(),
+      );
+      expect((await visited.scans(1000000005, 'F1')).bodies.single.id, 1);
+      expect((await visited.scans(1000000075, 'F1')).bodies.single.id, 2);
+      expect(await visited.importJournals(journal), 0);
+    },
+  );
+
+  test(
+    'the block filter isolates records with nested keys and mixed line endings',
+    () async {
+      final file = log('Journal.2026-12-01T100000.01.log');
+      final jump = _jump(
+        '10:01:00Z',
+        'Léon',
+        5,
+      ).replaceFirst('"event":', '"nested":{"event":"Scan"},"event" \t: ');
+      file.writeAsStringSync(
+        '${_commander('10:00:00Z', 'F1').trimRight()}\r'
+        '${_location('10:00:01Z', 'Sol', 0).trimRight()}\r\n'
+        '{"event":"FSDJump",bad JSON}\n'
+        '{"event":"Ignored","nested":{"event":"FSDJump"}}\n'
+        '$jump'
+        '${_scan(1)}'
+        '{"event":"Ignored"}\n',
+      );
+      expect(await visited.importJournals(journal), 2);
+      expect((await visited.all()).map((s) => s.name), ['Léon', 'Sol']);
+      expect((await visited.scans(1000000005, 'F1')).bodies.single.id, 1);
+      expect(await visited.importJournals(journal), 0);
+    },
+  );
+
   test(
     'a journal record spanning multiple blocks keeps its UTF-8 bytes',
     () async {
