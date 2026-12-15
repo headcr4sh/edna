@@ -6,8 +6,9 @@ class PlayerJournalSynthesisEventRecord extends PlayerJournalEventRecord {
   final String? _name;
   String? get name => _name;
 
-  final Map<String, dynamic>? _materials;
-  Map<String, dynamic>? get materials => _materials;
+  /// How many of each material, by its name in the journal.
+  final Map<String, int>? _materials;
+  Map<String, int>? get materials => _materials;
 
   PlayerJournalSynthesisEventRecord({
     required super.timestamp,

@@ -41,6 +41,42 @@ void main() {
       expect(eventRecord.build, 'r254828/r0');
     });
 
+    test('EngineerCraft and Synthesis read materials of both formats', () {
+      final craft =
+          PlayerJournalEventRecord.fromString(
+                '{"timestamp":"2024-11-01T12:00:00Z", "event":"EngineerCraft", '
+                '"Slot":"PowerDistributor", "Module":"int_powerdistributor_size7_class5", '
+                '"Ingredients":[{"Name":"hybridcapacitors", "Name_Localised":"Hybrid Capacitors", "Count":1}, '
+                '{"Name":"industrialfirmware", "Count":2}], '
+                '"Engineer":"The Dweller", "EngineerID":300180, '
+                '"BlueprintName":"PowerDistributor_HighFrequency", "Level":1}',
+              )
+              as PlayerJournalEngineerCraftEventRecord;
+      expect(craft.ingredients, {
+        'hybridcapacitors': 1,
+        'industrialfirmware': 2,
+      });
+      expect(craft.level, 1);
+
+      final old =
+          PlayerJournalEventRecord.fromString(
+                '{"timestamp":"2017-03-12T15:07:39Z", "event":"EngineerCraft", '
+                '"Engineer":"Felicity Farseer", "Blueprint":"Weapon_Efficient", '
+                '"Level":5, "Ingredients":{"emissiondata":1, "cadmium":2}}',
+              )
+              as PlayerJournalEngineerCraftEventRecord;
+      expect(old.ingredients, {'emissiondata': 1, 'cadmium': 2});
+
+      final synthesis =
+          PlayerJournalEventRecord.fromString(
+                '{"timestamp":"2024-11-01T12:00:00Z", "event":"Synthesis", '
+                '"Name":"FSD Basic", "Materials":[{"Name":"vanadium", "Count":1}, '
+                '{"Name":"germanium", "Count":1}]}',
+              )
+              as PlayerJournalSynthesisEventRecord;
+      expect(synthesis.materials, {'vanadium': 1, 'germanium': 1});
+    });
+
     test('every sample line gets its dedicated record', () {
       final samples = _samples();
       final generic = samples.where(

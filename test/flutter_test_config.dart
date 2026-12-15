@@ -36,7 +36,7 @@ import 'secrets/memory_secret_store.dart' show MemorySecretStore;
 ///   directory is an empty temporary one, so there is no journal and no
 ///   installation of the game to be found; it has no network interfaces.
 /// * Preferences and secrets are kept in memory, see `mockPreferences`.
-/// * Servers listen at the loop-back interface alone; requests to anything
+/// * Servers listen at a free port of the loop-back interface alone; requests to anything
 ///   else fail, see [_LoopbackOnly].
 Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   final temp = Directory('.dart_tool/test_tmp/$pid')
@@ -51,6 +51,9 @@ Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   HostEnvironment.networkInterfaces = (_) async => const [];
   MdnsManager.instance = FakeMdns();
   WebsocketServer.bindAddress = InternetAddress.loopbackIPv4;
+  // Not port 7500, which an E.D.N.A. running on the machine holds: each
+  // server of a test takes a free one.
+  WebsocketServer.listenPort = 0;
   WebClientAssets.places = () => const [];
   // Tests talk to fakes of EDSM: no pause between requests, and no 429 of
   // one test holds up the next.

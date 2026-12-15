@@ -31,8 +31,6 @@ void main() {
   late WebsocketServer server;
 
   setUpAll(() async {
-    // Test files run side by side: each server takes a free port.
-    WebsocketServer.listenPort = 0;
     mockPreferences({});
     serverTrust = await EdnaTrust().initialize();
     clientTrust = EdnaTrust.separate(

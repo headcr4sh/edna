@@ -24,8 +24,6 @@ void main() {
   late String origin;
 
   setUpAll(() async {
-    // Test files run side by side: each server takes a free port.
-    WebsocketServer.listenPort = 0;
     mockPreferences({});
     trust = await EdnaTrust().initialize();
   });
