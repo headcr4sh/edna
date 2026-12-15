@@ -8,6 +8,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/widgets/elite_emblem.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
@@ -289,40 +290,31 @@ class EdnaDrawerHeader extends StatelessWidget {
     ),
     child: Row(
       children: [
-        HudRing(
-          size: 72,
-          child: Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: HudFx.bloom(EdnaTheme.orange, strength: 0.5),
-              image: const DecorationImage(
-                image: AssetImage('assets/icons/ed_logo_clean.png'),
-                fit: BoxFit.scaleDown,
-              ),
-            ),
-          ),
-        ),
+        EliteEmblem(size: 72, color: EdnaTheme.orange),
         const SizedBox(width: 16),
         Expanded(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // One line, whatever the width: the notice below keeps its room.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'E.D.N.A.',
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontFamily: EdnaTheme.fontFamily,
-                    fontSize: 24,
-                    letterSpacing: 2,
-                    color: EdnaTheme.orange,
-                    shadows: HudFx.textBloom(EdnaTheme.orange),
+              // One line across the room beside the emblem, as large as it
+              // fits: the notice below keeps its room.
+              Flexible(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'E.D.N.A.',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: EdnaTheme.fontFamily,
+                        fontSize: 24,
+                        letterSpacing: 2,
+                        color: EdnaTheme.orange,
+                        shadows: HudFx.textBloom(EdnaTheme.orange),
+                      ),
+                    ),
                   ),
                 ),
               ),

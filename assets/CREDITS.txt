@@ -9,6 +9,7 @@
   source: https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png
   author: "Univero" (https://elite-dangerous.fandom.com/wiki/User:Univero)
   licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+  changes: drawn in the colour of the HUD, its parts lit one by one in the navigation
 - filename: fonts/Aldrich-Regular.ttf (headings, tabs and buttons, in place of the game's Euro Caps; see doc/fonts.md)
   source: https://github.com/google/fonts/tree/main/ofl/aldrich (upstream https://github.com/librefonts/aldrich)
   author: Matthew Desmond, MADType
