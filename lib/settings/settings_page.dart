@@ -1829,8 +1829,11 @@ class _PreferenceDropdown<T> extends StatelessWidget {
   final ValueChanged<T?>? onChanged;
   final List<DropdownMenuItem<T>> items;
 
+  bool get enabled => onChanged != null;
+
   @override
   Widget build(final BuildContext context) {
+    final lit = HudRow.isLit(context);
     return DropdownButton<T>(
       underline: const SizedBox.shrink(),
       isDense: true,
@@ -1838,6 +1841,17 @@ class _PreferenceDropdown<T> extends StatelessWidget {
       value: value,
       onChanged: onChanged,
       items: items,
+      // Black on a lit row; the list which opens keeps its colours.
+      iconEnabledColor: lit ? HudRow.onLit : null,
+      selectedItemBuilder: lit
+          ? (context) => [
+              for (final item in items)
+                DefaultTextStyle.merge(
+                  style: const TextStyle(color: HudRow.onLit),
+                  child: item.child,
+                ),
+            ]
+          : null,
     );
   }
 }
@@ -1952,17 +1966,33 @@ class _SettingTile extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
+    // As in the game, selecting the row works its control: flips a toggle,
+    // opens a dropdown, presses a button.
+    final trailing = this.trailing;
     Widget? control = trailing;
+    var onTap = this.onTap;
+    if (onTap == null && trailing is HudToggle) {
+      final onChanged = trailing.onChanged;
+      if (onChanged != null) onTap = () => onChanged(!trailing.value);
+    } else if (onTap == null && trailing != null && _canActivate(trailing)) {
+      FocusNode? around;
+      // The row is the one stop for the keys.
+      control = Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        descendantsAreTraversable: false,
+        child: Builder(
+          builder: (final context) {
+            around = Focus.of(context);
+            return trailing;
+          },
+        ),
+      );
+      onTap = () => _activate(around);
+    }
     if (control != null && trailingTooltip != null) {
       control = Tooltip(message: trailingTooltip!, child: control);
     }
-    // As in the game, selecting the row of a toggle flips it.
-    final toggle = trailing;
-    final onTap =
-        this.onTap ??
-        (toggle is HudToggle && toggle.onChanged != null
-            ? () => toggle.onChanged!(!toggle.value)
-            : null);
 
     return LayoutBuilder(
       builder: (final context, final constraints) {
@@ -1985,6 +2015,23 @@ class _SettingTile extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// Whether [control] is one enabled control which the row can work.
+  static bool _canActivate(final Widget control) => switch (control) {
+    _PreferenceDropdown(:final enabled) => enabled,
+    ButtonStyleButton(:final enabled) => enabled,
+    IconButton(:final onPressed) => onPressed != null,
+    _ => false,
+  };
+
+  /// Works the control in [around] the way its keyboard shortcut would.
+  static void _activate(final FocusNode? around) {
+    final target = around?.descendants
+        .where((node) => node.canRequestFocus && node.context != null)
+        .firstOrNull;
+    if (target == null) return;
+    Actions.maybeInvoke(target.context!, const ActivateIntent());
   }
 
   Widget _body(

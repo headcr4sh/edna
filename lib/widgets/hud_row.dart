@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// A row of a list the way the game lights one: under the pointer or with
 /// the focus it turns solid orange and what is on it black, and a tap
-/// anywhere on it does what the row is for, e.g. flip its [HudToggle].
+/// anywhere on it does what the row is for, e.g. flip its [HudToggle] or
+/// open its dropdown.
 class HudRow extends StatefulWidget {
   const HudRow({super.key, required this.child, this.onTap, this.color});
 
@@ -39,16 +40,19 @@ class _HudRowState extends State<HudRow> {
   Widget build(final BuildContext context) {
     final tappable = widget.onTap != null;
     final lit = tappable && (_hovered || _focused);
-    Widget child = widget.child;
-    if (lit) {
-      child = IconTheme.merge(
-        data: const IconThemeData(color: HudRow.onLit),
+    // The same widgets lit or not: a control which takes the focus lights
+    // the row, and must not lose its state to that.
+    final theme = Theme.of(context);
+    Widget child = Theme(
+      data: lit ? _litTheme(theme) : theme,
+      child: IconTheme.merge(
+        data: IconThemeData(color: lit ? HudRow.onLit : null),
         child: DefaultTextStyle.merge(
-          style: const TextStyle(color: HudRow.onLit),
-          child: child,
+          style: TextStyle(color: lit ? HudRow.onLit : null),
+          child: widget.child,
         ),
-      );
-    }
+      ),
+    );
     child = _HudRowScope(lit: lit, tappable: tappable, child: child);
     return Material(
       color: lit ? widget.color ?? EdnaTheme.orange : Colors.transparent,
@@ -60,11 +64,50 @@ class _HudRowState extends State<HudRow> {
         focusColor: Colors.transparent,
         highlightColor: Colors.transparent,
         splashColor: HudRow.onLit.withValues(alpha: 0.15),
-        // One node for screen readers: the row with its toggle.
+        // One node for screen readers: the row with its control.
         child: tappable ? MergeSemantics(child: child) : child,
       ),
     );
   }
+}
+
+/// Black buttons and sliders on the lit row; menus and tooltips which open
+/// from it keep their own colours.
+ThemeData _litTheme(final ThemeData theme) {
+  const ink = WidgetStatePropertyAll<Color>(HudRow.onLit);
+  final overlay = WidgetStatePropertyAll<Color>(
+    HudRow.onLit.withValues(alpha: 0.12),
+  );
+  ButtonStyle style(final ButtonStyle? style) => (style ?? const ButtonStyle())
+      .copyWith(foregroundColor: ink, iconColor: ink, overlayColor: overlay);
+  return theme.copyWith(
+    textButtonTheme: TextButtonThemeData(
+      style: style(theme.textButtonTheme.style),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: style(theme.iconButtonTheme.style),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: style(theme.outlinedButtonTheme.style).copyWith(
+        side: const WidgetStatePropertyAll(BorderSide(color: HudRow.onLit)),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: (theme.filledButtonTheme.style ?? const ButtonStyle()).copyWith(
+        backgroundColor: ink,
+        foregroundColor: WidgetStatePropertyAll(theme.colorScheme.primary),
+        overlayColor: WidgetStatePropertyAll(
+          theme.colorScheme.primary.withValues(alpha: 0.12),
+        ),
+      ),
+    ),
+    sliderTheme: theme.sliderTheme.copyWith(
+      activeTrackColor: HudRow.onLit,
+      inactiveTrackColor: HudRow.onLit.withValues(alpha: 0.3),
+      thumbColor: HudRow.onLit,
+      overlayColor: HudRow.onLit.withValues(alpha: 0.12),
+    ),
+  );
 }
 
 class _HudRowScope extends InheritedWidget {

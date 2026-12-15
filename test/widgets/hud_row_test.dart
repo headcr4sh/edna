@@ -89,4 +89,30 @@ void main() {
     );
     expect(inkResponses.single.canRequestFocus, isFalse);
   });
+
+  testWidgets('a control on the row still opens when tapped itself', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HudRow(
+            onTap: () {},
+            child: DropdownButton<int>(
+              key: const ValueKey('dropdown'),
+              value: 1,
+              onChanged: (_) {},
+              items: const [
+                DropdownMenuItem(value: 1, child: Text('One')),
+                DropdownMenuItem(value: 2, child: Text('Two')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('dropdown')));
+    await tester.pumpAndSettle();
+    expect(find.text('Two').hitTestable(), findsOneWidget);
+  });
 }
