@@ -1,12 +1,14 @@
 import 'dart:convert' show LineSplitter, Utf8Decoder, jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File, FileSystemException;
-import 'dart:isolate' show Isolate;
+import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:math' as math;
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
 import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/procedural_names.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/player_journal/journal_log_file.dart';
@@ -22,6 +24,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
         OpenDatabaseOptions,
         Transaction,
         databaseFactoryFfi,
+        databaseFactoryFfiNoIsolate,
         sqfliteFfiInit;
 
 /// Where the file of [VisitedSystems] is looked for; variable for tests.
@@ -29,6 +32,29 @@ File Function() visitedSystemsFile = () => ednaDataFile('galaxy.db');
 
 /// How far [VisitedSystems.importJournals] got among the remaining files.
 typedef JournalImport = ({int done, int files});
+
+/// Progress through bytes after the stored cursor. `index` is
+/// one-based and counts only files with new data. Both byte counts cover
+/// the entire import, not just the current file.
+typedef JournalByteProgress = ({
+  String file,
+  int index,
+  int files,
+  int bytes,
+  int totalBytes,
+});
+
+/// JSON arrays prepared by the dump reader, committed together by the writer.
+typedef CatalogueBatch = ({String systems, String sectors});
+
+const _insertSectorsSql =
+    'INSERT OR IGNORE INTO sector (id, name) '
+    'SELECT value ->> 0, value ->> 1 FROM json_each(?)';
+
+String _encodeSectors(final Iterable<int> ids) => jsonEncode([
+  for (final id in ids)
+    if (sectorLabel(id).isNotEmpty) [id, sectorLabel(id)],
+]);
 
 const _insertSystemSql =
     'INSERT INTO system (address, name, x, y, z, cell, star_class) '
@@ -43,11 +69,18 @@ class VisitedSystems {
     final File Function()? file,
     final GalaxyCellChanges? cellChanges,
   }) : _file = file ?? (() => visitedSystemsFile()),
+       _startup = false,
        cellChanges = cellChanges ?? GalaxyCellChanges();
+
+  VisitedSystems._startup(File file)
+    : _file = (() => file),
+      _startup = true,
+      cellChanges = GalaxyCellChanges();
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
   final File Function() _file;
+  final bool _startup;
   Database? _db;
   Future<Database?>? _opening;
   Future<int>? _importing;
@@ -104,11 +137,60 @@ class VisitedSystems {
     return db.path;
   }
 
+  /// Runs before the live writer opens. Keep file I/O, parsing and SQLite
+  /// on one worker, sending only progress to the startup screen.
+  static Future<int> importAtStartup(
+    Directory directory, {
+    required void Function(JournalByteProgress) onBytes,
+  }) async {
+    final file = visitedSystemsFile();
+    final updates = ReceivePort();
+    final port = updates.sendPort;
+    updates.cast<JournalByteProgress>().listen(onBytes);
+    try {
+      return await Isolate.run(() => _replay(file, directory, port));
+    } finally {
+      updates.close();
+    }
+  }
+
+  static Future<int> _replay(
+    File file,
+    Directory directory,
+    SendPort port,
+  ) async {
+    final store = VisitedSystems._startup(file);
+    final interval = Stopwatch();
+    var index = 0;
+    try {
+      return await store.importJournals(
+        directory,
+        onBytes: (p) {
+          if (p.index == index &&
+              p.bytes < p.totalBytes &&
+              interval.elapsedMilliseconds < 500) {
+            return;
+          }
+          index = p.index;
+          interval
+            ..reset()
+            ..start();
+          port.send(p);
+        },
+      );
+    } finally {
+      await store.close();
+    }
+  }
+
   /// Adds visits since the last saved offset, returning the number added.
+  /// [onBytes] snapshots the pending byte ranges for the startup display.
+  /// Live updates skip this preflight and only report [progress] per file.
   Future<int> importJournals(
     final Directory directory, {
     final String? activeFile,
     final void Function(JournalImport progress)? progress,
+    final void Function(JournalByteProgress progress)? onBytes,
   }) async {
     // A second caller must read the cursor after the first committed it.
     var pending = _importing;
@@ -116,7 +198,7 @@ class VisitedSystems {
       await pending;
       pending = _importing;
     }
-    final importing = _import(directory, activeFile, progress);
+    final importing = _import(directory, activeFile, progress, onBytes);
     _importing = importing;
     try {
       final added = await importing;
@@ -131,6 +213,7 @@ class VisitedSystems {
     final Directory directory,
     final String? activeFile,
     final void Function(JournalImport)? progress,
+    final void Function(JournalByteProgress)? onBytes,
   ) async {
     final db = await _database();
     if (db == null) return 0;
@@ -139,7 +222,7 @@ class VisitedSystems {
       final rows = await db.rawQuery(
         'SELECT j.*, c.fid '
         'FROM journal_read j LEFT JOIN commander c ON c.id = j.commander_id '
-        'ORDER BY j.id',
+        'WHERE j.id = 1',
       );
       final row = rows.firstOrNull;
       final cursor = _cursorFile(row);
@@ -155,51 +238,66 @@ class VisitedSystems {
       };
       // FSS can emit many bursts in one system. When the live reader is
       // still on our cursor file, only its tail needs reading. On rotation
-      // or during backfill always discover and sort every intervening file.
+      // always discover and sort every intervening file.
       final active = activeFile == null
           ? null
           : JournalLogFileName.of(File(activeFile));
       final journals =
-          rows.length == 1 &&
-              cursor != null &&
+          cursor != null &&
               active != null &&
               active.file.parent.path == directory.path &&
               active.compareTo(cursor) == 0
           ? [active]
           : await journalLogFiles(playerJournalPath: directory);
       final fleets = await _loadFleets(db, journals, cursor, offset);
-      // During v3 migration a second cursor advances through the already
-      // imported prefix. Commit each file's scans with that cursor. The
-      // boundary file may also have an unread tail for the normal importer.
-      final backfill = rows.length > 1 ? rows.last : null;
-      var previous = _cursorFile(backfill ?? row);
-      final history = [
-        if (backfill != null && cursor != null)
-          for (final file in journals)
-            if (!file.isNewerThan(cursor) &&
-                (previous == null || file.isNewerThan(previous)))
-              file,
-      ];
-      final files = [
-        ...history,
-        ...journals.skipWhile(
-          (file) => cursor != null && file.compareTo(cursor) < 0,
-        ),
-      ];
-      var fid = (backfill ?? row)?['fid'] as String?;
-      var scanAddress = (backfill ?? row)?['scan_system_address'] as int?;
+      final files = journals
+          .skipWhile((file) => cursor != null && file.compareTo(cursor) < 0)
+          .toList();
+      var previous = cursor;
+      var fid = row?['fid'] as String?;
+      var scanAddress = row?['scan_system_address'] as int?;
 
+      // Snapshot lengths only. The reader finds the last complete line
+      // as it parses and leaves later appends for the live import.
+      final ends = <int>[];
+      var totalBytes = 0;
+      var pendingFiles = 0;
+      if (onBytes != null) {
+        for (final file in files) {
+          final from = cursor?.compareTo(file) == 0 ? offset : 0;
+          final int end;
+          try {
+            end = _startup ? file.file.lengthSync() : await file.file.length();
+          } on FileSystemException {
+            // Fall back to the regular reader so a missing file cannot
+            // prevent importing the ones before it.
+            ends.clear();
+            break;
+          }
+          ends.add(end);
+          if (end > from) {
+            totalBytes += end - from;
+            pendingFiles++;
+          }
+        }
+      }
+      var processed = 0;
+      var fileNumber = 0;
       for (final (index, file) in files.indexed) {
-        final scansOnly = index < history.length;
-        final resume = backfill != null && index == history.length;
         final atCursor = cursor?.compareTo(file) == 0;
-        // If a file disappeared since v3, the last available history file
-        // may refer to a different commander or system. The v3 cursor knows
-        // the commander at that boundary, but not a safe scan address.
-        if (resume && cursor != null && previous?.compareTo(cursor) != 0) {
-          previous = cursor;
-          fid = row?['fid'] as String?;
-          scanAddress = null;
+        final from = atCursor ? offset : 0;
+        final end = ends.isEmpty ? null : ends[index];
+        final pending = end != null && end > from;
+        void report(final int bytes) => onBytes?.call((
+          file: file.toString(),
+          index: fileNumber,
+          files: pendingFiles,
+          bytes: processed + bytes,
+          totalBytes: totalBytes,
+        ));
+        if (pending) {
+          fileNumber++;
+          report(0);
         }
         final sameSession =
             previous != null &&
@@ -208,31 +306,25 @@ class VisitedSystems {
         final read = await _readJournal(
           file.file,
           fleets: fleets,
-          from: !scansOnly && atCursor ? offset : 0,
-          until: scansOnly && atCursor ? offset : null,
+          from: from,
+          knownEnd: end,
+          onBytes: pending ? report : null,
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
-          scansOnly: scansOnly,
         );
         // Keep the cursor before a file that could not be read, so it is retried.
         if (read == null) break;
-        if (scansOnly || resume || !atCursor || read.end != offset) {
+        if (!atCursor || read.end != offset) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
           final (count, cells, scans) = await db.transaction((txn) async {
             final commanders = <String, int>{};
             for (final entry in read.commanders.entries) {
-              final conflict = scansOnly
-                  ? 'DO NOTHING'
-                  : 'DO UPDATE SET name = COALESCE(excluded.name, commander.name)';
-              await txn.execute(
-                'INSERT INTO commander (fid, name) VALUES (?, ?) '
-                'ON CONFLICT(fid) $conflict',
-                [entry.key, entry.value],
-              );
               final rows = await txn.rawQuery(
-                'SELECT id FROM commander WHERE fid = ?',
-                [entry.key],
+                'INSERT INTO commander (fid, name) VALUES (?, ?) '
+                'ON CONFLICT(fid) DO UPDATE SET name = COALESCE(excluded.name, commander.name) '
+                'RETURNING id',
+                [entry.key, entry.value],
               );
               commanders[entry.key] = rows.single['id'] as int;
             }
@@ -272,17 +364,15 @@ class VisitedSystems {
               );
             }
             final current = commanders[read.fid];
-            if (resume) batch.execute('DELETE FROM journal_read WHERE id = 2');
             batch.execute(
               'INSERT OR REPLACE INTO journal_read '
               '(id, file, offset, commander_id, last_system_address, scan_system_address) '
-              'VALUES (?, ?, ?, ?, ?, ?)',
+              'VALUES (1, ?, ?, ?, ?, ?)',
               [
-                scansOnly ? 2 : 1,
                 file.toString(),
                 read.end,
                 current,
-                scansOnly ? null : lastAddresses[current],
+                lastAddresses[current],
                 read.scanAddress,
               ],
             );
@@ -301,6 +391,11 @@ class VisitedSystems {
         fid = read.fid;
         scanAddress = read.scanAddress;
         progress?.call((done: index + 1, files: files.length));
+        if (pending) {
+          // Only count the last block once the cursor is safely committed.
+          report(end - from);
+          processed += end - from;
+        }
       }
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: the journal cannot be imported: $error');
@@ -318,28 +413,27 @@ class VisitedSystems {
     // All batches still belong to the same file transaction.
     for (var start = 0; start < scans.length; start += 128) {
       final batch = txn.batch();
-      for (final scan in scans.getRange(
-        start,
-        math.min(start + 128, scans.length),
-      )) {
+      final events = scans.getRange(start, math.min(start + 128, scans.length));
+      // Body rows must exist before their commander and signal rows.
+      final bodies = BodyStore.batch(batch);
+      for (final scan in events) {
+        if (bodies.add(scan.address, scan.event)) changed.add(scan.address);
+      }
+      bodies.flush();
+      final progress = ScanProgressStore.batch(batch);
+      for (final scan in events) {
         final before = batch.length;
-        BodyStore.add(batch, scan.address, scan.event);
-        ScanProgressStore.add(
-          batch,
-          scan.address,
-          commanders[scan.fid],
-          scan.event,
-        );
+        progress.add(scan.address, commanders[scan.fid], scan.event);
         if (batch.length > before) changed.add(scan.address);
       }
+      progress.flush();
       if (batch.length > 0) await batch.apply(noResult: true);
     }
     return changed;
   }
 
-  /// Older v3 cursors already cover journal entries that the map did not
-  /// previously need. Backfill only fleets, once, without replaying visits
-  /// or replacing systems with older data.
+  /// Recover a missing fleet snapshot from entries before the cursor
+  /// without replaying visits or replacing systems with older data.
   static Future<Map<String, FleetManifest>> _loadFleets(
     final Database db,
     final List<JournalLogFileName> journals,
@@ -396,15 +490,42 @@ class VisitedSystems {
         if (item.address == null) item.system,
     };
     if (names.isEmpty) return locations;
-    final params = List.filled(names.length, '?').join(',');
+    final procedural = names
+        .map(ProceduralPrefix.parse)
+        .whereType<ProceduralPrefix>()
+        .toList();
+    final candidates = <int>{};
+    if (procedural.isNotEmpty) {
+      final sectors = await db.rawQuery(
+        'SELECT id, name FROM sector WHERE name IN (SELECT value FROM json_each(?))',
+        [jsonEncode(procedural.map((p) => p.sector).toSet().toList())],
+      );
+      final byName = {
+        for (final row in sectors)
+          (row['name'] as String).toLowerCase(): row['id'] as int,
+      };
+      for (final parsed in procedural) {
+        final id = byName[parsed.sector];
+        if (id == null) continue;
+        if (parsed.address(id) case final int address) {
+          candidates.add(address);
+        }
+      }
+    }
     final systems = await db.rawQuery(
-      'SELECT name, MIN(address) AS address FROM system WHERE name IN ($params) '
-      'GROUP BY name HAVING COUNT(*) = 1',
-      names.toList(),
+      'SELECT name, address FROM system WHERE name IN (SELECT value FROM json_each(?)) '
+      'UNION ALL SELECT name, address FROM system WHERE name IS NULL '
+      'AND address IN (SELECT value FROM json_each(?))',
+      [jsonEncode(names.toList()), jsonEncode(candidates.toList())],
     );
+    final unique = <String, String?>{};
+    for (final row in systems) {
+      final address = row['address'] as int;
+      final key = systemName(address, row['name'] as String?).toLowerCase();
+      unique[key] = unique.containsKey(key) ? null : address.toString();
+    }
     return fleet.locations({
-      for (final system in systems)
-        system['name'] as String: system['address'].toString(),
+      for (final name in names) name: ?unique[name.toLowerCase()],
     });
   }
 
@@ -493,8 +614,12 @@ class VisitedSystems {
     }
     final batch = txn.batch();
     final sql = external ? _insertExternalSystemSql : _upsertSystemSql;
+    final sectors = <int>{};
     for (final system in systems) {
-      batch.rawUpdate(sql, _systemValues(system));
+      batch.rawUpdate(sql, _systemValues(system, sectors));
+    }
+    if (sectors.isNotEmpty) {
+      batch.execute(_insertSectorsSql, [_encodeSectors(sectors)]);
     }
     final counts = await batch.apply();
     final changed = <int>{};
@@ -507,27 +632,42 @@ class VisitedSystems {
   }
 
   /// Prepare the rows in the import isolate before sending them to the writer.
-  static String encodeCatalogueBatch(final List<GalaxySystem> systems) =>
-      jsonEncode([
-        for (final system in systems)
-          if (_positionedSystem(system) case final observation?)
-            _systemValues(observation),
-      ]);
+  static CatalogueBatch encodeCatalogueBatch(
+    final List<GalaxySystem> systems, {
+    final Set<int>? seenSectors,
+  }) {
+    final sectors = <int>{};
+    final rows = jsonEncode([
+      for (final system in systems)
+        if (_positionedSystem(system) case final observation?)
+          _systemValues(observation, sectors),
+    ]);
+    // The full dump can cover the same sectors in thousands of batches.
+    return (
+      systems: rows,
+      sectors: _encodeSectors(
+        seenSectors == null ? sectors : sectors.where(seenSectors.add),
+      ),
+    );
+  }
 
   /// Use the same writer as the journal. Report failures to the importer.
-  Future<void> writeCatalogueBatch(final String values) async {
-    if (values == '[]') return;
+  Future<void> writeCatalogueBatch(final CatalogueBatch batch) async {
+    if (batch.systems == '[]') return;
     final db = await _database();
     if (db == null) throw StateError('Galaxy database could not be opened');
-    // One bound argument and one statement per batch avoid preparing an
-    // INSERT for each star. RETURNING reports only newly inserted cells.
-    final rows = await db.rawQuery(
-      'INSERT INTO system (address, name, x, y, z, cell, star_class) '
-      'SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, '
-      'value ->> 4, value ->> 5, value ->> 6 FROM json_each(?) WHERE true '
-      'ON CONFLICT(address) DO NOTHING RETURNING cell',
-      [values],
-    );
+    // Keep the usual single statement per batch once all sectors are known.
+    const sql =
+        'INSERT INTO system (address, name, x, y, z, cell, star_class) '
+        'SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, '
+        'value ->> 4, value ->> 5, value ->> 6 FROM json_each(?) WHERE true '
+        'ON CONFLICT(address) DO NOTHING RETURNING cell';
+    final rows = batch.sectors == '[]'
+        ? await db.rawQuery(sql, [batch.systems])
+        : await db.transaction((txn) async {
+            await txn.execute(_insertSectorsSql, [batch.sectors]);
+            return txn.rawQuery(sql, [batch.systems]);
+          });
     cellChanges.publish({for (final row in rows) row['cell'] as int});
   }
 
@@ -565,7 +705,12 @@ class VisitedSystems {
       'FROM system WHERE address = ? AND cell IS NOT NULL',
       [address],
     );
-    return GalaxySystem.tryFromJson(rows.firstOrNull);
+    final row = rows.firstOrNull;
+    if (row == null) return null;
+    return GalaxySystem.tryFromJson({
+      ...row,
+      'name': systemName(address, row['name'] as String?),
+    });
   }
 
   /// Last recorded arrival in [address] by [fid], in UTC. An unavailable
@@ -605,7 +750,7 @@ class VisitedSystems {
         for (final row in rows)
           GalaxySystem(
             address: row['address'] as int,
-            name: row['name'] as String,
+            name: systemName(row['address'] as int, row['name'] as String?),
             x: (row['x'] as num).toDouble(),
             y: (row['y'] as num).toDouble(),
             z: (row['z'] as num).toDouble(),
@@ -638,10 +783,14 @@ class VisitedSystems {
       sqfliteFfiInit();
       final file = _file();
       await file.parent.create(recursive: true);
-      return _db = await databaseFactoryFfi.openDatabase(
+      var rebuilt = false;
+      final factory = _startup
+          ? databaseFactoryFfiNoIsolate
+          : databaseFactoryFfi;
+      return _db = await factory.openDatabase(
         file.path,
         options: OpenDatabaseOptions(
-          version: 4,
+          version: 5,
           onConfigure: (db) async {
             await db.execute('PRAGMA busy_timeout = 10000');
             await db.rawQuery('PRAGMA journal_mode = WAL');
@@ -650,7 +799,23 @@ class VisitedSystems {
             await db.execute('PRAGMA foreign_keys = ON');
           },
           onCreate: (db, _) => _create(db),
+          onUpgrade: (db, from, _) async {
+            if (from < 5) {
+              await _rebuild(db);
+              rebuilt = true;
+            }
+          },
           onOpen: (db) async {
+            if (rebuilt) {
+              // DROP leaves the old catalogue's pages on the free list.
+              // VACUUM must run after the schema transaction commits.
+              try {
+                await db.execute('VACUUM');
+                await db.rawQuery('PRAGMA wal_checkpoint(PASSIVE)');
+              } on Object catch (error) {
+                debugPrint('E.D.N.A. galaxy: cannot reclaim space: $error');
+              }
+            }
             await db.execute(
               'CREATE INDEX IF NOT EXISTS visit_commander_time '
               'ON visit (commander_id, at DESC, system_address DESC)',
@@ -659,30 +824,14 @@ class VisitedSystems {
               'CREATE TABLE IF NOT EXISTS galaxy_fleet ('
               'commander_id INTEGER PRIMARY KEY REFERENCES commander(id), snapshot TEXT NOT NULL)',
             );
-          },
-          onUpgrade: (db, from, _) async {
-            if (from < 3) {
-              // Rebuild from the journals, including the import cursor.
-              for (final table in [
-                'journal_read',
-                'visit',
-                'system',
-                'visited_system',
-              ]) {
-                await db.execute('DROP TABLE IF EXISTS $table');
+            // Only the startup replay owns this connection. In WAL mode
+            // sync at checkpoints instead of flushing every small journal.
+            // Even after power loss, a rolled-back cursor replays its rows.
+            if (_startup) {
+              final mode = await db.rawQuery('PRAGMA journal_mode');
+              if (mode.single.values.single == 'wal') {
+                await db.execute('PRAGMA synchronous = NORMAL');
               }
-              await _create(db);
-            } else if (from == 3) {
-              await db.execute(
-                'ALTER TABLE journal_read ADD COLUMN scan_system_address INTEGER',
-              );
-              // Keep the entire v3 catalogue, visits and live cursor intact.
-              // An empty filename means the scan backfill has not started yet.
-              await db.execute(
-                "INSERT INTO journal_read (id, file, offset) SELECT 2, '', 0 "
-                'FROM journal_read WHERE id = 1',
-              );
-              await _createScans(db);
             }
           },
         ),
@@ -693,12 +842,52 @@ class VisitedSystems {
     }
   }
 
+  /// Replay local journals from the start and leave the EDSM download to
+  /// the player. Drop children first, including any unfinished v3 backfill.
+  static Future<void> _rebuild(final Database db) async {
+    for (final table in [
+      'journal_read',
+      'visit',
+      'visited_system',
+      'sector',
+      'edsm_catalogue',
+      'galaxy_fleet',
+      'commander_organism',
+      'body_organism',
+      'body_signal',
+      'commander_body',
+      'commander_system',
+      'body',
+      'commander',
+    ]) {
+      await db.execute('DROP TABLE IF EXISTS $table');
+    }
+    // Avoid writing a second copy of the multi-GB catalogue to the WAL
+    // on builds that zero every freed page. Restore the connection setting.
+    final mode = (await db.rawQuery(
+      'PRAGMA secure_delete',
+    )).single.values.single;
+    await db.rawQuery('PRAGMA secure_delete = OFF');
+    try {
+      await db.execute('DROP TABLE IF EXISTS system');
+    } finally {
+      await db.rawQuery('PRAGMA secure_delete = ${mode == 2 ? 'FAST' : mode}');
+    }
+    await _create(db);
+  }
+
   static Future<void> _create(final Database db) async {
     await db.execute(
-      'CREATE TABLE system (address INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, '
+      'CREATE TABLE system (address INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE, '
       'x REAL, y REAL, z REAL, cell INTEGER, star_class TEXT)',
     );
-    await db.execute('CREATE INDEX system_name ON system (name)');
+    await db.execute(
+      'CREATE INDEX system_name ON system (name) WHERE name IS NOT NULL',
+    );
+    await db.execute(
+      'CREATE TABLE sector (id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE)',
+    );
+    await db.execute('CREATE INDEX sector_name ON sector (name)');
     await db.execute(
       'CREATE INDEX system_cell ON system (cell) WHERE cell IS NOT NULL',
     );
@@ -720,10 +909,6 @@ class VisitedSystems {
       'CREATE TABLE edsm_catalogue (id INTEGER PRIMARY KEY, '
       'systems INTEGER NOT NULL, dump_of TEXT NOT NULL)',
     );
-    await _createScans(db);
-  }
-
-  static Future<void> _createScans(final Database db) async {
     await BodyStore.create(db);
     await ScanProgressStore.create(db);
   }
@@ -757,15 +942,25 @@ _SystemObservation? _positionedSystem(final GalaxySystem system) {
   );
 }
 
-List<Object?> _systemValues(final _SystemObservation system) => [
-  system.address,
-  system.name,
-  system.position?.x,
-  system.position?.y,
-  system.position?.z,
-  system.cell,
-  system.starClass,
-];
+List<Object?> _systemValues(
+  final _SystemObservation system,
+  final Set<int> sectors,
+) {
+  final name = storedSystemName(system.address, system.name);
+  // A named system can be the only known address in its sector.
+  if (system.address >= 0 && system.address < 1 << 55) {
+    sectors.add(systemSector(system.address));
+  }
+  return [
+    system.address,
+    name,
+    system.position?.x,
+    system.position?.y,
+    system.position?.z,
+    system.cell,
+    system.starClass,
+  ];
+}
 
 String? _starClass(final Object? value) {
   final text = value is String ? value.trim() : null;
@@ -801,15 +996,11 @@ RegExp _eventPattern(final Set<String> names) =>
     RegExp(r'"event"\s*:\s*"(' + names.join('|') + r')"');
 
 const _arrivals = {'Location', 'FSDJump', 'CarrierJump'};
-const _surveyEvents = {
+final _journalLine = _eventPattern({
   'Commander',
   'LoadGame',
   ..._arrivals,
   ...storedScanEvents,
-};
-final _scanLine = _eventPattern(_surveyEvents);
-final _journalLine = _eventPattern({
-  ..._surveyEvents,
   ...FleetManifest.events,
   'StartJump',
   'FSDTarget',
@@ -835,40 +1026,34 @@ _readJournal(
   required String? fid,
   required Map<String, FleetManifest> fleets,
   bool fleetOnly = false,
-  bool scansOnly = false,
   int? scanAddress,
   int? until,
+  int? knownEnd,
+  void Function(int)? onBytes,
 }) async {
   final commanders = <String, String?>{?fid: null};
   final systems = <int, _SystemObservation>{};
   final visits = <_Visit>[];
   final scans = <_Scan>[];
   final updated = <String>{};
-  final relevant = fleetOnly
-      ? FleetManifest.journalLine
-      : scansOnly
-      ? _scanLine
-      : _journalLine;
+  final relevant = fleetOnly ? FleetManifest.journalLine : _journalLine;
   try {
-    final last = await endOfLastLine(file);
-    final end = until == null ? last : math.min(last, until);
-    if (end > from) {
-      final lines = file
-          .openRead(from, end)
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .transform(const LineSplitter());
-      await for (final line in lines) {
+    final last = knownEnd ?? await file.length();
+    final limit = until == null ? last : math.min(last, until);
+    var end = from;
+    if (limit > from) {
+      void readLine(String line) {
         if (!relevant.hasMatch(line) &&
             !(fleetOnly && line.contains('"Commander"'))) {
-          continue;
+          return;
         }
         final Object? json;
         try {
           json = jsonDecode(line);
         } on FormatException {
-          continue;
+          return;
         }
-        if (json is! Map<String, dynamic>) continue;
+        if (json is! Map<String, dynamic>) return;
         final event = json['event'];
         if (event == 'Commander' || event == 'LoadGame') {
           if (json['FID'] case final String id when id.isNotEmpty) {
@@ -885,13 +1070,13 @@ _readJournal(
             scanAddress = null;
           }
         }
-        if (!scansOnly &&
-            fid != null &&
+        final commander = fid;
+        if (commander != null &&
             (event == 'Commander' || FleetManifest.events.contains(event))) {
-          fleets.putIfAbsent(fid, FleetManifest.new).apply(json);
-          updated.add(fid);
+          fleets.putIfAbsent(commander, FleetManifest.new).apply(json);
+          updated.add(commander);
         }
-        if (fleetOnly) continue;
+        if (fleetOnly) return;
         // Older scans omitted SystemAddress. Only a confirmed arrival can
         // supply it. Neither a jump target nor a remote scan moves the ship.
         if (_arrivals.contains(event)) {
@@ -903,9 +1088,8 @@ _readJournal(
           if (address != null && address >= 0) {
             scans.add((fid: fid, address: address, event: json));
           }
-          continue;
+          return;
         }
-        if (scansOnly) continue;
         switch (event) {
           case 'StartJump' when json['JumpType'] == 'Hyperspace':
           case 'FSDTarget':
@@ -917,7 +1101,7 @@ _readJournal(
                 address < 0 ||
                 name is! String ||
                 name.isEmpty) {
-              continue;
+              return;
             }
             final previous = systems[address];
             systems[address] = (
@@ -929,11 +1113,11 @@ _readJournal(
             );
           case 'FSDJump' || 'CarrierJump' || 'Location':
             final system = JumpLog.systemOf(json);
-            if (system == null) continue;
+            if (system == null) return;
             final address = system.address;
-            if (address == null || address < 0) continue;
+            if (address == null || address < 0) return;
             final cell = galaxyCell(system.x, system.y, system.z);
-            if (cell == null) continue;
+            if (cell == null) return;
             systems[address] = (
               address: address,
               name: system.name,
@@ -942,17 +1126,38 @@ _readJournal(
               starClass:
                   _starClass(system.starClass) ?? systems[address]?.starClass,
             );
-            final who = fid;
             final at = DateTime.tryParse('${json['timestamp']}');
-            if (who == null || at == null) continue;
+            if (commander == null || at == null) return;
             visits.add((
-              fid: who,
+              fid: commander,
               address: address,
               at: at.millisecondsSinceEpoch ~/ 1000,
               isLocation: json['event'] == 'Location',
             ));
         }
       }
+
+      // Only decode up to a newline. A trailing fragment can span blocks,
+      // including a split UTF-8 character or the CR of a CRLF terminator.
+      final partial = BytesBuilder(copy: false);
+      const decoder = Utf8Decoder(allowMalformed: true);
+      await for (final block in file.openRead(from, limit)) {
+        // The last block is reported by the caller only after commit.
+        final bytes = end - from + partial.length;
+        if (bytes > 0) onBytes?.call(bytes);
+        final split = block.lastIndexOf(0x0a) + 1;
+        if (split > 0) {
+          partial.add(split == block.length ? block : block.sublist(0, split));
+          end += partial.length;
+          final text = decoder.convert(partial.takeBytes());
+          for (final line in LineSplitter.split(text)) {
+            readLine(line);
+          }
+        }
+        if (split < block.length) partial.add(block.sublist(split));
+      }
+      // A file truncated after the snapshot must not advance the cursor.
+      if (end + partial.length != limit) return null;
     }
     return (
       commanders: commanders,
@@ -960,7 +1165,7 @@ _readJournal(
       visits: visits,
       scans: scans,
       fleets: updated,
-      end: end > from ? end : from,
+      end: end,
       fid: fid,
       scanAddress: scanAddress,
     );

@@ -202,8 +202,35 @@ void main() {
       },
     );
 
+    test('a name-only report needs one match across both indexes', () async {
+      const name = 'Phroea Hype FB-M b37-0';
+      journal.writeAsStringSync(
+        '{"event":"Commander","FID":"F1"}\n'
+        '{"event":"StoredShips","ShipsRemote":['
+        '{"ShipID":1,"ShipType":"adder","StarSystem":"PHROEA HYPE FB-M B37-0"}]}\n',
+      );
+      await visited.importJournals(dir);
+      await visited.upsertSystems(const [
+        GalaxySystem(
+          address: 745039993665,
+          name: name,
+          x: 5518,
+          y: -824,
+          z: -6664,
+        ),
+      ]);
+      expect(
+        (await visited.fleetLocations('F1')).single.address,
+        '745039993665',
+      );
+      await visited.upsertSystems(const [
+        GalaxySystem(address: 42, name: name, x: 1, y: 1, z: 1),
+      ]);
+      expect((await visited.fleetLocations('F1')).single.address, isNull);
+    });
+
     test(
-      'existing v3 cursors get a fleet-only backfill and unambiguous addresses',
+      'missing fleet data gets a fleet-only backfill and unambiguous addresses',
       () async {
         journal.writeAsStringSync(
           '{"event":"Commander","FID":"F1"}\n'

@@ -20,9 +20,9 @@ class GalaxySearch extends StatefulWidget {
 
 class _GalaxySearchState extends State<GalaxySearch> {
   String _prefix = '';
-  Future<List<GalaxySystem>>? _pending;
+  Future<List<GalaxyCompletion>>? _pending;
 
-  Future<List<GalaxySystem>> _options(final TextEditingValue value) async {
+  Future<List<GalaxyCompletion>> _options(final TextEditingValue value) async {
     final prefix = value.text.trim();
     if (prefix != _prefix) {
       _prefix = prefix;
@@ -31,7 +31,7 @@ class _GalaxySearchState extends State<GalaxySearch> {
     return await _pending ?? const [];
   }
 
-  Future<List<GalaxySystem>> _complete(final String prefix) async {
+  Future<List<GalaxyCompletion>> _complete(final String prefix) async {
     await Future<void>.delayed(const Duration(milliseconds: 150));
     if (!mounted || prefix != _prefix) return const [];
     try {
@@ -43,10 +43,12 @@ class _GalaxySearchState extends State<GalaxySearch> {
   }
 
   @override
-  Widget build(final BuildContext context) => Autocomplete<GalaxySystem>(
+  Widget build(final BuildContext context) => Autocomplete<GalaxyCompletion>(
     optionsBuilder: _options,
-    displayStringForOption: (system) => system.name,
-    onSelected: widget.onSelected,
+    displayStringForOption: (hit) => hit.alias == null
+        ? hit.system.name
+        : '${hit.system.name} (${hit.alias})',
+    onSelected: (hit) => widget.onSelected(hit.system),
     fieldViewBuilder: (context, controller, focus, submit) => Material(
       type: MaterialType.transparency,
       child: TextField(

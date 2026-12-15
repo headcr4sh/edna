@@ -225,6 +225,13 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'No licence stated',
     url: 'https://github.com/kayahr/edmap',
   ),
+  ThirdPartyCredit(
+    name: 'EDTS',
+    author: 'Andy Martin',
+    license: 'BSD 3-Clause',
+    url: 'https://bitbucket.org/Esvandiary/edts',
+    licenseAsset: 'assets/licenses/EDTS-BSD-3-Clause.txt',
+  ),
   // Independent datasets for the optional Galaxy Map layers.
   ThirdPartyCredit(
     name: 'EliteDangerousRegionMap',

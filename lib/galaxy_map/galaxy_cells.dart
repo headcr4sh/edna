@@ -37,6 +37,20 @@ int? galaxyCell(final double x, final double y, final double z) {
   return _morton(ix, iy, iz);
 }
 
+/// The contiguous Morton interval containing a SystemAddress boxel. A
+/// through D fit in a single cell. Every step above D spans eight times as
+/// many cells. System numbers above the coordinate fields are ignored.
+(int, int) boxelCells(final int address) {
+  final code = address & 7;
+  final x = (address >> (30 - 2 * code)) & (16383 >> code);
+  final y = (address >> (17 - code)) & (8191 >> code);
+  final z = (address >> 3) & (16383 >> code);
+  int cellIndex(int axis) => code < 3 ? axis >> (3 - code) : axis << (code - 3);
+  final first = _morton(cellIndex(x), cellIndex(y), cellIndex(z));
+  final count = code <= 3 ? 1 : 1 << (3 * (code - 3));
+  return (first, first + count - 1);
+}
+
 /// Cells touching the bounding box of a sphere with the given centre.
 List<int> galaxyCellsAround(
   final double x,

@@ -15,7 +15,9 @@ import 'dart:math' as math;
 import 'package:edna/debug/log_store.dart' show LogLevel, LogStore, LogStream;
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCellsAround;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
-import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
+import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
+import 'package:edna/galaxy_map/visited_systems.dart'
+    show CatalogueBatch, VisitedSystems;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/edsm/edsm_client.dart' show edsmLimiter;
 import 'package:edna/version.dart' show ednaUserAgent;
@@ -96,7 +98,8 @@ class StarCatalogue {
       return;
     }
     try {
-      final path = file.path;
+      // A schema reset invalidates the dump date before any weekly update.
+      final path = await _systems.openPath();
       final meta = await Isolate.run(() => _readDumpState(path));
       state.value = StarCatalogueState(
         systems: meta?.systems ?? 0,
@@ -397,7 +400,7 @@ class StarCatalogue {
         switch (message) {
           case (
             final SendPort ready,
-            final String batch,
+            final CatalogueBatch batch,
             final double progress,
           ):
             await _systems.writeCatalogueBatch(batch);
@@ -485,7 +488,7 @@ List<GalaxySystem> _around(
       for (final row in rows)
         GalaxySystem(
           address: row['address'] as int,
-          name: row['name'] as String,
+          name: systemName(row['address'] as int, row['name'] as String?),
           x: (row['x'] as num).toDouble(),
           y: (row['y'] as num).toDouble(),
           z: (row['z'] as num).toDouble(),
@@ -512,9 +515,13 @@ Future<void> _importWorker(final (SendPort, String) args) async {
       .transform(utf8.decoder)
       .transform(const LineSplitter());
   final batch = <GalaxySystem>[];
+  final seenSectors = <int>{};
   Future<void>? committed;
   Future<void> writeBatch() async {
-    final values = VisitedSystems.encodeCatalogueBatch(batch);
+    final values = VisitedSystems.encodeCatalogueBatch(
+      batch,
+      seenSectors: seenSectors,
+    );
     batch.clear();
     // Let decoding overlap with one write. Wait before submitting another
     // batch so other database callers can take their turn.

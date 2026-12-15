@@ -1,12 +1,27 @@
 import 'dart:convert';
 
+import 'package:edna/system_map/scan_rows.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Batch, Database, DatabaseExecutor;
 
 /// Shared measurements from the local journals. The composite key also
 /// identifies the subject of a commander's scan, even before a Scan arrives.
-abstract final class BodyStore {
+final class BodyStore {
+  BodyStore.batch(Batch batch)
+    : _measurements = ScanRows(batch, _insert, _upsert),
+      _parents = ScanRows(batch, _insertParent, _infer);
+
+  final ScanRows _measurements;
+  final ScanRows _parents;
+  final _inferred = <(int, int)>{};
+
+  void flush() {
+    _measurements.flush();
+    _parents.flush();
+    _inferred.clear();
+  }
+
   // Keep the journal units on disk. SystemBody.fromScan does all conversions
   // for both live and stored observations.
   static const _text = {
@@ -73,11 +88,13 @@ abstract final class BodyStore {
 
   // One batched statement. A new measurement without a time cannot replace
   // a dated mean anomaly and leave the old epoch attached to the new value.
-  static final _upsert =
+  static final _insert =
       '''
     INSERT INTO body (system_address, body_id, kind, updated_at,
       mean_anomaly, anomaly_epoch, ${_fields.join(', ')}, ${_groups.values.join(', ')})
-    VALUES (?, ?, ?, ?, ?, ?, ${List.filled(_fields.length + _groups.length, '?').join(', ')})
+  ''';
+  static final _upsert =
+      '''
     ON CONFLICT(system_address, body_id) DO UPDATE SET
       kind = coalesce(nullif(excluded.kind, 0), body.kind),
       updated_at = max(body.updated_at, excluded.updated_at),
@@ -91,9 +108,10 @@ abstract final class BodyStore {
 
   // The tail of Parents is often our only source for the orbit of a
   // barycentre. A scan of the parent itself takes precedence over inference.
-  static const _infer = '''
+  static const _insertParent = '''
     INSERT INTO body (system_address, body_id, kind, updated_at, parent_id, parent_kind)
-    VALUES (?, ?, ?, ?, ?, ?)
+  ''';
+  static const _infer = '''
     ON CONFLICT(system_address, body_id) DO UPDATE SET
       kind = coalesce(nullif(body.kind, 0), excluded.kind),
       parent_id = coalesce(body.parent_id, excluded.parent_id),
@@ -102,7 +120,7 @@ abstract final class BodyStore {
   ''';
 
   /// Adds observations to the same batch as the journal cursor and progress.
-  static void add(Batch batch, int address, Map<String, dynamic> event) {
+  bool add(int address, Map<String, dynamic> event) {
     final id = switch (event['event']) {
       'ScanOrganic' => event['Body'],
       'Scan' ||
@@ -113,7 +131,10 @@ abstract final class BodyStore {
       'CodexEntry' => event['BodyID'],
       _ => null,
     };
-    if (id is! int || id < 0) return;
+    if (id is! int || id < 0) return false;
+    // A parent inferred earlier in the batch must be inserted before a
+    // direct observation of that body, including its initial timestamp.
+    if (_inferred.contains((address, id))) flush();
     final name = _name(event['BodyName']);
     final kind = switch (event['event']) {
       'ScanBaryCentre' => _Kind.barycentre,
@@ -131,7 +152,7 @@ abstract final class BodyStore {
     final anomaly = _number(event['MeanAnomaly']);
     final parents = BodyParent.listFrom(event['Parents']);
     final first = parents.firstOrNull;
-    batch.execute(_upsert, [
+    _measurements.add([
       address,
       id,
       kind.index,
@@ -152,7 +173,8 @@ abstract final class BodyStore {
     ]);
     for (final (i, body) in parents.indexed) {
       final parent = parents.elementAtOrNull(i + 1);
-      batch.execute(_infer, [
+      _inferred.add((address, body.id));
+      _parents.add([
         address,
         body.id,
         _parentKind(body).index,
@@ -161,6 +183,7 @@ abstract final class BodyStore {
         parent == null ? null : _parentKind(parent).index,
       ]);
     }
+    return true;
   }
 
   /// Returns measured stars and planets, with their barycentres. Commander

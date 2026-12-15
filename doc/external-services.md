@@ -17,6 +17,7 @@ the gaps known.
 | The Hull Seals | [hull-seals.md](hull-seals.md) |
 | gankers.org (link only) | [gankers-org.md](gankers-org.md) |
 | EDCAS (BGS ticks, read only, opt-in) | [edcas.md](edcas.md) |
+| EDTS (offline system naming rules) | [edts.md](edts.md) |
 | EDSY (link only) | [edsy.md](edsy.md) |
 | Coriolis (link; coriolis-data generated into the app) | [coriolis.md](coriolis.md) |
 | EDEngineer (data generated into the app) | [edengineer.md](edengineer.md) |

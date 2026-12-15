@@ -152,13 +152,218 @@ void main() {
       sql.select('PRAGMA index_xinfo(system_name)').first['coll'],
       'NOCASE',
     );
-    expect((await stars.complete('zE')).single.name, 'ZETA');
-    expect((await stars.complete('Z')).single.address, 1);
+    expect((await stars.complete('zE')).single.system.name, 'ZETA');
+    expect((await stars.complete('Z')).single.system.address, 1);
     await db.upsertSystems([
       const GalaxySystem(name: 'Zeta', address: 1, x: 1, y: 2, z: 3),
     ]);
     expect((await stars.byName('zeTA', unique: true))?.name, 'Zeta');
   });
+
+  test(
+    'completion merges literal names, boxels and addresses without inventing stars',
+    () async {
+      useTestCatalogue();
+      final db = VisitedSystems.instance;
+      const first = GalaxySystem(
+        name: 'Synuefe EN-H d11-9',
+        address: 319882758499,
+        x: 804.71875,
+        y: -129.53125,
+        z: -57.09375,
+      );
+      const second = GalaxySystem(
+        name: 'Synuefe EN-H d11-96',
+        address: 3309179996515,
+        x: 757.125,
+        y: -179.3125,
+        z: -96.0625,
+      );
+      const third = GalaxySystem(
+        name: 'Phroea Hype FB-M b37-0',
+        address: 745039993665,
+        x: 5518.65625,
+        y: -824.3125,
+        z: -6664.25,
+      );
+      await db.writeCatalogueBatch(
+        VisitedSystems.encodeCatalogueBatch([first, second, third]),
+      );
+      await db.upsertSystems(const [
+        GalaxySystem(
+          name: 'Synuefe EN-H d11-91',
+          address: 101,
+          x: 0,
+          y: 1,
+          z: 2,
+        ),
+        GalaxySystem(name: 'Sol', address: 10477373803, x: 0, y: 0, z: 0),
+      ]);
+      await db.close();
+      final stars = GalaxyStars();
+      expect(
+        (await stars.complete(
+          ' synUEfe EN-H D11-9 ',
+        )).map((hit) => hit.system.address),
+        [first.address, 101, second.address],
+      );
+      expect(await stars.complete('Synuefe EN-H d11-97'), isEmpty);
+      expect(await stars.complete('Synuefe EN-H d11-9%'), isEmpty);
+      for (final prefix in [
+        'Phroe',
+        'phroea hy',
+        'PHROEA HYPE F',
+        'Phroea Hype FB-',
+        'Phroea Hype FB-M',
+        'Phroea Hype FB-M b3',
+        'Phroea Hype FB-M b37-',
+        '745039993665',
+      ]) {
+        expect(
+          (await stars.complete(prefix)).single.system.name,
+          third.name,
+          reason: prefix,
+        );
+      }
+      expect(
+        (await stars.byName(second.name.toUpperCase(), unique: true))?.address,
+        second.address,
+      );
+      expect(
+        (await stars.byAddress(first.address.toString()))?.name,
+        first.name,
+      );
+      for (final query in ['sOl', '10477373803']) {
+        final hit = (await stars.complete(query)).single;
+        expect((hit.system.name, hit.alias), ('Sol', null));
+      }
+      expect(
+        (await stars.nearest(third.x, third.y, third.z))?.name,
+        third.name,
+      );
+      final cell = galaxyCell(first.x, first.y, first.z)!;
+      expect(
+        (await stars.cells([cell])).single.stars.map((s) => s.name),
+        unorderedEquals([first.name, second.name]),
+      );
+      await db.upsertSystems([
+        GalaxySystem(name: first.name, address: 100, x: 1, y: 1, z: 1),
+      ]);
+      expect(await stars.byName(first.name, unique: true), isNull);
+      expect(
+        (await stars.complete(first.name)).map((hit) => hit.system.address),
+        [100, first.address, 101, second.address],
+      );
+    },
+  );
+
+  test(
+    'exact lookup ignores bad catalogue coordinates and follows later renames',
+    () async {
+      useTestCatalogue();
+      final db = VisitedSystems.instance;
+      const beagle = 81973396946;
+      const procedural = 'Ceeckia ZQ-L c24-0';
+      final stars = GalaxyStars();
+      await db.upsertSystems(const [
+        GalaxySystem(name: procedural, address: beagle, x: 0, y: 0, z: 0),
+      ]);
+      final before = (await stars.complete(procedural)).single;
+      expect((before.system.address, before.alias), (beagle, null));
+      await db.upsertSystems(const [
+        GalaxySystem(
+          name: 'Beagle Point',
+          address: beagle,
+          x: -1111,
+          y: -134,
+          z: 65269,
+        ),
+      ]);
+      final after = (await stars.complete(procedural)).single;
+      expect((after.system.name, after.alias), ('Beagle Point', procedural));
+      expect((await stars.byName(procedural))?.address, beagle);
+      final direct = (await stars.complete('beagle p')).single;
+      expect((direct.system.address, direct.alias), (beagle, null));
+    },
+  );
+
+  test(
+    'a sector with only a renamed system is searchable after a catalogue import',
+    () async {
+      useTestCatalogue();
+      final db = VisitedSystems.instance;
+      const beagle = GalaxySystem(
+        name: 'Beagle Point',
+        address: 81973396946,
+        x: -1111.5625,
+        y: -134.21875,
+        z: 65269.75,
+      );
+      await db.writeCatalogueBatch(
+        VisitedSystems.encodeCatalogueBatch([beagle]),
+      );
+      await db.close();
+      final stars = GalaxyStars();
+      for (final prefix in [
+        'Ceeckia',
+        'Ceeckia ZQ-L c24-',
+        'CEECKIA ZQ-L C24-0',
+      ]) {
+        final hit = (await stars.complete(prefix)).single;
+        expect(
+          (hit.system.address, hit.system.name),
+          (beagle.address, beagle.name),
+        );
+        expect(hit.alias, 'Ceeckia ZQ-L c24-0');
+      }
+      final legacy =
+          await RemoteData.instance.get(DataKind.galaxyStars, {
+                'prefix': 'Ceeckia',
+              })
+              as List<Object?>;
+      expect(legacy.single, hasLength(6));
+      expect(
+        (await stars.byName('ceeckia zq-l c24-0', unique: true))?.name,
+        beagle.name,
+      );
+      expect(await stars.complete('Ceeckia ZQ-L c24-1'), isEmpty);
+    },
+  );
+
+  test(
+    'an exact alias survives the result cap and collisions are resolved by address',
+    () async {
+      useTestCatalogue();
+      final db = VisitedSystems.instance;
+      const alias = 'Wregoe AC-D d12-0';
+      const sol = 10477373803;
+      await db.upsertSystems([
+        const GalaxySystem(name: 'Zenith', address: sol, x: 0, y: 0, z: 0),
+        for (var i = 1; i <= 12; i++)
+          GalaxySystem(name: '$alias extra $i', address: i, x: 1, y: 2, z: 3),
+      ]);
+      final stars = GalaxyStars();
+      expect((await stars.complete(alias)).first.system.name, 'Zenith');
+      await db.upsertSystems(const [
+        GalaxySystem(name: alias, address: 42, x: 1, y: 2, z: 3),
+      ]);
+      final collisions = await stars.complete(alias);
+      expect(collisions.take(2).map((hit) => (hit.system.address, hit.alias)), [
+        (42, null),
+        (sol, alias),
+      ]);
+      expect(await stars.byName(alias, unique: true), isNull);
+      await db.upsertSystems([
+        GalaxySystem(name: alias.toUpperCase(), address: sol, x: 0, y: 0, z: 0),
+        const GalaxySystem(name: 'Renamed', address: 42, x: 1, y: 2, z: 3),
+      ]);
+      expect((await stars.byName(alias, unique: true))?.address, sol);
+      final same = (await stars.complete(
+        alias,
+      )).singleWhere((hit) => hit.system.address == sol);
+      expect(same.alias, isNull);
+    },
+  );
 
   test('the server and clients see committed cells during an import', () async {
     final file = useTestCatalogue();
@@ -204,7 +409,10 @@ void main() {
     expect(await client.byName('Unknown'), isNull);
     expect((await client.byName('A'))?.address, 234);
     expect(await client.byName('A', unique: true), isNull);
-    expect((await client.complete('A')).map((s) => s.address), [234, 235]);
+    expect((await client.complete('A')).map((hit) => hit.system.address), [
+      234,
+      235,
+    ]);
     expect(await client.complete('Unk'), isEmpty);
     expect(await client.complete('A%'), isEmpty);
     final local = await client.cells([galaxyCell(0, 0, 0)!]);

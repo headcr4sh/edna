@@ -1,8 +1,10 @@
 import 'dart:isolate' show Isolate;
 
 import 'package:edna/exploration/survey_tracker.dart' show SurveyTracker;
+import 'package:edna/galaxy_map/catalogue_search.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show searchGalaxyCells;
 import 'package:edna/galaxy_map/landmarks.dart' show loadLandmarks;
+import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
 import 'package:edna/galaxy_map/system_address.dart' show systemAddressJson;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/network/protocol.dart' show Protocol;
@@ -52,17 +54,19 @@ Future<Object?> readGalaxyStars(final Map<String, Object?> params) async {
   if (!await file.exists()) {
     return cells ? const {'rows': []} : const [];
   }
-  final path = params.containsKey('history')
-      ? await VisitedSystems.instance.openPath()
-      : file.path;
+  final path = await VisitedSystems.instance.openPath();
   final rows = await Isolate.run(() {
     final db = sqlite3.open(path, mode: OpenMode.readOnly);
     try {
       db.execute('PRAGMA busy_timeout = 3000');
       return [
         for (final row in _systems(db, params, landmarks))
-          if (systemAddressJson(row.first as int?) case final String address)
-            [address, ...row.skip(1)]
+          if (row.first case final int address)
+            [
+              systemAddressJson(address),
+              systemName(address, row[1] as String?),
+              ...row.skip(2),
+            ]
           else
             row,
       ];
@@ -78,21 +82,13 @@ List<List<Object?>> _systems(
   final Map<String, Object?> query,
   final List<int>? landmarks,
 ) {
-  const fields =
-      'SELECT address, name, x, y, z, star_class '
-      'FROM system WHERE cell IS NOT NULL AND ';
+  const fields = positionedSystems;
   if (landmarks != null) {
     // Only integer IDs from the local bundle, read in one indexed statement.
     return db.select('${fields}address IN (${landmarks.join(',')})').rows;
   }
   if (query['name'] case final String name) {
-    if (query['unique'] == true) {
-      return db.select(
-        '${fields}name = ? AND (SELECT COUNT(*) FROM system WHERE name = ?) = 1',
-        [name, name],
-      ).rows;
-    }
-    return db.select('${fields}name = ? ORDER BY address LIMIT 1', [name]).rows;
+    return namedSystems(db, name, unique: query['unique'] == true);
   }
   if (query['addresses'] case final List<Object?> addresses) {
     _validateReferences(addresses, maxLength: 19);
@@ -124,14 +120,7 @@ List<List<Object?>> _systems(
     throw const FormatException('Invalid galaxy history query');
   }
   if (query['prefix'] case final String text) {
-    final prefix = text.trim();
-    if (prefix.isEmpty || prefix.length > 200) return const [];
-    // Bound the prefix in both old BINARY and new NOCASE indexes. Incrementing
-    // the last letter fails for Z because NOCASE sorts '[' before 'Z'.
-    return db.select(
-      '${fields}name >= ? AND name < ? ORDER BY name, address LIMIT 12',
-      [prefix, '$prefix\u{10ffff}'],
-    ).rows;
+    return completeSystems(db, text, includeAliases: query['aliases'] == true);
   }
   if (query['nearest'] case [
     final num x,

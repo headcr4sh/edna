@@ -6,6 +6,7 @@ import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/star_catalogue.dart';
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 /// A dump as EDSM writes it: a JSON list, one system a line.
 File _dump(final Directory dir, final String name, final List<String> lines) =>
@@ -102,6 +103,35 @@ void main() {
     const sol = GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0);
     expect(await stars.around(sol), isNull);
   });
+
+  test(
+    'loading v4 never treats the discarded EDSM catalogue as installed',
+    () async {
+      final db = sqlite3.open(systems.databaseFile.path);
+      db.execute('PRAGMA user_version = 4');
+      db.execute(
+        'CREATE TABLE edsm_catalogue (id INTEGER PRIMARY KEY, systems INTEGER, dump_of TEXT)',
+      );
+      db.execute("INSERT INTO edsm_catalogue VALUES(1, 23, '2026-12-01')");
+      db.close();
+      await stars.load();
+      expect(stars.state.value.installed, isFalse);
+      expect(stars.state.value.systems, 0);
+      const name = 'Phroea Hype FB-M b37-0';
+      await stars.importDump(
+        _dump(dir, 'fresh.json.gz', [
+          _system(745039993665, name, 5518.65625, -824.3125, -6664.25),
+        ]),
+        dumpOf: DateTime.utc(2026, 12, 14),
+      );
+      await stars.load();
+      expect(stars.state.value.systems, 1);
+      final near = await stars.around(
+        const GalaxySystem(name: name, x: 5518, y: -824, z: -6664),
+      );
+      expect(near!.single.name, name);
+    },
+  );
 
   test(
     'both dumps add only unknown systems to the shared galaxy database',

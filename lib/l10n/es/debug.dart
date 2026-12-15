@@ -101,6 +101,8 @@ const Map<String, String> esDebug = {
   'Checking whether this version may run':
       'Comprobando si esta versión puede ejecutarse',
   'Preparing the pages': 'Preparando las páginas',
+  'Importing journals': 'Importando diarios',
+  '{n} MB/s': '{n} MB/s',
   'This takes longer than it should.': 'Esto tarda más de lo que debería.',
   'E.D.N.A. could not start.': 'E.D.N.A. no pudo iniciarse.',
   'Failed while: {step}': 'Falló durante: {step}',

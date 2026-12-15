@@ -1,6 +1,6 @@
 # Local exploration data in galaxy.db
 
-Schema version 4 adds six tables to the existing system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
+Schema version 5 stores six scan and progress tables alongside the system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
 
 | Table | Contents |
 | --- | --- |
@@ -19,7 +19,9 @@ The three personal tables refer to `commander.id`, resolved from the Frontier ID
 
 `VisitedSystems.importJournals` processes complete lines in chronological file and part order. Each file's changes and byte offset commit in one transaction. Notifications carry the affected system addresses after the commit. During normal play, the importer can read just the tail of the file the journal reader is following.
 
-On upgrade from version 3, `journal_read` temporarily holds a second cursor for the historical scan import. The first cursor retains its previous position. The second stops at that exact offset, so existing visits, ship locations and catalogue entries stay intact. The regular importer takes over from there and removes the second cursor in the same transaction. An interruption resumes at the last committed boundary.
+Upgrading from versions earlier than 5 drops the local catalogue and its EDSM import status, visits, journal cursors, commander and fleet snapshots, scans and survey progress. Keep the original journal files. The server rebuilds these records from the available journals on startup. History from missing files cannot be recovered this way. Subsequent starts resume at the saved offset.
+
+To restore the full catalogue, select **Download** under **Preferences → EDSM → Star catalogue → All systems of EDSM**. The initial download is manual. [Procedural names](edts.md) that match their system addresses exactly are reconstructed on the server.
 
 Explicit system addresses take precedence. Older events may inherit a confirmed arrival in the same journal session. The importer skips body observations without a reliable system address or body ID. The original journal files remain the source for future imports.
 

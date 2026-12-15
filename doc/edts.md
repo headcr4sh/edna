@@ -1,0 +1,9 @@
+# EDTS
+
+[EDTS](https://bitbucket.org/Esvandiary/edts) by Andy Martin documents the [SystemAddress layout](https://bitbucket.org/Esvandiary/edts/src/5d65cb65a53c/edtslib/system_internal.py), [system naming rules](https://bitbucket.org/Esvandiary/edts/src/5d65cb65a53c/edtslib/pgnames.py) and [sector syllables](https://bitbucket.org/Esvandiary/edts/src/5d65cb65a53c/edtslib/pgdata.py). E.D.N.A. implements the rules in Dart and includes the [BSD 3-Clause notice](../assets/licenses/EDTS-BSD-3-Clause.txt). The lookup runs locally.
+
+The server compares each incoming name with the spelling derived from its 55-bit system address. Only an exact match is stored as SQL NULL. Handwritten names, named regions, different spellings and renames stay in the partial case-insensitive name index. Clients receive the resolved name. They never need to decode a wide integer in JavaScript.
+
+The sector index stores a name once for each encountered sector, including sectors containing only named systems. The Galaxy Map accepts both the stored name and the procedural address spelling. When only the procedural spelling matches a prefix, the suggestion shows it in parentheses, for example `Beagle Point (Ceeckia ZQ-L c24-0)`. Searching for `Beagle` or the decimal address shows just `Beagle Point`. The two searches merge by address, keeping distinct systems that share a name.
+
+As the user types, the search combines literal matches with systems from matching sectors. Three boxel letters narrow the possible locations. The mass code and any number before the hyphen narrow them further. In `Synuefe EN-H d11-9`, the final 9 can match both system 9 and systems 90 through 99. The search uses the 80 ly cell index to find candidate addresses. Complete names and decimal addresses also get a primary key lookup, independent of coordinates. Only known systems with a position can appear on the map.

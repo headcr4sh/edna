@@ -96,6 +96,8 @@ const Map<String, String> itDebug = {
   'Checking whether this version may run':
       'Verifica che questa versione possa essere eseguita',
   'Preparing the pages': 'Preparazione delle pagine',
+  'Importing journals': 'Importazione dei diari',
+  '{n} MB/s': '{n} MB/s',
   'This takes longer than it should.': 'Ci sta mettendo più del dovuto.',
   'E.D.N.A. could not start.': 'E.D.N.A. non è riuscito ad avviarsi.',
   'Failed while: {step}': 'Non riuscito durante: {step}',

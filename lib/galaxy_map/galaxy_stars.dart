@@ -8,6 +8,9 @@ import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/network/protocol.dart' show DataKind, Protocol;
 
+/// Only search suggestions carry the alternative spelling that matched.
+typedef GalaxyCompletion = ({GalaxySystem system, String? alias});
+
 /// One complete database cell. Renderers can keep a buffer keyed by this
 /// object until the contents change or the cell leaves the cache.
 final class GalaxyStarCell {
@@ -185,9 +188,28 @@ class GalaxyStars {
     ];
   }
 
-  /// Bounded prefix completion from the indexed system names.
-  Future<List<GalaxySystem>> complete(final String prefix) =>
-      _systems({'prefix': prefix});
+  /// Complete stored names, procedural prefixes and exact decimal addresses.
+  Future<List<GalaxyCompletion>> complete(final String prefix) async {
+    final rows =
+        await _data.get(DataKind.galaxyStars, {
+              'prefix': prefix,
+              'aliases': true,
+            })
+            as List<Object?>;
+    final results = <GalaxyCompletion>[];
+    for (final row in rows) {
+      final (fields, alias) = switch (row) {
+        [...final star, final String alias] when star.length == 6 => (
+          star,
+          alias,
+        ),
+        _ => (row, null),
+      };
+      final system = _decodeStar(fields);
+      if (system != null) results.add((system: system, alias: alias));
+    }
+    return results;
+  }
 
   /// The closest stored system to a click on the grid, even in a sparse area.
   Future<GalaxySystem?> nearest(

@@ -189,3 +189,7 @@
   source: OpenTelemetry (https://opentelemetry.io): the OpenTelemetry Protocol (OTLP, https://github.com/open-telemetry/opentelemetry-proto), its environment variables and its semantic conventions
   author: The OpenTelemetry Authors, a project of the Cloud Native Computing Foundation
   license: Apache-2.0; E.D.N.A. speaks the protocol and uses no code of OpenTelemetry
+- filename: lib/galaxy_map/sector_names.dart, lib/galaxy_map/procedural_names.dart, tool/galaxy_lookup.mjs (procedural names in the local star catalogue)
+  source: EDTS, https://bitbucket.org/Esvandiary/edts/src/5d65cb65a53c/edtslib/
+  author: Andy Martin
+  license: BSD 3-Clause (see assets/licenses/EDTS-BSD-3-Clause.txt)

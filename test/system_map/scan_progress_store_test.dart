@@ -38,15 +38,25 @@ void main() {
     final List<Map<String, dynamic>> events,
   ) async {
     final batch = db.batch();
-    for (final fields in events) {
-      final event = {
-        'timestamp': '2026-12-10T12:00:00Z',
-        'SystemAddress': _address,
-        ...fields,
-      };
-      BodyStore.add(batch, _address, event);
-      ScanProgressStore.add(batch, _address, commander, event);
+    final bodies = BodyStore.batch(batch);
+    final observations = events
+        .map(
+          (fields) => <String, dynamic>{
+            'timestamp': '2026-12-10T12:00:00Z',
+            'SystemAddress': _address,
+            ...fields,
+          },
+        )
+        .toList();
+    for (final event in observations) {
+      bodies.add(_address, event);
     }
+    bodies.flush();
+    final progress = ScanProgressStore.batch(batch);
+    for (final event in observations) {
+      progress.add(_address, commander, event);
+    }
+    progress.flush();
     await batch.commit(noResult: true);
   }
 
