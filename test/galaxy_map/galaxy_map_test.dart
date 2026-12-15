@@ -16,6 +16,7 @@ import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/galaxy_map/view/scene.dart';
+import 'package:edna/galaxy_map/view/search.dart';
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'package:edna/navigation.dart'
     show EdnaAppBarTitle, appBarText, appBarSubtext;
@@ -246,6 +247,42 @@ void main() {
       expect(session.currentGalaxySystem, isNull);
     },
   );
+  testWidgets('search shows the matching alias but selects the current name', (
+    tester,
+  ) async {
+    const alias = 'Ceeckia ZQ-L c24-0';
+    const system = [81973396946, 'Beagle Point', -1111, -134, 65269, null];
+    final data = RemoteData(
+      persist: false,
+      direct: (kind, params) async => [
+        [...system, if (params['prefix'] == 'Ceeckia') alias],
+      ],
+    );
+    GalaxySystem? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalaxySearch(
+            catalogue: GalaxyStars(data: data),
+            onSelected: (system) => selected = system,
+          ),
+        ),
+      ),
+    );
+    Future<void> search(final String prefix) async {
+      await tester.enterText(find.byType(TextField), prefix);
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+    }
+
+    await search('Bea');
+    expect(find.text('Beagle Point'), findsOneWidget);
+    await search('Ceeckia');
+    await tester.tap(find.text('Beagle Point ($alias)'));
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(selected?.name, 'Beagle Point');
+    expect(selected?.address, 81973396946);
+  });
   testWidgets(
     'search and camera controls preserve the view across navigation',
     (tester) async {

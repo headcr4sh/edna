@@ -2,6 +2,7 @@
 // Colours, models and default sizes are illustrative. No source artwork is used.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { systemLookup } from './galaxy_lookup.mjs';
 
 const [catalogue, combined, output = 'assets/galaxy'] = process.argv.slice(2);
 if (!combined) throw new Error('Usage: node tool/galaxy_nebulae.mjs <galaxy.db> <combined.json> [galaxy asset directory]');
@@ -9,7 +10,7 @@ const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const gec = read(output + '/places/gec.json');
 const seen = new Set(gec.map(row => row[0]));
 const db = new DatabaseSync(catalogue, { readOnly: true });
-const lookup = db.prepare('SELECT CAST(address AS TEXT) AS address, name, x, y, z FROM system WHERE name = ?');
+const lookup = systemLookup(db);
 
 // Named landmarks get their own artwork. Use station entries for the two
 // separate Heart/Soul references, the Orion tourist centre and Maia.
@@ -173,7 +174,7 @@ for (const poi of read(combined)) {
     if (poi.source !== 'GMP' || aliases.has(poi.id)) continue;
     const landmark = landmarks.get(poi.id);
     if (!landmark && poi.type !== 'nebula' && poi.type !== 'planetaryNebula') continue;
-    const rows = lookup.all(poi.galMapSearch);
+    const rows = lookup(poi.galMapSearch);
     if (rows.length !== 1) continue;
     const { address, name, x, y, z } = rows[0];
     if (seen.has(address) || x == null || y == null || z == null) continue;

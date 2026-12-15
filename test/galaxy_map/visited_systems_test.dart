@@ -197,7 +197,7 @@ void main() {
     expect(systems.last.lastVisit, DateTime.utc(2026, 12, 1, 10, 5));
   });
 
-  test('a restart after another commander preserves each v3 history', () async {
+  test('a restart after another commander preserves both histories', () async {
     log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
       _commander('10:00:00Z', 'F1') + _location('10:00:01Z', 'Sol', 0),
     );
@@ -209,25 +209,14 @@ void main() {
     expect(await visited.importJournals(journal), 3);
     await visited.close();
 
-    // Older v3 imports already counted some logins as visits.
-    final db = await databaseFactoryFfi.openDatabase('${dir.path}/galaxy.db');
-    try {
-      await db.execute(
-        'INSERT INTO visit SELECT commander_id, system_address, at + 60 '
-        "FROM visit WHERE commander_id = (SELECT id FROM commander WHERE fid = 'F1')",
-      );
-    } finally {
-      await db.close();
-    }
-
     log('Journal.2026-12-01T120000.01.log').writeAsStringSync(
       _commander('12:00:00Z', 'F1') + _location('12:00:01Z', 'Sol', 0),
     );
     visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
     expect(await visited.importJournals(journal), 0);
     final sol = (await visited.all(commander: 'F1')).single;
-    expect(sol.visits, 2);
-    expect(sol.lastVisit, DateTime.utc(2026, 12, 1, 10, 1, 1));
+    expect(sol.visits, 1);
+    expect(sol.lastVisit, DateTime.utc(2026, 12, 1, 10, 0, 1));
     expect((await visited.all(commander: 'F2')).map((s) => s.name), [
       'Lave',
       'Sol',
@@ -422,7 +411,7 @@ void main() {
     },
   );
 
-  test('version 4 rebuilds version 2 state from the journal', () async {
+  test('version 5 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -464,7 +453,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        4,
+        5,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -525,7 +514,7 @@ void main() {
   );
 
   test(
-    'a missing v3 boundary cannot carry a stale address into the next part',
+    'a gap between parts cannot carry a stale scan address into the next part',
     () async {
       const old = 1000000000;
       const current = 1000000001;
@@ -533,20 +522,13 @@ void main() {
       log('$base.01.log').writeAsStringSync(
         _commander('10:00:00Z', 'F1') + _location('10:00:01Z', 'Old', 0),
       );
-      final boundary = log('$base.02.log')
-        ..writeAsStringSync(
-          _commander('10:05:00Z', 'F2') + _location('10:05:01Z', 'Current', 1),
-        );
+      log('$base.02.log').writeAsStringSync(
+        _commander('10:05:00Z', 'F2') + _location('10:05:01Z', 'Current', 1),
+      );
       expect(await visited.importJournals(journal), 2);
       await visited.close();
-      // Start a backfill from the same state as the v3 migration.
-      final db = await databaseFactoryFfi.openDatabase('${dir.path}/galaxy.db');
-      await db.execute(
-        "INSERT INTO journal_read (id, file, offset) VALUES (2, '', 0)",
-      );
-      await db.close();
-      boundary.deleteSync();
-      log('$base.03.log').writeAsStringSync(
+      log('$base.04.log').writeAsStringSync(
+        '${_commander('10:06:00Z', 'F2')}'
         '${_scan(1)}'
         '${_scan(-1, address: old)}'
         '{"event":"Scan","SystemAddress":$old}\n'
@@ -569,55 +551,46 @@ void main() {
     },
   );
 
-  test(
-    'v3 backfill resumes at a committed file and reads the new tail exactly once',
-    () async {
-      const address = 1000000000;
-      const first = 'Journal.210103125647.01.log';
+  for (final version in [3, 4]) {
+    test('v$version catalogue and visits are discarded before replay', () async {
       const current = 'Journal.2026-12-01T100000.01.log';
-      final header =
-          _commander('10:00:00Z', 'F1') + _location('10:00:01Z', 'Old', 0);
-      log(first).writeAsStringSync(header + _scan(1));
+      const address = 3309179996515;
+      const name = 'Synuefe EN-H d11-96';
       final file = log(current)
         ..writeAsStringSync(
-          '$header{"event":"CarrierLocation","CarrierID":8,"StarSystem":"Old","SystemAddress":$address}\n'
+          '${_commander('10:00:00Z', 'F1')}'
+          '{"timestamp":"2026-12-01T10:01:00Z","event":"Location",'
+          '"StarSystem":"$name","SystemAddress":$address,"StarPos":[1,2,3]}\n'
           '${_scan(2)}',
         );
-      final offset = file.lengthSync();
-      file.writeAsStringSync(
-        '{"event":"SAAScanComplete","BodyID":2,"BodyName":"Star 2","ProbesUsed":3}\n'
-        '${_jump('10:20:00Z', 'Next', 2)}',
-        mode: FileMode.append,
-      );
 
       sqfliteFfiInit();
-      final path = '${dir.path}/galaxy.db';
+      final path = visited.databaseFile.path;
       final old = await databaseFactoryFfi.openDatabase(
         path,
         options: OpenDatabaseOptions(
-          version: 3,
+          version: version,
           onCreate: (db, _) async {
             for (final sql in [
-              'CREATE TABLE system (address INTEGER PRIMARY KEY, name TEXT NOT NULL, '
+              'CREATE TABLE system (address INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, '
                   'x REAL, y REAL, z REAL, cell INTEGER, star_class TEXT)',
               'CREATE INDEX system_name ON system (name)',
               'CREATE TABLE commander (id INTEGER PRIMARY KEY, fid TEXT NOT NULL UNIQUE, name TEXT)',
-              'CREATE TABLE visit (commander_id INTEGER, system_address INTEGER, at INTEGER, '
+              'CREATE TABLE visit (commander_id INTEGER REFERENCES commander(id), '
+                  'system_address INTEGER REFERENCES system(address), at INTEGER, '
                   'PRIMARY KEY (commander_id, system_address, at)) WITHOUT ROWID',
-              'CREATE TABLE galaxy_fleet (commander_id INTEGER PRIMARY KEY, snapshot TEXT)',
               'CREATE TABLE journal_read (id INTEGER PRIMARY KEY, file TEXT, offset INTEGER, '
-                  'commander_id INTEGER, last_system_address INTEGER)',
+                  'commander_id INTEGER, last_system_address INTEGER'
+                  '${version == 4 ? ', scan_system_address INTEGER' : ''})',
               'CREATE TABLE edsm_catalogue (id INTEGER PRIMARY KEY, systems INTEGER, dump_of TEXT)',
-              "INSERT INTO system VALUES ($address, 'Renamed', 1, 2, 3, 4, 'G')",
+              "INSERT INTO system VALUES ($address, 'Old', 1, 2, 3, 4, 'G')",
               "INSERT INTO system VALUES (42, 'EDSM', 2, 3, 4, 5, NULL)",
               "INSERT INTO edsm_catalogue VALUES (1, 2, '2026-12-01')",
               "INSERT INTO commander VALUES (7, 'F1', 'Latest name')",
               'INSERT INTO visit VALUES (7, $address, 123)',
-              "INSERT INTO galaxy_fleet VALUES (7, '{}')",
-              "INSERT INTO journal_read VALUES (1, '$current', $offset, 7, $address)",
-              'CREATE TRIGGER fail_scan_cursor AFTER INSERT ON journal_read '
-                  "WHEN NEW.file = '$current' AND NEW.id = 2 BEGIN "
-                  "SELECT RAISE(ABORT, 'cursor write failed'); END",
+              "INSERT INTO journal_read (id, file, offset) VALUES (1, '$current', ${file.lengthSync()})",
+              if (version == 4)
+                "INSERT INTO journal_read (id, file, offset) VALUES (2, '', 0)",
             ]) {
               await db.execute(sql);
             }
@@ -626,83 +599,93 @@ void main() {
       );
       await old.close();
 
-      final changes = <Set<int>>[];
-      final subscription = visited.scanChanges.listen(changes.add);
-      addTearDown(subscription.cancel);
-      expect(await visited.importJournals(journal), 0);
-      expect((await visited.scans(address, 'F1')).bodies.single.id, 1);
-      expect(changes, [
-        {address},
-      ]);
-      await visited.close();
       final db = await databaseFactoryFfi.openDatabase(
-        path,
+        await visited.openPath(),
         options: OpenDatabaseOptions(singleInstance: false),
       );
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          4,
+          5,
         );
+        for (final table in [
+          'system',
+          'visit',
+          'journal_read',
+          'edsm_catalogue',
+        ]) {
+          expect(await db.query(table), isEmpty, reason: table);
+        }
+        expect(await visited.importJournals(journal), 1);
+        await visited.close();
+        expect(await visited.importJournals(journal), 0);
+        final star = (await visited.all(commander: 'F1')).single;
+        expect((star.name, star.visits), (name, 1));
+        expect((await visited.position(address))!.name, name);
+        expect((await visited.scans(address, 'F1')).bodies.single.id, 2);
+        expect((await db.query('system')).single['name'], isNull);
+        expect((await db.query('sector')).single['name'], 'Synuefe');
+        expect(await db.query('edsm_catalogue'), isEmpty);
+        expect(
+          (await db.query('journal_read')).single['offset'],
+          file.lengthSync(),
+        );
+        expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      } finally {
+        await db.close();
+      }
+    });
+  }
+
+  test(
+    'the partial name index keeps only exact exceptions across all writers',
+    () async {
+      const address = 3309179996515;
+      const canonical = GalaxySystem(
+        address: address,
+        name: 'Synuefe EN-H d11-96',
+        x: 1,
+        y: 2,
+        z: 3,
+      );
+      const alternate = GalaxySystem(
+        address: address,
+        name: 'synuefe EN-H d11-96',
+        x: 1,
+        y: 2,
+        z: 3,
+      );
+      final db = await databaseFactoryFfi.openDatabase(
+        await visited.openPath(),
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      try {
+        final index = (await db.rawQuery(
+          'PRAGMA index_list(system)',
+        )).singleWhere((row) => row['name'] == 'system_name');
+        expect(index['partial'], 1);
         expect(
           (await db.rawQuery('PRAGMA index_xinfo(system_name)')).first['coll'],
-          'BINARY',
+          'NOCASE',
         );
-        expect(
-          await db.query(
-            'journal_read',
-            columns: ['id', 'file'],
-            orderBy: 'id',
-          ),
-          [
-            {'id': 1, 'file': current},
-            {'id': 2, 'file': first},
-          ],
+        await visited.writeCatalogueBatch(
+          VisitedSystems.encodeCatalogueBatch([canonical]),
         );
-        await db.execute('DROP TRIGGER fail_scan_cursor');
-        expect(await visited.importJournals(journal), 1);
-        expect(await visited.importJournals(journal), 0);
-        final scans = await visited.scans(address, 'F1');
-        expect(scans.bodies.map((b) => b.id), unorderedEquals([1, 2]));
-        expect(
-          scans.progress.any(
-            (e) =>
-                e['event'] == 'BodyProgress' &&
-                e['BodyID'] == 2 &&
-                e['Mapped'] == true,
-          ),
-          isTrue,
-        );
-        expect(changes, [
-          {address},
-          {address},
-          {address},
-        ]);
-        expect(
-          await db.query('journal_read', columns: ['id', 'file', 'offset']),
-          [
-            {'id': 1, 'file': current, 'offset': file.lengthSync()},
-          ],
-        );
-        expect((await db.query('commander')).single['name'], 'Latest name');
-        expect((await db.query('galaxy_fleet')).single['snapshot'], '{}');
-        expect(
-          (await db.query('edsm_catalogue')).single['dump_of'],
-          '2026-12-01',
-        );
-        expect((await db.query('visit')).length, 2);
-        expect(
-          (await db.query('system', where: 'address = 42')).single['name'],
-          'EDSM',
-        );
-        final system = (await db.query(
-          'system',
-          where: 'address = $address',
-        )).single;
-        expect(
-          (system['name'], system['x'], system['star_class']),
-          ('Renamed', 1.0, 'G'),
-        );
+        expect((await db.query('system')).single['name'], isNull);
+        expect((await db.query('sector')).single['name'], 'Synuefe');
+        expect((await visited.position(address))!.name, canonical.name);
+
+        await visited.upsertSystems([alternate]);
+        expect((await db.query('system')).single['name'], alternate.name);
+        await visited.upsertSystems([canonical]);
+        expect((await db.query('system')).single['name'], isNull);
+
+        await db.delete('system');
+        await db.delete('sector');
+        await visited.insertExternalSystems([canonical]);
+        expect((await db.query('system')).single['name'], isNull);
+        expect((await db.query('sector')).single['name'], 'Synuefe');
+        expect((await visited.position(address))!.name, canonical.name);
       } finally {
         await db.close();
       }

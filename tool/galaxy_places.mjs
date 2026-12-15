@@ -2,13 +2,13 @@
 // documented under doc/external-services.md. Keep the datasets separate.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { systemLookup } from './galaxy_lookup.mjs';
 
 const [catalogue, source, output = 'assets/galaxy/places'] = process.argv.slice(2);
 if (!source) throw new Error('Usage: node tool/galaxy_places.mjs <galaxy.db> <source directory> [output directory]');
 
 const db = new DatabaseSync(catalogue, { readOnly: true });
-const byAddress = db.prepare('SELECT name, x, y, z FROM system WHERE address = ?');
-const byName = db.prepare('SELECT CAST(address AS TEXT) AS address FROM system WHERE name = ?');
+const lookup = systemLookup(db);
 const categories = new Map([
     ['Nebulae', 'nebulae'],
     ['Green Gas Giants', 'giants'],
@@ -26,8 +26,8 @@ function read(file) {
 }
 
 function check(address, name, coords, tolerance) {
-    const row = byAddress.get(address);
-    if (!row || row.name.toLowerCase() !== name.toLowerCase()) throw new Error('Cannot match ' + name);
+    const row = lookup(name).find(row => row.address === String(address));
+    if (!row) throw new Error('Cannot match ' + name);
     if (row.x == null || row.y == null || row.z == null) return null;
     const distance = Math.hypot(row.x - coords[0], row.y - coords[1], row.z - coords[2]);
     if (!(distance < tolerance)) throw new Error('Check coordinates of ' + name);
@@ -58,7 +58,7 @@ for (const [layer, file] of Object.entries({
         let body = site.bodyName;
         if (layer === 'thargoids') {
             name = site.System;
-            const rows = byName.all(name);
+            const rows = lookup(name);
             if (rows.length !== 1) throw new Error('No unique system for ' + name);
             address = rows[0].address;
             position = [site.x, site.y, site.z];
