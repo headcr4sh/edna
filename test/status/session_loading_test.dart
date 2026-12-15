@@ -12,12 +12,15 @@ class _Source extends PlayerJournalEventRecordSource {
   Stream<PlayerJournalEventRecord> stream() => controller.stream;
 }
 
-PlayerJournalEventRecord _event(final String event) =>
-    PlayerJournalEventRecord.fromJson({
-      'timestamp': '2026-12-08T12:00:00Z',
-      'event': event,
-      if (event == 'Commander') ...{'FID': 'F1', 'Name': 'Jameson'},
-    });
+PlayerJournalEventRecord _event(
+  final String event, [
+  Map<String, dynamic> fields = const {},
+]) => PlayerJournalEventRecord.fromJson({
+  'timestamp': '2026-12-08T12:00:00Z',
+  'event': event,
+  if (event == 'Commander') ...{'FID': 'F1', 'Name': 'Jameson'},
+  ...fields,
+});
 
 void main() {
   // The first page shown depends on these: a status page shown before the
@@ -74,6 +77,77 @@ void main() {
       session.clear();
     });
   });
+
+  test(
+    'remote travel at the replay boundary and live leaves the pilot in place',
+    () {
+      fakeAsync((async) {
+        final session = SessionStorage();
+        final source = _Source();
+        final raw = <String>[];
+        final forwarded = <String>[];
+        source.stream().listen((event) => raw.add(event.event));
+        source.commanderEvents().listen((event) => forwarded.add(event.event));
+        session.listenTo(source);
+        const home = {
+          'StarSystem': 'Sol',
+          'SystemAddress': 1,
+          'StarPos': [0, 0, 0],
+        };
+        const away = {
+          'StarSystem': 'Lave',
+          'SystemAddress': 2,
+          'StarPos': [75, 0, 0],
+          'Multicrew': true,
+        };
+        source.controller
+          ..add(_event('Commander'))
+          ..add(_event('Location', home))
+          ..add(_event('JoinACrew', {'Telepresence': true}))
+          ..add(_event('Location', away)..endsReplay = true);
+        async.flushMicrotasks();
+        expect(session.isLoading, isFalse);
+        expect(session.currentGalaxySystem?.name, 'Sol');
+        final changes = session.jumpLogChanges.value;
+        source.controller
+          ..add(
+            _event('ChangeCrewRole', {'Role': 'Idle', 'Telepresence': true}),
+          )
+          ..add(_event('StartJump', {...away, 'JumpType': 'Hyperspace'}))
+          ..add(_event('SupercruiseEntry', away))
+          ..add(_event('FSDJump', away))
+          ..add(_event('CarrierJump', away))
+          ..add(_event('FSSDiscoveryScan', {'BodyCount': 42}))
+          ..add(_event('Docked', {...away, 'StationName': 'Lave Station'}));
+        async.flushMicrotasks();
+        expect(session.hyperspaceJump, isNull);
+        expect(session.location?.starsystem, 'Sol');
+        expect(session.currentGalaxySystem?.name, 'Sol');
+        expect(session.tracker.systemName, 'Sol');
+        expect(session.tracker.bodyCount, isNull);
+        expect(session.docked, isNull);
+        expect(session.jumpLogChanges.value, changes);
+        expect(raw, contains('FSDJump'));
+        expect(forwarded, [
+          'Commander',
+          'Location',
+          'JoinACrew',
+          'ChangeCrewRole',
+        ]);
+        source.controller
+          ..add(_event('QuitACrew'))
+          ..add(_event('Location', home))
+          ..add(_event('JoinACrew', {'Telepresence': false}))
+          ..add(_event('FSDJump', away));
+        async.flushMicrotasks();
+        expect(session.currentGalaxySystem?.name, 'Lave');
+        expect(session.jumpLog.jumps, hasLength(2));
+        expect(forwarded.last, 'FSDJump');
+        session.clear();
+        source.controller.close();
+      });
+    },
+  );
 
   test('no journal at all: no game', () {
     fakeAsync((async) {

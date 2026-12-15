@@ -1504,7 +1504,8 @@ class SessionStorage with ChangeNotifier {
 
     PlayerJournal().removeListener(_onStatus);
     PlayerJournal().addListener(_onStatus);
-    _subscription = source.stream().listen(
+    final events = source.commanderEvents(onSkippedReplayEnd: _finishLoading);
+    _subscription = events.listen(
       _onEvent,
       onError: (error) {
         debugPrint('Error in SessionStorage stream: $error');

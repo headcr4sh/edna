@@ -143,7 +143,7 @@ class EdastroUpload with ChangeNotifier {
 
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
-    _subscription = source.stream().listen(
+    _subscription = source.commanderEvents().listen(
       onEvent,
       onDone: () => unawaited(flush()),
       onError: (final Object e) =>

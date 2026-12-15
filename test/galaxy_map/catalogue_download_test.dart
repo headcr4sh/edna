@@ -141,14 +141,15 @@ void main() {
   );
 
   test(
-    'v5 upgrades to v6 with journal progress and offline EDSM lookups intact',
+    'v5 upgrades to v7 with journal progress and offline EDSM lookups intact',
     () async {
       const centre = GalaxySystem(address: 1, name: 'Sol', x: 0, y: 0, z: 0);
       await db.insertExternalSystems([centre]);
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 6);
+      expect(seed.userVersion, 7);
+      seed.execute('ALTER TABLE journal_read DROP COLUMN telepresence');
       seed.execute('DROP TABLE spansh_catalogue');
       seed.execute('DROP TABLE spansh_resume');
       seed.execute(
@@ -168,11 +169,10 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 6);
-      expect(
-        reader.select('SELECT offset FROM journal_read').single['offset'],
-        456,
-      );
+      expect(reader.userVersion, 7);
+      final cursor = reader.select('SELECT * FROM journal_read').single;
+      expect(cursor['offset'], 456);
+      expect(cursor['telepresence'], 0);
       expect(reader.select('SELECT * FROM spansh_catalogue'), isEmpty);
       expect(reader.select('SELECT * FROM spansh_resume'), isEmpty);
       reader.close();
@@ -293,12 +293,11 @@ void main() {
         offset = stats.receivedBytes;
         final path = db.databaseFile;
         await db.close();
-        if (i == 0) {
-          // A development build could pause a real import under v5.
-          final previous = sqlite3.open(path.path);
-          previous.userVersion = 5;
-          previous.close();
-        }
+        // A paused import from a development v5 or a released v6 survives.
+        final previous = sqlite3.open(path.path);
+        previous.execute('ALTER TABLE journal_read DROP COLUMN telepresence');
+        previous.userVersion = i == 0 ? 5 : 6;
+        previous.close();
         db = VisitedSystems(file: () => path);
       }
 

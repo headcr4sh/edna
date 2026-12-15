@@ -43,9 +43,26 @@ import './player_journal.dart' show PlayerJournal;
 import './event_record/player_journal_event_record.dart';
 import './companion_files.dart' show CompanionFiles;
 import 'journal_log_file.dart' as journal_log_file;
+import 'telepresence.dart';
 
 abstract class PlayerJournalEventRecordSource {
+  /// Unfiltered records for the journal viewer.
   Stream<PlayerJournalEventRecord> stream();
+
+  /// Travel, scans and docking on another pilot's ship must not move this
+  /// commander in E.D.N.A. or in travel logs shared with other services.
+  Stream<PlayerJournalEventRecord> commanderEvents({
+    VoidCallback? onSkippedReplayEnd,
+  }) {
+    final crew = JournalTelepresence();
+    return stream().where((record) {
+      if (!crew.ignores(record.rawJson)) return true;
+      // The final line of a replay can itself be a remote Location.
+      if (record.endsReplay) onSkippedReplayEnd?.call();
+      return false;
+    });
+  }
+
   String? get activeFile => null;
 
   /// Sources which are connected to a remote E.D.N.A. instance can send actions

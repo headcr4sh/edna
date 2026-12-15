@@ -315,6 +315,76 @@ void main() {
     expect(systems.last.lastVisit, DateTime.utc(2026, 12, 1, 10, 5));
   });
 
+  test(
+    'telepresence preserves visits, scan context and fleet through restarts and parts',
+    () async {
+      const base = 'Journal.2026-12-01T100000';
+      final file = log('$base.01.log')
+        ..writeAsStringSync(
+          '${_commander('10:00:00Z', 'F1')}'
+          '${_location('10:00:01Z', 'Sol', 0)}'
+          '{"event":"CarrierLocation","CarrierID":7,"StarSystem":"Sol","SystemAddress":1000000000}\n'
+          '{"event":"JoinACrew","Telepresence":true}\n',
+        );
+      expect(await visited.importJournals(journal), 1);
+      await visited.close();
+      file.writeAsStringSync(
+        '${_location('10:01:00Z', 'Remote', 1)}'
+        '${_jump('10:02:00Z', 'Other', 2)}'
+        '${_scan(1)}',
+        mode: FileMode.append,
+      );
+      expect(await visited.importJournals(journal, activeFile: file.path), 0);
+      await visited.close();
+      log('$base.02.log').writeAsStringSync(
+        '{"event":"Fileheader","part":2}\n'
+        '${_jump('10:03:00Z', 'Another', 3, event: 'CarrierJump')}'
+        '{"event":"Docked","MarketID":7,"StarSystem":"Another","SystemAddress":1000000003}\n'
+        '{"event":"QuitACrew"}\n'
+        '${_scan(2)}'
+        '${_location('10:04:00Z', 'Sol', 0)}',
+      );
+      expect(await visited.importJournals(journal), 0);
+      final sol = (await visited.all(commander: 'F1')).single;
+      expect(sol.name, 'Sol');
+      expect(sol.visits, 1);
+      expect(sol.lastVisit, DateTime.utc(2026, 12, 1, 10, 0, 1));
+      expect((await visited.scans(1000000000, 'F1')).bodies.single.id, 2);
+      expect((await visited.fleetLocations('F1')).single.system, 'Sol');
+      final db = await databaseFactoryFfi.openDatabase(
+        await visited.openPath(),
+      );
+      await db.delete('galaxy_fleet');
+      expect(await visited.importJournals(journal), 0);
+      expect((await visited.fleetLocations('F1')).single.system, 'Sol');
+    },
+  );
+
+  test(
+    'physical crew and hosting still count after an interrupted join',
+    () async {
+      log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+        '${_commander('10:00:00Z', 'F1')}'
+        '{"event":"JoinACrew","Telepresence":true}\n'
+        '${_location('10:01:00Z', 'Remote', 1)}'
+        '{"event":"LoadGame","FID":"F1"}\n'
+        '${_location('10:02:00Z', 'Sol', 0)}'
+        '{"event":"JoinACrew","Telepresence":false}\n'
+        '{"timestamp":"2026-12-01T10:03:00Z","event":"FSDJump","Multicrew":true,'
+        '"StarSystem":"Lave","SystemAddress":1000000075,"StarPos":[75,0,0]}\n'
+        '{"event":"QuitACrew"}\n'
+        '{"event":"CrewMemberJoins","Telepresence":true}\n'
+        '${_jump('10:04:00Z', 'Diso', 72)}',
+      );
+      expect(await visited.importJournals(journal), 3);
+      expect((await visited.all(commander: 'F1')).map((s) => s.name), [
+        'Diso',
+        'Lave',
+        'Sol',
+      ]);
+    },
+  );
+
   test('a restart after another commander preserves both histories', () async {
     log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
       _commander('10:00:00Z', 'F1') + _location('10:00:01Z', 'Sol', 0),
@@ -540,7 +610,8 @@ void main() {
       await visited.close();
       final offset = file.lengthSync();
       file.writeAsStringSync(
-        _scan(1) + _jump('10:05:00Z', 'Lave', 75) + _scan(2),
+        '${_scan(1)}${_jump('10:05:00Z', 'Lave', 75)}${_scan(2)}'
+        '{"event":"JoinACrew","Telepresence":true}\n',
         mode: FileMode.append,
       );
       final db = await databaseFactoryFfi.openDatabase(
@@ -559,6 +630,7 @@ void main() {
       );
       expect(updates.last.bytes, 0);
       expect((await db.query('journal_read')).single['offset'], offset);
+      expect((await db.query('journal_read')).single['telepresence'], 0);
       expect((await db.query('system')).single['name'], 'Léon');
       expect(await db.query('visit'), hasLength(1));
       expect(await db.query('body'), isEmpty);
@@ -571,6 +643,7 @@ void main() {
         1,
       );
       expect(updates.last.bytes, file.lengthSync() - offset);
+      expect((await db.query('journal_read')).single['telepresence'], 1);
       expect(
         (await db.query('journal_read')).single['offset'],
         file.lengthSync(),
@@ -806,7 +879,7 @@ void main() {
     },
   );
 
-  test('version 6 rebuilds version 2 state from the journal', () async {
+  test('version 7 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -848,7 +921,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        6,
+        7,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -1001,7 +1074,7 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          6,
+          7,
         );
         for (final table in [
           'system',

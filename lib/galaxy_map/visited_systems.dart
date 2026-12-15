@@ -14,6 +14,7 @@ import 'package:edna/galaxy_map/procedural_names.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/player_journal/journal_log_file.dart';
+import 'package:edna/player_journal/telepresence.dart';
 import 'package:edna/system_map/body_store.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_progress_store.dart';
@@ -287,6 +288,7 @@ class VisitedSystems {
       var previous = cursor;
       var fid = row?['fid'] as String?;
       var scanAddress = row?['scan_system_address'] as int?;
+      var telepresence = row?['telepresence'] == 1;
 
       // Snapshot lengths only. The reader finds the last complete line
       // as it parses and leaves later appends for the live import.
@@ -330,10 +332,7 @@ class VisitedSystems {
           fileNumber++;
           report(0);
         }
-        final sameSession =
-            previous != null &&
-            previous.started == file.started &&
-            file.part <= previous.part + 1;
+        final sameSession = _continuesSession(previous, file);
         final read = await _readJournal(
           file.file,
           fleets: fleets,
@@ -342,6 +341,7 @@ class VisitedSystems {
           onBytes: pending ? report : null,
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
+          telepresence: sameSession && telepresence,
         );
         // Keep the cursor before a file that could not be read, so it is retried.
         if (read == null) break;
@@ -396,14 +396,15 @@ class VisitedSystems {
             final current = commanders[read.fid];
             txn.execute(
               'INSERT OR REPLACE INTO journal_read '
-              '(id, file, offset, commander_id, last_system_address, scan_system_address) '
-              'VALUES (1, ?, ?, ?, ?, ?)',
+              '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence) '
+              'VALUES (1, ?, ?, ?, ?, ?, ?)',
               [
                 file.toString(),
                 read.end,
                 current,
                 lastAddresses[current],
                 read.scanAddress,
+                read.telepresence ? 1 : 0,
               ],
             );
             final results = await txn.flush();
@@ -417,6 +418,7 @@ class VisitedSystems {
         previous = file;
         fid = read.fid;
         scanAddress = read.scanAddress;
+        telepresence = read.telepresence;
         progress?.call((done: index + 1, files: files.length));
         if (pending) {
           // Only count the last block once the cursor is safely committed.
@@ -974,7 +976,7 @@ class VisitedSystems {
       return _db = await factory.openDatabase(
         file.path,
         options: OpenDatabaseOptions(
-          version: 6,
+          version: 7,
           onConfigure: (db) async {
             await db.execute('PRAGMA busy_timeout = 10000');
             await db.rawQuery('PRAGMA journal_mode = WAL');
@@ -987,8 +989,13 @@ class VisitedSystems {
             if (from < 5) {
               await _rebuild(db);
               rebuilt = true;
-            } else if (from < 6) {
-              await _createSpanshTables(db);
+              return;
+            }
+            if (from < 6) await _createSpanshTables(db);
+            if (from < 7) {
+              await db.execute(
+                'ALTER TABLE journal_read ADD COLUMN telepresence INTEGER NOT NULL DEFAULT 0',
+              );
             }
           },
           onOpen: (db) async {
@@ -1082,7 +1089,8 @@ class VisitedSystems {
     await db.execute(
       'CREATE TABLE journal_read (id INTEGER PRIMARY KEY, file TEXT NOT NULL, '
       'offset INTEGER NOT NULL, commander_id INTEGER REFERENCES commander(id), '
-      'last_system_address INTEGER, scan_system_address INTEGER)',
+      'last_system_address INTEGER, scan_system_address INTEGER, '
+      'telepresence INTEGER NOT NULL DEFAULT 0)',
     );
     await BodyStore.create(db);
     await ScanProgressStore.create(db);
@@ -1159,26 +1167,38 @@ String? _starClass(final Object? value) {
   return text?.isNotEmpty == true ? text : null;
 }
 
+bool _continuesSession(
+  final JournalLogFileName? previous,
+  final JournalLogFileName file,
+) =>
+    previous != null &&
+    previous.started == file.started &&
+    file.part <= previous.part + 1;
+
 Future<Map<String, FleetManifest>> _backfillFleets(
   final List<JournalLogFileName> journals,
   final JournalLogFileName cursor,
   final int offset,
 ) async {
   final fleets = <String, FleetManifest>{};
-  DateTime? session;
+  JournalLogFileName? previous;
   String? fid;
+  var telepresence = false;
   for (final journal in journals) {
     if (journal.isNewerThan(cursor)) break;
+    final sameSession = _continuesSession(previous, journal);
     final read = await _readJournal(
       journal.file,
       from: 0,
-      fid: session == journal.started ? fid : null,
+      fid: sameSession ? fid : null,
+      telepresence: sameSession && telepresence,
       fleets: fleets,
       fleetOnly: true,
       until: journal.compareTo(cursor) == 0 ? offset : null,
     );
-    session = journal.started;
+    previous = journal;
     fid = read?.fid;
+    telepresence = read?.telepresence ?? false;
   }
   return fleets;
 }
@@ -1188,13 +1208,16 @@ RegExp _eventPattern(final Set<String> names) =>
     RegExp(r'"event"[ \t]*:[ \t]*"(?:' + names.join('|') + r')"');
 
 const _arrivals = {'Location', 'FSDJump', 'CarrierJump'};
-final _fleetLine = _eventPattern({'Commander', ...FleetManifest.events});
-final _journalLine = _eventPattern({
+final _fleetEvents = {
   'Commander',
-  'LoadGame',
+  ...FleetManifest.events,
+  ...JournalTelepresence.events,
+};
+final _fleetLine = _eventPattern(_fleetEvents);
+final _journalLine = _eventPattern({
+  ..._fleetEvents,
   ..._arrivals,
   ...storedScanEvents,
-  ...FleetManifest.events,
   'StartJump',
   'FSDTarget',
 });
@@ -1211,12 +1234,14 @@ Future<
     int end,
     String? fid,
     int? scanAddress,
+    bool telepresence,
   })?
 >
 _readJournal(
   final File file, {
   required final int from,
   required String? fid,
+  required bool telepresence,
   required Map<String, FleetManifest> fleets,
   bool fleetOnly = false,
   int? scanAddress,
@@ -1225,6 +1250,7 @@ _readJournal(
   void Function(int)? onBytes,
 }) async {
   final commanders = <String, String?>{?fid: null};
+  final crew = JournalTelepresence(active: telepresence);
   final systems = <int, _SystemObservation>{};
   final visits = <_Visit>[];
   final scans = <_Scan>[];
@@ -1242,7 +1268,7 @@ _readJournal(
         } on FormatException {
           return;
         }
-        if (json is! Map<String, dynamic>) return;
+        if (json is! Map<String, dynamic> || crew.ignores(json)) return;
         final event = json['event'];
         if (event == 'Commander' || event == 'LoadGame') {
           if (json['FID'] case final String id when id.isNotEmpty) {
@@ -1374,6 +1400,7 @@ _readJournal(
       end: end,
       fid: fid,
       scanAddress: scanAddress,
+      telepresence: crew.active,
     );
   } on FileSystemException {
     return null;

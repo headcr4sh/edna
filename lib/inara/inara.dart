@@ -189,7 +189,7 @@ class Inara with ChangeNotifier {
     if (uploadsEnabled && settings.inaraSentUntil == null) {
       settings.inaraSentUntil = DateTime.now();
     }
-    _subscription = source.stream().listen(
+    _subscription = source.commanderEvents().listen(
       _onEvent,
       onDone: () => unawaited(_flush()),
       onError: (final Object error) => debugPrint(

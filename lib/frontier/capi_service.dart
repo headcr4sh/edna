@@ -48,7 +48,7 @@ class CapiService {
   void listenTo(final PlayerJournalEventRecordSource source) {
     stop();
     _replaying = true;
-    _subscription = source.stream().listen(onEvent);
+    _subscription = source.commanderEvents().listen(onEvent);
     FrontierAuth().addListener(_onAuth);
     _onAuth();
     _periodic = Timer.periodic(

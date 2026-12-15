@@ -1,6 +1,6 @@
 # Local exploration data in galaxy.db
 
-Schema version 6 stores six scan and progress tables alongside the system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
+Schema version 7 stores six scan and progress tables alongside the system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
 
 | Table | Contents |
 | --- | --- |
@@ -22,6 +22,8 @@ The three personal tables refer to `commander.id`, resolved from the Frontier ID
 Upgrading from versions earlier than 5 drops the local catalogue and its EDSM import status, visits, journal cursors, commander and fleet snapshots, scans and survey progress. Keep the original journal files. The server rebuilds these records from the available journals on startup. History from missing files cannot be recovered this way. Subsequent starts resume at the saved offset.
 
 Upgrading from version 5 to 6 adds the two Spansh tables. Existing systems, EDSM imports, journal progress, scans, visits and any Spansh downloads started with a development build are preserved.
+
+Version 7 adds `journal_read.telepresence` to the saved journal position. The upgrade preserves existing visits. When `JoinACrew` or `ChangeCrewRole` reports `Telepresence: true`, the captain's travel, docking and scans are excluded from the commander's live state and journal import. `QuitACrew` ends this even when it omits the flag. A new game session also resets it. Physical multicrew and hosting other players still count as travel.
 
 To install the [Spansh star catalogue](spansh.md#star-catalogue), select **Download** under **Preferences → Spansh** on the server. Only a completed Spansh import enables automatic catalogue updates. The server reconstructs [procedural names](edts.md) that match their system addresses exactly.
 

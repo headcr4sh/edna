@@ -198,7 +198,7 @@ class EddnUpload with ChangeNotifier {
     if (_queue.isNotEmpty) {
       _timer = Timer(interval, () => unawaited(flush()));
     }
-    _subscription = source.stream().listen(
+    _subscription = source.commanderEvents().listen(
       onEvent,
       onDone: () => unawaited(flush()),
       onError: (final Object error) =>
