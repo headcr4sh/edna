@@ -9,7 +9,7 @@ import 'package:edna/edastro/edastro_upload.dart' show EdastroUpload;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
-import 'package:edna/emergency/logo_cache.dart' show LogoCache;
+import 'package:edna/network/remote_images.dart' show RemoteImages;
 import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/player_journal/player_journal.dart';
@@ -521,7 +521,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       final frontierAuth = FrontierAuth();
       final inara = Inara();
       RemoteData.instance.remote = null;
-      LogoCache.instance.useServer(null);
+      RemoteImages.instance.useServer(null);
       PlannerCommands.instance.remote = null;
       BookmarkCommands.instance.remote = null;
       ColonisationCommands.instance.remote = null;
@@ -555,7 +555,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
               unawaited(
                 EdnaTrust().updateServerEndpoint(server.id, host, port),
               );
-              LogoCache.instance.followServer(host, port, server.fingerprint);
+              RemoteImages.instance.followServer(
+                host,
+                port,
+                server.fingerprint,
+              );
             },
           );
           followsServer = true;
@@ -566,8 +570,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
           );
           // Data of the internet - Galnet, EDSM - comes from the server too.
           RemoteData.instance.remote = source.fetchData;
-          // So do the logos of the rescue groups.
-          LogoCache.instance.followServer(
+          // So do the images: logos, Galnet.
+          RemoteImages.instance.followServer(
             server.host!,
             server.port!,
             server.fingerprint,

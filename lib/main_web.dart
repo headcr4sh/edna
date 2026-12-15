@@ -10,7 +10,7 @@ import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/data/remote_data.dart' show RemoteData;
-import 'package:edna/emergency/emergency_logo_web.dart' show emergencyLogoToken;
+import 'package:edna/network/remote_image.dart' show remoteImageToken;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
@@ -41,7 +41,7 @@ Future<void> main() async {
   };
   EdnaActions().configure(EdnaAppMode.client, transport: connection);
   RemoteData.instance.remote = connection.fetchData;
-  emergencyLogoToken = () => connection.token;
+  remoteImageToken = () => connection.token;
   PlannerCommands.instance.remote = connection.sendPlanner;
   BookmarkCommands.instance.remote = connection.sendBookmark;
   ColonisationCommands.instance.remote = connection.sendColonisation;

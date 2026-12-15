@@ -190,4 +190,6 @@ const Map<String, String> itCodex = {
   'Search the codex': 'Cerca nel Codex',
   'Ships, Engineers & the Wiki': 'Navi, Engineer e il wiki',
   'Your power': 'La tua Power',
+  'Powers': 'Power',
+  'Former power': 'Ex Power',
 };

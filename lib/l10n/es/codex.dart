@@ -195,4 +195,6 @@ const Map<String, String> esCodex = {
   'Search the codex': 'Buscar en el códice',
   'Ships, Engineers & the Wiki': 'Naves, ingenieros y la wiki',
   'Your power': 'Tu potencia',
+  'Powers': 'Potencias',
+  'Former power': 'Antigua potencia',
 };

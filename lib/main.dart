@@ -9,7 +9,8 @@ import 'package:edna/debug/log_capture.dart'
 import 'package:edna/debug/startup_log.dart' show StartupLog;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/help/third_party.dart' show registerBundledLicenses;
-import 'package:edna/network/response_cache.dart' show mobileDataDirectory;
+import 'package:edna/network/response_cache.dart'
+    show mobileCacheDirectory, mobileDataDirectory;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
@@ -17,6 +18,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart'
+    show getApplicationCacheDirectory;
 import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 
 import './app.dart' show EdnaApp;
@@ -72,6 +75,8 @@ Future<Widget> _start(
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
     // Where the SQLite caches of a client live.
     mobileDataDirectory = await getDatabasesPath();
+    // Where what can be fetched again lives; the system may empty it.
+    mobileCacheDirectory = (await getApplicationCacheDirectory()).path;
   }
   // The size the player allows the log is known before it is opened: a
   // smaller default would cut down a larger log.

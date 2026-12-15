@@ -7,6 +7,7 @@ import 'package:edna/codex/codex_page.dart';
 import 'package:edna/l10n/app_localizations.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/nav_structure.dart';
+import 'package:edna/powerplay/powers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,6 +44,16 @@ void main() {
       contains('Anaconda'),
     );
     expect(searchCodex(entries, 'Painite').single.kind, CodexKind.commodity);
+  });
+
+  test('every power has an entry, which opens the wiki', () {
+    final entries = codexEntries().where((e) => e.kind == CodexKind.power);
+    expect(
+      entries.map((e) => e.name),
+      unorderedEquals([...powers, ...formerPowers]),
+    );
+    expect(powers, hasLength(12));
+    expect(entries.where((e) => e.hasDetails), isEmpty);
   });
 
   test('the codex has a section of its own', () {

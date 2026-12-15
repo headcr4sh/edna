@@ -1,4 +1,5 @@
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/network/remote_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Which of the [emergencyServices] a service is.
@@ -35,6 +36,13 @@ final class EmergencyService {
   /// The logo, on the group's website.
   final Uri logo;
 
+  /// The [logo], kept for a day, then asked whether it changed.
+  RemoteImage get logoImage => RemoteImage(
+    '$emergencyLogoPath${id.name}',
+    logo,
+    maxAge: const Duration(hours: 24),
+  );
+
   /// Where to ask for help.
   final Uri request;
 
@@ -65,6 +73,19 @@ final class EmergencyService {
     EmergencyServiceId.hullSeals => tr('I need repairs'),
   };
 }
+
+/// Where the E.D.N.A. server hands out the logos of the groups.
+const emergencyLogoPath = '/emergency/logos/';
+
+/// The logo the E.D.N.A. server hands out at [path], see
+/// [EmergencyService.logoImage].
+RemoteImage? emergencyLogoAt(final String path) =>
+    path.startsWith(emergencyLogoPath)
+    ? emergencyServices
+          .where((s) => s.logoImage.path == path)
+          .firstOrNull
+          ?.logoImage
+    : null;
 
 /// The groups the emergency page lists, in this order.
 final List<EmergencyService> emergencyServices = [

@@ -190,4 +190,6 @@ const Map<String, String> frCodex = {
   'Search the codex': 'Rechercher dans le codex',
   'Ships, Engineers & the Wiki': 'Vaisseaux, Ingénieurs et wiki',
   'Your power': 'Votre puissance',
+  'Powers': 'Puissances',
+  'Former power': 'Ancienne puissance',
 };

@@ -190,4 +190,6 @@ const Map<String, String> deCodex = {
   'Search the codex': 'Kodex durchsuchen',
   'Ships, Engineers & the Wiki': 'Schiffe, Ingenieure & das Wiki',
   'Your power': 'Deine Macht',
+  'Powers': 'Mächte',
+  'Former power': 'Ehemalige Macht',
 };

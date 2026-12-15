@@ -153,6 +153,10 @@
   source: https://fuelrats.com, https://hullseals.space
   author: The Fuel Rats Mischief and The Hull Seals
   license: theirs; not redistributed with E.D.N.A.
+- filename: (not bundled) the images of Galnet articles (News > Galnet), loaded from Frontier's server when first shown and kept, see doc/frontier.md
+  source: https://www.elitedangerous.com/news/galnet (https://hosting.zaonce.net/elite-dangerous/galnet/)
+  author: Frontier Developments plc
+  license: imagery of Elite Dangerous, the intellectual property of Frontier Developments plc, shown as Frontier publishes it under Frontier's media usage rules for non-commercial purposes; not covered by E.D.N.A.'s licence
 - filename: (not bundled) the colonisation projects shown on the colonisation page, asked for when it is open, see doc/ravencolonial.md
   source: https://ravencolonial.com (API https://ravencolonial.net)
   author: njthomson (https://github.com/njthomson/RavenColonialWeb) and the commanders who plan their projects there

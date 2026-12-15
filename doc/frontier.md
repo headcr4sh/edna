@@ -88,6 +88,7 @@ file.
 | `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier` (15 min), `/communitygoals` (30 min), `/market` | profile, carrier, goals - cached for the time given; the market of the station docked at, not cached | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart` |
 | `ed-server-status.orerve.net` | server status | `lib/ed_server_status/ed_server_status.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/galnet_article` | Galnet news (cached 15 min) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
+| `hosting.zaonce.net/elite-dangerous/galnet/<image>.png` | the image of a Galnet article (`field_galnet_image`): fetched when first shown, then kept for good | `lib/network/remote_images.dart`, `lib/news/news.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/news_article`, filtered to the Elite Dangerous site | News > Frontier: announcements and dev logs (cached 1 h) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/game_update`, filtered to the game Elite Dangerous | News > Frontier: update notes (cached 1 h, 8 at a time: they are long) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 
@@ -150,6 +151,30 @@ wait, for as long as `Retry-After` says.
   opened, through `RemoteData` (15 minutes, 1 hour); a refusal (4xx) is
   cached as long as an answer, other failures are neither cached nor
   waited out.
+
+### Galnet images
+*No published rules.* Galnet names the image of each article
+(`field_galnet_image`, e.g. `NewsImageMap`; a list, the first is shown);
+elitedangerous.com shows it from `hosting.zaonce.net/elite-dangerous/galnet/`
+(through its image service, `image-service.zaonce.net`). E.D.N.A. bundles
+none of them.
+
+- An image is fetched when it is first shown, by the server instance only
+  (`RemoteImages`, `ExternalAccess`), with E.D.N.A.'s `User-Agent`, and kept
+  in the cache directory of the platform (`ednaCacheDirectory`; on Linux
+  `$XDG_CACHE_HOME/edna/images/galnet/images/`, `~/.cache/...` by default)
+  for good: Galnet's images do not change, so it is never asked for again
+  (unless the cache is emptied). One which cannot be had is asked for again
+  after 15 minutes at the earliest. Only names of letters, digits
+  and `_` are asked for (`galnetImage`).
+- Clients ask their server (`/galnet/images/<name>`, paired clients only)
+  and keep it for good as well; the browser is told to
+  (`Cache-Control: immutable`). Frontier serves them as
+  `binary/octet-stream`: E.D.N.A. takes an image by its first bytes.
+- The list shows the image of the newest article only; each article shows
+  its own on its page.
+- Images are not taken out of the game's files: its data is Frontier's own
+  format, and its terms are not to be worked around.
 
 ### No game account
 *Not in Frontier's documents.* E.D.N.A. takes a CAPI `422` as a Frontier

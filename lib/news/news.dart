@@ -2,9 +2,31 @@ import 'dart:ui' show Locale;
 
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/network/remote_image.dart';
 import 'article.dart';
 
 export 'package:edna/data/direct_fetchers.dart' show galnetUrl;
+
+/// Where the E.D.N.A. server hands out the images of Galnet.
+const galnetImagePath = '/galnet/images/';
+
+/// What Galnet names its images: `NewsImageMap`, `PowerAvatarNewsImage7`.
+final _galnetImageName = RegExp(r'^[A-Za-z0-9_]{1,80}$');
+
+/// The image of Galnet named [name] (`field_galnet_image`), on Frontier's
+/// server, as elitedangerous.com shows it. It never changes: kept for good.
+RemoteImage? galnetImage(final String name) => _galnetImageName.hasMatch(name)
+    ? RemoteImage(
+        '$galnetImagePath$name',
+        Uri.https('hosting.zaonce.net', '/elite-dangerous/galnet/$name.png'),
+      )
+    : null;
+
+/// The image of Galnet the E.D.N.A. server hands out at [path].
+RemoteImage? galnetImageAt(final String path) =>
+    path.startsWith(galnetImagePath)
+    ? galnetImage(path.substring(galnetImagePath.length))
+    : null;
 
 /// The latest Galnet articles. Servers fetch them from Galnet, clients from
 /// their server; both keep them in SQLite, see [RemoteData].
@@ -31,6 +53,12 @@ Future<List<Article>> fetchGalnetNews(
           attrs['created'] as String? ??
           '',
       content: body?['value'] as String? ?? attrs['body'] as String? ?? '',
+      // A list, e.g. `NewsImageTouristStation,PowerAvatarNewsImage7`: the
+      // first is the picture of the article.
+      image: switch (attrs['field_galnet_image']) {
+        final String names => galnetImage(names.split(',').first.trim()),
+        _ => null,
+      },
     );
   }).toList();
 }

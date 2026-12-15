@@ -1,8 +1,8 @@
-/// The logo of an emergency service as an image: kept on disk and asked
-/// for again once a day where E.D.N.A. runs as an app (a client app asks its
-/// server); from the E.D.N.A. server, which keeps them, in the web client.
-/// See `LogoCache`.
-library;
+import 'package:edna/emergency/emergency_services.dart';
+import 'package:edna/network/remote_image_provider.dart';
+import 'package:material_ui/material_ui.dart';
 
-export 'emergency_logo_io.dart'
-    if (dart.library.js_interop) 'emergency_logo_web.dart';
+/// The logo of [service], decoded no larger than shown (at up to 3x). See
+/// [EmergencyService.logoImage].
+ImageProvider emergencyLogo(final EmergencyService service) =>
+    remoteImageProvider(service.logoImage, width: 360);
