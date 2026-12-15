@@ -196,6 +196,9 @@ const Map<String, String> esSettings = {
   'HUD Effects': 'Efectos del HUD',
   'Adds glow to the HUD and animates the backdrop and page transitions.':
       'Hace brillar el HUD y anima el fondo y las transiciones entre páginas.',
+  'Scan lines and running light': 'Líneas de escaneo y luz en movimiento',
+  'Scan lines over the backdrop and light running along the rules and round the emblem. Only with HUD Effects on.':
+      'Líneas de escaneo sobre el fondo y luz que recorre las líneas y el emblema. Solo con los efectos del HUD.',
   'Player Journal is Online': 'El diario del jugador está en línea',
   'Player Journal is Offline': 'El diario del jugador está fuera de línea',
   'Save': 'Guardar',

@@ -1,7 +1,17 @@
 /// The German texts of the bounty-hunting page, see `BountyHuntingPage`.
 const Map<String, String> deIntra = {
   'Bounty Hunting': 'Kopfgeldjagd',
-  'Shop & Arena': 'Shop & Arena',
+  'Filters': 'Filter',
+  'Places': 'Orte',
+  'Search range': 'Suchradius',
+  'Where factions hand out bounty-hunting missions.':
+      'Wo Fraktionen Kopfgeldjagd-Missionen vergeben.',
+  'Where the wanted ships of those missions are found.':
+      'Wo die gesuchten Schiffe dieser Missionen zu finden sind.',
+  'Only Arenas with a Compromised Nav Beacon':
+      'Nur Arenen mit kompromittierter Navigationsbake',
+  'Many wanted ships gather at one.':
+      'Dort sammeln sich viele gesuchte Schiffe.',
   'Shops': 'Shops',
   'Arenas': 'Arenen',
   'Shop': 'Shop',

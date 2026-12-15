@@ -1,7 +1,17 @@
 /// The French texts of the bounty-hunting page, see `BountyHuntingPage`.
 const Map<String, String> frIntra = {
   'Bounty Hunting': 'Chasse aux primes',
-  'Shop & Arena': 'Boutique et arène',
+  'Filters': 'Filtres',
+  'Places': 'Lieux',
+  'Search range': 'Rayon de recherche',
+  'Where factions hand out bounty-hunting missions.':
+      'Là où les factions confient des missions de chasse aux primes.',
+  'Where the wanted ships of those missions are found.':
+      'Là où se trouvent les vaisseaux recherchés de ces missions.',
+  'Only Arenas with a Compromised Nav Beacon':
+      'Seulement les arènes avec une balise de navigation compromise',
+  'Many wanted ships gather at one.':
+      'De nombreux vaisseaux recherchés s’y rassemblent.',
   'Shops': 'Boutiques',
   'Arenas': 'Arènes',
   'Shop': 'Boutique',

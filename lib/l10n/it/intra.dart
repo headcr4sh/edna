@@ -1,7 +1,16 @@
 /// The Italian texts of the bounty-hunting page, see `BountyHuntingPage`.
 const Map<String, String> itIntra = {
   'Bounty Hunting': 'Caccia alle taglie',
-  'Shop & Arena': 'Shop e Arena',
+  'Filters': 'Filtri',
+  'Places': 'Luoghi',
+  'Search range': 'Raggio di ricerca',
+  'Where factions hand out bounty-hunting missions.':
+      'Dove le fazioni affidano missioni di caccia alle taglie.',
+  'Where the wanted ships of those missions are found.':
+      'Dove si trovano le navi ricercate di quelle missioni.',
+  'Only Arenas with a Compromised Nav Beacon':
+      'Solo Arene con un Compromised Nav Beacon',
+  'Many wanted ships gather at one.': 'Lì si radunano molte navi ricercate.',
   'Shops': 'Shop',
   'Arenas': 'Arene',
   'Shop': 'Shop',

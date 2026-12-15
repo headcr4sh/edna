@@ -6,6 +6,8 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/widgets/edna_panel.dart';
+import 'package:edna/widgets/hud_filter_panel.dart';
+import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
@@ -53,6 +55,8 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
   /// The search radius in light years, `null` for the whole galaxy.
   double? _range = 100;
   bool _requireCnb = false;
+  bool _filtersOpen = false;
+  final _query = TextEditingController();
 
   Future<List<IntraResult>>? _results;
 
@@ -104,121 +108,186 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
   });
 
   @override
-  Widget build(final BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return ListView(
-      key: const PageStorageKey('bounty-hunting'),
-      padding: const EdgeInsets.all(12),
-      children: [
-        EdnaPanel(
-          children: [
-            SegmentedButton<IntraMode>(
-              key: const ValueKey('intra-mode'),
-              segments: [
-                ButtonSegment(
-                  value: IntraMode.shopAndArena,
-                  label: Text(tr('Shop & Arena')),
-                ),
-                ButtonSegment(value: IntraMode.shop, label: Text(tr('Shops'))),
-                ButtonSegment(
-                  value: IntraMode.arena,
-                  label: Text(tr('Arenas')),
-                ),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (final s) => _change(() => _mode = s.first),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 16,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (widget.from != null)
-                  DropdownButton<double?>(
-                    key: const ValueKey('intra-range'),
-                    value: _range,
-                    items: [
-                      for (final r in _ranges)
-                        DropdownMenuItem(
-                          value: r,
-                          child: Text(
-                            r == null
-                                ? tr('Anywhere')
-                                : tr('Within {ly} ly', {'ly': r.round()}),
-                          ),
-                        ),
-                    ],
-                    onChanged: (final r) => _change(() => _range = r),
-                  ),
-                if (_mode != IntraMode.shop)
-                  FilterChip(
-                    key: const ValueKey('intra-cnb'),
-                    label: Text(tr('Compromised Nav Beacon')),
-                    selected: _requireCnb,
-                    onSelected: (final on) => _change(() => _requireCnb = on),
-                  ),
-              ],
-            ),
-            Text(
-              _searchedFrom == null
-                  ? tr('Your position is not known: the best places anywhere.')
-                  : tr('Around {system}, best first.', {
-                      'system': _searchedFrom!.name,
-                    }),
-              style: text.bodySmall,
-            ),
-          ],
-        ),
-        FutureBuilder<List<IntraResult>>(
-          future: _results,
-          builder: (final context, final snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            if (snapshot.hasError) {
-              return EdnaPanel(
-                children: [
-                  Text(
-                    tr('I.N.T.R.A. cannot be reached right now.'),
-                    key: const ValueKey('intra-error'),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(_search),
-                    child: Text(tr('Try again')),
-                  ),
-                ],
-              );
-            }
-            final results = snapshot.data ?? const [];
-            if (results.isEmpty) {
-              return EdnaPanel(
-                children: [Text(tr('Nothing found. Try a larger range.'))],
-              );
-            }
-            return Column(
-              children: [
-                for (final (i, r) in results.indexed)
-                  _ResultCard(
-                    key: ValueKey('intra-$i'),
-                    rank: i + 1,
-                    result: r,
-                  ),
-              ],
-            );
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  bool get _shops => _mode != IntraMode.arena;
+  bool get _arenas => _mode != IntraMode.shop;
+
+  /// Shops, Arenas or both: one of them always stays on.
+  void _show({final bool? shops, final bool? arenas}) {
+    final s = shops ?? _shops;
+    final a = arenas ?? _arenas;
+    _change(
+      () => _mode = s && a
+          ? IntraMode.shopAndArena
+          : s
+          ? IntraMode.shop
+          : IntraMode.arena,
+    );
+  }
+
+  List<Widget> _filters() => [
+    HudFilterSection(tr('Places')),
+    HudFilterToggle(
+      key: const ValueKey('intra-shops'),
+      label: tr('Shops'),
+      hint: tr('Where factions hand out bounty-hunting missions.'),
+      value: _shops,
+      onChanged: _shops && !_arenas ? null : (final on) => _show(shops: on),
+    ),
+    HudFilterToggle(
+      key: const ValueKey('intra-arenas'),
+      label: tr('Arenas'),
+      hint: tr('Where the wanted ships of those missions are found.'),
+      value: _arenas,
+      onChanged: _arenas && !_shops ? null : (final on) => _show(arenas: on),
+    ),
+    HudFilterToggle(
+      key: const ValueKey('intra-cnb'),
+      label: tr('Only Arenas with a Compromised Nav Beacon'),
+      hint: tr('Many wanted ships gather at one.'),
+      value: _arenas && _requireCnb,
+      onChanged: _arenas ? (final on) => _change(() => _requireCnb = on) : null,
+    ),
+    if (widget.from != null) ...[
+      HudFilterSection(tr('Search range')),
+      for (final r in _ranges)
+        HudFilterToggle(
+          key: ValueKey('intra-range-${r?.round() ?? 'any'}'),
+          label: r == null
+              ? tr('Anywhere')
+              : tr('Within {ly} ly', {'ly': r.round()}),
+          value: _range == r,
+          onChanged: (_) {
+            if (_range != r) _change(() => _range = r);
           },
         ),
+    ],
+  ];
+
+  @override
+  Widget build(final BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final query = _query.text.trim().toLowerCase();
+    bool matches(final IntraResult r) =>
+        query.isEmpty ||
+        [
+          ?r.shop?.name,
+          ?r.arena?.name,
+        ].any((final name) => name.toLowerCase().contains(query));
+    return Column(
+      children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            tr(
-              'Recommendations by I.N.T.R.A. ({url}), from data players '
-              'report through EDDN.',
-              {'url': intraUrl},
+          padding: HudSearch.padding,
+          child: Row(
+            spacing: HudSearch.gap,
+            children: [
+              Expanded(
+                child: HudSearchField(
+                  key: const ValueKey('intra-search'),
+                  controller: _query,
+                  hintText: tr('Search systems'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              HudToolButton(
+                key: const ValueKey('intra-filters'),
+                icon: Icons.filter_list,
+                tooltip: tr('Filters'),
+                onPressed: () => setState(() => _filtersOpen = !_filtersOpen),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: HudFilterOverlay(
+            open: _filtersOpen,
+            filters: _filters(),
+            onClose: () => setState(() => _filtersOpen = false),
+            child: ListView(
+              key: const PageStorageKey('bounty-hunting'),
+              padding: const EdgeInsets.all(12),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    _searchedFrom == null
+                        ? tr(
+                            'Your position is not known: the best places '
+                            'anywhere.',
+                          )
+                        : tr('Around {system}, best first.', {
+                            'system': _searchedFrom!.name,
+                          }),
+                    style: text.bodySmall,
+                  ),
+                ),
+                FutureBuilder<List<IntraResult>>(
+                  future: _results,
+                  builder: (final context, final snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    if (snapshot.hasError) {
+                      return EdnaPanel(
+                        children: [
+                          Text(
+                            tr('I.N.T.R.A. cannot be reached right now.'),
+                            key: const ValueKey('intra-error'),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(_search),
+                            child: Text(tr('Try again')),
+                          ),
+                        ],
+                      );
+                    }
+                    final results = snapshot.data ?? const [];
+                    if (results.isEmpty) {
+                      return EdnaPanel(
+                        children: [
+                          Text(tr('Nothing found. Try a larger range.')),
+                        ],
+                      );
+                    }
+                    final shown = [
+                      for (final (i, r) in results.indexed)
+                        if (matches(r)) (i, r),
+                    ];
+                    if (shown.isEmpty) {
+                      return EdnaPanel(children: [Text(tr('No matches'))]);
+                    }
+                    return Column(
+                      children: [
+                        for (final (i, r) in shown)
+                          _ResultCard(
+                            key: ValueKey('intra-$i'),
+                            rank: i + 1,
+                            result: r,
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    tr(
+                      'Recommendations by I.N.T.R.A. ({url}), from data '
+                      'players report through EDDN.',
+                      {'url': intraUrl},
+                    ),
+                    style: text.bodySmall,
+                  ),
+                ),
+              ],
             ),
-            style: text.bodySmall,
           ),
         ),
       ],

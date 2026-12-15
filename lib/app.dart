@@ -755,6 +755,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     // Only a server chooses the colours; clients take its.
     if (_isServer) HudColors().scheme = settings.hudScheme;
     HudFx.enabled.value = settings.hudEffects;
+    HudFx.ambient.value = settings.hudAmbient;
     unawaited(LogStore.instance.limitTo(settings.logMaxBytes));
     final timesChanged = timeDisplay != settings.timeDisplay;
     timeDisplay = settings.timeDisplay;

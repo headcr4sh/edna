@@ -382,6 +382,8 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.language_outlined),
             title: tr('Language'),
             description: Text(tr('Choose the app display language')),
+            // Wide enough for "Device settings (…)" in every language.
+            trailingWidth: 280,
             // The language code chosen, '' to follow the device.
             trailing: _PreferenceDropdown<String>(
               key: const ValueKey('language-dropdown'),
@@ -516,6 +518,25 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: (final bool enabled) => setState(() {
                 _settings.hudEffects = enabled;
               }),
+            ),
+          ),
+          _SettingTile(
+            leading: const Icon(Icons.blur_linear),
+            title: tr('Scan lines and running light'),
+            description: Text(
+              tr(
+                'Scan lines over the backdrop and light running along the '
+                'rules and round the emblem. Only with HUD Effects on.',
+              ),
+            ),
+            trailing: HudToggle(
+              key: const ValueKey('hud-ambient'),
+              value: _settings.hudEffects && _settings.hudAmbient,
+              onChanged: _settings.hudEffects
+                  ? (final bool enabled) => setState(() {
+                      _settings.hudAmbient = enabled;
+                    })
+                  : null,
             ),
           ),
         ],

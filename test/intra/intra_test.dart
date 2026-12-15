@@ -124,13 +124,30 @@ void main() {
     expect(find.text('Arena: Uluri'), findsOneWidget);
     expect(find.text('Hazardous RES  ·  1  ·  651 ls'), findsOneWidget);
 
-    // Arenas only, with a Compromised Nav Beacon.
-    await tester.tap(find.text('Arenas'));
+    // The search narrows what is shown, without asking again.
+    await tester.enterText(find.byKey(const ValueKey('intra-search')), 'ulu');
+    await tester.pumpAndSettle();
+    expect(find.text('Arena: Uluri'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('intra-search')), 'xyz');
+    await tester.pumpAndSettle();
+    expect(find.text('Arena: Uluri'), findsNothing);
+    expect(find.text('No matches'), findsOneWidget);
+    expect(asked, hasLength(1));
+
+    // Arenas only, with a Compromised Nav Beacon, from the filters.
+    await tester.tap(find.byKey(const ValueKey('intra-filters')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('intra-shops')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('intra-cnb')));
     await tester.pumpAndSettle();
     expect(asked.last.containsKey('shop'), isFalse);
     expect(asked.last['arena'], {'cnb4': 1});
+
+    // Arenas, now alone, cannot be turned off too.
+    await tester.tap(find.byKey(const ValueKey('intra-arenas')));
+    await tester.pumpAndSettle();
+    expect(asked.last.containsKey('shop'), isFalse);
   });
 
   testWidgets('the page says when I.N.T.R.A. cannot be reached', (

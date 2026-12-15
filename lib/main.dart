@@ -86,6 +86,7 @@ Future<Widget> _start(
   );
   TrLocale.language = settings.locale?.languageCode;
   HudFx.enabled.value = settings.hudEffects;
+  HudFx.ambient.value = settings.hudAmbient;
   final local = !kIsWeb && settings.mode == EdnaAppMode.server;
   if (local) {
     HudColors().scheme = settings.hudScheme;

@@ -288,62 +288,95 @@ class EdnaDrawerHeader extends StatelessWidget {
         ),
       ],
     ),
-    child: Row(
+    child: Stack(
+      clipBehavior: Clip.none,
       children: [
-        EliteEmblem(size: 72, color: EdnaTheme.orange),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // One line across the room beside the emblem, as large as it
-              // fits: the notice below keeps its room.
-              Flexible(
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FittedBox(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'E.D.N.A.',
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontFamily: EdnaTheme.fontFamily,
-                        fontSize: 24,
-                        letterSpacing: 2,
-                        color: EdnaTheme.orange,
-                        shadows: HudFx.textBloom(EdnaTheme.orange),
-                      ),
+        // The upper left, where the emblem and the name are, shaded: dark in
+        // the corner, fading out towards the right and the bottom with no
+        // edge, so that they stand out of the lit header. Over the whole
+        // header, its padding too.
+        Positioned(
+          left: -16,
+          top: -16,
+          right: -16,
+          bottom: -16,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.topLeft,
+                  radius: 2.6,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.65),
+                    Colors.black.withValues(alpha: 0.45),
+                    Colors.black.withValues(alpha: 0),
+                  ],
+                  stops: const [0, 0.45, 1],
+                ),
+              ),
+            ),
+          ),
+        ),
+        _content(),
+      ],
+    ),
+  );
+
+  Widget _content() => Row(
+    children: [
+      EliteEmblem(size: 72, color: EdnaTheme.orange),
+      const SizedBox(width: 16),
+      Expanded(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // One line across the room beside the emblem, as large as it
+            // fits: the notice below keeps its room.
+            Flexible(
+              child: SizedBox(
+                width: double.infinity,
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'E.D.N.A.',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: EdnaTheme.fontFamily,
+                      fontSize: 24,
+                      letterSpacing: 2,
+                      color: EdnaTheme.orange,
+                      shadows: HudFx.textBloom(EdnaTheme.orange),
                     ),
                   ),
                 ),
               ),
-              SizedBox(
-                height: _noticeHeight,
-                child: notice != null
-                    ? _notice(notice!, noticeDetail)
-                    : ListenableBuilder(
-                        listenable: ServiceHealth.instance,
-                        builder: (final context, _) {
-                          final down = ServiceHealth.instance.troubles.keys;
-                          return down.isEmpty
-                              ? const SizedBox.shrink()
-                              : _notice(
-                                  tr('Not answering: {services}', {
-                                    'services': [
-                                      for (final s in down) s.label,
-                                    ].join(', '),
-                                  }),
-                                  tr('See Status & information'),
-                                );
-                        },
-                      ),
-              ),
-            ],
-          ),
+            ),
+            SizedBox(
+              height: _noticeHeight,
+              child: notice != null
+                  ? _notice(notice!, noticeDetail)
+                  : ListenableBuilder(
+                      listenable: ServiceHealth.instance,
+                      builder: (final context, _) {
+                        final down = ServiceHealth.instance.troubles.keys;
+                        return down.isEmpty
+                            ? const SizedBox.shrink()
+                            : _notice(
+                                tr('Not answering: {services}', {
+                                  'services': [
+                                    for (final s in down) s.label,
+                                  ].join(', '),
+                                }),
+                                tr('See Status & information'),
+                              );
+                      },
+                    ),
+            ),
+          ],
         ),
-      ],
-    ),
+      ),
+    ],
   );
 
   Widget _notice(final String text, final String? detail) {

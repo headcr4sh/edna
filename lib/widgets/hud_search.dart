@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// sits in the same place and looks the same: comms, galaxy map, locker, ...
 abstract final class HudSearch {
   /// The height of the field and of the [HudToolButton]s next to it.
-  static const double height = 48;
+  static const double height = 40;
 
   /// Around the search bar at the top of a page.
   static const EdgeInsets padding = EdgeInsets.fromLTRB(12, 12, 12, 4);
@@ -59,7 +59,6 @@ class HudSearchField extends StatelessWidget {
       textAlignVertical: TextAlignVertical.center,
       decoration: InputDecoration(
         hintText: hintText,
-        isDense: true,
         filled: true,
         fillColor: HudSearch.fill,
         hoverColor: accent.withValues(alpha: 0.06),
@@ -153,7 +152,6 @@ class HudDropdown<T> extends StatelessWidget {
       dropdownColor: EdnaTheme.panelBg,
       iconEnabledColor: accent,
       decoration: InputDecoration(
-        isDense: true,
         filled: true,
         fillColor: HudSearch.fill,
         hoverColor: accent.withValues(alpha: 0.06),

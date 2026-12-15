@@ -23,6 +23,7 @@ const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appHudEffectsKey = 'app.hudEffects';
+const _appHudAmbientKey = 'app.hudAmbient';
 const _inputX52DisplayKey = 'input.x52Display';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
@@ -77,6 +78,7 @@ const settingsPreferenceKeys = {
   _appModeKey,
   _appJournalDirOverrideKey,
   _appHudEffectsKey,
+  _appHudAmbientKey,
   _inputX52DisplayKey,
   _convertScreenshotsKey,
   _screenshotFormatKey,
@@ -389,6 +391,31 @@ class EdnaAppSettings with ChangeNotifier {
   set hudEffects(final bool enabled) {
     _preferences
         .setBool(_appHudEffectsKey, enabled)
+        .then(
+          (_) {
+            notifyListeners();
+            return true;
+          },
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
+  }
+
+  /// Whether, with [hudEffects], the scan lines and the light running along
+  /// the rules and round the emblem are shown too. On until the player says
+  /// otherwise.
+  bool get hudAmbient =>
+      _isInitialized ? _preferences.getBool(_appHudAmbientKey) ?? true : true;
+
+  set hudAmbient(final bool enabled) {
+    _preferences
+        .setBool(_appHudAmbientKey, enabled)
         .then(
           (_) {
             notifyListeners();

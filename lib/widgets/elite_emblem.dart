@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 /// different light, so that they stand apart; now and then a beam of light
 /// goes round the emblem once, like the sweep of a scanner, lighting each
 /// part as it passes. Still, they only hold their light, see
-/// [HudFx.animate].
+/// [HudFx.animateAmbient].
 class EliteEmblem extends StatefulWidget {
   const EliteEmblem({super.key, required this.size, required this.color});
 
@@ -32,7 +32,7 @@ class _EliteEmblemState extends State<EliteEmblem>
   @override
   void initState() {
     super.initState();
-    HudFx.enabled.addListener(_update);
+    HudFx.changes.addListener(_update);
   }
 
   @override
@@ -43,7 +43,7 @@ class _EliteEmblemState extends State<EliteEmblem>
 
   void _update() {
     if (!mounted) return;
-    if (HudFx.animate(context)) {
+    if (HudFx.animateAmbient(context)) {
       if (!_wave.isAnimating) _wave.repeat();
     } else {
       _wave
@@ -54,7 +54,7 @@ class _EliteEmblemState extends State<EliteEmblem>
 
   @override
   void dispose() {
-    HudFx.enabled.removeListener(_update);
+    HudFx.changes.removeListener(_update);
     _wave.dispose();
     super.dispose();
   }

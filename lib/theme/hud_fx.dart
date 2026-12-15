@@ -18,10 +18,26 @@ abstract final class HudFx {
   /// screen to settle, which a breathing backdrop never does.
   static bool still = false;
 
+  /// Whether, with [enabled], the scan lines over the backdrop and the light
+  /// running along the rules and round the emblem are shown too: some
+  /// players want the HUD lit, but not these.
+  static final ValueNotifier<bool> ambient = ValueNotifier<bool>(true);
+
+  /// Tells when [enabled] or [ambient] change.
+  static final Listenable changes = Listenable.merge([enabled, ambient]);
+
   /// Whether to animate in [context]: [enabled] and the system does not ask
   /// for less motion.
   static bool animate(final BuildContext context) =>
       enabled.value && !still && !MediaQuery.disableAnimationsOf(context);
+
+  /// Whether the scan lines are drawn: [enabled] and [ambient].
+  static bool get scanLines => enabled.value && ambient.value;
+
+  /// Whether light runs along the rules and round the emblem in [context]:
+  /// [animate] and [ambient].
+  static bool animateAmbient(final BuildContext context) =>
+      ambient.value && animate(context);
 
   /// The bloom of a lit element of the colour [color]: a tight bright core
   /// and a wide soft halo.
@@ -126,7 +142,7 @@ class _HudBackdropState extends State<HudBackdrop>
   @override
   void initState() {
     super.initState();
-    HudFx.enabled.addListener(_update);
+    HudFx.changes.addListener(_update);
   }
 
   @override
@@ -136,12 +152,15 @@ class _HudBackdropState extends State<HudBackdrop>
   }
 
   void _update() {
-    if (mounted) _clock.running = HudFx.animate(context);
+    if (!mounted) return;
+    _clock.running = HudFx.animate(context);
+    // The scan lines and the sweeping band come and go with [HudFx.ambient].
+    setState(() {});
   }
 
   @override
   void dispose() {
-    HudFx.enabled.removeListener(_update);
+    HudFx.changes.removeListener(_update);
     _clock.dispose();
     super.dispose();
   }
@@ -157,11 +176,20 @@ class _HudBackdropState extends State<HudBackdrop>
             children: [
               // What does not move, painted once.
               RepaintBoundary(
-                child: CustomPaint(painter: _StaticHolo(widget.accent)),
+                child: CustomPaint(
+                  painter: _StaticHolo(
+                    widget.accent,
+                    scanLines: HudFx.scanLines,
+                  ),
+                ),
               ),
               RepaintBoundary(
                 child: CustomPaint(
-                  painter: _AmbientHolo(widget.accent, _clock),
+                  painter: _AmbientHolo(
+                    widget.accent,
+                    _clock,
+                    sweep: HudFx.ambient.value,
+                  ),
                 ),
               ),
             ],
@@ -177,9 +205,10 @@ const Color _deep = Color(0xFF050404);
 const Color _black = Color(0xFF070605);
 
 class _StaticHolo extends CustomPainter {
-  const _StaticHolo(this.accent);
+  const _StaticHolo(this.accent, {required this.scanLines});
 
   final Color accent;
+  final bool scanLines;
 
   @override
   void paint(final Canvas canvas, final Size size) {
@@ -206,6 +235,7 @@ class _StaticHolo extends CustomPainter {
           ..drawLine(Offset(x, y - 4), Offset(x, y + 4), cross);
       }
     }
+    if (!scanLines) return;
     // Scan lines.
     final scan = Paint()
       ..color = Colors.black.withValues(alpha: 0.18)
@@ -216,14 +246,19 @@ class _StaticHolo extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(final _StaticHolo old) => old.accent != accent;
+  bool shouldRepaint(final _StaticHolo old) =>
+      old.accent != accent || old.scanLines != scanLines;
 }
 
 class _AmbientHolo extends CustomPainter {
-  _AmbientHolo(this.accent, this.clock) : super(repaint: clock);
+  _AmbientHolo(this.accent, this.clock, {required this.sweep})
+    : super(repaint: clock);
 
   final Color accent;
   final _AmbientClock clock;
+
+  /// Whether the band of light sweeps down now and then.
+  final bool sweep;
 
   /// The stars: x and y from 0 to 1, size and phase of the twinkle.
   static final List<(double, double, double, double)> _stars = () {
@@ -276,7 +311,7 @@ class _AmbientHolo extends CustomPainter {
     // The band of light refreshing the hologram: every 9 s it runs down.
     const period = 9.0;
     final p = (t % period) / 3.2; // runs for 3.2 s, then rests
-    if (clock.moving && p <= 1) {
+    if (sweep && clock.moving && p <= 1) {
       final y = -80 + (size.height + 160) * Curves.easeInOut.transform(p);
       final band = Rect.fromLTWH(0, y - 80, size.width, 160);
       canvas.drawRect(
@@ -320,7 +355,7 @@ class _AmbientHolo extends CustomPainter {
 
   @override
   bool shouldRepaint(final _AmbientHolo old) =>
-      old.accent != accent || old.clock != clock;
+      old.accent != accent || old.clock != clock || old.sweep != sweep;
 }
 
 /// Brings [child] up like a hologram of the cockpit: a bright line of light
@@ -690,7 +725,7 @@ class _HudAppBarState extends State<HudAppBar>
   @override
   void initState() {
     super.initState();
-    HudFx.enabled.addListener(_update);
+    HudFx.changes.addListener(_update);
   }
 
   @override
@@ -701,7 +736,7 @@ class _HudAppBarState extends State<HudAppBar>
 
   void _update() {
     if (!mounted) return;
-    if (HudFx.animate(context)) {
+    if (HudFx.animateAmbient(context)) {
       if (!_pulse.isAnimating) _pulse.repeat();
     } else {
       // Repaints the rule without the pulse, rather than freezing it.
@@ -713,7 +748,7 @@ class _HudAppBarState extends State<HudAppBar>
 
   @override
   void dispose() {
-    HudFx.enabled.removeListener(_update);
+    HudFx.changes.removeListener(_update);
     _pulse.dispose();
     super.dispose();
   }
@@ -849,7 +884,7 @@ class _LitRule extends CustomPainter {
 /// A short upright rule between groups of controls, e.g. in the app bar: a
 /// faint lit line, fading out at its ends, down which a glint of light runs
 /// now and then - like the [_LitRule] below the bar, and only while
-/// [HudFx.animate].
+/// [HudFx.animateAmbient].
 class HudVerticalRule extends StatefulWidget {
   const HudVerticalRule({super.key, this.height = 24, this.gap = 8});
 
@@ -872,7 +907,7 @@ class _HudVerticalRuleState extends State<HudVerticalRule>
   @override
   void initState() {
     super.initState();
-    HudFx.enabled.addListener(_update);
+    HudFx.changes.addListener(_update);
   }
 
   @override
@@ -883,7 +918,7 @@ class _HudVerticalRuleState extends State<HudVerticalRule>
 
   void _update() {
     if (!mounted) return;
-    if (HudFx.animate(context)) {
+    if (HudFx.animateAmbient(context)) {
       if (!_glint.isAnimating) _glint.repeat();
     } else {
       _glint
@@ -894,7 +929,7 @@ class _HudVerticalRuleState extends State<HudVerticalRule>
 
   @override
   void dispose() {
-    HudFx.enabled.removeListener(_update);
+    HudFx.changes.removeListener(_update);
     _glint.dispose();
     super.dispose();
   }

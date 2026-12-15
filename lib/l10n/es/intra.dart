@@ -1,7 +1,16 @@
 /// The Spanish texts of the bounty-hunting page, see `BountyHuntingPage`.
 const Map<String, String> esIntra = {
   'Bounty Hunting': 'Caza de recompensas',
-  'Shop & Arena': 'Tienda y arena',
+  'Filters': 'Filtros',
+  'Places': 'Lugares',
+  'Search range': 'Radio de búsqueda',
+  'Where factions hand out bounty-hunting missions.':
+      'Donde las facciones dan misiones de caza de recompensas.',
+  'Where the wanted ships of those missions are found.':
+      'Donde se encuentran las naves buscadas de esas misiones.',
+  'Only Arenas with a Compromised Nav Beacon':
+      'Solo arenas con una baliza de navegación comprometida',
+  'Many wanted ships gather at one.': 'Allí se reúnen muchas naves buscadas.',
   'Shops': 'Tiendas',
   'Arenas': 'Arenas',
   'Shop': 'Tienda',

@@ -1,10 +1,23 @@
-/* The look of the app: black, the orange of the HUD, Oxanium, panels with
-   corner brackets. See lib/theme/edna_theme.dart and lib/theme/hud_fx.dart. */
+/* The look of the app, taken from its theme: see lib/theme/edna_theme.dart
+   (colours, lines, fonts) and lib/theme/hud_fx.dart (backdrop, glow).
+   Square tiles lit in the HUD colour, 1px lines, Aldrich for headings,
+   tabs and buttons, Sintony for text - as in the app. */
 
 @font-face {
-  font-family: "Oxanium";
-  src: url("assets/fonts/Oxanium.ttf") format("truetype");
-  font-weight: 200 800;
+  font-family: "Aldrich";
+  src: url("assets/fonts/Aldrich-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Sintony";
+  src: url("assets/fonts/Sintony-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Sintony";
+  src: url("assets/fonts/Sintony-Bold.ttf") format("truetype");
+  font-weight: 700;
   font-display: swap;
 }
 
@@ -14,7 +27,22 @@
   --hud-dim: rgba(255, 113, 0, 0.85);
   --hud-faint: rgba(255, 113, 0, 0.18);
   --bg: #070605;
+  --deep: #050404;
   --panel: #0e0b09;
+  /* EdnaTheme: panelBorder (frames), rule (dividers), headingRule. */
+  --frame: rgba(255, 113, 0, 0.55);
+  --rule: rgba(255, 113, 0, 0.32);
+  --heading-rule: rgba(255, 113, 0, 0.7);
+  /* EdnaTheme.line, strongLine, stripe. */
+  --line: 1px;
+  --strong-line: 2px;
+  --stripe: 3px;
+  /* HudFx.textBloom and HudFx.bloom. */
+  --text-bloom: 0 0 4px rgba(255, 113, 0, 0.7), 0 0 14px rgba(255, 113, 0, 0.35);
+  --bloom: 0 0 6px rgba(255, 113, 0, 0.45), 0 0 18px 1px rgba(255, 113, 0, 0.22);
+  /* HudBorder: the light of a tile, a little brighter at the top. */
+  --tile: linear-gradient(180deg, rgba(255, 113, 0, 0.13), rgba(255, 113, 0, 0.07)), rgba(14, 11, 9, 0.78);
+  --heading: "Aldrich", system-ui, sans-serif;
   --text: rgba(255, 255, 255, 0.95);
   --text-dim: rgba(255, 255, 255, 0.7);
   --ok: #4cd964;
@@ -24,58 +52,73 @@
 
 * { box-sizing: border-box; }
 
-/* Oxanium is narrow: a larger base size than the browser's 16px, which
-   keeps following the reader's own setting. */
-html { font-size: 112.5%; }
+/* Sintony, slightly larger than the browser's 16px, which keeps following
+   the reader's own setting. */
+html { font-size: 106.25%; }
 
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
 
 /* Keyboard focus, clearly visible on the dark background. */
-:focus-visible { outline: 2px solid var(--hud); outline-offset: 3px; }
+:focus-visible { outline: var(--strong-line) solid var(--hud); outline-offset: 3px; }
 .btn:focus-visible { outline-color: #fff; }
 
 /* Visible only when it has the focus: straight to the content. */
 .skip {
   position: absolute; left: 8px; top: -60px; z-index: 20;
-  padding: 10px 16px; background: var(--hud); color: #000; font-weight: 700;
+  padding: 10px 16px; background: var(--hud); color: #000; font-family: var(--heading);
 }
 .skip:focus { top: 8px; }
 
 /* Anchors land below the sticky top bar. */
 [id] { scroll-margin-top: 76px; }
 
+/* The backdrop of the app (HudBackdrop): an even light of the HUD colour,
+   the grid of the galaxy map with small crosses where its lines meet, faint
+   stars, scan lines and a canopy darker towards the bottom. Nothing round:
+   round glows would sit on the page like stains. */
 body {
   margin: 0;
-  background: var(--bg);
+  background-color: var(--deep);
   color: var(--text);
-  font-family: "Oxanium", system-ui, sans-serif;
+  font-family: "Sintony", system-ui, sans-serif;
   line-height: 1.6;
-  letter-spacing: 0.01em;
-  /* A faint starfield and the glow of the HUD, like the backdrop of the app. */
   background-image:
-    radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.35), transparent),
-    radial-gradient(1px 1px at 72% 34%, rgba(255,255,255,.25), transparent),
-    radial-gradient(1px 1px at 38% 76%, rgba(255,255,255,.3), transparent),
-    radial-gradient(1px 1px at 88% 82%, rgba(255,255,255,.2), transparent),
-    radial-gradient(ellipse at 50% -10%, rgba(255,113,0,.16), transparent 60%);
+    linear-gradient(0deg, rgba(0,0,0,.28), rgba(0,0,0,.08) 18%, transparent 30%),
+    repeating-linear-gradient(180deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px),
+    radial-gradient(1px 1px at 12% 18%, rgba(255,240,230,.3), transparent),
+    radial-gradient(1px 1px at 72% 34%, rgba(255,240,230,.22), transparent),
+    radial-gradient(1px 1px at 38% 76%, rgba(255,240,230,.26), transparent),
+    radial-gradient(1px 1px at 88% 82%, rgba(255,240,230,.18), transparent),
+    linear-gradient(90deg, rgba(255,113,0,.07) 0 8px, transparent 8px) -4px 0 / 128px 1px,
+    linear-gradient(180deg, rgba(255,113,0,.07) 0 8px, transparent 8px) 0 -4px / 1px 128px,
+    linear-gradient(90deg, rgba(255,113,0,.045) 0 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(180deg, rgba(255,113,0,.045) 0 1px, transparent 1px) 0 0 / 64px 64px,
+    linear-gradient(180deg, rgba(255,113,0,.06), rgba(255,113,0,.04));
   background-attachment: fixed;
 }
 
 a { color: var(--hud); }
-a:hover { text-shadow: 0 0 8px var(--hud); }
+a:hover { text-shadow: var(--text-bloom); }
 
+/* As the app heads its pages and panels: Aldrich in capitals, lit, over a
+   thin rule. Aldrich has one weight: never made bold. */
 h1, h2, h3 {
   color: var(--hud);
+  font-family: var(--heading);
+  font-weight: 400;
   text-transform: uppercase;
-  letter-spacing: 0.18em;
-  font-weight: 700;
-  text-shadow: 0 0 12px rgba(255, 113, 0, 0.45);
+  letter-spacing: 0.06em;
+  text-shadow: var(--text-bloom);
   margin: 0 0 0.6em;
 }
-h2 { font-size: clamp(1.3rem, 2.4vw, 1.8rem); }
-h3 { font-size: 1rem; letter-spacing: 0.12em; }
+h2 {
+  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  padding-bottom: 6px;
+  border-bottom: var(--line) solid var(--heading-rule);
+}
+h3 { font-size: 1rem; letter-spacing: 0.05em; }
 h3.spaced { margin-top: 36px; }
 
 .wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
@@ -83,25 +126,30 @@ h3.spaced { margin-top: 36px; }
 /* Top bar, like the app bar of E.D.N.A. */
 .topbar {
   position: sticky; top: 0; z-index: 10;
-  background: rgba(7, 6, 5, 0.92);
-  border-bottom: 1px solid var(--hud);
-  box-shadow: 0 2px 14px rgba(255, 113, 0, 0.25);
+  /* Dark glass over the backdrop; the lit rule below is its only edge. */
+  background: linear-gradient(180deg, rgba(0,0,0,.82), rgba(0,0,0,.7));
+  border-bottom: var(--line) solid var(--heading-rule);
+  box-shadow: 0 1px 8px rgba(255, 113, 0, 0.3);
   backdrop-filter: blur(6px);
 }
 .topbar .wrap { display: flex; align-items: center; gap: 16px; height: 60px; }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
 .brand img {
   width: 38px; height: 38px; border-radius: 50%;
-  box-shadow: 0 0 12px rgba(255, 113, 0, 0.6);
-  border: 1px solid var(--hud);
+  border: var(--line) solid var(--hud);
 }
-.brand span { font-weight: 700; letter-spacing: 0.3em; color: var(--hud); }
+.brand span {
+  font-family: var(--heading); letter-spacing: 0.1em; font-size: 1.2rem;
+  color: var(--hud); text-shadow: var(--text-bloom);
+}
 .topbar nav { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; }
 .topbar nav a {
   text-decoration: none; text-transform: uppercase; font-size: 0.85rem;
-  letter-spacing: 0.12em; padding: 10px 10px; color: var(--text-dim);
+  font-family: var(--heading); letter-spacing: 0.05em; padding: 8px 10px;
+  color: var(--hud-dim);
 }
-.topbar nav a:hover { color: var(--hud); }
+/* As the buttons of the cockpit: lit when pointed at. */
+.topbar nav a:hover { background: var(--hud); color: #000; text-shadow: none; }
 /* Narrow screens: the sections in a row of their own, scrolled sideways
    rather than hidden. */
 @media (max-width: 860px) {
@@ -115,43 +163,39 @@ h3.spaced { margin-top: 36px; }
 
 /* Hero */
 .hero { padding: 48px 0 24px; text-align: center; }
-.hero h1 { font-size: clamp(2.2rem, 6vw, 4rem); letter-spacing: 0.35em; margin-bottom: 0.1em; }
+.hero h1 { font-size: clamp(2.2rem, 6vw, 4rem); letter-spacing: 0.12em; margin-bottom: 0.1em; }
 .hero .tagline {
-  text-transform: uppercase; letter-spacing: 0.25em; color: var(--hud-dim);
+  font-family: var(--heading);
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--hud-dim);
   font-size: clamp(0.9rem, 1.6vw, 1.05rem); margin: 0 0 8px;
 }
 .hero .lead { max-width: 760px; margin: 0 auto 24px; color: var(--text-dim); font-size: 1.1rem; }
 .cockpit { width: 100%; height: auto; display: block; margin: 12px auto 0; max-width: 1400px; }
 .cockpit-note { color: var(--text-dim); font-size: 0.9rem; margin-top: 6px; }
 
-/* Buttons, like the HUD buttons of the app */
+/* Buttons, as the app draws them: square, framed in the HUD colour, filled
+   with it when pointed at, the lettering going dark. */
 .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 8px 0 12px; }
 .btn {
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 12px 22px; text-decoration: none; text-transform: uppercase;
-  letter-spacing: 0.14em; font-weight: 700; font-size: 0.9rem;
-  border: 1px solid var(--hud); color: var(--hud); background: var(--hud-faint);
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-  transition: background .15s, color .15s;
+  padding: 11px 22px; text-decoration: none; text-transform: uppercase;
+  font-family: var(--heading); letter-spacing: 0.05em; font-size: 0.95rem;
+  border: var(--line) solid var(--hud); color: var(--hud);
+  background: rgba(255, 113, 0, 0.15);
+  transition: background .15s, color .15s, box-shadow .15s;
 }
-.btn:hover { background: var(--hud); color: #000; text-shadow: none; }
-.btn.primary { background: var(--hud); color: #000; box-shadow: 0 0 18px rgba(255,113,0,.5); }
-.btn.primary:hover { background: #ff8a2b; }
+.btn:hover { background: var(--hud); color: #000; text-shadow: none; box-shadow: 0 0 6px rgba(255,113,0,.8); }
+.btn.primary { background: var(--hud); color: #000; }
+.btn.primary:hover { background: #ff8d40; }
 
-/* Panels with the corner brackets of the app */
+/* Panels, as the tiles of the app: square, lit in the HUD colour, without
+   a frame. Their heading in capitals over a thin rule. */
 .panel {
   position: relative;
-  background: linear-gradient(180deg, rgba(255,113,0,.10), rgba(255,113,0,.02) 40%), var(--panel);
-  border: 1px solid rgba(255, 113, 0, 0.45);
-  padding: 20px 22px;
-  box-shadow: inset 0 0 24px rgba(255, 113, 0, 0.06);
+  background: var(--tile);
+  padding: 18px 20px;
 }
-.panel::before, .panel::after {
-  content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--hud);
-}
-.panel::before { top: -2px; right: -2px; border-left: 0; border-bottom: 0; }
-.panel::after { bottom: -2px; left: -2px; border-right: 0; border-top: 0; }
-.panel h3 { border-left: 3px solid var(--hud); padding-left: 10px; }
+.panel h3 { padding-bottom: 4px; border-bottom: var(--line) solid var(--heading-rule); }
 .panel p { margin: 0; color: var(--text-dim); }
 
 section { padding: 56px 0; }
@@ -160,23 +204,27 @@ section > .wrap > p.intro { color: var(--text-dim); max-width: 800px; margin-top
 .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 
 /* Fitting in */
-.fit-in { border-color: var(--hud); }
 .fit-in .principles { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-top: 18px; }
-.fit-in .principles div { border-top: 1px solid var(--hud-faint); padding-top: 10px; }
-.fit-in .principles strong { color: var(--hud); text-transform: uppercase; letter-spacing: .1em; font-size: .9rem; }
+.fit-in .principles div { border-top: var(--line) solid var(--rule); padding-top: 10px; }
+.fit-in .principles strong {
+  color: var(--hud); text-transform: uppercase; font-family: var(--heading);
+  font-weight: 400; letter-spacing: .05em; font-size: .9rem;
+}
 
 /* Screenshot viewer: one device at a time, one screenshot at a time. */
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; }
+/* As the tabs of the app's settings: framed glass, the chosen one lit. */
 .tabs button {
-  font: inherit; cursor: pointer; text-transform: uppercase; letter-spacing: 0.14em;
-  font-size: 0.85rem; padding: 10px 14px; color: var(--hud); background: transparent;
-  border: 1px solid rgba(255,113,0,.5);
+  font: inherit; font-family: var(--heading); cursor: pointer; text-transform: uppercase;
+  letter-spacing: 0.05em; font-size: 0.85rem; padding: 9px 14px; color: var(--hud-dim);
+  background: rgba(14, 11, 9, 0.82); border: var(--line) solid var(--frame);
 }
-.tabs button[aria-pressed="true"] { background: var(--hud); color: #000; font-weight: 700; }
+.tabs button:hover { color: var(--hud); border-color: var(--hud); }
+.tabs button[aria-pressed="true"] { background: var(--hud); color: #000; border-color: var(--hud); }
 .carousel { position: relative; }
 .carousel .track {
   display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
-  border: 1px solid rgba(255,113,0,.4); background: #000;
+  border: var(--line) solid var(--frame); background: #000;
 }
 .carousel .track::-webkit-scrollbar { display: none; }
 .carousel figure {
@@ -188,12 +236,13 @@ section > .wrap > p.intro { color: var(--text-dim); max-width: 800px; margin-top
 /* Portrait screens: not taller than a landscape one. */
 .carousel.tablet_portrait img, .carousel.phone_portrait img { max-height: min(70vh, 640px); }
 .carousel figcaption {
-  font-size: .85rem; text-transform: uppercase; letter-spacing: .14em; color: var(--hud); margin-top: 8px;
+  font-family: var(--heading); font-size: .85rem; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--hud); margin-top: 8px;
 }
 .carousel .nav {
   position: absolute; top: 50%; transform: translateY(-50%); z-index: 1;
   width: 44px; height: 64px; font: inherit; font-size: 2rem; line-height: 1; cursor: pointer;
-  color: var(--hud); background: rgba(7, 6, 5, .8); border: 1px solid var(--hud);
+  color: var(--hud); background: rgba(7, 6, 5, .8); border: var(--line) solid var(--frame);
 }
 .carousel .nav:hover { background: var(--hud); color: #000; }
 .carousel .prev { left: 6px; }
@@ -201,36 +250,36 @@ section > .wrap > p.intro { color: var(--text-dim); max-width: 800px; margin-top
 .dots { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
 .dots button {
   width: 28px; height: 6px; padding: 0; cursor: pointer;
-  background: var(--hud-faint); border: 1px solid rgba(255,113,0,.5);
+  background: var(--hud-faint); border: var(--line) solid var(--frame);
 }
-.dots button[aria-current="true"] { background: var(--hud); box-shadow: 0 0 8px rgba(255,113,0,.6); }
+.dots button[aria-current="true"] { background: var(--hud); box-shadow: var(--bloom); }
 
 /* Full size view */
 dialog.lightbox {
-  border: 1px solid var(--hud); background: #000; padding: 0; max-width: 96vw; max-height: 94vh;
-  box-shadow: 0 0 40px rgba(255,113,0,.35);
+  border: var(--line) solid var(--hud); background: #000; padding: 0; max-width: 96vw; max-height: 94vh;
 }
 dialog.lightbox::backdrop { background: rgba(0,0,0,.85); }
 dialog.lightbox img { display: block; max-width: 96vw; max-height: 94vh; width: auto; height: auto; }
 dialog.lightbox .close {
-  position: absolute; top: 8px; right: 8px; font: inherit; font-weight: 700;
-  text-transform: uppercase; letter-spacing: .1em; padding: 8px 14px; cursor: pointer;
+  position: absolute; top: 8px; right: 8px; font: inherit; font-family: var(--heading);
+  text-transform: uppercase; letter-spacing: .05em; padding: 8px 14px; cursor: pointer;
   color: #000; background: var(--hud); border: 0;
 }
 
 /* Lists of the community */
 .community { columns: 2 260px; column-gap: 28px; padding: 0; list-style: none; margin: 0; }
 .community li { break-inside: avoid; margin: 0 0 12px; color: var(--text-dim); }
-.community a { font-weight: 600; text-decoration: none; }
+.community a { font-weight: 700; text-decoration: none; }
 
 /* What it does: a compact list in columns. */
 .features { columns: 2 360px; column-gap: 32px; padding: 0; margin: 0; list-style: none; }
 .features li {
   break-inside: avoid; margin: 0 0 14px; padding-left: 14px;
-  border-left: 3px solid var(--hud); color: var(--text-dim);
+  border-left: var(--stripe) solid var(--hud); color: var(--text-dim);
 }
 .features strong {
-  display: block; color: var(--hud); text-transform: uppercase; letter-spacing: .12em; font-size: .9rem;
+  display: block; color: var(--hud); text-transform: uppercase; font-family: var(--heading);
+  font-weight: 400; letter-spacing: .05em; font-size: .9rem;
 }
 
 /* Downloads: one platform under the other. */
@@ -241,19 +290,19 @@ code {
 .platforms { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
 .platforms > li {
   display: grid; grid-template-columns: 56px 1fr; gap: 18px; align-items: start;
-  padding: 18px 20px; background: var(--panel); border: 1px solid rgba(255,113,0,.35);
-  border-left: 3px solid var(--hud);
+  padding: 18px 20px; background: var(--tile);
+  border-left: var(--stripe) solid var(--hud);
 }
 .platforms .icon {
   width: 48px; height: 48px; fill: var(--hud);
-  filter: drop-shadow(0 0 6px rgba(255, 113, 0, .45));
+  filter: drop-shadow(0 0 4px rgba(255, 113, 0, .7));
 }
 .platforms .icon .cut { fill: var(--panel); }
 .platforms h3 { margin-bottom: .3em; }
 .platforms p { margin: 0 0 .5em; color: var(--text-dim); }
 .platforms p:last-child { margin-bottom: 0; }
 .platforms dl { margin: 0 0 .6em; display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
-.platforms dt { color: var(--hud); font-weight: 600; }
+.platforms dt { color: var(--hud); font-family: var(--heading); }
 .platforms dd { margin: 0; color: var(--text-dim); }
 @media (max-width: 640px) {
   .platforms > li { grid-template-columns: 1fr; gap: 8px; }
@@ -262,7 +311,7 @@ code {
 }
 
 footer {
-  border-top: 1px solid var(--hud); padding: 28px 0 40px; color: var(--text-dim); font-size: .95rem;
+  border-top: var(--line) solid var(--heading-rule); padding: 28px 0 40px; color: var(--text-dim); font-size: .95rem;
 }
 footer p { margin: 0 0 10px; }
 
