@@ -1,3 +1,4 @@
+import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/app_settings.dart';
 import 'package:edna/camera/screenshot_format.dart';
 import 'package:edna/l10n/app_localizations.dart';
@@ -70,7 +71,7 @@ void main() {
     expect(find.text('$jpegQuality'), findsOneWidget);
 
     await select('WebP');
-    expect(tester.widget<Checkbox>(lossless).value, isTrue);
+    expect(tester.widget<HudToggle>(lossless).value, isTrue);
     expect(find.byType(Slider), findsNothing);
     await tester.tap(lossless);
     await tester.pumpAndSettle();
@@ -101,7 +102,7 @@ void main() {
       expect(settings.convertScreenshots, isFalse);
       expect(settings.archiveOriginalScreenshots, isTrue);
       final archive = find.byKey(const ValueKey('screenshots-archive'));
-      expect(tester.widget<Checkbox>(archive).value, isTrue);
+      expect(tester.widget<HudToggle>(archive).value, isTrue);
       expect(find.textContaining('“originals”'), findsOneWidget);
       expect(find.textContaining('matching Screenshot event'), findsOneWidget);
       expect(
@@ -121,7 +122,8 @@ void main() {
       await tester.pump();
       expect(settings.convertScreenshots, isFalse);
       expect(settings.archiveOriginalScreenshots, isFalse);
-      await tester.tap(find.byKey(const ValueKey('screenshots-auto')));
+      // Selecting the row flips its toggle, as in the game.
+      await tester.tap(find.text('Automatically convert new screenshots'));
       await tester.pumpAndSettle();
 
       final prefs = await preferences();

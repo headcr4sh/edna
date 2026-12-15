@@ -58,7 +58,7 @@ class PipsBar extends StatelessWidget {
 
   Widget _bar(final String label, final int halfPips) => Column(
     children: [
-      Text(label, style: const TextStyle(fontSize: 11, letterSpacing: 1.5)),
+      Text(label, style: const TextStyle(fontSize: 11, letterSpacing: 1)),
       const SizedBox(height: 4),
       Row(
         children: [

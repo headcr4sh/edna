@@ -85,7 +85,7 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
               tr('Find nearest…').toUpperCase(),
               style: TextStyle(
                 color: EdnaTheme.orange,
-                letterSpacing: 2,
+                letterSpacing: 1,
                 fontWeight: FontWeight.bold,
               ),
             ),

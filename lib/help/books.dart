@@ -6,7 +6,7 @@ import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/texts.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:edna/widgets/hud_search.dart';
 import 'package:edna/widgets/hud_section.dart' show HudSectionHeading;
 import 'package:flutter/services.dart' show rootBundle;
@@ -394,8 +394,7 @@ class _BookTile extends StatelessWidget {
       child: Material(
         key: ValueKey('book-${book.isbn}'),
         color: accent.withValues(alpha: 0.05),
-        shape: HudCutBorder(
-          cut: 8,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.3)),
         ),
         clipBehavior: Clip.antiAlias,

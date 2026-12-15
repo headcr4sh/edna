@@ -400,7 +400,7 @@ void main() {
     testWidgets('a technology broker unlock', (tester) async {
       final r = edTechBroker.firstWhere((r) => r.type == 'Guardian');
       await show(tester, CodexEntry(CodexKind.techBroker, r.name, '', r.name));
-      expect(find.text('Guardian technology broker'), findsOne);
+      expect(find.text('GUARDIAN TECHNOLOGY BROKER'), findsOne);
       expect(find.text(r.ingredients.keys.first), findsOne);
     });
 

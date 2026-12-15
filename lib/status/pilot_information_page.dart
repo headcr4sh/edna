@@ -347,7 +347,7 @@ class _Header extends StatelessWidget {
                       style: TextStyle(
                         color: EdnaTheme.darkOrange,
                         fontSize: 11,
-                        letterSpacing: 2.0,
+                        letterSpacing: 1,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

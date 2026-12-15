@@ -1,3 +1,4 @@
+import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/app_mode.dart';
 import 'package:edna/input/action_emitter.dart';
 import 'package:edna/input/edna_actions.dart';
@@ -63,7 +64,7 @@ void main() {
 
   Finder switchOf(final String title) => find.descendant(
     of: find.byKey(ValueKey('control-$title')),
-    matching: find.byType(Switch),
+    matching: find.byType(HudToggle),
   );
 
   testWidgets('docked: the controls which do nothing there are disabled', (
@@ -72,11 +73,11 @@ void main() {
     serverSays(_inMainShip | _docked);
     await pump(tester);
     for (final title in ['LANDING GEAR', 'NIGHT VISION', 'SUPERCRUISE']) {
-      final sw = tester.widget<Switch>(switchOf(title));
+      final sw = tester.widget<HudToggle>(switchOf(title));
       expect(sw.onChanged, isNull, reason: '$title is disabled while docked');
     }
     // The lights work in a station.
-    final lights = tester.widget<Switch>(switchOf('SHIP LIGHTS'));
+    final lights = tester.widget<HudToggle>(switchOf('SHIP LIGHTS'));
     expect(lights.onChanged, isNotNull);
   });
 
@@ -84,7 +85,7 @@ void main() {
     serverSays(_inMainShip);
     await pump(tester);
     for (final title in ['NIGHT VISION', 'SUPERCRUISE', 'LANDING GEAR']) {
-      expect(tester.widget<Switch>(switchOf(title)).onChanged, isNotNull);
+      expect(tester.widget<HudToggle>(switchOf(title)).onChanged, isNotNull);
     }
   });
 

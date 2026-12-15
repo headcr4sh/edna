@@ -4,7 +4,7 @@ import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/help/license_view.dart' show LicenseView;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:edna/widgets/hud_section.dart' show HudSectionHeading;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/foundation.dart'
@@ -56,11 +56,25 @@ const _ccBySa3 = 'https://creativecommons.org/licenses/by-sa/3.0/';
 /// `assets/CREDITS.txt`.
 const List<ThirdPartyCredit> bundledAssets = [
   ThirdPartyCredit(
-    name: 'Oxanium',
-    author: 'Severin Meyer, The Oxanium Project Authors',
+    name: 'Aldrich (headings, tabs and buttons)',
+    author: 'Matthew Desmond, MADType',
     license: 'SIL Open Font License 1.1',
-    url: 'https://github.com/sevmeyer/oxanium',
-    licenseAsset: 'assets/fonts/Oxanium-OFL.txt',
+    url: 'https://github.com/librefonts/aldrich',
+    licenseAsset: 'assets/fonts/Aldrich-OFL.txt',
+  ),
+  ThirdPartyCredit(
+    name: 'Sintony (text)',
+    author: 'Eduardo Rodríguez Tunni',
+    license: 'SIL Open Font License 1.1',
+    url: 'https://github.com/etunni/sintony',
+    licenseAsset: 'assets/fonts/Sintony-OFL.txt',
+  ),
+  ThirdPartyCredit(
+    name: 'Share Tech Mono (numeric readouts)',
+    author: 'Carrois Type Design, Ralph du Carrois',
+    license: 'SIL Open Font License 1.1',
+    url: 'https://fonts.google.com/specimen/Share+Tech+Mono',
+    licenseAsset: 'assets/fonts/ShareTechMono-OFL.txt',
   ),
   ThirdPartyCredit(
     name: 'Elite Dangerous logo (clean vector)',
@@ -570,10 +584,7 @@ class _HudRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
         color: HudSearch.fill,
-        shape: HudCutBorder(
-          cut: 6,
-          side: BorderSide(color: EdnaTheme.panelBorder),
-        ),
+        shape: HudBorder(side: BorderSide(color: EdnaTheme.panelBorder)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -644,8 +655,7 @@ class _AuthorTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: accent.withValues(alpha: 0.05),
-        shape: HudCutBorder(
-          cut: 8,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.3)),
         ),
         child: Padding(
@@ -722,8 +732,7 @@ class _CreditTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: accent.withValues(alpha: 0.05),
-        shape: HudCutBorder(
-          cut: 8,
+        shape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.3)),
         ),
         clipBehavior: Clip.antiAlias,

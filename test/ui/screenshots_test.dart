@@ -245,9 +245,17 @@ Future<void> _loadFonts() async {
   final icons = FontLoader('MaterialIcons')
     ..addFont(read('$_fontPath/MaterialIcons-Regular.otf'));
   await icons.load();
-  final oxanium = FontLoader('Oxanium')
-    ..addFont(read('assets/fonts/Oxanium.ttf'));
-  await oxanium.load();
+  for (final (family, files) in const [
+    ('Aldrich', ['Aldrich-Regular.ttf']),
+    ('Sintony', ['Sintony-Regular.ttf', 'Sintony-Bold.ttf']),
+    ('ShareTechMono', ['ShareTechMono-Regular.ttf']),
+  ]) {
+    final loader = FontLoader(family);
+    for (final file in files) {
+      loader.addFont(read('assets/fonts/$file'));
+    }
+    await loader.load();
+  }
   final icarus = FontLoader('IcarusTerminal')
     ..addFont(read('assets/fonts/IcarusTerminal.ttf'));
   await icarus.load();

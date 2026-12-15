@@ -8,6 +8,8 @@ import 'package:edna/status/ship_control_availability.dart';
 import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/widgets/hud_row.dart';
+import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 
@@ -85,7 +87,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                 tr('READING THE JOURNAL...'),
                 style: TextStyle(
                   color: EdnaTheme.orange,
-                  letterSpacing: 2.0,
+                  letterSpacing: 1,
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                 ),
@@ -182,7 +184,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                   style: TextStyle(
                     color: bannerColor,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1,
                     fontSize: 14,
                   ),
                 ),
@@ -243,7 +245,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     style: TextStyle(
                       color: modeColor.withValues(alpha: 0.7),
                       fontSize: 10,
-                      letterSpacing: 1.5,
+                      letterSpacing: 1,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -256,7 +258,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     style: TextStyle(
                       color: modeColor,
                       fontSize: 18,
-                      letterSpacing: 2.0,
+                      letterSpacing: 1,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -519,8 +521,9 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     String? onText,
     String? offText,
   }) {
-    onText ??= tr('DEPLOYED');
-    offText ??= tr('RETRACTED');
+    final state = isActive
+        ? onText ?? tr('DEPLOYED')
+        : offText ?? tr('RETRACTED');
     final blocked = action == null
         ? null
         : shipControlBlockedReason(action, _playerJournal.status);
@@ -550,87 +553,105 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         key: ValueKey('control-$title'),
         decoration: BoxDecoration(
           color: tileBg,
-          borderRadius: BorderRadius.circular(4),
           border: Border.all(
             color: borderColor,
             width: isActive && isGameRunning ? 1.5 : 1.0,
           ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          children: [
-            Icon(icon, color: effectiveColor, size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: effectiveColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    !isGameRunning
-                        ? tr('OFFLINE')
-                        : (isActive ? onText : offText),
-                    style: TextStyle(
-                      color: isActive && isGameRunning
-                          ? activeColor
-                          : EdnaTheme.textDisabled,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (action == null || !_actions.canTriggerFromUserInterface)
-              // A system whose state E.D.N.A. can show but not change here.
-              _buildStateIndicator(effectiveColor)
-            else if (_actions.isBusy(action))
-              // Sent to the server, which has not reported the change yet: no
-              // second press until it did, see `EdnaActions.trigger`.
-              SizedBox(
-                width: 60,
-                height: 32,
-                child: Center(
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: activeColor,
-                    ),
-                  ),
+        // As in the game, selecting the row flips the toggle on it.
+        child: HudRow(
+          onTap: canTrigger && !_actions.isBusy(action)
+              ? () => _trigger(action)
+              : null,
+          child: Builder(
+            builder: (context) {
+              final lit = HudRow.isLit(context);
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
                 ),
-              )
-            else
-              Tooltip(
-                message: blocked == null
-                    ? _triggerDescription(action)
-                    : tr('{action}: {reason}', {
-                        'action': action.label,
-                        'reason': blocked,
-                      }),
-                child: Switch(
-                  value: isGameRunning && isActive,
-                  onChanged: canTrigger ? (_) => _trigger(action) : null,
-                  activeThumbColor: activeColor,
-                  activeTrackColor: activeColor.withValues(alpha: 0.3),
-                  inactiveThumbColor: Colors.grey.shade600,
-                  inactiveTrackColor: Colors.black45,
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      color: lit ? HudRow.onLit : effectiveColor,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: lit ? HudRow.onLit : effectiveColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            !isGameRunning ? tr('OFFLINE') : state,
+                            style: TextStyle(
+                              color: lit
+                                  ? HudRow.onLit
+                                  : isActive && isGameRunning
+                                  ? activeColor
+                                  : EdnaTheme.textDisabled,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (action == null || !_actions.canTriggerFromUserInterface)
+                      // A system whose state E.D.N.A. can show but not change here.
+                      _buildStateIndicator(effectiveColor)
+                    else if (_actions.isBusy(action))
+                      // Sent to the server, which has not reported the change yet: no
+                      // second press until it did, see `EdnaActions.trigger`.
+                      SizedBox(
+                        width: 60,
+                        height: 32,
+                        child: Center(
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: activeColor,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Tooltip(
+                        message: blocked == null
+                            ? _triggerDescription(action)
+                            : tr('{action}: {reason}', {
+                                'action': action.label,
+                                'reason': blocked,
+                              }),
+                        child: HudToggle(
+                          value: isGameRunning && isActive,
+                          onChanged: canTrigger
+                              ? (_) => _trigger(action)
+                              : null,
+                          color: activeColor,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );

@@ -62,9 +62,19 @@ flutter:
   generate: true
   uses-material-design: true
   fonts:
-    - family: Oxanium
+    # The lettering of the game, see doc/fonts.md: Aldrich for headings,
+    # tabs and buttons, Sintony for text, Share Tech Mono for readouts.
+    - family: Aldrich
       fonts:
-        - asset: assets/fonts/Oxanium.ttf
+        - asset: assets/fonts/Aldrich-Regular.ttf
+    - family: Sintony
+      fonts:
+        - asset: assets/fonts/Sintony-Regular.ttf
+        - asset: assets/fonts/Sintony-Bold.ttf
+          weight: 700
+    - family: ShareTechMono
+      fonts:
+        - asset: assets/fonts/ShareTechMono-Regular.ttf
     # The icons of ICARUS Terminal, see lib/theme/icarus_icons.dart.
     - family: IcarusTerminal
       fonts:
@@ -91,7 +101,9 @@ flutter:
   - assets/wing/
   - assets/authors/
   - assets/podcasts/
-  - assets/fonts/Oxanium-OFL.txt
+  - assets/fonts/Aldrich-OFL.txt
+  - assets/fonts/Sintony-OFL.txt
+  - assets/fonts/ShareTechMono-OFL.txt
   - assets/fonts/WebFallbackFonts-OFL.txt
   - assets/CREDITS.txt
   - assets/licenses/

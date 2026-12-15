@@ -1,5 +1,4 @@
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:material_ui/material_ui.dart';
 
 /// The heading of a section of a long page: an icon and a lit title over a
@@ -40,10 +39,8 @@ class HudSectionHeading extends StatelessWidget {
                     style: TextStyle(
                       fontFamily: EdnaTheme.fontFamily,
                       fontSize: 15,
-                      letterSpacing: 2,
-                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1,
                       color: accent,
-                      shadows: HudFx.textBloom(accent),
                     ),
                   ),
                 ),
@@ -52,7 +49,7 @@ class HudSectionHeading extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Container(height: 1, color: accent.withValues(alpha: 0.4)),
+          Container(height: 1, color: accent.withValues(alpha: 0.7)),
           if (intro != null) ...[
             const SizedBox(height: 6),
             Text(

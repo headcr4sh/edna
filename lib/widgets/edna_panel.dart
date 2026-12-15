@@ -1,5 +1,4 @@
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_fx.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A framed block of a page, with an optional orange [title].
@@ -65,33 +64,35 @@ class EdnaPanel extends StatelessWidget {
     ),
   );
 
-  // A heading for screen readers, which can jump from one to the next.
+  // A heading for screen readers, which can jump from one to the next. As
+  // the game heads its tiles: in capitals, over a thin rule.
   Widget _heading(final String title) => Semantics(
     header: true,
-    child: Row(
-      children: [
-        Container(
-          width: 3,
-          height: 14,
-          margin: const EdgeInsets.only(right: 8),
-          decoration: BoxDecoration(
-            color: EdnaTheme.orange,
-            boxShadow: HudFx.bloom(EdnaTheme.orange, strength: 0.7),
+    child: Container(
+      padding: const EdgeInsets.only(bottom: 4),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: EdnaTheme.orange.withValues(alpha: 0.7),
+            width: 1,
           ),
         ),
-        Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              color: EdnaTheme.orange,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.2,
-              shadows: HudFx.textBloom(EdnaTheme.orange, strength: 0.6),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                fontFamily: EdnaTheme.fontFamily,
+                color: EdnaTheme.orange,
+                letterSpacing: 0.8,
+              ),
             ),
           ),
-        ),
-        ?trailing,
-      ],
+          ?trailing,
+        ],
+      ),
     ),
   );
 }

@@ -103,7 +103,8 @@ class EarningsView extends StatelessWidget {
               Text(
                 formatCredits(e.net),
                 key: const ValueKey('earnings-net'),
-                style: text.headlineMedium?.copyWith(
+                style: EdnaTheme.numbers(
+                  fontSize: text.headlineMedium?.fontSize,
                   color: e.net < 0 ? EdnaTheme.danger : EdnaTheme.orange,
                 ),
               ),
@@ -181,7 +182,7 @@ class EarningsView extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       formatCredits(row.value),
-                      style: TextStyle(
+                      style: EdnaTheme.numbers(
                         color: row.value < 0 ? EdnaTheme.danger : null,
                       ),
                     ),
@@ -235,7 +236,9 @@ class EarningsView extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             '${amount > 0 ? '+' : ''}${formatCredits(amount)}',
-            style: TextStyle(color: outgoing ? EdnaTheme.danger : EdnaTheme.ok),
+            style: EdnaTheme.numbers(
+              color: outgoing ? EdnaTheme.danger : EdnaTheme.ok,
+            ),
           ),
         ],
       ),

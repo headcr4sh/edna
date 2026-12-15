@@ -270,7 +270,7 @@ class EmergencyView extends StatelessWidget {
                   style: text.headlineSmall?.copyWith(
                     color: danger,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 3,
+                    letterSpacing: 1.5,
                     shadows: [
                       Shadow(
                         color: danger.withValues(alpha: 0.6),
@@ -674,7 +674,7 @@ class _ServiceCardState extends State<_ServiceCard> {
                               style: text.titleLarge?.copyWith(
                                 color: EdnaTheme.textHighEmphasis,
                                 fontWeight: FontWeight.bold,
-                                letterSpacing: 1.5,
+                                letterSpacing: 1,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -777,7 +777,7 @@ class _ServiceCardState extends State<_ServiceCard> {
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         textStyle: text.labelLarge?.copyWith(
                           fontWeight: FontWeight.bold,
-                          letterSpacing: 1.5,
+                          letterSpacing: 1,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(4),

@@ -41,6 +41,8 @@ import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 import 'package:edna/theme/hud_colors.dart'
     show HudColorMatrix, HudColors, HudScheme;
+import 'package:edna/widgets/hud_row.dart';
+import 'package:edna/widgets/hud_toggle.dart';
 
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
@@ -494,7 +496,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 'Adds glow to the HUD and animates the backdrop and page transitions.',
               ),
             ),
-            trailing: Switch(
+            trailing: HudToggle(
               value: _settings.hudEffects,
               onChanged: (final bool enabled) => setState(() {
                 _settings.hudEffects = enabled;
@@ -794,7 +796,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           // Without a key nothing may go to Inara: the switch stays off and
           // cannot be turned on.
-          trailing: Switch(
+          trailing: HudToggle(
             key: const ValueKey('inara-send'),
             value: _settings.inaraSendData,
             onChanged: _settings.inaraApiKey?.isNotEmpty == true
@@ -887,7 +889,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'otherwise.',
                 ),
               ),
-              trailing: Switch(
+              trailing: HudToggle(
                 key: const ValueKey('edsm-send'),
                 value: _settings.edsmSendData,
                 // Without a key nothing may go to EDSM.
@@ -1001,7 +1003,7 @@ class _SettingsPageState extends State<SettingsPage> {
               'switch it on.',
             ),
           ),
-          trailing: Switch(
+          trailing: HudToggle(
             key: const ValueKey('edcas-fetch'),
             value: _settings.edcasFetchData,
             onChanged: (final bool enabled) => setState(() {
@@ -1029,7 +1031,7 @@ class _SettingsPageState extends State<SettingsPage> {
               'it asks once per system and day at most.',
             ),
           ),
-          trailing: Switch(
+          trailing: HudToggle(
             key: const ValueKey('edastro-fetch'),
             value: _settings.edastroFetchData,
             onChanged: (final bool enabled) => setState(() {
@@ -1056,7 +1058,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'Off until you switch it on.',
                 ),
               ),
-              trailing: Switch(
+              trailing: HudToggle(
                 key: const ValueKey('edastro-send'),
                 value: _settings.edastroSendData,
                 onChanged: (final bool enabled) => setState(() {
@@ -1103,7 +1105,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       'assistant reads goes to the AI service it uses.',
                     ),
                   ),
-                  trailing: Switch(
+                  trailing: HudToggle(
                     key: const ValueKey('mcp-enabled'),
                     value: _settings.mcpEnabled,
                     onChanged: (final bool enabled) => setState(() {
@@ -1204,7 +1206,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'collector, with OTLP over HTTP, as JSON.',
                 ),
               ),
-              trailing: Switch(
+              trailing: HudToggle(
                 key: const ValueKey('telemetry-enabled'),
                 value: _settings.telemetryEnabled,
                 onChanged: (final bool enabled) => setState(() {
@@ -1277,7 +1279,7 @@ class _SettingsPageState extends State<SettingsPage> {
               'the debug page shows them, keys and tokens blanked out.',
             ),
           ),
-          trailing: Switch(
+          trailing: HudToggle(
             key: const ValueKey('telemetry-logs'),
             value: _settings.telemetryLogs,
             onChanged: (final bool enabled) => setState(() {
@@ -1296,7 +1298,7 @@ class _SettingsPageState extends State<SettingsPage> {
               'commander.',
             ),
           ),
-          trailing: Switch(
+          trailing: HudToggle(
             key: const ValueKey('telemetry-metrics'),
             value: _settings.telemetryMetrics,
             onChanged: (final bool enabled) => setState(() {
@@ -1334,7 +1336,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 'of the buttons.',
               ),
             ),
-            trailing: Switch(
+            trailing: HudToggle(
               key: const ValueKey('x52-display'),
               value: _settings.x52Display,
               onChanged: (final bool value) =>
@@ -1368,12 +1370,12 @@ class _SettingsPageState extends State<SettingsPage> {
               leading: const Icon(Icons.photo_camera_outlined),
               title: auto,
               trailingWidth: 48,
-              trailing: Checkbox(
+              trailing: HudToggle(
                 key: const ValueKey('screenshots-auto'),
                 semanticLabel: auto,
                 value: _settings.convertScreenshots,
                 onChanged: (value) =>
-                    setState(() => _settings.convertScreenshots = value!),
+                    setState(() => _settings.convertScreenshots = value),
               ),
             ),
             _SettingTile(
@@ -1406,14 +1408,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 leading: const Icon(Icons.high_quality_outlined),
                 title: lossless,
                 trailingWidth: 48,
-                trailing: Checkbox(
+                trailing: HudToggle(
                   key: const ValueKey('screenshots-webp-lossless'),
                   semanticLabel: lossless,
                   value: _settings.screenshotWebpLossless,
                   onChanged: busy
                       ? null
                       : (value) => setState(
-                          () => _settings.screenshotWebpLossless = value!,
+                          () => _settings.screenshotWebpLossless = value,
                         ),
                 ),
               ),
@@ -1430,14 +1432,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               trailingWidth: 48,
-              trailing: Checkbox(
+              trailing: HudToggle(
                 key: const ValueKey('screenshots-archive'),
                 semanticLabel: archive,
                 value: _settings.archiveOriginalScreenshots,
                 onChanged: busy
                     ? null
                     : (value) => setState(
-                        () => _settings.archiveOriginalScreenshots = value!,
+                        () => _settings.archiveOriginalScreenshots = value,
                       ),
               ),
             ),
@@ -1595,7 +1597,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'you say otherwise.',
                 ),
               ),
-              trailing: Switch(
+              trailing: HudToggle(
                 key: const ValueKey('eddn-send'),
                 value: _settings.eddnSendData,
                 onChanged: (final bool enabled) => setState(() {
@@ -1950,8 +1952,49 @@ class _SettingTile extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
+    Widget? control = trailing;
+    if (control != null && trailingTooltip != null) {
+      control = Tooltip(message: trailingTooltip!, child: control);
+    }
+    // As in the game, selecting the row of a toggle flips it.
+    final toggle = trailing;
+    final onTap =
+        this.onTap ??
+        (toggle is HudToggle && toggle.onChanged != null
+            ? () => toggle.onChanged!(!toggle.value)
+            : null);
+
+    return LayoutBuilder(
+      builder: (final context, final constraints) {
+        final sideBySide =
+            control != null &&
+            constraints.maxWidth >=
+                _minWidthSideBySide + trailingWidth - _maxTrailingWidth;
+        return HudRow(
+          onTap: onTap,
+          child: Builder(
+            builder: (final context) {
+              final body = _body(context, control, sideBySide);
+              // The value of a preference, a directory for example, rarely
+              // fits into one line: a long press shows all of it.
+              return value == null
+                  ? body
+                  : Tooltip(message: value!, child: body);
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body(
+    final BuildContext context,
+    final Widget? control,
+    final bool sideBySide,
+  ) {
     final theme = Theme.of(context);
     final textTheme = theme.textTheme;
+    final lit = HudRow.isLit(context);
 
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1962,7 +2005,7 @@ class _SettingTile extends StatelessWidget {
             fontSize: 15,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.6,
-            color: EdnaTheme.textHighEmphasis,
+            color: lit ? HudRow.onLit : EdnaTheme.textHighEmphasis,
           ),
         ),
         if (value != null) ...[
@@ -1971,14 +2014,16 @@ class _SettingTile extends StatelessWidget {
             value!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: textTheme.bodyMedium?.copyWith(color: EdnaTheme.orange),
+            style: textTheme.bodyMedium?.copyWith(
+              color: lit ? HudRow.onLit : EdnaTheme.orange,
+            ),
           ),
         ],
         if (description != null) ...[
           const SizedBox(height: 4),
           DefaultTextStyle(
             style: textTheme.bodySmall!.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: lit ? HudRow.onLit : theme.colorScheme.onSurfaceVariant,
             ),
             child: description!,
           ),
@@ -1986,73 +2031,51 @@ class _SettingTile extends StatelessWidget {
       ],
     );
 
-    Widget? control = trailing;
-    if (control != null && trailingTooltip != null) {
-      control = Tooltip(message: trailingTooltip!, child: control);
-    }
-
-    return LayoutBuilder(
-      builder: (final context, final constraints) {
-        final sideBySide =
-            control != null &&
-            constraints.maxWidth >=
-                _minWidthSideBySide + trailingWidth - _maxTrailingWidth;
-
-        final body = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  if (leading != null) ...[
-                    IconTheme(
-                      data: IconTheme.of(
-                        context,
-                      ).copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      child: leading!,
-                    ),
-                    const SizedBox(width: 16),
-                  ],
-                  Expanded(child: text),
-                  // Opens a dialog: says so, the way the cockpit's menus do.
-                  if (onTap != null && control == null) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.chevron_right, color: EdnaTheme.label),
-                  ],
-                  if (sideBySide) ...[
-                    const SizedBox(width: 12),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: trailingWidth),
-                      child: control,
-                    ),
-                  ],
-                ],
-              ),
-              // On its own line the control keeps to the right edge, where it
-              // sits beside the text on wider screens; dropdowns still take
-              // the whole width.
-              if (control != null && !sideBySide) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
+              if (leading != null) ...[
+                IconTheme(
+                  data: IconTheme.of(context).copyWith(
+                    color: lit
+                        ? HudRow.onLit
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                  child: leading!,
+                ),
+                const SizedBox(width: 16),
+              ],
+              Expanded(child: text),
+              // Opens a dialog: says so, the way the cockpit's menus do.
+              if (onTap != null && control == null) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right,
+                  color: lit ? HudRow.onLit : EdnaTheme.label,
+                ),
+              ],
+              if (sideBySide) ...[
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: trailingWidth),
                   child: control,
                 ),
               ],
             ],
           ),
-        );
-
-        return Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            // The value of a preference, a directory for example, rarely fits
-            // into one line: a long press shows all of it.
-            child: value == null ? body : Tooltip(message: value!, child: body),
-          ),
-        );
-      },
+          // On its own line the control keeps to the right edge, where it
+          // sits beside the text on wider screens; dropdowns still take the
+          // whole width.
+          if (control != null && !sideBySide) ...[
+            const SizedBox(height: 8),
+            Align(alignment: AlignmentDirectional.centerEnd, child: control),
+          ],
+        ],
+      ),
     );
   }
 }

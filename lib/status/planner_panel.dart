@@ -103,7 +103,7 @@ class _PlannerPanelState extends State<PlannerPanel> {
               tr('Route plotter (neutron)').toUpperCase(),
               style: TextStyle(
                 color: EdnaTheme.orange,
-                letterSpacing: 2,
+                letterSpacing: 1,
                 fontWeight: FontWeight.bold,
               ),
             ),

@@ -65,7 +65,9 @@ void main() {
       expect(File(path).existsSync(), isTrue, reason: path);
     }
     for (final key in [
-      'credit-Oxanium',
+      'credit-Aldrich (headings, tabs and buttons)',
+      'credit-Sintony (text)',
+      'credit-Share Tech Mono (numeric readouts)',
       'credit-libx52 (how the display and lights of the X52 are driven)',
       'credit-Elite Dangerous Astrometrics – Planets and Moons',
       'credit-EDMC-Canonn – Orbital encounters',
@@ -175,14 +177,21 @@ void main() {
     registerBundledLicenses();
     // The registry itself: collectLicenses() keeps what an earlier test of
     // this file collected.
-    final oxanium = [
-      await for (final e in LicenseRegistry.licenses)
-        if (e.packages.contains('Oxanium')) e,
-    ];
-    expect(oxanium, hasLength(1));
-    expect(
-      oxanium.first.paragraphs.map((p) => p.text).join(),
-      contains('SIL Open Font License'),
-    );
+    final licenses = await LicenseRegistry.licenses.toList();
+    for (final font in [
+      'Aldrich (headings, tabs and buttons)',
+      'Sintony (text)',
+      'Share Tech Mono (numeric readouts)',
+    ]) {
+      final entries = [
+        for (final e in licenses)
+          if (e.packages.contains(font)) e,
+      ];
+      expect(entries, hasLength(1), reason: font);
+      expect(
+        entries.first.paragraphs.map((p) => p.text).join(),
+        contains('SIL Open Font License'),
+      );
+    }
   });
 }

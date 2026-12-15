@@ -7,6 +7,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/widgets/hud_toggle.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The notable events of the session, newest first - what EDDI would say out
@@ -199,20 +200,20 @@ class FeedSettingsDialog extends StatelessWidget {
                     Expanded(child: Text(feedCategoryName(c))),
                     SizedBox(
                       width: 64,
-                      child: Checkbox(
+                      child: HudToggle(
                         key: ValueKey('toast-${c.name}'),
                         value: !noToast.contains(c.name),
-                        onChanged: (on) => settings.feedNoToast = on == true
+                        onChanged: (on) => settings.feedNoToast = on
                             ? ({...noToast}..remove(c.name))
                             : ({...noToast}..add(c.name)),
                       ),
                     ),
                     SizedBox(
                       width: 64,
-                      child: Checkbox(
+                      child: HudToggle(
                         key: ValueKey('show-${c.name}'),
                         value: !hidden.contains(c.name),
-                        onChanged: (on) => settings.feedHidden = on == true
+                        onChanged: (on) => settings.feedHidden = on
                             ? ({...hidden}..remove(c.name))
                             : ({...hidden}..add(c.name)),
                       ),

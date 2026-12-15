@@ -226,8 +226,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Shinrarta Dezhra'), findsOneWidget);
-    expect(find.text('Sol'), findsOneWidget);
+    expect(find.text('SHINRARTA DEZHRA'), findsOneWidget);
+    expect(find.text('SOL'), findsOneWidget);
     expect(find.text('30m 00s'), findsOneWidget);
     expect(find.text('Failed'), findsOneWidget);
     expect(find.text('250,000 CR'), findsNWidgets(2));

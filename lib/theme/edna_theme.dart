@@ -3,18 +3,45 @@ import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The look of the Elite Dangerous HUD for E.D.N.A.: near-black glass, thin
-/// lines in the colour of the HUD, panels with two cut corners, wide-set
-/// capital labels in an angular typeface.
+/// The look of the menus and panels of Elite Dangerous for E.D.N.A.:
+/// near-black glass, square tiles lit in the colour of the HUD, capital
+/// headings over a thin rule, and what is selected filled with that colour,
+/// its lettering dark.
 ///
 /// Every colour derives from the HUD colour the player chose - orange unless
 /// they recoloured the cockpit, see [HudColors] - and the colours which carry
 /// meaning (good, warning, danger) go through the same colour matrix the game
 /// applies, so that they match the cockpit of the player.
 abstract final class EdnaTheme {
-  /// The typeface: Oxanium (SIL OFL), standing in for the angular, wide
-  /// Eurostile-like lettering of the game.
-  static const String fontFamily = 'Oxanium';
+  /// The lettering of headings, tabs, buttons and labels: Aldrich (SIL OFL),
+  /// standing in for the game's Euro Caps, which may not be shipped. See
+  /// doc/fonts.md.
+  static const String fontFamily = 'Aldrich';
+
+  /// The lettering of text - descriptions, messages, articles: Sintony (SIL
+  /// OFL), as in the game.
+  static const String bodyFontFamily = 'Sintony';
+
+  /// The lettering of numeric readouts: Share Tech Mono (SIL OFL), standing
+  /// in for the game's Telegrama, which may not be shipped.
+  static const String numberFontFamily = 'ShareTechMono';
+
+  /// What Aldrich lacks (`≈`, `≥`) is drawn in Sintony.
+  static const List<String> fontFallback = [bodyFontFamily];
+
+  /// A numeric readout: Share Tech Mono, its figures all of one width.
+  static TextStyle numbers({
+    final double? fontSize,
+    final Color? color,
+    final FontWeight? fontWeight,
+  }) => TextStyle(
+    fontFamily: numberFontFamily,
+    fontFamilyFallback: fontFallback,
+    fontSize: fontSize,
+    color: color,
+    fontWeight: fontWeight,
+    letterSpacing: 0,
+  );
 
   // HUD colours
   /// The colour of the HUD of Elite Dangerous - orange unless the player
@@ -46,16 +73,17 @@ abstract final class EdnaTheme {
   static const Color textMediumEmphasis = Color(0xB3FFFFFF);
   static const Color textDisabled = Color(0x61FFFFFF); // ~38% opacity white
 
-  /// The outline of a panel: thin frame, two cut corners and - unless
-  /// [holo] is off - the glow of a hologram.
-  static HudCutBorder panelShape({
-    final double cut = 10,
+  /// The shape of a panel: a square tile, lit in the HUD colour unless
+  /// [holo] is off. Like the tiles of the game it has no frame, unless one
+  /// is asked for in [color] - for what floats over others, a dialog.
+  static HudBorder panelShape({
     final Color? color,
     final double width = 1.2,
     final bool holo = true,
-  }) => HudCutBorder(
-    cut: cut,
-    side: BorderSide(color: color ?? panelBorder, width: width),
+  }) => HudBorder(
+    side: color == null
+        ? BorderSide.none
+        : BorderSide(color: color, width: width),
     glow: holo ? orange : null,
   );
 
@@ -79,53 +107,44 @@ abstract final class EdnaTheme {
       outlineVariant: Color.lerp(bgBlack, accent, 0.18),
       error: danger,
     );
-    final text = baseDark.textTheme
-        .apply(fontFamily: fontFamily, bodyColor: textHighEmphasis)
-        .copyWith(
-          bodySmall: baseDark.textTheme.bodySmall?.copyWith(
-            fontFamily: fontFamily,
-            color: label,
-            letterSpacing: 0.8,
-          ),
-          labelSmall: baseDark.textTheme.labelSmall?.copyWith(
-            fontFamily: fontFamily,
-            color: label,
-            letterSpacing: 1.2,
-          ),
-          titleLarge: baseDark.textTheme.titleLarge?.copyWith(
-            fontFamily: fontFamily,
-            letterSpacing: 2,
-            fontWeight: FontWeight.w600,
-            color: accent,
-            shadows: glow,
-          ),
-          titleMedium: baseDark.textTheme.titleMedium?.copyWith(
-            fontFamily: fontFamily,
-            letterSpacing: 1.5,
-            fontWeight: FontWeight.w600,
-            color: accent,
-            shadows: glow,
-          ),
-          titleSmall: baseDark.textTheme.titleSmall?.copyWith(
-            fontFamily: fontFamily,
-            letterSpacing: 1.5,
-            fontWeight: FontWeight.w600,
-            color: accent,
-          ),
-          labelLarge: baseDark.textTheme.labelLarge?.copyWith(
-            fontFamily: fontFamily,
-            letterSpacing: 1.2,
-            fontWeight: FontWeight.w600,
-          ),
-        );
-    final buttonShape = HudCutBorder(
-      cut: 6,
-      side: BorderSide(color: accent, width: 1),
+    // Text in Sintony; headings, titles and labels in Aldrich, which has one
+    // weight only: drawn as it is, not made bold.
+    TextStyle? heading(final TextStyle? style) =>
+        style?.copyWith(fontFamily: fontFamily, fontWeight: FontWeight.w400);
+    final base = baseDark.textTheme.apply(
+      fontFamily: bodyFontFamily,
+      fontFamilyFallback: fontFallback,
+      bodyColor: textHighEmphasis,
     );
+    final text = base.copyWith(
+      displayLarge: heading(base.displayLarge),
+      displayMedium: heading(base.displayMedium),
+      displaySmall: heading(base.displaySmall),
+      headlineLarge: heading(base.headlineLarge),
+      headlineMedium: heading(base.headlineMedium),
+      headlineSmall: heading(base.headlineSmall),
+      bodySmall: base.bodySmall?.copyWith(color: label, letterSpacing: 0.2),
+      labelSmall: heading(
+        base.labelSmall,
+      )?.copyWith(color: label, letterSpacing: 0.6),
+      labelMedium: heading(base.labelMedium),
+      titleLarge: heading(
+        base.titleLarge,
+      )?.copyWith(letterSpacing: 1, color: accent),
+      titleMedium: heading(
+        base.titleMedium,
+      )?.copyWith(letterSpacing: 0.8, color: accent),
+      titleSmall: heading(
+        base.titleSmall,
+      )?.copyWith(letterSpacing: 0.8, color: accent),
+      labelLarge: heading(base.labelLarge)?.copyWith(letterSpacing: 0.8),
+    );
+    final buttonShape = HudBorder(side: BorderSide(color: accent, width: 1));
     final buttonText = TextStyle(
       fontFamily: fontFamily,
-      letterSpacing: 1.5,
-      fontWeight: FontWeight.w700,
+      fontFamilyFallback: fontFallback,
+      letterSpacing: 0.8,
+      fontWeight: FontWeight.w400,
     );
     // The buttons of the cockpit light up when pointed at: the HUD colour
     // fills them and the lettering goes dark. No ripples.
@@ -192,9 +211,7 @@ abstract final class EdnaTheme {
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(
-          shape: WidgetStatePropertyAll(
-            HudCutBorder(cut: 5, side: BorderSide.none),
-          ),
+          shape: WidgetStatePropertyAll(HudBorder(side: BorderSide.none)),
           overlayColor: WidgetStateProperty.resolveWith(
             (final s) => s.contains(WidgetState.pressed)
                 ? accent.withValues(alpha: 0.35)
@@ -223,9 +240,8 @@ abstract final class EdnaTheme {
           fontFamily: fontFamily,
           color: accent,
           fontSize: 20,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 3,
-          shadows: glow,
+          fontWeight: FontWeight.w400,
+          letterSpacing: 1,
         ),
         iconTheme: IconThemeData(color: accent),
       ),
@@ -239,7 +255,7 @@ abstract final class EdnaTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: panelBg,
         elevation: 0,
-        shape: panelShape(cut: 14, color: accent),
+        shape: panelShape(color: accent),
         titleTextStyle: text.titleLarge?.copyWith(color: accent),
       ),
       drawerTheme: DrawerThemeData(
@@ -259,8 +275,7 @@ abstract final class EdnaTheme {
         elevation: 0,
         height: 64,
         indicatorColor: accent.withValues(alpha: 0.18),
-        indicatorShape: HudCutBorder(
-          cut: 6,
+        indicatorShape: HudBorder(
           side: BorderSide(color: accent.withValues(alpha: 0.7)),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
@@ -273,8 +288,8 @@ abstract final class EdnaTheme {
           (final states) => TextStyle(
             fontFamily: fontFamily,
             fontSize: 11,
-            letterSpacing: 1.5,
-            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
+            fontWeight: FontWeight.w400,
             color: states.contains(WidgetState.selected) ? accent : label,
           ),
         ),
@@ -284,16 +299,16 @@ abstract final class EdnaTheme {
         selectedColor: accent,
         selectedTileColor: accent.withValues(alpha: 0.16),
         subtitleTextStyle: TextStyle(
-          fontFamily: fontFamily,
+          fontFamily: bodyFontFamily,
           fontSize: 12,
-          letterSpacing: 0.8,
+          letterSpacing: 0.3,
           color: label,
         ),
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 15,
-          letterSpacing: 0.8,
-          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+          fontWeight: FontWeight.w400,
           color: textHighEmphasis,
         ),
         shape: const RoundedRectangleBorder(),
@@ -359,14 +374,14 @@ abstract final class EdnaTheme {
             ),
       ),
       chipTheme: ChipThemeData(
-        shape: HudCutBorder(cut: 6, side: BorderSide(color: panelBorder)),
+        shape: HudBorder(side: BorderSide(color: panelBorder)),
         side: BorderSide(color: panelBorder),
         backgroundColor: Colors.transparent,
         selectedColor: accent.withValues(alpha: 0.2),
         checkmarkColor: accent,
         labelStyle: TextStyle(
           fontFamily: fontFamily,
-          letterSpacing: 1,
+          letterSpacing: 0.5,
           color: textHighEmphasis,
         ),
       ),
@@ -388,30 +403,22 @@ abstract final class EdnaTheme {
         color: accent,
         linearTrackColor: accent.withValues(alpha: 0.15),
       ),
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? accent : textMediumEmphasis,
-        ),
-        trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? accent.withValues(alpha: 0.3)
-              : Colors.white10,
-        ),
-        trackOutlineColor: WidgetStatePropertyAll(panelBorder),
-      ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: panelBg,
         shape: panelShape(color: accent),
         behavior: SnackBarBehavior.floating,
-        contentTextStyle: TextStyle(fontFamily: fontFamily, color: accent),
+        contentTextStyle: TextStyle(fontFamily: bodyFontFamily, color: accent),
       ),
-      popupMenuTheme: PopupMenuThemeData(color: panelBg, shape: panelShape()),
+      popupMenuTheme: PopupMenuThemeData(
+        color: panelBg,
+        shape: panelShape(color: panelBorder),
+      ),
       tooltipTheme: TooltipThemeData(
         decoration: ShapeDecoration(
           color: panelBg,
-          shape: panelShape(cut: 6, color: accent),
+          shape: panelShape(color: accent),
         ),
-        textStyle: TextStyle(fontFamily: fontFamily, color: accent),
+        textStyle: TextStyle(fontFamily: bodyFontFamily, color: accent),
       ),
       dividerTheme: DividerThemeData(color: panelBorder, thickness: 1),
       iconTheme: IconThemeData(color: label),
@@ -441,32 +448,17 @@ abstract final class EdnaTheme {
     );
   }
 
-  /// Creates a standard HUD section header: a lit band fading to the right,
-  /// a glowing bar at its start.
+  /// Creates a standard section header, as the game heads its menus: the
+  /// title in capitals over a thin rule.
   static Widget buildHeader(String title, IconData icon) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            orange.withValues(alpha: 0.28),
-            orange.withValues(alpha: 0.04),
-          ],
-        ),
-        border: Border(bottom: BorderSide(color: panelBorder, width: 1)),
+        border: Border(bottom: BorderSide(color: orange, width: 1)),
       ),
       child: Row(
         children: [
-          Container(
-            width: 3,
-            height: 20,
-            margin: const EdgeInsets.only(right: 10),
-            decoration: BoxDecoration(
-              color: orange,
-              boxShadow: HudFx.bloom(orange),
-            ),
-          ),
-          Icon(icon, color: orange, size: 20, shadows: HudFx.textBloom(orange)),
+          Icon(icon, color: orange, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -477,9 +469,8 @@ abstract final class EdnaTheme {
                 fontFamily: fontFamily,
                 color: orange,
                 fontSize: 14,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2,
-                shadows: HudFx.textBloom(orange, strength: 0.7),
+                fontWeight: FontWeight.w400,
+                letterSpacing: 1,
               ),
             ),
           ),

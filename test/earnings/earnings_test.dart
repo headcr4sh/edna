@@ -218,8 +218,10 @@ void main() {
   testWidgets('the page speaks German', (tester) async {
     TrLocale.language = 'de';
     await tester.pumpWidget(host(EarningsView(earnings: played().state)));
-    expect(find.text('Diese Sitzung'), findsOneWidget);
+    expect(find.text('DIESE SITZUNG'), findsOneWidget);
     expect(find.text('Erkundungsdaten'), findsOneWidget);
-    expect(find.text('Ausgaben'), findsOneWidget);
+    // Further down the page.
+    await tester.scrollUntilVisible(find.text('AUSGABEN'), 200);
+    expect(find.text('AUSGABEN'), findsOneWidget);
   });
 }

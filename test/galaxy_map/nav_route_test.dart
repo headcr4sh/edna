@@ -169,7 +169,7 @@ void main() {
     expect(find.byKey(const ValueKey('route-scoop-warning')), findsOneWidget);
     expect(find.byKey(const ValueKey('route-scoop-Epsilon')), findsOneWidget);
     expect(find.byKey(const ValueKey('route-scoop-Beta')), findsNothing);
-    expect(find.text('To Epsilon'), findsOneWidget);
+    expect(find.text('TO EPSILON'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('route-stop-Gamma')));
     expect(shown, 'Gamma');
 

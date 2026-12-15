@@ -109,7 +109,7 @@ class _LockerViewState extends State<LockerView> {
                 lockerCategoryTitle(cat).toUpperCase(),
                 style: TextStyle(
                   color: EdnaTheme.orange,
-                  letterSpacing: 2,
+                  letterSpacing: 1,
                   fontWeight: FontWeight.bold,
                 ),
               ),

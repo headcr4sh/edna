@@ -10,7 +10,7 @@ import 'package:edna/network/mdns_manager.dart' show MdnsManager;
 import 'package:edna/settings/preference_widgets.dart'
     show PreferenceCategory, PreferenceConsole;
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_shapes.dart' show HudCutBorder;
+import 'package:edna/theme/hud_shapes.dart' show HudBorder;
 import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -497,8 +497,7 @@ class _ErrorTileState extends State<_ErrorTile> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: danger.withValues(alpha: 0.06),
-        shape: HudCutBorder(
-          cut: 8,
+        shape: HudBorder(
           side: BorderSide(color: danger.withValues(alpha: 0.45)),
         ),
         clipBehavior: Clip.antiAlias,
@@ -577,13 +576,12 @@ class _Counter extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: ShapeDecoration(
       color: EdnaTheme.danger,
-      shape: const HudCutBorder(cut: 5),
+      shape: const HudBorder(),
     ),
     child: Text(
       '×$count',
       style: const TextStyle(
         fontFamily: EdnaTheme.fontFamily,
-        fontWeight: FontWeight.w700,
         color: Colors.black,
       ),
     ),
