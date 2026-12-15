@@ -198,7 +198,7 @@ class GalaxyAnnotations extends CustomPainter {
   // beyond the local star volume. Only its symbol moves above the star.
   ({
     List<_Point> places,
-    Map<Offset, MapPin> pins,
+    Map<Offset, MapPinStack> pins,
     GalaxyPoint? carrier,
     GalaxyPoint? destination,
   })
@@ -207,30 +207,31 @@ class GalaxyAnnotations extends CustomPainter {
     GalaxyPoint? carrier, destination;
     final pins = {
       for (final point in _bookmarkPoints)
-        point.screen: const MapPin.bookmark(),
+        point.screen: [const MapPin.bookmark()],
     };
     for (final marker in markers.values) {
-      // The jump can cross the viewport even with both stars off screen.
-      if (marker.layer == MapLayer.carrier) {
-        if (marker.isDestination) {
+      final point = _projectMarker(marker.star);
+      if (point != null) places.add(point);
+      if (marker.layer != MapLayer.carrier) continue;
+      for (final place in marker.places) {
+        if (place.layer != MapLayer.carrier) continue;
+        final isDestination = place.departure != null;
+        // The jump can cross the viewport even with both stars off screen.
+        if (isDestination) {
           destination = marker.star.position;
         } else {
           carrier = marker.star.position;
         }
-      }
-      final point = _projectMarker(marker.star);
-      if (point == null) continue;
-      places.add(point);
-      if (marker.layer == MapLayer.carrier) {
-        pins[point.screen] = MapPin.fleet(
-          destination: marker.isDestination,
-          bookmarked: pins[point.screen]?.bookmarked ?? false,
-        );
+        if (point != null) {
+          (pins[point.screen] ??= []).add(
+            MapPin.fleet(destination: isDestination, color: place.layer.color),
+          );
+        }
       }
     }
     return (
       places: places,
-      pins: pins,
+      pins: pins.map((point, stack) => MapEntry(point, MapPinStack(stack))),
       carrier: carrier,
       destination: destination,
     );
@@ -732,7 +733,7 @@ class GalaxyAnnotations extends CustomPainter {
         6;
     final pin = _destinations.pins[point.screen];
     final gap = pin != null
-        ? pin.width / 2 + 3
+        ? MapPinStack.width / 2 + 3
         : marker != null
         ? 16.0
         : 9.0;

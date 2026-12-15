@@ -116,7 +116,7 @@ void main() {
   });
 
   testWidgets(
-    'a carrier shares the bookmark pin and keeps its distant star pickable',
+    'bookmark and carrier pins stack with one tip and a pickable star',
     (tester) async {
       final camera = OrbitCamera()..zoom(8, size);
       addTearDown(camera.dispose);
@@ -138,17 +138,21 @@ void main() {
         final canvas = TestRecordingCanvas();
         map.paint(canvas, size);
         final calls = canvas.invocations.map((call) => call.invocation);
-        final frame = calls
+        final frames = calls
             .where((call) => call.memberName == #drawRect)
             .map((call) => call.positionalArguments.first as Rect)
-            .singleWhere((rect) => rect.height == 25);
-        expect(frame.bottomCenter, center.translate(0, -10));
-        expect(frame.width, bookmark && fleet ? greaterThan(26) : equals(26));
+            .where((rect) => rect.height == 25)
+            .toList();
+        expect(frames.map((frame) => frame.width), everyElement(26));
+        expect(frames.map((frame) => frame.bottomCenter), [
+          center.translate(0, -10),
+          if (bookmark && fleet) center.translate(0, -37),
+        ]);
         expect(calls.where((call) => call.memberName == #drawCircle), isEmpty);
         final tip = calls
             .where((call) => call.memberName == #drawPath)
             .map((call) => (call.positionalArguments.first as Path).getBounds())
-            .first;
+            .singleWhere((rect) => rect.width == 9 && rect.height == 6);
         expect(tip.bottomCenter, center.translate(0, -5));
       }
     },
