@@ -9,6 +9,22 @@ import 'package:edna/widgets/cobra_wireframe.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+Future<void> _frames(WidgetTester tester, int count) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(const Duration(milliseconds: 40));
+  }
+}
+
+// Measure the fades above the entire startup MaterialApp, including its backdrop.
+double _startupOpacity(WidgetTester tester) => tester
+    .widgetList<FadeTransition>(
+      find.ancestor(
+        of: find.byType(MaterialApp),
+        matching: find.byType(FadeTransition),
+      ),
+    )
+    .fold(1.0, (value, fade) => value * fade.opacity.value);
+
 void main() {
   testWidgets('the Cobra keeps turning with HUD effects disabled', (
     tester,
@@ -104,10 +120,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(EdnaStartingApp(progress: progress));
+    await tester.pump(const Duration(seconds: 1));
     final bar = find.byType(LinearProgressIndicator);
     expect(tester.widget<LinearProgressIndicator>(bar).value, isNull);
     expect(find.textContaining('MB/s'), findsNothing);
-    await tester.pump(const Duration(seconds: 9));
+    await tester.pump(const Duration(seconds: 8));
     const file = 'Journal.2026-12-15T021906.01.log';
     progress.journalProgress((
       file: file,
@@ -144,26 +161,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a fast start fades into the app and removes the ship', (
+  testWidgets('a fast start fades straight to the app without a splash', (
     tester,
   ) async {
     final progress = StartupProgress();
     addTearDown(progress.dispose);
     await tester.pumpWidget(EdnaStartingApp(progress: progress));
-    expect(find.byType(CobraWireframe), findsOneWidget);
-    expect(find.text('Ready'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.byType(MaterialApp), findsNothing);
     await tester.pumpWidget(
-      EdnaStartingApp(
-        progress: progress,
-        app: const MaterialApp(home: Text('Ready')),
-      ),
+      EdnaStartingApp(progress: progress, app: const SizedBox.expand()),
     );
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(find.byType(CobraWireframe), findsOneWidget);
-    expect(find.text('Ready'), findsOneWidget);
+    await tester.pump();
+    await _frames(tester, 8);
+    expect(find.byType(MaterialApp), findsNothing);
+    expect(
+      tester.widget<FadeTransition>(find.byType(FadeTransition)).opacity.value,
+      closeTo(0.5, 0.05),
+    );
     await tester.pumpAndSettle();
-    expect(find.byType(CobraWireframe), findsNothing);
-    expect(find.text('Ready'), findsOneWidget);
-    expect(find.byType(MaterialApp), findsOneWidget);
+    expect(find.byType(FadeTransition), findsNothing);
+    expect(find.byType(MaterialApp), findsNothing);
   });
+
+  for (final finishEarly in [false, true]) {
+    testWidgets('the whole startup screen fades into the app '
+        '${finishEarly ? "during" : "after"} the intro', (tester) async {
+      final progress = StartupProgress();
+      addTearDown(progress.dispose);
+      await tester.pumpWidget(EdnaStartingApp(progress: progress));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.byType(MaterialApp), findsOneWidget);
+      expect(_startupOpacity(tester), 0);
+      // A slow first frame must not skip straight to full brightness.
+      await tester.pump(const Duration(seconds: 1));
+      expect(_startupOpacity(tester), inExclusiveRange(0, 0.1));
+      await _frames(tester, 7);
+      expect(_startupOpacity(tester), closeTo(0.5, 0.05));
+      if (!finishEarly) {
+        await _frames(tester, 10);
+        expect(_startupOpacity(tester), 1);
+      }
+
+      final brightness = _startupOpacity(tester);
+      const app = SizedBox.expand(key: ValueKey('main-ui'));
+      await tester.pumpWidget(EdnaStartingApp(progress: progress, app: app));
+      expect(find.byWidget(app), findsOneWidget);
+      expect(_startupOpacity(tester), brightness);
+      await tester.pump();
+      await _frames(tester, 8);
+      expect(_startupOpacity(tester), closeTo(brightness / 2, 0.05));
+      await tester.pumpAndSettle();
+      expect(find.byType(MaterialApp), findsNothing);
+      expect(find.byType(CobraWireframe), findsNothing);
+      expect(find.byWidget(app), findsOneWidget);
+    });
+  }
 }

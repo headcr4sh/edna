@@ -8,6 +8,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:edna/widgets/cobra_wireframe.dart';
+import 'package:flutter/scheduler.dart' show Ticker, TickerCallback;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -122,9 +123,79 @@ class EdnaStartingApp extends StatefulWidget {
   State<EdnaStartingApp> createState() => _EdnaStartingAppState();
 }
 
-class _EdnaStartingAppState extends State<EdnaStartingApp> {
-  bool _shown = false;
+class _EdnaStartingAppState extends State<EdnaStartingApp>
+    with TickerProviderStateMixin {
+  static const _fadeTime = Duration(milliseconds: 650);
+
+  // A short startup goes straight from the window background to the app.
+  // This delay never holds up the import or the app itself.
+  Timer? _delay;
+  bool _showStartup = false;
   bool _dismissed = false;
+  late final _intro = AnimationController(vsync: this, duration: _fadeTime);
+  late final _cover = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: _fadeTime,
+  );
+
+  // The first frames can take hundreds of milliseconds while Flutter lays
+  // out and paints a new page. Don't skip most of either fade in one frame.
+  @override
+  Ticker createTicker(TickerCallback onTick) {
+    const maxStep = Duration(milliseconds: 50);
+    var previous = Duration.zero;
+    var visible = Duration.zero;
+    return super.createTicker((elapsed) {
+      final step = elapsed - previous;
+      previous = elapsed;
+      visible += step > maxStep ? maxStep : step;
+      onTick(visible);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.app != null) {
+      _revealApp();
+    } else {
+      _delay = Timer(const Duration(milliseconds: 900), () {
+        if (widget.progress.error != null) return;
+        setState(() => _showStartup = true);
+        // Time spent building the first screen must not consume its fade.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && widget.app == null) _intro.forward();
+        });
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(EdnaStartingApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.app == null && widget.app != null) _revealApp();
+  }
+
+  void _revealApp() {
+    _delay?.cancel();
+    // If the app caught up during the intro, fade from the current brightness.
+    _intro.stop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _cover.reverse().then((_) {
+        if (mounted) setState(() => _dismissed = true);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _intro.dispose();
+    _cover.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(final BuildContext context) => Stack(
@@ -133,20 +204,23 @@ class _EdnaStartingAppState extends State<EdnaStartingApp> {
     children: [
       ?widget.app,
       if (!_dismissed)
-        AnimatedOpacity(
-          opacity: _shown && widget.app != null ? 0 : 1,
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeInOut,
-          onEnd: () => setState(() => _dismissed = true),
+        FadeTransition(
+          opacity: _cover.drive(CurveTween(curve: Curves.easeInOutSine)),
           child: ColoredBox(
             color: EdnaTheme.bgBlack,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 340),
-              curve: Curves.easeOut,
-              onEnd: () => setState(() => _shown = true),
-              builder: (_, opacity, child) =>
-                  Opacity(opacity: opacity, child: child),
+            child: ListenableBuilder(
+              listenable: widget.progress,
+              builder: (context, child) {
+                // A failed startup needs attention even during the delay.
+                if (widget.progress.error != null) return child!;
+                if (!_showStartup) return const SizedBox.shrink();
+                return FadeTransition(
+                  opacity: _intro.drive(
+                    CurveTween(curve: Curves.easeInOutSine),
+                  ),
+                  child: child,
+                );
+              },
               child: ListenableBuilder(
                 listenable: HudColors(),
                 builder: (_, _) => _StartupScreen(progress: widget.progress),

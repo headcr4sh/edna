@@ -724,12 +724,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// The settings are loaded once. Asking for them in `build` made every build
-  /// load them again, which notified the listeners, which rebuilt: the app
-  /// rebuilt - and re-laid out its pages - over and over.
-  late final Future<EdnaAppSettings> _settingsLoaded = EdnaAppSettings()
-      .initialize();
-
   /// Whether this instance reads the journal and serves it, see
   /// `_resetEventSource`.
   bool _isServer = false;
@@ -788,11 +782,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     // F11: fullscreen on Linux and Windows.
     FullscreenKey.install();
     HudColors().addListener(_onSettingsChanged);
-    _settingsLoaded.then((final settings) {
-      HudFx.enabled.value = settings.hudEffects;
-      // After the first load the listeners are told once, see `initialize`.
-      settings.addListener(_onSettingsChanged);
-    });
+    // Startup already loaded the settings. Draw the actual page on the
+    // first frame so it is ready when the startup overlay fades away.
+    EdnaAppSettings().addListener(_onSettingsChanged);
     // Which pages are shown depends on where the player is and whether the game
     // runs at all, see `_effectivePage`.
     PlayerJournal().addListener(_onLocationChanged);
@@ -812,7 +804,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     unawaited(DesktopBus.instance.start());
     // A journal of a game version E.D.N.A. does not know: told once, quietly.
     _sessionStorage.gameVersion.addListener(_onGameVersion);
-    // Use addPostFrameCallback to initialize after build has run and settings loaded correctly
+    // Let the first page mount before starting the event source.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _resetEventSource();
@@ -821,141 +813,109 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(final BuildContext context) => FutureBuilder<EdnaAppSettings>(
-    future: _settingsLoaded,
-    builder:
-        (
-          final BuildContext context,
-          final AsyncSnapshot<EdnaAppSettings> snapshot,
-        ) {
-          Widget child;
-          if (snapshot.hasData) {
-            final settings = snapshot.requireData;
-            _locale = settings.locale ?? deviceLocale();
-            TrLocale.language = _locale.languageCode;
-            final display = clientDisplay.value;
-            child = Builder(
-              builder: (context) => AdaptiveShell(
-                pageKey: _effectivePage(_currentPage),
-                appBar: AppBar(
-                  title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
-                  actions: [
-                    IconButton(
-                      key: const ValueKey('info-button'),
-                      icon: const Icon(Icons.info_outline),
-                      tooltip: tr('Status & information'),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => InfoScreen(
-                            connectionLine:
-                                EdnaAppSettings().mode == EdnaAppMode.client
-                                ? describeServerLink
-                                : null,
-                            webAddresses:
-                                EdnaAppSettings().mode == EdnaAppMode.server
-                                ? () => WebsocketServer().webAddresses
-                                : null,
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('preferences-button'),
-                      icon: const Icon(Icons.settings_outlined),
-                      tooltip: tr('Preferences'),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              SettingsPage(onReset: _resetEventSource),
-                        ),
-                      ),
-                    ),
-                    const FullscreenButton(),
-                  ],
+  Widget build(final BuildContext context) {
+    final settings = EdnaAppSettings();
+    _locale = settings.locale ?? deviceLocale();
+    TrLocale.language = _locale.languageCode;
+    final display = clientDisplay.value;
+    final child = Builder(
+      builder: (context) => AdaptiveShell(
+        pageKey: _effectivePage(_currentPage),
+        appBar: AppBar(
+          title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
+          actions: [
+            IconButton(
+              key: const ValueKey('info-button'),
+              icon: const Icon(Icons.info_outline),
+              tooltip: tr('Status & information'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => InfoScreen(
+                    connectionLine: EdnaAppSettings().mode == EdnaAppMode.client
+                        ? describeServerLink
+                        : null,
+                    webAddresses: EdnaAppSettings().mode == EdnaAppMode.server
+                        ? () => WebsocketServer().webAddresses
+                        : null,
+                  ),
                 ),
-                body: Column(
-                  children: [
-                    // A newer version, told once, see `ClientVersions`.
-                    const UpdateBanner(),
-                    Expanded(
-                      child: _pages.containsKey(_effectivePage(_currentPage))
-                          ? _pages[_effectivePage(_currentPage)]!()
-                          : Center(child: Text(tr("Page Not Found"))),
-                    ),
-                  ],
-                ),
-                bottomNavigationBar: display.showsPages
-                    ? subNavigationBar(
-                        currentPage: _currentPage,
-                        showCameraControls: _followsServer,
-                        location: _location,
-                        onPage: (page) => currentPage = page,
-                      )
-                    : null,
-                // Pinned to a section or a page by its server, a client has
-                // no sections to choose from, see `ClientDisplay`.
-                navigation: !display.showsSections
-                    ? null
-                    : EdnaSectionNavigation(
-                        currentPage: _currentPage,
-                        showCameraControls: _followsServer,
-                        location: _location,
-                        // Nothing of what the server tells can be shown without
-                        // it: say why the pages are empty.
-                        header: _followsServer && !_serverReachable
-                            ? EdnaDrawerHeader(
-                                notice: tr('No connection to the server'),
-                                noticeDetail: describeServerLink(),
-                              )
-                            : const EdnaDrawerHeader(),
-                        onSection: (section) =>
-                            currentPage = _sectionMemory.pageFor(section),
-                      ),
               ),
-            );
-          } else if (snapshot.hasError) {
-            child = Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(Icons.error_outline, color: EdnaTheme.danger, size: 64),
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(snapshot.error.toString()),
-                ),
-              ],
-            );
-          } else {
-            child = SizedBox(
-              width: 64,
-              height: 64,
-              child: CircularProgressIndicator(),
-            );
-          }
-          return MaterialApp(
-            title: title,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: _locale,
-            scaffoldMessengerKey: _messenger,
-            darkTheme: EdnaTheme.darkTheme,
-            theme: EdnaTheme.darkTheme,
-            themeMode: ThemeMode.dark,
-            builder: (context, child) =>
-                EdnaTheme.backdrop(child ?? const SizedBox.shrink()),
-            // The colours are those of the HUD, see `HudColors`: whatever was
-            // built with the old ones is built again.
-            home: KeyedSubtree(
-              key: ValueKey((
-                HudColors().accent.toARGB32(),
-                _locale.languageCode,
-              )),
-              child: child,
             ),
-          );
-        },
-  );
+            IconButton(
+              key: const ValueKey('preferences-button'),
+              icon: const Icon(Icons.settings_outlined),
+              tooltip: tr('Preferences'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      SettingsPage(onReset: _resetEventSource),
+                ),
+              ),
+            ),
+            const FullscreenButton(),
+          ],
+        ),
+        body: Column(
+          children: [
+            // A newer version, told once, see `ClientVersions`.
+            const UpdateBanner(),
+            Expanded(
+              child: _pages.containsKey(_effectivePage(_currentPage))
+                  ? _pages[_effectivePage(_currentPage)]!()
+                  : Center(child: Text(tr("Page Not Found"))),
+            ),
+          ],
+        ),
+        bottomNavigationBar: display.showsPages
+            ? subNavigationBar(
+                currentPage: _currentPage,
+                showCameraControls: _followsServer,
+                location: _location,
+                onPage: (page) => currentPage = page,
+              )
+            : null,
+        // Pinned to a section or a page by its server, a client has
+        // no sections to choose from, see `ClientDisplay`.
+        navigation: !display.showsSections
+            ? null
+            : EdnaSectionNavigation(
+                currentPage: _currentPage,
+                showCameraControls: _followsServer,
+                location: _location,
+                // Nothing of what the server tells can be shown without
+                // it: say why the pages are empty.
+                header: _followsServer && !_serverReachable
+                    ? EdnaDrawerHeader(
+                        notice: tr('No connection to the server'),
+                        noticeDetail: describeServerLink(),
+                      )
+                    : const EdnaDrawerHeader(),
+                onSection: (section) =>
+                    currentPage = _sectionMemory.pageFor(section),
+              ),
+      ),
+    );
+    return MaterialApp(
+      title: title,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: _locale,
+      scaffoldMessengerKey: _messenger,
+      darkTheme: EdnaTheme.darkTheme,
+      theme: EdnaTheme.darkTheme,
+      themeMode: ThemeMode.dark,
+      builder: (context, child) =>
+          EdnaTheme.backdrop(child ?? const SizedBox.shrink()),
+      // The colours are those of the HUD, see `HudColors`: whatever was
+      // built with the old ones is built again.
+      home: KeyedSubtree(
+        key: ValueKey((HudColors().accent.toARGB32(), _locale.languageCode)),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// Shown instead of the status pages while the game is not running. It shows
