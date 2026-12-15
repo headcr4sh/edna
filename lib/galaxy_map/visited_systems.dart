@@ -452,7 +452,7 @@ class VisitedSystems {
       'z = COALESCE(excluded.z, system.z), '
       'cell = COALESCE(excluded.cell, system.cell), '
       'star_class = COALESCE(excluded.star_class, system.star_class) '
-      'WHERE system.name IS NOT excluded.name '
+      'WHERE system.name COLLATE BINARY IS NOT excluded.name '
       'OR (excluded.x IS NOT NULL AND system.x IS NOT excluded.x) '
       'OR (excluded.y IS NOT NULL AND system.y IS NOT excluded.y) '
       'OR (excluded.z IS NOT NULL AND system.z IS NOT excluded.z) '
@@ -702,7 +702,7 @@ class VisitedSystems {
 
   static Future<void> _create(final Database db) async {
     await db.execute(
-      'CREATE TABLE system (address INTEGER PRIMARY KEY, name TEXT NOT NULL, '
+      'CREATE TABLE system (address INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, '
       'x REAL, y REAL, z REAL, cell INTEGER, star_class TEXT)',
     );
     await db.execute('CREATE INDEX system_name ON system (name)');

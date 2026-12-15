@@ -125,7 +125,7 @@ void main() {
     expect(added.last.stars.single.address, 12);
   });
 
-  test('the server and clients see committed cells during an import', () async {
+  File useTestCatalogue() {
     final directory = Directory.systemTemp.createTempSync('edna_map');
     final file = File('${directory.path}/galaxy.db');
     final previous = visitedSystemsFile;
@@ -136,7 +136,33 @@ void main() {
       visitedSystemsFile = previous;
       directory.deleteSync(recursive: true);
     });
+    return file;
+  }
 
+  test('new catalogues ignore case and retain the journal spelling', () async {
+    final file = useTestCatalogue();
+    final db = VisitedSystems.instance;
+    final stars = GalaxyStars();
+    await db.upsertSystems([
+      const GalaxySystem(name: 'ZETA', address: 1, x: 1, y: 2, z: 3),
+    ]);
+    final sql = sqlite3.open(file.path);
+    addTearDown(sql.close);
+    expect(
+      sql.select('PRAGMA index_xinfo(system_name)').first['coll'],
+      'NOCASE',
+    );
+    expect((await stars.complete('zE')).single.name, 'ZETA');
+    expect((await stars.complete('Z')).single.address, 1);
+    await db.upsertSystems([
+      const GalaxySystem(name: 'Zeta', address: 1, x: 1, y: 2, z: 3),
+    ]);
+    expect((await stars.byName('zeTA', unique: true))?.name, 'Zeta');
+  });
+
+  test('the server and clients see committed cells during an import', () async {
+    final file = useTestCatalogue();
+    final db = VisitedSystems.instance;
     final server = GalaxyStars();
     expect((await server.cells([0])).single.stars, isEmpty);
     expect(file.existsSync(), isFalse);
