@@ -1,4 +1,4 @@
-import 'dart:async' show Completer, StreamController, unawaited;
+import 'dart:async' show Completer, StreamController, Timer, unawaited;
 import 'dart:io' show File, FileMode, FileSystemException, RandomAccessFile;
 import 'dart:math' show max, min;
 import 'dart:typed_data' show Uint8List;
@@ -42,14 +42,12 @@ class _StartPosition {
     }
     final mode = bytes != null ? _PositionMode.bytes : _PositionMode.lines;
     final desc = _posRegex.firstMatch((bytes ?? lines)!);
-    if (desc == null) {
+    // Too many digits for an int is malformed, too.
+    final count = int.tryParse(desc?.namedGroup('num') ?? '');
+    if (desc == null || count == null) {
       throw ArgumentError('Argument $mode must match format `[+]NUM`');
     }
-    return _StartPosition(
-      mode,
-      desc.namedGroup('pfx') == '+',
-      int.parse(desc.namedGroup('num')!),
-    );
+    return _StartPosition(mode, desc.namedGroup('pfx') == '+', count);
   }
 
   /// The byte offset in [file] to start reading at. A file which does not
@@ -134,11 +132,12 @@ abstract class FileTailer {
   /// read request by calling the appropriate method if no more data
   /// shall be received.
   ///
-  /// Each call starts another read, so a tailer should be streamed only once.
+  /// A tailer is streamed once; a second call throws a [StateError].
   Stream<List<int>> stream();
 
   /// Cancels the tailing once the given position at [pos] has been reached.
-  /// Pass `-1` as [pos] to cancel immediately.
+  /// Pass `-1` as [pos] to cancel immediately. A later call never puts off
+  /// the stop an earlier one asked for.
   ///
   /// The returned future completes once reading has stopped.
   Future<void> cancel({int pos = -1});
@@ -146,8 +145,9 @@ abstract class FileTailer {
   /// Creates a new tailer, that can be used to stream the contents of a file.
   ///
   /// [lines] and [bytes] say where to start, like `tail -n` and `tail -c`:
-  /// `NUM` is the last NUM lines or bytes, `+NUM` starts at line or byte NUM.
-  /// Without either the last ten lines are read. The file is not touched
+  /// `NUM` is the last NUM lines or bytes; `+NUM` starts at line NUM
+  /// (counted from 1, as `tail` does) or at byte offset NUM (counted from 0,
+  /// unlike `tail`). Without either the last ten lines are read. The file is not touched
   /// before [stream] is called, so it need not exist yet.
   ///
   /// With [follow] the tailer keeps reading what is appended to the file,
@@ -160,13 +160,22 @@ abstract class FileTailer {
     final String? bytes,
     final int? bufferSize,
     final Duration? readTimeout,
-  }) => _FileTailer(
-    file,
-    follow: follow ?? false,
-    bufferSize: bufferSize ?? _defaultBufferSize,
-    readTimeout: readTimeout ?? _defaultReadTimeout,
-    start: _StartPosition.parse(lines: lines, bytes: bytes),
-  );
+  }) {
+    if (bufferSize != null && bufferSize < 1) {
+      throw ArgumentError.value(bufferSize, 'bufferSize', 'must be positive');
+    }
+    // Zero would poll without a pause, at full speed.
+    if (readTimeout != null && readTimeout <= Duration.zero) {
+      throw ArgumentError.value(readTimeout, 'readTimeout', 'must be positive');
+    }
+    return _FileTailer(
+      file,
+      follow: follow ?? false,
+      bufferSize: bufferSize ?? _defaultBufferSize,
+      readTimeout: readTimeout ?? _defaultReadTimeout,
+      start: _StartPosition.parse(lines: lines, bytes: bytes),
+    );
+  }
 
   /// Creates a new tailer that reads everything from the start of the given
   /// file.
@@ -190,48 +199,89 @@ abstract class FileTailer {
 /// File system notifications are not used, because they are not reliable for
 /// the game's journal (e.g. on network drives or under Proton on Linux, and
 /// Windows reports appends late), and polling a file handle is cheap.
+///
+/// While the listener is paused nothing is read, so the file is never
+/// buffered in memory; reading goes on the moment it resumes. A cancel wakes
+/// the tailer at once, wherever it waits.
 class _FileTailer implements FileTailer {
-  final File _file;
-  final Uint8List _buf;
+  _FileTailer(
+    this.file, {
+    required this._follow,
+    required this._bufferSize,
+    required this._readTimeout,
+    required this._start,
+  });
+
+  @override
+  final File file;
+  final int _bufferSize;
   final Duration _readTimeout;
   final _StartPosition _start;
   final bool _follow;
 
   final Completer<void> _done = Completer();
 
+  bool _streamed = false;
   bool _started = false;
   int _pos = 0;
-  bool _cancelled = false;
-  int _cancelledPos = -1;
 
-  _FileTailer(
-    final File file, {
-    required this._follow,
-    required final int bufferSize,
-    required this._readTimeout,
-    required this._start,
-  }) : _file = file,
-       _buf = Uint8List(bufferSize);
+  /// The offset to stop at, `-1` at once; `null` while not cancelled.
+  int? _stopAt;
 
-  @override
-  File get file => _file;
+  /// Completed to end the current wait, see [_sleep].
+  Completer<void>? _wake;
 
   @override
   Stream<List<int>> stream() {
+    if (_streamed) throw StateError('A FileTailer is streamed only once.');
+    _streamed = true;
     late final StreamController<List<int>> ctrl;
     ctrl = StreamController<List<int>>(
       onListen: () => unawaited(_run(ctrl)),
+      onResume: _wakeUp,
       // A listener which goes away stops the reading, too.
       onCancel: () {
-        _cancelled = true;
-        _cancelledPos = -1;
+        _stop(-1);
         return _done.future;
       },
     );
     return ctrl.stream;
   }
 
-  bool get _shouldStop => _cancelled && _pos >= _cancelledPos;
+  bool get _shouldStop {
+    final stop = _stopAt;
+    return stop != null && _pos >= stop;
+  }
+
+  /// Stops at [pos], or at once if it is negative; never later than a stop
+  /// asked for before.
+  void _stop(final int pos) {
+    final before = _stopAt;
+    _stopAt = pos < 0 || (before != null && before < 0)
+        ? -1
+        : before == null
+        ? pos
+        : min(before, pos);
+    _wakeUp();
+  }
+
+  void _wakeUp() {
+    final wake = _wake;
+    _wake = null;
+    if (wake != null && !wake.isCompleted) wake.complete();
+  }
+
+  /// Waits for [timeout], or without one until woken: by a resumed listener
+  /// or a cancel.
+  Future<void> _sleep([final Duration? timeout]) async {
+    final wake = _wake = Completer<void>();
+    final timer = timeout == null ? null : Timer(timeout, _wakeUp);
+    try {
+      await wake.future;
+    } finally {
+      timer?.cancel();
+    }
+  }
 
   Future<void> _run(final StreamController<List<int>> ctrl) async {
     _started = true;
@@ -243,33 +293,38 @@ class _FileTailer implements FileTailer {
       await handle.setPosition(_pos);
       while (!_shouldStop) {
         // Hold back while the listener is paused, rather than buffering the
-        // whole file in memory.
+        // whole file in memory; it wakes the tailer when it resumes.
         if (ctrl.isPaused) {
-          await Future<void>.delayed(_readTimeout);
+          await _sleep();
           continue;
         }
-        final length = await handle.length();
-        if (length < _pos) {
-          // The file was truncated or replaced in place: start over.
-          _pos = 0;
-          await handle.setPosition(0);
-        }
-        final read = await handle.readInto(_buf);
-        if (read > 0) {
-          _pos += read;
-          ctrl.add(Uint8List.fromList(_buf.sublist(0, read)));
+        // A list of its own, of the length read: the one copy there is.
+        final chunk = await handle.read(_bufferSize);
+        if (chunk.isNotEmpty) {
+          _pos += chunk.length;
+          ctrl.add(chunk);
           continue;
         }
         // At the end of the file. A tailer cancelled at a position beyond it
         // waits for the rest to be written.
         if (!_follow) break;
-        await Future<void>.delayed(_readTimeout);
-        if (!await _file.exists()) break;
+        if (await handle.length() < _pos) {
+          // The file was truncated or rewritten in place: start over.
+          _pos = 0;
+          await handle.setPosition(0);
+          continue;
+        }
+        await _sleep(_readTimeout);
+        if (_shouldStop || !await file.exists()) break;
       }
-    } on FileSystemException catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       if (!ctrl.isClosed) ctrl.addError(error, stackTrace);
     } finally {
-      await handle?.close();
+      try {
+        await handle?.close();
+      } on FileSystemException {
+        // Nothing is read from it any more.
+      }
       // Completed before the stream is closed: closing waits for `onCancel`,
       // which waits for this.
       if (!_done.isCompleted) _done.complete();
@@ -280,20 +335,23 @@ class _FileTailer implements FileTailer {
   /// Opens the file, waiting for it to be created while following; `null` if
   /// it does not exist and is not followed, or the tailer was cancelled.
   Future<RandomAccessFile?> _open() async {
-    while (!_cancelled) {
-      if (await _file.exists()) {
-        return _file.open(mode: FileMode.read);
+    while (_stopAt == null) {
+      try {
+        // Opened right away, not after asking whether it exists: it may go
+        // in between.
+        return await file.open(mode: FileMode.read);
+      } on FileSystemException {
+        if (await file.exists()) rethrow;
+        if (!_follow) return null;
       }
-      if (!_follow) return null;
-      await Future<void>.delayed(_readTimeout);
+      await _sleep(_readTimeout);
     }
     return null;
   }
 
   @override
   Future<void> cancel({final int pos = -1}) {
-    _cancelled = true;
-    _cancelledPos = pos;
+    _stop(pos);
     if (!_started && !_done.isCompleted) _done.complete();
     // Wait until reading has truly come to an end.
     return _done.future;

@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert' show LineSplitter, utf8;
 import 'dart:io' show Directory, File, FileMode, IOSink;
 
@@ -97,6 +98,25 @@ void main() {
         () => FileTailer(file, lines: '1', bytes: '1'),
         throwsArgumentError,
       );
+    });
+
+    test('rejects buffers, pauses and counts it cannot work with', () {
+      final file = fs.file('/x.txt');
+      expect(() => FileTailer(file, bufferSize: 0), throwsArgumentError);
+      expect(
+        () => FileTailer(file, readTimeout: Duration.zero),
+        throwsArgumentError,
+      );
+      expect(
+        () => FileTailer(file, bytes: '99999999999999999999999'),
+        throwsArgumentError,
+      );
+    });
+
+    test('is streamed once', () {
+      final tailer = FileTailer.fromStart(fs.file('/x.txt'));
+      tailer.stream();
+      expect(tailer.stream, throwsStateError);
     });
 
     test('tail()', () async {
@@ -211,6 +231,62 @@ void main() {
       await tailer.cancel(pos: file.lengthSync());
       await done;
       expect(received, ['line 24', 'line 25', 'appended']);
+    });
+
+    test('a slow listener is not held up a poll at a time', () async {
+      // Many chunks, each read only after the listener is done with the one
+      // before: resumed at once, not after the next poll (a minute here).
+      final file = File(path.join(tmpDir.path, 'big.txt'))
+        ..writeAsStringSync('x' * 64 * 1024);
+      final tailer = FileTailer(
+        file,
+        bytes: '+0',
+        follow: true,
+        bufferSize: 1024,
+        readTimeout: const Duration(minutes: 1),
+      );
+      var read = 0;
+      await for (final chunk in tailer.stream().timeout(
+        const Duration(seconds: 10),
+      )) {
+        await Future<void>.delayed(Duration.zero);
+        read += chunk.length;
+        if (read == 64 * 1024) break;
+      }
+      expect(read, 64 * 1024);
+    });
+
+    test('a cancel wakes a waiting tailer at once', () async {
+      final file = File(path.join(tmpDir.path, 'idle.txt'))
+        ..writeAsStringSync('');
+      final tailer = FileTailer(
+        file,
+        bytes: '+0',
+        follow: true,
+        readTimeout: const Duration(minutes: 1),
+      );
+      final done = tailer.stream().toList();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await tailer.cancel().timeout(const Duration(seconds: 5));
+      expect(await done, isEmpty);
+    });
+
+    test('a later cancel does not put off an earlier one', () async {
+      final file = File(path.join(tmpDir.path, 'stop.txt'))
+        ..writeAsStringSync('');
+      final tailer = FileTailer(
+        file,
+        bytes: '+0',
+        follow: true,
+        readTimeout: const Duration(milliseconds: 10),
+      );
+      final done = tailer.stream().toList();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      final stopped = tailer.cancel();
+      // Stop only once 1000 bytes were read - which never come.
+      unawaited(tailer.cancel(pos: 1000));
+      await stopped.timeout(const Duration(seconds: 5));
+      expect(await done, isEmpty);
     });
   });
 }
