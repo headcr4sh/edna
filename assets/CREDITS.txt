@@ -158,10 +158,10 @@
   source: https://github.com/kayahr/edmap
   author: Klaus Reimer
   license: no licence stated
-- filename: assets/galaxy/overview/occupied.bin (catalogue coverage snapshot)
-  source: https://www.edsm.net/en/nightly-dumps
-  author: EDSM and its contributors
-  license: derived coverage from public EDSM nightly dumps and Elite Dangerous journals
+- filename: assets/galaxy/overview/occupied.bin (catalogue coverage snapshot, 2026-12-15)
+  source: https://www.spansh.co.uk/dumps and the local galaxy.db
+  author: CMDR Spansh and contributors, Frontier Developments
+  license: derived coverage from community data and Elite Dangerous journals, see doc/spansh.md
 - filename: (web client) fonts/fallback/**, fetched at build time by tool/web_fallback_fonts.cmake
   source: https://fonts.google.com (Noto fonts, Roboto)
   author: The Noto Project Authors, Adobe, Google, The Roboto Project Authors
