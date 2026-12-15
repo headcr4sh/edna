@@ -5,7 +5,7 @@ import 'package:edna/input/input_bindings_file.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 Future<void> until(final bool Function() done) async {
   for (var i = 0; i < 150 && !done(); i++) {
@@ -55,7 +55,7 @@ void main() {
 
   setUp(() async {
     root = Directory.systemTemp.createTempSync('edna_journal_location');
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     await EdnaAppSettings().initialize();
   });
 

@@ -8,12 +8,12 @@ import 'package:edna/network/protocol.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart';
 import 'package:edna/network/websocket_server.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/web_client/web_connection.dart';
 import 'package:http/http.dart' as http_pkg;
 import 'package:http/io_client.dart';
 import 'package:test/test.dart';
 import 'package:web_socket_channel/io.dart';
+import '../mock_preferences.dart';
 
 // No TestWidgetsFlutterBinding: it mocks HttpClient, see websocket_server_https_test.
 void main() {
@@ -24,9 +24,7 @@ void main() {
   late String origin;
 
   setUpAll(() async {
-    // Test files run side by side: each server takes a free port.
-    WebsocketServer.listenPort = 0;
-    SharedPreferences.setMockInitialValues({});
+    mockPreferences({});
     trust = await EdnaTrust().initialize();
   });
 
@@ -236,7 +234,7 @@ void main() {
     final states = <GameStateMessage?>[];
 
     setUp(() {
-      SharedPreferences.setMockInitialValues({});
+      mockPreferences({});
       states.clear();
       connection = WebClientConnection(
         origin: Uri.parse(origin),

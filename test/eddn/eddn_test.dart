@@ -7,7 +7,7 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 String now() => DateTime.now().toUtc().toIso8601String();
 
@@ -489,7 +489,7 @@ void main() {
     setUp(() async {
       posted.clear();
       answer = 200;
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      mockPreferences(<String, Object>{});
       settings = await EdnaAppSettings().initialize();
     });
 

@@ -7,9 +7,10 @@ import 'package:edna/settings/settings_page.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../secrets/memory_secret_store.dart';
+import '../mock_preferences.dart';
+import 'package:edna/preferences.dart' show preferences;
 
 void main() {
   setUpAll(() {
@@ -19,7 +20,7 @@ void main() {
   });
 
   Future<void> open(final WidgetTester tester, final String mode) async {
-    SharedPreferences.setMockInitialValues({'app.mode': mode});
+    mockPreferences({'app.mode': mode});
     await EdnaAppSettings().initialize();
     await tester.binding.setSurfaceSize(const Size(1100, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -85,8 +86,6 @@ void main() {
     await tester.tap(lossless);
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNothing);
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.reload();
     expect(settings.screenshotWebpLossless, isTrue);
     expect(settings.screenshotJpegQuality, jpegQuality);
     expect(settings.screenshotWebpQuality, webpQuality);
@@ -125,11 +124,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('screenshots-auto')));
       await tester.pumpAndSettle();
 
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.reload();
+      final prefs = await preferences();
       expect(settings.convertScreenshots, isTrue);
       expect(settings.archiveOriginalScreenshots, isFalse);
-      expect(preferences.getBool('camera.archiveOriginalScreenshots'), isFalse);
+      expect(prefs.getBool('camera.archiveOriginalScreenshots'), isFalse);
       expect(settings.screenshotFormat, ScreenshotFormat.webp);
       expect(SessionStorage().screenshots.progress.value, isNull);
     },

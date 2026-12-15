@@ -26,13 +26,42 @@ const String frontierDefaultScope = 'auth capi';
 /// accepts every login Frontier offers.
 const String frontierDefaultAudience = 'all';
 
-/// The client id E.D.N.A. logs in with when the player configured none.
+/// The client id this build of E.D.N.A. logs in with, `null` for a build
+/// without one (a developer's own): then the player enters one in the
+/// preferences, see [frontierClientIdOf].
 ///
-/// Registered for `https://localhost:7500/oauth/callback`, the address a server
-/// instance answers at, see `FrontierAuth.redirectUri`. Public on purpose: it
-/// ships with the app, needs no secret and PKCE protects every login, so nobody
-/// has to hand out credentials to use E.D.N.A.
-const String frontierBuiltInClientId = 'd24f7154-ba9d-452c-a1d2-3e57b75c9f97';
+/// Baked in by the build pipeline from the `FRONTIER_CLIENT_ID` secret, with
+/// `--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`, and registered for
+/// `https://localhost:7500/oauth/callback` to `:7510`, the addresses a server
+/// instance answers at, see `FrontierAuth.redirectUri`. It is not secret: it ships with
+/// the app, needs no client secret and PKCE protects every login. It is kept
+/// out of the code only so that one registration can be swapped for another
+/// without a commit.
+String? get frontierBuiltInClientId =>
+    debugFrontierBuiltInClientId ?? _frontierBuiltInClientId;
+
+final String? _frontierBuiltInClientId = frontierClientIdOf(
+  const String.fromEnvironment('EDNA_FRONTIER_CLIENT_ID'),
+);
+
+/// Stands in for [frontierBuiltInClientId] in tests, which are built without
+/// one.
+@visibleForTesting
+String? debugFrontierBuiltInClientId;
+
+/// The client id in [text], `null` if it is none.
+///
+/// Frontier hands out UUIDs (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, hex
+/// digits). Spaces around it and capital letters, as they come with copying,
+/// are forgiven; the result is in lower case, as Frontier shows it.
+String? frontierClientIdOf(final String? text) {
+  final id = text?.trim().toLowerCase();
+  return id != null && _uuid.hasMatch(id) ? id : null;
+}
+
+final RegExp _uuid = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+);
 
 /// Frontier did not log the player in.
 ///
@@ -60,6 +89,7 @@ final class FrontierSession {
     required this.expiresAt,
     this.refreshToken,
     this.user,
+    this.clientId,
   });
 
   /// The token to send to the Frontier APIs as `Authorization: Bearer`.
@@ -80,6 +110,11 @@ final class FrontierSession {
   /// details Frontier sends, see [FrontierOAuth.displayName].
   final String? user;
 
+  /// The client id the login was made with, `null` for one kept before
+  /// E.D.N.A. noted it. Its tokens only work with that one, see
+  /// `FrontierAuth._restoreSession`.
+  final String? clientId;
+
   /// Whether [accessToken] is past the point Frontier told us it would work,
   /// or a minute from it: renewed before it runs out, a request does not
   /// go with a token which runs out on the way and is refused.
@@ -91,6 +126,7 @@ final class FrontierSession {
     'expiresAt': expiresAt.toIso8601String(),
     'refreshToken': refreshToken,
     'user': user,
+    'clientId': clientId,
   });
 
   /// Throws what [jsonDecode] and [DateTime.parse] throw for a value which is
@@ -103,6 +139,7 @@ final class FrontierSession {
       expiresAt: DateTime.parse(json['expiresAt']! as String),
       refreshToken: json['refreshToken'] as String?,
       user: json['user'] as String?,
+      clientId: json['clientId'] as String?,
     );
   }
 
@@ -113,6 +150,7 @@ final class FrontierSession {
     expiresAt: expiresAt,
     refreshToken: refreshToken,
     user: user ?? this.user,
+    clientId: clientId,
   );
 
   @override
@@ -125,12 +163,11 @@ final class FrontierSession {
 ///
 /// Only E.D.N.A. instances in server mode talk to Frontier, see `FrontierAuth`,
 /// because the service expects a redirect URI which has to point at a host the
-/// browser of the player can reach and because a client secret must never leave
-/// the machine it is configured on.
+/// browser of the player can reach. It logs in without a client secret: PKCE
+/// is what protects the login of a public client like E.D.N.A.
 class FrontierOAuth {
   FrontierOAuth({
     required this.clientId,
-    this.clientSecret = '',
     this.scope = frontierDefaultScope,
     this.audience = frontierDefaultAudience,
     this.cache,
@@ -139,10 +176,6 @@ class FrontierOAuth {
 
   /// The OAuth2 client id Frontier issued for this application.
   final String clientId;
-
-  /// The secret belonging to [clientId], empty for applications which log in
-  /// without one - which is what PKCE is there for.
-  final String clientSecret;
 
   /// What access [FrontierSession.accessToken] gives.
   final String scope;
@@ -359,11 +392,7 @@ class FrontierOAuth {
           .post(
             Uri.parse('$frontierAuthBaseUrl/token'),
             headers: _headers,
-            body: <String, String>{
-              ...parameters,
-              'client_id': clientId,
-              if (clientSecret.isNotEmpty) 'client_secret': clientSecret,
-            },
+            body: <String, String>{...parameters, 'client_id': clientId},
           )
           .timeout(_timeout);
     } on Object {
@@ -415,6 +444,7 @@ class FrontierOAuth {
       accessToken: accessToken,
       expiresAt: _expiryOf(json),
       refreshToken: json['refresh_token'] as String?,
+      clientId: clientId,
     );
   }
 

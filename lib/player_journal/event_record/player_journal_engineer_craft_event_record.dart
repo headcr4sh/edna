@@ -12,8 +12,9 @@ class PlayerJournalEngineerCraftEventRecord extends PlayerJournalEventRecord {
   final int? _level;
   int? get level => _level;
 
-  final Map<String, dynamic>? _ingredients;
-  Map<String, dynamic>? get ingredients => _ingredients;
+  /// How many of each material, by its name in the journal.
+  final Map<String, int>? _ingredients;
+  Map<String, int>? get ingredients => _ingredients;
 
   PlayerJournalEngineerCraftEventRecord({
     required super.timestamp,

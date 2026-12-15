@@ -337,7 +337,7 @@ abstract class PlayerJournalEventRecord {
         final engineer = json['Engineer'] as String?;
         final blueprint = json['Blueprint'] as String?;
         final level = json['Level'] as int?;
-        final ingredients = json['Ingredients'] as Map<String, dynamic>?;
+        final ingredients = _counts(json['Ingredients']);
         return PlayerJournalEngineerCraftEventRecord(
           timestamp: timestamp,
           engineer: engineer,
@@ -641,7 +641,7 @@ abstract class PlayerJournalEventRecord {
 
       case PlayerJournalSynthesisEventRecord.type:
         final name = json['Name'] as String?;
-        final materials = json['Materials'] as Map<String, dynamic>?;
+        final materials = _counts(json['Materials']);
         return PlayerJournalSynthesisEventRecord(
           timestamp: timestamp,
           name: name,
@@ -961,6 +961,21 @@ abstract class PlayerJournalEventRecord {
 String? _factionName(final Object? value) => switch (value) {
   final String name => name,
   {'Name': final String name} => name,
+  _ => null,
+};
+
+/// Materials by name and how many: a list of `{"Name": ..., "Count": ...}`
+/// in current journals, a map of name to count in old ones (before 3.0).
+Map<String, int>? _counts(final Object? value) => switch (value) {
+  final List<dynamic> items => {
+    for (final item in items)
+      if (item case {'Name': final String name, 'Count': final num count})
+        name: count.toInt(),
+  },
+  final Map<String, dynamic> counts => {
+    for (final MapEntry(:key, :value) in counts.entries)
+      if (value is num) key: value.toInt(),
+  },
   _ => null,
 };
 

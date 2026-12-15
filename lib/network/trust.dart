@@ -6,12 +6,20 @@ import 'package:edna/network/device_os.dart' show normalizeOperatingSystem;
 import 'package:edna/network/identity.dart';
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:edna/preferences.dart' show Preferences, preferences;
 
 const _identityKey = 'network.identity';
 const _pairedClientsKey = 'network.pairedClients';
 const _pairedServersKey = 'network.pairedServers';
 const _deviceNameKey = 'network.deviceName';
+
+/// Every key [EdnaTrust] keeps in the preferences, see `preferences`; its
+/// identity is a secret.
+const trustPreferenceKeys = {
+  _pairedClientsKey,
+  _pairedServersKey,
+  _deviceNameKey,
+};
 
 /// Another E.D.N.A. instance this instance was paired with.
 final class PairedPeer {
@@ -143,7 +151,7 @@ class EdnaTrust extends ChangeNotifier {
   final Secrets? _ownSecrets;
   Secrets get _secrets => _ownSecrets ?? Secrets.instance;
 
-  SharedPreferences? _preferences;
+  Preferences? _preferences;
   EdnaIdentity? _identity;
   List<PairedPeer> _clients = const [];
   List<PairedPeer> _servers = const [];
@@ -152,15 +160,17 @@ class EdnaTrust extends ChangeNotifier {
 
   /// Loads what was saved and creates the identity of this instance if this is
   /// the first launch. Safe to call again: the identity is never replaced.
-  Future<EdnaTrust> initialize({final SharedPreferences? preferences}) async {
-    final prefs = _preferences =
-        preferences ?? await SharedPreferences.getInstance();
+  ///
+  /// [store] stands in for the [preferences] of this instance: for tests
+  /// which run two instances side by side.
+  Future<EdnaTrust> initialize({final Preferences? store}) async {
+    final prefs = _preferences = store ?? await preferences();
     _clients = _readPeers(prefs.getString(_pairedClientsKey));
     _servers = _readPeers(prefs.getString(_pairedServersKey));
     _chosenName = normalizeDeviceName(prefs.getString(_deviceNameKey));
     _defaultName = await defaultDeviceName();
     final secrets = _secrets;
-    await secrets.load(prefs, const [_identityKey]);
+    await secrets.load(const [_identityKey]);
     _identity ??= _readIdentity(secrets[_identityKey]);
     if (_identity == null) {
       _identity = await EdnaIdentity.generate();

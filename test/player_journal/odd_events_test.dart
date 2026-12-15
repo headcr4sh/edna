@@ -9,11 +9,11 @@ import 'package:edna/frontier/capi_service.dart';
 import 'package:edna/inara/inara.dart' show inaraEventOf;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import '../mock_preferences.dart';
 
 /// Fields of the journal with a value of each odd kind.
 const _fields = [
@@ -119,7 +119,7 @@ void main() {
   test(
     'Inara, the EDSM upload and CAPI take odd events in their stride',
     () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      mockPreferences(<String, Object>{});
       final settings = await EdnaAppSettings().initialize();
       settings.edsmApiKey = 'key';
       settings.edsmSendData = true;

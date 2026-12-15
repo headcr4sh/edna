@@ -3,15 +3,19 @@ const Map<String, String> deSettings = {
   'Logged in as {user}': 'Angemeldet als {user}',
   'Log out': 'Abmelden',
   'Waiting for the login at Frontier': 'Warten auf die Anmeldung bei Frontier',
-  'Open this address in a browser on the machine the E.D.N.A. server runs'
-          ' on:\n{url}\nThe login is performed by the server, so this device '
-          'never sees your Frontier password. The browser will warn about the '
-          'self-signed certificate of the server: accept it to continue.':
-      'Diese Adresse in einem Browser auf dem Rechner öffnen, auf dem der'
-      ' E.D.N.A.-Server läuft:\n{url}\nDie Anmeldung wird vom Server '
-      'durchgeführt, dieses Gerät sieht daher nie das Frontier-Passwort. '
-      'Der Browser warnt vor dem selbstsignierten Zertifikat des Servers:'
-      ' Zum Fortfahren akzeptieren.',
+  'Address copied': 'Adresse kopiert',
+  'No browser could be opened. Copy this address into a browser '
+          'on this machine:':
+      'Es konnte kein Browser geöffnet werden. Diese Adresse in einen Browser auf diesem Rechner kopieren:',
+  'Log in on the page of Frontier in your browser. If it did '
+          'not open, copy this address into a browser on this machine:':
+      'Auf der Seite von Frontier im Browser anmelden. Falls er sich nicht geöffnet hat, diese Adresse in einen Browser auf diesem Rechner kopieren:',
+  'E.D.N.A. never sees your Frontier password. The browser will '
+          'warn about the self-signed certificate of E.D.N.A.: accept '
+          'it to continue.':
+      'E.D.N.A. sieht dein Frontier-Passwort nie. Der Browser warnt vor dem selbstsignierten Zertifikat von E.D.N.A.: akzeptieren, um fortzufahren.',
+  'Copy address': 'Adresse kopieren',
+  'Open in browser': 'Im Browser öffnen',
   'Do it later': 'Später',
   'The login at Frontier did not work':
       'Die Anmeldung bei Frontier hat nicht funktioniert',
@@ -101,38 +105,22 @@ const Map<String, String> deSettings = {
   'Frontier Login': 'Frontier-Anmeldung',
   'Client Id': 'Client-ID',
   'Not configured': 'Nicht konfiguriert',
-  'E.D.N.A. logs players into Frontier on this machine: they enter their '
-          'Frontier account in a browser, this instance receives the answer. '
-          'Empty uses the client id built into E.D.N.A.':
-      'E.D.N.A. meldet Spieler auf diesem Rechner bei Frontier an: Sie '
-      'geben ihr Frontier-Konto in einem Browser ein, diese Instanz '
-      'erhält die Antwort. Leer verwendet die in E.D.N.A. eingebaute '
-      'Client-ID.',
+  'Needed to log in': 'Zum Anmelden nötig',
+  'This build of E.D.N.A. has no Frontier client id of its own. '
+          'Register an application at Frontier with the redirect URIs '
+          '{https} and {app}, and enter the client id it was given.':
+      'Dieser Build von E.D.N.A. hat keine eigene Frontier-Client-ID. Eine Anwendung bei Frontier mit den Redirect-URIs {https} und {app} registrieren und die erhaltene Client-ID hier eintragen.',
+  'Register at Frontier': 'Bei Frontier registrieren',
+  'A client id is a UUID: 32 hex digits in groups of 8-4-4-4-12.':
+      'Eine Client-ID ist eine UUID: 32 Hex-Ziffern in Gruppen zu '
+      '8-4-4-4-12.',
+  'No Frontier client id': 'Keine Frontier-Client-ID',
+  'This build of E.D.N.A. has no client id of its own. Enter one '
+          'under Frontier Login to log in.':
+      'Dieser Build von E.D.N.A. hat keine eigene Client-ID. Zum '
+      'Anmelden eine unter Frontier-Anmeldung eintragen.',
   'Frontier Client Id': 'Frontier-Client-ID',
-  'Id issued by the Frontier Auth service':
-      'ID, die der Frontier-Auth-Dienst ausgestellt hat',
-  'Client Secret': 'Client-Secret',
-  'None, E.D.N.A. logs in without one': 'Keins, E.D.N.A. meldet sich ohne an',
   'Configured': 'Konfiguriert',
-  'Only needed for client ids which require one. It never leaves this machine.':
-      'Nur für Client-IDs nötig, die eines verlangen. Es verlässt nie '
-      'diesen Rechner.',
-  'Frontier Client Secret': 'Frontier-Client-Secret',
-  'Leave empty to log in without a secret':
-      'Leer lassen, um sich ohne Secret anzumelden',
-  'Redirect URI': 'Redirect-URI',
-  'Not reachable until the server runs':
-      'Nicht erreichbar, solange der Server nicht läuft',
-  'Where Frontier sends the player back to: HTTPS with the self-signed '
-          'certificate of E.D.N.A. Register this address for your client id '
-          'there. Change it only if you registered another HTTPS address.':
-      'Wohin Frontier den Spieler zurückschickt: HTTPS mit dem '
-      'selbstsignierten Zertifikat von E.D.N.A. Diese Adresse dort für '
-      'die eigene Client-ID registrieren. Nur ändern, wenn eine andere '
-      'HTTPS-Adresse registriert wurde.',
-  'Frontier Redirect URI': 'Frontier-Redirect-URI',
-  'Empty to use the address of this server on localhost':
-      'Leer lassen, um die Adresse dieses Servers auf localhost zu verwenden',
   'API Key': 'API-Schlüssel',
   'inara.cz hands out an API key on the account page there. E.D.N.A. asks'
           ' and reports with that key - it has nothing to do with the Frontier '
@@ -205,11 +193,6 @@ const Map<String, String> deSettings = {
   'Adds glow to the HUD and animates the backdrop and page transitions.':
       'Lässt das HUD leuchten und animiert den Hintergrund und die '
       'Seitenübergänge.',
-  'Expert Settings': 'Experteneinstellungen',
-  'Shows the settings which rarely need a change, like the Frontier login'
-          ' of a server.':
-      'Zeigt Einstellungen, die selten geändert werden müssen, etwa die '
-      'Frontier-Anmeldung eines Servers.',
   'Player Journal is Online': 'Spieler-Journal ist online',
   'Player Journal is Offline': 'Spieler-Journal ist offline',
   'Save': 'Speichern',

@@ -38,7 +38,7 @@ import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 /// Renders pages of E.D.N.A. during a made-up game session on the screens of
 /// a desktop, a phone and a tablet, and writes them to
@@ -304,7 +304,7 @@ void main() {
   setUpAll(() => PlayerJournal());
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
+    mockPreferences(<String, Object>{
       'app.mode': 'server',
       'app.theme': 'dark',
     });

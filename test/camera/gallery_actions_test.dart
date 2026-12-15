@@ -12,10 +12,10 @@ import 'package:edna/status/session_storage.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../secrets/memory_secret_store.dart';
 import 'gallery_test.dart' show bmp;
+import '../mock_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -34,7 +34,7 @@ void main() {
       '${root.path}/Saved Games/Frontier Developments/Elite Dangerous',
     )..createSync(recursive: true);
     photos = picturesDirectory(journal)!..createSync(recursive: true);
-    SharedPreferences.setMockInitialValues({
+    mockPreferences({
       'app.mode': 'server',
       'app.journalDirOverride': journal.path,
     });
@@ -155,7 +155,7 @@ void main() {
   test(
     'a paired client sends a versioned delete request without caching the result',
     () async {
-      SharedPreferences.setMockInitialValues({'app.mode': 'client'});
+      mockPreferences({'app.mode': 'client'});
       await settings.initialize();
       final modified = DateTime.utc(2024);
       final photo = GalleryEntry(

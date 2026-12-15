@@ -6,9 +6,9 @@ import 'package:edna/settings/settings_page.dart' show SettingsPage;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../secrets/memory_secret_store.dart';
+import '../mock_preferences.dart';
 
 void main() {
   setUpAll(() {
@@ -17,10 +17,7 @@ void main() {
   });
 
   Future<void> openEdsm(final WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({
-      'app.mode': 'server',
-      'app.locale': 'en',
-    });
+    mockPreferences({'app.mode': 'server', 'app.locale': 'en'});
     await EdnaAppSettings().initialize();
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);

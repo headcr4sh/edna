@@ -124,8 +124,7 @@ class RateLimiter {
   /// wait (429, 503).
   bool observe(final int status, final Map<String, String> headers) {
     int? header(final String name) => int.tryParse(headers[name]?.trim() ?? '');
-    final resetIn =
-        header('x-rate-limit-reset') ?? header('ratelimit-reset');
+    final resetIn = header('x-rate-limit-reset') ?? header('ratelimit-reset');
     if (status == 429 || status == 503) {
       failed(
         retryAfter:

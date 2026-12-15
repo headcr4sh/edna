@@ -10,16 +10,17 @@ import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
 import 'package:edna/secrets/secrets.dart' show Secrets;
+import 'package:edna/frontier/frontier_oauth.dart'
+    show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier, Locale;
 import 'package:logger/logger.dart' show Logger;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:edna/preferences.dart' show Preferences, preferences;
 
 final logger = Logger();
 
 const _appLocaleKey = 'app.locale';
 const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
-const _appExpertModeKey = 'app.expertMode';
 const _appHudEffectsKey = 'app.hudEffects';
 const _inputX52DisplayKey = 'input.x52Display';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
@@ -32,8 +33,6 @@ const _appTimeDisplayKey = 'app.timeDisplay';
 const _debugLogMaxMegabytesKey = 'debug.logMaxMegabytes';
 const _appServerIdKey = 'app.serverId';
 const _frontierClientIdKey = 'frontier.clientId';
-const _frontierClientSecretKey = 'frontier.clientSecret';
-const _frontierRedirectUriKey = 'frontier.redirectUri';
 const _inaraApiKey = 'inara.apiKey';
 const _rescueKeyPrefix = 'rescue.';
 const _inaraSendDataKey = 'inara.sendData';
@@ -68,10 +67,65 @@ const _galaxyHistoryFilterKey = 'galaxy.historyFilter';
 const _miningHighlightsKey = 'mining.highlights';
 const _materialsSortKey = 'materials.sort';
 
+/// Every key [EdnaAppSettings] keeps in the preferences, see
+/// `preferences`: what is found there under any other key (or prefix, see
+/// [settingsPreferencePrefixes]) is removed at the start.
+const settingsPreferenceKeys = {
+  _appLocaleKey,
+  _appModeKey,
+  _appJournalDirOverrideKey,
+  _appHudEffectsKey,
+  _inputX52DisplayKey,
+  _convertScreenshotsKey,
+  _screenshotFormatKey,
+  _screenshotJpegQualityKey,
+  _screenshotWebpLosslessKey,
+  _screenshotWebpQualityKey,
+  _archiveOriginalScreenshotsKey,
+  _appTimeDisplayKey,
+  _debugLogMaxMegabytesKey,
+  _appServerIdKey,
+  _inaraSendDataKey,
+  _inaraSentUntilKey,
+  _inaraPausedUntilKey,
+  _edsmSentUntilKey,
+  _edsmSendDataKey,
+  _edsmSendDataSinceKey,
+  _edsmQueueKey,
+  _eddnSendDataKey,
+  _eddnSendDataSinceKey,
+  _eddnQueueKey,
+  _mcpEnabledKey,
+  _edcasFetchDataKey,
+  _edastroFetchDataKey,
+  _edastroSendDataKey,
+  _edastroSentUntilKey,
+  _telemetryEnabledKey,
+  _telemetryEndpointKey,
+  _telemetryLogsKey,
+  _telemetryMetricsKey,
+  _hudSchemeKey,
+  _hudRememberedKey,
+  _displayRememberedKey,
+  _feedNoToastKey,
+  _feedHiddenKey,
+  _galaxyLayersKey,
+  _galaxyHistoryFilterKey,
+  _miningHighlightsKey,
+  _materialsSortKey,
+  // Only read by builds without a Frontier client id of their own (a
+  // developer's): kept by every build all the same, so the next developer
+  // build still finds it, see `frontierBuiltInClientId`.
+  _frontierClientIdKey,
+};
+
+/// The prefixes of keys [EdnaAppSettings] makes up as it goes, see
+/// [settingsPreferenceKeys].
+const settingsPreferencePrefixes = {_rescueKeyPrefix};
+
 /// The settings which are secrets: kept in the credential store of the
 /// system, see [Secrets].
 const settingsSecretKeys = [
-  _frontierClientSecretKey,
   _inaraApiKey,
   _edsmApiKey,
   _mcpTokenKey,
@@ -83,18 +137,12 @@ class EdnaAppSettings with ChangeNotifier {
 
   factory EdnaAppSettings() => _instance;
 
-  late SharedPreferences _preferences;
+  late Preferences _preferences;
   bool _isInitialized = false;
 
-  Future<EdnaAppSettings> initialize({
-    final SharedPreferences? preferences,
-  }) async {
-    if (preferences != null) {
-      _preferences = preferences;
-    } else {
-      _preferences = await SharedPreferences.getInstance();
-    }
-    await Secrets.instance.load(_preferences, settingsSecretKeys);
+  Future<EdnaAppSettings> initialize() async {
+    _preferences = await preferences();
+    await Secrets.instance.load(settingsSecretKeys);
     _isInitialized = true;
     notifyListeners();
     return this;
@@ -126,7 +174,7 @@ class EdnaAppSettings with ChangeNotifier {
   }
 
   set locale(final Locale? locale) {
-    Future<bool> f;
+    Future<void> f;
     if (locale == null) {
       f = _preferences.remove(_appLocaleKey);
     } else {
@@ -164,7 +212,7 @@ class EdnaAppSettings with ChangeNotifier {
       _isInitialized ? _preferences.getString(_appJournalDirOverrideKey) : null;
 
   set journalDirOverride(final String? path) {
-    Future<bool> f;
+    Future<void> f;
     if (path == null || path.isEmpty) {
       f = _preferences.remove(_appJournalDirOverrideKey);
     } else {
@@ -192,7 +240,7 @@ class EdnaAppSettings with ChangeNotifier {
       _isInitialized ? _preferences.getString(_appServerIdKey) : null;
 
   set serverId(final String? id) {
-    Future<bool> f;
+    Future<void> f;
     if (id == null || id.isEmpty) {
       f = _preferences.remove(_appServerIdKey);
     } else {
@@ -214,15 +262,18 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
-  /// A client id of the player's own for the Frontier login, `null` to log
-  /// in with the one E.D.N.A. ships with (`frontierBuiltInClientId`), as
-  /// most players do.
+  /// The client id the player entered for the Frontier login, `null` if they
+  /// entered none. Only used by a build without one of its own, see
+  /// [frontierLoginClientId].
   String? get frontierClientId =>
       _isInitialized ? _preferences.getString(_frontierClientIdKey) : null;
 
-  set frontierClientId(final String? clientId) {
-    Future<bool> f;
-    if (clientId == null || clientId.isEmpty) {
+  /// Keeps [clientId] if it is one (see `frontierClientIdOf`), and forgets
+  /// the one kept otherwise.
+  set frontierClientId(String? clientId) {
+    clientId = frontierClientIdOf(clientId);
+    Future<void> f;
+    if (clientId == null) {
       f = _preferences.remove(_frontierClientIdKey);
     } else {
       f = _preferences.setString(_frontierClientIdKey, clientId);
@@ -243,48 +294,11 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
-  /// The address Frontier sends the player back to, empty while E.D.N.A. is
-  /// to pick one itself, see `FrontierAuth.redirectUri`.
-  ///
-  /// Only meaningful for a [frontierClientId] registered for exactly this
-  /// address.
-  String get frontierRedirectUri => _isInitialized
-      ? _preferences.getString(_frontierRedirectUriKey) ?? ''
-      : '';
-
-  set frontierRedirectUri(final String? uri) {
-    Future<bool> f;
-    if (uri == null || uri.isEmpty) {
-      f = _preferences.remove(_frontierRedirectUriKey);
-    } else {
-      f = _preferences.setString(_frontierRedirectUriKey, uri);
-    }
-    f.then(
-      (_) {
-        notifyListeners();
-        return true;
-      },
-      onError: (error, stackTrace) {
-        logger.e(
-          'Error while saving settings.',
-          error: error,
-          stackTrace: stackTrace is StackTrace ? stackTrace : null,
-        );
-        return false;
-      },
-    );
-  }
-
-  /// The secret belonging to [frontierClientId], empty for client ids which log
-  /// in without one.
-  ///
-  /// This is only ever read by an instance in server mode, which is the one
-  /// talking to Frontier, see `FrontierAuth`.
-  String get frontierClientSecret =>
-      Secrets.instance[_frontierClientSecretKey] ?? '';
-
-  set frontierClientSecret(final String? secret) =>
-      _secret(_frontierClientSecretKey, secret);
+  /// The client id Frontier logins are made with: the one built into this
+  /// build of E.D.N.A., else the one the player entered, `null` if there is
+  /// none - then nobody can log in.
+  String? get frontierLoginClientId =>
+      frontierBuiltInClientId ?? frontierClientIdOf(frontierClientId);
 
   /// Keeps the secret setting [key] in the credential store, see [Secrets].
   void _secret(final String key, final String? value) =>
@@ -501,30 +515,6 @@ class EdnaAppSettings with ChangeNotifier {
           _debugLogMaxMegabytesKey,
           megabytes.clamp(logMinMegabytes, logMaxMegabytesLimit),
         )
-        .then(
-          (_) {
-            notifyListeners();
-            return true;
-          },
-          onError: (error, stackTrace) {
-            logger.e(
-              'Error while saving settings.',
-              error: error,
-              stackTrace: stackTrace is StackTrace ? stackTrace : null,
-            );
-            return false;
-          },
-        );
-  }
-
-  /// Whether the expert settings are shown in the preferences, e.g. the Frontier
-  /// login. Off until the player says otherwise, as those rarely need a change.
-  bool get expertMode =>
-      _isInitialized ? _preferences.getBool(_appExpertModeKey) ?? false : false;
-
-  set expertMode(final bool enabled) {
-    _preferences
-        .setBool(_appExpertModeKey, enabled)
         .then(
           (_) {
             notifyListeners();
@@ -785,10 +775,9 @@ class EdnaAppSettings with ChangeNotifier {
   }
 
   /// Whether a server instance asks EDAstro about the system the player is
-  /// in, see `doc/edastro.md`. On until the player turns it off: EDAstro
-  /// publishes its API for applications.
+  /// in, see `doc/edastro.md`. Off until the player turns it on.
   bool get edastroFetchData => _isInitialized
-      ? _preferences.getBool(_edastroFetchDataKey) ?? true
+      ? _preferences.getBool(_edastroFetchDataKey) ?? false
       : false;
 
   set edastroFetchData(final bool enabled) {
@@ -881,7 +870,7 @@ class EdnaAppSettings with ChangeNotifier {
     _save([_preferences.setBool(_telemetryMetricsKey, enabled)]);
   }
 
-  void _save(final List<Future<bool>> writes) {
+  void _save(final List<Future<void>> writes) {
     Future.wait(writes).then(
       (_) => notifyListeners(),
       onError: (final Object error, final StackTrace stackTrace) => logger.e(

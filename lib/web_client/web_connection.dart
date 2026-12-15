@@ -12,7 +12,7 @@ import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:edna/preferences.dart' show preferences;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// Where the browser stands with the server it was loaded from.
@@ -36,6 +36,9 @@ enum WebLinkState {
 
 const _tokenKey = 'web.token';
 const _nameKey = 'web.name';
+
+/// Every key the web client keeps in the preferences, see `preferences`.
+const webPreferenceKeys = {_tokenKey, _nameKey};
 
 /// Opens the WebSocket to [uri]; replaceable for tests, because only a browser
 /// sets the `Origin` header by itself.
@@ -99,7 +102,7 @@ class WebClientConnection extends ChangeNotifier
 
   /// Loads what a previous visit stored and connects if the browser was paired.
   Future<void> start() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await preferences();
     _token = prefs.getString(_tokenKey);
     _name = prefs.getString(_nameKey) ?? _name;
     if (_token == null) {
@@ -127,7 +130,7 @@ class WebClientConnection extends ChangeNotifier
         case 200:
           final token = body?['token'];
           if (token is! String) return tr('The server sent no token.');
-          final prefs = await SharedPreferences.getInstance();
+          final prefs = await preferences();
           await prefs.setString(_tokenKey, token);
           await prefs.setString(
             _nameKey,
@@ -180,7 +183,7 @@ class WebClientConnection extends ChangeNotifier
   /// is unpaired there) and asks for the code again.
   Future<void> forget() async {
     _generation++;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await preferences();
     await prefs.remove(_tokenKey);
     _token = null;
     _channel?.sink.close();
@@ -196,7 +199,7 @@ class WebClientConnection extends ChangeNotifier
     final normalized = name.trim();
     if (normalized.isEmpty) return;
     _name = normalized;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await preferences();
     await prefs.setString(_nameKey, normalized);
     _channel?.sink.add(DeviceNameMessage(normalized, os: 'web').encode());
     notifyListeners();
@@ -245,7 +248,7 @@ class WebClientConnection extends ChangeNotifier
       _data.failAll(tr('The connection to the server was lost.'));
       if (channel?.closeCode == Protocol.unpairedCloseCode) {
         // The server does not know this browser: the token is of no use.
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = await preferences();
         await prefs.remove(_tokenKey);
         _token = null;
         _set(

@@ -1,5 +1,4 @@
 import 'package:edna/status/info_panel.dart' show InfoScreen;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/app_settings.dart';
 import 'package:edna/help/license_view.dart';
 import 'package:edna/help/third_party.dart';
@@ -9,13 +8,14 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:io' show File;
+import '../mock_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('the status screen opens on the status; the bar leads to the '
       'licences, E.D.N.A.\'s own first', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.pumpWidget(const MaterialApp(home: InfoScreen()));
     expect(find.text('STATUS & INFORMATION'), findsOneWidget);
@@ -88,7 +88,7 @@ void main() {
   });
 
   testWidgets('the bar spans the whole width', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.pumpWidget(const MaterialApp(home: InfoScreen()));
     final bar = tester.getRect(find.byKey(const ValueKey('info-nav')));

@@ -370,6 +370,25 @@ void main() {
     });
   });
 
+  test('a client id is a UUID, forgiving spaces and capitals', () {
+    const id = '72674c25-f965-44d3-b09f-148df41cb6a5';
+    expect(frontierClientIdOf(id), id);
+    expect(frontierClientIdOf('  ${id.toUpperCase()}\n'), id);
+    for (final wrong in [
+      null,
+      '',
+      'edna-test',
+      '72674c25f96544d3b09f148df41cb6a5',
+      '{72674c25-f965-44d3-b09f-148df41cb6a5}',
+      '72674c25-f965-44d3-b09f-148df41cb6a',
+      '72674c25-f965-44d3-b09f-148df41cb6ag',
+    ]) {
+      expect(frontierClientIdOf(wrong), isNull, reason: wrong);
+    }
+    // Tests are built without one.
+    expect(frontierBuiltInClientId, isNull);
+  });
+
   test('the PKCE challenge is the hash Frontier expects', () {
     // RFC 7636, appendix B.
     expect(

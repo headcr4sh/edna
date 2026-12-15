@@ -15,8 +15,8 @@ import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/emergency/rescue_accounts.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/app_mode.dart';
-import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
-import 'package:edna/frontier/frontier_oauth.dart' show frontierBuiltInClientId;
+import 'package:edna/frontier/frontier_oauth.dart'
+    show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/galaxy_map/star_catalogue.dart'
@@ -60,6 +60,13 @@ import '../player_journal/player_journal.dart' show PlayerJournal;
       ? (value, ednaPreferredPort)
       : (value.substring(0, colon), port);
 }
+
+/// Where a developer registers an application, and gets a client id, with
+/// Frontier (Frontier account needed).
+final Uri _frontierSignup = Uri.https(
+  'auth.frontierstore.net',
+  '/client/signup',
+);
 
 /// The sizes of the log database offered, in MB: from 100 MB, the least,
 /// to 1 GB, the most (see `EdnaAppSettings.logMaxMegabytes`).
@@ -667,94 +674,54 @@ class _SettingsPageState extends State<SettingsPage> {
       title: tr('Frontier Account'),
       children: [FrontierAccountTile()],
     ),
-    // Its settings rarely need a change, so they are only shown on demand.
-    PreferenceGroup(
-      title: tr('Frontier Login'),
-      children: [
-        _SettingTile(
-          leading: const Icon(Icons.engineering_outlined),
-          title: tr('Expert Settings'),
-          description: Text(
-            tr(
-              'Shows the settings which rarely need a change, like the '
-              'Frontier login of a server.',
-            ),
-          ),
-          trailing: Switch(
-            value: _settings.expertMode,
-            onChanged: (final bool enabled) => setState(() {
-              _settings.expertMode = enabled;
-            }),
-          ),
-        ),
-        if (_settings.expertMode) ...[
+    // A build of the pipeline has a client id of its own and nothing to set
+    // up; a developer's build asks for one.
+    if (frontierBuiltInClientId == null)
+      PreferenceGroup(
+        title: tr('Frontier Login'),
+        children: [
           _SettingTile(
+            key: const ValueKey('frontier-client-id'),
             leading: const Icon(Icons.verified_user_outlined),
             title: tr('Client Id'),
-            value: _frontierClientId.isEmpty
-                ? tr('Not configured')
-                : _frontierClientId,
+            value:
+                frontierClientIdOf(_settings.frontierClientId) ??
+                tr('Needed to log in'),
             description: Text(
               tr(
-                'E.D.N.A. logs players into Frontier on this machine: '
-                'they enter their Frontier account in a browser, this '
-                'instance receives the answer. Empty uses the client id '
-                'built into E.D.N.A.',
+                'This build of E.D.N.A. has no Frontier client id of its '
+                'own. Register an application at Frontier with the redirect '
+                'URIs {https} and {app}, and enter the client id it was '
+                'given.',
+                {
+                  'https':
+                      'https://localhost:7500/oauth/callback … '
+                      'https://localhost:7510/oauth/callback',
+                  'app': 'edna://oauth/callback',
+                },
               ),
             ),
+            trailing: IconButton(
+              icon: const Icon(Icons.open_in_new),
+              onPressed: () => unawaited(openLink(_frontierSignup)),
+            ),
+            trailingTooltip: tr('Register at Frontier'),
             onTap: () => _showTextDialog(
               title: tr('Frontier Client Id'),
-              hint: tr('Id issued by the Frontier Auth service'),
+              hint: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
               value: _settings.frontierClientId,
+              problem: (final String value) =>
+                  value.isEmpty || frontierClientIdOf(value) != null
+                  ? null
+                  : tr(
+                      'A client id is a UUID: 32 hex digits in groups of '
+                      '8-4-4-4-12.',
+                    ),
               save: (final String value) => _settings.frontierClientId = value,
             ),
           ),
-          _SettingTile(
-            leading: const Icon(Icons.key_outlined),
-            title: tr('Client Secret'),
-            value: _settings.frontierClientSecret.isEmpty
-                ? tr('None, E.D.N.A. logs in without one')
-                : tr('Configured'),
-            description: Text(
-              tr(
-                'Only needed for client ids which require one. It never '
-                'leaves this machine.',
-              ),
-            ),
-            onTap: () => _showTextDialog(
-              title: tr('Frontier Client Secret'),
-              hint: tr('Leave empty to log in without a secret'),
-              value: _settings.frontierClientSecret,
-              obscure: true,
-              save: (final String value) =>
-                  _settings.frontierClientSecret = value,
-            ),
-          ),
-          _SettingTile(
-            leading: const Icon(Icons.link_outlined),
-            title: tr('Redirect URI'),
-            value:
-                FrontierAuth().redirectUri ??
-                tr('Not reachable until the server runs'),
-            description: Text(
-              tr(
-                'Where Frontier sends the player back to: HTTPS with the '
-                'self-signed certificate of E.D.N.A. Register this '
-                'address for your client id there. Change it only if you '
-                'registered another HTTPS address.',
-              ),
-            ),
-            onTap: () => _showTextDialog(
-              title: tr('Frontier Redirect URI'),
-              hint: tr('Empty to use the address of this server on localhost'),
-              value: _settings.frontierRedirectUri,
-              save: (final String value) =>
-                  _settings.frontierRedirectUri = value,
-            ),
-          ),
         ],
-      ],
-    ),
+      ),
   ];
 
   List<Widget> _inaraPanels() => [
@@ -1643,12 +1610,6 @@ class _SettingsPageState extends State<SettingsPage> {
   ];
 
   /// The row which tells whether the journal of the player is being read.
-  /// The client id logins are made with: the configured one or the one built
-  /// into E.D.N.A., see `frontierBuiltInClientId`.
-  String get _frontierClientId => _settings.frontierClientId?.isNotEmpty == true
-      ? _settings.frontierClientId!
-      : frontierBuiltInClientId;
-
   Widget _journalStatus(final BuildContext context) {
     final online = _playerJournal.status.online;
     final color = online ? EdnaTheme.ok : Colors.grey;

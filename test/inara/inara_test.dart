@@ -5,7 +5,6 @@ import 'dart:io' show Directory, File;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' show Request, Response;
 import 'package:http/testing.dart' show MockClient;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart' show CommanderMatch;
@@ -16,6 +15,7 @@ import 'package:edna/inara/inara_cache.dart'
     show InaraCache, inaraCacheFile, inaraCacheTtl;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
+import '../mock_preferences.dart';
 
 /// The journal this instance reads, fed by hand.
 class _FakeJournal extends PlayerJournalEventRecordSource {
@@ -98,7 +98,7 @@ void main() {
     });
     // A key of its own per test, so that `Inara` builds a client of its own
     // too instead of holding on to the one of the test before.
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     await EdnaAppSettings().initialize()
       ..inaraApiKey = 'the-key-of-the-player-${_testNumber++}'
       ..inaraSendData = false;

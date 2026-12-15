@@ -22,8 +22,9 @@ import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart' show sqlite3, OpenMode;
+import '../mock_preferences.dart';
+import 'package:edna/preferences.dart' show forgetPreferences;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,7 +159,7 @@ void main() {
   testWidgets(
     'a live carrier jump absent from the fleet snapshot appears on the map',
     (tester) async {
-      SharedPreferences.setMockInitialValues({
+      mockPreferences({
         'galaxy.layers': ['carrier'],
       });
       await tester.runAsync(() => EdnaAppSettings().initialize());
@@ -304,7 +305,7 @@ void main() {
   testWidgets('a small viewport can inspect all ships sharing one carrier', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    mockPreferences({});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.runAsync(NebulaAtlas.load);
     await tester.binding.setSurfaceSize(const Size(360, 540));
@@ -420,7 +421,7 @@ void main() {
   testWidgets('browse, search, focus and toggle a destination layer', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({
+    mockPreferences({
       'galaxy.layers': ['route', 'obsolete'],
     });
     await tester.runAsync(() => EdnaAppSettings().initialize());
@@ -512,7 +513,7 @@ void main() {
     )!;
     expect(map().systemAt(point)?.addressKey, map().selected!.addressKey);
     await show(false);
-    SharedPreferences.resetStatic();
+    forgetPreferences();
     await tester.runAsync(() => EdnaAppSettings().initialize());
     expect(EdnaAppSettings().galaxyLayers, {'route', 'nebulae'});
     await show(true);

@@ -34,7 +34,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
+import 'package:edna/preferences.dart' show forgetPreferences;
 
 GalaxyAnnotations _annotations(final WidgetTester tester) => tester
     .widgetList<CustomPaint>(find.byType(CustomPaint))
@@ -46,7 +47,7 @@ void main() {
   setUpAll(PlayerJournal.new);
   setUp(() async {
     // Keep these map tests independent of the nebula catalogue and atlas.
-    SharedPreferences.setMockInitialValues({
+    mockPreferences({
       'galaxy.layers': ['route'],
     });
     await EdnaAppSettings().initialize();
@@ -563,7 +564,7 @@ void main() {
       await tap(week);
       await tap(find.byTooltip('Back to map layers'));
       await show(null);
-      SharedPreferences.resetStatic();
+      forgetPreferences();
       await EdnaAppSettings().initialize();
       expect(EdnaAppSettings().galaxyLayers, isEmpty);
       await show(second);

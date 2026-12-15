@@ -21,6 +21,7 @@ import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:flutter_test/flutter_test.dart' show setUp, tearDownAll;
 
+import 'mock_preferences.dart' show mockPreferences;
 import 'network/fake_mdns.dart' show FakeMdns;
 import 'secrets/memory_secret_store.dart' show MemorySecretStore;
 
@@ -34,7 +35,8 @@ import 'secrets/memory_secret_store.dart' show MemorySecretStore;
 /// * The machine is one of the test run's, see `HostEnvironment`: its home
 ///   directory is an empty temporary one, so there is no journal and no
 ///   installation of the game to be found; it has no network interfaces.
-/// * Servers listen at the loop-back interface alone; requests to anything
+/// * Preferences and secrets are kept in memory, see `mockPreferences`.
+/// * Servers listen at a free port of the loop-back interface alone; requests to anything
 ///   else fail, see [_LoopbackOnly].
 Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   final temp = Directory('.dart_tool/test_tmp/$pid')
@@ -49,6 +51,9 @@ Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   HostEnvironment.networkInterfaces = (_) async => const [];
   MdnsManager.instance = FakeMdns();
   WebsocketServer.bindAddress = InternetAddress.loopbackIPv4;
+  // Not port 7500, which an E.D.N.A. running on the machine holds: each
+  // server of a test takes a free one.
+  WebsocketServer.listenPort = 0;
   WebClientAssets.places = () => const [];
   // Tests talk to fakes of EDSM: no pause between requests, and no 429 of
   // one test holds up the next.
@@ -69,6 +74,9 @@ Future<void> testExecutable(final FutureOr<void> Function() testMain) async {
   // empty, in memory.
   Secrets.instance = Secrets(store: MemorySecretStore());
   setUp(() => Secrets.instance = Secrets(store: MemorySecretStore()));
+  // Nor the preferences of the player: each test has its own, in memory.
+  mockPreferences();
+  setUp(mockPreferences);
   // The tests run after [testMain] declared them.
   tearDownAll(() {
     try {

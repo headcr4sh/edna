@@ -7,18 +7,13 @@ import 'package:flutter/foundation.dart'
 import '../app_mode.dart' show EdnaAppMode;
 import '../app_settings.dart' show EdnaAppSettings;
 import 'package:edna/secrets/secrets.dart' show Secrets;
-import 'package:shared_preferences/shared_preferences.dart'
-    show SharedPreferences;
 import '../input/action_emitter.dart' show ActionException;
 import 'frontier_cache.dart' show FrontierCache;
 import '../network/protocol.dart'
     show AuthRequest, AuthStateMessage, FrontierAuthStatus, Protocol;
 import 'frontier_oauth.dart'
-    show
-        FrontierAuthException,
-        FrontierOAuth,
-        FrontierSession,
-        frontierBuiltInClientId;
+    show FrontierAuthException, FrontierOAuth, FrontierSession;
+import '../network/mdns_manager.dart' show ednaLastPort, ednaPreferredPort;
 
 /// Delivers login and logout requests to the E.D.N.A. instance which performs
 /// them, see [FrontierAuth.configure].
@@ -97,6 +92,10 @@ class FrontierAuth with ChangeNotifier {
   /// The OAuth2 client of Frontier, only set in server mode.
   FrontierOAuth? _oauth;
 
+  /// Whether [_oauth] was made from the preferences, and is made again when
+  /// they change, see [_currentOAuth].
+  bool _oauthOfSettings = false;
+
   /// The login of the player of this machine, server mode only.
   FrontierSession? _session;
 
@@ -129,6 +128,13 @@ class FrontierAuth with ChangeNotifier {
   /// Whether this instance performs logins itself instead of asking a server.
   bool get isServer => _oauth != null;
 
+  /// Whether this instance can start a login: a client always can (its server
+  /// says whether that works), a server only with a client id, see
+  /// `EdnaAppSettings.frontierLoginClientId`.
+  bool get hasClientId => _oauthOfSettings
+      ? EdnaAppSettings().frontierLoginClientId != null
+      : _oauth?.clientId.isNotEmpty ?? true;
+
   /// Decides what [login] and [logout] do, releasing what the previous mode
   /// needed.
   ///
@@ -152,6 +158,7 @@ class FrontierAuth with ChangeNotifier {
     _transport = mode == EdnaAppMode.client ? transport : null;
     _redirectEndpoints = redirectEndpoints;
     _broadcast = broadcast;
+    _oauthOfSettings = mode == EdnaAppMode.server && oauth == null;
     _oauth = mode == EdnaAppMode.server
         ? (oauth?.call() ?? _oauthFromSettings())
         : null;
@@ -178,7 +185,7 @@ class FrontierAuth with ChangeNotifier {
   /// shows it to every E.D.N.A. instance until the player finished there, see
   /// [handleCallback]. A client instance asks its server to do that.
   Future<void> login() async {
-    final oauth = _oauth;
+    final oauth = _currentOAuth();
     if (oauth == null) {
       return _askServer((final transport) => transport.requestLogin());
     }
@@ -186,9 +193,8 @@ class FrontierAuth with ChangeNotifier {
       if (oauth.clientId.isEmpty) {
         throw FrontierAuthException(
           tr(
-            'E.D.N.A. has no client id of its own at Frontier yet. Get one at '
-            'the Frontier Auth service and enter it in the preferences of the '
-            'E.D.N.A. server.',
+            'This build of E.D.N.A. has no Frontier client id. Enter one in '
+            'the Frontier preferences of the E.D.N.A. server.',
           ),
         );
       }
@@ -298,25 +304,12 @@ class FrontierAuth with ChangeNotifier {
   /// The address Frontier is to send the browser of a player back to, `null`
   /// while no browser can reach this instance, see [_redirectUri].
   ///
-  /// This has to be registered for the client id of this installation at
-  /// Frontier and the browser has to be able to reach it, which for a
-  /// standalone E.D.N.A. server means a browser in the same network.
-  /// shortcut: only the first address of the server is used and only plain
-  /// HTTP, upgrade when Frontier accepts more than one redirect URI or E.D.N.A.
-  /// learns to talk to a relay of its own.
-  /// The address Frontier sends the player back to.
-  ///
-  /// Frontier only accepts `https` and only ever the *one* redirect URI
-  /// registered for a client id, and the id E.D.N.A. ships with is registered
-  /// for its own loopback: players configure nothing, but the browser opening
-  /// the login page has to run on the machine this server runs on and has to
-  /// accept the self-signed certificate of it once. Who registered a client id
-  /// for another address enters that address in the preferences, see [login].
+  /// Fixed: the loopback of this server over HTTPS, which every client id of
+  /// E.D.N.A. is registered for (see doc/frontier.md). Players configure
+  /// nothing, but the browser opening the login page has to run on the
+  /// machine this server runs on and has to accept the self-signed
+  /// certificate of it once. Frontier refuses plain `http`.
   String? get redirectUri {
-    final configured = EdnaAppSettings().frontierRedirectUri;
-    if (configured.isNotEmpty) {
-      return configured;
-    }
     final endpoint = _redirectEndpoints?.call().firstOrNull;
     if (endpoint == null) {
       return null;
@@ -330,13 +323,14 @@ class FrontierAuth with ChangeNotifier {
   String _redirectUri() {
     final uri = redirectUri;
     if (uri == null) {
-      // The server only listens at port 7500, the one the redirect address
-      // is registered for: without it, it does not run at all.
+      // The server only listens at the ports the redirect address is
+      // registered for: with all of them taken, it does not run at all.
       throw FrontierAuthException(
         tr(
           'The E.D.N.A. server is not running, so it cannot receive the '
-          'login at Frontier. Most likely another program uses port 7500, '
-          'which E.D.N.A. needs: close that program and restart E.D.N.A.',
+          'login at Frontier. Most likely other programs use ports {ports}, '
+          'which E.D.N.A. needs: close one of them and restart E.D.N.A.',
+          {'ports': '$ednaPreferredPort-$ednaLastPort'},
         ),
       );
     }
@@ -347,9 +341,7 @@ class FrontierAuth with ChangeNotifier {
   /// be used, see [FrontierOAuth.refresh].
   Future<void> _restoreSession() async {
     final secrets = Secrets.instance;
-    await secrets.load(await SharedPreferences.getInstance(), const [
-      frontierSessionKey,
-    ]);
+    await secrets.load(const [frontierSessionKey]);
     final stored = secrets[frontierSessionKey];
     FrontierSession? session;
     if (stored != null && stored.isNotEmpty) {
@@ -365,6 +357,22 @@ class FrontierAuth with ChangeNotifier {
     if (session == null) {
       _saveSession(null);
       _publish(_loggedOut);
+      return;
+    }
+    // Tokens only work with the client id they were issued for: a login made
+    // with another one - a developer's own, before this build with its
+    // built-in one started - is not used, nor renewed with this one.
+    if (session.clientId != _oauth?.clientId) {
+      _saveSession(null);
+      _publish(
+        AuthStateMessage(
+          FrontierAuthStatus.failed,
+          message: tr(
+            'The login kept was made with another Frontier client id. Log in '
+            'again.',
+          ),
+        ),
+      );
       return;
     }
     if (session.isExpired) {
@@ -467,16 +475,21 @@ class FrontierAuth with ChangeNotifier {
     _publish(_transport?.authState ?? _loggedOut, toClients: false);
   }
 
-  FrontierOAuth _oauthFromSettings() {
-    final settings = EdnaAppSettings();
-    return FrontierOAuth(
-      clientId: settings.frontierClientId?.isNotEmpty == true
-          ? settings.frontierClientId!
-          : frontierBuiltInClientId,
-      clientSecret: settings.frontierClientSecret,
-      cache: FrontierCache(),
-    );
+  /// [_oauth], made again if the player changed the client id since it was
+  /// made.
+  FrontierOAuth? _currentOAuth() {
+    final oauth = _oauth;
+    if (oauth == null || !_oauthOfSettings || oauth.clientId == _clientId()) {
+      return oauth;
+    }
+    oauth.close();
+    return _oauth = _oauthFromSettings();
   }
+
+  FrontierOAuth _oauthFromSettings() =>
+      FrontierOAuth(clientId: _clientId(), cache: FrontierCache());
+
+  String _clientId() => EdnaAppSettings().frontierLoginClientId ?? '';
 
   /// Makes [state] the state of this instance and, in server mode, of every
   /// connected client.

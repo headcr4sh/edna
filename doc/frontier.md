@@ -12,13 +12,53 @@ The CAPI needs a client id, which a developer registers with Frontier
 (<https://auth.frontierstore.net/client/signup>, Frontier account needed).
 Each player logs in themselves; E.D.N.A. never sees their password.
 
-E.D.N.A. ships its client id in the app (`frontierBuiltInClientId` in
-`lib/frontier/frontier_oauth.dart`), registered for
-`https://localhost:7500/oauth/callback`. It has to: a player who installs the
+E.D.N.A. ships its client id in the app, registered for
+`https://localhost:7500/oauth/callback` to `https://localhost:7510/oauth/callback` (see below). It has to: a player who installs the
 app cannot be asked to register an application with Frontier first. It is a
 public client - no secret, every login protected by PKCE - so the id alone
-logs nobody in. A player may enter a client id of their own in the settings
-instead.
+logs nobody in.
+
+The id is not in the code: the build pipeline bakes it in from the
+`FRONTIER_CLIENT_ID` secret of the repository
+(`--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`, see
+`.github/workflows/build.yml` and `frontierBuiltInClientId` in
+`lib/frontier/frontier_oauth.dart`), so the registration can be replaced
+without a commit; the pipeline refuses a secret which is not a UUID, and a
+release without one. A build without it (a developer's own) shows the
+**Frontier Login** preferences instead, where a client id of one's own is
+entered; until then the login button stays off. Builds with an id of their
+own show none of these. The client secret and the redirect URI are fixed in
+every build: E.D.N.A. logs in without a secret (PKCE) and always at
+`https://localhost:<port>/oauth/callback`, the port being the one its server
+listens at (7500, or up to 7510 when that is taken).
+
+A build with an id of its own always logs in with it. The client id a
+developer's build stored stays in the preferences for the next developer
+build but is not used, and a kept login is bound to the
+client id it was made with: one made with another id is dropped at the start,
+and the player is asked once to log in again.
+
+### Redirect URIs of a client id of one's own
+
+A client id registered for E.D.N.A. - the built-in one as well as one a
+developer registers for their own builds - needs these redirect URIs
+configured at Frontier:
+
+- `https://localhost:7500/oauth/callback`, `https://localhost:7501/oauth/callback`
+  and so on up to `https://localhost:7510/oauth/callback` - where a server
+  instance receives the login today (`FrontierAuth.redirectUri`). The server
+  listens at 7500, or at the next free port up to 7510 when another program
+  (another E.D.N.A., most likely) holds it, so each of these eleven
+  addresses is needed.
+- `edna://oauth/callback` - not used yet. It is kept free for a later
+  version which takes the login through an `edna://` URI scheme of the app
+  and so no longer needs the HTTPS address with its self-signed certificate.
+
+Frontier takes more than one redirect URI per client id, and URIs of other
+schemes than `https` (such as `edna://`) for custom apps; plain `http://` it
+refuses. The OAuth2 instructions seem to say otherwise (only one URI, only
+HTTPS): what Frontier accepts was found by registering client ids, December
+2026.
 
 ## Where the rules are written down
 
@@ -62,10 +102,11 @@ request carries the `User-Agent` of E.D.N.A. (`ednaUserAgent`,
 challenge `S256`) and no client secret; scopes `auth capi`.
 
 - `FrontierOAuth` uses PKCE with a fresh verifier and `state` per login; the
-  answer comes back to `https://localhost:7500/oauth/callback`, the address
-  the client id is registered for. The server listens at port 7500 and no
-  other (`WebsocketServer.start`); if that port is taken, it does not run and
-  the login tells the player that port 7500 is in use.
+  answer comes back to `https://localhost:<port>/oauth/callback`, an address
+  the client id is registered for. The server listens at port 7500, or at the
+  next free one up to 7510, and no other (`WebsocketServer.start`); with all
+  of them taken, it does not run and the login tells the player that ports
+  7500-7510 are in use.
 - The page the browser lands on shows its text HTML-escaped.
 
 ### Ask the CAPI rarely

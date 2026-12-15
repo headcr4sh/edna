@@ -210,12 +210,14 @@ const Map<String, String> esNetwork = {
       'Esta instancia de E.D.N.A. no puede iniciar sesión en Frontier. '
       'Inicia el servidor de E.D.N.A. en el equipo en el que se ejecuta '
       'Elite Dangerous e inicia sesión allí o desde un cliente.',
-  'E.D.N.A. has no client id of its own at Frontier yet. Get one at '
-          'the Frontier Auth service and enter it in the preferences of the '
-          'E.D.N.A. server.':
-      'E.D.N.A. aún no tiene un ID de cliente propio en Frontier. Consigue '
-      'uno en el servicio Frontier Auth e introdúcelo en las preferencias '
-      'del servidor de E.D.N.A.',
+  'The login kept was made with another Frontier client id. Log in '
+          'again.':
+      'El inicio de sesión guardado se hizo con otro ID de cliente de Frontier. Vuelve a iniciar sesión.',
+  'This build of E.D.N.A. has no Frontier client id. Enter one in '
+          'the Frontier preferences of the E.D.N.A. server.':
+      'Esta compilación de E.D.N.A. no tiene un ID de cliente de '
+      'Frontier. Introduce uno en las preferencias de Frontier del '
+      'servidor de E.D.N.A.',
   'Logged in as {user} - you can close this tab and start using '
           'E.D.N.A.':
       'Sesión iniciada como {user}: puedes cerrar esta pestaña y empezar a '
@@ -223,12 +225,9 @@ const Map<String, String> esNetwork = {
   '<unknown>': '<desconocido>',
   'That did not work: {reason}': 'No ha funcionado: {reason}',
   'The E.D.N.A. server is not running, so it cannot receive the '
-          'login at Frontier. Most likely another program uses port 7500, '
-          'which E.D.N.A. needs: close that program and restart E.D.N.A.':
-      'El servidor de E.D.N.A. no se está ejecutando, así que no puede '
-      'recibir el inicio de sesión de Frontier. Lo más probable es que otro '
-      'programa use el puerto 7500, que E.D.N.A. necesita: cierra ese '
-      'programa y reinicia E.D.N.A.',
+          'login at Frontier. Most likely other programs use ports {ports}, '
+          'which E.D.N.A. needs: close one of them and restart E.D.N.A.':
+      'El servidor de E.D.N.A. no está en marcha, así que no puede recibir el inicio de sesión en Frontier. Probablemente otros programas usan los puertos {ports}, que E.D.N.A. necesita: cierra uno de ellos y reinicia E.D.N.A.',
   'The login did not work.': 'El inicio de sesión no ha funcionado.',
   'Frontier is busy and asked E.D.N.A. to wait. Try again in a few '
           'minutes.':
@@ -314,8 +313,10 @@ const Map<String, String> esNetwork = {
   'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
       'Los teléfonos y tabletas orientan su pantalla así; los navegadores solo en pantalla completa, las ventanas de escritorio nunca.',
   // Why the server does not run.
-  'Port {port} is used by another program, most likely another E.D.N.A. that is still running. Quit it and start E.D.N.A. again.':
-      'El puerto {port} lo usa otro programa, muy probablemente otro E.D.N.A. que sigue en marcha. Ciérralo y vuelve a iniciar E.D.N.A.',
+  'Ports {ports} are used by other programs, most likely other '
+          'E.D.N.A.s that are still running. Quit one and start E.D.N.A. '
+          'again.':
+      'Los puertos {ports} están en uso por otros programas, probablemente otras instancias de E.D.N.A. que siguen abiertas. Cierra una y vuelve a iniciar E.D.N.A.',
   'The server cannot listen at port {port}: {error}':
       'El servidor no puede escuchar en el puerto {port}: {error}',
 };

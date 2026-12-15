@@ -4,7 +4,6 @@ import 'dart:io' show Directory, File;
 import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' show join;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -14,31 +13,36 @@ import 'package:edna/frontier/frontier_auth.dart'
 import 'package:edna/frontier/frontier_cache.dart'
     show FrontierCache, ednaFrontierCacheFile, frontierCacheFile;
 import 'package:edna/frontier/frontier_oauth.dart'
-    show FrontierOAuth, FrontierSession;
+    show FrontierOAuth, FrontierSession, debugFrontierBuiltInClientId;
 import 'package:edna/input/action_emitter.dart' show ActionException;
 import 'package:edna/network/protocol.dart'
     show AuthRequest, AuthStateMessage, FrontierAuthStatus, Protocol;
 
 import 'fake_frontier.dart';
+import '../mock_preferences.dart';
+import '../secrets/memory_secret_store.dart';
 
 /// The address a browser in the same network reaches this fake server at.
 const String _address = '192.168.1.7:7500';
 
-/// A redirect URI registered for a client id of a player, an address which is
-/// not the loopback of the server.
-const String _otherRedirectUri =
-    'https://edna.example:7500${Protocol.authCallbackPath}';
-
-/// A stored login of a player, as E.D.N.A. kept it in the preferences before
-/// `Secrets` - every test also moves it over.
-String _stored({final bool expired = false}) => FrontierSession(
+/// A stored login of a player, as E.D.N.A. keeps it in the credential store.
+String _stored({
+  final bool expired = false,
+  final String clientId = 'edna-test',
+}) => FrontierSession(
   accessToken: 'at-old',
   expiresAt: expired
       ? DateTime.now().subtract(const Duration(hours: 1))
       : DateTime.now().add(const Duration(hours: 1)),
   refreshToken: 'rt-old',
   user: 'Hull Serena',
+  clientId: clientId,
 ).toJsonString();
+
+/// Puts [session] in the credential store, as a run of before left it.
+void _keepSession(final String? session) => Secrets.instance = Secrets(
+  store: MemorySecretStore()..secrets.addAll({'frontier.session': ?session}),
+);
 
 /// The login kept, once it is.
 Future<String?> _kept() async {
@@ -51,9 +55,7 @@ void main() {
   late List<AuthStateMessage> broadcast;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'frontier.clientId': 'edna-test',
-    });
+    mockPreferences(<String, Object>{'frontier.clientId': 'edna-test'});
     await EdnaAppSettings().initialize();
     auth = FrontierAuth();
     broadcast = <AuthStateMessage>[];
@@ -89,7 +91,7 @@ void main() {
         expect(
           url.queryParameters['redirect_uri'],
           // Not the address of the endpoint but the loopback of this machine,
-          // over HTTPS which Frontier insists on: the client id E.D.N.A. logs
+          // over HTTPS (Frontier refuses plain HTTP): the client id E.D.N.A. logs
           // in with is registered for it, so no install needs to configure
           // anything, see `FrontierAuth.redirectUri`.
           'https://localhost:7500${Protocol.authCallbackPath}',
@@ -127,10 +129,8 @@ void main() {
     test(
       'a stored login comes back without the player doing anything',
       () async {
-        SharedPreferences.setMockInitialValues(<String, Object>{
-          'frontier.clientId': 'edna-test',
-          'frontier.session': _stored(),
-        });
+        mockPreferences(<String, Object>{'frontier.clientId': 'edna-test'});
+        _keepSession(_stored());
         await EdnaAppSettings().initialize();
         final frontier = FakeFrontier();
 
@@ -144,10 +144,8 @@ void main() {
     );
 
     test('a stored login which ran out is renewed in secret', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'frontier.clientId': 'edna-test',
-        'frontier.session': _stored(expired: true),
-      });
+      mockPreferences(<String, Object>{'frontier.clientId': 'edna-test'});
+      _keepSession(_stored(expired: true));
       await EdnaAppSettings().initialize();
       final frontier = FakeFrontier(
         tokens: const <Map<String, Object?>>[
@@ -167,10 +165,8 @@ void main() {
     });
 
     test('renewals asked for at once ask Frontier once', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'frontier.clientId': 'edna-test',
-        'frontier.session': _stored(),
-      });
+      mockPreferences(<String, Object>{'frontier.clientId': 'edna-test'});
+      _keepSession(_stored());
       await EdnaAppSettings().initialize();
       final frontier = FakeFrontier(
         tokens: const <Map<String, Object?>>[
@@ -198,10 +194,8 @@ void main() {
     });
 
     test('a renewal which comes back after a logout is thrown away', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'frontier.clientId': 'edna-test',
-        'frontier.session': _stored(),
-      });
+      mockPreferences(<String, Object>{'frontier.clientId': 'edna-test'});
+      _keepSession(_stored());
       await EdnaAppSettings().initialize();
       final gate = Completer<void>();
       final frontier = FakeFrontier(tokenGate: gate.future);
@@ -219,10 +213,8 @@ void main() {
     });
 
     test('a login which cannot be renewed ends', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'frontier.clientId': 'edna-test',
-        'frontier.session': _stored(expired: true),
-      });
+      mockPreferences(<String, Object>{'frontier.clientId': 'edna-test'});
+      _keepSession(_stored(expired: true));
       await EdnaAppSettings().initialize();
       // A Frontier which refuses every token request.
       final frontier = FakeFrontier(
@@ -239,10 +231,8 @@ void main() {
     });
 
     test('a renewal Frontier postpones keeps the login', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'frontier.clientId': 'edna-test',
-        'frontier.session': _stored(expired: true),
-      });
+      mockPreferences(<String, Object>{'frontier.clientId': 'edna-test'});
+      _keepSession(_stored(expired: true));
       await EdnaAppSettings().initialize();
       // A Frontier which asks for a pause.
       final frontier = FakeFrontier(
@@ -374,7 +364,7 @@ void main() {
     });
 
     test('without a client id the player is told what to do', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      mockPreferences(<String, Object>{});
       await EdnaAppSettings().initialize();
       startServer();
 
@@ -384,32 +374,108 @@ void main() {
       expect(auth.state.message, contains('client id'));
     });
 
-    test('a redirect URI registered somewhere else wins', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'frontier.clientId': 'edna-test',
-        'frontier.redirectUri': _otherRedirectUri,
-      });
-      await EdnaAppSettings().initialize();
-      startServer();
-
-      await auth.login();
-
-      // Players who registered their client id for an address a browser on
-      // another device reaches, use that one.
-      expect(auth.redirectUri, _otherRedirectUri);
-      expect(
-        Uri.parse(auth.state.loginUrl!).queryParameters['redirect_uri'],
-        _otherRedirectUri,
-      );
-    });
-
-    test('a server which could not take port 7500 says so', () async {
+    test('a server which could not take a port says so', () async {
       startServer(endpoints: const <String>[]);
 
       await auth.login();
 
       expect(auth.state.status, FrontierAuthStatus.failed);
-      expect(auth.state.message, contains('port 7500'));
+      expect(auth.state.message, contains('ports 7500-7510'));
+    });
+
+    test(
+      'a build without a client id logs in with the one the player enters',
+      () async {
+        mockPreferences(<String, Object>{});
+        await EdnaAppSettings().initialize();
+        auth.configure(
+          EdnaAppMode.server,
+          redirectEndpoints: () => const <String>[_address],
+          broadcast: broadcast.add,
+        );
+        expect(auth.hasClientId, isFalse);
+
+        await auth.login();
+        expect(auth.state.status, FrontierAuthStatus.failed);
+        expect(auth.state.message, contains('no Frontier client id'));
+
+        // Not a UUID: not kept.
+        EdnaAppSettings().frontierClientId = 'edna-test';
+        await settle();
+        expect(EdnaAppSettings().frontierClientId, isNull);
+        expect(auth.hasClientId, isFalse);
+
+        EdnaAppSettings().frontierClientId =
+            ' 72674C25-F965-44D3-B09F-148DF41CB6A5 ';
+        await settle();
+        expect(auth.hasClientId, isTrue);
+        await auth.login();
+        expect(auth.state.status, FrontierAuthStatus.awaitingLogin);
+        expect(
+          Uri.parse(auth.state.loginUrl!).queryParameters['client_id'],
+          '72674c25-f965-44d3-b09f-148df41cb6a5',
+        );
+        auth.configure(EdnaAppMode.client);
+      },
+    );
+  });
+
+  group('release build', () {
+    const builtIn = '72674c25-f965-44d3-b09f-148df41cb6a5';
+    const developers = '0e3c1f5a-7d2b-4c8e-9a61-2f4b8d7c6e10';
+
+    setUp(() => debugFrontierBuiltInClientId = builtIn);
+    tearDown(() {
+      debugFrontierBuiltInClientId = null;
+      auth.configure(EdnaAppMode.client);
+    });
+
+    /// A server as the app starts it, with what a developer's build of
+    /// before left in the preferences, and [session] kept.
+    Future<void> startRelease({final String? session}) async {
+      mockPreferences(<String, Object>{'frontier.clientId': developers});
+      _keepSession(session);
+      await EdnaAppSettings().initialize();
+      auth.configure(
+        EdnaAppMode.server,
+        redirectEndpoints: () => const <String>[_address],
+        broadcast: broadcast.add,
+      );
+      await settle();
+    }
+
+    test(
+      'logs in with the built-in client id, keeping the developer one',
+      () async {
+        await startRelease();
+
+        await auth.login();
+
+        final query = Uri.parse(auth.state.loginUrl!).queryParameters;
+        expect(query['client_id'], builtIn);
+        expect(
+          query['redirect_uri'],
+          'https://localhost:7500${Protocol.authCallbackPath}',
+        );
+        // Kept for the next developer build.
+        expect(EdnaAppSettings().frontierClientId, developers);
+      },
+    );
+
+    test('drops a login made with the developer client id', () async {
+      await startRelease(session: _stored(clientId: developers));
+
+      expect(auth.state.status, FrontierAuthStatus.failed);
+      expect(auth.state.message, contains('another Frontier client id'));
+      expect(await _kept(), isNull);
+      expect(EdnaAppSettings().frontierClientId, developers);
+    });
+
+    test('keeps a login made with the built-in client id', () async {
+      await startRelease(session: _stored(clientId: builtIn));
+
+      expect(auth.state.status, FrontierAuthStatus.loggedIn);
+      expect(await _kept(), contains('at-old'));
     });
   });
 

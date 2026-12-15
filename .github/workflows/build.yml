@@ -55,6 +55,26 @@ jobs:
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # The client id E.D.N.A. logs into Frontier with is baked into every
+      # build (--dart-define=EDNA_FRONTIER_CLIENT_ID), see
+      # frontierBuiltInClientId in lib/frontier/frontier_oauth.dart. Frontier
+      # hands out UUIDs; anything else is a mistake in the secret. A release
+      # without one could not log anybody in; other builds ask the player.
+      - name: Check the Frontier client id
+        env:
+          FRONTIER_CLIENT_ID: ${{ secrets.FRONTIER_CLIENT_ID }}
+        run: |
+          if [ -z "$FRONTIER_CLIENT_ID" ]; then
+            if [ "$GITHUB_REF" = refs/heads/main ]; then
+              echo "::error::No FRONTIER_CLIENT_ID secret; a release could not log into Frontier."
+              exit 1
+            fi
+            echo "::warning::No FRONTIER_CLIENT_ID secret; the client id is entered in the preferences."
+          elif ! grep -Eqi '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' <<< "$FRONTIER_CLIENT_ID"; then
+            echo "::error::The FRONTIER_CLIENT_ID secret is not a UUID."
+            exit 1
+          fi
+
   # Nothing is built which does not pass the analyzer and the tests (when a
   # release exists, they are skipped, and so is everything after them). The
   # tests are self-contained (see test/flutter_test_config.dart): they need
@@ -107,10 +127,13 @@ jobs:
       - run: flutter pub get
 
       - name: Build
+        env:
+          FRONTIER_CLIENT_ID: ${{ secrets.FRONTIER_CLIENT_ID }}
         run: >-
           flutter build linux --release
           --build-number=${{ needs.check.outputs.number }}
           --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
+          --dart-define=EDNA_FRONTIER_CLIENT_ID="$FRONTIER_CLIENT_ID"
 
       # A tarball keeps the executable bit of `edna`, which the zip of
       # upload-artifact (and a zip of the release) would lose.
@@ -253,10 +276,13 @@ jobs:
       - run: flutter pub get
 
       - name: Build
+        env:
+          FRONTIER_CLIENT_ID: ${{ secrets.FRONTIER_CLIENT_ID }}
         run: >-
           flutter build windows --release
           --build-number=${{ needs.check.outputs.number }}
           --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
+          --dart-define=EDNA_FRONTIER_CLIENT_ID="$FRONTIER_CLIENT_ID"
 
       - name: Package the installer
         env:
@@ -334,10 +360,13 @@ jobs:
       - run: flutter pub get
 
       - name: Build
+        env:
+          FRONTIER_CLIENT_ID: ${{ secrets.FRONTIER_CLIENT_ID }}
         run: >-
           flutter build apk --release --split-per-abi
           --build-number=${{ needs.check.outputs.number }}
           --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
+          --dart-define=EDNA_FRONTIER_CLIENT_ID="$FRONTIER_CLIENT_ID"
 
       - name: Collect output
         run: |

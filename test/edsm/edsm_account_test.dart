@@ -6,7 +6,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 /// EDSM knows the key `right` as the one of CMDR Telemund Ac.
 final asked = <Uri>[];
@@ -33,7 +33,7 @@ void main() {
 
   setUp(() async {
     asked.clear();
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     settings = await EdnaAppSettings().initialize();
     session = SessionStorage()..clear();
     account = EdsmAccount(client: edsm)..start(session, settings);
