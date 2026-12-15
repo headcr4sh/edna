@@ -694,7 +694,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 'URIs {https} and {app}, and enter the client id it was '
                 'given.',
                 {
-                  'https': 'https://localhost:7500/oauth/callback',
+                  'https':
+                      'https://localhost:7500/oauth/callback … '
+                      'https://localhost:7510/oauth/callback',
                   'app': 'edna://oauth/callback',
                 },
               ),

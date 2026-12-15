@@ -66,6 +66,17 @@ final _nearest = {
 void main() {
   tearDown(() => ExternalAccess.allowed = true);
 
+  test(
+    'EDAstro is asked and sent nothing until the player turns it on',
+    () async {
+      mockPreferences();
+      final settings = await EdnaAppSettings().initialize();
+
+      expect(settings.edastroFetchData, isFalse);
+      expect(settings.edastroSendData, isFalse);
+    },
+  );
+
   group('the fetcher', () {
     late List<http.Request> seen;
     var allowed = true;

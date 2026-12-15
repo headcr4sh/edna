@@ -3,15 +3,19 @@ const Map<String, String> itSettings = {
   'Logged in as {user}': 'Accesso effettuato come {user}',
   'Log out': 'Esci',
   'Waiting for the login at Frontier': "In attesa dell'accesso a Frontier",
-  'Open this address in a browser on the machine the E.D.N.A. server runs '
-          'on:\n{url}\nThe login is performed by the server, so this device '
-          'never sees your Frontier password. The browser will warn about the '
-          'self-signed certificate of the server: accept it to continue.':
-      'Apri questo indirizzo in un browser sulla macchina su cui gira il '
-      "server E.D.N.A.:\n{url}\nL'accesso viene eseguito dal server, quindi "
-      'questo dispositivo non vede mai la tua password Frontier. Il browser '
-      'avviserà del certificato autofirmato del server: accettalo per '
-      'continuare.',
+  'Address copied': 'Indirizzo copiato',
+  'No browser could be opened. Copy this address into a browser '
+          'on this machine:':
+      'Non è stato possibile aprire un browser. Copia questo indirizzo in un browser su questa macchina:',
+  'Log in on the page of Frontier in your browser. If it did '
+          'not open, copy this address into a browser on this machine:':
+      'Accedi sulla pagina di Frontier nel browser. Se non si è aperto, copia questo indirizzo in un browser su questa macchina:',
+  'E.D.N.A. never sees your Frontier password. The browser will '
+          'warn about the self-signed certificate of E.D.N.A.: accept '
+          'it to continue.':
+      'E.D.N.A. non vede mai la tua password Frontier. Il browser avviserà del certificato autofirmato di E.D.N.A.: accettalo per continuare.',
+  'Copy address': 'Copia indirizzo',
+  'Open in browser': 'Apri nel browser',
   'Do it later': 'Più tardi',
   'The login at Frontier did not work':
       "L'accesso a Frontier non ha funzionato",

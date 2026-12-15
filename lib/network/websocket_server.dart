@@ -193,10 +193,16 @@ class WebsocketServer {
 
   WebsocketServer._internal();
 
-  /// The port this server listens at: [ednaPreferredPort], and no other -
-  /// see [start]. Tests, which run side by side, take any free one.
+  /// The first port this server tries: [ednaPreferredPort], then the ones
+  /// up to [ednaLastPort], see [start]. Tests, which run side by side, set
+  /// another one and take that alone (0: any free one).
   @visibleForTesting
   static int listenPort = ednaPreferredPort;
+
+  /// The ports [start] tries, in order.
+  static List<int> get _ports => listenPort == ednaPreferredPort
+      ? [for (var p = ednaPreferredPort; p <= ednaLastPort; p++) p]
+      : [listenPort];
 
   /// The address listened at; `null` for all interfaces, IPv4 and IPv6. The
   /// tests listen at the loop-back interface alone.
@@ -259,10 +265,11 @@ class WebsocketServer {
       return;
     }
 
-    // The well-known E.D.N.A. port only: clients connect to it manually in
-    // networks where mDNS is unavailable, and the redirect address of the
-    // Frontier login is registered for it, see `FrontierAuth.redirectUri` -
-    // another port would break that login.
+    // The well-known E.D.N.A. port if it is free: clients connect to it
+    // manually in networks where mDNS is unavailable. Taken (by another
+    // E.D.N.A., most likely), the next one up to [ednaLastPort]: the redirect
+    // address of the Frontier login is registered for each of them, see
+    // `FrontierAuth.redirectUri` - any other port would break that login.
     // HTTPS only, with the certificate of this instance, see `EdnaIdentity`:
     // Frontier only sends players back to an `https` address. Clients are
     // asked for their certificate, but not forced to present one: the browser
@@ -279,52 +286,25 @@ class WebsocketServer {
         }
       }
       _tlsContext = context;
-      // Dual-stack, so that IPv4 and IPv6 clients can both connect; hosts
-      // without IPv6 only listen on IPv4.
-      final only = bindAddress;
-      if (only != null) {
-        server = await HttpServer.bindSecure(
-          only,
-          listenPort,
-          context,
-          requestClientCertificate: true,
-        );
-      } else {
-        try {
-          server = await HttpServer.bindSecure(
-            InternetAddress.anyIPv6,
-            listenPort,
-            context,
-            requestClientCertificate: true,
-            v6Only: false,
-          );
-        } on SocketException catch (e) {
-          debugPrint('E.D.N.A. WS: no IPv6 on port $listenPort ($e).');
-          server = await HttpServer.bindSecure(
-            InternetAddress.anyIPv4,
-            listenPort,
-            context,
-            requestClientCertificate: true,
-          );
-        }
-      }
+      server = await _bindFirstFree(context);
     } catch (e) {
       // The player reads about it at the Frontier login, which needs this
       // port, see `FrontierAuth._redirectUri`, and where devices are paired.
+      final ports = '${_ports.first}-${_ports.last}';
       _startFailure = e is SocketException && _isAddressInUse(e)
           ? tr(
-              'Port {port} is used by another program, most likely another '
-              'E.D.N.A. that is still running. Quit it and start E.D.N.A. '
+              'Ports {ports} are used by other programs, most likely other '
+              'E.D.N.A.s that are still running. Quit one and start E.D.N.A. '
               'again.',
-              {'port': listenPort},
+              {'ports': ports},
             )
           : tr('The server cannot listen at port {port}: {error}', {
-              'port': listenPort,
+              'port': ports,
               'error': e,
             });
       connectionChanges.value++;
       app.log(
-        'The E.D.N.A. server cannot listen at port $listenPort - '
+        'The E.D.N.A. server cannot listen at ports $ports - '
         'most likely another program uses it - and does not run: $e',
         name: 'WebsocketServer',
         level: 1000,
@@ -470,6 +450,57 @@ class WebsocketServer {
 
   /// Whether [e] says that another program listens at the port already:
   /// `EADDRINUSE` on Linux (98), macOS (48) and Windows (10048).
+  /// Listens at the first of [_ports] which no other program uses.
+  static Future<HttpServer> _bindFirstFree(
+    final SecurityContext context,
+  ) async {
+    final ports = _ports;
+    for (final port in ports.take(ports.length - 1)) {
+      try {
+        return await _bind(port, context);
+      } on SocketException catch (e) {
+        if (!_isAddressInUse(e)) rethrow;
+        debugPrint('E.D.N.A. WS: port $port is taken, trying the next.');
+      }
+    }
+    return _bind(ports.last, context);
+  }
+
+  /// Listens at [port]: dual-stack, so that IPv4 and IPv6 clients can both
+  /// connect; hosts without IPv6 only listen on IPv4.
+  static Future<HttpServer> _bind(
+    final int port,
+    final SecurityContext context,
+  ) async {
+    final only = bindAddress;
+    if (only != null) {
+      return HttpServer.bindSecure(
+        only,
+        port,
+        context,
+        requestClientCertificate: true,
+      );
+    }
+    try {
+      return await HttpServer.bindSecure(
+        InternetAddress.anyIPv6,
+        port,
+        context,
+        requestClientCertificate: true,
+        v6Only: false,
+      );
+    } on SocketException catch (e) {
+      if (_isAddressInUse(e)) rethrow;
+      debugPrint('E.D.N.A. WS: no IPv6 on port $port ($e).');
+      return HttpServer.bindSecure(
+        InternetAddress.anyIPv4,
+        port,
+        context,
+        requestClientCertificate: true,
+      );
+    }
+  }
+
   static bool _isAddressInUse(final SocketException e) =>
       const {98, 48, 10048}.contains(e.osError?.errorCode);
 

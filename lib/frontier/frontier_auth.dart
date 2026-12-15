@@ -13,6 +13,7 @@ import '../network/protocol.dart'
     show AuthRequest, AuthStateMessage, FrontierAuthStatus, Protocol;
 import 'frontier_oauth.dart'
     show FrontierAuthException, FrontierOAuth, FrontierSession;
+import '../network/mdns_manager.dart' show ednaLastPort, ednaPreferredPort;
 
 /// Delivers login and logout requests to the E.D.N.A. instance which performs
 /// them, see [FrontierAuth.configure].
@@ -322,13 +323,14 @@ class FrontierAuth with ChangeNotifier {
   String _redirectUri() {
     final uri = redirectUri;
     if (uri == null) {
-      // The server only listens at port 7500, the one the redirect address
-      // is registered for: without it, it does not run at all.
+      // The server only listens at the ports the redirect address is
+      // registered for: with all of them taken, it does not run at all.
       throw FrontierAuthException(
         tr(
           'The E.D.N.A. server is not running, so it cannot receive the '
-          'login at Frontier. Most likely another program uses port 7500, '
-          'which E.D.N.A. needs: close that program and restart E.D.N.A.',
+          'login at Frontier. Most likely other programs use ports {ports}, '
+          'which E.D.N.A. needs: close one of them and restart E.D.N.A.',
+          {'ports': '$ednaPreferredPort-$ednaLastPort'},
         ),
       );
     }

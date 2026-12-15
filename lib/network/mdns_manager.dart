@@ -23,6 +23,12 @@ const String ednaServiceType = '_edna._tcp';
 /// isolation or by a VLAN between the gaming PC and the phone.
 const int ednaPreferredPort = 7500;
 
+/// The last port a server instance tries when the ones before it are taken,
+/// e.g. by another E.D.N.A.: the redirect URI of the Frontier login is
+/// registered for each of [ednaPreferredPort] to this one, see
+/// `FrontierAuth.redirectUri`.
+const int ednaLastPort = 7510;
+
 /// The instance name that E.D.N.A. advertises via mDNS.
 // Not the host name: that would tell everybody on the network who plays.
 String ednaAdvertisedServiceName() => 'Elite Dangerous Navigation Assistant';

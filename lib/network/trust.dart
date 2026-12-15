@@ -6,9 +6,7 @@ import 'package:edna/network/device_os.dart' show normalizeOperatingSystem;
 import 'package:edna/network/identity.dart';
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
-import 'package:edna/preferences.dart' show preferences;
-import 'package:shared_preferences/shared_preferences.dart'
-    show SharedPreferencesWithCache;
+import 'package:edna/preferences.dart' show Preferences, preferences;
 
 const _identityKey = 'network.identity';
 const _pairedClientsKey = 'network.pairedClients';
@@ -153,7 +151,7 @@ class EdnaTrust extends ChangeNotifier {
   final Secrets? _ownSecrets;
   Secrets get _secrets => _ownSecrets ?? Secrets.instance;
 
-  SharedPreferencesWithCache? _preferences;
+  Preferences? _preferences;
   EdnaIdentity? _identity;
   List<PairedPeer> _clients = const [];
   List<PairedPeer> _servers = const [];
@@ -165,9 +163,7 @@ class EdnaTrust extends ChangeNotifier {
   ///
   /// [store] stands in for the [preferences] of this instance: for tests
   /// which run two instances side by side.
-  Future<EdnaTrust> initialize({
-    final SharedPreferencesWithCache? store,
-  }) async {
+  Future<EdnaTrust> initialize({final Preferences? store}) async {
     final prefs = _preferences = store ?? await preferences();
     _clients = _readPeers(prefs.getString(_pairedClientsKey));
     _servers = _readPeers(prefs.getString(_pairedServersKey));

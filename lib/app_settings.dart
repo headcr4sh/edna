@@ -14,9 +14,7 @@ import 'package:edna/frontier/frontier_oauth.dart'
     show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier, Locale;
 import 'package:logger/logger.dart' show Logger;
-import 'package:edna/preferences.dart' show preferences;
-import 'package:shared_preferences/shared_preferences.dart'
-    show SharedPreferencesWithCache;
+import 'package:edna/preferences.dart' show Preferences, preferences;
 
 final logger = Logger();
 
@@ -139,7 +137,7 @@ class EdnaAppSettings with ChangeNotifier {
 
   factory EdnaAppSettings() => _instance;
 
-  late SharedPreferencesWithCache _preferences;
+  late Preferences _preferences;
   bool _isInitialized = false;
 
   Future<EdnaAppSettings> initialize() async {
@@ -777,10 +775,9 @@ class EdnaAppSettings with ChangeNotifier {
   }
 
   /// Whether a server instance asks EDAstro about the system the player is
-  /// in, see `doc/edastro.md`. On until the player turns it off: EDAstro
-  /// publishes its API for applications.
+  /// in, see `doc/edastro.md`. Off until the player turns it on.
   bool get edastroFetchData => _isInitialized
-      ? _preferences.getBool(_edastroFetchDataKey) ?? true
+      ? _preferences.getBool(_edastroFetchDataKey) ?? false
       : false;
 
   set edastroFetchData(final bool enabled) {

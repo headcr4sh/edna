@@ -211,13 +211,10 @@ const Map<String, String> itNetwork = {
       'iniziare a usare E.D.N.A.',
   '<unknown>': '<sconosciuto>',
   'That did not work: {reason}': 'Non ha funzionato: {reason}',
-  'The E.D.N.A. server is not running, so it cannot receive the login at '
-          'Frontier. Most likely another program uses port 7500, which '
-          'E.D.N.A. needs: close that program and restart E.D.N.A.':
-      'Il server E.D.N.A. non è in esecuzione, quindi non può ricevere '
-      "l'accesso a Frontier. Molto probabilmente un altro programma usa la "
-      'porta 7500, di cui E.D.N.A. ha bisogno: chiudi quel programma e '
-      'riavvia E.D.N.A.',
+  'The E.D.N.A. server is not running, so it cannot receive the '
+          'login at Frontier. Most likely other programs use ports {ports}, '
+          'which E.D.N.A. needs: close one of them and restart E.D.N.A.':
+      "Il server E.D.N.A. non è in esecuzione, quindi non può ricevere l'accesso a Frontier. Probabilmente altri programmi usano le porte {ports}, di cui E.D.N.A. ha bisogno: chiudine uno e riavvia E.D.N.A.",
   'The login did not work.': "L'accesso non ha funzionato.",
   'Frontier is busy and asked E.D.N.A. to wait. Try again in a few minutes.':
       'Frontier è occupato e ha chiesto a E.D.N.A. di attendere. Riprova tra '
@@ -300,8 +297,10 @@ const Map<String, String> itNetwork = {
   'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
       'Telefoni e tablet orientano lo schermo così; i browser solo a schermo intero, le finestre desktop mai.',
   // Why the server does not run.
-  'Port {port} is used by another program, most likely another E.D.N.A. that is still running. Quit it and start E.D.N.A. again.':
-      'La porta {port} è usata da un altro programma, molto probabilmente un altro E.D.N.A. ancora in esecuzione. Chiudilo e riavvia E.D.N.A.',
+  'Ports {ports} are used by other programs, most likely other '
+          'E.D.N.A.s that are still running. Quit one and start E.D.N.A. '
+          'again.':
+      'Le porte {ports} sono usate da altri programmi, molto probabilmente altre istanze di E.D.N.A. ancora in esecuzione. Chiudine una e riavvia E.D.N.A.',
   'The server cannot listen at port {port}: {error}':
       'Il server non può restare in ascolto sulla porta {port}: {error}',
 };

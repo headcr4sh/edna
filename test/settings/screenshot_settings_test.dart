@@ -86,8 +86,6 @@ void main() {
     await tester.tap(lossless);
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNothing);
-    final prefs = await preferences();
-    await prefs.reloadCache();
     expect(settings.screenshotWebpLossless, isTrue);
     expect(settings.screenshotJpegQuality, jpegQuality);
     expect(settings.screenshotWebpQuality, webpQuality);
@@ -127,7 +125,6 @@ void main() {
       await tester.pumpAndSettle();
 
       final prefs = await preferences();
-      await prefs.reloadCache();
       expect(settings.convertScreenshots, isTrue);
       expect(settings.archiveOriginalScreenshots, isFalse);
       expect(prefs.getBool('camera.archiveOriginalScreenshots'), isFalse);

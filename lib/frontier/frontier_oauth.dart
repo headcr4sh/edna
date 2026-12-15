@@ -32,8 +32,8 @@ const String frontierDefaultAudience = 'all';
 ///
 /// Baked in by the build pipeline from the `FRONTIER_CLIENT_ID` secret, with
 /// `--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`, and registered for
-/// `https://localhost:7500/oauth/callback`, the address a server instance
-/// answers at, see `FrontierAuth.redirectUri`. It is not secret: it ships with
+/// `https://localhost:7500/oauth/callback` to `:7510`, the addresses a server
+/// instance answers at, see `FrontierAuth.redirectUri`. It is not secret: it ships with
 /// the app, needs no client secret and PKCE protects every login. It is kept
 /// out of the code only so that one registration can be swapped for another
 /// without a commit.

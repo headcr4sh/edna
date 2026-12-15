@@ -55,7 +55,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   lints: ^6.1.0
-  shared_preferences_platform_interface: ^2.4.2
   test: any
 
 flutter:

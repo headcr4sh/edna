@@ -1,7 +1,10 @@
-import 'dart:io' show File;
+import 'dart:io' show Directory, File;
 
 import 'package:edna/app_settings.dart' show settingsSecretKeys;
-import 'package:edna/preferences.dart' show isPreferenceKey, preferences;
+import 'package:edna/host_environment.dart' show HostEnvironment;
+import 'package:edna/preferences.dart'
+    show FilePreferences, isPreferenceKey, preferences, preferencesFile;
+import 'package:path/path.dart' as path;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'mock_preferences.dart';
@@ -71,5 +74,103 @@ void main() {
           key,
     ];
     expect(unlisted, isEmpty);
+  });
+
+  group('desktops', () {
+    late Directory dir;
+    late Map<String, String> Function() variables;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('edna_preferences');
+      variables = HostEnvironment.variables;
+    });
+    tearDown(() {
+      HostEnvironment.variables = variables;
+      dir.deleteSync(recursive: true);
+    });
+
+    test('keep the preferences where XDG says', () {
+      HostEnvironment.variables = () => {
+        'HOME': '/home/cmdr',
+        'XDG_CONFIG_HOME': '/home/cmdr/.dotfiles/config',
+      };
+      expect(
+        preferencesFile().path,
+        '/home/cmdr/.dotfiles/config/edna/preferences.json',
+      );
+
+      // Unset, or relative, which the specification says to ignore.
+      HostEnvironment.variables = () => {'HOME': '/home/cmdr'};
+      expect(
+        preferencesFile().path,
+        '/home/cmdr/.config/edna/preferences.json',
+      );
+      HostEnvironment.variables = () => {
+        'HOME': '/home/cmdr',
+        'XDG_CONFIG_HOME': 'config',
+      };
+      expect(
+        preferencesFile().path,
+        '/home/cmdr/.config/edna/preferences.json',
+      );
+    });
+
+    test('Windows keeps them in the roaming application data', () {
+      HostEnvironment.variables = () => {
+        'APPDATA': r'C:\Users\cmdr\AppData\Roaming',
+        'USERPROFILE': r'C:\Users\cmdr',
+        'XDG_CONFIG_HOME': '/not/on/windows',
+      };
+      expect(
+        preferencesFile(windows: true).path,
+        r'C:\Users\cmdr\AppData\Roaming\edna\preferences.json',
+      );
+
+      HostEnvironment.variables = () => {'USERPROFILE': r'C:\Users\cmdr'};
+      expect(
+        preferencesFile(windows: true).path,
+        r'C:\Users\cmdr\AppData\Roaming\edna\preferences.json',
+      );
+    });
+
+    test('a file keeps every kind of value for the next start', () async {
+      final file = File(path.join(dir.path, 'edna', 'preferences.json'));
+      final prefs = await FilePreferences.open(file);
+      await prefs.setString('app.mode', 'server');
+      await prefs.setBool('mcp.enabled', true);
+      await prefs.setInt('debug.logMaxMegabytes', 300);
+      await prefs.setStringList('galaxy.layers', ['route', 'nebulae']);
+      await prefs.setString('app.locale', 'de');
+      await prefs.remove('app.locale');
+
+      final next = await FilePreferences.open(file);
+      expect(next.keys, {
+        'app.mode',
+        'mcp.enabled',
+        'debug.logMaxMegabytes',
+        'galaxy.layers',
+      });
+      expect(next.getString('app.mode'), 'server');
+      expect(next.getBool('mcp.enabled'), isTrue);
+      expect(next.getInt('debug.logMaxMegabytes'), 300);
+      expect(next.getStringList('galaxy.layers'), ['route', 'nebulae']);
+      // Of another kind: not the value asked for.
+      expect(next.getBool('app.mode'), isNull);
+      // Nothing written half is left behind.
+      expect(dir.listSync(recursive: true).map((e) => e.path), [
+        path.join(dir.path, 'edna'),
+        file.path,
+      ]);
+    });
+
+    test('a file which cannot be read is kept aside', () async {
+      final file = File(path.join(dir.path, 'preferences.json'))
+        ..writeAsStringSync('{"app.mode": ');
+
+      final prefs = await FilePreferences.open(file);
+
+      expect(prefs.keys, isEmpty);
+      expect(File('${file.path}.broken').readAsStringSync(), '{"app.mode": ');
+    });
   });
 }

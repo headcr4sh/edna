@@ -51,7 +51,7 @@ Shown in the "Reported to EDAstro" panel of the Explore page
 (`lib/status/edastro_panel.dart`), with the credit and links to the GEC pages.
 `{}` and `[]` are EDAstro's "nothing known", and show nothing.
 
-- **On until the player turns it off** (Preferences > EDAstro,
+- **Off until the player turns it on** (Preferences > EDAstro,
   `EdnaAppSettings.edastroFetchData`, kept on the server; clients learn it
   from the `edastro` state section). The request names the system and its
   position, nothing about the player. Only the instance in server mode asks.

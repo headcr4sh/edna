@@ -3,15 +3,19 @@ const Map<String, String> deSettings = {
   'Logged in as {user}': 'Angemeldet als {user}',
   'Log out': 'Abmelden',
   'Waiting for the login at Frontier': 'Warten auf die Anmeldung bei Frontier',
-  'Open this address in a browser on the machine the E.D.N.A. server runs'
-          ' on:\n{url}\nThe login is performed by the server, so this device '
-          'never sees your Frontier password. The browser will warn about the '
-          'self-signed certificate of the server: accept it to continue.':
-      'Diese Adresse in einem Browser auf dem Rechner öffnen, auf dem der'
-      ' E.D.N.A.-Server läuft:\n{url}\nDie Anmeldung wird vom Server '
-      'durchgeführt, dieses Gerät sieht daher nie das Frontier-Passwort. '
-      'Der Browser warnt vor dem selbstsignierten Zertifikat des Servers:'
-      ' Zum Fortfahren akzeptieren.',
+  'Address copied': 'Adresse kopiert',
+  'No browser could be opened. Copy this address into a browser '
+          'on this machine:':
+      'Es konnte kein Browser geöffnet werden. Diese Adresse in einen Browser auf diesem Rechner kopieren:',
+  'Log in on the page of Frontier in your browser. If it did '
+          'not open, copy this address into a browser on this machine:':
+      'Auf der Seite von Frontier im Browser anmelden. Falls er sich nicht geöffnet hat, diese Adresse in einen Browser auf diesem Rechner kopieren:',
+  'E.D.N.A. never sees your Frontier password. The browser will '
+          'warn about the self-signed certificate of E.D.N.A.: accept '
+          'it to continue.':
+      'E.D.N.A. sieht dein Frontier-Passwort nie. Der Browser warnt vor dem selbstsignierten Zertifikat von E.D.N.A.: akzeptieren, um fortzufahren.',
+  'Copy address': 'Adresse kopieren',
+  'Open in browser': 'Im Browser öffnen',
   'Do it later': 'Später',
   'The login at Frontier did not work':
       'Die Anmeldung bei Frontier hat nicht funktioniert',

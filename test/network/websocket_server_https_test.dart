@@ -18,8 +18,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import '../secrets/memory_secret_store.dart' show MemorySecretStore;
 import '../mock_preferences.dart';
-import 'package:shared_preferences/shared_preferences.dart'
-    show SharedPreferencesWithCache, SharedPreferencesWithCacheOptions;
+import 'package:edna/preferences.dart' show MemoryPreferences;
 
 // Deliberately no TestWidgetsFlutterBinding: it replaces HttpClient with a mock
 // that answers every request with 400, which would break the TLS handshake.
@@ -36,7 +35,7 @@ void main() {
     clientTrust = EdnaTrust.separate(
       secrets: Secrets(store: MemorySecretStore()),
     );
-    await clientTrust.initialize(store: await _emptyPreferences());
+    await clientTrust.initialize(store: MemoryPreferences());
   });
 
   setUp(() async {
@@ -513,9 +512,3 @@ void main() {
     socket.destroy();
   });
 }
-
-/// A store of preferences of its own, for the second instance.
-Future<SharedPreferencesWithCache> _emptyPreferences() =>
-    SharedPreferencesWithCache.create(
-      cacheOptions: const SharedPreferencesWithCacheOptions(),
-    );

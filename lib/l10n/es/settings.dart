@@ -4,16 +4,19 @@ const Map<String, String> esSettings = {
   'Log out': 'Cerrar sesión',
   'Waiting for the login at Frontier':
       'Esperando el inicio de sesión en Frontier',
-  'Open this address in a browser on the machine the E.D.N.A. server '
-          'runs on:\n{url}\nThe login is performed by the server, so this '
-          'device never sees your Frontier password. The browser will warn '
-          'about the self-signed certificate of the server: accept it to '
-          'continue.':
-      'Abre esta dirección en un navegador en el equipo en el que se ejecuta '
-      'el servidor de E.D.N.A.:\n{url}\nEl inicio de sesión lo realiza el '
-      'servidor, así que este dispositivo nunca ve tu contraseña de '
-      'Frontier. El navegador avisará del certificado autofirmado del '
-      'servidor: acéptalo para continuar.',
+  'Address copied': 'Dirección copiada',
+  'No browser could be opened. Copy this address into a browser '
+          'on this machine:':
+      'No se pudo abrir ningún navegador. Copia esta dirección en un navegador de este equipo:',
+  'Log in on the page of Frontier in your browser. If it did '
+          'not open, copy this address into a browser on this machine:':
+      'Inicia sesión en la página de Frontier en tu navegador. Si no se abrió, copia esta dirección en un navegador de este equipo:',
+  'E.D.N.A. never sees your Frontier password. The browser will '
+          'warn about the self-signed certificate of E.D.N.A.: accept '
+          'it to continue.':
+      'E.D.N.A. nunca ve tu contraseña de Frontier. El navegador advertirá del certificado autofirmado de E.D.N.A.: acéptalo para continuar.',
+  'Copy address': 'Copiar dirección',
+  'Open in browser': 'Abrir en el navegador',
   'Do it later': 'Más tarde',
   'The login at Frontier did not work':
       'El inicio de sesión en Frontier no ha funcionado',

@@ -374,13 +374,13 @@ void main() {
       expect(auth.state.message, contains('client id'));
     });
 
-    test('a server which could not take port 7500 says so', () async {
+    test('a server which could not take a port says so', () async {
       startServer(endpoints: const <String>[]);
 
       await auth.login();
 
       expect(auth.state.status, FrontierAuthStatus.failed);
-      expect(auth.state.message, contains('port 7500'));
+      expect(auth.state.message, contains('ports 7500-7510'));
     });
 
     test(
@@ -433,9 +433,7 @@ void main() {
     /// A server as the app starts it, with what a developer's build of
     /// before left in the preferences, and [session] kept.
     Future<void> startRelease({final String? session}) async {
-      mockPreferences(<String, Object>{
-        'frontier.clientId': developers,
-      });
+      mockPreferences(<String, Object>{'frontier.clientId': developers});
       _keepSession(session);
       await EdnaAppSettings().initialize();
       auth.configure(
