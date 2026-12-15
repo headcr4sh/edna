@@ -173,13 +173,8 @@ class _CategoryTabs extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final accent = EdnaTheme.orange;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: accent.withValues(alpha: 0.6)),
-        ),
-      ),
+      decoration: BoxDecoration(border: EdnaTheme.headingUnderline),
       child: SizedBox(
         height: 56,
         child: ListView(
@@ -225,7 +220,7 @@ class _CategoryTab extends StatelessWidget {
       child: Material(
         color: selected ? accent : HudSearch.fill,
         shape: HudBorder(
-          side: BorderSide(color: selected ? accent : EdnaTheme.panelBorder),
+          side: EdnaTheme.frameSide(color: selected ? accent : null),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -349,9 +344,7 @@ class CreditCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: accent.withValues(alpha: 0.06),
-        shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.35)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('credit-${url.host}'),
@@ -428,7 +421,7 @@ class PreferenceGroup extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 3,
+                    width: EdnaTheme.stripe,
                     height: 14,
                     margin: const EdgeInsets.only(right: 8),
                     decoration: BoxDecoration(
@@ -456,11 +449,10 @@ class PreferenceGroup extends StatelessWidget {
               children: [
                 for (final (i, child) in children.indexed) ...[
                   if (i > 0)
-                    Divider(
-                      height: 1,
+                    const Divider(
+                      height: EdnaTheme.line,
                       indent: 16,
                       endIndent: 16,
-                      color: EdnaTheme.panelBorder.withValues(alpha: 0.4),
                     ),
                   child,
                 ],

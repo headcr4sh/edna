@@ -73,17 +73,59 @@ abstract final class EdnaTheme {
   static const Color textMediumEmphasis = Color(0xB3FFFFFF);
   static const Color textDisabled = Color(0x61FFFFFF); // ~38% opacity white
 
+  // Lines: the HUD draws thin. Every frame, rule and divider is [line]
+  // wide; only what must stand out - selected, active, urgent, focused - is
+  // framed [strongLine] wide. Corners are square.
+
+  /// The width of every frame, rule and divider.
+  static const double line = 1;
+
+  /// The width of the frame of what is selected, active or urgent, and of
+  /// the field that has the focus.
+  static const double strongLine = 2;
+
+  /// The width of the bar along the edge of a row that marks its kind.
+  static const double stripe = 3;
+
+  /// The space a rule between two blocks takes. A rule between the rows of
+  /// a list takes [line] only, see [rowDivider].
+  static const double ruleSpace = 16;
+
+  /// The colour of the rules between rows and blocks: fainter than a frame.
+  static Color get rule => Color.lerp(bgBlack, orange, 0.32)!;
+
+  /// The colour of the rule under a heading.
+  static Color get headingRule => orange.withValues(alpha: 0.7);
+
+  /// A frame line: [panelBorder] unless [color] says otherwise.
+  static BorderSide frameSide({
+    final Color? color,
+    final double width = line,
+  }) => BorderSide(color: color ?? panelBorder, width: width);
+
+  /// The frame of a box: [panelBorder] unless [color] says otherwise.
+  static Border frame({final Color? color, final double width = line}) =>
+      Border.fromBorderSide(frameSide(color: color, width: width));
+
+  /// The rule under a heading.
+  static Border get headingUnderline => Border(
+    bottom: BorderSide(color: headingRule, width: line),
+  );
+
+  /// The rule between the rows of a list.
+  static const Widget rowDivider = Divider(height: line);
+
   /// The shape of a panel: a square tile, lit in the HUD colour unless
   /// [holo] is off. Like the tiles of the game it has no frame, unless one
   /// is asked for in [color] - for what floats over others, a dialog.
   static HudBorder panelShape({
     final Color? color,
-    final double width = 1.2,
+    final double width = line,
     final bool holo = true,
   }) => HudBorder(
     side: color == null
         ? BorderSide.none
-        : BorderSide(color: color, width: width),
+        : frameSide(color: color, width: width),
     glow: holo ? orange : null,
   );
 
@@ -139,7 +181,7 @@ abstract final class EdnaTheme {
       )?.copyWith(letterSpacing: 0.8, color: accent),
       labelLarge: heading(base.labelLarge)?.copyWith(letterSpacing: 0.8),
     );
-    final buttonShape = HudBorder(side: BorderSide(color: accent, width: 1));
+    final buttonShape = HudBorder(side: frameSide(color: accent));
     final buttonText = TextStyle(
       fontFamily: fontFamily,
       fontFamilyFallback: fontFallback,
@@ -233,9 +275,7 @@ abstract final class EdnaTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: Border(
-          bottom: BorderSide(color: accent.withValues(alpha: 0.6), width: 1),
-        ),
+        shape: headingUnderline,
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           color: accent,
@@ -261,7 +301,7 @@ abstract final class EdnaTheme {
       drawerTheme: DrawerThemeData(
         backgroundColor: Color.lerp(bgBlack, accent, 0.03),
         elevation: 0,
-        shape: Border(right: BorderSide(color: panelBorder)),
+        shape: Border(right: frameSide()),
       ),
       navigationDrawerTheme: NavigationDrawerThemeData(
         backgroundColor: Color.lerp(bgBlack, accent, 0.03),
@@ -275,9 +315,7 @@ abstract final class EdnaTheme {
         elevation: 0,
         height: 64,
         indicatorColor: accent.withValues(alpha: 0.18),
-        indicatorShape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.7)),
-        ),
+        indicatorShape: HudBorder(side: frameSide(color: headingRule)),
         iconTheme: WidgetStateProperty.resolveWith(
           (final states) => IconThemeData(
             size: 22,
@@ -349,7 +387,7 @@ abstract final class EdnaTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style:
             OutlinedButton.styleFrom(
-              side: BorderSide(color: accent),
+              side: frameSide(color: accent),
               shape: buttonShape,
               textStyle: buttonText,
             ).copyWith(
@@ -374,8 +412,8 @@ abstract final class EdnaTheme {
             ),
       ),
       chipTheme: ChipThemeData(
-        shape: HudBorder(side: BorderSide(color: panelBorder)),
-        side: BorderSide(color: panelBorder),
+        shape: HudBorder(side: frameSide()),
+        side: frameSide(),
         backgroundColor: Colors.transparent,
         selectedColor: accent.withValues(alpha: 0.2),
         checkmarkColor: accent,
@@ -388,15 +426,15 @@ abstract final class EdnaTheme {
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(
           borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: panelBorder),
+          borderSide: frameSide(),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: panelBorder),
+          borderSide: frameSide(),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: accent, width: 1.5),
+          borderSide: frameSide(color: accent, width: strongLine),
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
@@ -420,7 +458,11 @@ abstract final class EdnaTheme {
         ),
         textStyle: TextStyle(fontFamily: bodyFontFamily, color: accent),
       ),
-      dividerTheme: DividerThemeData(color: panelBorder, thickness: 1),
+      dividerTheme: DividerThemeData(
+        color: rule,
+        thickness: line,
+        space: ruleSpace,
+      ),
       iconTheme: IconThemeData(color: label),
     );
   }
@@ -453,9 +495,7 @@ abstract final class EdnaTheme {
   static Widget buildHeader(String title, IconData icon) {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: orange, width: 1)),
-      ),
+      decoration: BoxDecoration(border: headingUnderline),
       child: Row(
         children: [
           Icon(icon, color: orange, size: 18),

@@ -394,9 +394,7 @@ class _BookTile extends StatelessWidget {
       child: Material(
         key: ValueKey('book-${book.isbn}'),
         color: accent.withValues(alpha: 0.05),
-        shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.3)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
         clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.all(12),

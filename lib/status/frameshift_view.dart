@@ -331,10 +331,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
                                 ],
                               ),
                               SizedBox(height: compact ? 5 : 10),
-                              Divider(
-                                height: 1,
-                                color: accent.withValues(alpha: 0.28),
-                              ),
+                              EdnaTheme.rowDivider,
                             ],
                           ),
                           Expanded(
@@ -442,10 +439,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
                                   SizedBox(height: compact ? 8 : 18),
                               ],
                               if (metrics.isNotEmpty) ...[
-                                Divider(
-                                  height: 1,
-                                  color: accent.withValues(alpha: 0.28),
-                                ),
+                                EdnaTheme.rowDivider,
                                 SizedBox(height: compact ? 6 : 14),
                                 Wrap(
                                   alignment: WrapAlignment.center,
@@ -671,11 +665,7 @@ class _JumpShipStatus extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: Divider(
-                        color: EdnaTheme.orange.withValues(alpha: .28),
-                      ),
-                    ),
+                    const Expanded(child: Divider()),
                   ],
                 ),
                 if (ranges.laden case final laden?)
@@ -800,8 +790,7 @@ class _JumpExplorationPanel extends StatelessWidget {
             spacing: rowGap,
             children: edsm,
           ),
-        if (edsm.isNotEmpty && history.isNotEmpty)
-          Divider(height: 12, color: EdnaTheme.orange.withValues(alpha: .28)),
+        if (edsm.isNotEmpty && history.isNotEmpty) const Divider(),
         if (history.isNotEmpty)
           Column(
             mainAxisSize: MainAxisSize.min,

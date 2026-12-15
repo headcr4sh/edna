@@ -232,7 +232,7 @@ class _BioSignal extends StatelessWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: g.samples >= i ? color : Colors.transparent,
-                            border: Border.all(color: color),
+                            border: EdnaTheme.frame(color: color),
                           ),
                         ),
                     ],

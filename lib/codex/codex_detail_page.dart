@@ -273,7 +273,8 @@ class CodexDetailPage extends StatelessWidget {
               defaultColumnWidth: const IntrinsicColumnWidth(),
               border: TableBorder(
                 horizontalInside: BorderSide(
-                  color: EdnaTheme.panelBorder.withValues(alpha: 0.5),
+                  color: EdnaTheme.rule,
+                  width: EdnaTheme.line,
                 ),
               ),
               children: [

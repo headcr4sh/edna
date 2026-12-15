@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/app_settings.dart';
 import 'package:edna/feed/feed_model.dart';
 import 'package:edna/feed/feed_text.dart';
@@ -207,10 +208,7 @@ class _Toast extends StatelessWidget {
         child: Material(
           color: EdnaTheme.panelBg,
           elevation: 6,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: color),
-            borderRadius: BorderRadius.circular(4),
-          ),
+          shape: HudBorder(side: EdnaTheme.frameSide(color: color)),
           child: InkWell(
             onTap: onOpen,
             child: Padding(

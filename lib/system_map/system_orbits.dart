@@ -635,11 +635,11 @@ class _OrbitBody extends StatelessWidget {
                   ? SizedBox.square(
                       dimension: tile.radius * 2,
                       child: DecoratedBox(
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: EdnaTheme.bgBlack,
                           shape: BoxShape.circle,
-                          border: Border.fromBorderSide(
-                            BorderSide(color: EdnaTheme.textDisabled),
+                          border: EdnaTheme.frame(
+                            color: EdnaTheme.textDisabled,
                           ),
                         ),
                         child: Icon(

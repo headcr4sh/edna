@@ -234,8 +234,8 @@ class PowerplayView extends StatelessWidget {
                     key: ValueKey('powerplay-power-$p'),
                     label: Text(p),
                     visualDensity: VisualDensity.compact,
-                    side: BorderSide(
-                      color: _mine(p) ? EdnaTheme.ok : EdnaTheme.panelBorder,
+                    side: EdnaTheme.frameSide(
+                      color: _mine(p) ? EdnaTheme.ok : null,
                     ),
                   ),
               ],

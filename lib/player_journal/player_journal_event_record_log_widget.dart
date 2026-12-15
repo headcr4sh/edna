@@ -114,17 +114,9 @@ class _PlayerJournalEventRecordLogWidgetState
     return Container(
       padding: const EdgeInsets.all(12),
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: EdnaTheme.panelBg,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        shape: EdnaTheme.panelShape(),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,7 +136,7 @@ class _PlayerJournalEventRecordLogWidgetState
               ),
             ],
           ),
-          Divider(color: EdnaTheme.panelBorder, height: 16),
+          const Divider(),
           // Technical Info Grid
           Wrap(
             spacing: 20,
@@ -235,14 +227,6 @@ class _PlayerJournalEventRecordLogWidgetState
                   horizontal: 12,
                   vertical: 8,
                 ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(4),
-                  borderSide: BorderSide(color: EdnaTheme.panelBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(4),
-                  borderSide: BorderSide(color: EdnaTheme.orange),
-                ),
               ),
             ),
           ),
@@ -251,8 +235,7 @@ class _PlayerJournalEventRecordLogWidgetState
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: EdnaTheme.panelBg,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: EdnaTheme.panelBorder),
+              border: EdnaTheme.frame(),
             ),
             child: DropdownButton<String?>(
               value: _selectedEventType,
@@ -340,8 +323,7 @@ class _PlayerJournalEventRecordLogWidgetState
                       return Container(
                         decoration: BoxDecoration(
                           color: EdnaTheme.panelBg,
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: EdnaTheme.panelBorder),
+                          border: EdnaTheme.frame(),
                         ),
                         child: Theme(
                           data: Theme.of(
@@ -385,11 +367,7 @@ class _PlayerJournalEventRecordLogWidgetState
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: Colors.black54,
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: EdnaTheme.panelBorder,
-                                    ),
-                                  ),
+                                  border: Border(top: EdnaTheme.frameSide()),
                                 ),
                                 child: SelectableText(
                                   prettyJson,

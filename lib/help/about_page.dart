@@ -28,7 +28,10 @@ class AboutPageState extends State<AboutPage> {
               boxShadow: const [
                 BoxShadow(color: Colors.black87, blurRadius: 2.0),
               ],
-              border: Border.all(color: EdnaTheme.orange, width: 2.0),
+              border: EdnaTheme.frame(
+                color: EdnaTheme.orange,
+                width: EdnaTheme.strongLine,
+              ),
               image: const DecorationImage(
                 image: AssetImage("assets/icons/ed_logo_clean.png"),
                 fit: BoxFit.scaleDown,

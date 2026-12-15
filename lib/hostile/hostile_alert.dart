@@ -149,8 +149,7 @@ class _HostileAlertState extends State<HostileAlert>
                           ),
                           decoration: BoxDecoration(
                             color: EdnaTheme.panelBg.withValues(alpha: 0.92),
-                            border: Border.all(color: EdnaTheme.danger),
-                            borderRadius: BorderRadius.circular(3),
+                            border: EdnaTheme.frame(color: EdnaTheme.danger),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,

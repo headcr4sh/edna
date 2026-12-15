@@ -26,7 +26,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: EdnaTheme.orange.withValues(alpha: 0.1),
-              border: Border.all(color: EdnaTheme.darkOrange, width: 1),
+              border: EdnaTheme.frame(color: EdnaTheme.darkOrange),
             ),
             child: Icon(icon, color: EdnaTheme.orange, size: 20),
           ),
@@ -46,8 +46,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
               color: Colors.black38,
-              borderRadius: BorderRadius.circular(3),
-              border: Border.all(color: EdnaTheme.panelBorder),
+              border: EdnaTheme.frame(),
             ),
             child: Text(
               '$count',
@@ -145,19 +144,19 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                     currentSystem,
                     Icons.public,
                   ),
-                  const Divider(color: Colors.white12, height: 1),
+                  EdnaTheme.rowDivider,
                   _buildTelemetryItem(
                     tr('Docking Status'),
                     isDocked ? tr('DOCKED') : tr('UNDOCKED'),
                     isDocked ? Icons.anchor : Icons.flight_takeoff,
                   ),
-                  const Divider(color: Colors.white12, height: 1),
+                  EdnaTheme.rowDivider,
                   _buildTelemetryItem(
                     tr('Station / Body'),
                     currentStation,
                     Icons.business,
                   ),
-                  const Divider(color: Colors.white12, height: 1),
+                  EdnaTheme.rowDivider,
                   InkWell(
                     key: const ValueKey('status-wing'),
                     // The wing page exists while in a wing only.
@@ -205,19 +204,19 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                       materials.items?.length ?? 0,
                       Icons.category,
                     ),
-                    const Divider(color: Colors.white12, height: 1),
+                    EdnaTheme.rowDivider,
                     _buildMaterialRow(
                       tr('Engineering Components'),
                       materials.components?.length ?? 0,
                       Icons.build,
                     ),
-                    const Divider(color: Colors.white12, height: 1),
+                    EdnaTheme.rowDivider,
                     _buildMaterialRow(
                       tr('Consumables & Cell Packs'),
                       materials.consumables?.length ?? 0,
                       Icons.battery_charging_full,
                     ),
-                    const Divider(color: Colors.white12, height: 1),
+                    EdnaTheme.rowDivider,
                     _buildMaterialRow(
                       tr('Encoded Data Logs'),
                       materials.data?.length ?? 0,

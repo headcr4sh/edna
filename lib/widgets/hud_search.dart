@@ -27,8 +27,7 @@ abstract final class HudSearch {
   static Color get fill => EdnaTheme.panelBg.withValues(alpha: 0.82);
 
   /// The frame of a panel of the search, e.g. the list of matches.
-  static ShapeBorder get panelShape =>
-      HudBorder(side: BorderSide(color: EdnaTheme.panelBorder));
+  static ShapeBorder get panelShape => HudBorder(side: EdnaTheme.frameSide());
 }
 
 /// The search field of a page: a magnifying glass, a hint and - once
@@ -52,7 +51,7 @@ class HudSearchField extends StatelessWidget {
     InputBorder border(final Color color, {final bool glow = false}) =>
         HudInputBorder(
           glow: glow,
-          borderSide: BorderSide(color: color),
+          borderSide: EdnaTheme.frameSide(color: color),
         );
     Widget field(final TextEditingValue? value) => TextField(
       controller: controller,
@@ -110,7 +109,7 @@ class HudToolButton extends StatelessWidget {
     dimension: HudSearch.height,
     child: Material(
       color: HudSearch.fill,
-      shape: HudBorder(side: BorderSide(color: EdnaTheme.panelBorder)),
+      shape: HudBorder(side: EdnaTheme.frameSide()),
       clipBehavior: Clip.antiAlias,
       child: IconButton(
         icon: Icon(icon),
@@ -146,7 +145,7 @@ class HudDropdown<T> extends StatelessWidget {
     InputBorder border(final Color color, {final bool glow = false}) =>
         HudInputBorder(
           glow: glow,
-          borderSide: BorderSide(color: color),
+          borderSide: EdnaTheme.frameSide(color: color),
         );
     return DropdownButtonFormField<T>(
       initialValue: value,

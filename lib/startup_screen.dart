@@ -351,7 +351,7 @@ class _StartupShip extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final rule = Expanded(child: Divider(color: EdnaTheme.panelBorder));
+    final rule = Expanded(child: Divider());
     return Column(
       children: [
         Row(

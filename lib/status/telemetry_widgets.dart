@@ -175,10 +175,7 @@ class LegalBadge extends StatelessWidget {
           Expanded(child: Text(tr('Legal state'))),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              border: Border.all(color: color),
-              borderRadius: BorderRadius.circular(2),
-            ),
+            decoration: BoxDecoration(border: EdnaTheme.frame(color: color)),
             child: Text(
               legalStateText(state, raw: raw).toUpperCase(),
               style: TextStyle(color: color, fontWeight: FontWeight.bold),

@@ -597,7 +597,7 @@ class _HudRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 4),
       child: Material(
         color: HudSearch.fill,
-        shape: HudBorder(side: BorderSide(color: EdnaTheme.panelBorder)),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -668,9 +668,7 @@ class _AuthorTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: accent.withValues(alpha: 0.05),
-        shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.3)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
           child: Row(
@@ -680,7 +678,7 @@ class _AuthorTile extends StatelessWidget {
                 height: 56,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: accent, width: 1.5),
+                  border: EdnaTheme.frame(color: accent),
                   image: DecorationImage(
                     image: AssetImage('assets/authors/${author.github}.jpg'),
                     fit: BoxFit.cover,
@@ -745,9 +743,7 @@ class _CreditTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: accent.withValues(alpha: 0.05),
-        shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.3)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('credit-${c.name}'),
@@ -855,7 +851,7 @@ class LicenseTextPage extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         for (final (i, entry) in entries.indexed) ...[
-          if (i > 0) const Divider(height: 32),
+          if (i > 0) const Divider(),
           for (final p in entry.paragraphs)
             Padding(
               padding: EdgeInsetsDirectional.only(

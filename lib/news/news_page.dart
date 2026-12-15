@@ -169,22 +169,13 @@ class ArticleList extends StatelessWidget {
               final article = articles[index];
               final tag = article.tag;
               return Container(
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: EdnaTheme.panelBg,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.4),
-                      blurRadius: 6,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+                  shape: EdnaTheme.panelShape(),
                 ),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(4),
                     onTap: () {
                       Navigator.push(
                         context,
@@ -202,12 +193,7 @@ class ArticleList extends StatelessWidget {
                       children: [
                         // The newest only: the list stays easy to scan.
                         if (article.image case final image? when index == 0)
-                          ClipRRect(
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(3),
-                            ),
-                            child: ArticleImage(image),
-                          ),
+                          ArticleImage(image),
                         Padding(
                           padding: const EdgeInsets.all(14.0),
                           child: Row(
@@ -219,7 +205,7 @@ class ArticleList extends StatelessWidget {
                                   color: EdnaTheme.orange.withValues(
                                     alpha: 0.1,
                                   ),
-                                  border: Border.all(
+                                  border: EdnaTheme.frame(
                                     color: EdnaTheme.darkOrange,
                                   ),
                                 ),
@@ -254,7 +240,7 @@ class ArticleList extends StatelessWidget {
                                               horizontal: 5,
                                             ),
                                             decoration: BoxDecoration(
-                                              border: Border.all(
+                                              border: EdnaTheme.frame(
                                                 color: EdnaTheme.darkOrange,
                                               ),
                                             ),
@@ -377,10 +363,9 @@ class ArticleDetailPage extends StatelessWidget {
         padding: const EdgeInsets.all(16.0),
         child: Container(
           padding: const EdgeInsets.all(16.0),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: EdnaTheme.panelBg,
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
+            shape: EdnaTheme.panelShape(),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,7 +394,7 @@ class ArticleDetailPage extends StatelessWidget {
                     ),
                 ],
               ),
-              Divider(color: EdnaTheme.panelBorder, height: 20),
+              const Divider(),
               if (article.image case final image?) ...[
                 ArticleImage(image),
                 const SizedBox(height: 16),

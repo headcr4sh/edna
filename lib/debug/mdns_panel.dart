@@ -69,9 +69,7 @@ class _Status extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       decoration: ShapeDecoration(
         color: EdnaTheme.orange.withValues(alpha: 0.05),
-        shape: HudBorder(
-          side: BorderSide(color: EdnaTheme.orange.withValues(alpha: 0.3)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,9 +179,7 @@ class _ServerTile extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         decoration: ShapeDecoration(
           color: accent.withValues(alpha: 0.05),
-          shape: HudBorder(
-            side: BorderSide(color: accent.withValues(alpha: 0.45)),
-          ),
+          shape: HudBorder(side: EdnaTheme.frameSide()),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -297,7 +293,7 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(final BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-    decoration: BoxDecoration(border: Border.all(color: color)),
+    decoration: BoxDecoration(border: EdnaTheme.frame(color: color)),
     child: Text(text, style: TextStyle(fontSize: 12, color: color)),
   );
 }

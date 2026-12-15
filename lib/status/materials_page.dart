@@ -255,7 +255,7 @@ class _MaterialRow extends StatelessWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    border: Border.all(color: EdnaTheme.orange),
+                    border: EdnaTheme.frame(color: EdnaTheme.orange),
                   ),
                   child: Text('G${stack.grade}'),
                 ),

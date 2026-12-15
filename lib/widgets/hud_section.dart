@@ -49,7 +49,7 @@ class HudSectionHeading extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Container(height: 1, color: accent.withValues(alpha: 0.7)),
+          Container(height: EdnaTheme.line, color: EdnaTheme.headingRule),
           if (intro != null) ...[
             const SizedBox(height: 6),
             Text(

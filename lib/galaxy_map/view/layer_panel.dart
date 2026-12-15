@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/emergency/open_link.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
@@ -82,7 +83,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
     final theme = Theme.of(context);
     final panel = Material(
       color: theme.colorScheme.surface.withValues(alpha: 0.96),
-      borderRadius: BorderRadius.circular(8),
+      shape: const HudBorder(),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,

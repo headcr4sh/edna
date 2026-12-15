@@ -222,7 +222,7 @@ class PilotDossierView extends StatelessWidget {
 /// [widgets] with dividers between them.
 List<Widget> _divided(final List<Widget> widgets) => [
   for (var i = 0; i < widgets.length; i++) ...[
-    if (i > 0) const Divider(color: Colors.white12, height: 1),
+    if (i > 0) EdnaTheme.rowDivider,
     widgets[i],
   ],
 ];
@@ -313,8 +313,7 @@ class _Header extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: EdnaTheme.panelBg,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: EdnaTheme.orange, width: 1.5),
+        border: EdnaTheme.frame(color: EdnaTheme.orange),
         boxShadow: [
           BoxShadow(
             color: EdnaTheme.orange.withValues(alpha: 0.2),
@@ -332,7 +331,10 @@ class _Header extends StatelessWidget {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: EdnaTheme.orange, width: 2),
+                  border: EdnaTheme.frame(
+                    color: EdnaTheme.orange,
+                    width: EdnaTheme.strongLine,
+                  ),
                   color: Colors.black,
                 ),
                 child: Icon(Icons.person, color: EdnaTheme.orange, size: 36),
@@ -532,7 +534,7 @@ class _BarRow extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: EdnaTheme.orange.withValues(alpha: 0.1),
-              border: Border.all(color: EdnaTheme.darkOrange, width: 1),
+              border: EdnaTheme.frame(color: EdnaTheme.darkOrange),
             ),
             child: Icon(icon, color: EdnaTheme.orange, size: 22),
           ),
@@ -578,14 +580,11 @@ class _BarRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: fraction,
-                    backgroundColor: Colors.black45,
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
-                    minHeight: 4,
-                  ),
+                LinearProgressIndicator(
+                  value: fraction,
+                  backgroundColor: Colors.black45,
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                  minHeight: 4,
                 ),
               ],
             ),

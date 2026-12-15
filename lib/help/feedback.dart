@@ -22,9 +22,7 @@ class EdnaFeedback extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: ShapeDecoration(
         color: accent.withValues(alpha: 0.05),
-        shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.4)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
       ),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(

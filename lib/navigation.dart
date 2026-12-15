@@ -278,7 +278,7 @@ class EdnaDrawerHeader extends StatelessWidget {
           EdnaTheme.orange.withValues(alpha: 0.03),
         ],
       ),
-      border: Border(bottom: BorderSide(color: EdnaTheme.orange, width: 1)),
+      border: EdnaTheme.headingUnderline,
       boxShadow: [
         BoxShadow(
           color: EdnaTheme.orange.withValues(alpha: 0.25),

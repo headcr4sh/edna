@@ -1,3 +1,4 @@
+import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/emergency/emergency_logo.dart';
 import 'package:edna/emergency/emergency_services.dart';
 import 'package:edna/emergency/open_link.dart';
@@ -239,7 +240,9 @@ class EmergencyView extends StatelessWidget {
           ],
           stops: const [0, 0.55, 1],
         ),
-        border: Border(left: BorderSide(color: danger, width: 3)),
+        border: Border(
+          left: EdnaTheme.frameSide(color: danger, width: EdnaTheme.stripe),
+        ),
       ),
       child: Row(
         children: [
@@ -249,7 +252,10 @@ class EmergencyView extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: danger.withValues(alpha: 0.15),
-              border: Border.all(color: danger, width: 2),
+              border: EdnaTheme.frame(
+                color: danger,
+                width: EdnaTheme.strongLine,
+              ),
               boxShadow: [
                 BoxShadow(
                   color: danger.withValues(alpha: 0.5),
@@ -304,8 +310,7 @@ class EmergencyView extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: danger.withValues(alpha: 0.08),
-        border: Border.all(color: danger.withValues(alpha: 0.7)),
-        borderRadius: BorderRadius.circular(4),
+        border: EdnaTheme.frame(color: danger),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,10 +383,7 @@ class EmergencyView extends StatelessWidget {
     return Material(
       key: const ValueKey('emergency-situation'),
       color: EdnaTheme.panelBg,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: EdnaTheme.panelBorder),
-        borderRadius: BorderRadius.circular(4),
-      ),
+      shape: HudBorder(side: EdnaTheme.frameSide()),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 4, 12),
         child: Column(
@@ -478,8 +480,7 @@ class EmergencyView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
-        border: Border.all(color: color.withValues(alpha: 0.6)),
-        borderRadius: BorderRadius.circular(4),
+        border: EdnaTheme.frame(color: color),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -607,10 +608,9 @@ class _ServiceCardState extends State<_ServiceCard> {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: EdnaTheme.panelBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: accent.withValues(alpha: urgent ? 0.95 : 0.45),
-          width: urgent ? 2 : 1,
+        border: EdnaTheme.frame(
+          color: urgent ? accent : null,
+          width: urgent ? EdnaTheme.strongLine : EdnaTheme.line,
         ),
         boxShadow: [
           if (urgent)
@@ -621,8 +621,7 @@ class _ServiceCardState extends State<_ServiceCard> {
             ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(5),
+      child: ClipRect(
         child: Stack(
           children: [
             // The glow of the group's colour behind its logo.
@@ -703,7 +702,6 @@ class _ServiceCardState extends State<_ServiceCard> {
                       ),
                       decoration: BoxDecoration(
                         color: accent.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(3),
                       ),
                       child: Row(
                         children: [
@@ -779,9 +777,7 @@ class _ServiceCardState extends State<_ServiceCard> {
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1,
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                        shape: const HudBorder(),
                       ),
                       onPressed: () => _open(s.request),
                       icon: const Icon(Icons.open_in_new, size: 18),
@@ -851,7 +847,7 @@ class _ServiceCardState extends State<_ServiceCard> {
             s.accent.withValues(alpha: 0.08),
           ],
         ),
-        border: Border.all(color: s.accent, width: 2),
+        border: EdnaTheme.frame(color: s.accent, width: EdnaTheme.strongLine),
       ),
       child: Icon(s.icon, color: s.accent, size: 40),
     );

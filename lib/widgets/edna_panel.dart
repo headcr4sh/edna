@@ -70,14 +70,7 @@ class EdnaPanel extends StatelessWidget {
     header: true,
     child: Container(
       padding: const EdgeInsets.only(bottom: 4),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: EdnaTheme.orange.withValues(alpha: 0.7),
-            width: 1,
-          ),
-        ),
-      ),
+      decoration: BoxDecoration(border: EdnaTheme.headingUnderline),
       child: Row(
         children: [
           Expanded(

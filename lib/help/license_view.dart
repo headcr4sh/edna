@@ -48,7 +48,7 @@ class _LicenseViewState extends State<LicenseView> {
       decoration: ShapeDecoration(
         color: EdnaTheme.panelBg.withValues(alpha: 0.78),
         shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.7)),
+          side: EdnaTheme.frameSide(color: EdnaTheme.headingRule),
         ),
         shadows: HudFx.bloom(accent, strength: 0.35),
       ),

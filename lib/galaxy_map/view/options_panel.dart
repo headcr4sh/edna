@@ -1,3 +1,5 @@
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/l10n/numbers.dart' show formatDecimal;
 import 'package:edna/l10n/tr.dart';
@@ -57,7 +59,7 @@ class GalaxyOptionsPanel extends StatelessWidget {
       alignment: anchor,
       child: Material(
         color: theme.colorScheme.surface.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(8),
+        shape: const HudBorder(),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -93,7 +95,7 @@ class GalaxyOptionsPanel extends StatelessWidget {
                 ),
               ],
             ),
-            const Divider(height: 1),
+            EdnaTheme.rowDivider,
             Flexible(
               child: SliderTheme(
                 data: theme.sliderTheme.copyWith(
@@ -148,7 +150,7 @@ class GalaxyOptionsPanel extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        const Expanded(child: Divider(height: 1)),
+        const Expanded(child: Divider(height: EdnaTheme.line)),
       ],
     ),
   );

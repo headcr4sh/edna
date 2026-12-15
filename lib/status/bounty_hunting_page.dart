@@ -237,8 +237,7 @@ class _ResultCard extends StatelessWidget {
     children: [
       if (result.shop case final shop?)
         _SystemBlock(label: tr('Shop'), system: shop, rank: rank, shop: true),
-      if (result.shop != null && result.arena != null)
-        const Divider(height: 16),
+      if (result.shop != null && result.arena != null) const Divider(),
       if (result.arena case final arena?)
         _SystemBlock(
           label: tr('Arena'),

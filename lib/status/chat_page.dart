@@ -397,7 +397,6 @@ class _CommanderLink extends StatelessWidget {
             message: tr('Commander details'),
             child: InkWell(
               key: ValueKey('cmdr-$n'),
-              borderRadius: BorderRadius.circular(4),
               onTap: () => open(n),
               child: row,
             ),

@@ -255,10 +255,7 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(final BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-    decoration: BoxDecoration(
-      border: Border.all(color: color),
-      borderRadius: BorderRadius.circular(3),
-    ),
+    decoration: BoxDecoration(border: EdnaTheme.frame(color: color)),
     child: Text(text, style: TextStyle(color: color, fontSize: 11)),
   );
 }

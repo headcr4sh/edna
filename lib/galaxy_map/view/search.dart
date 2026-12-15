@@ -1,3 +1,5 @@
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
@@ -88,7 +90,7 @@ class _GalaxySearchState extends State<GalaxySearch> {
           fillColor: Theme.of(
             context,
           ).colorScheme.surface.withValues(alpha: 0.94),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          border: HudInputBorder(borderSide: EdnaTheme.frameSide()),
         ),
       ),
     ),

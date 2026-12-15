@@ -159,11 +159,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: bannerColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: bannerColor.withValues(alpha: 0.5),
-          width: 1.5,
-        ),
+        border: EdnaTheme.frame(color: bannerColor),
       ),
       child: Row(
         children: [
@@ -213,8 +209,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       decoration: BoxDecoration(
         color: modeColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: modeColor, width: 2.0),
+        border: EdnaTheme.frame(color: modeColor, width: EdnaTheme.strongLine),
         boxShadow: [
           BoxShadow(
             color: modeColor.withValues(alpha: 0.2),
@@ -270,8 +265,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: modeColor.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(2),
-              border: Border.all(color: modeColor.withValues(alpha: 0.6)),
+              border: EdnaTheme.frame(color: modeColor),
             ),
             child: Text(
               !isGameRunning
@@ -553,9 +547,11 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         key: ValueKey('control-$title'),
         decoration: BoxDecoration(
           color: tileBg,
-          border: Border.all(
+          border: EdnaTheme.frame(
             color: borderColor,
-            width: isActive && isGameRunning ? 1.5 : 1.0,
+            width: isActive && isGameRunning
+                ? EdnaTheme.strongLine
+                : EdnaTheme.line,
           ),
         ),
         // As in the game, selecting the row flips the toggle on it.

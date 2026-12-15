@@ -265,7 +265,7 @@ class _Tile extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: EdnaTheme.panelBg,
-                      border: Border.all(color: EdnaTheme.orange),
+                      border: EdnaTheme.frame(color: EdnaTheme.orange),
                     ),
                     child: Text(
                       tr('HI-RES'),
@@ -696,7 +696,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
             ),
             decoration: BoxDecoration(
               color: EdnaTheme.panelBg,
-              border: Border(top: BorderSide(color: EdnaTheme.panelBorder)),
+              border: Border(top: EdnaTheme.frameSide()),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: SingleChildScrollView(

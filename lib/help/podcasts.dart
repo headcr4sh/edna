@@ -175,9 +175,7 @@ class _PodcastTile extends StatelessWidget {
       child: Material(
         key: ValueKey('podcast-${p.name}'),
         color: accent.withValues(alpha: 0.05),
-        shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.3)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
         clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -218,7 +216,7 @@ class _PodcastTile extends StatelessWidget {
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              border: Border.all(color: EdnaTheme.label),
+                              border: EdnaTheme.frame(color: EdnaTheme.label),
                             ),
                             child: Text(
                               tr('Ended {date}', {'date': ended}),
@@ -235,7 +233,7 @@ class _PodcastTile extends StatelessWidget {
                             vertical: 1,
                           ),
                           decoration: BoxDecoration(
-                            border: Border.all(color: accent),
+                            border: EdnaTheme.frame(color: accent),
                           ),
                           child: Text(
                             tr('In {language}', {

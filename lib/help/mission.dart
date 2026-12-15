@@ -33,7 +33,7 @@ class EdnaMission extends StatelessWidget {
           ],
         ),
         shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.7), width: 1.5),
+          side: EdnaTheme.frameSide(color: EdnaTheme.headingRule),
         ),
         shadows: HudFx.bloom(accent, strength: 0.5),
       ),

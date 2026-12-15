@@ -892,10 +892,7 @@ class _Tag extends StatelessWidget {
   Widget build(final BuildContext context) => Container(
     margin: const EdgeInsets.only(right: 6, top: 4),
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-    decoration: BoxDecoration(
-      border: Border.all(color: colour.withValues(alpha: 0.7)),
-      borderRadius: BorderRadius.circular(3),
-    ),
+    decoration: BoxDecoration(border: EdnaTheme.frame(color: colour)),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [

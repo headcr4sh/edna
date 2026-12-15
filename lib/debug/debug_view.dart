@@ -388,7 +388,9 @@ class _LogTileState extends State<_LogTile> {
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         color: HudSearch.fill,
-        border: Border(left: BorderSide(color: color, width: 3)),
+        border: Border(
+          left: EdnaTheme.frameSide(color: color, width: EdnaTheme.stripe),
+        ),
       ),
       child: InkWell(
         onTap: hasDetail ? () => setState(() => _open = !_open) : null,
@@ -497,9 +499,7 @@ class _ErrorTileState extends State<_ErrorTile> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: danger.withValues(alpha: 0.06),
-        shape: HudBorder(
-          side: BorderSide(color: danger.withValues(alpha: 0.45)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide(color: danger)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: stack == null ? null : () => setState(() => _open = !_open),

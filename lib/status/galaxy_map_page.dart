@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
 import 'package:edna/debug/app_log.dart' as app;
@@ -769,7 +770,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
             children: [
               Material(
                 color: controlsColor,
-                borderRadius: BorderRadius.circular(8),
+                shape: const HudBorder(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -826,7 +827,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
               const SizedBox(height: 8),
               Material(
                 color: controlsColor,
-                borderRadius: BorderRadius.circular(8),
+                shape: const HudBorder(),
                 child: IconButton(
                   tooltip: bookmark == null
                       ? tr('Add Bookmark')
@@ -1078,7 +1079,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                   top: 72,
                   child: Material(
                     color: controlsColor,
-                    borderRadius: BorderRadius.circular(8),
+                    shape: const HudBorder(),
                     child: TextButton.icon(
                       onPressed: () =>
                           setState(() => _panel = _MapPanel.selection),

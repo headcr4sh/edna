@@ -247,9 +247,7 @@ class LinkTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: accent.withValues(alpha: 0.05),
-        shape: HudBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.3)),
-        ),
+        shape: HudBorder(side: EdnaTheme.frameSide()),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('link-${link.url}'),

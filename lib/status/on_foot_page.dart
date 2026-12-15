@@ -38,7 +38,7 @@ class OnFootPage extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  border: Border.all(color: EdnaTheme.textDisabled),
+                  border: EdnaTheme.frame(color: EdnaTheme.textDisabled),
                 ),
                 child: Row(
                   children: [

@@ -676,7 +676,7 @@ class _RavenProjectPanelState extends State<_RavenProjectPanel> {
         key: const ValueKey('raven-project'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Divider(height: 20),
+          const Divider(),
           Row(
             children: [
               Expanded(

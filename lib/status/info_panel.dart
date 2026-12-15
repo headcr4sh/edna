@@ -566,7 +566,7 @@ class _Badge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     decoration: ShapeDecoration(
       color: color.withValues(alpha: 0.15),
-      shape: HudBorder(side: BorderSide(color: color.withValues(alpha: 0.6))),
+      shape: HudBorder(side: EdnaTheme.frameSide(color: color)),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,

@@ -322,9 +322,7 @@ class _SectionTitle extends StatelessWidget {
     width: double.infinity,
     margin: const EdgeInsets.only(top: 10, bottom: 3),
     padding: const EdgeInsets.only(top: 6),
-    decoration: BoxDecoration(
-      border: Border(top: BorderSide(color: EdnaTheme.panelBorder)),
-    ),
+    decoration: BoxDecoration(border: Border(top: EdnaTheme.frameSide())),
     child: Text(
       title,
       style: Theme.of(

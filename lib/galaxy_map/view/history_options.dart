@@ -96,7 +96,7 @@ class FlightHistoryOptions extends StatelessWidget {
             exact(start: true),
           ],
         ),
-        const Divider(height: 24),
+        const Divider(),
         Text(tr('To'), style: theme.titleSmall),
         Wrap(
           spacing: 6,

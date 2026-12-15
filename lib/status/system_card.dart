@@ -42,8 +42,7 @@ class SystemCard extends StatelessWidget {
     ),
     decoration: BoxDecoration(
       color: EdnaTheme.panelBg,
-      border: Border.all(color: EdnaTheme.panelBorder, width: 1.5),
-      borderRadius: BorderRadius.circular(4),
+      border: EdnaTheme.frame(),
     ),
     child: FutureBuilder<SystemDetails?>(
       future: details,
@@ -76,28 +75,14 @@ class SystemCard extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(child: facts),
-                              VerticalDivider(
-                                width: 24,
-                                color: EdnaTheme.panelBorder.withValues(
-                                  alpha: 0.4,
-                                ),
-                              ),
+                              const VerticalDivider(width: 24),
                               SizedBox(width: 230, child: glance),
                             ],
                           ),
                         )
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            facts,
-                            Divider(
-                              height: 16,
-                              color: EdnaTheme.panelBorder.withValues(
-                                alpha: 0.4,
-                              ),
-                            ),
-                            glance,
-                          ],
+                          children: [facts, const Divider(), glance],
                         ),
                 ),
                 Positioned(
