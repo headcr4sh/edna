@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 void main() {
   testWidgets('the pairing page shows what the server answered', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    mockPreferences({});
     final connection = WebClientConnection(
       origin: Uri.parse('https://127.0.0.1:7500'),
       client: MockClient(

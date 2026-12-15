@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:edna/app_settings.dart';
 import 'package:edna/network/protocol.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
+import '../mock_preferences.dart';
 
 const _blue = '''<?xml version="1.0" encoding="UTF-8" ?>
 <GraphicsConfig>
@@ -131,7 +131,7 @@ void main() {
     });
 
     test('a client remembers the colours of its server', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      mockPreferences(<String, Object>{});
       final settings = await EdnaAppSettings().initialize();
       SessionStorage().applyServerState(
         GameStateMessage(

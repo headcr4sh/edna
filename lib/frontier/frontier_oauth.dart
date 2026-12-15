@@ -37,9 +37,17 @@ const String frontierDefaultAudience = 'all';
 /// the app, needs no client secret and PKCE protects every login. It is kept
 /// out of the code only so that one registration can be swapped for another
 /// without a commit.
-final String? frontierBuiltInClientId = frontierClientIdOf(
+String? get frontierBuiltInClientId =>
+    debugFrontierBuiltInClientId ?? _frontierBuiltInClientId;
+
+final String? _frontierBuiltInClientId = frontierClientIdOf(
   const String.fromEnvironment('EDNA_FRONTIER_CLIENT_ID'),
 );
+
+/// Stands in for [frontierBuiltInClientId] in tests, which are built without
+/// one.
+@visibleForTesting
+String? debugFrontierBuiltInClientId;
 
 /// The client id in [text], `null` if it is none.
 ///
@@ -81,6 +89,7 @@ final class FrontierSession {
     required this.expiresAt,
     this.refreshToken,
     this.user,
+    this.clientId,
   });
 
   /// The token to send to the Frontier APIs as `Authorization: Bearer`.
@@ -101,6 +110,11 @@ final class FrontierSession {
   /// details Frontier sends, see [FrontierOAuth.displayName].
   final String? user;
 
+  /// The client id the login was made with, `null` for one kept before
+  /// E.D.N.A. noted it. Its tokens only work with that one, see
+  /// `FrontierAuth._restoreSession`.
+  final String? clientId;
+
   /// Whether [accessToken] is past the point Frontier told us it would work,
   /// or a minute from it: renewed before it runs out, a request does not
   /// go with a token which runs out on the way and is refused.
@@ -112,6 +126,7 @@ final class FrontierSession {
     'expiresAt': expiresAt.toIso8601String(),
     'refreshToken': refreshToken,
     'user': user,
+    'clientId': clientId,
   });
 
   /// Throws what [jsonDecode] and [DateTime.parse] throw for a value which is
@@ -124,6 +139,7 @@ final class FrontierSession {
       expiresAt: DateTime.parse(json['expiresAt']! as String),
       refreshToken: json['refreshToken'] as String?,
       user: json['user'] as String?,
+      clientId: json['clientId'] as String?,
     );
   }
 
@@ -134,6 +150,7 @@ final class FrontierSession {
     expiresAt: expiresAt,
     refreshToken: refreshToken,
     user: user ?? this.user,
+    clientId: clientId,
   );
 
   @override
@@ -146,12 +163,11 @@ final class FrontierSession {
 ///
 /// Only E.D.N.A. instances in server mode talk to Frontier, see `FrontierAuth`,
 /// because the service expects a redirect URI which has to point at a host the
-/// browser of the player can reach and because a client secret must never leave
-/// the machine it is configured on.
+/// browser of the player can reach. It logs in without a client secret: PKCE
+/// is what protects the login of a public client like E.D.N.A.
 class FrontierOAuth {
   FrontierOAuth({
     required this.clientId,
-    this.clientSecret = '',
     this.scope = frontierDefaultScope,
     this.audience = frontierDefaultAudience,
     this.cache,
@@ -160,10 +176,6 @@ class FrontierOAuth {
 
   /// The OAuth2 client id Frontier issued for this application.
   final String clientId;
-
-  /// The secret belonging to [clientId], empty for applications which log in
-  /// without one - which is what PKCE is there for.
-  final String clientSecret;
 
   /// What access [FrontierSession.accessToken] gives.
   final String scope;
@@ -380,11 +392,7 @@ class FrontierOAuth {
           .post(
             Uri.parse('$frontierAuthBaseUrl/token'),
             headers: _headers,
-            body: <String, String>{
-              ...parameters,
-              'client_id': clientId,
-              if (clientSecret.isNotEmpty) 'client_secret': clientSecret,
-            },
+            body: <String, String>{...parameters, 'client_id': clientId},
           )
           .timeout(_timeout);
     } on Object {
@@ -436,6 +444,7 @@ class FrontierOAuth {
       accessToken: accessToken,
       expiresAt: _expiryOf(json),
       refreshToken: json['refresh_token'] as String?,
+      clientId: clientId,
     );
   }
 

@@ -8,7 +8,7 @@ import 'package:edna/network/pairing.dart'
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -17,10 +17,7 @@ void main() {
   testWidgets('a client without connection keeps the navigation and says why', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({
-      'app.mode': 'client',
-      'app.locale': 'en',
-    });
+    mockPreferences({'app.mode': 'client', 'app.locale': 'en'});
     await EdnaAppSettings().initialize();
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -66,10 +63,7 @@ void main() {
   testWidgets('a client pinned by its server shows only what it was given', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({
-      'app.mode': 'client',
-      'app.locale': 'en',
-    });
+    mockPreferences({'app.mode': 'client', 'app.locale': 'en'});
     await EdnaAppSettings().initialize();
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetDevicePixelRatio);

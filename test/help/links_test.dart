@@ -4,7 +4,7 @@ import 'package:edna/status/info_panel.dart' show InfoScreen;
 import 'package:edna/app_settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 void main() {
   test('every link is https, described briefly and translated', () {
@@ -25,7 +25,7 @@ void main() {
   testWidgets('the info screen shows the mission and leads to the links', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.pumpWidget(const MaterialApp(home: InfoScreen()));
     expect(find.byKey(const ValueKey('edna-mission')), findsOneWidget);

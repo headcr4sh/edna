@@ -210,6 +210,9 @@ const Map<String, String> frNetwork = {
       'Cette instance d’E.D.N.A. ne peut pas se connecter à Frontier. '
       'Lancez le serveur E.D.N.A. sur la machine où tourne Elite Dangerous '
       'et connectez-vous là-bas ou depuis un client.',
+  'The login kept was made with another Frontier client id. Log in '
+          'again.':
+      'La connexion gardée a été faite avec un autre ID client Frontier. Reconnectez-vous.',
   'This build of E.D.N.A. has no Frontier client id. Enter one in '
           'the Frontier preferences of the E.D.N.A. server.':
       'Cette version d’E.D.N.A. n’a pas d’ID client Frontier. '

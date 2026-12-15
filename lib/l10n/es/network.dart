@@ -210,6 +210,9 @@ const Map<String, String> esNetwork = {
       'Esta instancia de E.D.N.A. no puede iniciar sesión en Frontier. '
       'Inicia el servidor de E.D.N.A. en el equipo en el que se ejecuta '
       'Elite Dangerous e inicia sesión allí o desde un cliente.',
+  'The login kept was made with another Frontier client id. Log in '
+          'again.':
+      'El inicio de sesión guardado se hizo con otro ID de cliente de Frontier. Vuelve a iniciar sesión.',
   'This build of E.D.N.A. has no Frontier client id. Enter one in '
           'the Frontier preferences of the E.D.N.A. server.':
       'Esta compilación de E.D.N.A. no tiene un ID de cliente de '

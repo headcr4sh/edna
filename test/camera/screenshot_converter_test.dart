@@ -13,10 +13,10 @@ import 'package:edna/secrets/secrets.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../secrets/memory_secret_store.dart';
 import 'gallery_test.dart' show bmp;
+import '../mock_preferences.dart';
 
 PlayerJournalEventRecord _photo(String file) =>
     PlayerJournalEventRecord.fromJson({
@@ -73,7 +73,7 @@ void main() {
   });
   setUp(() async {
     root = Directory.systemTemp.createTempSync('edna-camera-');
-    SharedPreferences.setMockInitialValues({'app.mode': 'server'});
+    mockPreferences({'app.mode': 'server'});
     await settings.initialize();
     refreshed = 0;
     converter = ScreenshotConverter(
@@ -448,10 +448,7 @@ void main() {
   });
 
   test('client mode cannot write screenshots', () async {
-    SharedPreferences.setMockInitialValues({
-      'app.mode': 'client',
-      'camera.convertScreenshots': true,
-    });
+    mockPreferences({'app.mode': 'client', 'camera.convertScreenshots': true});
     await settings.initialize();
     file('photo.bmp').writeAsBytesSync(bmp());
     await converter.onJournalEvent(_photo('photo.bmp'));
@@ -483,7 +480,7 @@ void main() {
       final pictures = picturesDirectory(journal)!..createSync(recursive: true);
       final old = File('${pictures.path}/old.bmp')..writeAsBytesSync(bmp());
       final fresh = File('${pictures.path}/new.bmp');
-      SharedPreferences.setMockInitialValues({
+      mockPreferences({
         'app.mode': 'server',
         'app.journalDirOverride': journal.path,
         'camera.convertScreenshots': true,

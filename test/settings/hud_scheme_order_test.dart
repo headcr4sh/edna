@@ -5,11 +5,11 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:edna/settings/settings_page.dart'
     show SettingsPage, hudSchemeName, hudSchemesInOrder;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:flutter_test/flutter_test.dart';
+import '../mock_preferences.dart';
 
 void main() {
   // Its timer runs on the real clock, not on the one of a widget test.
@@ -17,7 +17,7 @@ void main() {
   tearDown(() => TrLocale.language = 'en');
 
   testWidgets('every name fits the chooser, in both languages', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     final settings = (await tester.runAsync(
       () => EdnaAppSettings().initialize(),
     ))!;

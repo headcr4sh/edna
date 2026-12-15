@@ -6,7 +6,8 @@ import 'package:edna/settings/settings_page.dart' show SettingsPage;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
+import 'package:edna/preferences.dart' show preferences;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -54,10 +55,7 @@ void main() {
   testWidgets('the preferences keep the nicknames, never a password', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({
-      'app.mode': 'client',
-      'app.locale': 'en',
-    });
+    mockPreferences({'app.mode': 'client', 'app.locale': 'en'});
     await EdnaAppSettings().initialize();
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -102,9 +100,9 @@ void main() {
       EdnaAppSettings().rescueSetting('fuelRats', 'nickname'),
       'Jameson[PC]',
     );
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await preferences();
     expect(
-      prefs.getKeys().where((k) => k.startsWith('rescue.')),
+      prefs.keys.where((k) => k.startsWith('rescue.')),
       everyElement(isNot(contains('password'))),
     );
     await tester.pumpWidget(const SizedBox());

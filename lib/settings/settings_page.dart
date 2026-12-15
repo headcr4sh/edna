@@ -15,7 +15,6 @@ import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/emergency/rescue_accounts.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/app_mode.dart';
-import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/frontier/frontier_oauth.dart'
     show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:edna/commander_match.dart' show CommanderMatch;
@@ -692,7 +691,12 @@ class _SettingsPageState extends State<SettingsPage> {
               tr(
                 'This build of E.D.N.A. has no Frontier client id of its '
                 'own. Register an application at Frontier with the redirect '
-                'URI below and enter the client id it was given.',
+                'URIs {https} and {app}, and enter the client id it was '
+                'given.',
+                {
+                  'https': 'https://localhost:7500/oauth/callback',
+                  'app': 'edna://oauth/callback',
+                },
               ),
             ),
             trailing: IconButton(
@@ -712,49 +716,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       '8-4-4-4-12.',
                     ),
               save: (final String value) => _settings.frontierClientId = value,
-            ),
-          ),
-          _SettingTile(
-            leading: const Icon(Icons.key_outlined),
-            title: tr('Client Secret'),
-            value: _settings.frontierClientSecret.isEmpty
-                ? tr('None, E.D.N.A. logs in without one')
-                : tr('Configured'),
-            description: Text(
-              tr(
-                'Only needed for client ids which require one. It never '
-                'leaves this machine.',
-              ),
-            ),
-            onTap: () => _showTextDialog(
-              title: tr('Frontier Client Secret'),
-              hint: tr('Leave empty to log in without a secret'),
-              value: _settings.frontierClientSecret,
-              obscure: true,
-              save: (final String value) =>
-                  _settings.frontierClientSecret = value,
-            ),
-          ),
-          _SettingTile(
-            leading: const Icon(Icons.link_outlined),
-            title: tr('Redirect URI'),
-            value:
-                FrontierAuth().redirectUri ??
-                tr('Not reachable until the server runs'),
-            description: Text(
-              tr(
-                'Where Frontier sends the player back to: HTTPS with the '
-                'self-signed certificate of E.D.N.A. Register this '
-                'address for your client id there. Change it only if you '
-                'registered another HTTPS address.',
-              ),
-            ),
-            onTap: () => _showTextDialog(
-              title: tr('Frontier Redirect URI'),
-              hint: tr('Empty to use the address of this server on localhost'),
-              value: _settings.frontierRedirectUri,
-              save: (final String value) =>
-                  _settings.frontierRedirectUri = value,
             ),
           ),
         ],

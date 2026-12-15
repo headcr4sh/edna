@@ -206,6 +206,9 @@ const Map<String, String> deNetwork = {
       'Diese E.D.N.A.-Instanz kann sich nicht bei Frontier anmelden. Den '
       'E.D.N.A.-Server auf dem Rechner starten, auf dem Elite Dangerous '
       'läuft, und sich dort oder von einem Client aus anmelden.',
+  'The login kept was made with another Frontier client id. Log in '
+          'again.':
+      'Die gespeicherte Anmeldung wurde mit einer anderen Frontier-Client-ID gemacht. Bitte erneut anmelden.',
   'This build of E.D.N.A. has no Frontier client id. Enter one in '
           'the Frontier preferences of the E.D.N.A. server.':
       'Dieser Build von E.D.N.A. hat keine Frontier-Client-ID. Eine '

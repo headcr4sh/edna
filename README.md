@@ -87,8 +87,9 @@ flutter test
 
 A build of your own has no Frontier client id: enter one under **Preferences >
 Frontier > Frontier Login** (register it at
-<https://auth.frontierstore.net/client/signup> for
-`https://localhost:7500/oauth/callback`), or build it in with
+<https://auth.frontierstore.net/client/signup> with the redirect URIs
+`https://localhost:7500/oauth/callback` and `edna://oauth/callback`, see
+[doc/frontier.md](doc/frontier.md)), or build it in with
 `--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`.
 
 ## Linux

@@ -2,11 +2,11 @@ import 'package:edna/network/trust.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 void main() {
   testWidgets('a discovered server only asks for the code', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    mockPreferences({});
     await tester.runAsync(() => EdnaTrust().initialize());
     await tester.pumpWidget(
       MaterialApp(

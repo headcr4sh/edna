@@ -6,11 +6,11 @@ import 'package:edna/network/rate_limiter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' show Request, Response;
 import 'package:http/testing.dart' show MockClient;
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 void main() {
   test('after a refusal nothing is sent to Inara until it said so', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     await EdnaAppSettings().initialize();
     var requests = 0;
     final throttle = RateLimiter(

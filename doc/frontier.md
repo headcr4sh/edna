@@ -26,8 +26,34 @@ The id is not in the code: the build pipeline bakes it in from the
 without a commit; the pipeline refuses a secret which is not a UUID, and a
 release without one. A build without it (a developer's own) shows the
 **Frontier Login** preferences instead, where a client id of one's own is
-entered, with its secret and redirect URI if it has them; until then the
-login button stays off. Builds with an id of their own show none of these.
+entered; until then the login button stays off. Builds with an id of their
+own show none of these. The client secret and the redirect URI are fixed in
+every build: E.D.N.A. logs in without a secret (PKCE) and always at
+`https://localhost:7500/oauth/callback`.
+
+A build with an id of its own always logs in with it. The client id a
+developer's build stored stays in the preferences for the next developer
+build but is not used, and a kept login is bound to the
+client id it was made with: one made with another id is dropped at the start,
+and the player is asked once to log in again.
+
+### Redirect URIs of a client id of one's own
+
+A client id registered for E.D.N.A. - the built-in one as well as one a
+developer registers for their own builds - needs these redirect URIs
+configured at Frontier:
+
+- `https://localhost:7500/oauth/callback` - where a server instance receives
+  the login today (`FrontierAuth.redirectUri`).
+- `edna://oauth/callback` - not used yet. It is kept free for a later
+  version which takes the login through an `edna://` URI scheme of the app
+  and so no longer needs the HTTPS address with its self-signed certificate.
+
+Frontier takes more than one redirect URI per client id, and URIs of other
+schemes than `https` (such as `edna://`) for custom apps; plain `http://` it
+refuses. The OAuth2 instructions seem to say otherwise (only one URI, only
+HTTPS): what Frontier accepts was found by registering client ids, December
+2026.
 
 ## Where the rules are written down
 

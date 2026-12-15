@@ -7,18 +7,12 @@ import 'package:flutter/foundation.dart'
 import '../app_mode.dart' show EdnaAppMode;
 import '../app_settings.dart' show EdnaAppSettings;
 import 'package:edna/secrets/secrets.dart' show Secrets;
-import 'package:shared_preferences/shared_preferences.dart'
-    show SharedPreferences;
 import '../input/action_emitter.dart' show ActionException;
 import 'frontier_cache.dart' show FrontierCache;
 import '../network/protocol.dart'
     show AuthRequest, AuthStateMessage, FrontierAuthStatus, Protocol;
 import 'frontier_oauth.dart'
-    show
-        FrontierAuthException,
-        FrontierOAuth,
-        FrontierSession,
-        frontierBuiltInClientId;
+    show FrontierAuthException, FrontierOAuth, FrontierSession;
 
 /// Delivers login and logout requests to the E.D.N.A. instance which performs
 /// them, see [FrontierAuth.configure].
@@ -309,28 +303,12 @@ class FrontierAuth with ChangeNotifier {
   /// The address Frontier is to send the browser of a player back to, `null`
   /// while no browser can reach this instance, see [_redirectUri].
   ///
-  /// This has to be registered for the client id of this installation at
-  /// Frontier and the browser has to be able to reach it, which for a
-  /// standalone E.D.N.A. server means a browser in the same network.
-  /// shortcut: only the first address of the server is used and only plain
-  /// HTTP, upgrade when Frontier accepts more than one redirect URI or E.D.N.A.
-  /// learns to talk to a relay of its own.
-  /// The address Frontier sends the player back to.
-  ///
-  /// Frontier only accepts `https` and only ever the *one* redirect URI
-  /// registered for a client id, and the id E.D.N.A. ships with is registered
-  /// for its own loopback: players configure nothing, but the browser opening
-  /// the login page has to run on the machine this server runs on and has to
-  /// accept the self-signed certificate of it once. Who registered a client id
-  /// for another address enters that address in the preferences, see [login].
+  /// Fixed: the loopback of this server over HTTPS, which every client id of
+  /// E.D.N.A. is registered for (see doc/frontier.md). Players configure
+  /// nothing, but the browser opening the login page has to run on the
+  /// machine this server runs on and has to accept the self-signed
+  /// certificate of it once. Frontier refuses plain `http`.
   String? get redirectUri {
-    // The built-in client id is registered for the loopback, nothing else.
-    final configured = frontierBuiltInClientId == null
-        ? EdnaAppSettings().frontierRedirectUri
-        : '';
-    if (configured.isNotEmpty) {
-      return configured;
-    }
     final endpoint = _redirectEndpoints?.call().firstOrNull;
     if (endpoint == null) {
       return null;
@@ -361,9 +339,7 @@ class FrontierAuth with ChangeNotifier {
   /// be used, see [FrontierOAuth.refresh].
   Future<void> _restoreSession() async {
     final secrets = Secrets.instance;
-    await secrets.load(await SharedPreferences.getInstance(), const [
-      frontierSessionKey,
-    ]);
+    await secrets.load(const [frontierSessionKey]);
     final stored = secrets[frontierSessionKey];
     FrontierSession? session;
     if (stored != null && stored.isNotEmpty) {
@@ -379,6 +355,22 @@ class FrontierAuth with ChangeNotifier {
     if (session == null) {
       _saveSession(null);
       _publish(_loggedOut);
+      return;
+    }
+    // Tokens only work with the client id they were issued for: a login made
+    // with another one - a developer's own, before this build with its
+    // built-in one started - is not used, nor renewed with this one.
+    if (session.clientId != _oauth?.clientId) {
+      _saveSession(null);
+      _publish(
+        AuthStateMessage(
+          FrontierAuthStatus.failed,
+          message: tr(
+            'The login kept was made with another Frontier client id. Log in '
+            'again.',
+          ),
+        ),
+      );
       return;
     }
     if (session.isExpired) {
@@ -481,32 +473,21 @@ class FrontierAuth with ChangeNotifier {
     _publish(_transport?.authState ?? _loggedOut, toClients: false);
   }
 
-  /// [_oauth], made again if the player changed the client id or its secret
-  /// since it was made.
+  /// [_oauth], made again if the player changed the client id since it was
+  /// made.
   FrontierOAuth? _currentOAuth() {
     final oauth = _oauth;
-    if (oauth == null ||
-        !_oauthOfSettings ||
-        (oauth.clientId == _clientId() &&
-            oauth.clientSecret == _clientSecret())) {
+    if (oauth == null || !_oauthOfSettings || oauth.clientId == _clientId()) {
       return oauth;
     }
     oauth.close();
     return _oauth = _oauthFromSettings();
   }
 
-  FrontierOAuth _oauthFromSettings() => FrontierOAuth(
-    clientId: _clientId(),
-    clientSecret: _clientSecret(),
-    cache: FrontierCache(),
-  );
+  FrontierOAuth _oauthFromSettings() =>
+      FrontierOAuth(clientId: _clientId(), cache: FrontierCache());
 
   String _clientId() => EdnaAppSettings().frontierLoginClientId ?? '';
-
-  /// The built-in client id is a public one: it logs in without a secret.
-  String _clientSecret() => frontierBuiltInClientId == null
-      ? EdnaAppSettings().frontierClientSecret
-      : '';
 
   /// Makes [state] the state of this instance and, in server mode, of every
   /// connected client.

@@ -101,11 +101,9 @@ const Map<String, String> frSettings = {
   'Not configured': 'Non configuré',
   'Needed to log in': 'Nécessaire pour se connecter',
   'This build of E.D.N.A. has no Frontier client id of its own. '
-          'Register an application at Frontier with the redirect URI '
-          'below and enter the client id it was given.':
-      'Cette version d’E.D.N.A. n’a pas d’ID client Frontier à elle. '
-      'Enregistrez une application chez Frontier avec l’URI de '
-      'redirection ci-dessous et saisissez l’ID client obtenu.',
+          'Register an application at Frontier with the redirect URIs '
+          '{https} and {app}, and enter the client id it was given.':
+      'Cette version d’E.D.N.A. n’a pas d’ID client Frontier à elle. Enregistrez une application chez Frontier avec les URI de redirection {https} et {app}, puis saisissez l’ID client obtenu.',
   'Register at Frontier': 'S’enregistrer chez Frontier',
   'A client id is a UUID: 32 hex digits in groups of 8-4-4-4-12.':
       'Un ID client est un UUID : 32 chiffres hexadécimaux en groupes '
@@ -116,28 +114,7 @@ const Map<String, String> frSettings = {
       'Cette version d’E.D.N.A. n’a pas d’ID client à elle. '
       'Saisissez-en un sous Connexion Frontier pour vous connecter.',
   'Frontier Client Id': 'ID client Frontier',
-  'Client Secret': 'Secret client',
-  'None, E.D.N.A. logs in without one':
-      'Aucun, E.D.N.A. se connecte sans secret',
   'Configured': 'Configuré',
-  'Only needed for client ids which require one. It never leaves this machine.':
-      'Nécessaire uniquement pour les ID client qui l’exigent. Il ne quitte '
-      'jamais cette machine.',
-  'Frontier Client Secret': 'Secret client Frontier',
-  'Leave empty to log in without a secret':
-      'Laissez vide pour vous connecter sans secret',
-  'Redirect URI': 'URI de redirection',
-  'Not reachable until the server runs':
-      'Injoignable tant que le serveur ne fonctionne pas',
-  'Where Frontier sends the player back to: HTTPS with the self-signed '
-          'certificate of E.D.N.A. Register this address for your client id '
-          'there. Change it only if you registered another HTTPS address.':
-      'Où Frontier renvoie le joueur : HTTPS avec le certificat auto-signé '
-      'd’E.D.N.A. Enregistrez cette adresse là-bas pour votre ID client. Ne '
-      'la changez que si vous avez enregistré une autre adresse HTTPS.',
-  'Frontier Redirect URI': 'URI de redirection Frontier',
-  'Empty to use the address of this server on localhost':
-      'Vide pour utiliser l’adresse de ce serveur sur localhost',
   'API Key': 'Clé API',
   'inara.cz hands out an API key on the account page there. E.D.N.A. asks'
           ' and reports with that key - it has nothing to do with the Frontier '

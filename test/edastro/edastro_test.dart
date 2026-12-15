@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 const _system = 1234567890;
 
@@ -200,7 +200,7 @@ void main() {
       posted = [];
       accepting = ['ScanOrganic', 'Docked', 'Unknown'];
       status = 200;
-      SharedPreferences.setMockInitialValues(<String, Object>{});
+      mockPreferences(<String, Object>{});
       settings = await EdnaAppSettings().initialize();
     });
 

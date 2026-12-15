@@ -199,6 +199,9 @@ const Map<String, String> itNetwork = {
       'Questa istanza di E.D.N.A. non può accedere a Frontier. Avvia il '
       'server E.D.N.A. sulla macchina su cui gira Elite Dangerous e accedi lì '
       'o da un client.',
+  'The login kept was made with another Frontier client id. Log in '
+          'again.':
+      "L'accesso salvato è stato fatto con un altro client id Frontier. Accedi di nuovo.",
   'This build of E.D.N.A. has no Frontier client id. Enter one in '
           'the Frontier preferences of the E.D.N.A. server.':
       'Questa build di E.D.N.A. non ha un client id Frontier. '

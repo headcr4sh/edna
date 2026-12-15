@@ -4,7 +4,7 @@ import 'package:edna/l10n/app_localizations.dart';
 import 'package:edna/settings/settings_page.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 void main() {
   // Its timer runs on the real clock, not on the one of a widget test.
@@ -12,7 +12,7 @@ void main() {
 
   test('the log is 100 MB unless chosen otherwise, never less or more than '
       '100 MB to 1 GB', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     final settings = await EdnaAppSettings().initialize();
     expect(settings.logMaxMegabytes, 100);
     expect(settings.logMaxBytes, 100 * 1000 * 1000);
@@ -30,9 +30,7 @@ void main() {
     expect(settings.logMaxMegabytes, 100);
 
     // Edited by hand: still within the bounds.
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'debug.logMaxMegabytes': 99999,
-    });
+    mockPreferences(<String, Object>{'debug.logMaxMegabytes': 99999});
     await EdnaAppSettings().initialize();
     expect(EdnaAppSettings().logMaxMegabytes, 1000);
   });
@@ -44,7 +42,7 @@ void main() {
   });
 
   testWidgets('the size is chosen in the general preferences', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    mockPreferences(<String, Object>{});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.binding.setSurfaceSize(const Size(1200, 2400));
     addTearDown(() => tester.binding.setSurfaceSize(null));

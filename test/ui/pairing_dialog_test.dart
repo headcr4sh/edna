@@ -5,12 +5,12 @@ import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../mock_preferences.dart';
 
 void main() {
   testWidgets('pairing mode dialog shows', (tester) async {
     final handle = tester.ensureSemantics();
-    SharedPreferences.setMockInitialValues({});
+    mockPreferences({});
     await tester.runAsync(() async {
       await EdnaTrust().initialize();
       await WebsocketServer().start();
@@ -42,7 +42,7 @@ void main() {
   });
 
   testWidgets('the server chooses what a paired client shows', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    mockPreferences({});
     await tester.runAsync(() async {
       await EdnaTrust().initialize();
       await EdnaTrust().rememberClient(

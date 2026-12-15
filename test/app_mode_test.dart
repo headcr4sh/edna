@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:edna/app_mode.dart' show EdnaAppMode, currentPlatformIsDesktop;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'mock_preferences.dart';
 
 /// Run the rest of this test as if E.D.N.A. was on a platform without
 /// server support.
@@ -25,9 +25,7 @@ void main() {
   });
 
   test('a saved server mode does not make a phone a server', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'app.mode': 'server',
-    });
+    mockPreferences(<String, Object>{'app.mode': 'server'});
     final settings = await EdnaAppSettings().initialize();
 
     expect(settings.mode, EdnaAppMode.server);
