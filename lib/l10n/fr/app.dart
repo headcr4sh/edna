@@ -19,6 +19,7 @@ const Map<String, String> frApp = {
   'Page Not Found': 'Page introuvable',
   'Ship Controls': 'Commandes du vaisseau',
   'Systems & Flight Controls': 'Systèmes et commandes de vol',
+  'Status, Cargo & Materials': 'État, cargaison et matériaux',
   'Ship Status': 'État du vaisseau',
   'On Foot': 'À pied',
   'Suit & Surroundings': 'Combinaison et environs',

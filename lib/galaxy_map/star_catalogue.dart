@@ -12,6 +12,7 @@ import 'package:edna/galaxy_map/catalogue_stats.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCellsAround;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
+import 'package:edna/galaxy_map/star_catalogue_state.dart';
 import 'package:edna/galaxy_map/visited_systems.dart'
     show CatalogueBatch, CatalogueResume, CatalogueWrite, VisitedSystems;
 import 'package:edna/l10n/tr.dart' show tr;
@@ -19,44 +20,15 @@ import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/rate_limiter.dart' show RateLimiter, retryAfterOf;
 import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter/foundation.dart'
-    show ValueNotifier, debugPrint, immutable, visibleForTesting;
+    show ValueNotifier, debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
 export 'package:edna/galaxy_map/catalogue_stats.dart' show CatalogueStats;
+export 'package:edna/galaxy_map/star_catalogue_state.dart';
 
 part 'catalogue_import.dart';
 part 'catalogue_download.dart';
-
-enum StarCatalogueTask { idle, importing, updating }
-
-/// The state of the Spansh catalogue shown in Preferences.
-@immutable
-final class StarCatalogueState {
-  const StarCatalogueState({
-    this.systems = 0,
-    this.dumpOf,
-    this.task = StarCatalogueTask.idle,
-    this.progress,
-    this.stats,
-    this.paused = false,
-    this.error,
-  });
-
-  /// Systems with positions in the galaxy database at the last dump import.
-  final int systems;
-  final DateTime? dumpOf;
-  final StarCatalogueTask task;
-  final double? progress;
-  final CatalogueStats? stats;
-  final bool paused;
-  final String? error;
-
-  bool get installed => dumpOf != null;
-  bool get needsFullDownload =>
-      dumpOf == null ||
-      StarCatalogue.updateDump(dumpOf!, DateTime.now()) == null;
-}
 
 /// Opt-in system positions from Spansh's static nightly files. Only a
 /// successful full import enables automatic rolling updates.
@@ -72,36 +44,12 @@ class StarCatalogue {
        _clock = clock ?? DateTime.now;
 
   static final StarCatalogue instance = StarCatalogue();
-  static const _host = 'downloads.spansh.co.uk';
+  static const _host = spanshDownloads;
   static final fullDump = Uri.https(_host, '/systems.json.gz');
   static const Duration updateEvery = Duration(days: 1);
 
-  /// Use the smallest rolling file containing the missing interval. Allow
-  /// for generation time: Last-Modified can be hours past the last record.
-  /// Never silently substitute the full download after a long absence.
-  static Uri? updateDump(DateTime previous, DateTime now) {
-    final end = now.toUtc().add(const Duration(hours: 12));
-    final gap = end.difference(previous);
-    bool withinMonths(int months) => !previous.isBefore(
-      DateTime.utc(
-        end.year,
-        end.month - months,
-        end.day,
-        end.hour,
-        end.minute,
-        end.second,
-      ),
-    );
-    final window = switch (gap) {
-      <= const Duration(days: 1) => '1day',
-      <= const Duration(days: 7) => '1week',
-      <= const Duration(days: 14) => '2weeks',
-      _ when withinMonths(1) => '1month',
-      _ when withinMonths(6) => '6months',
-      _ => null,
-    };
-    return window == null ? null : Uri.https(_host, '/systems_$window.json.gz');
-  }
+  /// See [catalogueUpdateDump].
+  static const updateDump = catalogueUpdateDump;
 
   final VisitedSystems _systems;
   final DateTime Function() _clock;

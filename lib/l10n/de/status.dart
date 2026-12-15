@@ -166,20 +166,14 @@ const Map<String, String> deStatus = {
 
   // Ship controls
   'READING THE JOURNAL...': 'JOURNAL WIRD GELESEN...',
-  'No active game session (Game shut down or offline). Controls disabled.':
-      'Keine aktive Spielsitzung (Spiel beendet oder offline). Steuerung deaktiviert.',
   'Controls unavailable: {reason}': 'Steuerung nicht verfügbar: {reason}',
-  'Live journal stream active. This instance shows the state of the ship, key presses are sent by its clients.':
-      'Live-Logbuch-Stream aktiv. Diese Instanz zeigt den Zustand des Schiffs an, Tastendrücke werden von ihren Clients gesendet.',
   'Live journal stream active. Controls connected.':
       'Live-Logbuch-Stream aktiv. Steuerung verbunden.',
   'SHIP SYSTEMS ONLINE': 'SCHIFFSSYSTEME ONLINE',
-  'SHIP SYSTEMS OFFLINE': 'SCHIFFSSYSTEME OFFLINE',
   'HUD COCKPIT MODE': 'HUD-COCKPITMODUS',
   'OFFLINE': 'OFFLINE',
   'ANALYSIS MODE': 'ANALYSEMODUS',
   'COMBAT MODE': 'KAMPFMODUS',
-  'STANDBY': 'STANDBY',
   'Flight & Landing Systems': 'Flug- & Landesysteme',
   'LANDING GEAR': 'LANDEFAHRWERK',
   'FLIGHT ASSIST': 'FLUGASSISTENT',

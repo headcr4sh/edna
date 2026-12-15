@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 /// The top level of the navigation: what the side navigation lists. Every
 /// section has pages of its own, which the bottom navigation bar lists.
 ///
-/// Camera controls are only offered on clients. Pages that are temporarily
+/// Camera and ship controls are only offered on clients, see
+/// [isClientControl]. Pages that are temporarily
 /// unavailable (the game is not running, the server is out of reach) say so.
 enum NavSection {
   cmdr,
@@ -102,6 +103,14 @@ NavSection? navSectionOf(final String page) {
 String navPageId(final String page) =>
     page == 'srv' || page == 'on_foot' ? 'ship_controls' : page;
 
+/// Whether [item] controls the game, which only clients do: the camera suite
+/// and, in a ship, the ship controls. The pages of an SRV and of being on foot
+/// only show the state.
+bool isClientControl(final NavItem item, final PlayerLocation location) =>
+    item.page == 'camera_suite' ||
+    (item.page == 'ship_controls' &&
+        vehiclePageFor(location) == 'ship_controls');
+
 /// The control page of where the player is.
 String vehiclePageFor(final PlayerLocation location) => switch (location) {
   PlayerLocation.onFoot => 'on_foot',
@@ -175,8 +184,7 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
     };
 
 /// The side navigation: the sections, always all of them, the one of
-/// [currentPage] marked. [trailing] adds entries after them; notices go in
-/// the [header], see [EdnaDrawerHeader].
+/// [currentPage] marked. Notices go in the [header], see [EdnaDrawerHeader].
 class EdnaSectionNavigation extends StatelessWidget {
   const EdnaSectionNavigation({
     super.key,
@@ -184,8 +192,7 @@ class EdnaSectionNavigation extends StatelessWidget {
     required this.location,
     required this.onSection,
     required this.header,
-    this.showCameraControls = true,
-    this.trailing = const [],
+    this.showClientControls = true,
   });
 
   final String currentPage;
@@ -194,8 +201,10 @@ class EdnaSectionNavigation extends StatelessWidget {
   /// Called with the section the player chose.
   final void Function(NavSection section) onSection;
   final Widget header;
-  final bool showCameraControls;
-  final List<Widget> trailing;
+
+  /// Whether this instance offers the controls of the game, see
+  /// [isClientControl].
+  final bool showClientControls;
 
   @override
   Widget build(final BuildContext context) {
@@ -212,16 +221,20 @@ class EdnaSectionNavigation extends StatelessWidget {
             alert: section == NavSection.emergency,
             icon: sectionIcon(section, location),
             title: sectionTitle(section, location).toUpperCase(),
-            subtitle: section == NavSection.camera && !showCameraControls
-                ? tr('Gallery')
-                : sectionSubtitle(section, location),
+            subtitle: showClientControls
+                ? sectionSubtitle(section, location)
+                : switch (section) {
+                    NavSection.camera => tr('Gallery'),
+                    NavSection.vehicle
+                        when vehiclePageFor(location) == 'ship_controls' =>
+                      tr('Status, Cargo & Materials'),
+                    _ => sectionSubtitle(section, location),
+                  },
             onTap: () {
               onSection(section);
               Scaffold.maybeOf(context)?.closeDrawer();
             },
           ),
-        const SizedBox(height: 8),
-        ...trailing,
       ],
     );
   }
@@ -234,12 +247,14 @@ Widget? subNavigationBar({
   required final String currentPage,
   required final PlayerLocation location,
   required final void Function(String page) onPage,
-  final bool showCameraControls = true,
+  final bool showClientControls = true,
 }) {
   final section = navSectionOf(currentPage);
   if (section == null) return null;
-  if (section == NavSection.camera && !showCameraControls) return null;
-  final items = navItems[section]!;
+  final items = [
+    for (final item in navItems[section]!)
+      if (showClientControls || !isClientControl(item, location)) item,
+  ];
   // A bar needs two destinations; a section of one page has nothing to choose.
   if (items.length < 2) return null;
   final page = navPageId(currentPage);

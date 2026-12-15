@@ -154,10 +154,13 @@ const Map<String, String> itNetwork = {
   'Camera Suite': 'Camera Suite',
   'Comms': 'Comms',
   'Pilot Information': 'Informazioni pilota',
-  'Rename': 'Rinomina',
   'Status & information': 'Stato e informazioni',
-  'Rename this browser': 'Rinomina questo browser',
   'Forget this pairing': 'Dimentica questo abbinamento',
+  'This Browser': 'Questo browser',
+  'How this browser is shown on the E.D.N.A. server.':
+      'Come questo browser viene mostrato sul server E.D.N.A.',
+  'Asks for a pairing code again. The server lists this browser until it is unpaired there.':
+      'Chiede di nuovo un codice di abbinamento. Il server elenca questo browser finché non viene disabbinato lì.',
   'Connecting to the server…': 'Connessione al server…',
   'Elite Dangerous is not running.': 'Elite Dangerous non è in esecuzione.',
   'Waiting for the server…': 'In attesa del server…',

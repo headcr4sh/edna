@@ -72,7 +72,7 @@ void main() {
       expect(
         subNavigationBar(
           currentPage: page,
-          showCameraControls: false,
+          showClientControls: false,
           location: PlayerLocation.ship,
           onPage: memory.remember,
         ),
@@ -84,7 +84,7 @@ void main() {
         home: Scaffold(
           body: EdnaSectionNavigation(
             currentPage: 'gallery',
-            showCameraControls: false,
+            showClientControls: false,
             location: PlayerLocation.ship,
             header: const SizedBox(),
             onSection: (_) {},
@@ -94,6 +94,29 @@ void main() {
     );
     expect(find.text('Gallery'), findsOneWidget);
     expect(find.text('Photo & Free Camera'), findsNothing);
+  });
+
+  testWidgets('a server has no ship controls, but SRV and suit pages', (
+    tester,
+  ) async {
+    Widget server(final String page, final PlayerLocation location) =>
+        MaterialApp(
+          home: Scaffold(
+            body: const SizedBox(),
+            bottomNavigationBar: subNavigationBar(
+              currentPage: page,
+              showClientControls: false,
+              location: location,
+              onPage: (_) {},
+            ),
+          ),
+        );
+    await tester.pumpWidget(server('ship_status', PlayerLocation.ship));
+    expect(find.byKey(const ValueKey('nav-ship_controls')), findsNothing);
+    expect(find.text('STATUS'), findsOneWidget);
+    await tester.pumpWidget(server('srv', PlayerLocation.srv));
+    expect(find.byKey(const ValueKey('nav-ship_controls')), findsOneWidget);
+    expect(find.text('SRV'), findsOneWidget);
   });
 
   testWidgets('the bottom bar lists the section and follows the location', (

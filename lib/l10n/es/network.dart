@@ -161,10 +161,13 @@ const Map<String, String> esNetwork = {
   'Camera Suite': 'Cámara',
   'Comms': 'Comunicaciones',
   'Pilot Information': 'Información del piloto',
-  'Rename': 'Renombrar',
   'Status & information': 'Estado e información',
-  'Rename this browser': 'Renombrar este navegador',
   'Forget this pairing': 'Olvidar este emparejamiento',
+  'This Browser': 'Este navegador',
+  'How this browser is shown on the E.D.N.A. server.':
+      'Cómo se muestra este navegador en el servidor de E.D.N.A.',
+  'Asks for a pairing code again. The server lists this browser until it is unpaired there.':
+      'Vuelve a pedir un código de emparejamiento. El servidor muestra este navegador hasta que se desempareje allí.',
   'Connecting to the server…': 'Conectando con el servidor…',
   'Elite Dangerous is not running.': 'Elite Dangerous no se está ejecutando.',
   'Waiting for the server…': 'Esperando al servidor…',

@@ -1,4 +1,6 @@
+import 'package:edna/l10n/dates.dart' show timeDisplay;
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/window/fullscreen_button.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
@@ -46,16 +48,61 @@ import 'package:edna/news/frontier_news_page.dart' show FrontierNewsPage;
 import 'package:edna/news/news_page.dart' show GalnetNewsPage;
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/info_panel.dart' show InfoScreen;
+import 'package:edna/settings/settings_page.dart' show SettingsPage;
 import 'package:edna/web_client/web_connection.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The E.D.N.A. app as a web page: the client of the server which delivered
 /// the page, and only of that one. Until the browser is paired it asks for the
 /// code; afterwards it shows the same pages as an app in client mode.
-class EdnaWebApp extends StatelessWidget {
+class EdnaWebApp extends StatefulWidget {
   const EdnaWebApp({super.key, required this.connection});
 
   final WebClientConnection connection;
+
+  @override
+  State<EdnaWebApp> createState() => _EdnaWebAppState();
+}
+
+class _EdnaWebAppState extends State<EdnaWebApp> {
+  @override
+  void initState() {
+    super.initState();
+    _apply();
+    EdnaAppSettings().addListener(_onSettingsChanged);
+  }
+
+  @override
+  void dispose() {
+    EdnaAppSettings().removeListener(_onSettingsChanged);
+    super.dispose();
+  }
+
+  /// Takes on the preferences of this browser, see `SettingsPage`.
+  void _apply() {
+    final settings = EdnaAppSettings();
+    TrLocale.language = (settings.locale ?? deviceLocale()).languageCode;
+    timeDisplay = settings.timeDisplay;
+    HudFx.enabled.value = settings.hudEffects;
+    HudFx.ambient.value = settings.hudAmbient;
+  }
+
+  void _onSettingsChanged() {
+    if (!mounted) return;
+    final language = TrLocale.language;
+    final times = timeDisplay;
+    _apply();
+    setState(() {});
+    // Texts and times are made in the build of every page: all of them again.
+    if (language != TrLocale.language || times != timeDisplay) {
+      void rebuild(final Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+
+      (context as Element).visitChildren(rebuild);
+    }
+  }
 
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
@@ -68,17 +115,18 @@ class EdnaWebApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        locale: Locale(TrLocale.language),
         darkTheme: EdnaTheme.darkTheme,
         theme: EdnaTheme.darkTheme,
         themeMode: ThemeMode.dark,
         builder: (context, child) =>
             EdnaTheme.backdrop(child ?? const SizedBox.shrink()),
         home: ListenableBuilder(
-          listenable: connection,
-          builder: (final context, _) => switch (connection.state) {
-            WebLinkState.needsPairing ||
-            WebLinkState.unpaired => WebPairingPage(connection: connection),
-            _ => WebShell(connection: connection),
+          listenable: widget.connection,
+          builder: (final context, _) => switch (widget.connection.state) {
+            WebLinkState.needsPairing || WebLinkState.unpaired =>
+              WebPairingPage(connection: widget.connection),
+            _ => WebShell(connection: widget.connection),
           },
         ),
       ),
@@ -541,52 +589,6 @@ class _WebShellState extends State<WebShell> {
     });
   }
 
-  Future<void> _rename() async {
-    final controller = TextEditingController(
-      text: widget.connection.deviceName,
-    );
-    final name = await showDialog<String>(
-      context: context,
-      builder: (final context) => AlertDialog(
-        title: Text(tr('Name of this browser')),
-        content: TextField(controller: controller, autofocus: true),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(tr('Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: Text(tr('Rename')),
-          ),
-        ],
-      ),
-    );
-    if (name != null) await widget.connection.rename(name);
-  }
-
-  /// What can be done about this browser: in the navigation, or - while the
-  /// server hides it, see [ClientDisplay] - behind the preferences button.
-  List<Widget> _browserTiles(final VoidCallback close) => [
-    ListTile(
-      leading: const Icon(Icons.edit),
-      title: Text(tr('Rename this browser')),
-      subtitle: Text(widget.connection.deviceName),
-      onTap: () {
-        close();
-        _rename();
-      },
-    ),
-    ListTile(
-      leading: const Icon(Icons.link_off),
-      title: Text(tr('Forget this pairing')),
-      onTap: () {
-        close();
-        widget.connection.forget();
-      },
-    ),
-  ];
-
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -625,21 +627,17 @@ class _WebShellState extends State<WebShell> {
                 ),
               ),
             ),
-            if (!display.showsSections)
-              IconButton(
-                key: const ValueKey('preferences-button'),
-                icon: const Icon(Icons.settings_outlined),
-                tooltip: tr('Preferences'),
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  builder: (final sheet) => SafeArea(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: _browserTiles(() => Navigator.pop(sheet)),
-                    ),
-                  ),
+            IconButton(
+              key: const ValueKey('preferences-button'),
+              icon: const Icon(Icons.settings_outlined),
+              tooltip: tr('Preferences'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SettingsPage(browser: widget.connection),
                 ),
               ),
+            ),
             const FullscreenButton(),
           ],
         ),
@@ -654,24 +652,16 @@ class _WebShellState extends State<WebShell> {
         // sections to choose from, see `ClientDisplay`.
         navigation: !display.showsSections
             ? null
-            : Builder(
-                builder: (final context) => EdnaSectionNavigation(
-                  currentPage: _selected,
-                  location: location,
-                  header: connected
-                      ? const EdnaDrawerHeader()
-                      : EdnaDrawerHeader(
-                          notice: tr('No connection to the server'),
-                        ),
-                  onSection: (section) =>
-                      _select(_sectionMemory.pageFor(section)),
-                  trailing: [
-                    const Divider(),
-                    ..._browserTiles(
-                      () => Scaffold.maybeOf(context)?.closeDrawer(),
-                    ),
-                  ],
-                ),
+            : EdnaSectionNavigation(
+                currentPage: _selected,
+                location: location,
+                header: connected
+                    ? const EdnaDrawerHeader()
+                    : EdnaDrawerHeader(
+                        notice: tr('No connection to the server'),
+                      ),
+                onSection: (section) =>
+                    _select(_sectionMemory.pageFor(section)),
               ),
         body: Column(
           children: [

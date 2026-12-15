@@ -157,10 +157,13 @@ const Map<String, String> deNetwork = {
   'Camera Suite': 'Kamera-Suite',
   'Comms': 'Comms',
   'Pilot Information': 'Pilotinformationen',
-  'Rename': 'Umbenennen',
   'Status & information': 'Status & Informationen',
-  'Rename this browser': 'Diesen Browser umbenennen',
   'Forget this pairing': 'Diese Kopplung vergessen',
+  'This Browser': 'Dieser Browser',
+  'How this browser is shown on the E.D.N.A. server.':
+      'Wie dieser Browser auf dem E.D.N.A.-Server angezeigt wird.',
+  'Asks for a pairing code again. The server lists this browser until it is unpaired there.':
+      'Fragt erneut nach einem Kopplungscode. Der Server führt diesen Browser, bis er dort entkoppelt wird.',
   'Connecting to the server…': 'Verbinde mit dem Server…',
   'Elite Dangerous is not running.': 'Elite Dangerous läuft nicht.',
   'Waiting for the server…': 'Warte auf den Server…',

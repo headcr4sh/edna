@@ -19,7 +19,9 @@ import 'package:edna/frontier/frontier_oauth.dart'
     show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
+// No catalogue in a browser, which has no `dart:ffi`.
 import 'package:edna/galaxy_map/star_catalogue.dart'
+    if (dart.library.js_interop) 'package:edna/galaxy_map/star_catalogue_web.dart'
     show StarCatalogue, StarCatalogueState, StarCatalogueTask;
 import 'package:edna/l10n/numbers.dart'
     show formatDecimal, formatDuration, formatNumber;
@@ -76,9 +78,24 @@ final Uri _frontierSignup = Uri.https(
 /// to 1 GB, the most (see `EdnaAppSettings.logMaxMegabytes`).
 const List<int> logSizeChoices = [100, 200, 300, 500, 750, 1000];
 
+/// The pairing of a browser with the server which delivered the page, see
+/// `WebClientConnection`: a browser knows no other server, and is no
+/// [EdnaTrust] device.
+abstract interface class BrowserPairing implements Listenable {
+  /// What this browser is called to the server.
+  String get deviceName;
+  Future<void> rename(String name);
+
+  /// Forgets the pairing in this browser and asks for the code again.
+  Future<void> forget();
+}
+
 class SettingsPage extends StatefulWidget {
   final VoidCallback? onReset;
-  const SettingsPage({super.key, this.onReset});
+
+  /// Set in the web client: the device is this browser, see [BrowserPairing].
+  final BrowserPairing? browser;
+  const SettingsPage({super.key, this.onReset, this.browser});
 
   @override
   State<StatefulWidget> createState() => _SettingsPageState();
@@ -639,71 +656,111 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   List<Widget> _devicePanels() => [
-    PreferenceGroup(
-      title: tr('This Device'),
-      children: [
-        ListenableBuilder(
-          listenable: EdnaTrust(),
-          builder: (final context, _) => _SettingTile(
-            leading: const Icon(Icons.badge_outlined),
-            title: tr('Device Name'),
-            value:
-                EdnaTrust().deviceName +
-                (EdnaTrust().hasChosenName ? '' : tr(' (default)')),
-            description: Text(
-              tr(
-                'How this device is shown on the devices it is paired '
-                'with. Leave empty to use the name of the device.',
-              ),
-            ),
-            onTap: () => _showTextDialog(
-              title: tr('Device Name'),
-              hint: tr('Name of this device'),
-              value: EdnaTrust().hasChosenName ? EdnaTrust().deviceName : '',
-              save: (final name) => unawaited(EdnaTrust().renameDevice(name)),
-            ),
-          ),
-        ),
-      ],
-    ),
-    if (_settings.mode == EdnaAppMode.client)
+    if (widget.browser case final browser?)
       PreferenceGroup(
-        title: tr('Paired Devices'),
+        title: tr('This Browser'),
         children: [
           ListenableBuilder(
-            listenable: serverConnectionIssue,
+            listenable: browser,
             builder: (final context, _) => _SettingTile(
-              leading: const Icon(Icons.wifi_find_outlined),
-              title: tr('E.D.N.A Servers'),
+              leading: const Icon(Icons.badge_outlined),
+              title: tr('Name of this browser'),
+              value: browser.deviceName,
               description: Text(
-                serverConnectionIssue.value ??
-                    tr(
-                      'Servers are paired once and then trusted by '
-                      'their certificate. Tap a server to use it.',
-                    ),
+                tr('How this browser is shown on the E.D.N.A. server.'),
+              ),
+              onTap: () => _showTextDialog(
+                title: tr('Name of this browser'),
+                hint: tr('Name of this browser'),
+                value: browser.deviceName,
+                save: (final name) => unawaited(browser.rename(name)),
               ),
             ),
           ),
-          PairedServersList(
-            selectedId: _settings.serverId,
-            onSelected: _selectServer,
+          _SettingTile(
+            key: const ValueKey('forget-pairing'),
+            leading: const Icon(Icons.link_off),
+            title: tr('Forget this pairing'),
+            description: Text(
+              tr(
+                'Asks for a pairing code again. The server lists this '
+                'browser until it is unpaired there.',
+              ),
+            ),
+            onTap: () {
+              Navigator.pop(context);
+              unawaited(browser.forget());
+            },
           ),
         ],
-      ),
-    if (_settings.mode == EdnaAppMode.server)
+      )
+    else ...[
       PreferenceGroup(
-        title: tr('Paired Devices'),
+        title: tr('This Device'),
         children: [
-          _SettingTile(
-            leading: const Icon(Icons.devices_outlined),
-            title: tr('Clients'),
-            description: Text(
-              tr('Only paired devices can connect to this server.'),
+          ListenableBuilder(
+            listenable: EdnaTrust(),
+            builder: (final context, _) => _SettingTile(
+              leading: const Icon(Icons.badge_outlined),
+              title: tr('Device Name'),
+              value:
+                  EdnaTrust().deviceName +
+                  (EdnaTrust().hasChosenName ? '' : tr(' (default)')),
+              description: Text(
+                tr(
+                  'How this device is shown on the devices it is paired '
+                  'with. Leave empty to use the name of the device.',
+                ),
+              ),
+              onTap: () => _showTextDialog(
+                title: tr('Device Name'),
+                hint: tr('Name of this device'),
+                value: EdnaTrust().hasChosenName ? EdnaTrust().deviceName : '',
+                save: (final name) => unawaited(EdnaTrust().renameDevice(name)),
+              ),
             ),
           ),
-          const PairedClientsList(),
         ],
       ),
+      if (_settings.mode == EdnaAppMode.client)
+        PreferenceGroup(
+          title: tr('Paired Devices'),
+          children: [
+            ListenableBuilder(
+              listenable: serverConnectionIssue,
+              builder: (final context, _) => _SettingTile(
+                leading: const Icon(Icons.wifi_find_outlined),
+                title: tr('E.D.N.A Servers'),
+                description: Text(
+                  serverConnectionIssue.value ??
+                      tr(
+                        'Servers are paired once and then trusted by '
+                        'their certificate. Tap a server to use it.',
+                      ),
+                ),
+              ),
+            ),
+            PairedServersList(
+              selectedId: _settings.serverId,
+              onSelected: _selectServer,
+            ),
+          ],
+        ),
+      if (_settings.mode == EdnaAppMode.server)
+        PreferenceGroup(
+          title: tr('Paired Devices'),
+          children: [
+            _SettingTile(
+              leading: const Icon(Icons.devices_outlined),
+              title: tr('Clients'),
+              description: Text(
+                tr('Only paired devices can connect to this server.'),
+              ),
+            ),
+            const PairedClientsList(),
+          ],
+        ),
+    ],
   ];
 
   List<Widget> _frontierPanels() => [

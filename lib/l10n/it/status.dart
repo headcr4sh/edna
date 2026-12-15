@@ -161,23 +161,14 @@ const Map<String, String> itStatus = {
   'Hero': 'Hero',
   'Gladiator': 'Gladiator',
   'READING THE JOURNAL...': 'LETTURA DEL JOURNAL...',
-  'No active game session (Game shut down or offline). Controls disabled.':
-      'Nessuna sessione di gioco attiva (gioco chiuso oppure offline). '
-      'Comandi disattivati.',
   'Controls unavailable: {reason}': 'Comandi non disponibili: {reason}',
-  'Live journal stream active. This instance shows the state of the ship, key '
-          'presses are sent by its clients.':
-      'Flusso live del journal attivo. Questa istanza mostra lo stato della '
-      'nave, le pressioni dei tasti vengono inviate dai suoi client.',
   'Live journal stream active. Controls connected.':
       'Flusso live del journal attivo. Comandi connessi.',
   'SHIP SYSTEMS ONLINE': 'SISTEMI DELLA NAVE ONLINE',
-  'SHIP SYSTEMS OFFLINE': 'SISTEMI DELLA NAVE OFFLINE',
   'HUD COCKPIT MODE': 'MODALITÀ HUD COCKPIT',
   'OFFLINE': 'OFFLINE',
   'ANALYSIS MODE': 'ANALYSIS MODE',
   'COMBAT MODE': 'COMBAT MODE',
-  'STANDBY': 'STANDBY',
   'Flight & Landing Systems': 'Sistemi di volo e atterraggio',
   'LANDING GEAR': 'LANDING GEAR',
   'FLIGHT ASSIST': 'FLIGHT ASSIST',

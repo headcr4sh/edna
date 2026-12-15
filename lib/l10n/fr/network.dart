@@ -161,10 +161,13 @@ const Map<String, String> frNetwork = {
   'Camera Suite': 'Caméra',
   'Comms': 'Comms',
   'Pilot Information': 'Informations du pilote',
-  'Rename': 'Renommer',
   'Status & information': 'État et informations',
-  'Rename this browser': 'Renommer ce navigateur',
   'Forget this pairing': 'Oublier cet appairage',
+  'This Browser': 'Ce navigateur',
+  'How this browser is shown on the E.D.N.A. server.':
+      'Comment ce navigateur apparaît sur le serveur E.D.N.A.',
+  'Asks for a pairing code again. The server lists this browser until it is unpaired there.':
+      'Redemande un code d’appairage. Le serveur liste ce navigateur jusqu’à ce qu’il y soit désappairé.',
   'Connecting to the server…': 'Connexion au serveur…',
   'Elite Dangerous is not running.': 'Elite Dangerous n’est pas lancé.',
   'Waiting for the server…': 'En attente du serveur…',

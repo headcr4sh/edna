@@ -19,6 +19,7 @@ const Map<String, String> itApp = {
   'Page Not Found': 'Pagina non trovata',
   'Ship Controls': 'Comandi della nave',
   'Systems & Flight Controls': 'Sistemi e comandi di volo',
+  'Status, Cargo & Materials': 'Stato, carico e materiali',
   'Ship Status': 'Stato della nave',
   'On Foot': 'A piedi',
   'Suit & Surroundings': 'Tuta e dintorni',

@@ -13,6 +13,7 @@ import 'package:edna/network/protocol.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:edna/preferences.dart' show preferences;
+import 'package:edna/settings/settings_page.dart' show BrowserPairing;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// Where the browser stands with the server it was loaded from.
@@ -50,7 +51,7 @@ typedef WebSocketConnector = WebSocketChannel Function(Uri uri);
 /// kept in the browser and proves who it is on every connection, see
 /// `WebAuthMessage`.
 class WebClientConnection extends ChangeNotifier
-    implements ActionTransport, AuthTransport {
+    implements ActionTransport, AuthTransport, BrowserPairing {
   WebClientConnection({
     required this.origin,
     final WebSocketConnector? connector,
@@ -82,6 +83,7 @@ class WebClientConnection extends ChangeNotifier
 
   /// What this browser is called to the server.
   String _name = 'Web browser';
+  @override
   String get deviceName => _name;
 
   String? _token;
@@ -181,6 +183,7 @@ class WebClientConnection extends ChangeNotifier
 
   /// Forgets the pairing in this browser (the server keeps listing it until it
   /// is unpaired there) and asks for the code again.
+  @override
   Future<void> forget() async {
     _generation++;
     final prefs = await preferences();
@@ -195,6 +198,7 @@ class WebClientConnection extends ChangeNotifier
   }
 
   /// Renames this browser; the server is told.
+  @override
   Future<void> rename(final String name) async {
     final normalized = name.trim();
     if (normalized.isEmpty) return;

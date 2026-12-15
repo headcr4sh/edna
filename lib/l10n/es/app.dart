@@ -21,6 +21,7 @@ const Map<String, String> esApp = {
   'Page Not Found': 'Página no encontrada',
   'Ship Controls': 'Controles de la nave',
   'Systems & Flight Controls': 'Sistemas y controles de vuelo',
+  'Status, Cargo & Materials': 'Estado, carga y materiales',
   'Ship Status': 'Estado de la nave',
   'On Foot': 'A pie',
   'Suit & Surroundings': 'Traje y entorno',

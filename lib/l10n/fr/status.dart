@@ -167,22 +167,14 @@ const Map<String, String> frStatus = {
 
   // Ship controls
   'READING THE JOURNAL...': 'LECTURE DU JOURNAL...',
-  'No active game session (Game shut down or offline). Controls disabled.':
-      'Aucune session de jeu active (jeu fermé ou hors ligne). Commandes '
-      'désactivées.',
   'Controls unavailable: {reason}': 'Commandes indisponibles : {reason}',
-  'Live journal stream active. This instance shows the state of the ship, key presses are sent by its clients.':
-      'Flux du journal en direct actif. Cette instance affiche l’état du '
-      'vaisseau, les appuis de touches sont envoyés par ses clients.',
   'Live journal stream active. Controls connected.':
       'Flux du journal en direct actif. Commandes connectées.',
   'SHIP SYSTEMS ONLINE': 'SYSTÈMES DU VAISSEAU EN LIGNE',
-  'SHIP SYSTEMS OFFLINE': 'SYSTÈMES DU VAISSEAU HORS LIGNE',
   'HUD COCKPIT MODE': 'MODE DU COCKPIT',
   'OFFLINE': 'HORS LIGNE',
   'ANALYSIS MODE': 'MODE ANALYSE',
   'COMBAT MODE': 'MODE COMBAT',
-  'STANDBY': 'VEILLE',
   'Flight & Landing Systems': 'Systèmes de vol et d’atterrissage',
   'LANDING GEAR': 'TRAIN D’ATTERRISSAGE',
   'FLIGHT ASSIST': 'ASSISTANCE DE VOL',

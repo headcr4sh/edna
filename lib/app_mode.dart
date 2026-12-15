@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
@@ -7,7 +8,7 @@ import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 ///
 /// Variable so tests can pretend to run on a phone or in a browser.
 bool Function() currentPlatformIsDesktop = () =>
-    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 
 /// Mode of a currently running E.D.N.A. instance.
 /// There must be exactly *one* server-mode instance to which multiple

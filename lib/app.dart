@@ -278,7 +278,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     if (!_locationPages.contains(page)) {
       return page;
     }
-    return vehiclePageFor(PlayerJournal().status.location);
+    final vehiclePage = vehiclePageFor(PlayerJournal().status.location);
+    // Only clients control the ship: a server shows its status instead.
+    return vehiclePage == 'ship_controls' && !_followsServer
+        ? 'ship_status'
+        : vehiclePage;
   }
 
   /// The page the player was on when it became unavailable - the game stopped
@@ -872,7 +876,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         bottomNavigationBar: display.showsPages
             ? subNavigationBar(
                 currentPage: _currentPage,
-                showCameraControls: _followsServer,
+                showClientControls: _followsServer,
                 location: _location,
                 onPage: (page) => currentPage = page,
               )
@@ -883,7 +887,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
             ? null
             : EdnaSectionNavigation(
                 currentPage: _currentPage,
-                showCameraControls: _followsServer,
+                showClientControls: _followsServer,
                 location: _location,
                 // Nothing of what the server tells can be shown without
                 // it: say why the pages are empty.

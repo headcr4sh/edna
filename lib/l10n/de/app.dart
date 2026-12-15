@@ -19,6 +19,7 @@ const Map<String, String> deApp = {
   'Page Not Found': 'Seite nicht gefunden',
   'Ship Controls': 'Schiffssteuerung',
   'Systems & Flight Controls': 'Systeme & Flugsteuerung',
+  'Status, Cargo & Materials': 'Status, Fracht & Materialien',
   'Ship Status': 'Schiffsstatus',
   'On Foot': 'Zu Fuß',
   'Suit & Surroundings': 'Anzug & Umgebung',

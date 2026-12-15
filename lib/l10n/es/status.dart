@@ -166,24 +166,14 @@ const Map<String, String> esStatus = {
   'Gladiator': 'Gladiador',
   // Ship controls
   'READING THE JOURNAL...': 'LEYENDO EL DIARIO...',
-  'No active game session (Game shut down or offline). Controls '
-          'disabled.':
-      'No hay ninguna sesión de juego activa (juego cerrado o desconectado). '
-      'Controles desactivados.',
   'Controls unavailable: {reason}': 'Controles no disponibles: {reason}',
-  'Live journal stream active. This instance shows the state of the '
-          'ship, key presses are sent by its clients.':
-      'Flujo del diario en directo activo. Esta instancia muestra el estado '
-      'de la nave; las pulsaciones de teclas las envían sus clientes.',
   'Live journal stream active. Controls connected.':
       'Flujo del diario en directo activo. Controles conectados.',
   'SHIP SYSTEMS ONLINE': 'SISTEMAS DE LA NAVE EN LÍNEA',
-  'SHIP SYSTEMS OFFLINE': 'SISTEMAS DE LA NAVE FUERA DE LÍNEA',
   'HUD COCKPIT MODE': 'MODO HUD DE CABINA',
   'OFFLINE': 'FUERA DE LÍNEA',
   'ANALYSIS MODE': 'MODO ANÁLISIS',
   'COMBAT MODE': 'MODO COMBATE',
-  'STANDBY': 'EN ESPERA',
   'Flight & Landing Systems': 'Sistemas de vuelo y aterrizaje',
   'LANDING GEAR': 'TREN DE ATERRIZAJE',
   'FLIGHT ASSIST': 'ASISTENCIA DE VUELO',
