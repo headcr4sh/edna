@@ -82,6 +82,8 @@ const Map<String, String> deDebug = {
   'Checking whether this version may run':
       'Es wird geprüft, ob diese Version laufen darf',
   'Preparing the pages': 'Die Seiten werden vorbereitet',
+  'Importing journals': 'Journale werden importiert',
+  '{n} MB/s': '{n} MB/s',
   'This takes longer than it should.': 'Das dauert länger als es sollte.',
   'E.D.N.A. could not start.': 'E.D.N.A. konnte nicht starten.',
   'Failed while: {step}': 'Fehlgeschlagen bei: {step}',

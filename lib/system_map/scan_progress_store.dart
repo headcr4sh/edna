@@ -1,13 +1,41 @@
 import 'package:edna/codex/canonn_catalogue.dart';
 import 'package:edna/exploration/bio_catalogue.dart';
 import 'package:edna/system_map/scan_events.dart';
+import 'package:edna/system_map/scan_rows.dart';
 import 'package:edna/system_map/system_body.dart' show ringOwnerName;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Batch, Database, DatabaseExecutor;
 
 /// Journal observations shared by all local commanders and the progress each
 /// commander made. All writes join the importer's body and cursor transaction.
-abstract final class ScanProgressStore {
+final class ScanProgressStore {
+  ScanProgressStore.batch(this._batch)
+    : _scans = ScanRows(_batch, _insertScan, _updateScan);
+
+  final Batch _batch;
+  final ScanRows _scans;
+
+  void flush() => _scans.flush();
+
+  static const _insertScan = '''
+    INSERT INTO commander_body
+      (commander_id, system_address, body_id, scanned, scan_type,
+       first_scanned_at, last_scanned_at, detailed,
+       was_discovered, was_mapped, was_footfalled)
+  ''';
+  static const _updateScan = '''
+    ON CONFLICT DO UPDATE SET
+      scanned = 1,
+      scan_type = coalesce(excluded.scan_type, scan_type),
+      first_scanned_at = coalesce(first_scanned_at, excluded.first_scanned_at),
+      last_scanned_at = coalesce(excluded.last_scanned_at, last_scanned_at),
+      detailed = max(detailed, excluded.detailed),
+      was_discovered = coalesce(was_discovered, excluded.was_discovered),
+      was_mapped = CASE WHEN mapped = 1 THEN coalesce(was_mapped, excluded.was_mapped)
+                        ELSE coalesce(excluded.was_mapped, was_mapped) END,
+      was_footfalled = coalesce(was_footfalled, excluded.was_footfalled)
+  ''';
+
   static Future<void> create(final Database db) async {
     await db.execute('''
       CREATE TABLE commander_system (
@@ -67,8 +95,7 @@ abstract final class ScanProgressStore {
   }
 
   /// The corresponding body row (possibly a stub) must precede this entry.
-  static void add(
-    final Batch batch,
+  void add(
     final int address,
     final int? commanderId,
     final Map<String, dynamic> event,
@@ -87,7 +114,7 @@ abstract final class ScanProgressStore {
       final count = event[beacon ? 'NumBodies' : 'Bodies'];
       if (count is! int) return;
       final field = beacon ? 'beacon_bodies' : 'discovery_bodies';
-      batch.execute(
+      _batch.execute(
         '''
         INSERT INTO commander_system (commander_id, system_address, $field)
         VALUES (?, ?, ?)
@@ -101,7 +128,7 @@ abstract final class ScanProgressStore {
       if (commanderId == null) return;
       final honk = type == 'FSSDiscoveryScan';
       final found = !honk || event['Progress'] == 1;
-      batch.execute(
+      _batch.execute(
         '''
         INSERT INTO commander_system
           (commander_id, system_address, honked, honked_at, body_count,
@@ -142,37 +169,19 @@ abstract final class ScanProgressStore {
         }
         // A subsequent auto-scan must not undo the detailed scan or rewrite
         // the first-discovery and first-mapping state after a successful DSS.
-        batch.execute(
-          '''
-          INSERT INTO commander_body
-            (commander_id, system_address, body_id, scanned, scan_type,
-             first_scanned_at, last_scanned_at, detailed,
-             was_discovered, was_mapped, was_footfalled)
-          VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT DO UPDATE SET
-            scanned = 1,
-            scan_type = coalesce(excluded.scan_type, scan_type),
-            first_scanned_at = coalesce(first_scanned_at, excluded.first_scanned_at),
-            last_scanned_at = coalesce(excluded.last_scanned_at, last_scanned_at),
-            detailed = max(detailed, excluded.detailed),
-            was_discovered = coalesce(was_discovered, excluded.was_discovered),
-            was_mapped = CASE WHEN mapped = 1 THEN coalesce(was_mapped, excluded.was_mapped)
-                              ELSE coalesce(excluded.was_mapped, was_mapped) END,
-            was_footfalled = coalesce(was_footfalled, excluded.was_footfalled)
-        ''',
-          [
-            commanderId,
-            address,
-            id,
-            _text(event['ScanType']),
-            seconds,
-            seconds,
-            event['ScanType'] == 'Detailed' ? 1 : 0,
-            _bit(event['WasDiscovered']),
-            _bit(event['WasMapped']),
-            _bit(event['WasFootfalled']),
-          ],
-        );
+        _scans.add([
+          commanderId,
+          address,
+          id,
+          1,
+          _text(event['ScanType']),
+          seconds,
+          seconds,
+          event['ScanType'] == 'Detailed' ? 1 : 0,
+          _bit(event['WasDiscovered']),
+          _bit(event['WasMapped']),
+          _bit(event['WasFootfalled']),
+        ]);
       case 'FSSBodySignals' || 'SAASignalsFound':
         final dss = type == 'SAASignalsFound';
         if (event['Signals'] case final List<Object?> signals) {
@@ -180,7 +189,7 @@ abstract final class ScanProgressStore {
             final key = _text(signal['Type']);
             final count = signal['Count'];
             if (key == null || count is! int || count < 0) continue;
-            batch.execute(
+            _batch.execute(
               '''
               INSERT INTO body_signal (system_address, body_id, type, name, count, dss)
               VALUES (?, ?, ?, ?, ?, ?)
@@ -203,7 +212,7 @@ abstract final class ScanProgressStore {
           for (final g in genuses.whereType<Map<Object?, Object?>>()) {
             final genus = _text(g['Genus']);
             if (genus == null) continue;
-            batch.execute(
+            _batch.execute(
               '''
               INSERT INTO body_organism
                 (system_address, body_id, symbol, genus, genus_name)
@@ -216,26 +225,27 @@ abstract final class ScanProgressStore {
           }
         }
         if (commanderId != null && dss && ringOwnerName(name) != null) {
-          _mapped(batch, commanderId, address, id, seconds, event);
+          _mapped(commanderId, address, id, seconds, event);
         }
       case 'SAAScanComplete':
         if (commanderId != null) {
-          _mapped(batch, commanderId, address, id, seconds, event);
+          _mapped(commanderId, address, id, seconds, event);
         }
       case 'ScanOrganic' || 'CodexEntry':
-        _organism(batch, commanderId, address, id, seconds, event);
+        _organism(_batch, commanderId, address, id, seconds, event);
     }
   }
 
-  static void _mapped(
-    final Batch batch,
+  void _mapped(
     final int commanderId,
     final int address,
     final int id,
     final int? seconds,
     final Map<String, dynamic> event,
   ) {
-    batch.execute(
+    // Mappings and scans change the same row. Apply them in journal order.
+    flush();
+    _batch.execute(
       '''
       INSERT INTO commander_body
         (commander_id, system_address, body_id, mapped, mapped_at, probes_used, efficiency_target)

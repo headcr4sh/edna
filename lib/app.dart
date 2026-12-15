@@ -487,7 +487,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   final SessionStorage _sessionStorage = SessionStorage();
 
-  late PlayerJournalEventRecordSource _eventRecordSource;
+  // _resetEventSource starts the appropriate live source after the first frame.
+  PlayerJournalEventRecordSource _eventRecordSource =
+      PlayerJournalEventRecordSource.empty();
 
   /// Configures the source of player journal events and the emitter of game
   /// actions, both of which depend on the mode of this instance.
@@ -682,11 +684,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       _sessionStorage.listenTo(_eventRecordSource);
       _rawLogKey = UniqueKey();
     });
-  }
-
-  _EdnaAppState() {
-    _eventRecordSource = PlayerJournalEventRecordSource.local();
-    _sessionStorage.listenTo(_eventRecordSource);
   }
 
   void _onLocationChanged() {

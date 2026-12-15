@@ -254,6 +254,139 @@ void main() {
     expect(await visited.all(commander: 'F1'), hasLength(3));
   });
 
+  test('startup measures file sizes but commits only complete lines', () async {
+    const firstName = 'Journal.210103125647.01.log';
+    const nextName = 'Journal.2026-12-01T120000.01.log';
+    final first = log(firstName)
+      ..writeAsStringSync(_commander('10:00:00Z', 'F1'));
+    await visited.importJournals(journal);
+    final offset = first.lengthSync();
+    first.writeAsStringSync(
+      _jump('10:01:00Z', 'Léon', 5),
+      mode: FileMode.append,
+    );
+    final tail = first.lengthSync() - offset;
+    final next = log(nextName)
+      ..writeAsStringSync(
+        _commander('12:00:00Z', 'F1') +
+            '{"event":"Ignored","text":"🌑"}\r\n' * 8192 +
+            _jump('12:01:00Z', 'Sol', 0),
+      );
+    final append = _jump('12:02:00Z', 'Lave', 75);
+    next.writeAsStringSync(append.substring(0, 20), mode: FileMode.append);
+    final total = tail + next.lengthSync();
+
+    final updates = <JournalByteProgress>[];
+    final added = await visited.importJournals(
+      journal,
+      onBytes: (p) {
+        if (updates.isEmpty) {
+          next.writeAsStringSync(append.substring(20), mode: FileMode.append);
+        }
+        updates.add(p);
+      },
+    );
+    expect(added, 2);
+    expect(updates.first, (
+      file: firstName,
+      index: 1,
+      files: 2,
+      bytes: 0,
+      totalBytes: total,
+    ));
+    expect(updates.last, (
+      file: nextName,
+      index: 2,
+      files: 2,
+      bytes: total,
+      totalBytes: total,
+    ));
+    expect(updates.firstWhere((p) => p.file == nextName).bytes, tail);
+    expect(updates.any((p) => p.bytes > tail && p.bytes < total), isTrue);
+    expect(updates.map((p) => p.bytes), isSorted<num>());
+    expect(updates.map((p) => p.totalBytes), everyElement(total));
+
+    updates.clear();
+    expect(await visited.importJournals(journal, onBytes: updates.add), 1);
+    expect(updates.first.totalBytes, append.length);
+    expect(updates.last.bytes, append.length);
+    updates.clear();
+    expect(await visited.importJournals(journal, onBytes: updates.add), 0);
+    expect(updates, isEmpty);
+  });
+
+  test(
+    'startup reports each file and resumes a split CRLF on the live writer',
+    () async {
+      final original = visitedSystemsFile;
+      addTearDown(() => visitedSystemsFile = original);
+      visitedSystemsFile = () => visited.databaseFile;
+      final first = log('Journal.2026-12-01T120000.01.log')
+        ..writeAsStringSync(
+          _commander('12:00:00Z', 'F1') +
+              '{"event":"Ignored","text":"🌑"}\n' * 8192 +
+              _jump('12:00:01Z', 'Sol', 0),
+        );
+      final jump = _jump('12:01:00Z', 'Lave', 75).trimRight();
+      final next = log('Journal.2026-12-01T120000.02.log')
+        ..writeAsStringSync('$jump\r');
+      final updates = <JournalByteProgress>[];
+      expect(
+        await VisitedSystems.importAtStartup(journal, onBytes: updates.add),
+        1,
+      );
+      final total = first.lengthSync() + next.lengthSync();
+      expect(updates.map((p) => p.bytes), [0, first.lengthSync(), total]);
+      expect(updates.map((p) => p.index), [1, 2, 2]);
+      expect(updates.map((p) => p.totalBytes), everyElement(total));
+      expect((await visited.all()).single.name, 'Sol');
+      next.writeAsStringSync('\n', mode: FileMode.append);
+      expect(await visited.importJournals(journal), 1);
+      expect((await visited.all(commander: 'F1')).first.name, 'Lave');
+      expect(await visited.importJournals(journal), 0);
+    },
+  );
+
+  test(
+    'a journal record spanning multiple blocks keeps its UTF-8 bytes',
+    () async {
+      final name = 'Léon 🌑' * 18000;
+      final file = log('Journal.2026-12-01T120000.01.log')
+        ..writeAsStringSync(
+          _commander('12:00:00Z', 'F1') +
+              _jump('12:01:00Z', name, 12).trimRight(),
+        );
+      expect(await visited.importJournals(journal), 0);
+      file.writeAsStringSync('\r\n', mode: FileMode.append);
+      expect(await visited.importJournals(journal), 1);
+      expect((await visited.all()).single.name, name);
+      expect(await visited.importJournals(journal), 0);
+    },
+  );
+
+  test('a short read leaves the journal cursor before the file', () async {
+    final file = log('Journal.2026-12-01T100000.01.log');
+    final commander = _commander('10:00:00Z', 'F1');
+    final data = commander + _jump('10:01:00Z', 'Sol', 0);
+    file.writeAsStringSync(data);
+    final updates = <JournalByteProgress>[];
+    expect(
+      await visited.importJournals(
+        journal,
+        onBytes: (p) {
+          updates.add(p);
+          if (p.bytes == 0) file.writeAsStringSync(commander);
+        },
+      ),
+      0,
+    );
+    expect(updates.single.bytes, 0);
+    file.writeAsStringSync(data);
+    expect(await visited.importJournals(journal, onBytes: updates.add), 1);
+    expect(updates.last.totalBytes, data.length);
+    expect(updates.last.bytes, data.length);
+  });
+
   test(
     'a repeat visit notifies listeners after commit without touching cells',
     () async {
@@ -339,7 +472,10 @@ void main() {
         "WHEN NEW.file = '$secondName' BEGIN "
         "SELECT RAISE(ABORT, 'cursor write failed'); END",
       );
-      expect(await visited.importJournals(journal), 1);
+      final updates = <JournalByteProgress>[];
+      expect(await visited.importJournals(journal, onBytes: updates.add), 1);
+      expect(updates.last.bytes, first.lengthSync());
+      expect(updates.last.bytes, lessThan(updates.last.totalBytes));
       expect((await visited.all()).single.name, 'Sol');
       expect(await db.query('system', columns: ['name']), [
         {'name': 'Sol'},

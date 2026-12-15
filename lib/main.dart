@@ -1,32 +1,36 @@
 import 'dart:async' show unawaited;
-import 'package:edna/app_settings.dart' show EdnaAppSettings;
-import 'package:edna/debug/log_capture.dart'
-    show installLogCapture, useLogDatabase;
-import 'package:edna/help/third_party.dart' show registerBundledLicenses;
-import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/debug/app_log.dart' as app;
+import 'package:edna/debug/log_capture.dart'
+    show installLogCapture, useLogDatabase;
+import 'package:edna/debug/startup_log.dart' show StartupLog;
+import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
+import 'package:edna/help/third_party.dart' show registerBundledLicenses;
 import 'package:edna/network/response_cache.dart' show mobileDataDirectory;
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/theme/hud_fx.dart' show HudFx;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
+import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart' show getDatabasesPath;
-import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 
-import 'package:edna/debug/app_log.dart' as app;
-
+import './app.dart' show EdnaApp;
+import './app_blocked.dart' show EdnaBlockedApp;
 import './init_nonweb.dart'
     if (dart.library.html) 'init_web.dart'
     show configureApp;
-import './app.dart' show EdnaApp;
-import './navigation.dart' show pageArgument, requestDesktopPage;
-import './app_blocked.dart' show EdnaBlockedApp;
 import './l10n/tr.dart' show TrLocale, tr;
-import './startup_screen.dart' show EdnaStartingApp, StartupProgress;
-import 'package:edna/debug/startup_log.dart' show StartupLog;
+import './navigation.dart' show pageArgument, requestDesktopPage;
 import './network/client_versions.dart' show ClientVersions;
 import './network/network.dart' show MdnsManager;
 import './network/trust.dart' show EdnaTrust;
 import './network/websocket_server.dart' show WebsocketServer;
+import './startup_screen.dart' show EdnaStartingApp, StartupProgress;
 
 Future<void> main(final List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,7 +45,7 @@ Future<void> main(final List<String> args) async {
   runApp(EdnaStartingApp(progress: progress));
   try {
     final app = await _start(args, progress);
-    runApp(app);
+    runApp(EdnaStartingApp(progress: progress, app: app));
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => startupLog?.end('Started: the first frame is drawn.'),
     );
@@ -76,6 +80,13 @@ Future<Widget> _start(
     () => EdnaAppSettings().initialize(),
   );
   TrLocale.language = settings.locale?.languageCode;
+  HudFx.enabled.value = settings.hudEffects;
+  final local = !kIsWeb && settings.mode == EdnaAppMode.server;
+  if (local) {
+    HudColors().scheme = settings.hudScheme;
+  } else {
+    HudColors().applyJson(settings.rememberedHud);
+  }
   await progress.run(
     tr('Opening the log'),
     () => useLogDatabase(maxBytes: settings.logMaxBytes),
@@ -106,9 +117,24 @@ Future<Widget> _start(
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
-    app.log('Starting E.D.N.A. app', name: 'main');
     await initializeDateFormatting();
     registerBundledLicenses();
   });
+  // Populate the local survey and visit store before any page asks for it.
+  // GalaxyService will pick up new lines written during this import.
+  if (local) {
+    final directory = PlayerJournal.localJournalPath();
+    if (directory != null) {
+      await progress.run(
+        tr('Importing journals'),
+        () => VisitedSystems.importAtStartup(
+          directory,
+          onBytes: progress.journalProgress,
+        ),
+      );
+    }
+  }
+  if (versions.blocked.value) return const EdnaBlockedApp();
+  app.log('Starting E.D.N.A. app', name: 'main');
   return EdnaApp();
 }

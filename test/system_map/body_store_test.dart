@@ -19,11 +19,39 @@ void main() {
     int address = 42,
   }) async {
     final batch = db.batch();
+    final bodies = BodyStore.batch(batch);
     for (final event in events) {
-      BodyStore.add(batch, address, event);
+      bodies.add(address, event);
     }
+    bodies.flush();
     await batch.commit(noResult: true);
   }
+
+  test('large batches keep inferred parents in scan order', () async {
+    const first = '2026-12-13T23:15:01Z';
+    const later = '2026-12-13T23:16:02Z';
+    await add([
+      for (var id = 1; id <= 180; id++)
+        {
+          'timestamp': id == 1 || id == 81 ? first : later,
+          'event': 'Scan',
+          'BodyID': id,
+          'Parents': [
+            {'Planet': id == 82 ? 81 : 0},
+            {'Star': 200},
+          ],
+        },
+      {'event': 'Scan', 'BodyID': 200, 'StarType': 'M'},
+    ]);
+    final star = (await db.query('body', where: 'body_id = 200')).single;
+    expect(
+      star['updated_at'],
+      DateTime.parse(first).millisecondsSinceEpoch ~/ 1000,
+    );
+    expect(star['star_type'], 'M');
+    final planet = (await db.query('body', where: 'body_id = 81')).single;
+    expect(planet['updated_at'], star['updated_at']);
+  });
 
   test(
     'stored stars and planets use the live scan units without personal progress',

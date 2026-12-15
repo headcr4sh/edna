@@ -14,7 +14,7 @@ import 'package:edna/edsm/edsm_api.dart' show EdsmApi, EdsmBodies, EdsmStation;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/galaxy_service.dart' show GalaxyService;
 import 'package:edna/galaxy_map/visited_systems.dart'
-    show JournalImport, VisitedSystems;
+    show JournalByteProgress, JournalImport, VisitedSystems;
 import 'package:edna/input/action_emitter.dart' show ActionTransport;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/input/game_action.dart' show GameAction;
@@ -165,6 +165,7 @@ class _OfflineVisits extends VisitedSystems {
     final Directory directory, {
     final String? activeFile,
     final void Function(JournalImport progress)? progress,
+    final void Function(JournalByteProgress progress)? onBytes,
   }) async => 0;
 
   @override
