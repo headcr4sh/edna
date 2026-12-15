@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert' show LineSplitter, jsonDecode, utf8;
 import 'dart:io'
     show
@@ -164,8 +163,8 @@ class StarCatalogue {
     final File gz, {
     required final DateTime dumpOf,
   }) async {
-    final path = await _systems.openPath();
-    if (!_cancelled) await _import(path, gz.path, dumpOf: dumpOf);
+    await _systems.openPath();
+    if (!_cancelled) await _import(gz.path, dumpOf: dumpOf);
   }
 
   /// Takes in the dump of the systems of the last seven days, if the last
@@ -224,7 +223,7 @@ class StarCatalogue {
   void cancel() {
     _cancelled = true;
     _http?.close(force: true);
-    // Let a synchronous commit finish sending its cell IDs.
+    // A batch already submitted to the database can finish committing.
     _worker?.kill(priority: Isolate.beforeNextEvent);
   }
 
@@ -377,36 +376,52 @@ class StarCatalogue {
     return DateTime.now().toUtc();
   }
 
-  /// Adds the systems in a worker isolate, using the shared database at [dbPath].
+  /// Decode in a worker and send one batch at a time to the shared writer.
   Future<void> _import(
-    final String dbPath,
     final String gzPath, {
     required final DateTime dumpOf,
   }) async {
     final port = ReceivePort();
-    final done = Completer<void>();
-    port.listen((final message) {
-      switch (message) {
-        case final Set<int> cells:
-          _systems.cellChanges.publish(cells);
-        case final double p:
-          _set(progress: p);
-        case final String error:
-          if (!done.isCompleted) done.completeError(Exception(error));
-        case null:
-          if (!done.isCompleted) done.complete();
-      }
-    });
-    _worker = await Isolate.spawn(
-      _importWorker,
-      (port.sendPort, dbPath, gzPath, dumpOf.toIso8601String()),
-      onExit: port.sendPort,
-      errorsAreFatal: true,
-    );
-    if (_cancelled) _worker?.kill(priority: Isolate.beforeNextEvent);
+    Isolate? worker;
     try {
-      await done.future;
+      _worker = worker = await Isolate.spawn(
+        _importWorker,
+        (port.sendPort, gzPath),
+        onExit: port.sendPort,
+        onError: port.sendPort,
+      );
+      if (_cancelled) return;
+      var lastReported = 0.0;
+      await for (final message in port) {
+        if (_cancelled) return;
+        switch (message) {
+          case (
+            final SendPort ready,
+            final String batch,
+            final double progress,
+          ):
+            await _systems.writeCatalogueBatch(batch);
+            if (_cancelled) return;
+            if (progress - lastReported >= 0.001) {
+              _set(progress: progress);
+              lastReported = progress;
+            }
+            ready.send(null);
+          case true:
+            await _systems.finishCatalogueImport(dumpOf);
+            return;
+          case [final String error, final String stack]:
+            Error.throwWithStackTrace(
+              Exception(error),
+              StackTrace.fromString(stack),
+            );
+          case null:
+            throw StateError('EDSM catalogue worker exited before finishing');
+        }
+      }
     } finally {
+      worker?.kill(priority: Isolate.beforeNextEvent);
+      _worker = null;
       port.close();
     }
   }
@@ -482,41 +497,43 @@ List<GalaxySystem> _around(
   }
 }
 
-/// Decode the dump in the same isolate as the database writer.
-Future<void> _importWorker(
-  final (SendPort, String, String, String) args,
-) async {
-  final (port, dbPath, gzPath, dumpOf) = args;
-  try {
-    final file = File(gzPath);
-    final size = math.max(1, file.lengthSync());
-    var read = 0;
-    var lastTold = 0.0;
-    final lines = file
-        .openRead()
-        .map((chunk) {
-          read += chunk.length;
-          return chunk;
-        })
-        .transform(gzip.decoder)
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
-    await VisitedSystems.writeCatalogue(
-      dbPath,
-      lines,
-      decode: StarCatalogue.parseDumpLine,
-      dumpOf: dumpOf,
-      onCommit: (cells) {
-        if (cells.isNotEmpty) port.send(cells);
-        final progress = read / size;
-        if (progress - lastTold >= 0.001) {
-          lastTold = progress;
-          port.send(progress);
-        }
-      },
-    );
-    port.send(null);
-  } on Object catch (error) {
-    port.send('$error');
+Future<void> _importWorker(final (SendPort, String) args) async {
+  final (port, gzPath) = args;
+  final file = File(gzPath);
+  final size = math.max(1, file.lengthSync());
+  var read = 0;
+  final lines = file
+      .openRead()
+      .map((chunk) {
+        read += chunk.length;
+        return chunk;
+      })
+      .transform(gzip.decoder)
+      .transform(utf8.decoder)
+      .transform(const LineSplitter());
+  final batch = <GalaxySystem>[];
+  Future<void>? committed;
+  Future<void> writeBatch() async {
+    final values = VisitedSystems.encodeCatalogueBatch(batch);
+    batch.clear();
+    // Let decoding overlap with one write. Wait before submitting another
+    // batch so other database callers can take their turn.
+    await committed;
+    final ready = ReceivePort();
+    committed = ready.first.then((_) => ready.close());
+    port.send((ready.sendPort, values, read / size));
   }
+
+  var complete = false;
+  await for (final line in lines) {
+    if (line.trim() == ']') complete = true;
+    final system = StarCatalogue.parseDumpLine(line);
+    if (system == null) continue;
+    batch.add(system);
+    if (batch.length == 10000) await writeBatch();
+  }
+  if (!complete) throw const FormatException('Incomplete EDSM systems dump');
+  if (batch.isNotEmpty) await writeBatch();
+  await committed;
+  Isolate.exit(port, true);
 }

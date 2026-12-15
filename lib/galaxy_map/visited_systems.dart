@@ -67,23 +67,34 @@ class VisitedSystems {
         progress: const <Map<String, dynamic>>[],
       );
     }
-    return db.transaction((txn) async {
+    final reader = await databaseFactoryFfi.openDatabase(
+      db.path,
+      options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+    );
+    try {
+      // sqflite's transaction() on the writer starts with BEGIN IMMEDIATE.
+      // A deferred transaction on this connection only takes a read snapshot.
+      await reader.execute('BEGIN DEFERRED');
       int? commander;
       if (fid != null && fid.isNotEmpty) {
-        final rows = await txn.rawQuery(
+        final rows = await reader.rawQuery(
           'SELECT id FROM commander WHERE fid = ?',
           [fid],
         );
         commander = rows.firstOrNull?['id'] as int?;
       }
-      return (
-        bodies: await BodyStore.read(txn, address),
-        progress: await ScanProgressStore.read(txn, address, commander),
+      final result = (
+        bodies: await BodyStore.read(reader, address),
+        progress: await ScanProgressStore.read(reader, address, commander),
       );
-    });
+      await reader.execute('COMMIT');
+      return result;
+    } finally {
+      await reader.close();
+    }
   }
 
-  /// The shared file, also used by the EDSM worker in another isolate.
+  /// The shared file, also used by read-only connections in other isolates.
   File get databaseFile => _file();
 
   /// Opens the shared schema before another connection uses its path.
@@ -495,74 +506,54 @@ class VisitedSystems {
     return changed;
   }
 
-  /// Stream a catalogue in the import isolate. Publish new cells only after
-  /// each batch commits, including batches before cancellation or failure.
-  static Future<void> writeCatalogue(
-    final String path,
-    final Stream<String> lines, {
-    required final GalaxySystem? Function(String line) decode,
-    required final String dumpOf,
-    required final void Function(Set<int> cells) onCommit,
-  }) async {
-    final db = sqlite3.open(path, mode: OpenMode.readWrite);
-    try {
-      // The dump is not ordered by address, so every row lands on a random
-      // page of the table and both indexes. A large cache and few, large
-      // commits write each page far less often. With WAL, NORMAL can lose
-      // only the last commits on a crash, and a rerun adds them again.
-      db
-        ..execute('PRAGMA busy_timeout = 10000')
-        ..execute('PRAGMA cache_size = -262144')
-        ..execute('PRAGMA synchronous = NORMAL');
-      final insert = db.prepare(_insertExternalSystemSql);
-      try {
-        final changed = <int>{};
-        var inBatch = false;
-        final sinceCommit = Stopwatch();
-        void commit() {
-          db.execute('COMMIT');
-          onCommit(Set.of(changed));
-          changed.clear();
-          inBatch = false;
-        }
+  /// Prepare the rows in the import isolate before sending them to the writer.
+  static String encodeCatalogueBatch(final List<GalaxySystem> systems) =>
+      jsonEncode([
+        for (final system in systems)
+          if (_positionedSystem(system) case final observation?)
+            _systemValues(observation),
+      ]);
 
-        var complete = false;
-        await for (final line in lines) {
-          if (line.trim() == ']') complete = true;
-          final system = decode(line);
-          if (system == null) continue;
-          final observation = _positionedSystem(system);
-          if (observation == null) continue;
-          if (!inBatch) {
-            db.execute('BEGIN IMMEDIATE');
-            inBatch = true;
-            sinceCommit.reset();
-            sinceCommit.start();
-          }
-          insert.execute(_systemValues(observation));
-          if (db.updatedRows != 0) changed.add(observation.cell!);
-          // Commit by time, so the map still fills in as the import goes on.
-          if (sinceCommit.elapsed >= const Duration(seconds: 2)) commit();
-        }
-        if (!complete) {
-          throw const FormatException('Incomplete EDSM systems dump');
-        }
-        if (inBatch) commit();
+  /// Use the same writer as the journal. Report failures to the importer.
+  Future<void> writeCatalogueBatch(final String values) async {
+    if (values == '[]') return;
+    final db = await _database();
+    if (db == null) throw StateError('Galaxy database could not be opened');
+    // One bound argument and one statement per batch avoid preparing an
+    // INSERT for each star. RETURNING reports only newly inserted cells.
+    final rows = await db.rawQuery(
+      'INSERT INTO system (address, name, x, y, z, cell, star_class) '
+      'SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, '
+      'value ->> 4, value ->> 5, value ->> 6 FROM json_each(?) WHERE true '
+      'ON CONFLICT(address) DO NOTHING RETURNING cell',
+      [values],
+    );
+    cellChanges.publish({for (final row in rows) row['cell'] as int});
+  }
+
+  /// Advance the dump date only after the importer commits its final batch.
+  Future<void> finishCatalogueImport(final DateTime dumpOf) async {
+    final db = await _database();
+    if (db == null) throw StateError('Galaxy database could not be opened');
+    final path = db.path;
+    // Count millions of systems without occupying the write connection.
+    final count = await Isolate.run(() {
+      final reader = sqlite3.open(path, mode: OpenMode.readOnly);
+      try {
+        return reader
+                .select(
+                  'SELECT COUNT(*) AS systems FROM system WHERE cell IS NOT NULL',
+                )
+                .single['systems']
+            as int;
       } finally {
-        insert.close();
+        reader.close();
       }
-      final count = db
-          .select(
-            'SELECT COUNT(*) AS systems FROM system WHERE cell IS NOT NULL',
-          )
-          .single['systems'];
-      db.execute(
-        'INSERT OR REPLACE INTO edsm_catalogue (id, systems, dump_of) VALUES (1, ?, ?)',
-        [count, dumpOf],
-      );
-    } finally {
-      db.close();
-    }
+    });
+    await db.execute(
+      'INSERT OR REPLACE INTO edsm_catalogue (id, systems, dump_of) VALUES (1, ?, ?)',
+      [count, dumpOf.toIso8601String()],
+    );
   }
 
   /// A carrier's jump request gives the system address without a position.
@@ -654,6 +645,8 @@ class VisitedSystems {
           onConfigure: (db) async {
             await db.execute('PRAGMA busy_timeout = 10000');
             await db.rawQuery('PRAGMA journal_mode = WAL');
+            // EDSM inserts touch scattered pages in the table and indexes.
+            await db.execute('PRAGMA cache_size = -262144');
             await db.execute('PRAGMA foreign_keys = ON');
           },
           onCreate: (db, _) => _create(db),

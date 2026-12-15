@@ -190,4 +190,32 @@ void main() {
     await stars.load();
     expect(stars.state.value.installed, isFalse);
   });
+
+  test(
+    'cancelling between catalogue batches keeps committed systems',
+    () async {
+      final dump = _dump(dir, 'many.json.gz', [
+        for (var address = 1; address <= 20000; address++)
+          _system(address, 'System $address', 1, 0, 0),
+      ]);
+      final subscription = systems.cellChanges.stream.listen(
+        (_) => stars.cancel(),
+      );
+      addTearDown(subscription.cancel);
+      final made = DateTime.utc(2026, 12, 11);
+
+      await stars.importDump(dump, dumpOf: made);
+      expect(await systems.position(1), isNotNull);
+      expect(await systems.position(20000), isNull);
+      await stars.load();
+      expect(stars.state.value.installed, isFalse);
+
+      await subscription.cancel();
+      final retry = StarCatalogue(systems: systems);
+      await retry.importDump(dump, dumpOf: made);
+      await retry.load();
+      expect(retry.state.value.systems, 20000);
+      expect(retry.state.value.dumpOf, made);
+    },
+  );
 }
