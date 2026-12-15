@@ -362,8 +362,8 @@ const List<ThirdPartyCredit> dataServices = [
   ),
   ThirdPartyCredit(
     name:
-        'Frontier: account login, Companion API, Galnet, news and update '
-        'notes, server status',
+        'Frontier: account login, Companion API, Galnet with its images, '
+        'news and update notes, server status',
     author: 'Frontier Developments',
     license: 'API',
     url: 'https://www.elitedangerous.com',

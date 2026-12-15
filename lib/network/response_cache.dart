@@ -1,10 +1,10 @@
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'dart:convert' show jsonDecode, jsonEncode;
-import 'dart:io' show File, Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' show join;
+import 'package:path/path.dart' show isAbsolute, join;
 import 'package:sqflite/sqflite.dart' as mobile show databaseFactory;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show
@@ -54,6 +54,10 @@ String refusalKey(final String key) => 'refused:$key';
 /// to speak of; set at startup, see `main`.
 String? mobileDataDirectory;
 
+/// The cache directory of the app on Android and iOS, which the system may
+/// empty; set at startup, see `main`.
+String? mobileCacheDirectory;
+
 bool get _isMobile => Platform.isAndroid || Platform.isIOS;
 
 /// Where a file E.D.N.A. keeps for itself is looked for.
@@ -79,6 +83,33 @@ File ednaDataFile(final String name) {
       : HostEnvironment.variables()['XDG_DATA_HOME'] ??
             join(home, '.local', 'share');
   return File(join(data, 'edna', name));
+}
+
+/// Where E.D.N.A. keeps [name], a directory of what it can fetch again (the
+/// images it shows): the cache directory of the platform, which the player
+/// or the system may empty. On Linux the one of the XDG Base Directory
+/// Specification, `$XDG_CACHE_HOME/edna` (`~/.cache/edna`); in the Flatpak
+/// that is the sandbox's own.
+Directory ednaCacheDirectory(final String name) {
+  final mobile = mobileCacheDirectory ?? mobileDataDirectory;
+  if (mobile != null) return Directory(join(mobile, name));
+  final env = HostEnvironment.variables();
+  final home = env[Platform.isWindows ? 'USERPROFILE' : 'HOME'];
+  if (home == null || home.isEmpty) {
+    throw Exception('Home directory of the player cannot be determined');
+  }
+  if (Platform.isWindows) {
+    // Windows has no root of caches of its own.
+    final local = env['LOCALAPPDATA'] ?? join(home, 'AppData', 'Local');
+    return Directory(join(local, 'edna', 'cache', name));
+  }
+  if (Platform.isMacOS) {
+    return Directory(join(home, 'Library', 'Caches', 'edna', name));
+  }
+  // The specification: a relative path is invalid and to be ignored.
+  final xdg = env['XDG_CACHE_HOME'];
+  final cache = xdg != null && isAbsolute(xdg) ? xdg : join(home, '.cache');
+  return Directory(join(cache, 'edna', name));
 }
 
 /// What a remote API answered, kept between runs in SQLite.

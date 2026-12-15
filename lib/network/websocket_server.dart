@@ -1,5 +1,5 @@
 import 'package:edna/network/service_health.dart' show ServiceHealth;
-import 'package:edna/emergency/logo_server.dart';
+import 'package:edna/network/remote_image_server.dart';
 import 'package:edna/network/device_os.dart'
     show ednaOperatingSystem, normalizeOperatingSystem;
 import 'package:edna/l10n/tr.dart';
@@ -421,7 +421,7 @@ class WebsocketServer {
           request.uri.path == Protocol.webPairPath) {
         await _handleWebPairing(request);
       } else if ((request.method == 'GET' || request.method == 'HEAD') &&
-          await serveEmergencyLogo(request, paired: () => _isPaired(request))) {
+          await serveRemoteImage(request, paired: () => _isPaired(request))) {
         return;
       } else if ((request.method == 'GET' || request.method == 'HEAD') &&
           await _serveWebClient(request)) {

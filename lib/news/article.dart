@@ -1,3 +1,5 @@
+import 'package:edna/network/remote_image.dart';
+
 class Article {
   final String title;
   final String date;
@@ -9,12 +11,16 @@ class Article {
   /// What kind of article it is, e.g. a game version (`4.5.0.0`).
   final String? tag;
 
+  /// The picture of the article, e.g. a Galnet image.
+  final RemoteImage? image;
+
   Article({
     required this.title,
     required this.date,
     required this.content,
     this.url,
     this.tag,
+    this.image,
   });
 
   factory Article.fromJson(Map<String, dynamic> json) {

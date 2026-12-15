@@ -29,6 +29,8 @@ void main() {
               'title': 'News of ${kind.name}',
               'created': '2026-12-10',
               'body': {'value': '<p>text</p>'},
+              'field_galnet_image':
+                  'NewsImageTouristStation,PowerAvatarNewsImage7',
             },
           },
         ],
@@ -66,6 +68,11 @@ void main() {
       'News of galnet',
     );
     expect(asked, [DataKind.galnet]);
+    // The first image Galnet names is the picture of the article.
+    expect(
+      (await fetchGalnetNews(en, data: data())).single.image,
+      galnetImage('NewsImageTouristStation'),
+    );
 
     // Another language is another question.
     await fetchGalnetNews(const Locale('de'), data: data());

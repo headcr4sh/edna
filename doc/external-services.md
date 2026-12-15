@@ -6,7 +6,7 @@ the gaps known.
 
 | Service | File |
 |---|---|
-| Frontier: login, Companion API, server status, Galnet | [frontier.md](frontier.md) |
+| Frontier: login, Companion API, server status, Galnet and its images | [frontier.md](frontier.md) |
 | EDDN | [eddn.md](eddn.md) |
 | EDSM | [edsm.md](edsm.md) |
 | Inara | [inara-cz.md](inara-cz.md) |

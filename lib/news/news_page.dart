@@ -9,6 +9,8 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'article.dart';
 import 'news.dart' as galnet;
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/network/remote_image.dart';
+import 'package:edna/network/remote_image_provider.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 
@@ -195,83 +197,102 @@ class ArticleList extends StatelessWidget {
                         ),
                       );
                     },
-                    child: Padding(
-                      padding: const EdgeInsets.all(14.0),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: EdnaTheme.orange.withValues(alpha: 0.1),
-                              border: Border.all(color: EdnaTheme.darkOrange),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // The newest only: the list stays easy to scan.
+                        if (article.image case final image? when index == 0)
+                          ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(3),
                             ),
-                            child: Icon(
-                              iconOf?.call(article) ?? icon,
-                              color: EdnaTheme.orange,
-                              size: 22,
-                            ),
+                            child: ArticleImage(image),
                           ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      articleDate(article.date).toUpperCase(),
-                                      style: TextStyle(
-                                        color: EdnaTheme.darkOrange,
-                                        fontSize: 10,
-                                        letterSpacing: 1.2,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    if (tag != null) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: EdnaTheme.darkOrange,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          (tagLabel?.call(tag) ?? tag)
-                                              .toUpperCase(),
-                                          style: TextStyle(
-                                            color: EdnaTheme.orange,
-                                            fontSize: 10,
-                                            letterSpacing: 1.2,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  article.title,
-                                  style: const TextStyle(
-                                    color: EdnaTheme.textHighEmphasis,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.5,
+                        Padding(
+                          padding: const EdgeInsets.all(14.0),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: EdnaTheme.orange.withValues(
+                                    alpha: 0.1,
+                                  ),
+                                  border: Border.all(
+                                    color: EdnaTheme.darkOrange,
                                   ),
                                 ),
-                              ],
-                            ),
+                                child: Icon(
+                                  iconOf?.call(article) ?? icon,
+                                  color: EdnaTheme.orange,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          articleDate(
+                                            article.date,
+                                          ).toUpperCase(),
+                                          style: TextStyle(
+                                            color: EdnaTheme.darkOrange,
+                                            fontSize: 10,
+                                            letterSpacing: 1.2,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        if (tag != null) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              border: Border.all(
+                                                color: EdnaTheme.darkOrange,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              (tagLabel?.call(tag) ?? tag)
+                                                  .toUpperCase(),
+                                              style: TextStyle(
+                                                color: EdnaTheme.orange,
+                                                fontSize: 10,
+                                                letterSpacing: 1.2,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      article.title,
+                                      style: const TextStyle(
+                                        color: EdnaTheme.textHighEmphasis,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                color: EdnaTheme.orange,
+                                size: 22,
+                              ),
+                            ],
                           ),
-                          Icon(
-                            Icons.chevron_right,
-                            color: EdnaTheme.orange,
-                            size: 22,
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -282,6 +303,25 @@ class ArticleList extends StatelessWidget {
       },
     );
   }
+}
+
+/// The picture of an article, as wide as it is given; nothing where it
+/// cannot be had. Galnet's are all 1088 × 288.
+class ArticleImage extends StatelessWidget {
+  const ArticleImage(this.image, {super.key});
+
+  final RemoteImage image;
+
+  @override
+  Widget build(final BuildContext context) => Image(
+    image: remoteImageProvider(image),
+    fit: BoxFit.cover,
+    gaplessPlayback: true,
+    // The space is kept while it loads, so the list does not jump.
+    frameBuilder: (_, final child, _, _) =>
+        AspectRatio(aspectRatio: 1088 / 288, child: child),
+    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+  );
 }
 
 /// [date] as the player reads it: a timestamp as day, see [formatDate]; a
@@ -370,6 +410,10 @@ class ArticleDetailPage extends StatelessWidget {
                 ],
               ),
               Divider(color: EdnaTheme.panelBorder, height: 20),
+              if (article.image case final image?) ...[
+                ArticleImage(image),
+                const SizedBox(height: 16),
+              ],
               Text(
                 article.title.toUpperCase(),
                 style: TextStyle(

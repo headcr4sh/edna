@@ -49,6 +49,7 @@ dependencies:
   material_ui: ^1.13.0
   url_launcher: ^6.3.3
   dbus: ^0.8.1
+  path_provider: ^2.1.6
 dev_dependencies:
   fake_async: ^1.3.0
   file: ^7.0.0

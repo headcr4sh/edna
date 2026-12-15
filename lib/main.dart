@@ -7,7 +7,10 @@ import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:edna/network/response_cache.dart' show mobileDataDirectory;
+import 'package:edna/network/response_cache.dart'
+    show mobileCacheDirectory, mobileDataDirectory;
+import 'package:path_provider/path_provider.dart'
+    show getApplicationCacheDirectory;
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart' show getDatabasesPath;
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
@@ -68,6 +71,8 @@ Future<Widget> _start(
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
     // Where the SQLite caches of a client live.
     mobileDataDirectory = await getDatabasesPath();
+    // Where what can be fetched again lives; the system may empty it.
+    mobileCacheDirectory = (await getApplicationCacheDirectory()).path;
   }
   // The size the player allows the log is known before it is opened: a
   // smaller default would cut down a larger log.

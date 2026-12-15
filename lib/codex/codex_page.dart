@@ -58,11 +58,11 @@ class CodexPage extends StatelessWidget {
           when p.system == system && (p.controllingPower ?? '').isNotEmpty)
         (
           title: tr('Power of this system'),
-          entry: CodexEntry.other(p.controllingPower!),
+          entry: CodexEntry(CodexKind.power, p.controllingPower!),
         ),
       if (session.cmdr?.powerplay?.power case final power?
           when power.isNotEmpty)
-        (title: tr('Your power'), entry: CodexEntry.other(power)),
+        (title: tr('Your power'), entry: CodexEntry(CodexKind.power, power)),
     ];
   }
 }

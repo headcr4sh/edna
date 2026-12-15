@@ -7,6 +7,7 @@ import 'package:edna/codex/coriolis_catalogue.dart';
 import 'package:edna/frontier/capi_model.dart' show shipTypeName, shipTypeNames;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/materials/material_catalogue.dart';
+import 'package:edna/powerplay/powers.dart';
 import 'package:edna/ship/module_catalogue.dart';
 
 /// The Elite Dangerous Wiki on Fandom, written by players. Its terms forbid
@@ -61,6 +62,9 @@ enum CodexKind {
   galaxy,
   rank,
 
+  /// The powers of Powerplay, see [powers].
+  power,
+
   /// What no list holds, see [CodexEntry.other].
   other,
 }
@@ -78,6 +82,7 @@ String codexKindName(final CodexKind kind) => switch (kind) {
   CodexKind.codex => tr('Codex entries'),
   CodexKind.galaxy => tr('Galaxy'),
   CodexKind.rank => tr('Ranks'),
+  CodexKind.power => tr('Powers'),
   CodexKind.other => '',
 };
 
@@ -353,8 +358,8 @@ String _listed(final List<String> names) => names.length <= 2
 /// Everything the tables of EDCD's FDevIDs name - ships, modules, engineers,
 /// materials, what is carried on foot, commodities, the terms of the galaxy
 /// and ranks - the engineering of coriolis-data and of EDEngineer,
-/// and the entries of the codex of the game Canonn knows or the commander
-/// logged ([log]), by kind and name.
+/// the entries of the codex of the game Canonn knows or the commander
+/// logged ([log]) and the powers of Powerplay, by kind and name.
 List<CodexEntry> codexEntries({final CodexLog log = const CodexLog()}) {
   final entries = <CodexEntry>[
     for (final name in shipTypeNames) CodexEntry(CodexKind.ship, name),
@@ -423,6 +428,9 @@ List<CodexEntry> codexEntries({final CodexLog log = const CodexLog()}) {
         rare ? tr('{category}, rare', {'category': category}) : category,
       ),
     ..._codexOfGame(log),
+    for (final name in powers) CodexEntry(CodexKind.power, name, tr('Power')),
+    for (final name in formerPowers)
+      CodexEntry(CodexKind.power, name, tr('Former power')),
     for (final (group, name) in fdevGalaxy)
       CodexEntry(
         CodexKind.galaxy,
