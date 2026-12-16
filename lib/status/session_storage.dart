@@ -1806,6 +1806,7 @@ class SessionStorage with ChangeNotifier {
     final currentSurvey = surveyTracker.survey;
     if ((surveyChanged ||
             event.event == 'Scan' ||
+            event.event == 'ScanBaryCentre' ||
             event.event == 'FSSDiscoveryScan') &&
         _honkTracker.apply(
           event.rawJson,

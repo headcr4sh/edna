@@ -62,7 +62,8 @@ class HonkModel {
   /// Decodes the text from the bundled honk-model.json asset.
   factory HonkModel.fromJson(String source) {
     final data = jsonDecode(source) as Map<String, dynamic>;
-    if (data['format'] != 'edmap-honk-v1' || data['features'] != 83) {
+    if (data['format'] != 'edmap-honk-v3' ||
+        data['features'] != honkFeatureCount) {
       throw const FormatException('Incompatible honk model');
     }
 
@@ -83,13 +84,20 @@ class HonkModel {
   }
 
   /// Scores one FSSDiscoveryScan and the surrounding journal events in arrival
-  /// order. Returns null when there is no eligible stellar AutoScan yet.
+  /// order. Returns null when there is no eligible star scan yet.
+  /// Pass the [planetsBeforeHonk] IDs in addition to the scan timestamps,
+  /// since the game can emit several events within the same second.
   /// Throws FormatException for a malformed honk or required numeric input.
   HonkPrediction? predict({
     required Map<String, dynamic> honk,
     required Iterable<Map<String, dynamic>> scans,
+    Set<int> planetsBeforeHonk = const {},
   }) {
-    final row = honkFeatures(honk: honk, scans: scans);
+    final row = honkFeatures(
+      honk: honk,
+      scans: scans,
+      planetsBeforeHonk: planetsBeforeHonk,
+    );
     if (row == null) return null;
     return HonkPrediction._(
       _probability(_elw, row),
@@ -116,128 +124,532 @@ class HonkModel {
   }
 }
 
-/// Builds the 83 training inputs. Exposed for checking journal adapters.
-/// Pass events from one commander and one visit, in their original order.
+/// The training exporter and the app share this exact feature implementation.
+const honkFeatureCount = 32 + 5 * _starWidth + 36 + 4 * _orbitWidth + 4;
+
+/// Companions and their orbital parents can follow the honk in the journal.
+const honkScanDelay = Duration(seconds: 5);
+
+const _starWidth = 44;
+const _orbitWidth = 10;
+const _au = 149597870700.0;
+typedef _Event = Map<String, dynamic>;
+
+/// Distant companions often arrive as Detailed immediately after discovery.
+bool isHonkStar(Map<String, dynamic> event) =>
+    const {'AutoScan', 'Detailed', 'Basic'}.contains(event['ScanType']) &&
+    event['StarType'] is String &&
+    (event['StarType'] as String).isNotEmpty;
+
+/// Accept stellar measurements and nearby objects scanned automatically.
+/// Manual planet scans belong to the subsequent FSS survey.
+bool isHonkScan(Map<String, dynamic> event) {
+  final id = event['BodyID'];
+  if (id is! int || id < 0) return false;
+  if (event['event'] == 'ScanBaryCentre') return true;
+  if (event['event'] != 'Scan') return false;
+  if (isHonkStar(event)) return true;
+  if (event['ScanType'] != 'AutoScan') return false;
+  final planet = event['PlanetClass'];
+  final name = event['BodyName'];
+  return (planet is String && planet.isNotEmpty) ||
+      (name is String && name.contains('Belt Cluster'));
+}
+
+/// Use a single visit's journal records in arrival order. Repeated scans of
+/// a body retain the first measurement inside the discovery window.
 List<double>? honkFeatures({
   required Map<String, dynamic> honk,
   required Iterable<Map<String, dynamic>> scans,
+  Set<int> planetsBeforeHonk = const {},
 }) {
-  final time = DateTime.tryParse(honk['timestamp']?.toString() ?? '');
-  final address = honk['SystemAddress'];
+  final time = DateTime.tryParse('${honk['timestamp']}');
+  final id = honk['SystemAddress'];
   final bodies = honk['BodyCount'];
   if (honk['event'] != 'FSSDiscoveryScan' ||
       time == null ||
-      address == null ||
+      id == null ||
       bodies is! int ||
       bodies < 1) {
-    throw const FormatException(
-      'Expected a timestamped FSSDiscoveryScan with system address and body count',
-    );
+    throw const FormatException('Invalid discovery scan');
   }
-  final start = time.subtract(const Duration(seconds: 60));
-  final end = time.add(const Duration(seconds: 5));
+  final end = time.add(honkScanDelay);
   final seen = <int>{};
-  final stars = <({int order, double mass, Map<String, dynamic> data})>[];
-  for (final event in scans) {
-    final id = event['BodyID'];
-    final type = event['StarType'];
-    if (event['event'] != 'Scan' ||
-        event['ScanType'] != 'AutoScan' ||
-        event['SystemAddress'] != address ||
-        type is! String ||
-        type.isEmpty ||
-        id is! int ||
-        seen.contains(id)) {
+  final stars = <_Event>[], planets = <_Event>[], orbits = <_Event>[];
+  var clusters = 0;
+  for (final scan in scans) {
+    if (scan['SystemAddress'] != id || !isHonkScan(scan)) continue;
+    final at = DateTime.tryParse('${scan['timestamp']}');
+    if (at == null || at.isAfter(end) || !seen.add(scan['BodyID'] as int)) {
       continue;
     }
-    final at = DateTime.tryParse(event['timestamp']?.toString() ?? '');
-    if (at == null || at.isBefore(start) || at.isAfter(end)) continue;
-    seen.add(id);
-    stars.add((
-      order: stars.length,
-      mass: _required(event, 'StellarMass'),
-      data: event,
-    ));
+    if (scan['event'] == 'ScanBaryCentre') {
+      orbits.add(scan);
+    } else if (isHonkStar(scan)) {
+      stars.add(scan);
+    } else if (scan['PlanetClass'] != null) {
+      planets.add(scan);
+    } else {
+      clusters++;
+    }
   }
-  if (stars.isEmpty) return null;
+  return _features(
+    bodies,
+    _optional(honk, 'NonBodyCount'),
+    stars,
+    planets,
+    clusters,
+    _optional(honk, 'Progress'),
+    planetsBeforeHonk,
+    orbits,
+  );
+}
 
-  // Python used a stable sort. Keep journal order when two masses are equal.
-  stars.sort((a, b) {
-    final byMass = b.mass.compareTo(a.mass);
-    return byMass == 0 ? a.order.compareTo(b.order) : byMass;
-  });
-  final row = List<double>.filled(83, double.nan);
-  row[0] = stars.length.toDouble();
-  row[1] = stars.fold<double>(0, (total, star) => total + star.mass);
-  for (var i = 0; i < math.min(3, stars.length); i++) {
-    _writeStar(row, 2 + i * 26, stars[i].data);
+double _required(_Event event, String field) {
+  final value = event[field];
+  if (value is num && value.isFinite) return value.toDouble();
+  throw FormatException('Expected a finite $field');
+}
+
+double _optional(_Event event, String field) =>
+    event[field] == null ? double.nan : _required(event, field);
+
+/// Return NaN for an absent measurement. A true zero is useful information.
+double _sum(Iterable<double> xs) => xs.fold(0.0, (a, b) => a + b);
+double _min(Iterable<double> xs) =>
+    xs.isEmpty ? double.nan : xs.reduce(math.min);
+double _max(Iterable<double> xs) =>
+    xs.isEmpty ? double.nan : xs.reduce(math.max);
+double _mean(Iterable<double> xs) =>
+    xs.isEmpty ? double.nan : _sum(xs) / xs.length;
+
+/// Indices inside each 44-value stellar block, shared with the aggregate
+/// measurements. Changing this order requires new weights.
+extension _StellarMeasurements on List<double> {
+  double get mass => this[0];
+  double get temperature => this[2];
+  double get distance => this[5];
+  double get axis => this[6];
+  double get reference => this[10];
+  double get beltCount => this[12];
+  double get beltMass => this[13];
+  double get bodyId => this[35];
+  double get depth => this[36];
+  double get orbitsStar => this[37];
+  double get automatic => this[38];
+  double get outerBelts => this[40];
+  double get barycenters => this[43];
+}
+
+/// A fixed-width representation of a variable number of components. The
+/// four most massive stars have individual rows. Each measurement from any
+/// additional stars contributes to a fifth, pooled row and to system totals.
+List<double>? _features(
+  int bodies,
+  double other,
+  List<_Event> stars,
+  List<_Event> planets,
+  int clusters,
+  double progress,
+  Set<int> before,
+  List<_Event> orbits,
+) {
+  if (stars.isEmpty) return null;
+  final rows = stars.map(_star).toList()
+    ..sort((a, b) {
+      final mass = b.mass.compareTo(a.mass);
+      return mass != 0 ? mass : a.bodyId.compareTo(b.bodyId);
+    });
+  final count = rows.length.toDouble();
+  final n = planets.length.toDouble();
+  final masses = rows.map((r) => r.mass);
+  final mass = _sum(masses);
+  // Squared Earth-equivalent distances add like luminosities.
+  final light = _sum(rows.map((r) => r.reference * r.reference));
+  final totalBeltMass = _sum(rows.map((r) => r.beltMass));
+  final axes = rows.map((r) => r.axis).where((x) => x.isFinite);
+  final centers = <int>{};
+  for (final s in stars) {
+    for (final parent in _parents(s)) {
+      if (parent['Null'] is int) centers.add(parent['Null'] as int);
+    }
   }
-  row[80] = bodies.toDouble();
-  row[81] = _optional(honk, 'NonBodyCount');
-  row[82] = (bodies - stars.length).toDouble();
+  final known = count + n;
+  // Global counts, orbital hierarchy, combined light and belt geometry.
+  final row = <double>[
+    count,
+    mass,
+    bodies.toDouble(),
+    other,
+    bodies - count,
+    clusters.toDouble(),
+    other - clusters,
+    known / bodies,
+    bodies - known,
+    n,
+    centers.length.toDouble(),
+    _max(rows.map((r) => r.depth)),
+    _sum(rows.map((r) => r.orbitsStar)),
+    _min(masses),
+    mass - rows.first.mass,
+    mass > 0 ? rows.first.mass / mass : double.nan,
+    light,
+    math.sqrt(light),
+    _max(rows.map((r) => r.reference)),
+    _min(axes),
+    _max(axes),
+    _max(rows.map((r) => r.distance).where((x) => x.isFinite)),
+    _sum(rows.map((r) => r.beltCount)),
+    totalBeltMass,
+    mass > 0 ? totalBeltMass / mass : double.nan,
+    _max(rows.map((r) => r.bodyId)),
+    _max(rows.map((r) => r.bodyId)) - count + 1,
+    _sum(rows.map((r) => r.barycenters)),
+    _sum(rows.map((r) => r.automatic)),
+    _min(rows.map((r) => r.temperature)),
+    _max(rows.map((r) => r.temperature)),
+    _sum(rows.map((r) => r.outerBelts)),
+  ];
+  row.addAll(_blocks(rows, 4, _starWidth));
+  row.addAll(_planets(planets, math.sqrt(light)));
+  row.addAll(_stellarOrbits(stars, orbits));
+  row.addAll(_progressFeatures(bodies, stars, planets, progress, before));
+  if (row.length != honkFeatureCount) {
+    throw StateError('Inconsistent predictor layout');
+  }
   return row;
 }
 
-/// Reads a required measurement in its original journal unit.
-double _required(Map<String, dynamic> event, String key) {
-  final value = event[key];
-  if (value is num && value.isFinite) return value.toDouble();
-  throw FormatException('Expected a finite $key');
+/// Orbit of a group of stars around its parent. A planet pair may have its
+/// own barycentre as well. Only a star's parent chain can select an orbit.
+List<double> _stellarOrbits(List<_Event> stars, List<_Event> orbits) {
+  final rows = <List<double>>[];
+  for (final orbit in orbits) {
+    final id = orbit['BodyID'];
+    final members = stars
+        .where((star) => _parents(star).any((parent) => parent['Null'] == id))
+        .toList();
+    if (members.isEmpty) continue;
+    final axis = _optional(orbit, 'SemiMajorAxis');
+    final ecc = _optional(orbit, 'Eccentricity');
+    final mass = _sum(members.map((s) => _required(s, 'StellarMass')));
+    final light = _sum(
+      members.map((s) {
+        final t = _required(s, 'SurfaceTemperature') / 5772;
+        final r = _required(s, 'Radius') / 695500000;
+        return r * r * t * t * t * t;
+      }),
+    );
+    rows.add([
+      axis,
+      ecc,
+      _optional(orbit, 'OrbitalInclination'),
+      _optional(orbit, 'Periapsis'),
+      _optional(orbit, 'OrbitalPeriod'),
+      _optional(orbit, 'AscendingNode'),
+      _optional(orbit, 'MeanAnomaly'),
+      members.length.toDouble(),
+      mass,
+      light > 0 ? axis * (1 - ecc) / _au / math.sqrt(light) : double.nan,
+      _required(orbit, 'BodyID'),
+    ]);
+  }
+  rows.sort((a, b) {
+    final byAxis = b.first.compareTo(a.first);
+    return byAxis != 0 ? byAxis : a.last.compareTo(b.last);
+  });
+  // Keep the three widest orbits individually. Use the ID only to break ties.
+  return _blocks(rows, 3, _orbitWidth);
 }
 
-/// Keeps a missing measurement distinct from a measured zero.
-double _optional(Map<String, dynamic> event, String key) =>
-    event[key] == null ? double.nan : _required(event, key);
+/// Preserve a fixed number of individual rows and average all remaining
+/// measurements per column, ignoring missing values.
+List<double> _blocks(List<List<double>> rows, int individual, int width) {
+  final values = <double>[];
+  for (var i = 0; i < individual; i++) {
+    if (i < rows.length) {
+      values.addAll(rows[i].take(width));
+    } else {
+      values.addAll(List.filled(width, double.nan));
+    }
+  }
+  if (rows.length > individual) {
+    final others = rows.skip(individual);
+    for (var i = 0; i < width; i++) {
+      values.add(_mean(others.map((r) => r[i]).where((v) => v.isFinite)));
+    }
+  } else {
+    values.addAll(List.filled(width, double.nan));
+  }
+  return values;
+}
 
-/// Writes one 26-column stellar block. Missing stars and rings stay NaN.
-void _writeStar(List<double> row, int offset, Map<String, dynamic> star) {
-  const au = 149597870700.0;
+Iterable<_Event> _parents(_Event body) =>
+    (body['Parents'] as List? ?? const []).whereType<_Event>();
+
+/// Preserve journal units. Categorical ranks follow the usual stellar sequence.
+/// Parent chains distinguish a close binary from a star orbiting a star.
+List<double> _star(_Event star) {
+  const types = [
+    'O',
+    'B',
+    'B_BlueWhiteSuperGiant',
+    'A',
+    'A_BlueWhiteSuperGiant',
+    'F',
+    'F_WhiteSuperGiant',
+    'G',
+    'G_WhiteSuperGiant',
+    'K',
+    'K_OrangeGiant',
+    'M',
+    'M_RedGiant',
+    'M_RedSuperGiant',
+    'L',
+    'T',
+    'Y',
+    'TTS',
+    'AeBe',
+    'C',
+    'CN',
+    'CJ',
+    'CHd',
+    'S',
+    'MS',
+    'W',
+    'WN',
+    'WNC',
+    'WC',
+    'WO',
+    'D',
+    'DA',
+    'DAB',
+    'DAO',
+    'DAZ',
+    'DAV',
+    'DB',
+    'DBZ',
+    'DBV',
+    'DC',
+    'DCV',
+    'DQ',
+    'N',
+    'H',
+    'SupermassiveBlackHole',
+  ];
+  const luminosities = [
+    'Ia0',
+    'Ia',
+    'Iab',
+    'Ib',
+    'I',
+    'IIa',
+    'IIab',
+    'IIb',
+    'II',
+    'IIIa',
+    'IIIab',
+    'IIIb',
+    'III',
+    'IVa',
+    'IVab',
+    'IVb',
+    'IV',
+    'Va',
+    'Vab',
+    'Vb',
+    'Vz',
+    'V',
+    'VI',
+    'VII',
+  ];
+  final mass = _required(star, 'StellarMass');
   final radius = _required(star, 'Radius');
-  final temperature = _required(star, 'SurfaceTemperature');
-  final relative = temperature / 5772;
-  final reference = math.max(
-    0.00001,
-    radius / 695500000 * (relative * relative),
-  );
+  final temp = _required(star, 'SurfaceTemperature');
+  final t = temp / 5772;
+  final reference = math.max(.00001, radius / 695500000 * (t * t));
   final axis = _optional(star, 'SemiMajorAxis');
-  final rings = (star['Rings'] as List? ?? const [])
-      .cast<Map<String, dynamic>>();
-
-  row.setAll(offset, [
-    _required(star, 'StellarMass'),
+  final ecc = _optional(star, 'Eccentricity');
+  final rings = (star['Rings'] as List? ?? const []).cast<_Event>();
+  final parents = _parents(star).toList();
+  final massMT = _sum(rings.map((r) => _required(r, 'MassMT')));
+  final row = <double>[
+    mass,
     radius,
-    temperature,
+    temp,
     _optional(star, 'AbsoluteMagnitude'),
     _optional(star, 'Age_MY'),
     _optional(star, 'DistanceFromArrivalLS'),
     axis,
-    _optional(star, 'Eccentricity'),
+    ecc,
     _optional(star, 'OrbitalPeriod'),
     _optional(star, 'RotationPeriod'),
     reference,
-    axis.isNaN ? 0.0 : (axis / au) / reference,
+    axis / _au / reference,
     rings.length.toDouble(),
-    rings.fold<double>(0, (total, ring) => total + _required(ring, 'MassMT')),
-  ]);
-
-  // Both aggregates include every ring, but only the first two get a block.
-  for (var j = 0; j < math.min(2, rings.length); j++) {
-    final ring = rings[j];
-    final inner = _required(ring, 'InnerRad');
-    final outer = _required(ring, 'OuterRad');
-    final code = switch (ring['RingClass']) {
-      'eRingClass_Metalic' => 1.0, // Exact journal spelling used in training.
-      'eRingClass_MetalRich' => 2.0,
-      'eRingClass_Rocky' => 3.0,
-      _ => 0.0,
-    };
-    row.setAll(offset + 14 + j * 6, [
-      _required(ring, 'MassMT'),
+    massMT,
+  ];
+  // Up to two individual belt profiles, with totals over every belt.
+  for (var j = 0; j < 2; j++) {
+    if (j >= rings.length) {
+      row.addAll(List.filled(6, double.nan));
+      continue;
+    }
+    final r = rings[j];
+    final inner = _required(r, 'InnerRad'), outer = _required(r, 'OuterRad');
+    row.addAll([
+      _required(r, 'MassMT'),
       inner,
       outer,
-      code,
-      (inner / au) / reference,
-      (outer / au) / reference,
+      switch (r['RingClass']) {
+        'eRingClass_Metalic' => 1.0,
+        'eRingClass_MetalRich' => 2.0,
+        'eRingClass_Rocky' => 3.0,
+        'eRingClass_Icy' => 4.0,
+        _ => 0.0,
+      },
+      inner / _au / reference,
+      outer / _au / reference,
     ]);
   }
+  row.addAll([
+    types.indexOf(star['StarType'] as String).toDouble(),
+    _optional(star, 'Subclass'),
+    luminosities.indexOf(star['Luminosity'] as String? ?? '').toDouble(),
+    for (final key in [
+      'OrbitalInclination',
+      'Periapsis',
+      'AxialTilt',
+      'AscendingNode',
+      'MeanAnomaly',
+    ])
+      _optional(star, key),
+    parents.isEmpty ? double.nan : _optional(parents.first, 'Null'),
+    _required(star, 'BodyID'),
+    parents.length.toDouble(),
+    parents.any((p) => p.containsKey('Star')) ? 1.0 : 0.0,
+    star['ScanType'] == 'AutoScan' ? 1.0 : 0.0,
+    axis * (1 - ecc) / _au / reference,
+    rings
+        .where(
+          (r) =>
+              _required(r, 'InnerRad') / _au < reference * 4 &&
+              _required(r, 'OuterRad') / _au > reference * 1.7,
+        )
+        .length
+        .toDouble(),
+    _min(rings.map((r) => _required(r, 'InnerRad'))) / _au / reference,
+    _max(rings.map((r) => _required(r, 'OuterRad'))) / _au / reference,
+    parents.where((p) => p.containsKey('Null')).length.toDouble(),
+  ]);
+  assert(row.length == _starWidth);
+  return row;
+}
+
+/// Summarise nearby automatically resolved planets. These are measurements
+/// available at discovery. Never inspect a target label or TerraformState.
+List<double> _planets(List<_Event> planets, double reference) {
+  if (planets.isEmpty) return List.filled(36, double.nan);
+  List<double> values(String field) =>
+      planets.map((p) => _optional(p, field)).where((v) => v.isFinite).toList();
+  List<double> bounds(String field) {
+    final xs = values(field);
+    return [_min(xs), _max(xs)];
+  }
+
+  final masses = values('MassEM');
+  final axes = values('SemiMajorAxis');
+  final ids = values('BodyID');
+  final metals = planets
+      .map((p) => p['Composition'])
+      .whereType<_Event>()
+      .map((c) => _optional(c, 'Metal'))
+      .where((v) => v.isFinite);
+  return [
+    for (final field in [
+      'MassEM',
+      'Radius',
+      'SurfaceTemperature',
+      'SemiMajorAxis',
+      'Eccentricity',
+      'SurfaceGravity',
+      'SurfacePressure',
+      'DistanceFromArrivalLS',
+      'RotationPeriod',
+      'OrbitalPeriod',
+    ])
+      ...bounds(field),
+    _min(ids),
+    _max(ids),
+    _sum(masses),
+    _mean(masses),
+    _max(axes) / _au / reference,
+    _min(axes) / _au / reference,
+    _mean(metals),
+    _min(metals),
+    _max(metals),
+    planets.where((p) => p['Landable'] == true).length.toDouble(),
+    planets.where((p) => p['TidalLock'] == true).length.toDouble(),
+    _max(planets.map((p) => _parents(p).length.toDouble())),
+    planets
+        .where((p) => _parents(p).any((q) => q.containsKey('Planet')))
+        .length
+        .toDouble(),
+    planets
+        .where((p) => p['PlanetClass'] == 'Metal rich body')
+        .length
+        .toDouble(),
+    planets
+        .where((p) => p['PlanetClass'] == 'High metal content body')
+        .length
+        .toDouble(),
+    planets.where((p) => p['PlanetClass'] == 'Icy body').length.toDouble(),
+  ];
+}
+
+/// Empirical contribution of one body to the discovery scan. Tiny moons
+/// contribute at least one unit. Mass is measured in Earth masses.
+double _weight(double mass) => mass < 0 || !mass.isFinite
+    ? double.nan
+    : mass <= .0001
+    ? 1
+    : 5 + math.log(mass) / math.ln10;
+
+/// The honk counts stars and planets known before that journal event. A
+/// companion may be delivered a second later but still counts as a star.
+/// Recover only an aggregate of the unseen bodies, never their identities.
+/// EDDN omits Progress, so training emulates the six-decimal journal reading
+/// using complete inventories. Runtime uses the original journal field.
+List<double> _progressFeatures(
+  int count,
+  List<_Event> stars,
+  List<_Event> planets,
+  double progress,
+  Set<int> before,
+) {
+  const missing = [double.nan, double.nan, double.nan, double.nan];
+  final left = count - stars.length - planets.length;
+  // A missing arrival star (e.g. a very late honk) corrupts the numerator.
+  if (left <= 0 ||
+      !(progress > 0 && progress < 1) ||
+      !stars.any((s) => s['DistanceFromArrivalLS'] == 0)) {
+    return missing;
+  }
+  // Empirical in-game mass ratio from local journal comparisons.
+  final solar = _sum(
+    stars.map((s) => _weight(_required(s, 'StellarMass') * 333073)),
+  );
+  var known = solar;
+  var atHonk = solar;
+  for (final p in planets) {
+    final weight = _weight(_optional(p, 'MassEM'));
+    known += weight;
+    if (before.contains(p['BodyID'])) atHonk += weight;
+  }
+  final total = atHonk / progress;
+  final unknown = total - known;
+  final mean = unknown / left;
+  // Allow for journal rounding at the tiny-moon floor.
+  if (!mean.isFinite || mean < .98 || mean > 12) return missing;
+  return [solar / total, unknown, mean, unknown - left];
 }

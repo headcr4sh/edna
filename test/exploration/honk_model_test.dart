@@ -26,14 +26,9 @@ class _Journal extends PlayerJournalEventRecordSource {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final fixtures =
-      (jsonDecode(
-                File(
-                  'test/exploration/fixtures/honk_model.json',
-                ).readAsStringSync(),
-              )
-              as List)
-          .cast<Map<String, dynamic>>();
+  final fixtures = (jsonDecode(
+    File('test/exploration/fixtures/honk_model.json').readAsStringSync(),
+  ) as List).cast<Map<String, dynamic>>();
   late HonkModel model;
   setUpAll(() async {
     model = HonkModel.fromJson(
@@ -147,65 +142,241 @@ void main() {
     },
   );
 
+  test('the session updates the honk estimate for a late barycentre and clears it on completion', () async {
+    final fixture = fixtures.firstWhere((e) => e['name'] == 'Nested multiple');
+    final honk = fixture['honk'] as Map<String, dynamic>;
+    final scans = (fixture['scans'] as List).cast<Map<String, dynamic>>();
+    final address = honk['SystemAddress'] as int;
+    final session = SessionStorage();
+    final source = _Journal();
+    final previous = SessionStorage.gameProcessCheck;
+    SessionStorage.gameProcessCheck = () async => true;
+    final published = Completer<void>();
+    final revised = Completer<void>();
+    final cleared = Completer<void>();
+    HonkPrediction? initial;
+    void observe() {
+      if (session.bodyPrediction != null && !published.isCompleted) {
+        published.complete();
+      }
+      if (initial != null &&
+          session.bodyPrediction != null &&
+          !identical(initial, session.bodyPrediction) &&
+          !revised.isCompleted) {
+        revised.complete();
+      }
+      if (published.isCompleted &&
+          session.bodyPrediction == null &&
+          !cleared.isCompleted) {
+        cleared.complete();
+      }
+    }
+
+    addTearDown(() async {
+      session.removeListener(observe);
+      session.clear();
+      SessionStorage.gameProcessCheck = previous;
+      await source.events.close();
+    });
+    session.listenTo(source);
+    session.addListener(observe);
+    source.add({
+      'event': 'Location',
+      'StarSystem': fixture['name'],
+      'SystemAddress': address,
+      'StarPos': [0, 0, 0],
+      'timestamp': scans.first['timestamp'],
+    }, endsReplay: true);
+    final stars = scans.where(isHonkStar);
+    for (final star in stars) {
+      source.add(star);
+    }
+    source.add(honk);
+
+    await published.future.timeout(const Duration(seconds: 5));
+    initial = session.bodyPrediction;
+    expect(
+      initial!.toJson(),
+      model.predict(honk: honk, scans: stars)!.toJson(),
+    );
+    source.add(scans.singleWhere((scan) => scan['event'] == 'ScanBaryCentre'));
+    await revised.future.timeout(const Duration(seconds: 5));
+    final encoded = StateSections.instance.produceAll()['bodyPrediction'];
+    expect(encoded, model.predict(honk: honk, scans: scans)!.toJson());
+    source.add({
+      'event': 'FSSAllBodiesFound',
+      'SystemAddress': address,
+      'SystemName': fixture['name'],
+      'Count': honk['BodyCount'],
+      'timestamp': honk['timestamp'],
+    });
+    await cleared.future.timeout(const Duration(seconds: 5));
+    expect(
+      StateSections.instance.produceAll(),
+      isNot(contains('bodyPrediction')),
+    );
+  });
   test(
-    'the session publishes a honk estimate and retires it at FSS completion',
-    () async {
+    'the original progress fraction respects journal order within a second',
+    () {
       final fixture = fixtures.first;
-      final honk = fixture['honk'] as Map<String, dynamic>;
-      final scans = (fixture['scans'] as List).cast<Map<String, dynamic>>();
-      final address = honk['SystemAddress'] as int;
-      final session = SessionStorage();
-      final source = _Journal();
-      final previous = SessionStorage.gameProcessCheck;
-      SessionStorage.gameProcessCheck = () async => true;
-      final published = Completer<void>();
-      final cleared = Completer<void>();
-      void observe() {
-        if (session.bodyPrediction != null && !published.isCompleted) {
-          published.complete();
+      final primary = (fixture['scans'] as List).first as Map<String, dynamic>;
+      final planet = <String, dynamic>{
+        'event': 'Scan',
+        'ScanType': 'AutoScan',
+        'SystemAddress': primary['SystemAddress'],
+        'timestamp': primary['timestamp'],
+        'BodyID': 501,
+        'PlanetClass': 'Rocky body',
+        'MassEM': 1.0,
+      };
+      final weight =
+          5 + math.log((primary['StellarMass'] as num) * 333073) / math.ln10;
+      // One planet with unit Earth mass plus an unseen one of 0.1 Earth masses.
+      for (final first in [false, true]) {
+        final tracker = HonkTracker();
+        final progress = (weight + (first ? 5 : 0)) / (weight + 5 + 4);
+        final honk = <String, dynamic>{
+          ...fixture['honk'] as Map<String, dynamic>,
+          'Progress': progress,
+          'BodyCount': 3,
+        };
+        final events = [primary, if (first) planet, honk, if (!first) planet];
+        for (final event in events) {
+          tracker.apply(
+            event,
+            address: honk['SystemAddress'] as int,
+            complete: false,
+          );
         }
-        if (published.isCompleted &&
-            session.bodyPrediction == null &&
-            !cleared.isCompleted) {
-          cleared.complete();
-        }
+        final before = {if (first) 501};
+        final features = honkFeatures(
+          honk: honk,
+          scans: [primary, planet],
+          planetsBeforeHonk: before,
+        )!;
+        expect(features[features.length - 2], closeTo(4, 1e-10));
+        final p = model.predict(
+          honk: honk,
+          scans: [primary, planet],
+          planetsBeforeHonk: before,
+        )!;
+        expect(tracker.predict(model)!.toJson(), p.toJson());
       }
+    },
+  );
 
-      addTearDown(() async {
-        session.removeListener(observe);
-        session.clear();
-        SessionStorage.gameProcessCheck = previous;
-        await source.events.close();
-      });
-      session.listenTo(source);
-      session.addListener(observe);
-      source.add({
-        'event': 'Location',
-        'StarSystem': fixture['name'],
-        'SystemAddress': address,
-        'StarPos': [0, 0, 0],
-        'timestamp': scans.first['timestamp'],
-      }, endsReplay: true);
-      for (final star in scans) {
-        source.add(star);
-      }
-      source.add(honk);
-
-      await published.future.timeout(const Duration(seconds: 5));
-      final encoded = StateSections.instance.produceAll()['bodyPrediction'];
-      expect(encoded, model.predict(honk: honk, scans: scans)!.toJson());
-      source.add({
-        'event': 'FSSAllBodiesFound',
-        'SystemAddress': address,
-        'SystemName': fixture['name'],
-        'Count': honk['BodyCount'],
+  test(
+    'manual planets and later survey events cannot change the honk estimate',
+    () {
+      final example = fixtures.first;
+      final honk = example['honk'] as Map<String, dynamic>;
+      final scans = (example['scans'] as List).cast<Map<String, dynamic>>();
+      final world = <String, dynamic>{
+        'SystemAddress': honk['SystemAddress'],
+        'BodyID': 999,
+        'PlanetClass': 'Ammonia world',
+        'ScanType': 'Detailed',
+        'event': 'Scan',
         'timestamp': honk['timestamp'],
-      });
-      await cleared.future.timeout(const Duration(seconds: 5));
+        'MassEM': 1.0,
+      };
+      final later = DateTime.parse(honk['timestamp'] as String)
+          .add(const Duration(seconds: 6));
+      final actual = model.predict(
+        honk: honk,
+        scans: [
+          ...scans,
+          world,
+          {
+            ...world,
+            'ScanType': 'AutoScan',
+            'timestamp': later.toIso8601String(),
+          },
+        ],
+      );
       expect(
-        StateSections.instance.produceAll(),
-        isNot(contains('bodyPrediction')),
+        actual!.toJson(),
+        model.predict(honk: honk, scans: scans)!.toJson(),
       );
     },
   );
+
+  test('a companion beyond the fourth still affects stellar measurements', () {
+    final example = fixtures.firstWhere(
+      (e) => e['name'] == 'Additional companions',
+    );
+    final honk = example['honk'] as Map<String, dynamic>;
+    final scans =
+        (example['scans'] as List)
+            .cast<Map<String, dynamic>>()
+            .where(isHonkStar)
+            .toList()
+          ..sort(
+            (a, b) =>
+                (b['StellarMass'] as num).compareTo(a['StellarMass'] as num),
+          );
+    final original = honkFeatures(honk: honk, scans: scans)!;
+    final altered = [...scans]..last = {...scans.last, 'RotationPeriod': 123.0};
+    final changed = honkFeatures(honk: honk, scans: altered)!;
+    expect(changed[0], 6);
+    expect(
+      changed.indexed.any(
+        (x) =>
+            x.$2.isFinite && original[x.$1].isFinite && x.$2 != original[x.$1],
+      ),
+      isTrue,
+    );
+  });
+
+  test('uses spectral properties and orbits of stellar parent groups only', () {
+    final example = fixtures.firstWhere((e) => e['name'] == 'Nested multiple');
+    final honk = example['honk'] as Map<String, dynamic>;
+    final scans = (example['scans'] as List).cast<Map<String, dynamic>>();
+    final stars = scans.where(isHonkStar).toList();
+    final orbits = scans
+        .where((scan) => scan['event'] == 'ScanBaryCentre')
+        .toList();
+    final tracker = HonkTracker();
+    bool apply(Map<String, dynamic> e) => tracker.apply(
+      e,
+      address: honk['SystemAddress'] as int,
+      complete: false,
+    );
+    expect(apply(orbits.first), isFalse);
+    expect(apply(honk), isTrue);
+    expect(tracker.ready, isFalse);
+    for (final scan in stars) {
+      expect(apply(scan), isTrue);
+    }
+    for (final orbit in orbits.skip(1)) {
+      expect(apply(orbit), isTrue);
+    }
+    expect(apply(orbits.first), isFalse);
+    expect(
+      tracker.predict(model)!.toJson(),
+      model.predict(honk: honk, scans: scans)!.toJson(),
+    );
+
+    final unwanted = {...orbits.first, 'BodyID': 987654};
+    final unlinked = honkFeatures(honk: honk, scans: [...stars, unwanted])!;
+    final linked = honkFeatures(honk: honk, scans: scans)!;
+    expect(unlinked[0], linked[0]);
+    expect(unlinked[288], isNaN);
+    expect(linked[288], isPositive);
+    final altered = [
+      for (final star in stars)
+        {
+          ...star,
+          'StarType': 'G',
+          'Subclass': 3,
+          'Luminosity': 'Vab',
+          'OrbitalInclination': 42.0,
+        },
+      for (final orbit in orbits) {...orbit, 'OrbitalInclination': 23.0},
+    ];
+    final row = honkFeatures(honk: honk, scans: altered)!;
+    expect(row.sublist(58, 62), [7, 3, 18, 42]);
+    expect(row[290], 23);
+  });
 }
