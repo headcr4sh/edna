@@ -35,6 +35,7 @@ import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/network/client_display.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
+import 'package:edna/settings/x52_lights_editor.dart' show X52LightsEditor;
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:material_ui/material_ui.dart';
@@ -183,7 +184,7 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: tr('Joysticks & HOTAS'),
               explanation: tr(
                 'Devices on this computer which E.D.N.A. uses besides the '
-                'screen, such as the display of a Logitech X52 Pro.',
+                'screen, such as a Logitech X52 Pro.',
               ),
               build: _inputPanels,
             ),
@@ -1529,20 +1530,19 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.info_outline),
             title: tr('Linux only'),
             description: Text(
-              tr(
-                'Sorry: E.D.N.A. can write to the display of the X52 on '
-                'Linux only.',
-              ),
+              tr('Sorry: E.D.N.A. can control the X52 on Linux only.'),
             ),
           )
         else ...[
           _SettingTile(
             leading: const Icon(Icons.sports_esports_outlined),
-            title: tr('Show on the display'),
+            title: tr('Connect to Elite Dangerous'),
             description: Text(
               tr(
-                'E.D.N.A. controls the text on the display and the lights '
-                'of the buttons.',
+                'E.D.N.A. controls the X52 while you play: its display shows '
+                'the star system and changes of ship, its buttons light red '
+                'in combat mode and flash on alerts, and its lights are as '
+                'you choose them.',
               ),
             ),
             trailing: HudToggle(
@@ -1561,6 +1561,34 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ],
     ),
+    // Only while an X52 is connected and E.D.N.A. drives it: its lights are
+    // set on the stick there is.
+    if (X52Display.supported && _settings.x52Display)
+      ListenableBuilder(
+        listenable: X52Display.instance,
+        builder: (final context, _) =>
+            X52Display.instance.status != X52Status.ready
+            ? const SizedBox.shrink()
+            : PreferenceGroup(
+                title: tr('Lights'),
+                children: [
+                  _SettingTile(
+                    leading: const Icon(Icons.lightbulb_outline),
+                    title: tr('Colours of the buttons'),
+                    description: Text(
+                      tr(
+                        'Point at a callout to find its control on the drawing. The '
+                        'callouts of controls with a light choose its colour. In '
+                        'combat mode the buttons light red, and they flash red in '
+                        'danger. When E.D.N.A. lets go of the X52, its buttons light '
+                        'as after power-on.',
+                      ),
+                    ),
+                  ),
+                  const X52LightsEditor(),
+                ],
+              ),
+      ),
   ];
 
   List<Widget> _cameraPanels() => [

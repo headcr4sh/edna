@@ -17,6 +17,9 @@ class _FakeX52 implements X52Device {
   }
 
   @override
+  bool get attached => !unplugged;
+
+  @override
   void close() => closed = true;
 }
 
@@ -104,7 +107,33 @@ void main() {
       expect(_lit(x52LightCommands(X52Lights.normal)), _normal);
       expect(_lit(x52LightCommands(X52Lights.red)), {..._red, 0x01, 0x14});
       expect(_lit(x52LightCommands(X52Lights.off)), isEmpty);
-      expect(x52LightCommands(X52Lights.off).first, (0xb8, 0x0200));
+      expect(x52LightCommands(X52Lights.off).first, (0xb8, 0x0100));
+    });
+
+    test('lights the display as chosen; it does not flash', () {
+      int mfd(final List<(int, int)> sent) =>
+          sent.lastWhere((final c) => c.$1 == 0xb1).$2;
+      for (final lights in X52Lights.values) {
+        expect(mfd(x52LightCommands(lights)), x52MfdBrightness);
+        expect(mfd(x52LightCommands(lights, {X52Light.mfd: X52Colour.off})), 0);
+      }
+    });
+
+    test('lights the buttons in the colours chosen', () {
+      const colours = {
+        X52Light.a: X52Colour.amber,
+        X52Light.d: X52Colour.off,
+        X52Light.pov2: X52Colour.red,
+        X52Light.fire: X52Colour.off,
+      };
+      expect(_lit(x52LightCommands(X52Lights.normal, colours)), {
+        ..._normal.difference({0x01, 0x07, 0x11}),
+        0x02, // A: red and green, amber
+        0x10, // POV 2: red
+      });
+      // Red for the HUD: the fire button stays as chosen.
+      expect(_lit(x52LightCommands(X52Lights.red, colours)), {..._red, 0x14});
+      expect(_lit(x52LightCommands(X52Lights.off, colours)), isEmpty);
     });
   });
 
@@ -250,6 +279,36 @@ void main() {
       });
     });
 
+    test('lights the buttons as chosen, as after power-on when let go', () {
+      final colours = ValueNotifier(<X52Light, X52Colour>{});
+      final x52 = X52Display(
+        open: () => (device: device, status: X52Status.ready, detail: null),
+        system: () => system.value,
+        danger: () => false,
+        lights: () => X52Lights.normal,
+        colours: () => colours.value,
+        changes: colours,
+        messageFor: Duration.zero,
+      )..configure(enabled: true);
+      expect(_lit(device.sent), _normal);
+      colours.value = {X52Light.b: X52Colour.red};
+      expect(_lit(device.sent), {
+        ..._normal.difference({0x05}),
+        0x04,
+      });
+      final count = device.sent.length;
+      colours.value = {X52Light.b: X52Colour.red};
+      expect(device.sent.length, count, reason: 'lit so already');
+      colours.value = {X52Light.b: X52Colour.red, X52Light.mfd: X52Colour.off};
+      expect(device.sent.last, (0xb1, 0), reason: 'the display dark');
+      x52.configure(enabled: false);
+      expect(_lit(device.sent), _normal);
+      expect(device.sent.lastWhere((final c) => c.$1 == 0xb1), (
+        0xb1,
+        x52MfdBrightness,
+      ), reason: 'lit again when let go');
+    });
+
     test('stops flashing when the danger ends unannounced', () {
       fakeAsync((final async) {
         final x52 = display()..configure(enabled: true);
@@ -301,6 +360,20 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 15));
       expect(x52.status, X52Status.ready);
       expect(_line1(device.sent), 'Diso');
+      x52.configure(enabled: false);
+    });
+
+    test('notices it was unplugged while nothing was written', () async {
+      final x52 = display()..configure(enabled: true);
+      expect(x52.status, X52Status.ready);
+      device.unplugged = true;
+      opens = [X52Status.notFound];
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+      expect(x52.status, X52Status.notFound);
+      expect(device.closed, isTrue);
+      device = _FakeX52();
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      expect(x52.status, X52Status.ready);
       x52.configure(enabled: false);
     });
 

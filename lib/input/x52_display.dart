@@ -1,5 +1,6 @@
 import 'dart:async' show Timer;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/player_journal/status.dart' show PlayerLocation, Status;
@@ -24,7 +25,8 @@ import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 ///
 /// The stick cannot be asked which colours its buttons have: when E.D.N.A.
 /// lets go of it, they get the colours they have after power-on, see
-/// [X52Lights.normal].
+/// [X52Light.powerOn]; while it drives them, those the player chose, see
+/// `EdnaAppSettings.x52Colours`.
 class X52Display extends ChangeNotifier {
   X52Display({
     final X52Open? open,
@@ -32,6 +34,7 @@ class X52Display extends ChangeNotifier {
     final bool Function()? danger,
     final X52Lights Function()? lights,
     final ShipLoadout? Function()? ship,
+    final Map<X52Light, X52Colour> Function()? colours,
     final Listenable? changes,
     this.retry = const Duration(seconds: 5),
     this.messageFor = const Duration(seconds: 10),
@@ -41,10 +44,22 @@ class X52Display extends ChangeNotifier {
        _danger = danger ?? (() => x52Danger(PlayerJournal().status)),
        _lights = lights ?? (() => x52HudLights(PlayerJournal().status)),
        _ship = ship ?? _currentShip,
+       _colours = colours ?? (() => EdnaAppSettings().x52Colours),
        _changes =
-           changes ?? Listenable.merge([SessionStorage(), PlayerJournal()]);
+           changes ??
+           Listenable.merge([
+             SessionStorage(),
+             PlayerJournal(),
+             EdnaAppSettings(),
+           ]);
 
-  static final X52Display instance = X52Display();
+  /// The one which drives the stick.
+  static X52Display get instance => _instance;
+  static X52Display _instance = X52Display();
+
+  /// Tests may set another.
+  @visibleForTesting
+  static set instance(final X52Display display) => _instance = display;
 
   /// Whether this platform can drive the display at all: Linux.
   static bool get supported => usb.x52Supported;
@@ -54,6 +69,7 @@ class X52Display extends ChangeNotifier {
   final bool Function() _danger;
   final X52Lights Function() _lights;
   final ShipLoadout? Function() _ship;
+  final Map<X52Light, X52Colour> Function() _colours;
   final Listenable _changes;
 
   /// The ship flown, once the journal was read: the switches while it is
@@ -63,7 +79,8 @@ class X52Display extends ChangeNotifier {
     return session.isLoading ? null : session.ship;
   }
 
-  /// How long to wait before looking for the stick again.
+  /// How long to wait before looking for the stick again; and how often to
+  /// see whether it is still there, see [X52Device.attached].
   final Duration retry;
 
   /// How long a message stays on the display: the greeting, once per run of
@@ -74,11 +91,13 @@ class X52Display extends ChangeNotifier {
   final Duration flashEvery;
 
   X52Device? _device;
-  Timer? _retryTimer, _messageTimer, _flashTimer;
+  Timer? _retryTimer, _watchTimer, _messageTimer, _flashTimer;
   bool _enabled = false, _welcomed = false;
 
-  /// How the buttons were last lit, `null` where unknown.
+  /// How the buttons were last lit, and the requests which did it; `null`
+  /// where unknown.
   X52Lights? _lit;
+  List<(int, int)>? _litBy;
 
   /// The three lines of the message shown instead of the system, if any.
   List<String> Function()? _message;
@@ -114,7 +133,7 @@ class X52Display extends ChangeNotifier {
       _messageTimer = null;
       _message = null;
       _stopFlashing();
-      _light(X52Lights.normal);
+      _light(X52Lights.normal, powerOn: true);
       for (var line = 1; line <= 3; line++) {
         _write(line, '');
       }
@@ -142,6 +161,12 @@ class X52Display extends ChangeNotifier {
 
   void _connected(final X52Opened opened) {
     _device = opened.device;
+    // Unplugged while nothing is written: noticed all the same.
+    _watchTimer = Timer.periodic(retry, (_) {
+      if (_device?.attached ?? true) return;
+      _disconnect(X52Status.notFound);
+      _retryLater();
+    });
     _shown.fillRange(0, 3, null);
     _set(opened.status, opened.detail);
     if (!_welcomed) {
@@ -204,9 +229,13 @@ class X52Display extends ChangeNotifier {
     _flashTimer = null;
   }
 
-  /// Lights the buttons as [lights] says unless they are lit so already.
-  void _light(final X52Lights lights) {
-    if (lights != _lit && _send(x52LightCommands(lights))) _lit = lights;
+  /// Lights the buttons as [lights] says, in the colours the player chose
+  /// or, if [powerOn], as after power-on; unless they are lit so already.
+  void _light(final X52Lights lights, {final bool powerOn = false}) {
+    final commands = x52LightCommands(lights, powerOn ? const {} : _colours());
+    if (listEquals(commands, _litBy) || !_send(commands)) return;
+    _lit = lights;
+    _litBy = commands;
   }
 
   /// Writes [text] to [line] unless it is there already.
@@ -235,9 +264,12 @@ class X52Display extends ChangeNotifier {
   }
 
   void _disconnect(final X52Status status, [final String? detail]) {
+    _watchTimer?.cancel();
+    _watchTimer = null;
     _device?.close();
     _device = null;
     _lit = null;
+    _litBy = null;
     _shown.fillRange(0, 3, null);
     _set(status, detail);
   }
@@ -301,6 +333,9 @@ abstract interface class X52Device {
   /// Sends the vendor request `0x91` with [index] and [value]; throws an
   /// [X52Exception] if that fails.
   void command(int index, int value);
+
+  /// Whether it is still connected.
+  bool get attached;
 
   void close();
 }
@@ -390,39 +425,94 @@ List<(int, int)> x52LineCommands(final int line, final String text) {
 
 /// How the buttons are lit.
 enum X52Lights {
-  /// As after power-on: the buttons green, fire and throttle lit.
+  /// In their colours, see `EdnaAppSettings.x52Colours`: as after power-on unless
+  /// the player chose others.
   normal,
 
-  /// The buttons red, fire and throttle lit.
+  /// The buttons red; fire and throttle in their colours.
   red,
 
   /// All dark.
   off,
 }
 
-/// The buttons with a red and a green light, by the bit of the red one; the
-/// green one is the next bit.
-const List<int> _x52Coloured = [
-  0x02, 0x04, 0x06, 0x08, // A, B, D, E
-  0x0a, 0x0c, 0x0e, // T1/T2, T3/T4, T5/T6
-  0x10, 0x12, // POV 2, clutch (i)
-];
+/// The lights of an X52 Pro, by the bit of their red light - or their only
+/// one - as libx52 numbers them: [coloured] ones have a green light in the
+/// next bit. And the light of its display, [mfd], which is no LED: it has a
+/// brightness of its own.
+enum X52Light {
+  fire(0x01, coloured: false),
+  a(0x02),
+  b(0x04),
+  d(0x06),
+  e(0x08),
+  t1t2(0x0a),
+  t3t4(0x0c),
+  t5t6(0x0e),
+  pov2(0x10),
+  clutch(0x12),
+  throttle(0x14, coloured: false),
+  mfd(-1, coloured: false);
 
-/// The lights which are only on or off: fire, throttle.
-const List<int> _x52Plain = [0x01, 0x14];
+  const X52Light(this.bit, {this.coloured = true});
+
+  /// The bit of its LED; none for the [mfd].
+  final int bit;
+
+  /// Whether it has a red and a green light, else just one.
+  final bool coloured;
+
+  /// The colours it can have.
+  List<X52Colour> get colours => coloured
+      ? const [X52Colour.off, X52Colour.green, X52Colour.amber, X52Colour.red]
+      : const [X52Colour.off, X52Colour.on];
+
+  /// Its colour after power-on: green, or on.
+  X52Colour get powerOn => coloured ? X52Colour.green : X52Colour.on;
+}
+
+/// The colour of an [X52Light]: [on] for those with one light, the others
+/// for those with a red and a green one; amber is both.
+enum X52Colour { off, on, green, amber, red }
+
+/// The brightness of the display (index `0xb1`) when it is lit, the most
+/// libx52 allows; 0 is dark.
+const int x52MfdBrightness = 128;
 
 /// The vendor requests (index, value) which light the buttons as [lights]
-/// says: index `0xb8`, the bit of the light in the high byte, 1 for on in
-/// the low byte.
-List<(int, int)> x52LightCommands(final X52Lights lights) {
+/// says, in [colours] where it leaves them theirs (the colour after
+/// power-on where [colours] has none): index `0xb8`, the bit of the light
+/// in the high byte, 1 for on in the low byte. The display is lit as
+/// [colours] say whatever [lights] says: it does not flash.
+List<(int, int)> x52LightCommands(
+  final X52Lights lights, [
+  final Map<X52Light, X52Colour> colours = const {},
+]) {
   (int, int) led(final int bit, final bool on) =>
       (0xb8, (on ? 1 : 0) | bit << 8);
-  final lit = lights != X52Lights.off;
   return [
-    for (final red in _x52Coloured) ...[
-      led(red, lights == X52Lights.red),
-      led(red + 1, lights == X52Lights.normal),
-    ],
-    for (final bit in _x52Plain) led(bit, lit),
+    for (final light in X52Light.values)
+      if (light == X52Light.mfd)
+        (0xb1, colours[light] == X52Colour.off ? 0 : x52MfdBrightness)
+      else if (lights == X52Lights.off) ...[
+        led(light.bit, false),
+        if (light.coloured) led(light.bit + 1, false),
+      ] else if (light.coloured && lights == X52Lights.red) ...[
+        led(light.bit, true),
+        led(light.bit + 1, false),
+      ] else
+        ...switch (colours[light] ?? light.powerOn) {
+          final colour when light.coloured => [
+            led(
+              light.bit,
+              colour == X52Colour.red || colour == X52Colour.amber,
+            ),
+            led(
+              light.bit + 1,
+              colour == X52Colour.green || colour == X52Colour.amber,
+            ),
+          ],
+          final colour => [led(light.bit, colour != X52Colour.off)],
+        },
   ];
 }

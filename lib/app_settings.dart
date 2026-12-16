@@ -7,6 +7,7 @@ import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
+import 'package:edna/input/x52_display.dart' show X52Colour, X52Light;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
@@ -25,6 +26,7 @@ const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appHudEffectsKey = 'app.hudEffects';
 const _appHudAmbientKey = 'app.hudAmbient';
 const _inputX52DisplayKey = 'input.x52Display';
+const _inputX52ColoursKey = 'input.x52Colours';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
 const _screenshotJpegQualityKey = 'camera.screenshotJpegQuality';
@@ -80,6 +82,7 @@ const settingsPreferenceKeys = {
   _appHudEffectsKey,
   _appHudAmbientKey,
   _inputX52DisplayKey,
+  _inputX52ColoursKey,
   _convertScreenshotsKey,
   _screenshotFormatKey,
   _screenshotJpegQualityKey,
@@ -1011,6 +1014,56 @@ class EdnaAppSettings with ChangeNotifier {
           ? _preferences.remove(_galaxyMapOptionsKey)
           : _preferences.setString(_galaxyMapOptionsKey, jsonEncode(options)),
     ]);
+  }
+
+  /// The colours the player chose for the lights of the X52, see
+  /// `X52Display`: only those which differ from the colour after power-on.
+  Map<X52Light, X52Colour> get x52Colours {
+    if (!_isInitialized) return const {};
+    final text = _preferences.getString(_inputX52ColoursKey);
+    if (text == null) return const {};
+    try {
+      final json = jsonDecode(text);
+      if (json is! Map) return const {};
+      final lights = X52Light.values.asNameMap();
+      final colours = X52Colour.values.asNameMap();
+      return {
+        for (final MapEntry(:key, :value) in json.entries)
+          if ((lights[key], colours[value]) case (
+            final light?,
+            final colour?,
+          ) when light.colours.contains(colour))
+            light: colour,
+      };
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// Gives [light] the [colour].
+  void setX52Colour(final X52Light light, final X52Colour colour) {
+    if (!_isInitialized) return;
+    final colours = {...x52Colours, light: colour}
+      ..removeWhere((final light, final colour) => colour == light.powerOn);
+    _preferences
+        .setString(
+          _inputX52ColoursKey,
+          jsonEncode({
+            for (final MapEntry(:key, :value) in colours.entries)
+              key.name: value.name,
+          }),
+        )
+        .then(
+          (_) => notifyListeners(),
+          onError: (error, stackTrace) {
+            logger.e(
+              'Error while saving settings.',
+              error: error,
+              stackTrace: stackTrace is StackTrace ? stackTrace : null,
+            );
+            return false;
+          },
+        );
   }
 
   /// The materials this device highlights in prospector results, by the

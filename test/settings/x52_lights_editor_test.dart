@@ -1,0 +1,108 @@
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/input/x52_display.dart' show X52Colour, X52Light;
+import 'package:edna/settings/x52_lights_editor.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../mock_preferences.dart';
+
+void main() {
+  Future<void> pump(final WidgetTester tester, {double width = 1100}) async {
+    mockPreferences({});
+    await EdnaAppSettings().initialize();
+    await tester.binding.setSurfaceSize(Size(width, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: SingleChildScrollView(child: X52LightsEditor())),
+      ),
+    );
+  }
+
+  Finder callout(final String id) => find.byKey(ValueKey('x52-callout-$id'));
+
+  /// Whether the callout of [id] is lit, by its border.
+  bool lit(final WidgetTester tester, final String id) {
+    final box = tester.widget<AnimatedContainer>(callout(id));
+    final border = (box.decoration! as BoxDecoration).border! as Border;
+    return border.top.width == 2;
+  }
+
+  test('every control has a callout on the card, none on another', () {
+    final card = Offset.zero & x52Card;
+    final rects = x52Callouts.values.toList();
+    expect(
+      x52Callouts.keys.toSet(),
+      x52Controls.map((final c) => c.id).toSet(),
+    );
+    for (var i = 0; i < rects.length; i++) {
+      expect(card.intersect(rects[i]), rects[i]);
+      for (var j = i + 1; j < rects.length; j++) {
+        expect(rects[i].overlaps(rects[j]), isFalse);
+      }
+    }
+    // Every light can be chosen.
+    expect(
+      x52Controls.map((final c) => c.light).nonNulls.toSet(),
+      X52Light.values.toSet(),
+    );
+  });
+
+  testWidgets('pointing at a callout lights it; its colours are chosen', (
+    tester,
+  ) async {
+    await pump(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+
+    await mouse.moveTo(tester.getCenter(callout('pinkie')));
+    await tester.pumpAndSettle();
+    expect(lit(tester, 'pinkie'), isTrue);
+    expect(find.byKey(const ValueKey('x52-colour-a-red')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('x52-colour-fire-red')),
+      findsNothing,
+      reason: 'the fire button is on or off',
+    );
+
+    final amber = find.byKey(const ValueKey('x52-colour-a-amber'));
+    await mouse.moveTo(tester.getCenter(amber));
+    await tester.pumpAndSettle();
+    expect(lit(tester, 'pinkie'), isFalse);
+    expect(lit(tester, 'a'), isTrue);
+    await tester.tap(amber);
+    await tester.pumpAndSettle();
+    expect(EdnaAppSettings().x52Colours, {X52Light.a: X52Colour.amber});
+
+    await tester.tap(find.byKey(const ValueKey('x52-colour-fire-off')));
+    await tester.pumpAndSettle();
+    // Back to the colour after power-on: forgotten.
+    await tester.tap(find.byKey(const ValueKey('x52-colour-a-green')));
+    await tester.pumpAndSettle();
+    expect(EdnaAppSettings().x52Colours, {X52Light.fire: X52Colour.off});
+  });
+
+  testWidgets('a tap lights a callout, too; narrow, the card scrolls', (
+    tester,
+  ) async {
+    await pump(tester, width: 500);
+    await tester.tap(callout('d'));
+    await tester.pumpAndSettle();
+    expect(lit(tester, 'd'), isTrue);
+    expect(find.byType(SingleChildScrollView), findsNWidgets(2));
+  });
+
+  test('keeps only colours a light can have', () async {
+    mockPreferences({
+      'input.x52Colours':
+          '{"a": "on", "fire": "red", "b": "red", "gone": "green", "d": 1}',
+    });
+    await EdnaAppSettings().initialize();
+    expect(EdnaAppSettings().x52Colours, {X52Light.b: X52Colour.red});
+    mockPreferences({'input.x52Colours': '{'});
+    await EdnaAppSettings().initialize();
+    expect(EdnaAppSettings().x52Colours, isEmpty);
+  });
+}

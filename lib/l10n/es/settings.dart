@@ -360,17 +360,7 @@ const Map<String, String> esSettings = {
   'Delete': 'Eliminar',
   'Input': 'Entrada',
   'Joysticks & HOTAS': 'Joysticks y HOTAS',
-  'Devices on this computer which E.D.N.A. uses besides the '
-          'screen, such as the display of a Logitech X52 Pro.':
-      'Dispositivos de este ordenador que E.D.N.A. usa además de la '
-      'pantalla, como la pantalla de un Logitech X52 Pro.',
   'Linux only': 'Solo en Linux',
-  'Sorry: E.D.N.A. can write to the display of the X52 on Linux only.':
-      'Lo sentimos: E.D.N.A. solo puede escribir en la pantalla del X52 en '
-      'Linux.',
-  'Show on the display': 'Mostrar en la pantalla',
-  'E.D.N.A. controls the text on the display and the lights of the buttons.':
-      'E.D.N.A. controla el texto de la pantalla y la iluminación de los botones.',
   'Connected: {name}': 'Conectado: {name}',
   'An X52 is connected, but E.D.N.A. may not write to it. Give the '
           'user at the computer access with a udev rule:':
@@ -432,4 +422,47 @@ const Map<String, String> esSettings = {
       'edna.info, una vez por minuto: la versión y la instalación de '
       'E.D.N.A., el sistema operativo, y la versión, la build, el idioma '
       'y el modo del juego en marcha. Nada sobre tu comandante.',
+  // The lights of the X52.
+  'Colours of the buttons': 'Colores de los botones',
+  'Throttle': 'Acelerador',
+  'Stick: X, Y and twist': 'Palanca: X, Y y giro',
+  'Trigger': 'Gatillo',
+  'Pinkie switch': 'Botón meñique',
+  'Fire button': 'Botón de disparo',
+  'Button A': 'Botón A',
+  'Button B': 'Botón B',
+  'Button C': 'Botón C',
+  'Button D': 'Botón D',
+  'Button E': 'Botón E',
+  'POV hat 1': 'Seta POV 1',
+  'POV hat 2': 'Seta POV 2',
+  'POV hat 3': 'Seta POV 3',
+  'Mode selector': 'Selector de modo',
+  'Toggles T1 and T2': 'Interruptores T1 y T2',
+  'Toggles T3 and T4': 'Interruptores T3 y T4',
+  'Toggles T5 and T6': 'Interruptores T5 y T6',
+  'Clutch button (i)': 'Botón de embrague (i)',
+  'Ministick (mouse)': 'Mini joystick (ratón)',
+  'Scroll wheel': 'Rueda de desplazamiento',
+  'Slider': 'Deslizador',
+  'Start/Stop button': 'Botón Start/Stop',
+  'Reset button': 'Botón Reset',
+  'Page wheel': 'Rueda de página',
+  'Select wheel': 'Rueda de selección',
+  'Amber': 'Ámbar',
+  'Red': 'Rojo',
+  'Point at a callout to find its control on the drawing. The callouts of controls with a light choose its colour. In combat mode the buttons light red, and they flash red in danger. When E.D.N.A. lets go of the X52, its buttons light as after power-on.':
+      'Señala una etiqueta para encontrar su control en el dibujo. Las etiquetas de los controles iluminados eligen su color. En modo combate los botones se iluminan en rojo y parpadean en rojo ante el peligro. Cuando E.D.N.A. suelta el X52, sus botones se iluminan como tras el encendido.',
+  'Lights of the throttle scale': 'Luces de la escala del acelerador',
+  'Drawing of the X52 Pro': 'Dibujo del X52 Pro',
+  'Devices on this computer which E.D.N.A. uses besides the screen, such as a Logitech X52 Pro.':
+      'Dispositivos de este ordenador que E.D.N.A. usa además de la pantalla, como un Logitech X52 Pro.',
+  'Sorry: E.D.N.A. can control the X52 on Linux only.':
+      'Lo sentimos: E.D.N.A. solo puede controlar el X52 en Linux.',
+  'Connect to Elite Dangerous': 'Conectar con Elite Dangerous',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
+      'E.D.N.A. controla el X52 mientras juegas: su pantalla muestra el sistema estelar y los cambios de nave, sus botones se iluminan en rojo en modo combate y parpadean con las alertas, y su iluminación es la que elijas.',
+  'Rotary around button E': 'Rueda alrededor del botón E',
+  'Rotary around clutch (i)': 'Rueda alrededor del embrague (i)',
+  'Light of the display (MFD)': 'Luz de la pantalla (MFD)',
 };

@@ -353,16 +353,7 @@ const Map<String, String> deSettings = {
   'Delete': 'Löschen',
   'Input': 'Eingabe',
   'Joysticks & HOTAS': 'Joysticks & HOTAS',
-  'Devices on this computer which E.D.N.A. uses besides the '
-          'screen, such as the display of a Logitech X52 Pro.':
-      'Geräte an diesem Computer, die E.D.N.A. neben dem Bildschirm nutzt, '
-      'etwa das Display eines Logitech X52 Pro.',
   'Linux only': 'Nur unter Linux',
-  'Sorry: E.D.N.A. can write to the display of the X52 on Linux only.':
-      'Leider kann E.D.N.A. nur unter Linux auf das Display des X52 schreiben.',
-  'Show on the display': 'Auf dem Display zeigen',
-  'E.D.N.A. controls the text on the display and the lights of the buttons.':
-      'E.D.N.A. steuert den Text auf dem Display und die Beleuchtung der Tasten.',
   'Connected: {name}': 'Verbunden: {name}',
   'An X52 is connected, but E.D.N.A. may not write to it. Give the '
           'user at the computer access with a udev rule:':
@@ -426,4 +417,47 @@ const Map<String, String> deSettings = {
       'edna.info, einmal pro Minute: Version und Installation von '
       'E.D.N.A., das Betriebssystem sowie Version, Build, Sprache und '
       'Modus des laufenden Spiels. Nichts über deinen Commander.',
+  // The lights of the X52.
+  'Colours of the buttons': 'Farben der Tasten',
+  'Throttle': 'Schubregler',
+  'Stick: X, Y and twist': 'Stick: X, Y und Drehung',
+  'Trigger': 'Abzug',
+  'Pinkie switch': 'Kleiner-Finger-Taste',
+  'Fire button': 'Feuertaste',
+  'Button A': 'Taste A',
+  'Button B': 'Taste B',
+  'Button C': 'Taste C',
+  'Button D': 'Taste D',
+  'Button E': 'Taste E',
+  'POV hat 1': 'Coolie-Hat 1',
+  'POV hat 2': 'Coolie-Hat 2',
+  'POV hat 3': 'Coolie-Hat 3',
+  'Mode selector': 'Moduswahlschalter',
+  'Toggles T1 and T2': 'Kippschalter T1 und T2',
+  'Toggles T3 and T4': 'Kippschalter T3 und T4',
+  'Toggles T5 and T6': 'Kippschalter T5 und T6',
+  'Clutch button (i)': 'Kupplungstaste (i)',
+  'Ministick (mouse)': 'Ministick (Maus)',
+  'Scroll wheel': 'Scrollrad',
+  'Slider': 'Schieberegler',
+  'Start/Stop button': 'Start/Stopp-Taste',
+  'Reset button': 'Reset-Taste',
+  'Page wheel': 'Seitenrad',
+  'Select wheel': 'Auswahlrad',
+  'Amber': 'Bernstein',
+  'Red': 'Rot',
+  'Point at a callout to find its control on the drawing. The callouts of controls with a light choose its colour. In combat mode the buttons light red, and they flash red in danger. When E.D.N.A. lets go of the X52, its buttons light as after power-on.':
+      'Zeige auf eine Beschriftung, um ihr Bedienelement in der Zeichnung zu finden. Die Beschriftungen der beleuchteten Elemente wählen deren Farbe. Im Kampfmodus leuchten die Tasten rot, bei Gefahr blinken sie rot. Gibt E.D.N.A. den X52 frei, leuchten seine Tasten wie nach dem Einschalten.',
+  'Lights of the throttle scale': 'Beleuchtung der Schubskala',
+  'Drawing of the X52 Pro': 'Zeichnung des X52 Pro',
+  'Devices on this computer which E.D.N.A. uses besides the screen, such as a Logitech X52 Pro.':
+      'Geräte an diesem Computer, die E.D.N.A. neben dem Bildschirm nutzt, etwa ein Logitech X52 Pro.',
+  'Sorry: E.D.N.A. can control the X52 on Linux only.':
+      'Leider kann E.D.N.A. den X52 nur unter Linux steuern.',
+  'Connect to Elite Dangerous': 'Mit Elite Dangerous verbinden',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
+      'E.D.N.A. steuert den X52, während du spielst: Sein Display zeigt das Sternsystem und Schiffswechsel, seine Tasten leuchten im Kampfmodus rot und blinken bei Alarmen, und seine Beleuchtung ist so, wie du sie wählst.',
+  'Rotary around button E': 'Drehregler um Taste E',
+  'Rotary around clutch (i)': 'Drehregler um Kupplung (i)',
+  'Light of the display (MFD)': 'Beleuchtung des Displays (MFD)',
 };

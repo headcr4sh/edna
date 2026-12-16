@@ -36,7 +36,11 @@ const int _eAcces = 13;
   final error = fd < 0 ? libcErrno() : 0;
   calloc.free(pathPointer);
   if (fd >= 0) {
-    return (device: _UsbX52(fd), status: X52Status.ready, detail: found.name);
+    return (
+      device: _UsbX52(fd, found.path),
+      status: X52Status.ready,
+      detail: found.name,
+    );
   }
   return switch (error) {
     _eAcces ||
@@ -82,9 +86,15 @@ const int _eAcces = 13;
 /// An X52 opened through usbfs. Control requests to the device need no claim
 /// on an interface: the HID driver keeps the stick.
 class _UsbX52 implements X52Device {
-  _UsbX52(this._fd);
+  _UsbX52(this._fd, this._path);
 
   int _fd;
+
+  /// The device file, which udev removes when the stick is unplugged.
+  final String _path;
+
+  @override
+  bool get attached => _fd >= 0 && File(_path).existsSync();
   final ffi.Pointer<ffi.Uint8> _transfer = calloc<ffi.Uint8>(_ctrlTransferSize);
 
   @override

@@ -54,6 +54,10 @@
   source: https://www.youtube.com/@GalnetDigest (the show's avatar on its YouTube channel, downloaded once at 256x256; description after https://open.spotify.com/show/07f3yYarr2XdYjcLQBsZJo)
   author: Galnet News Digest, CMDRs Wotherspoon and Beetlejude
   license: the logo is Galnet News Digest's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
+- filename: x52/x52_pro.webp (Preferences > Input > Lights)
+  source: a drawing of the X52 Pro made for E.D.N.A., in the orange of the HUD on transparency so that the app can recolour it; the layout of its callouts follows the idea of the X-52 Pro bindings template shared on the DCS World user files (https://files.digitalcombatsimulator.com/upload/iblock/2a9/ckxobes0oo88mz624nb430011trt1wfp/x52pro_template.jpg), nothing of it is copied
+  author: the authors of E.D.N.A.
+  license: MIT, as the rest of E.D.N.A. (see LICENSE)
 - filename: (generated) lib/codex/coriolis_catalogue.dart
   source: https://github.com/EDCD/coriolis-data
   author: EDCD, Coriolis.io (Colin McLeod and contributors)
@@ -191,7 +195,7 @@
   author: The contributors of the Elite Dangerous Wiki, Fandom
   license: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/); not fetched or redistributed by E.D.N.A.
 - filename: (no file) lib/input/x52_display.dart, lib/input/x52_usb_native.dart (the display and lights of the X52, Preferences > Input)
-  source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines and LEDs - and its udev rule
+  source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines, the LEDs and the brightness of the display - its udev rule, and the names of the controls of the X52 Pro (docs/specs/x52pro_controller_map.md)
   author: Nirenjan Krishnan
   license: GPL-2.0; E.D.N.A. uses the protocol only, no code of libx52
 - filename: (no file) lib/telemetry/telemetry.dart (Preferences > Telemetry, see doc/opentelemetry.md)

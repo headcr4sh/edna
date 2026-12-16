@@ -200,6 +200,38 @@ class HudColors extends ChangeNotifier {
   Color status(final Color color) =>
       _scheme == HudScheme.game ? _matrix.apply(color) : color;
 
+  /// How a picture drawn in the orange of the HUD is recoloured to match:
+  /// with the game's matrix, as the game recolours its cockpit, or in the
+  /// colour of the scheme, by brightness. A [ColorFilter.matrix]; `null`
+  /// leaves the picture orange.
+  List<double>? get pictureMatrix {
+    final color = _scheme.color;
+    if (color == null) {
+      if (_matrix.isStandard) return null;
+      return [
+        for (final row in [_matrix.red, _matrix.green, _matrix.blue]) ...[
+          ...row,
+          0,
+          0,
+        ],
+        ...[0, 0, 0, 1, 0],
+      ];
+    }
+    if (color == HudColorMatrix.defaultHud) return null;
+    // Weighed by brightness, so that the orange comes out as [color].
+    const hud = HudColorMatrix.defaultHud;
+    const weights = [0.299, 0.587, 0.114];
+    final orange = weights[0] * hud.r + weights[1] * hud.g + weights[2] * hud.b;
+    return [
+      for (final channel in [color.r, color.g, color.b]) ...[
+        for (final w in weights) channel * w / orange,
+        0,
+        0,
+      ],
+      ...[0, 0, 0, 1, 0],
+    ];
+  }
+
   /// What a server tells its clients: the scheme and the matrix of the
   /// game; `null` for the default HUD.
   Map<String, Object?>? toJson() {

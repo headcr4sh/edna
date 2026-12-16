@@ -150,6 +150,15 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'GPL-2.0; only the protocol is used, no code',
     url: 'https://github.com/nirenjan/libx52',
   ),
+  // The callouts of the X52's lights (lib/settings/x52_lights_editor.dart)
+  // are laid out like a bindings template of the DCS World community; the
+  // drawing itself is E.D.N.A.'s own (assets/x52/).
+  ThirdPartyCredit(
+    name: 'Layout of the X52 Pro bindings card',
+    author: 'DCS World user files',
+    license: 'The idea only; nothing is copied',
+    url: 'https://files.digitalcombatsimulator.com/upload/iblock/2a9/ckxobes0oo88mz624nb430011trt1wfp/x52pro_template.jpg',
+  ),
   ThirdPartyCredit(
     name: 'EDDN observations for body prediction',
     author: 'EDDN contributors and edgalaxydata.space',
