@@ -136,6 +136,7 @@ const Map<String, String> frSurvey = {
   'Earth-like world': 'Monde de type Terre',
   'Terraformable planet': 'Planète terraformable',
   'Water world': 'Monde aquatique',
+  'Ammonia world': 'Monde d’ammoniac',
   'Estimated chance of at least one match in this system. '
           'The model was trained on community scans shared through EDDN.':
       'Probabilité estimée de trouver au moins un astre de ce type dans ce système. Le modèle a été entraîné sur les scans partagés par la communauté via EDDN.',

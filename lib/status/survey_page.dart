@@ -385,7 +385,7 @@ const _progressDiameter = 88.0;
 /// The values of the survey: a readout, in the lettering of numbers.
 final _progressValueStyle = EdnaTheme.numbers(fontSize: 22);
 
-/// Rings going out from the ship, like the discovery scanner's pulse.
+/// Whole-system estimates while the FSS survey is still in progress.
 class _BodyPredictionPanel extends StatelessWidget {
   const _BodyPredictionPanel(this.prediction);
 
@@ -399,33 +399,44 @@ class _BodyPredictionPanel extends StatelessWidget {
       (tr('Earth-like world'), prediction.elw, .02, .03, .05),
       (tr('Terraformable planet'), prediction.terraformable, .30, .50, .65),
       (tr('Water world'), prediction.water, .15, .25, .35),
+      if (prediction.ammonia case final score?)
+        (tr('Ammonia world'), score, .03, .05, .08),
     ].where((p) => p.$2 >= p.$3).toList()..sort((a, b) => b.$2.compareTo(a.$2));
     if (scores.isEmpty) return const SizedBox.shrink();
     return EdnaPanel(
       key: const ValueKey('survey-body-prediction'),
       title: tr('Body prediction'),
       children: [
-        for (final (label, score, _, highlighted, strong) in scores)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 5),
-            child: Row(
-              children: [
-                Expanded(child: Text(label)),
-                const SizedBox(width: 8),
-                Text(
-                  '${formatDecimal(score * 100, digits: 1)}%',
-                  style: TextStyle(
-                    color: score >= strong
-                        ? EdnaTheme.ok
-                        : score >= highlighted
-                        ? EdnaTheme.orange
-                        : null,
-                    fontWeight: FontWeight.w600,
-                  ),
+        Wrap(
+          spacing: 24,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final (label, score, _, highlighted, strong) in scores)
+              MergeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Flexible(child: Text(label)),
+                    Text(
+                      '${formatDecimal(score * 100, digits: 1)}%',
+                      style: EdnaTheme.numbers(
+                        fontSize: 16,
+                        color: score >= strong
+                            ? EdnaTheme.ok
+                            : score >= highlighted
+                            ? EdnaTheme.orange
+                            : null,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
         Text(
           tr(
             'Estimated chance of at least one match in this system. '
@@ -438,6 +449,7 @@ class _BodyPredictionPanel extends StatelessWidget {
   }
 }
 
+/// Rings going out from the ship, like the discovery scanner's pulse.
 class _HonkPrompt extends StatefulWidget {
   const _HonkPrompt({this.payout, this.edsmStatus});
 

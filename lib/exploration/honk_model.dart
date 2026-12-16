@@ -13,14 +13,25 @@ class HonkPrediction {
   /// At least one Water world, including terraformable water worlds.
   final double water;
 
-  const HonkPrediction._(this.elw, this.terraformable, this.water);
+  /// At least one Ammonia world. Absent only on messages from older clients.
+  final double? ammonia;
 
+  const HonkPrediction._(
+    this.elw,
+    this.terraformable,
+    this.water,
+    this.ammonia,
+  );
+
+  /// Encodes the scores for paired clients and persisted visit state.
   Map<String, double> toJson() => {
     'elw': elw,
     'terraformable': terraformable,
     'water': water,
+    if (ammonia case final double value) 'ammonia': value,
   };
 
+  /// Accepts both three- and four-score messages. Invalid scores reject the message.
   static HonkPrediction? tryFromJson(Object? json) {
     if (json is! Map) return null;
     double? score(String key) {
@@ -30,10 +41,12 @@ class HonkPrediction {
 
     final elw = score('elw'),
         terra = score('terraformable'),
-        water = score('water');
+        water = score('water'),
+        ammonia = score('ammonia');
+    if (json.containsKey('ammonia') && ammonia == null) return null;
     return elw == null || terra == null || water == null
         ? null
-        : HonkPrediction._(elw, terra, water);
+        : HonkPrediction._(elw, terra, water, ammonia);
   }
 }
 
@@ -42,8 +55,9 @@ class HonkModel {
   final List<dynamic> _elw;
   final List<dynamic> _terraformable;
   final List<dynamic> _water;
+  final List<dynamic> _ammonia;
 
-  HonkModel._(this._elw, this._terraformable, this._water);
+  HonkModel._(this._elw, this._terraformable, this._water, this._ammonia);
 
   /// Decodes the text from the bundled honk-model.json asset.
   factory HonkModel.fromJson(String source) {
@@ -60,7 +74,12 @@ class HonkModel {
       return trees;
     }
 
-    return HonkModel._(forest('elw'), forest('terraformable'), forest('water'));
+    return HonkModel._(
+      forest('elw'),
+      forest('terraformable'),
+      forest('water'),
+      forest('ammonia'),
+    );
   }
 
   /// Scores one FSSDiscoveryScan and the surrounding journal events in arrival
@@ -76,6 +95,7 @@ class HonkModel {
       _probability(_elw, row),
       _probability(_terraformable, row),
       _probability(_water, row),
+      _probability(_ammonia, row),
     );
   }
 

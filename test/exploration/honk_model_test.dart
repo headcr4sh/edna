@@ -58,6 +58,10 @@ void main() {
         );
       }
       final scores = model.predict(honk: honk, scans: scans)!.toJson();
+      expect(
+        scores.keys,
+        unorderedEquals(['elw', 'terraformable', 'water', 'ammonia']),
+      );
       for (final field in scores.keys) {
         expect(
           scores[field],
@@ -66,6 +70,26 @@ void main() {
       }
     });
   }
+
+  test(
+    'paired clients accept legacy scores and validate ammonia when present',
+    () {
+      const legacy = {'elw': .04, 'terraformable': .76, 'water': .38};
+      final old = HonkPrediction.tryFromJson(legacy)!;
+      expect(old.ammonia, isNull);
+      expect(old.toJson(), legacy);
+      for (final value in [0, .03, 1]) {
+        final scores = {...legacy, 'ammonia': value};
+        expect(HonkPrediction.tryFromJson(scores)!.toJson(), scores);
+      }
+      for (final value in [null, -.01, 1.01, '0.5']) {
+        expect(
+          HonkPrediction.tryFromJson({...legacy, 'ammonia': value}),
+          isNull,
+        );
+      }
+    },
+  );
 
   test(
     'scores the honk and accepts late companion stars only in this visit',

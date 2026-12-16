@@ -137,6 +137,7 @@ const Map<String, String> esSurvey = {
   'Earth-like world': 'Mundo de tipo terrestre',
   'Terraformable planet': 'Planeta terraformable',
   'Water world': 'Mundo acuático',
+  'Ammonia world': 'Mundo de amoníaco',
   'Estimated chance of at least one match in this system. '
           'The model was trained on community scans shared through EDDN.':
       'Probabilidad estimada de encontrar al menos un cuerpo de ese tipo en el sistema. El modelo se entrenó con escaneos compartidos por la comunidad a través de EDDN.',

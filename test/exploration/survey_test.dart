@@ -174,11 +174,17 @@ void main() {
     expect(find.text('Earth-like world'), findsOneWidget);
     expect(find.text('81.8%'), findsOneWidget);
     expect(find.text('Water world'), findsNothing);
-    await show(
-      pending,
-      scores: const {'elw': .0199, 'terraformable': .2999, 'water': .1499},
-    );
+    expect(find.text('Ammonia world'), findsNothing);
+    const low = {'elw': .0199, 'terraformable': .2999, 'water': .1499};
+    await show(pending, scores: {...low, 'ammonia': .0299});
     expect(visible, findsNothing);
+    await show(pending, scores: {...low, 'ammonia': .03});
+    expect(find.text('Ammonia world'), findsOneWidget);
+    expect(find.text('3%'), findsOneWidget);
+    await show(pending, scores: {...low, 'ammonia': .05});
+    expect(tester.widget<Text>(find.text('5%')).style?.color, EdnaTheme.orange);
+    await show(pending, scores: {...low, 'ammonia': .08});
+    expect(tester.widget<Text>(find.text('8%')).style?.color, EdnaTheme.ok);
 
     await show(
       pending,
@@ -195,6 +201,52 @@ void main() {
     );
     expect(visible, findsNothing);
   });
+
+  testWidgets('predictions flow in score order and wrap as label/value pairs', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1500, 800));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SurveyView(
+          survey: const SystemSurvey(system: _sys, honked: true, bodyCount: 16),
+          bodyPrediction: HonkPrediction.tryFromJson({
+            'elw': .045,
+            'terraformable': .75,
+            'water': .39,
+            'ammonia': .087,
+          }),
+        ),
+      ),
+    );
+    const pairs = [
+      ('Terraformable planet', '75%'),
+      ('Water world', '39%'),
+      ('Ammonia world', '8.7%'),
+      ('Earth-like world', '4.5%'),
+    ];
+    Rect bounds(String text) => tester.getRect(find.text(text));
+    final y = bounds(pairs.first.$1).center.dy;
+    var right = 0.0;
+    for (final (label, score) in pairs) {
+      expect(bounds(label).center.dy, closeTo(y, 1));
+      expect(bounds(label).left, greaterThan(right));
+      right = bounds(score).right;
+    }
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      bounds(pairs.last.$1).top,
+      greaterThan(bounds(pairs.first.$1).bottom),
+    );
+    for (final (label, score) in pairs) {
+      expect(bounds(score).center.dy, closeTo(bounds(label).center.dy, 1));
+      expect(bounds(score).left - bounds(label).right, inInclusiveRange(0, 8));
+    }
+  });
+
   tearDown(() => TrLocale.language = null);
 
   group('SurveyTracker', () {

@@ -134,6 +134,7 @@ const Map<String, String> itSurvey = {
   'Earth-like world': 'Earth-like world',
   'Terraformable planet': 'Pianeta terraformabile',
   'Water world': 'Water world',
+  'Ammonia world': 'Ammonia world',
   'Estimated chance of at least one match in this system. '
           'The model was trained on community scans shared through EDDN.':
       'Probabilità stimata di trovare almeno un corpo di questo tipo nel sistema. Il modello è stato addestrato con le scansioni condivise dalla comunità tramite EDDN.',

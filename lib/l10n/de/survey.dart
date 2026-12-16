@@ -134,6 +134,7 @@ const Map<String, String> deSurvey = {
   'Earth-like world': 'Erdähnliche Welt',
   'Terraformable planet': 'Terraformbarer Planet',
   'Water world': 'Wasserwelt',
+  'Ammonia world': 'Ammoniakwelt',
   'Estimated chance of at least one match in this system. '
           'The model was trained on community scans shared through EDDN.':
       'Geschätzte Chance auf mindestens einen solchen Fund in diesem System. Das Modell wurde mit den über EDDN geteilten Scans der Community trainiert.',
