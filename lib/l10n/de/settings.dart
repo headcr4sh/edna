@@ -44,10 +44,10 @@ const Map<String, String> deSettings = {
   'JPEG quality': 'JPEG-Qualität',
   'WebP quality': 'WebP-Qualität',
   'Archive original BMP files': 'BMP-Originale archivieren',
-  'Moves each BMP to the “originals” subfolder after successful '
-          'conversion.':
-      'Verschiebt jede BMP-Datei nach erfolgreicher Konvertierung in den '
-      'Unterordner „originals“.',
+  'After successful conversion, E.D.N.A. moves the BMP to '
+          '“originals” or deletes it if this option is off.':
+      'Nach erfolgreicher Konvertierung verschiebt E.D.N.A. die BMP-Datei '
+      'in den Ordner „originals“. Ist diese Option aus, wird die BMP-Datei gelöscht.',
   'Checks your journals and converts only BMP files with a matching '
           'Screenshot event.':
       'Durchsucht deine Journals und konvertiert nur BMP-Dateien mit einem '

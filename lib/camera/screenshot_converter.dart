@@ -106,18 +106,18 @@ final class ScreenshotConverter {
     _Options options,
   ) async {
     // The game can report the capture before it finishes writing the BMP.
-    final file = await _waitForBitmap(directory, shot.file);
+    final file = File(path.join(directory.path, shot.file));
+    final stat = await _waitForBitmap(file);
     final settings = EdnaAppSettings();
-    if (file != null &&
+    if (stat != null &&
         settings.mode == EdnaAppMode.server &&
         settings.convertScreenshots) {
-      await _enqueue(file, options, shot);
+      await _enqueue(file, options, shot, expected: stat);
     }
     await _refresh();
   }
 
-  static Future<File?> _waitForBitmap(Directory directory, String name) async {
-    final file = File(path.join(directory.path, name));
+  static Future<FileStat?> _waitForBitmap(File file) async {
     for (var attempt = 0; attempt < 30; attempt++) {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       try {
@@ -131,15 +131,16 @@ final class ScreenshotConverter {
             .toList();
         if (header.length != 6) continue;
         final size = _bitmapSize(header);
-        if (size >= 14 && await file.length() >= size) {
-          return file;
+        final stat = await file.stat();
+        if (size >= 14 && stat.size >= size) {
+          return stat;
         }
       } on FileSystemException {
         // The game can still hold an exclusive lock on Windows.
       }
     }
     app.log(
-      'Screenshot did not finish writing: $name',
+      'Screenshot did not finish writing: ${path.basename(file.path)}',
       name: 'Camera',
       level: 900,
     );
@@ -250,7 +251,7 @@ final class ScreenshotConverter {
     File file,
     _Options options,
     JournalScreenshot shot, {
-    FileStat? expected,
+    required FileStat expected,
   }) {
     final next = _tail.then((_) async {
       if (EdnaAppSettings().mode != EdnaAppMode.server) return _Result.skipped;
@@ -277,8 +278,8 @@ int _bitmapSize(List<int> bytes) =>
 
 /// Keep the original until the entire encoded file is on disk. A matching
 /// name alone never proves that an existing photo came from this bitmap.
-_Result _convert((String, _Options, JournalScreenshot, FileStat?) job) {
-  final (filename, options, shot, expected) = job;
+_Result _convert((String, _Options, JournalScreenshot, FileStat) job) {
+  final (filename, options, shot, before) = job;
   final source = File(filename);
   final format = options.format;
   final extension = format == ScreenshotFormat.jpeg ? 'jpg' : format.name;
@@ -287,10 +288,9 @@ _Result _convert((String, _Options, JournalScreenshot, FileStat?) job) {
           FileSystemEntityType.file ||
       FileSystemEntity.typeSync(target.path, followLinks: false) !=
           FileSystemEntityType.notFound ||
-      (expected != null && !_unchanged(source, expected))) {
+      !_unchanged(source, before)) {
     return _Result.skipped;
   }
-  final before = source.statSync();
   final bytes = source.readAsBytesSync();
   if (bytes.length < 14 || _bitmapSize(bytes) > bytes.length) {
     throw const FormatException('Incomplete bitmap');
@@ -316,8 +316,12 @@ _Result _convert((String, _Options, JournalScreenshot, FileStat?) job) {
       throw const FileSystemException('Bitmap changed during conversion');
     }
     _move(temp, target);
-    if (options.archive && _unchanged(source, before)) {
-      _archive(source, shot);
+    if (_unchanged(source, before)) {
+      if (options.archive) {
+        _archive(source, shot);
+      } else {
+        source.deleteSync();
+      }
     }
     return _Result.converted;
   } finally {

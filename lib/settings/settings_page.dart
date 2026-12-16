@@ -1602,7 +1602,8 @@ class _SettingsPageState extends State<SettingsPage> {
               title: archive,
               description: Text(
                 tr(
-                  'Moves each BMP to the “originals” subfolder after successful conversion.',
+                  'After successful conversion, E.D.N.A. moves the BMP to '
+                  '“originals” or deletes it if this option is off.',
                 ),
               ),
               trailingWidth: 48,

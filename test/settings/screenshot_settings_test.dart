@@ -104,6 +104,10 @@ void main() {
       final archive = find.byKey(const ValueKey('screenshots-archive'));
       expect(tester.widget<HudToggle>(archive).value, isTrue);
       expect(find.textContaining('“originals”'), findsOneWidget);
+      expect(
+        find.textContaining('deletes it if this option is off'),
+        findsOneWidget,
+      );
       expect(find.textContaining('matching Screenshot event'), findsOneWidget);
       expect(
         find.textContaining('commander name and location'),

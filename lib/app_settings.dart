@@ -511,7 +511,7 @@ class EdnaAppSettings with ChangeNotifier {
   set screenshotWebpQuality(final int value) =>
       _saveScreenshotQuality(_screenshotWebpQualityKey, value);
 
-  /// Move successfully converted BMPs into the originals subfolder.
+  /// Archive each BMP after successful conversion, or delete it when disabled.
   bool get archiveOriginalScreenshots =>
       !_isInitialized ||
       (_preferences.getBool(_archiveOriginalScreenshotsKey) ?? true);

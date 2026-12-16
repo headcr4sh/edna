@@ -45,10 +45,10 @@ const Map<String, String> esSettings = {
   'JPEG quality': 'Calidad JPEG',
   'WebP quality': 'Calidad WebP',
   'Archive original BMP files': 'Archivar archivos BMP originales',
-  'Moves each BMP to the “originals” subfolder after successful '
-          'conversion.':
-      'Mueve cada BMP a la subcarpeta «originals» tras convertirlo '
-      'correctamente.',
+  'After successful conversion, E.D.N.A. moves the BMP to '
+          '“originals” or deletes it if this option is off.':
+      'Tras una conversión correcta, E.D.N.A. mueve el archivo BMP a la '
+      'carpeta «originals» o lo elimina si esta opción está desactivada.',
   'Checks your journals and converts only BMP files with a matching '
           'Screenshot event.':
       'Revisa tus diarios y solo convierte los archivos BMP que '

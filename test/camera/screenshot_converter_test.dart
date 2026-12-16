@@ -241,6 +241,27 @@ void main() {
   );
 
   test(
+    'live conversion deletes the BMP only after creating a new output',
+    () async {
+      settings.convertScreenshots = true;
+      settings.archiveOriginalScreenshots = false;
+      settings.screenshotFormat = ScreenshotFormat.webp;
+      final original = bitmap('Screenshot_0000.bmp');
+      await converter.onJournalEvent(_photo('Screenshot_0000.bmp'));
+      final output = file('$stem.webp').readAsBytesSync();
+      expect(img.decodeWebP(output), isNotNull);
+      expect(original.existsSync(), isFalse);
+      expect(Directory('${root.path}/originals').existsSync(), isFalse);
+
+      // The game can reuse the filename while the output already exists.
+      bitmap('Screenshot_0000.bmp');
+      await converter.onJournalEvent(_photo('Screenshot_0000.bmp'));
+      expect(original.readAsBytesSync(), bmp());
+      expect(file('$stem.webp').readAsBytesSync(), output);
+    },
+  );
+
+  test(
     'journal paths only supply a basename inside the pictures folder',
     () async {
       settings.convertScreenshots = true;
@@ -287,6 +308,9 @@ void main() {
       bitmap('missing.bmp');
       bitmap('wrong-size.bmp');
       bitmap('outdated.bmp');
+      final incomplete = file('incomplete.bmp')
+        ..writeAsBytesSync(bmp().sublist(0, 60))
+        ..setLastModifiedSync(taken);
       record(
         'Photo.bmp',
         body: 'Earlier',
@@ -299,20 +323,22 @@ void main() {
       record('photo.BMP', body: null, system: 'Phroea Phio RM-U b20-1');
       record('wrong-size.bmp', width: 99);
       record('outdated.bmp', at: DateTime.utc(2021));
+      record('incomplete.bmp');
       await converter.convertExisting();
       final result = converter.progress.value!;
-      expect((result.converted, result.skipped, result.failed), (1, 3, 0));
+      expect((result.converted, result.skipped, result.failed), (1, 3, 1));
       expect(
         file('2026-12-09T201220-Phroea_Phio_RM-U_b20-1.png').existsSync(),
         isTrue,
       );
-      expect(
-        root.listSync().where((e) => e.path.endsWith('.bmp')),
-        hasLength(4),
-      );
+      expect(file('Photo.bmp').existsSync(), isFalse);
+      expect(incomplete.readAsBytesSync(), bmp().sublist(0, 60));
+      for (final name in ['missing.bmp', 'wrong-size.bmp', 'outdated.bmp']) {
+        expect(file(name).readAsBytesSync(), bmp());
+      }
       expect(Directory('${root.path}/originals').existsSync(), isFalse);
       await converter.convertExisting();
-      expect(converter.progress.value!.skipped, 4);
+      expect(converter.progress.value!.skipped, 3);
     },
   );
 
@@ -429,6 +455,8 @@ void main() {
     final metadata = await readScreenshotMetadata(file('$stem.webp'));
     expect(metadata?.body, 'Earth');
     expect(metadata?.highRes, isFalse);
+    expect(original.existsSync(), isFalse);
+    bitmap('lossy.bmp');
     settings.screenshotFormat = ScreenshotFormat.jpeg;
     await converter.convertExisting();
     writeScreenshot(
@@ -442,9 +470,9 @@ void main() {
     expect(file('$stem.jpg').readAsBytesSync(), expected.readAsBytesSync());
     expect(
       (await scanGallery(root)).map((e) => e.file),
-      unorderedEquals(['$stem.jpg', '$stem.webp', 'lossy.bmp']),
+      unorderedEquals(['$stem.jpg', '$stem.webp']),
     );
-    expect(original.readAsBytesSync(), bmp());
+    expect(original.existsSync(), isFalse);
   });
 
   test('client mode cannot write screenshots', () async {
