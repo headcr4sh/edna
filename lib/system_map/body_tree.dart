@@ -2,9 +2,24 @@ import 'package:edna/system_map/system_body.dart';
 
 /// A body and its direct satellites.
 final class BodyNode {
-  BodyNode(this.body, {this.placeholder = false, this.predicted = false});
+  BodyNode(
+    this.body, {
+    String? system,
+    this.placeholder = false,
+    this.predicted = false,
+  }) : orbitKind =
+           body.kind == BodyKind.star &&
+               system != null &&
+               BodyTree._designation(body.name, system) != null
+           ? BodyKind.planet
+           : body.kind;
 
   final SystemBody body;
+
+  /// A numbered star such as ABC 1 occupies a planet's slot. The physical
+  /// type on [body] still determines its glyph, scans and parent references.
+  final BodyKind orbitKind;
+
   final bool placeholder;
 
   /// A position inferred from naming gaps, without a body ID or scan.
@@ -35,7 +50,7 @@ final class BodyTree {
     final String? system,
     final bool predictMissing = true,
   }) {
-    final nodes = [for (final body in bodies) BodyNode(body)];
+    final nodes = [for (final body in bodies) BodyNode(body, system: system)];
     // The parent type matters if a barycentre and a star both use ID 0.
     final byId = {
       for (final n in nodes)
@@ -72,13 +87,13 @@ final class BodyTree {
       final byName = {for (final node in nodes) node.name: node};
       // Older records may omit Parents even when they name a direct satellite.
       for (final node in nodes) {
-        if (node.body.kind != BodyKind.planet || node.body.parents.isNotEmpty) {
+        if (node.orbitKind != BodyKind.planet || node.body.parents.isNotEmpty) {
           continue;
         }
         final designation = _designation(node.name, system);
         final parent = byName[designation?.stem];
         if (designation != null &&
-            parent?.body.kind ==
+            parent?.orbitKind ==
                 (designation.planet ? BodyKind.star : BodyKind.planet)) {
           parents[node] = parent!;
         }
@@ -136,7 +151,7 @@ final class BodyTree {
     final String system,
   ) {
     final suggestions = <BodyNode, Set<String>>{};
-    for (final node in nodes.where((n) => n.body.kind == BodyKind.planet)) {
+    for (final node in nodes.where((n) => n.orbitKind == BodyKind.planet)) {
       var name = node.name;
       for (
         var parent = parents[node];
@@ -144,7 +159,7 @@ final class BodyTree {
         parent = parents[parent]
       ) {
         if (parent.body.kind == BodyKind.barycentre) continue;
-        if (parent.body.kind != BodyKind.planet) break;
+        if (parent.orbitKind != BodyKind.planet) break;
         final designation = _designation(name, system);
         if (designation == null || designation.planet) break;
         name = designation.stem;
@@ -191,7 +206,7 @@ final class BodyTree {
   }
 
   static bool _matchesBinaryMember(final BodyNode member, final String stem) =>
-      member.body.kind == BodyKind.star ||
+      member.orbitKind == BodyKind.star ||
       member.name == stem ||
       (member.body.kind == BodyKind.barycentre &&
           member.children.any((child) => _matchesBinaryMember(child, stem)));
@@ -205,7 +220,7 @@ final class BodyTree {
     final occupied = {for (final node in nodes) node.name};
     final families =
         <(BodyNode?, String, bool), List<({BodyNode slot, int ordinal})>>{};
-    for (final node in nodes.where((n) => n.body.kind == BodyKind.planet)) {
+    for (final node in nodes.where((n) => n.orbitKind == BodyKind.planet)) {
       final designation = _designation(node.name, system);
       if (designation == null) continue;
       final (parent: parent, slot: slot) = _orbitSlot(

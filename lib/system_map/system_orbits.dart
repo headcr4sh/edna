@@ -194,7 +194,7 @@ class _OrbitLayout {
   late final Size size;
 
   static bool _stellar(final BodyNode node) =>
-      node.body.kind == BodyKind.star ||
+      node.orbitKind == BodyKind.star ||
       (node.body.kind == BodyKind.barycentre && node.children.any(_stellar));
 
   static bool _hasBody(final BodyNode node) =>
@@ -269,7 +269,7 @@ class _OrbitLayout {
       } else {
         final halfWidth = _tile(node, depth).width / 2;
         column = column.fit(_OrbitColumn(halfWidth, halfWidth));
-        if (node.body.kind == BodyKind.star) {
+        if (node.orbitKind == BodyKind.star) {
           column = column.fit(
             _verticalColumn(node.children.where(_stellar), 0),
           );
@@ -350,7 +350,7 @@ class _OrbitLayout {
       return _placeBarycentre(node, origin, axis, depth, column);
     }
     final tile = _tile(node, depth);
-    final isStar = node.body.kind == BodyKind.star;
+    final isStar = node.orbitKind == BodyKind.star;
     final satelliteDepth = isStar ? 0 : depth + 1;
     final satellites = _satellites(node);
     final orbitAxis = _perpendicular(axis);
@@ -489,7 +489,8 @@ class _OrbitLayout {
     Offset? junction;
     if (satellites.isNotEmpty) {
       final gap = _next(origin, end, axis);
-      final orbitDepth = _stellar(node) ? 0 : depth + 1;
+      final stellar = _stellar(node);
+      final orbitDepth = stellar ? 0 : depth + 1;
       const junctionHalfWidth = _junctionGap / 2 + _bodyPadding;
       final gapColumn = horizontal
           ? const _OrbitColumn(
@@ -503,7 +504,8 @@ class _OrbitLayout {
               _junctionGap / 2,
               _horizontalAbove(satellites, orbitDepth),
             );
-      junction = onBracket(gap.translate(gapColumn.left, junctionAbove));
+      final center = gap.translate(gapColumn.left, junctionAbove);
+      junction = onBracket(center);
       final orbitAxis = _perpendicular(axis);
       final orbits = _placeGroup(
         satellites,
@@ -514,7 +516,15 @@ class _OrbitLayout {
         orbitDepth,
         column: horizontal ? gapColumn : null,
       );
-      _linkOrbit(junction, orbits, orbitAxis);
+      // Keep the bracket as the attachment point for any enclosing binary.
+      // Shared planets start at a separate cross on the stars' own axis.
+      if (stellar && members.length > 1) {
+        _line(center.translate(-4, -4), center.translate(4, 4));
+        _line(center.translate(-4, 4), center.translate(4, -4));
+        _linkOrbit(center, orbits, orbitAxis);
+      } else {
+        _linkOrbit(junction, orbits, orbitAxis);
+      }
       final second = _placeGroup(
         members.skip(split),
         _next(origin, orbits.end, axis),

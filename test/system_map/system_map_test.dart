@@ -916,12 +916,56 @@ void main() {
     });
   }
 
-  testWidgets('a circumbary branch joins a single uninterrupted bracket', (
+  testWidgets('numbered stars share the planet row between A and BC', (
     tester,
   ) async {
+    const system = 'Phroea Hype DH-L d8-12';
     const snapshotKey = ValueKey('circumbary-orbits');
     const outerParents = [BodyParent('Null', 0)];
     const innerParents = [BodyParent('Null', 2), ...outerParents];
+    // The T Tauri stars in slots 1, 3 and 7 arrive before their partners.
+    final stars = [
+      for (final (id, suffix) in [(1, 'A'), (3, 'B'), (4, 'C')])
+        SystemBody(
+          id: id,
+          name: '$system $suffix',
+          kind: BodyKind.star,
+          parents: id == 1 ? outerParents : innerParents,
+        ),
+    ];
+    final row = [
+      for (final (number, id, pair) in [
+        (1, 6, 5),
+        (2, 7, 5),
+        (3, 9, 8),
+        (4, 10, 8),
+        (5, 12, 11),
+        (6, 13, 11),
+        (7, 15, 14),
+        (8, 16, 14),
+        (9, 17, null),
+      ])
+        SystemBody(
+          id: id,
+          name: '$system ABC $number',
+          kind: const {1, 3, 7}.contains(number)
+              ? BodyKind.star
+              : BodyKind.planet,
+          parents: [
+            if (pair != null) BodyParent('Null', pair),
+            ...outerParents,
+          ],
+        ),
+    ];
+    final early = BodyTree.orbital([
+      ...stars,
+      ...row.where((body) => body.kind == BodyKind.star),
+    ], system: system);
+    final children = early.roots.single.children;
+    expect(children.where((n) => n.predicted).map((n) => n.name), [
+      for (final number in [2, 4, 5, 6]) '$system ABC $number',
+    ]);
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -930,24 +974,9 @@ void main() {
             child: RepaintBoundary(
               key: snapshotKey,
               child: SystemOrbits(
-                system: 'Colonia',
-                bodyCount: 5,
-                bodies: [
-                  for (final (id, suffix) in [(1, 'A'), (3, 'B'), (4, 'C')])
-                    SystemBody(
-                      id: id,
-                      name: 'Colonia $suffix',
-                      kind: BodyKind.star,
-                      parents: id == 1 ? outerParents : innerParents,
-                    ),
-                  for (final planet in [1, 2])
-                    SystemBody(
-                      id: 4 + planet,
-                      name: 'Colonia ABC $planet',
-                      kind: BodyKind.planet,
-                      parents: outerParents,
-                    ),
-                ],
+                system: system,
+                bodyCount: 12,
+                bodies: [...stars, ...row.reversed],
               ),
             ),
           ),
@@ -959,11 +988,6 @@ void main() {
       (widget) => widget is CustomPaint && widget.child is Stack,
     );
     final lines = _orbitSegments(tester, diagram);
-    final rails = lines.where((line) => line.width == 0).toList()
-      ..sort((a, b) => a.left.compareTo(b.left));
-    expect(rails, hasLength(2));
-    final outer = rails.first;
-    final inner = rails.last;
     final topLeft = tester.getTopLeft(diagram);
     Offset center(final String key) =>
         tester.getCenter(
@@ -973,17 +997,61 @@ void main() {
           ),
         ) -
         topLeft;
-    final planet = center('planet-5');
-    expect(outer.top, closeTo(center('star-1').dy, 0.001));
-    expect(outer.bottom, closeTo(inner.center.dy, 0.001));
-    expect(
-      lines,
-      contains(
-        rectMoreOrLessEquals(
-          Rect.fromPoints(Offset(outer.left, planet.dy), planet),
-          epsilon: 0.001,
+    final a = center('star-1');
+    final b = center('star-3');
+    final c = center('star-4');
+    final positions = [
+      for (final body in row) center('${body.kind.name}-${body.id}'),
+    ];
+    final planet = positions.first;
+    expect([b.dx, c.dx], everyElement(a.dx));
+    expect(planet.dy, greaterThan(a.dy));
+    expect(planet.dy, lessThan(b.dy));
+    expect(c.dy, greaterThan(b.dy));
+    var previous = a.dx;
+    for (final p in positions) {
+      expect(p.dx, greaterThan(previous));
+      expect(p.dy, closeTo(planet.dy, 0.001));
+      previous = p.dx;
+    }
+    for (var i = 0; i < 8; i += 2) {
+      final bracket = lines.singleWhere(
+        (line) =>
+            line.left == positions[i].dx && line.right == positions[i + 1].dx,
+      );
+      expect(bracket.height, 0);
+      expect(bracket.top, lessThan(planet.dy));
+      expect(
+        lines,
+        contains(
+          rectMoreOrLessEquals(
+            Rect.fromPoints(positions[i + 1], positions[i + 2]),
+            epsilon: 0.001,
+          ),
         ),
-      ),
+      );
+    }
+
+    final rails =
+        lines.where((line) => line.width == 0 && line.left < a.dx).toList()
+          ..sort((a, b) => a.left.compareTo(b.left));
+    expect(rails, hasLength(2));
+    final outer = rails.first;
+    final inner = rails.last;
+    expect(outer.top, closeTo(a.dy, 0.001));
+    expect(outer.bottom, closeTo(inner.center.dy, 0.001));
+    final cross = Offset(a.dx, planet.dy);
+    final diagonals = lines.where((line) => line.width > 0 && line.height > 0);
+    expect(diagonals, hasLength(2));
+    for (final diagonal in diagonals) {
+      expect(diagonal.center, offsetMoreOrLessEquals(cross, epsilon: 0.001));
+    }
+    final lead = lines.singleWhere(
+      (line) => (line.right - planet.dx).abs() < 0.001 && line.width > 0,
+    );
+    expect(
+      lead,
+      rectMoreOrLessEquals(Rect.fromPoints(cross, planet), epsilon: 0.001),
     );
 
     await tester.runAsync(() async {

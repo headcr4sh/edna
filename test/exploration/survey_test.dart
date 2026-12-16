@@ -1838,7 +1838,7 @@ void main() {
       },
     );
 
-    testWidgets('mixed barycentres branch through lines alone', (tester) async {
+    testWidgets('only the stellar branch starts at a cross', (tester) async {
       const survey = SystemSurvey(
         system: _sys,
         address: _address,
@@ -1919,11 +1919,22 @@ void main() {
       final stellarJunction = lines
           .singleWhere(
             (line) =>
-                line.$1.dx < axis('star', 1).dx &&
+                (line.$1.dx - axis('star', 1).dx).abs() < 0.001 &&
                 (line.$1.dy - axis('planet', 10).dy).abs() < 0.001 &&
                 line.$2.dx > axis('star', 1).dx,
           )
           .$1;
+      final diagonals = lines.where((line) {
+        final delta = line.$2 - line.$1;
+        return (delta.dx.abs() - delta.dy.abs()).abs() < 0.001;
+      });
+      expect(diagonals, hasLength(2));
+      for (final (start, end) in diagonals) {
+        expect(
+          (start + end) / 2,
+          offsetMoreOrLessEquals(stellarJunction, epsilon: 0.001),
+        );
+      }
       final planetaryJunction = lines
           .singleWhere(
             (line) => (line.$2 - axis('planet', 12)).distance < 0.001,
