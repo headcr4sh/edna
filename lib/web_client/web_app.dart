@@ -347,11 +347,11 @@ class _WebShellState extends State<WebShell> {
     SessionStorage().addListener(_check);
     pageRequest.addListener(_onPageRequest);
     clientDisplay.addListener(_onClientDisplay);
+    serverDisplay.addListener(_rememberDisplay);
     // Pinned as remembered from the start, see `main`.
     _selected = navPageId(
       clientDisplay.value.constrain(_selected, _sectionMemory),
     );
-    applyClientOrientation(clientDisplay.value.orientation);
     // Follows the browser in and out of fullscreen, see `FullscreenButton`.
     FullscreenKey.install();
   }
@@ -365,16 +365,19 @@ class _WebShellState extends State<WebShell> {
     if (clientDisplay.value.allows(page)) setState(() => _selected = page);
   }
 
-  /// The server chose what this browser shows, see [ClientDisplay]: it goes
-  /// there, holds the screen as told, and remembers it for its next start.
+  /// What this browser shows changed, see [ClientDisplay]: it goes there and
+  /// remembers it for its next start.
   void _onClientDisplay() {
+    _rememberDisplay();
     final display = clientDisplay.value;
-    applyClientOrientation(display.orientation);
-    EdnaAppSettings().rememberedDisplay = rememberDisplay(display, webServer);
     if (!mounted) return;
     final page = navPageId(display.constrain(_selected, _sectionMemory));
     if (page != _selected) _select(page);
   }
+
+  /// Remembers what this browser shows and what its server suggested.
+  void _rememberDisplay() =>
+      EdnaAppSettings().rememberedDisplay = rememberDisplay(webServer);
 
   @override
   void dispose() {
@@ -382,6 +385,7 @@ class _WebShellState extends State<WebShell> {
     SessionStorage().removeListener(_check);
     pageRequest.removeListener(_onPageRequest);
     clientDisplay.removeListener(_onClientDisplay);
+    serverDisplay.removeListener(_rememberDisplay);
     FullscreenKey.uninstall();
     super.dispose();
   }

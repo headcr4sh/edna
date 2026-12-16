@@ -1,33 +1,20 @@
-import 'dart:async' show unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/nav_structure.dart';
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, ValueNotifier, defaultTargetPlatform, kIsWeb;
-import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
+import 'package:flutter/foundation.dart' show ValueNotifier;
 
-/// How a client holds its screen, as its server chose, see [ClientDisplay].
-enum ClientOrientation {
-  /// The device decides.
-  auto,
-  portrait,
-  landscape,
-}
-
-/// What a paired client shows, as chosen on its server: the whole app, the
-/// pages of one [section] (without the side navigation) or a single [page]
-/// (without any navigation); and how the screen is held, [orientation].
+/// What a paired client shows: the whole app, the pages of one [section]
+/// (without the side navigation) or a single [page] (without any
+/// navigation). The client decides, see [clientDisplay]; its server may
+/// suggest, see [followServerDisplay].
 ///
 /// The preferences and the information of the client stay reachable whatever
 /// is chosen: they are not pages of the navigation and cannot be pinned.
 final class ClientDisplay {
-  const ClientDisplay({
-    this.section,
-    this.page,
-    this.orientation = ClientOrientation.auto,
-  }) : assert(section == null || page == null);
+  const ClientDisplay({this.section, this.page})
+    : assert(section == null || page == null);
 
-  /// The whole app, held as the device likes.
+  /// The whole app.
   static const ClientDisplay standard = ClientDisplay();
 
   /// The section the client is pinned to, `null` if none.
@@ -35,8 +22,6 @@ final class ClientDisplay {
 
   /// The page the client is pinned to, `null` if none; one of [navItems].
   final String? page;
-
-  final ClientOrientation orientation;
 
   bool get isPinned => section != null || page != null;
 
@@ -64,13 +49,9 @@ final class ClientDisplay {
   bool allows(final String target) =>
       page == null && (section == null || navSectionOf(target) == section);
 
-  ClientDisplay withOrientation(final ClientOrientation orientation) =>
-      ClientDisplay(section: section, page: page, orientation: orientation);
-
   Map<String, Object?> toJson() => {
     if (section != null) 'section': section!.name,
     if (page != null) 'page': page,
-    if (orientation != ClientOrientation.auto) 'orientation': orientation.name,
   };
 
   /// Reads [json]: what is not understood - a page of another version, say -
@@ -83,76 +64,70 @@ final class ClientDisplay {
         section == null && page is String && navSectionOf(page) != null
         ? page
         : null;
-    return ClientDisplay(
-      section: section,
-      page: pinnedPage,
-      orientation:
-          ClientOrientation.values.asNameMap()[json['orientation']] ??
-          ClientOrientation.auto,
-    );
+    return ClientDisplay(section: section, page: pinnedPage);
   }
 
   @override
   bool operator ==(final Object other) =>
-      other is ClientDisplay &&
-      other.section == section &&
-      other.page == page &&
-      other.orientation == orientation;
+      other is ClientDisplay && other.section == section && other.page == page;
 
   @override
-  int get hashCode => Object.hash(section, page, orientation);
+  int get hashCode => Object.hash(section, page);
 
   @override
   String toString() => 'ClientDisplay(${jsonEncode(toJson())})';
 }
 
-/// What this client shows, as its server told last; [ClientDisplay.standard]
-/// on a server and on clients whose server never told.
+/// What this client shows: chosen in its preferences, or suggested by its
+/// server, see [followServerDisplay]; [ClientDisplay.standard] on a server.
 final ValueNotifier<ClientDisplay> clientDisplay = ValueNotifier(
   ClientDisplay.standard,
 );
+
+/// What the server of this client suggested last, see [followServerDisplay].
+final ValueNotifier<ClientDisplay> serverDisplay = ValueNotifier(
+  ClientDisplay.standard,
+);
+
+/// Shows what the server suggests, if it suggests something new: a server
+/// tells its suggestion on every connect, and the player's own choice in
+/// the preferences stays until the server changes its mind.
+void followServerDisplay(final ClientDisplay suggested) {
+  if (suggested == serverDisplay.value) return;
+  serverDisplay.value = suggested;
+  clientDisplay.value = suggested;
+}
 
 /// The server a browser remembers its [ClientDisplay] of: the one it was
 /// loaded from, see [rememberDisplay].
 const String webServer = 'web';
 
-/// Reads what [rememberDisplay] wrote for [server]: a pinned client stays
-/// pinned from its start on, not only once its server answered.
-ClientDisplay rememberedDisplay(final String? text, final String server) {
-  if (text == null) return ClientDisplay.standard;
+/// Restores [clientDisplay] and [serverDisplay] as [rememberDisplay] wrote
+/// them for [server]: a pinned client stays pinned from its start on, not
+/// only once its server answered. Without a text for [server], both are
+/// [ClientDisplay.standard].
+void restoreDisplay(final String? text, final String server) {
+  var shown = ClientDisplay.standard;
+  var suggested = ClientDisplay.standard;
   try {
-    final json = jsonDecode(text);
-    return json is Map && json['server'] == server
-        ? ClientDisplay.fromJson(json)
-        : ClientDisplay.standard;
+    final json = text == null ? null : jsonDecode(text);
+    if (json is Map && json['server'] == server) {
+      shown = ClientDisplay.fromJson(json);
+      // Written before the client chose for itself: as suggested.
+      suggested = json.containsKey('suggested')
+          ? ClientDisplay.fromJson(json['suggested'])
+          : shown;
+    }
   } on FormatException {
-    return ClientDisplay.standard;
+    // Shows the whole app.
   }
+  serverDisplay.value = suggested;
+  clientDisplay.value = shown;
 }
 
-/// The text [rememberedDisplay] reads [display] of [server] from.
-String rememberDisplay(final ClientDisplay display, final String server) =>
-    jsonEncode({'server': server, ...display.toJson()});
-
-/// Holds the screen as [orientation] says; phones, tablets and browsers only
-/// (a browser only while in fullscreen): desktop windows have no orientation.
-void applyClientOrientation(final ClientOrientation orientation) {
-  if (!kIsWeb &&
-      defaultTargetPlatform != TargetPlatform.android &&
-      defaultTargetPlatform != TargetPlatform.iOS) {
-    return;
-  }
-  unawaited(
-    SystemChrome.setPreferredOrientations(switch (orientation) {
-      ClientOrientation.auto => const [],
-      ClientOrientation.portrait => const [
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-      ],
-      ClientOrientation.landscape => const [
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ],
-    }),
-  );
-}
+/// The text [restoreDisplay] reads the displays of [server] from.
+String rememberDisplay(final String server) => jsonEncode({
+  'server': server,
+  ...clientDisplay.value.toJson(),
+  'suggested': serverDisplay.value.toJson(),
+});

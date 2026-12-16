@@ -94,7 +94,8 @@ final class CatalogueGzip {
   CatalogueGzip(GzipPoint? point)
     : offset = point?.offset ?? 0,
       _length = point?.length ?? 0,
-      _crc = point?.crc {
+      _crc = point?.crc ?? 0,
+      _resumed = point != null {
     try {
       _check(
         _init(_z, point == null ? 31 : -15, _version(), sizeOf<_Stream>()),
@@ -117,7 +118,10 @@ final class CatalogueGzip {
   final _sizeOut = calloc<UnsignedInt>();
   int offset;
   int _length;
-  int? _crc;
+  // Kept here, not read from the stream's adler: zlib-ng, which replaces
+  // zlib on Fedora and others, updates that only at the end of the stream.
+  int _crc;
+  final bool _resumed;
   int _last = 0;
   bool _ended = false;
   final _trailer = BytesBuilder();
@@ -145,7 +149,7 @@ final class CatalogueGzip {
       offset: offset,
       bits: bits,
       value: _last >> (8 - bits),
-      crc: _crc ?? _z.ref.adler,
+      crc: _crc,
       length: _length,
       window: Uint8List.fromList(_out.asTypedList(_sizeOut.value)),
     );
@@ -176,14 +180,14 @@ final class CatalogueGzip {
           _check(status);
         }
         if (count != 0) {
-          if (_crc case final crc?) _crc = _crc32(crc, _out, count);
+          _crc = _crc32(_crc, _out, count);
           _length += count;
           yield _out.asTypedList(count);
         }
       } while (z.availIn > 0 && !_ended);
     }
     if (pos < bytes.length) {
-      if (_crc == null || _trailer.length + bytes.length - pos > 8) {
+      if (!_resumed || _trailer.length + bytes.length - pos > 8) {
         throw const FormatException('Unexpected data after Spansh gzip stream');
       }
       _trailer.add(Uint8List.sublistView(bytes, pos));
@@ -194,10 +198,10 @@ final class CatalogueGzip {
     if (!_ended) throw const FormatException('Incomplete Spansh gzip stream');
     // zlib verifies the trailer on a fresh download. After a raw DEFLATE
     // restart, continue the saved checksum and check the same trailer here.
-    if (_crc case final crc?) {
+    if (_resumed) {
       final trailer = ByteData.sublistView(_trailer.takeBytes());
       if (trailer.lengthInBytes != 8 ||
-          trailer.getUint32(0, Endian.little) != crc ||
+          trailer.getUint32(0, Endian.little) != _crc ||
           trailer.getUint32(4, Endian.little) != (_length & 0xffffffff)) {
         throw const FormatException('Invalid resumed Spansh gzip checksum');
       }

@@ -382,7 +382,9 @@ _readDumpState(String path) {
           ? null
           : DateTime.parse(row['checked_at'] as String),
       legacy: legacy,
-      resume: saved == null
+      // Earlier builds on zlib-ng saved no checksum (0) with a point: such a
+      // download would fail at its end, so it starts over.
+      resume: saved == null || saved['crc'] == 0 && saved['length'] != 0
           ? null
           : (
               path: saved['path'] as String,

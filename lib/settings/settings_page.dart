@@ -33,6 +33,7 @@ import 'package:edna/network/pairing.dart' show serverConnectionIssue;
 import 'package:edna/network/service_health.dart' show ExternalService;
 import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
+import 'package:edna/network/client_display.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
@@ -692,6 +693,7 @@ class _SettingsPageState extends State<SettingsPage> {
               unawaited(browser.forget());
             },
           ),
+          _displayTile(),
         ],
       )
     else ...[
@@ -720,6 +722,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
+          if (_settings.mode == EdnaAppMode.client) _displayTile(),
         ],
       ),
       if (_settings.mode == EdnaAppMode.client)
@@ -762,6 +765,38 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
     ],
   ];
+
+  /// What this client shows, see [ClientDisplay]: its own choice; its
+  /// server may suggest another, see `followServerDisplay`.
+  Widget _displayTile() => ValueListenableBuilder(
+    valueListenable: clientDisplay,
+    builder: (final context, final display, _) => _SettingTile(
+      key: const ValueKey('client-display'),
+      leading: const Icon(Icons.phonelink_setup),
+      title: tr('What this device shows'),
+      description: Text(
+        '${tr('Pinned to a section, the device shows only its pages; '
+        'pinned to a page, it shows no navigation at all. Its '
+        'preferences and its information stay reachable.')} '
+        '${tr('The server may suggest another choice; this device follows '
+        'it when the suggestion changes.')}',
+      ),
+      trailingWidth: 248,
+      trailing: _PreferenceDropdown<ClientDisplay>(
+        value: display,
+        onChanged: (final chosen) {
+          if (chosen != null) clientDisplay.value = chosen;
+        },
+        items: [
+          for (final option in clientDisplayChoices)
+            DropdownMenuItem(
+              value: option,
+              child: Text(describePin(option), overflow: TextOverflow.ellipsis),
+            ),
+        ],
+      ),
+    ),
+  );
 
   List<Widget> _frontierPanels() => [
     const _NoCredentialStore(),

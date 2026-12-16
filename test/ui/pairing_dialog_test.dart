@@ -41,7 +41,7 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the server chooses what a paired client shows', (tester) async {
+  testWidgets('the server suggests what a paired client shows', (tester) async {
     mockPreferences({});
     await tester.runAsync(() async {
       await EdnaTrust().initialize();
@@ -62,15 +62,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(display(), const ClientDisplay(page: 'missions'));
 
-    await tester.tap(find.text('Landscape'));
-    await tester.pumpAndSettle();
-    expect(
-      display(),
-      const ClientDisplay(
-        page: 'missions',
-        orientation: ClientOrientation.landscape,
-      ),
-    );
     expect(find.text('CMDR › Missions'), findsOneWidget);
   });
 }
