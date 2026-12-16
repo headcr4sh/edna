@@ -1577,10 +1577,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       tr(
                         'Point at a callout to find its control on the drawing. '
                         'Choose the colours of the lights, the brightness of the '
-                        'display and whether the ministick moves the pointer. In '
-                        'combat mode the buttons light red, and they flash red in '
-                        'danger. When E.D.N.A. lets go of the X52, its buttons and '
-                        'its display light as after power-on.',
+                        'display and whether the ministick moves the pointer. '
+                        'The timer sets how long the backlight stays on after '
+                        'each text change. In combat mode the buttons light red, '
+                        'and they flash red in danger.',
                       ),
                     ),
                   ),

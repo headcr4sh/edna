@@ -420,8 +420,10 @@ const Map<String, String> deSettings = {
   // The lights of the X52.
   'Lights, display and ministick': 'Beleuchtung, Display und Ministick',
   'Set up on the drawing': 'Auf der Zeichnung einstellen',
-  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. In combat mode the buttons light red, and they flash red in danger. When E.D.N.A. lets go of the X52, its buttons and its display light as after power-on.':
-      'Zeige auf eine Beschriftung, um ihr Bedienelement in der Zeichnung zu finden. Wähle die Farben der Beleuchtung, die Helligkeit des Displays und ob der Ministick den Mauszeiger bewegt. Im Kampfmodus leuchten die Tasten rot, bei Gefahr blinken sie rot. Gibt E.D.N.A. den X52 frei, leuchten seine Tasten und sein Display wie nach dem Einschalten.',
+  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger.':
+      'Zeige auf eine Beschriftung, um ihr Bedienelement in der Zeichnung zu finden. Wähle die Farben der Beleuchtung, die Helligkeit des Displays und ob der Ministick den Mauszeiger bewegt. Mit dem Timer stellst du ein, wie lange die Displaybeleuchtung nach jeder Textänderung anbleibt. Im Kampfmodus leuchten die Tasten rot, bei Gefahr blinken sie rot.',
+  'Backlight always on': 'Beleuchtung immer an',
+  'Backlight off after {seconds} s': 'Beleuchtung aus nach {seconds} s',
   'Ministick as mouse': 'Ministick als Maus',
   'Display': 'Display',
   'No access': 'Kein Zugriff',

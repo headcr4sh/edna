@@ -425,8 +425,10 @@ const Map<String, String> esSettings = {
   // The lights of the X52.
   'Lights, display and ministick': 'Luces, pantalla y ministick',
   'Set up on the drawing': 'Ajustes en el dibujo',
-  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. In combat mode the buttons light red, and they flash red in danger. When E.D.N.A. lets go of the X52, its buttons and its display light as after power-on.':
-      'Señala una etiqueta para encontrar su control en el dibujo. Elige los colores de las luces, el brillo de la pantalla y si el ministick mueve el puntero. En modo combate los botones se iluminan en rojo y parpadean en rojo ante el peligro. Cuando E.D.N.A. suelta el X52, sus botones y su pantalla se iluminan como tras el encendido.',
+  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger.':
+      'Señala una etiqueta para encontrar su control en el dibujo. Elige los colores de las luces, el brillo de la pantalla y si el ministick mueve el puntero. El temporizador determina cuánto tiempo sigue iluminada la pantalla tras cada cambio de texto. En modo combate los botones se iluminan en rojo y parpadean en rojo ante el peligro.',
+  'Backlight always on': 'Luz siempre encendida',
+  'Backlight off after {seconds} s': 'Apagado tras {seconds} s',
   'Ministick as mouse': 'Ministick como ratón',
   'Display': 'Pantalla',
   'No access': 'Sin acceso',

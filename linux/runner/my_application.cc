@@ -172,9 +172,8 @@ static gboolean quit_timeout_cb(gpointer user_data) {
   return G_SOURCE_REMOVE;
 }
 
-// Quits once the app has let go of the devices it drives (the X52 resets its
-// display and lights: "quitting" in lib/app.dart), or after two seconds if it
-// does not answer.
+// Wait for Dart to save the window state and release the X52, or quit after
+// two seconds if it does not answer.
 static void request_quit(GApplication* application) {
   FlMethodChannel* channel = window_channel(application);
   if (channel == nullptr) return g_application_quit(application);

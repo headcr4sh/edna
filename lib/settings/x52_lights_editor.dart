@@ -2,7 +2,12 @@ import 'dart:math' as math;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/input/x52_display.dart'
-    show X52Colour, X52Light, X52Status, x52MaxBrightness;
+    show
+        X52Colour,
+        X52Light,
+        X52Status,
+        x52MaxBacklightTimeout,
+        x52MaxBrightness;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
@@ -17,7 +22,7 @@ const Size _pictureSize = Size(928, 1075);
 
 /// A control of the X52 Pro with something to set, and where it is on
 /// [x52Picture], in its pixels; on the [stick], else on the throttle. The
-/// colour of its [light], if it has one; else the brightness of the display
+/// colour of its [light], if it has one; else the backlight of the display
 /// (`mfd`) or the ministick as a mouse (`ministick`).
 class X52Control {
   const X52Control(this.id, this.at, {required this.stick, this.light});
@@ -26,6 +31,9 @@ class X52Control {
   final Offset at;
   final bool stick;
   final X52Light? light;
+
+  /// The display has a second slider and its label.
+  double get _height => id == 'mfd' ? 118 : 66;
 
   String get label => switch (id) {
     'fire' => tr('Fire button'),
@@ -91,8 +99,6 @@ final Rect _picture = Rect.fromLTWH(
 Offset _onCard(final X52Control control) =>
     _picture.topLeft + control.at * _pictureScale;
 
-const double _height = 66;
-
 /// The callouts of one side of the card, top to bottom, each as near to
 /// the height of its control as the others leave room for.
 Map<String, Rect> _layout(
@@ -104,20 +110,20 @@ Map<String, Rect> _layout(
   final tops = <double>[];
   var next = _margin;
   for (final control in sorted) {
-    final top = math.max(next, _onCard(control).dy - _height / 2);
+    final top = math.max(next, _onCard(control).dy - control._height / 2);
     tops.add(top);
-    next = top + _height + _gap;
+    next = top + control._height + _gap;
   }
   // Too low at the end: moved up as far as needed.
   var limit = _card.height - _margin;
   for (var i = sorted.length - 1; i >= 0; i--) {
-    tops[i] = math.min(tops[i], limit - _height);
+    tops[i] = math.min(tops[i], limit - sorted[i]._height);
     limit = tops[i] - _gap;
   }
   final x = left ? _margin : _card.width - _margin - _calloutWidth;
   return {
     for (var i = 0; i < sorted.length; i++)
-      sorted[i].id: Rect.fromLTWH(x, tops[i], _calloutWidth, _height),
+      sorted[i].id: Rect.fromLTWH(x, tops[i], _calloutWidth, sorted[i]._height),
   };
 }
 
@@ -312,7 +318,7 @@ class _Callout extends StatelessWidget {
                 ),
               ),
               if (control.id == 'mfd')
-                _Brightness(onEnter: onEnter, onExit: onExit)
+                _Backlight(onEnter: onEnter, onExit: onExit)
               else if (control.id == 'ministick')
                 _MouseMode(onEnter: onEnter, onExit: onExit)
               else if (light != null)
@@ -340,34 +346,69 @@ class _Callout extends StatelessWidget {
   }
 }
 
-/// The brightness of the display: a slider, its value in its label.
-class _Brightness extends StatelessWidget {
-  const _Brightness({required this.onEnter, required this.onExit});
+/// How bright the display is and how long it stays lit after a text change.
+class _Backlight extends StatelessWidget {
+  const _Backlight({required this.onEnter, required this.onExit});
 
   final VoidCallback onEnter, onExit;
 
+  Widget _slider(final IconData icon, final Slider slider) => SizedBox(
+    height: 32,
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: EdnaTheme.label),
+        Expanded(child: slider),
+      ],
+    ),
+  );
+
+  String _timeout(final double value) => value.round() == 0
+      ? tr('Backlight always on')
+      : tr('Backlight off after {seconds} s', {'seconds': value.round()});
+
   @override
   Widget build(final BuildContext context) {
-    final brightness = EdnaAppSettings().x52Brightness;
-    return SizedBox(
-      height: 32,
-      child: Row(
+    final settings = EdnaAppSettings();
+    final brightness = settings.x52Brightness;
+    final timeout = settings.x52BacklightTimeout.toDouble();
+    return Focus(
+      onFocusChange: (final on) => on ? onEnter() : onExit(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.brightness_6_outlined, size: 18, color: EdnaTheme.label),
-          Expanded(
-            child: Focus(
-              onFocusChange: (final on) => on ? onEnter() : onExit(),
-              child: Slider(
-                key: const ValueKey('x52-brightness'),
-                value: brightness.toDouble(),
-                max: x52MaxBrightness.toDouble(),
-                divisions: 16,
-                label: '${(brightness * 100 / x52MaxBrightness).round()} %',
-                onChangeStart: (_) => onEnter(),
-                onChanged: (final value) =>
-                    EdnaAppSettings().x52Brightness = value.round(),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
+          _slider(
+            Icons.brightness_6_outlined,
+            Slider(
+              key: const ValueKey('x52-brightness'),
+              value: brightness.toDouble(),
+              max: x52MaxBrightness.toDouble(),
+              divisions: 16,
+              label: '${(brightness * 100 / x52MaxBrightness).round()} %',
+              onChangeStart: (_) => onEnter(),
+              onChanged: (final value) =>
+                  settings.x52Brightness = value.round(),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _timeout(timeout),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          _slider(
+            Icons.timer_outlined,
+            Slider(
+              key: const ValueKey('x52-backlight-timeout'),
+              value: timeout,
+              max: x52MaxBacklightTimeout.toDouble(),
+              divisions: x52MaxBacklightTimeout,
+              semanticFormatterCallback: _timeout,
+              onChangeStart: (_) => onEnter(),
+              onChanged: (final value) =>
+                  settings.x52BacklightTimeout = value.round(),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
           ),
         ],

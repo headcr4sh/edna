@@ -385,8 +385,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     }
   }
 
-  /// E.D.N.A. quits: the X52 is left without text and lit as after
-  /// power-on, its ministick no mouse. The runner says so ("quitting") for `edna --quit` and signals.
+  /// Clear the X52 text and release the ministick without changing the
+  /// button lights. The runner also calls this for `edna --quit` and signals.
   void _releaseDevices() {
     X52Display.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);

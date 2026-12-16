@@ -411,8 +411,10 @@ const Map<String, String> itSettings = {
   // The lights of the X52.
   'Lights, display and ministick': 'Luci, display e ministick',
   'Set up on the drawing': 'Impostazioni sul disegno',
-  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. In combat mode the buttons light red, and they flash red in danger. When E.D.N.A. lets go of the X52, its buttons and its display light as after power-on.':
-      'Punta un\'etichetta per trovare il suo comando sul disegno. Scegli i colori delle luci, la luminosità del display e se il ministick muove il puntatore. In modalità combattimento i pulsanti si illuminano di rosso e lampeggiano di rosso in caso di pericolo. Quando E.D.N.A. rilascia l\'X52, i suoi pulsanti e il suo display si illuminano come dopo l\'accensione.',
+  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger.':
+      'Punta un’etichetta per trovare il suo comando sul disegno. Scegli i colori delle luci, la luminosità del display e se il ministick muove il puntatore. Il timer stabilisce quanto a lungo la retroilluminazione rimane accesa dopo ogni modifica del testo. In modalità combattimento i pulsanti si illuminano di rosso e lampeggiano di rosso in caso di pericolo.',
+  'Backlight always on': 'Luce sempre accesa',
+  'Backlight off after {seconds} s': 'Luce spenta dopo {seconds} s',
   'Ministick as mouse': 'Ministick come mouse',
   'Display': 'Display',
   'No access': 'Nessun accesso',

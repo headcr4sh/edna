@@ -23,10 +23,8 @@ import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 /// which keeps working as a joystick. On Windows the Logitech driver owns
 /// the device; E.D.N.A. does not drive it there.
 ///
-/// The stick cannot be asked which colours its buttons have: when E.D.N.A.
-/// lets go of it, they get the colours they have after power-on, see
-/// [X52Light.powerOn]; while it drives them, those the player chose, see
-/// `EdnaAppSettings.x52Colours`.
+/// The button lights keep their last state when E.D.N.A. releases the stick.
+/// The MFD backlight has its own brightness and optional timeout.
 class X52Display extends ChangeNotifier {
   X52Display({
     final X52Open? open,
@@ -36,6 +34,7 @@ class X52Display extends ChangeNotifier {
     final ShipLoadout? Function()? ship,
     final Map<X52Light, X52Colour> Function()? colours,
     final int Function()? brightness,
+    final int Function()? backlightTimeout,
     final Listenable? changes,
     this.retry = const Duration(seconds: 5),
     this.messageFor = const Duration(seconds: 10),
@@ -47,6 +46,8 @@ class X52Display extends ChangeNotifier {
        _ship = ship ?? _currentShip,
        _colours = colours ?? (() => EdnaAppSettings().x52Colours),
        _brightness = brightness ?? (() => EdnaAppSettings().x52Brightness),
+       _backlightTimeout =
+           backlightTimeout ?? (() => EdnaAppSettings().x52BacklightTimeout),
        _changes =
            changes ??
            Listenable.merge([
@@ -73,6 +74,7 @@ class X52Display extends ChangeNotifier {
   final ShipLoadout? Function() _ship;
   final Map<X52Light, X52Colour> Function() _colours;
   final int Function() _brightness;
+  final int Function() _backlightTimeout;
   final Listenable _changes;
 
   /// The ship flown, once the journal was read: the switches while it is
@@ -97,6 +99,10 @@ class X52Display extends ChangeNotifier {
   Timer? _retryTimer, _watchTimer, _messageTimer, _flashTimer;
   bool _enabled = false, _welcomed = false;
 
+  Timer? _backlightTimer;
+  int _timeoutSeconds = 0;
+  int? _sentBrightness;
+
   /// How the buttons were last lit, and the requests which did it; `null`
   /// where unknown.
   X52Lights? _lit;
@@ -119,9 +125,8 @@ class X52Display extends ChangeNotifier {
   String? get detail => _detail;
   String? _detail;
 
-  /// Shows the greeting, the current system and danger if [enabled]; lets go
-  /// of the stick otherwise, with its display cleared and its buttons lit as
-  /// normal.
+  /// Shows the greeting, the current system and danger if [enabled]. Otherwise
+  /// clear the display and release the stick without touching the button LEDs.
   void configure({required final bool enabled}) {
     if (enabled == _enabled) return;
     _enabled = enabled;
@@ -135,11 +140,11 @@ class X52Display extends ChangeNotifier {
       _messageTimer?.cancel();
       _messageTimer = null;
       _message = null;
-      _stopFlashing();
-      _light(X52Lights.normal, powerOn: true);
       for (var line = 1; line <= 3; line++) {
         _write(line, '');
       }
+      // No timer will remain to turn off an empty display.
+      if (_backlightTimer != null) _setBacklight(0);
       _disconnect(X52Status.off);
     }
   }
@@ -193,6 +198,7 @@ class X52Display extends ChangeNotifier {
   }
 
   void _update() {
+    if (_device == null) return;
     final ship = _ship();
     final last = _lastShip;
     _lastShip = ship;
@@ -208,9 +214,13 @@ class X52Display extends ChangeNotifier {
       );
     }
     final lines = _message?.call() ?? x52Wrap(_system() ?? '');
+    var changed = false;
     for (var line = 1; line <= 3; line++) {
-      _write(line, lines[line - 1]);
+      if (_write(line, lines[line - 1])) changed = true;
     }
+    if (_device == null) return;
+    _updateBacklight(textChanged: changed);
+    if (_device == null) return;
     if (!_danger()) {
       _stopFlashing();
       _light(_lights());
@@ -232,25 +242,48 @@ class X52Display extends ChangeNotifier {
     _flashTimer = null;
   }
 
-  /// Lights the buttons as [lights] says, in the colours the player chose,
-  /// and the display as bright as they chose; or, if [powerOn], as after
-  /// power-on. Unless they are lit so already.
-  void _light(final X52Lights lights, {final bool powerOn = false}) {
-    final commands = x52LightCommands(
-      lights,
-      colours: powerOn ? const {} : _colours(),
-      brightness: powerOn ? x52MaxBrightness : _brightness(),
-    );
+  /// Lights the buttons in the colours the player chose.
+  void _light(final X52Lights lights) {
+    final commands = x52LightCommands(lights, colours: _colours());
     if (listEquals(commands, _litBy) || !_send(commands)) return;
     _lit = lights;
     _litBy = commands;
   }
 
-  /// Writes [text] to [line] unless it is there already.
-  void _write(final int line, final String text) {
+  /// Whether this actually changed a line on the display.
+  bool _write(final int line, final String text) {
     final shown = x52Text(text);
-    if (_device == null || _shown[line - 1] == shown) return;
-    if (_send(x52LineCommands(line, shown))) _shown[line - 1] = shown;
+    if (_shown[line - 1] == shown || !_send(x52LineCommands(line, shown))) {
+      return false;
+    }
+    _shown[line - 1] = shown;
+    return true;
+  }
+
+  /// Only a new message wakes a timed-out display. Unrelated game and HUD
+  /// updates never extend the countdown. Zero restores continuous lighting.
+  void _updateBacklight({required final bool textChanged}) {
+    final seconds = _backlightTimeout();
+    if (textChanged || seconds != _timeoutSeconds) {
+      final awake = _timeoutSeconds == 0 || _backlightTimer != null;
+      _timeoutSeconds = seconds;
+      _backlightTimer?.cancel();
+      _backlightTimer = null;
+      if (seconds > 0 && (textChanged || awake)) {
+        _backlightTimer = Timer(Duration(seconds: seconds), () {
+          _backlightTimer = null;
+          _setBacklight(0);
+        });
+      }
+    }
+    if (seconds == 0 || _backlightTimer != null) _setBacklight(_brightness());
+  }
+
+  void _setBacklight(final int brightness) {
+    final value = brightness.clamp(0, x52MaxBrightness);
+    if (value != _sentBrightness && _send([(0xb1, value)])) {
+      _sentBrightness = value;
+    }
   }
 
   /// Sends [commands] to the stick, if there is one. Returns whether they all
@@ -272,6 +305,10 @@ class X52Display extends ChangeNotifier {
   }
 
   void _disconnect(final X52Status status, [final String? detail]) {
+    _stopFlashing();
+    _backlightTimer?.cancel();
+    _backlightTimer = null;
+    _sentBrightness = null;
     _watchTimer?.cancel();
     _watchTimer = null;
     _device?.close();
@@ -485,16 +522,17 @@ enum X52Colour { off, on, green, amber, red }
 /// most libx52 allows; 0 is dark.
 const int x52MaxBrightness = 128;
 
+/// Longest selectable MFD backlight timeout, in seconds.
+const int x52MaxBacklightTimeout = 120;
+
 /// The vendor requests (index, value) which light the buttons as [lights]
 /// says, in [colours] where it leaves them theirs (the colour after
 /// power-on where [colours] has none): index `0xb8`, the bit of the light
-/// in the high byte, 1 for on in the low byte. And the display at
-/// [brightness] (index `0xb1`, 0 to [x52MaxBrightness]) whatever [lights]
-/// says: it does not flash. And every LED at full brightness (index `0xb2`).
+/// in the high byte, 1 for on in the low byte. Every button LED runs at
+/// full brightness (index `0xb2`), independently of the MFD (index `0xb1`).
 List<(int, int)> x52LightCommands(
   final X52Lights lights, {
   final Map<X52Light, X52Colour> colours = const {},
-  final int brightness = x52MaxBrightness,
 }) {
   (int, int) led(final int bit, final bool on) =>
       (0xb8, (on ? 1 : 0) | bit << 8);
@@ -520,7 +558,6 @@ List<(int, int)> x52LightCommands(
           ],
           final colour => [led(light.bit, colour != X52Colour.off)],
         },
-    (0xb1, brightness.clamp(0, x52MaxBrightness)),
     // The LEDs at full brightness: after power-on the throttle's stay dark
     // until this is sent, whatever their bits say (see gx52's protocol.md).
     (0xb2, x52MaxBrightness),

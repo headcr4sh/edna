@@ -110,14 +110,11 @@ void main() {
       expect(x52LightCommands(X52Lights.off).first, (0xb8, 0x0100));
     });
 
-    test('lights the display as bright as chosen; it does not flash', () {
-      int mfd(final List<(int, int)> sent) =>
-          sent.lastWhere((final c) => c.$1 == 0xb1).$2;
+    test('button commands leave the display backlight alone', () {
       for (final lights in X52Lights.values) {
-        expect(mfd(x52LightCommands(lights)), x52MaxBrightness);
-        expect(mfd(x52LightCommands(lights, brightness: 40)), 40);
-        expect(mfd(x52LightCommands(lights, brightness: 0)), 0);
-        expect(mfd(x52LightCommands(lights, brightness: 999)), 128);
+        final commands = x52LightCommands(lights);
+        expect(commands.any((c) => c.$1 == 0xb1), isFalse);
+        expect(commands.last, (0xb2, x52MaxBrightness));
       }
     });
 
@@ -147,7 +144,14 @@ void main() {
     late ValueNotifier<String?> system;
     late ValueNotifier<bool> danger;
     late ValueNotifier<X52Lights> hud;
+    late ValueNotifier<int> timeout;
+    late ValueNotifier<int> brightness;
     late List<X52Status> opens;
+
+    List<int> backlight() => [
+      for (final (index, value) in device.sent)
+        if (index == 0xb1) value,
+    ];
 
     X52Display display() => X52Display(
       open: () {
@@ -161,7 +165,9 @@ void main() {
       system: () => system.value,
       danger: () => danger.value,
       lights: () => hud.value,
-      changes: Listenable.merge([system, danger, hud]),
+      brightness: () => brightness.value,
+      backlightTimeout: () => timeout.value,
+      changes: Listenable.merge([system, danger, hud, brightness, timeout]),
       retry: const Duration(milliseconds: 10),
       messageFor: Duration.zero,
     );
@@ -171,6 +177,8 @@ void main() {
       system = ValueNotifier('Diso');
       danger = ValueNotifier(false);
       hud = ValueNotifier(X52Lights.normal);
+      timeout = ValueNotifier(0);
+      brightness = ValueNotifier(x52MaxBrightness);
       opens = [];
     });
 
@@ -181,15 +189,20 @@ void main() {
           system: () => system.value,
           danger: () => false,
           lights: () => X52Lights.normal,
+          backlightTimeout: () => 3,
           changes: system,
         )..configure(enabled: true);
         final version = _lines(device.sent)[1];
         expect(_lines(device.sent), ['E.D.N.A.', version, '>> o7 CMDR']);
         expect(version, startsWith('v'));
+        async.elapse(const Duration(seconds: 3));
+        expect(backlight().last, 0);
         system.value = 'Lave';
         expect(_line1(device.sent), 'E.D.N.A.');
-        async.elapse(const Duration(seconds: 10));
+        expect(backlight().last, 0, reason: 'the greeting is still showing');
+        async.elapse(const Duration(seconds: 7));
         expect(_lines(device.sent), ['Lave', '', '']);
+        expect(backlight().last, x52MaxBrightness);
         x52
           ..configure(enabled: false)
           ..configure(enabled: true);
@@ -280,11 +293,11 @@ void main() {
         expect(_lit(device.sent), _normal, reason: 'analysis');
         hud.value = X52Lights.red;
         x52.configure(enabled: false);
-        expect(_lit(device.sent), _normal, reason: 'let go');
+        expect(_lit(device.sent), {..._red, 0x01, 0x14}, reason: 'let go');
       });
     });
 
-    test('lights the buttons as chosen, as after power-on when let go', () {
+    test('keeps the chosen LED colours and brightness on release', () {
       final colours = ValueNotifier(<X52Light, X52Colour>{});
       final brightness = ValueNotifier(x52MaxBrightness);
       final x52 = X52Display(
@@ -311,13 +324,10 @@ void main() {
       expect(display(), (0xb1, 0), reason: 'the display dark');
       brightness.value = 64;
       expect(display(), (0xb1, 64), reason: 'half as bright');
-      expect(device.sent.last, (0xb2, 128), reason: 'the LEDs bright');
+      final before = device.sent.length;
       x52.configure(enabled: false);
-      expect(_lit(device.sent), _normal);
-      expect(device.sent.lastWhere((final c) => c.$1 == 0xb1), (
-        0xb1,
-        x52MaxBrightness,
-      ), reason: 'lit again when let go');
+      expect(device.sent.skip(before), [(0xd9, 0)], reason: 'clear text only');
+      expect(display(), (0xb1, 64));
     });
 
     test('stops flashing when the danger ends unannounced', () {
@@ -334,12 +344,90 @@ void main() {
       });
     });
 
-    test('lights the buttons as normal when turned off in danger', () {
-      final x52 = display()..configure(enabled: true);
-      danger.value = true;
-      x52.configure(enabled: false);
-      expect(_lit(device.sent), _normal);
-      expect(device.closed, isTrue);
+    test('stops flashing in place when turned off in danger', () {
+      fakeAsync((async) {
+        timeout.value = 2;
+        final x52 = display()..configure(enabled: true);
+        danger.value = true;
+        final before = device.sent.length;
+        x52.configure(enabled: false);
+        async.elapse(const Duration(seconds: 5));
+        expect(device.sent.skip(before), [(0xd9, 0), (0xb1, 0)]);
+        expect(_lit(device.sent), {..._red, 0x01, 0x14});
+        expect(device.closed, isTrue);
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
+    test('only changes to visible text wake or extend the backlight', () {
+      fakeAsync((async) {
+        timeout.value = 3;
+        brightness.value = 64;
+        final x52 = display()..configure(enabled: true);
+        expect(backlight(), [64]);
+        async.elapse(const Duration(seconds: 2));
+        system.value = 'Lyncis Sector KM-W c1-10';
+        async.elapse(const Duration(seconds: 2));
+        system.value = '  Lyncis Sector   KM-W c1-10 ';
+        hud.value = X52Lights.red;
+        danger.value = true;
+        async.elapse(const Duration(milliseconds: 999));
+        expect(backlight(), [64]);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(backlight(), [64, 0]);
+        async.elapse(const Duration(seconds: 2));
+        danger.value = false;
+        brightness.value = 80;
+        expect(backlight(), [64, 0], reason: 'still asleep');
+        system.value = 'Lyncis Sector KM-W c1-11';
+        expect(backlight(), [64, 0, 80], reason: 'only line two changed');
+        async.elapse(const Duration(seconds: 3));
+        expect(backlight(), [64, 0, 80, 0]);
+        expect(_lines(device.sent), ['Lyncis Sector', 'KM-W c1-11', '']);
+        x52.configure(enabled: false);
+      });
+    });
+
+    test('zero keeps the MFD on and cancels a running timeout', () {
+      fakeAsync((async) {
+        brightness.value = 999;
+        final x52 = display()..configure(enabled: true);
+        async.elapse(const Duration(seconds: 10));
+        expect(backlight(), [x52MaxBrightness]);
+        timeout.value = 2;
+        async.elapse(const Duration(seconds: 1));
+        timeout.value = 0;
+        async.elapse(const Duration(seconds: 5));
+        expect(backlight(), [x52MaxBrightness]);
+        timeout.value = 1;
+        async.elapse(const Duration(seconds: 1));
+        expect(backlight().last, 0);
+        timeout.value = 0;
+        expect(backlight().last, x52MaxBrightness);
+        brightness.value = 0;
+        system.value = 'Sol';
+        expect(backlight().last, 0, reason: 'respect zero brightness');
+        x52.configure(enabled: false);
+      });
+    });
+
+    test('a reconnected display gets its own countdown', () {
+      fakeAsync((async) {
+        timeout.value = 2;
+        final x52 = display()..configure(enabled: true);
+        async.elapse(const Duration(seconds: 1));
+        device.unplugged = true;
+        async.elapse(const Duration(milliseconds: 10));
+        expect(x52.status, X52Status.notFound);
+        device = _FakeX52();
+        async.elapse(const Duration(milliseconds: 10));
+        expect(x52.status, X52Status.ready);
+        async.elapse(const Duration(seconds: 1));
+        expect(backlight(), [x52MaxBrightness]);
+        async.elapse(const Duration(seconds: 1));
+        expect(backlight(), [x52MaxBrightness, 0]);
+        x52.configure(enabled: false);
+      });
     });
 
     test('shows the current system and follows it', () {

@@ -179,6 +179,21 @@ void main() {
       ]);
     });
 
+    test('the X52 backlight timeout survives a restart', () async {
+      final file = File(path.join(dir.path, 'preferences.json'));
+      Future<EdnaAppSettings> start() async {
+        debugPreferences = await FilePreferences.open(file);
+        forgetPreferences();
+        return EdnaAppSettings().initialize();
+      }
+
+      final settings = await start();
+      expect(settings.x52BacklightTimeout, 0);
+      settings.x52BacklightTimeout = 12;
+      await (await preferences()).setBool('input.x52Display', true);
+      expect((await start()).x52BacklightTimeout, 12);
+    });
+
     test('Galaxy Map options survive restart alongside the layers', () async {
       final file = File(path.join(dir.path, 'preferences.json'));
       Future<EdnaAppSettings> start() async {

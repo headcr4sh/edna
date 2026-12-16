@@ -9,7 +9,7 @@ import 'package:edna/exploration/survey_options.dart' show SurveyOptions;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
 import 'package:edna/input/x52_display.dart'
-    show X52Colour, X52Light, x52MaxBrightness;
+    show X52Colour, X52Light, x52MaxBacklightTimeout, x52MaxBrightness;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
@@ -30,6 +30,7 @@ const _appHudAmbientKey = 'app.hudAmbient';
 const _inputX52DisplayKey = 'input.x52Display';
 const _inputX52ColoursKey = 'input.x52Colours';
 const _inputX52BrightnessKey = 'input.x52Brightness';
+const _inputX52BacklightTimeoutKey = 'input.x52BacklightTimeout';
 const _inputX52MouseKey = 'input.x52Mouse';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
@@ -89,6 +90,7 @@ const settingsPreferenceKeys = {
   _inputX52DisplayKey,
   _inputX52ColoursKey,
   _inputX52BrightnessKey,
+  _inputX52BacklightTimeoutKey,
   _inputX52MouseKey,
   _convertScreenshotsKey,
   _screenshotFormatKey,
@@ -1074,6 +1076,20 @@ class EdnaAppSettings with ChangeNotifier {
   set x52Brightness(final int brightness) {
     if (!_isInitialized || brightness == x52Brightness) return;
     _save([_preferences.setInt(_inputX52BrightnessKey, brightness)]);
+  }
+
+  /// Seconds to keep the MFD lit after a text change. Zero keeps it lit.
+  int get x52BacklightTimeout => _isInitialized
+      ? (_preferences.getInt(_inputX52BacklightTimeoutKey) ?? 0).clamp(
+          0,
+          x52MaxBacklightTimeout,
+        )
+      : 0;
+
+  set x52BacklightTimeout(final int seconds) {
+    final value = seconds.clamp(0, x52MaxBacklightTimeout);
+    if (!_isInitialized || value == x52BacklightTimeout) return;
+    _save([_preferences.setInt(_inputX52BacklightTimeoutKey, value)]);
   }
 
   /// Whether the ministick of the X52 Pro moves the pointer, see `X52Mouse`.

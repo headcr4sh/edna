@@ -1,6 +1,6 @@
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/input/x52_display.dart'
-    show X52Colour, X52Light, x52MaxBrightness;
+    show X52Colour, X52Light, x52MaxBacklightTimeout, x52MaxBrightness;
 import 'package:edna/settings/x52_lights_editor.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
@@ -116,6 +116,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(EdnaAppSettings().x52Mouse, isTrue);
     expect(lit(tester, 'ministick'), isTrue);
+  });
+
+  testWidgets('the backlight timer counts seconds or stays on', (tester) async {
+    await pump(tester, width: 320);
+    final settings = EdnaAppSettings();
+    final timer = find.byKey(const ValueKey('x52-backlight-timeout'));
+    expect(tester.widget<Slider>(timer).divisions, x52MaxBacklightTimeout);
+    expect(settings.x52BacklightTimeout, 0);
+    expect(find.text('Backlight always on'), findsOneWidget);
+
+    await tester.tap(timer);
+    await tester.pumpAndSettle();
+    expect(lit(tester, 'mfd'), isTrue);
+    expect(settings.x52BacklightTimeout, 60);
+    expect(find.text('Backlight off after 60 s'), findsOneWidget);
+
+    await tester.drag(timer, const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(settings.x52BacklightTimeout, x52MaxBacklightTimeout);
+    await tester.drag(timer, const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(settings.x52BacklightTimeout, 0);
+    expect(find.text('Backlight always on'), findsOneWidget);
+    expect(settings.x52Brightness, x52MaxBrightness);
   });
 
   test('keeps only colours a light can have', () async {
