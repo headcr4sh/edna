@@ -207,7 +207,20 @@ final class BodyStore {
       }
     }
     final result = <SystemBody>[];
+    final belts = BeltScans();
     for (final row in rows) {
+      if (row['kind'] == _Kind.beltCluster.index) {
+        final ring = links[row['body_id']];
+        if (ring != null && ring.type == 'Ring') {
+          belts.observe(
+            links[ring.id],
+            row['body_id'] as int,
+            row['name'] as String?,
+            row['distance_ls'],
+          );
+        }
+        continue;
+      }
       final barycentre = row['kind'] == _Kind.barycentre.index;
       if (!barycentre &&
           row['star_type'] == null &&
@@ -260,7 +273,7 @@ final class BodyStore {
         result.add(body);
       }
     }
-    return result;
+    return result.map(belts.attach).toList();
   }
 }
 

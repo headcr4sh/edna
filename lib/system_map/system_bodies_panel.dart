@@ -84,10 +84,10 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
     });
   }
 
-  void _focusBody(SystemBody body) {
+  void _focusBody(SystemBody body, BodyRing? belt) {
     setState(() {
       _orrery = true;
-      _focus = OrreryFocus(body);
+      _focus = OrreryFocus(body, belt: belt);
     });
   }
 

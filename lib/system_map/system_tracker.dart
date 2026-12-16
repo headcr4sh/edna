@@ -18,6 +18,7 @@ class SystemTracker {
   bool _allBodiesFound = false;
   final Map<String, SystemBody> _bodies = {};
   final _observedRings = <(Object, String), Map<String, BodyRing>>{};
+  final _belts = BeltScans();
 
   /// The name of the current system, `null` while no event told.
   String? get systemName => _name;
@@ -52,6 +53,7 @@ class SystemTracker {
         _bodyCount = null;
         _allBodiesFound = false;
         _bodies.clear();
+        _belts.clear();
         return true;
       case 'FSSDiscoveryScan' || 'FSSAllBodiesFound':
         if (!_inSystem(json)) return false;
@@ -82,6 +84,17 @@ class SystemTracker {
         return true;
       case 'Scan' || 'ScanBaryCentre':
         if (!_inSystem(json)) return false;
+        final name = event.string('BodyName');
+        if (isBeltCluster(name)) {
+          final parents = BodyParent.listFrom(json['Parents']);
+          return parents.firstOrNull?.type == 'Ring' &&
+              _belts.observe(
+                parents.elementAtOrNull(1),
+                event.integer('BodyID'),
+                name,
+                json['DistanceFromArrivalLS'],
+              );
+        }
         final body = SystemBody.fromScan(
           json,
           scannedByPlayer: !isBeaconScan(json),
@@ -152,7 +165,7 @@ class SystemTracker {
           stored == null
               ? _bodies.values
               : SystemMap.mergeBodies(stored.bodies, _bodies.values),
-        ))
+        ).map(_belts.attach))
           if (_observedRings[(_address ?? name, body.name.toLowerCase())]
               case final rings?)
             body.merge(
@@ -177,6 +190,7 @@ class SystemTracker {
     _bodyCount = null;
     _allBodiesFound = false;
     _bodies.clear();
+    _belts.clear();
     _observedRings.clear();
   }
 }

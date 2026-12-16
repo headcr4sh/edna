@@ -1,5 +1,10 @@
+import 'dart:convert';
+
+import 'package:edna/player_journal/player_journal.dart'
+    show PlayerJournalEventRecord;
 import 'package:edna/system_map/body_store.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_tracker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, databaseFactoryFfi, inMemoryDatabasePath, sqfliteFfiInit;
@@ -260,6 +265,109 @@ void main() {
       }
     },
   );
+
+  test(
+    'live, stored and remote maps keep clusters on their measured belt',
+    () async {
+      const star = {
+        'event': 'Scan',
+        'BodyName': 'Test C',
+        'BodyID': 4,
+        'StarType': 'M',
+        'Rings': [
+          {
+            'Name': 'Test C A Belt',
+            'RingClass': 'eRingClass_MetalRich',
+            'InnerRad': 578020000,
+            'OuterRad': 1740100000,
+          },
+        ],
+      };
+      Map<String, dynamic> cluster(int number, [double? distance]) => {
+        'event': 'Scan',
+        'BodyID': 10 + number,
+        'BodyName': 'Test C A Belt Cluster $number',
+        'DistanceFromArrivalLS': ?distance,
+        'Parents': [
+          {'Ring': 10},
+          {'Star': 4},
+          {'Null': 0},
+        ],
+      };
+      final tracker = SystemTracker();
+      bool scan(Map<String, dynamic> event) => tracker.apply(
+        PlayerJournalEventRecord.fromJson({
+          'timestamp': '2026-12-16T22:22:44Z',
+          'StarSystem': 'Test',
+          'SystemAddress': 42,
+          ...event,
+        }),
+      );
+      scan({'event': 'Location'});
+      scan(cluster(10, 124));
+      final edsm = SystemBody.fromEdsm({
+        'name': 'Test C',
+        'bodyId': 4,
+        'type': 'Star',
+        'belts': [
+          {'name': 'A Belt', 'type': 'Metal Rich'},
+        ],
+      })!;
+      BodyRing beltOf(SystemMap map) =>
+          map.bodies.singleWhere((b) => b.id == 4).rings.single;
+      final preview = tracker.toMap(edsmBodies: [edsm])!;
+      expect(beltOf(preview).clusters.single.number, 10);
+      scan(star);
+      expect(scan(cluster(2, 123)), isTrue);
+      scan(cluster(2));
+      final live = tracker.toMap(edsmBodies: [edsm])!;
+      expect(live.knownBodies, 1);
+      final belt = beltOf(live);
+      expect(belt.isBelt, isTrue);
+      expect(belt.hasDimensions, isTrue);
+      expect(belt.innerRadiusKm, 578020);
+      expect(belt.outerRadiusKm, 1740100);
+      expect(belt.clusters.map((c) => c.number), [2, 10]);
+      expect(belt.clusters.first.distanceLs, 123);
+      await add([star, cluster(10, 124), cluster(2, 123), cluster(2)]);
+      final stored = SystemMap(
+        name: 'Test',
+        bodies: await BodyStore.read(db, 42),
+      );
+      expect(stored.knownBodies, 1);
+      expect(beltOf(stored).toJson(), belt.toJson());
+      final packet = jsonDecode(jsonEncode(tracker.toMap(stored: stored)));
+      final remote = SystemMap.tryFromJson(packet)!;
+      expect(beltOf(remote).toJson(), belt.toJson());
+      scan({'event': 'Location', 'SystemAddress': 43, 'StarSystem': 'Next'});
+      scan({...star, 'SystemAddress': 43, 'StarSystem': 'Next'});
+      expect(tracker.toMap()!.bodies.single.rings.single.clusters, isEmpty);
+    },
+  );
+
+  test('a cluster orbiting a binary stays with its barycentre', () async {
+    await add([
+      {'event': 'Scan', 'BodyID': 1, 'BodyName': 'Test A', 'StarType': 'M'},
+      {
+        'event': 'Scan',
+        'BodyName': 'Test AB A Belt Cluster 1',
+        'BodyID': 5,
+        'Parents': [
+          {'Ring': 4},
+          {'Null': 0},
+        ],
+      },
+    ]);
+    final bodies = await BodyStore.read(db, 42);
+    expect(bodies.singleWhere((b) => b.kind == BodyKind.star).rings, isEmpty);
+    final belt = bodies
+        .singleWhere((b) => b.kind == BodyKind.barycentre)
+        .rings
+        .single;
+    expect(belt.name, 'Test AB A Belt');
+    expect(belt.hasDimensions, isFalse);
+    expect(belt.clusters.single.id, 5);
+  });
 
   test(
     'signal stubs, rings and clusters never appear as extra discoveries',

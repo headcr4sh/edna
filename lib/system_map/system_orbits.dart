@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/system_map/belt_glyph.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
@@ -186,6 +187,20 @@ class _SystemOrbitsState extends State<SystemOrbits>
           // should clip them, even if a tile overflows by a rounding error.
           clipBehavior: Clip.none,
           children: [
+            for (final (:owner, :belt, :cell, :tile) in layout.belts)
+              Positioned(
+                left: cell.dx - tile.width / 2,
+                top: cell.dy - tile.above,
+                width: tile.width,
+                child: _OrbitBody(
+                  key: ValueKey('orbit-belt-${belt.name}'),
+                  node: owner,
+                  belt: belt,
+                  tile: tile,
+                  survey: survey(owner),
+                  showProgress: widget.showSurveyProgress,
+                ),
+              ),
             for (final MapEntry(key: node, value: cell) in layout.cells.entries)
               if (!moving.contains(node.body))
                 Positioned(
@@ -504,6 +519,9 @@ class _OrbitLayout {
   final BuildContext context;
   final Map<BodyNode, Offset> cells = {};
   final Map<BodyNode, _OrbitTile> tiles = {};
+  // Belts get their own hit targets, never a body ID or a second star marker.
+  final belts =
+      <({BodyNode owner, BodyRing belt, Offset cell, _OrbitTile tile})>[];
   final lines = Path();
   late final Size size;
 
@@ -525,6 +543,15 @@ class _OrbitLayout {
         center.dy - tile.radius,
         center.dx + half,
         center.dy + tile.radius + _labelGap + tile.labelSize.height,
+      );
+      box = box?.expandToInclude(rect) ?? rect;
+    }
+    for (final (:cell, :tile, owner: _, belt: _) in belts) {
+      final rect = Rect.fromLTWH(
+        cell.dx - tile.width / 2 + _bodyPadding,
+        cell.dy - tile.above,
+        tile.width - 2 * _bodyPadding,
+        tile.above + tile.radius + _labelGap + tile.labelSize.height,
       );
       box = box?.expandToInclude(rect) ?? rect;
     }
@@ -558,14 +585,60 @@ class _OrbitLayout {
     final Axis axis,
     final int depth, {
     final _OrbitColumn? column,
+    final BodyNode? owner,
   }) {
     final sharedColumn = axis == Axis.vertical
         ? column ?? _verticalColumn(nodes, depth)
         : null;
     final items = <_Placement>[];
     var end = origin;
+    // Merge the belts into the ordered satellites without reordering
+    // predicted gaps or splitting binary planets into separate slots.
+    final bands = owner == null || owner.body.rings.isEmpty
+        ? const <BodyRing>[]
+        : owner.body.rings.where((r) => r.isBelt).toList();
+    double distance(BodyRing belt) =>
+        belt.hasDimensions ? belt.innerRadiusKm! : 0;
+    if (bands.length > 1) {
+      bands.sort((a, b) {
+        final byRadius = distance(a).compareTo(distance(b));
+        return byRadius != 0 ? byRadius : a.name.compareTo(b.name);
+      });
+    }
+    var next = 0;
+    void insertBelts(double through) {
+      while (next < bands.length && distance(bands[next]) <= through) {
+        final belt = bands[next++];
+        final tile = _beltTile(belt);
+        final horizontal = axis == Axis.horizontal;
+        final cell = horizontal
+            ? Offset(end.dx + tile.width / 2, origin.dy)
+            : Offset(origin.dx + sharedColumn!.left, end.dy + tile.above);
+        belts.add((owner: owner!, belt: belt, cell: cell, tile: tile));
+        final gap = horizontal
+            ? Offset(BeltGlyph.size.width / 2 + 2, 0)
+            : Offset(0, tile.above + 2);
+        end = _bounds(end, cell.translate(tile.width / 2, tile.below));
+        items.add((anchor: cell, near: cell - gap, far: cell + gap, end: end));
+      }
+    }
+
+    // Let predicted gaps share the next measured planet's distance. An
+    // outer belt must still follow that planet even if its siblings are missing.
+    final orbits = bands.isEmpty
+        ? const <double>[]
+        : [
+            for (final node in nodes.where(_hasBody))
+              ?node.body.semiMajorAxisKm,
+            double.infinity,
+          ];
+    var orbit = 0;
     for (final node in nodes) {
       if (!_hasBody(node)) continue;
+      if (next < bands.length) {
+        insertBelts(orbits[orbit]);
+        if (node.body.semiMajorAxisKm != null) orbit++;
+      }
       final placement = _place(
         node,
         _next(origin, end, axis),
@@ -576,6 +649,7 @@ class _OrbitLayout {
       items.add(placement);
       end = _bounds(end, placement.end);
     }
+    if (next < bands.length) insertBelts(double.infinity);
     return (items: items, end: end);
   }
 
@@ -603,7 +677,9 @@ class _OrbitLayout {
         final (:members, :satellites) = _barycentricOrbits(node);
         final inner = _verticalColumn(members, depth);
         column = column.fit(
-          members.length == 1 && satellites.isEmpty
+          members.length == 1 &&
+                  satellites.isEmpty &&
+                  !node.body.rings.any((r) => r.isBelt)
               ? inner
               : _OrbitColumn(inner.left + _bracketLaneWidth, inner.right),
         );
@@ -639,55 +715,87 @@ class _OrbitLayout {
           })
           .fold(0.0, math.max);
 
-  _OrbitTile _tile(final BodyNode node, final int depth) => tiles.putIfAbsent(
-    node,
-    () {
-      final label = _labelFor(node, system);
-      final size = _glyphSize(node.body, moon: depth > 0) * _glyphScale;
-      final radius = BodyGlyph.outlineRadius(
-        node.body.kind,
-        size,
-        hasAtmosphere: node.body.hasSurfaceAtmosphere,
-        landable: node.body.landable == true,
-      );
-      final bracketHeight = 2 * (radius + math.min(4.0, radius * .4));
-      final bracketWidth = node.body.rings.any((ring) => !ring.isBelt)
-          ? math.max(bracketHeight, size)
-          : bracketHeight;
-      final base = DefaultTextStyle.of(context).style.merge(_bodyLabelStyle);
-      final style = MediaQuery.boldTextOf(context)
-          ? base.copyWith(fontWeight: FontWeight.bold)
-          : base;
-      final textScaler = MediaQuery.textScalerOf(context);
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: textScaler,
-        maxLines: 2,
-      )..layout();
-      final width = math.max(
-        math.max(size, 2 * radius),
-        painter.width.ceilToDouble(),
-      );
-      final above = node.body.kind == BodyKind.star ? size / 2 : radius;
-      // Leave one blank line between this label and the next body.
-      final below =
-          radius + _labelGap + painter.height + painter.preferredLineHeight;
-      final labelSize = painter.size;
-      painter.dispose();
-      return (
-        label: label,
-        labelSize: labelSize,
-        labelStyle: style.copyWith(fontSize: textScaler.scale(style.fontSize!)),
-        size: size,
-        radius: radius,
-        brackets: Size(bracketWidth, bracketHeight),
-        width: width + 2 * _bodyPadding,
-        above: above,
-        below: below,
-      );
-    },
-  );
+  _OrbitTile _tile(final BodyNode node, final int depth) =>
+      tiles.putIfAbsent(node, () {
+        final label = _labelFor(node, system);
+        final size = _glyphSize(node.body, moon: depth > 0) * _glyphScale;
+        final radius = BodyGlyph.outlineRadius(
+          node.body.kind,
+          size,
+          hasAtmosphere: node.body.hasSurfaceAtmosphere,
+          landable: node.body.landable == true,
+        );
+        final bracketHeight = 2 * (radius + math.min(4.0, radius * .4));
+        final bracketWidth = node.body.rings.any((ring) => !ring.isBelt)
+            ? math.max(bracketHeight, size)
+            : bracketHeight;
+        return _measure(
+          label,
+          size,
+          radius,
+          above: node.body.kind == BodyKind.star ? size / 2 : radius,
+          width: math.max(size, 2 * radius),
+          brackets: Size(bracketWidth, bracketHeight),
+        );
+      });
+
+  _OrbitTile _beltTile(BodyRing belt) {
+    final name = belt.name;
+    final short = name.startsWith('$system ')
+        ? name.substring(system.length + 1)
+        : name;
+    final label = short.replaceFirst(
+      RegExp(r'Belt$', caseSensitive: false),
+      tr('Belt'),
+    );
+    const size = BeltGlyph.size;
+    return _measure(
+      label,
+      size.height,
+      size.height / 2,
+      above: size.height / 2,
+      width: size.width,
+      brackets: Size(size.width + 6, size.height + 6),
+    );
+  }
+
+  _OrbitTile _measure(
+    String label,
+    double size,
+    double radius, {
+    required double above,
+    required double width,
+    required Size brackets,
+  }) {
+    final base = DefaultTextStyle.of(context).style.merge(_bodyLabelStyle);
+    final style = MediaQuery.boldTextOf(context)
+        ? base.copyWith(fontWeight: FontWeight.bold)
+        : base;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: textScaler,
+      maxLines: 2,
+    )..layout();
+    width = math.max(width, painter.width.ceilToDouble());
+    // Leave one blank line between this label and the next body.
+    final below =
+        radius + _labelGap + painter.height + painter.preferredLineHeight;
+    final labelSize = painter.size;
+    painter.dispose();
+    return (
+      label: label,
+      labelSize: labelSize,
+      labelStyle: style.copyWith(fontSize: textScaler.scale(style.fontSize!)),
+      size: size,
+      radius: radius,
+      brackets: brackets,
+      width: width + 2 * _bodyPadding,
+      above: above,
+      below: below,
+    );
+  }
 
   _Placement _place(
     final BodyNode node,
@@ -706,7 +814,10 @@ class _OrbitLayout {
     final orbitAxis = _perpendicular(axis);
     final horizontalOrbit = orbitAxis == Axis.horizontal;
     final rowAbove = horizontalOrbit
-        ? math.max(tile.above, _horizontalAbove(satellites, satelliteDepth))
+        ? math.max(
+            tile.above,
+            _satelliteAbove(node, satellites, satelliteDepth),
+          )
         : 0.0;
     final anchor = origin.translate(column.left, rowAbove);
     cells[node] = anchor;
@@ -719,6 +830,7 @@ class _OrbitLayout {
       orbitAxis,
       satelliteDepth,
       column: horizontalOrbit ? null : column,
+      owner: node,
     );
     var end = _bounds(Offset(origin.dx + column.width, bottom), children.end);
     _linkOrbit(anchor, children, orbitAxis);
@@ -735,6 +847,15 @@ class _OrbitLayout {
     }
     return (anchor: anchor, near: anchor, far: anchor, end: end);
   }
+
+  double _satelliteAbove(
+    BodyNode node,
+    Iterable<BodyNode> children,
+    int depth,
+  ) => math.max(
+    _horizontalAbove(children, depth),
+    node.body.rings.any((r) => r.isBelt) ? BeltGlyph.size.height / 2 : 0,
+  );
 
   // The number of suffixes after the planet number distinguishes bodies
   // such as A 1, A 1 a and A 1 a a when the game uses numbered designations.
@@ -812,9 +933,9 @@ class _OrbitLayout {
     final _OrbitColumn column,
   ) {
     final (:members, :satellites) = _barycentricOrbits(node);
-    final split = satellites.isEmpty
-        ? members.length
-        : (members.length + 1) ~/ 2;
+    final hasOrbits =
+        satellites.isNotEmpty || node.body.rings.any((r) => r.isBelt);
+    final split = !hasOrbits ? members.length : (members.length + 1) ~/ 2;
     final first = _placeGroup(
       members.take(split),
       origin,
@@ -822,7 +943,7 @@ class _OrbitLayout {
       depth,
       column: column,
     );
-    if (satellites.isEmpty && first.items.length == 1) {
+    if (!hasOrbits && first.items.length == 1) {
       return first.items.single;
     }
 
@@ -837,7 +958,7 @@ class _OrbitLayout {
     var end = first.end;
     final junctions = [...first.items];
     Offset? junction;
-    if (satellites.isNotEmpty) {
+    if (hasOrbits) {
       final gap = _next(origin, end, axis);
       final stellar = _stellar(node);
       final orbitDepth = stellar ? 0 : depth + 1;
@@ -852,7 +973,7 @@ class _OrbitLayout {
           ? 0.0
           : math.max(
               _junctionGap / 2,
-              _horizontalAbove(satellites, orbitDepth),
+              _satelliteAbove(node, satellites, orbitDepth),
             );
       final center = gap.translate(gapColumn.left, junctionAbove);
       junction = onBracket(center);
@@ -865,6 +986,7 @@ class _OrbitLayout {
         orbitAxis,
         orbitDepth,
         column: horizontal ? gapColumn : null,
+        owner: node,
       );
       // Keep the bracket as the attachment point for any enclosing binary.
       // Shared planets start at a separate cross on the stars' own axis.
@@ -968,10 +1090,12 @@ class _OrbitBody extends StatelessWidget {
     required this.node,
     required this.tile,
     required this.showProgress,
+    this.belt,
     this.survey,
   });
 
   final BodyNode node;
+  final BodyRing? belt;
   final _OrbitTile tile;
   final bool showProgress;
   final SurveyBody? survey;
@@ -979,6 +1103,7 @@ class _OrbitBody extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final body = node.body;
+    final band = belt;
     final unknown =
         node.predicted || node.placeholder && body.kind == BodyKind.planet;
     final mapped = survey?.mapped == true;
@@ -1017,6 +1142,8 @@ class _OrbitBody extends StatelessWidget {
                         ),
                       ),
                     )
+                  : band != null
+                  ? BeltGlyph(band)
                   : BodyGlyph(
                       kind: body.kind,
                       subType: body.subType,
@@ -1050,7 +1177,12 @@ class _OrbitBody extends StatelessWidget {
         ],
       ),
     );
-    final dimmed = !unknown && (node.placeholder || showProgress && !scanned);
+    final dimmed =
+        !unknown &&
+        (node.placeholder ||
+            showProgress &&
+                !scanned &&
+                (band == null || band.clusters.isEmpty));
     final cell = dimmed
         ? ColorFiltered(colorFilter: dimBodyColors, child: glyphAndLabel)
         : glyphAndLabel;
@@ -1065,10 +1197,12 @@ class _OrbitBody extends StatelessWidget {
     }
     return BodyDetails(
       body: body,
-      name: node.name.isEmpty ? tile.label : node.name,
+      name: band?.name ?? (node.name.isEmpty ? tile.label : node.name),
+      belt: band,
       survey: survey,
-      focusOnDoubleTap: !node.placeholder,
-      ringAt: body.rings.isEmpty || unknown
+      focusOnDoubleTap:
+          !node.placeholder && (band == null || band.hasDimensions),
+      ringAt: band != null || body.rings.isEmpty || unknown
           ? null
           : (point) => BodyGlyph.pickRing(
               point - Offset(tile.width / 2, tile.above),

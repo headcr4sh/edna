@@ -50,13 +50,49 @@ enum BodyKind { star, planet, barycentre }
 bool isBeltCluster(String? name) => name?.contains(' Belt Cluster ') == true;
 
 final _ringSuffix = RegExp(r' [a-z] Ring$', caseSensitive: false);
-final _shortRingName = RegExp(r'^[a-z] Ring$', caseSensitive: false);
+final _shortRingName = RegExp(r'^[a-z] (?:Ring|Belt)$', caseSensitive: false);
 
 /// The planet or star named in a journal ring name such as `Colonia 1 A Ring`.
 String? ringOwnerName(final String? name) {
   if (name == null) return null;
   final suffix = _ringSuffix.firstMatch(name);
   return suffix == null ? null : name.substring(0, suffix.start);
+}
+
+/// A scanned cluster belongs to a belt. Its arrival distance is not an
+/// orbital radius and does not locate the cluster along that belt.
+final class BeltCluster {
+  const BeltCluster({required this.id, required this.name, this.distanceLs});
+
+  final int id;
+  final String name;
+  final double? distanceLs;
+
+  int? get number => int.tryParse(name.substring(name.lastIndexOf(' ') + 1));
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'distanceLs': ?distanceLs,
+  };
+
+  static List<BeltCluster> _merge(
+    List<BeltCluster> before,
+    List<BeltCluster> after,
+  ) {
+    if (after.isEmpty) return before;
+    if (before.isEmpty) return after;
+    final clusters = {for (final cluster in before) cluster.id: cluster};
+    for (final cluster in after) {
+      clusters[cluster.id] = BeltCluster(
+        id: cluster.id,
+        name: cluster.name,
+        distanceLs: cluster.distanceLs ?? clusters[cluster.id]?.distanceLs,
+      );
+    }
+    return clusters.values.toList()
+      ..sort((a, b) => (a.number ?? a.id).compareTo(b.number ?? b.id));
+  }
 }
 
 /// A ring or an asteroid belt of a body.
@@ -68,6 +104,7 @@ final class BodyRing {
     this.innerRadiusKm,
     this.outerRadiusKm,
     this.isBelt = false,
+    this.clusters = const [],
     this.mapped,
   });
   final String name;
@@ -78,12 +115,12 @@ final class BodyRing {
   final double? innerRadiusKm;
   final double? outerRadiusKm;
   final bool isBelt;
+  final List<BeltCluster> clusters;
 
   /// A mapping event alone can name a ring without measuring its edges.
   bool get hasDimensions {
     final inner = innerRadiusKm, outer = outerRadiusKm;
-    return !isBelt &&
-        inner != null &&
+    return inner != null &&
         inner > 0 &&
         outer != null &&
         outer.isFinite &&
@@ -101,6 +138,7 @@ final class BodyRing {
     innerRadiusKm: other.innerRadiusKm ?? innerRadiusKm,
     outerRadiusKm: other.outerRadiusKm ?? outerRadiusKm,
     isBelt: isBelt || other.isBelt,
+    clusters: BeltCluster._merge(clusters, other.clusters),
     mapped: mapped == true ? true : other.mapped ?? mapped,
   );
 
@@ -111,6 +149,7 @@ final class BodyRing {
     if (innerRadiusKm != null) 'innerRadiusKm': innerRadiusKm,
     if (outerRadiusKm != null) 'outerRadiusKm': outerRadiusKm,
     if (isBelt) 'isBelt': true,
+    if (clusters.isNotEmpty) 'clusters': [for (final c in clusters) c.toJson()],
     if (mapped != null) 'mapped': mapped,
   };
 
@@ -123,9 +162,61 @@ final class BodyRing {
           innerRadiusKm: _num(json['innerRadiusKm']),
           outerRadiusKm: _num(json['outerRadiusKm']),
           isBelt: json['isBelt'] == true || _beltName(json['name'] as String),
+          clusters: [
+            if (json['clusters'] case final List<Object?> entries)
+              for (final entry in entries)
+                if (entry case {'id': final int id, 'name': final String name})
+                  BeltCluster(
+                    id: id,
+                    name: name,
+                    distanceLs: _num(entry['distanceLs']),
+                  ),
+          ],
           mapped: json['mapped'] as bool?,
         )
       : null;
+}
+
+/// Collect cluster scans independently of their host's scan order. The
+/// parent chain identifies the star or barycentre. The full belt name joins
+/// these observations to the host's Rings measurements, which have no IDs.
+final class BeltScans {
+  final _byHost = <(BodyKind, int), Map<String, BodyRing>>{};
+
+  void clear() => _byHost.clear();
+
+  bool observe(BodyParent? host, int? id, String? name, Object? distanceLs) {
+    if (host == null ||
+        host.kind == null ||
+        id == null ||
+        name == null ||
+        !isBeltCluster(name)) {
+      return false;
+    }
+    final belt = BodyRing(
+      name: name.substring(0, name.lastIndexOf(' Cluster ')),
+      isBelt: true,
+      clusters: [BeltCluster(id: id, name: name, distanceLs: _num(distanceLs))],
+    );
+    final belts = _byHost[(host.kind!, host.id)] ??= {};
+    final key = belt.name.toLowerCase();
+    belts[key] = belts[key]?.merge(belt) ?? belt;
+    return true;
+  }
+
+  SystemBody attach(SystemBody body) {
+    if (_byHost.isEmpty) return body;
+    final belts = _byHost[(body.kind, body.id)];
+    if (belts == null) return body;
+    return body.merge(
+      SystemBody(
+        id: body.id,
+        name: body.name,
+        kind: body.kind,
+        rings: belts.values.toList(),
+      ),
+    );
+  }
 }
 
 final class SystemBody {
@@ -423,7 +514,7 @@ final class SystemBody {
                 massMt: _num(r['mass']),
                 innerRadiusKm: _num(r['innerRadius']),
                 outerRadiusKm: _num(r['outerRadius']),
-                isBelt: key == 'belts',
+                isBelt: key == 'belts' || _beltName(r['name'] as String),
               ),
     ];
     return SystemBody(

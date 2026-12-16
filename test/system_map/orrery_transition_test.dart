@@ -4,6 +4,7 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/survey_page.dart';
+import 'package:edna/system_map/belt_glyph.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
@@ -246,6 +247,158 @@ void main() {
       expect(_scene(tester).selected, isNull);
     },
   );
+
+  testWidgets('belt tiles follow their star and focus the selected band', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const belt = BodyRing(
+      name: 'Test C A Belt',
+      isBelt: true,
+      type: 'Metal Rich',
+      innerRadiusKm: 578020,
+      outerRadiusKm: 1740100,
+      massMt: 8.4632e13,
+      clusters: [
+        BeltCluster(
+          id: 11,
+          name: 'Test C A Belt Cluster 1',
+          distanceLs: 3897.408062,
+        ),
+      ],
+    );
+    const outer = BodyRing(
+      name: 'Test C B Belt',
+      isBelt: true,
+      innerRadiusKm: 4e7,
+      outerRadiusKm: 5e7,
+    );
+    const star = SystemBody(
+      id: 4,
+      name: 'Test C',
+      kind: BodyKind.star,
+      radiusKm: 383896,
+      axialTilt: 41,
+      rings: [outer, belt],
+    );
+    final map = SystemMap(
+      name: 'Test',
+      bodies: const [
+        _star,
+        star,
+        SystemBody(
+          name: 'Test C 2',
+          id: 14,
+          kind: BodyKind.planet,
+          parents: [BodyParent('Star', 4)],
+          semiMajorAxisAu: .12,
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: SystemBodiesPanel(map: map)));
+    final icon = find.byType(BeltGlyph);
+    expect(icon, findsNWidgets(2));
+    final first = tester.getCenter(icon.first);
+    final host = tester.getCenter(_glyph('star-4'));
+    final planet = tester.getCenter(_glyph('planet-14'));
+    final missing = tester.getCenter(find.text('C 1'));
+    expect(first.dy, closeTo(host.dy, .001));
+    expect(first.dx, inExclusiveRange(host.dx, missing.dx));
+    expect(missing.dx, lessThan(planet.dx));
+    expect(tester.getCenter(icon.last).dx, greaterThan(planet.dx));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: first);
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    Color brackets() =>
+        (tester
+                    .widget<CustomPaint>(
+                      find.byKey(const ValueKey('orbit-body-hover')),
+                    )
+                    .painter
+                as BodyBrackets)
+            .color;
+    expect(brackets(), Colors.white);
+    await tester.tapAt(first);
+    await tester.pump();
+    expect(brackets(), EdnaTheme.orange);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text(belt.name), findsOneWidget);
+    expect(find.text('1.1518 Moon masses'), findsOneWidget);
+    expect(find.text('1,162,080 km'), findsOneWidget);
+    expect(find.text('Cluster 1'), findsOneWidget);
+    expect(find.text('3,897.4081 ls'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(first);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(first);
+    await tester.pumpAndSettle();
+    expect(details, findsNothing);
+    final scene = _scene(tester);
+    expect(scene.focused?.body, star);
+    expect(scene.view.distance, lessThan(outer.innerRadiusKm!));
+    expect(scene.selected, isNull);
+    final point = scene.view.project(
+      scene.focused!.equator.p * -1200000,
+      clipDepth: false,
+    )!;
+    expect(scene.pick(point)?.ring, belt);
+    await tester.tapAt(point);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text(belt.name), findsOneWidget);
+    await tester.tap(find.byTooltip('System Map'));
+    await tester.pumpAndSettle();
+    expect(brackets(), EdnaTheme.orange);
+  });
+
+  testWidgets('a shared belt stays between the stars without inventing radii', (
+    tester,
+  ) async {
+    const belt = BodyRing(
+      name: 'Test AB A Belt',
+      isBelt: true,
+      clusters: [BeltCluster(id: 6, name: 'Test AB A Belt Cluster 2')],
+    );
+    final map = SystemMap(
+      name: 'Test',
+      bodies: const [
+        SystemBody(
+          id: 0,
+          name: 'Barycentre 0',
+          kind: BodyKind.barycentre,
+          rings: [belt],
+        ),
+        SystemBody(
+          id: 1,
+          name: 'Test A',
+          kind: BodyKind.star,
+          parents: [BodyParent('Null', 0)],
+        ),
+        SystemBody(
+          id: 2,
+          name: 'Test B',
+          kind: BodyKind.star,
+          parents: [BodyParent('Null', 0)],
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: SystemBodiesPanel(map: map)));
+    final icon = find.byType(BeltGlyph);
+    final a = tester.getCenter(_glyph('star-1'));
+    final b = tester.getCenter(_glyph('star-2'));
+    expect(tester.getCenter(icon).dx, greaterThan(a.dx));
+    expect(tester.getCenter(icon).dy, inExclusiveRange(a.dy, b.dy));
+    await tester.tap(icon);
+    await tester.pumpAndSettle();
+    expect(find.text('Cluster 2'), findsOneWidget);
+    expect(find.text('Inner radius'), findsNothing);
+    expect(map.knownBodies, 2);
+  });
 
   testWidgets(
     'pick rings in either view and use the map below the short card',

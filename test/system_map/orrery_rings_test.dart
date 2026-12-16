@@ -59,8 +59,9 @@ Future<_Pixel Function(OrbitPoint)> _render(
   OrbitPoint focus = orbitOrigin,
   List<BodyRing> rings = _rings,
   List<OrbitPoint> stars = const [],
+  OrreryNode? host,
 }) async {
-  final node = _planet(rings);
+  final node = host ?? _planet(rings);
   final camera = OrbitCamera(
     galacticBounds: false,
     pose: (focus: focus, azimuth: 0, elevation: elevation, distance: distance),
@@ -101,6 +102,75 @@ Future<_Pixel Function(OrbitPoint)> _render(
 }
 
 void main() {
+  testWidgets('a stellar belt is a pickable wireframe at the measured radii', (
+    tester,
+  ) async {
+    const belt = BodyRing(
+      name: 'Test C A Belt',
+      isBelt: true,
+      innerRadiusKm: 578020,
+      outerRadiusKm: 1740100,
+    );
+    final host = OrreryModel(
+      SystemMap(
+        name: 'Test',
+        bodies: const [
+          SystemBody(
+            id: 4,
+            name: 'Test C',
+            kind: BodyKind.star,
+            radiusKm: 383896,
+            rings: [belt],
+          ),
+        ],
+      ),
+    ).primary!;
+    const distance = 5100000.0, elevation = math.pi / 2;
+    final camera = OrbitCamera(
+      galacticBounds: false,
+      pose: (
+        focus: orbitOrigin,
+        azimuth: 0,
+        elevation: elevation,
+        distance: distance,
+      ),
+    );
+    addTearDown(camera.dispose);
+    final view = camera.view(_size);
+    final scene = OrreryScene(view, 'Test', {host: orbitOrigin}, null, null);
+    OrreryHit? at(double km) =>
+        scene.pick(view.project((x: -km, y: 0, z: 0), clipDepth: false)!);
+    expect(at(575000), isNull);
+    expect(at(580000)?.ring, belt);
+    expect(at(1740000)?.ring, belt);
+    expect(at(1741000), isNull);
+
+    final behind = _planet(const []);
+    const position = (x: -1200000.0, y: -100000.0, z: 0.0);
+    final overlapped = OrreryScene(
+      view,
+      'Test',
+      {host: orbitOrigin, behind: position},
+      null,
+      null,
+    );
+    final point = view.project(position, clipDepth: false)!;
+    expect(scene.pick(point)?.ring, belt);
+    expect(overlapped.pick(point)?.node, behind);
+
+    final pixel = await _render(
+      tester,
+      distance: distance,
+      elevation: elevation,
+      host: host,
+    );
+    final spoke = pixel((x: -1300000, y: 0, z: 0));
+    final between = pixel((x: -1300000, y: 0, z: 100000));
+    expect(spoke.r, greaterThan(spoke.b + 20));
+    expect(spoke.r, greaterThan(between.r + 20));
+    expect(between.r, lessThan(35));
+  });
+
   testWidgets('ring shadows stay viewport-sized when crossing the eye plane', (
     _,
   ) async {
@@ -166,7 +236,8 @@ void main() {
     expect(top(0, 20500)?.ring?.name, 'B Ring');
     expect(top(32000, 0)?.ring?.name, 'C Ring');
     expect(top(17000, 0), isNull);
-    expect(top(24500, 0), isNull); // belt
+    expect(top(24500, 0)?.ring?.isBelt, isTrue);
+    expect(top(27000, 0), isNull);
     for (final tilt in [.12, -.12]) {
       final side = picker(30000, tilt);
       expect(side(0, -13000)?.ring?.name, 'A Ring');
@@ -204,7 +275,7 @@ void main() {
     }
     const dark = (x: -2500.0, y: 0.0, z: -2500.0);
     const bright = (x: 2500.0, y: 0.0, z: 2500.0);
-    const gap = (x: -24500.0, y: 0.0, z: 0.0);
+    const gap = (x: -27000.0, y: 0.0, z: 0.0);
     expect(both(dark).r, inInclusiveRange(40, 60));
     expect(both(dark).b, closeTo(both(dark).r, 12));
     expect(both(bright), original(bright));
@@ -262,14 +333,20 @@ void main() {
     ).paint(canvas, front: false);
     final paths = canvas.invocations
         .map((call) => call.invocation)
-        .where((call) => call.memberName == #drawPath)
+        .where(
+          (call) =>
+              call.memberName == #drawPath &&
+              (call.positionalArguments.last as Paint).style ==
+                  PaintingStyle.fill,
+        )
         .map((call) => call.positionalArguments.first as Path);
     final scale = _size.height * view.focalLength / (2 * view.distance);
     int coverage(double x, double y) =>
         paths.where((p) => p.contains(Offset(x, y) * scale)).length;
     expect(coverage(30000, 30000), 0);
     expect(coverage(0, 0), 0);
-    expect(coverage(24500, 0), 0);
+    expect(coverage(24500, 0), 1);
+    expect(coverage(27000, 0), 0);
     expect(coverage(32000, 0), 1);
   });
 
@@ -283,7 +360,7 @@ void main() {
         elevation: math.pi / 2,
       );
       _Pixel at(double km) => pixel((x: -km, y: 0, z: 0));
-      for (final km in [9500.0, 16400.0, 24500.0, 37600.0]) {
+      for (final km in [9500.0, 16400.0, 27000.0, 37600.0]) {
         expect(at(km).r, lessThan(35), reason: 'gap at $km km');
       }
       expect(at(13000).b, greaterThan(140));

@@ -61,7 +61,12 @@ final class OrreryRings {
         );
       }
     }
-    _split = disc == null || length == 0
+    // At system scale a star can be an enlarged icon, with an entire
+    // inner belt smaller than the icon while an outer belt is resolved.
+    _split =
+        disc == null ||
+            length == 0 ||
+            (disc.enlarged && node.body.kind == BodyKind.star)
         ? _outer
         : math.min(_outer, radius * radius * _scale / length);
 
@@ -116,6 +121,22 @@ final class OrreryRings {
   static const _near = .00001;
   double _depth(Offset p) =>
       _projection[3] * p.dx + _projection[7] * p.dy + _projection[15];
+  double _dx(Offset p) =>
+      _projection[0] * p.dx + _projection[4] * p.dy + _projection[12];
+  double _dy(Offset p) =>
+      _projection[1] * p.dx + _projection[5] * p.dy + _projection[13];
+  Offset _pixel(Offset p) => _origin + Offset(_dx(p), _dy(p)) / _depth(p);
+
+  // Clip both filled bands and wireframe spokes in the ring plane before
+  // division by depth, even when the camera is inside a belt.
+  late final _edges = (Offset.zero & view.size).shift(-_origin);
+  late final _planes = <double Function(Offset)>[
+    (p) => _depth(p) - _near,
+    (p) => _dx(p) - _edges.left * _depth(p),
+    (p) => _edges.right * _depth(p) - _dx(p),
+    (p) => _dy(p) - _edges.top * _depth(p),
+    (p) => _edges.bottom * _depth(p) - _dy(p),
+  ];
 
   /// Inside the planet's silhouette only the foreground arc can be picked.
   BodyRing? pick(Offset screen, {required bool front}) {
@@ -185,8 +206,8 @@ final class OrreryRings {
       bounds.bottomRight,
       bounds.bottomLeft,
     ];
-    void clip(double Function(Offset) distance) {
-      if (points.isEmpty) return;
+    for (final distance in _planes) {
+      if (points.isEmpty) return null;
       final input = points;
       points = [];
       var a = input.last;
@@ -202,21 +223,12 @@ final class OrreryRings {
       }
     }
 
-    final m = _projection;
-    double dx(Offset p) => m[0] * p.dx + m[4] * p.dy + m[12];
-    double dy(Offset p) => m[1] * p.dx + m[5] * p.dy + m[13];
     final viewport = Offset.zero & view.size;
-    final edges = viewport.shift(-_origin);
-    clip((p) => _depth(p) - _near);
-    clip((p) => dx(p) - edges.left * _depth(p));
-    clip((p) => edges.right * _depth(p) - dx(p));
-    clip((p) => dy(p) - edges.top * _depth(p));
-    clip((p) => edges.bottom * _depth(p) - dy(p));
     if (points.length < 3) return null;
 
     Rect? screen;
     for (final p in points) {
-      final pixel = _origin + Offset(dx(p), dy(p)) / _depth(p);
+      final pixel = _pixel(p);
       if (!pixel.isFinite) return null;
       final box = Rect.fromPoints(pixel, pixel);
       screen = screen?.expandToInclude(box) ?? box;
@@ -231,6 +243,7 @@ final class OrreryRings {
     required bool front,
     ColorFilter? filter,
     BodyRing? highlighted,
+    BodyRing? hovered,
   }) {
     if (opacity == 0 || (front && _split == _outer)) return;
     final visiblePatch = _patch(front: front);
@@ -257,6 +270,15 @@ final class OrreryRings {
         ..fillType = PathFillType.evenOdd
         ..addPath(BodyGlyph.discPath(Offset.zero, inner), Offset.zero);
       final visible = Path.combine(PathOperation.intersect, band, patch);
+      if (ring.isBelt) {
+        canvas.drawPath(
+          visible,
+          Paint()
+            ..colorFilter = shadowed ? null : filter
+            ..color = _beltColor.withValues(alpha: .05 * opacity),
+        );
+        continue;
+      }
       final colour = BodyGlyph.ringColour(ring);
       final start = inner / outer;
       final width = 1 - start;
@@ -298,19 +320,73 @@ final class OrreryRings {
     }
     canvas.restore();
     if (shadowed) canvas.restore();
-    if (highlighted != null && highlighted.hasDimensions) {
-      _outline(canvas, highlighted, front);
+    for (final ring in node.body.rings) {
+      if (!ring.hasDimensions) continue;
+      final selected = ring.name == highlighted?.name;
+      final over = ring.isBelt && ring.name == hovered?.name;
+      if (ring.isBelt) {
+        _spokes(canvas, ring, front, filter);
+      } else if (!selected) {
+        continue;
+      }
+      final pen = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = selected || over ? 1.5 : 1.2
+        ..colorFilter = selected || over ? null : filter
+        ..color = selected
+            ? EdnaTheme.orange.withValues(alpha: opacity)
+            : over
+            ? const Color(0xFFFFFFFF).withValues(alpha: opacity)
+            : _beltColor.withValues(alpha: .67 * opacity);
+      _outline(canvas, ring, front, pen);
     }
+  }
+
+  static const _beltColor = Color(0xFFB75628);
+
+  // Spokes mark the extent of the belt, not individual cluster positions.
+  // Anchor them to the host's equator so they stay put as the camera turns.
+  void _spokes(Canvas canvas, BodyRing ring, bool front, ColorFilter? filter) {
+    final inner = ring.innerRadiusKm! * _scale;
+    final outer = ring.outerRadiusKm! * _scale;
+    final axis = node.equator.p;
+    final phase = math.atan2(axis.dot(y), axis.dot(x));
+    final lines = Path();
+    const count = 40;
+    spokes:
+    for (var i = 0; i < count; ++i) {
+      final direction = Offset.fromDirection(phase + 2 * math.pi * i / count);
+      if (front && direction.dy * outer <= _split) continue;
+      final start = front ? math.max(inner, _split / direction.dy) : inner;
+      var a = direction * start, b = direction * outer;
+      for (final distance in _planes) {
+        final da = distance(a), db = distance(b);
+        if (da < 0 && db < 0) continue spokes;
+        if (da < 0) {
+          a = Offset.lerp(a, b, da / (da - db))!;
+        } else if (db < 0) {
+          b = Offset.lerp(a, b, da / (da - db))!;
+        }
+      }
+      final p = _pixel(a), q = _pixel(b);
+      lines
+        ..moveTo(p.dx, p.dy)
+        ..lineTo(q.dx, q.dy);
+    }
+    canvas.drawPath(
+      lines,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..colorFilter = filter
+        ..color = _beltColor.withValues(alpha: .47 * opacity),
+    );
   }
 
   // Stroke only the circular edges, never the straight cuts at the limb
   // or near plane. Project before stroking for a constant width in pixels.
-  void _outline(Canvas canvas, BodyRing ring, bool front) {
+  void _outline(Canvas canvas, BodyRing ring, bool front, Paint pen) {
     final shift = _origin - view.center;
-    final pen = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..color = EdnaTheme.orange.withValues(alpha: opacity);
     canvas.save();
     canvas.translate(shift.dx, shift.dy);
     for (final km in [ring.innerRadiusKm!, ring.outerRadiusKm!]) {

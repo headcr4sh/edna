@@ -229,8 +229,11 @@ final class OrreryScene extends CustomPainter {
   BodyRing? _highlighted(OrreryNode node) =>
       selected == node ? selectedRing : null;
 
+  BodyRing? _hoveredRing(OrreryNode node) =>
+      hovered?.node == node ? hovered?.ring : null;
+
   OrreryHit? pick(Offset pointer) {
-    OrreryHit? result;
+    OrreryHit? result, belt;
     var nearest = double.infinity;
     // Reverse the paint order. A foreground arc can cross its own
     // planet, while a ring behind the planet must never intercept it.
@@ -248,6 +251,12 @@ final class OrreryScene extends CustomPainter {
           s.disc.radius / BodyGlyph.discRadius(body.kind, 1),
         );
       }
+      // The wireframe can span most of the view. Keep the bodies visible
+      // through it clickable, even if they are farther away than the star.
+      if (!inside && ring?.isBelt == true) {
+        belt ??= (node: s.node, orbit: false, ring: ring);
+        continue;
+      }
       if (ring != null || inside) {
         return (node: s.node, orbit: false, ring: ring);
       }
@@ -256,6 +265,7 @@ final class OrreryScene extends CustomPainter {
         result = (node: s.node, orbit: false, ring: null);
       }
     }
+    if (belt != null) return belt;
     for (final rings in _ringsOnly.reversed) {
       final ring = rings.pick(pointer, front: false);
       if (ring != null) return (node: rings.node, orbit: false, ring: ring);
@@ -297,6 +307,7 @@ final class OrreryScene extends CustomPainter {
         front: false,
         filter: filter,
         highlighted: _highlighted(rings.node),
+        hovered: _hoveredRing(rings.node),
       );
     }
     for (final s in _symbols) {
@@ -361,6 +372,7 @@ final class OrreryScene extends CustomPainter {
       front: false,
       filter: filter,
       highlighted: highlighted,
+      hovered: _hoveredRing(node),
     );
     // The projected centre can be millions of pixels off screen even when
     // the coarse circular visibility test passes. Check the actual ellipse
@@ -412,6 +424,7 @@ final class OrreryScene extends CustomPainter {
         front: true,
         filter: filter,
         highlighted: highlighted,
+        hovered: _hoveredRing(node),
       );
       canvas.restore();
     }

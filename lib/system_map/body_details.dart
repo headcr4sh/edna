@@ -111,7 +111,7 @@ class BodyDetailsOverlay extends StatefulWidget {
   static const panelWidth = 440.0;
   final Widget Function(Widget panel) builder;
   final bool orrery;
-  final ValueChanged<SystemBody> onFocus;
+  final void Function(SystemBody body, BodyRing? belt) onFocus;
   final SystemMap map;
   final Iterable<SurveyBody> surveyBodies;
 
@@ -182,7 +182,10 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         (first.up.globalPosition - tap.up.globalPosition).distance <=
             kDoubleTapTouchSlop) {
       _cancelPreview();
-      widget.onFocus(target.body);
+      widget.onFocus(
+        target.body,
+        target.ring?.isBelt == true ? target.ring : null,
+      );
       return;
     }
     _preview(next, tap: tap);
@@ -340,6 +343,7 @@ class BodyDetails extends StatefulWidget {
     this.focusOnDoubleTap = false,
     this.highlight,
     this.toggle = false,
+    this.belt,
     this.ringAt,
     required this.child,
   });
@@ -350,6 +354,9 @@ class BodyDetails extends StatefulWidget {
   final bool focusOnDoubleTap;
   final Widget Function(Color color)? highlight;
   final bool toggle;
+
+  /// A belt has its own tile, but its measurements belong to the host body.
+  final BodyRing? belt;
   final BodyRing? Function(Offset)? ringAt;
   final Widget child;
 
@@ -359,6 +366,7 @@ class BodyDetails extends StatefulWidget {
 
 class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
   TapUpDetails? _release;
+  bool _overBelt = false;
 
   @override
   Widget build(final BuildContext context) {
@@ -366,9 +374,11 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
     final selection = scope?.selection;
     final selected =
         selection != null &&
-        selection.ring == null &&
+        selection.ring?.name == widget.belt?.name &&
         selection.body.sameBody(widget.body);
-    final hovered = scope?.hover?.body.sameBody(widget.body) == true;
+    final hovered = widget.belt != null
+        ? _overBelt
+        : scope?.hover?.body.sameBody(widget.body) == true;
     final indicator = widget.highlight;
     void open() {
       final up = _release;
@@ -378,7 +388,9 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
           body: widget.body,
           name: widget.name,
           survey: widget.survey,
-          ring: up == null ? null : widget.ringAt?.call(up.localPosition),
+          ring:
+              widget.belt ??
+              (up == null ? null : widget.ringAt?.call(up.localPosition)),
         ),
         toggle: widget.toggle,
         tap: widget.focusOnDoubleTap && up != null
@@ -399,7 +411,13 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
         // defers the panel only, and a scroll or drag never reaches onTapUp.
         onTapUp: (up) => _release = up,
         onTap: open,
-        onHover: (over) => hoverBody(over ? widget.body : null),
+        onHover: (over) {
+          if (widget.belt != null) {
+            setState(() => _overBelt = over);
+          } else {
+            hoverBody(over ? widget.body : null);
+          }
+        },
         hoverColor: indicator == null ? null : Colors.transparent,
         highlightColor: indicator == null ? null : Colors.transparent,
         splashFactory: indicator == null ? null : NoSplash.splashFactory,
@@ -505,15 +523,61 @@ class _BodyCardState extends State<_BodyCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.ring case final ring?)
-                  _Facts(facts: _ringFacts(ring))
-                else
+                if (widget.ring case final ring?) ...[
+                  _Facts(facts: _ringFacts(ring)),
+                  if (ring.isBelt && ring.clusters.isNotEmpty)
+                    _beltClusters(context, ring.clusters),
+                ] else
                   ..._bodyFacts(context),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _beltClusters(BuildContext context, List<BeltCluster> clusters) {
+    final style = Theme.of(context).textTheme.bodySmall;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: EdnaHeading(
+                  tr('Known clusters ({count})', {'count': clusters.length}),
+                  level: HeadingLevel.sub,
+                ),
+              ),
+              if (clusters.any((c) => c.distanceLs != null)) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr('Distance from arrival'),
+                    style: style,
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        _Facts(
+          facts: [
+            for (final BeltCluster(:number, :name, :distanceLs) in clusters)
+              (
+                number == null
+                    ? name
+                    : tr('Cluster {number}', {'number': number}),
+                distanceLs == null
+                    ? ''
+                    : tr('{ls} ls', {'ls': _number(distanceLs)}),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -609,15 +673,25 @@ class _BodyCardState extends State<_BodyCard> {
   }
 }
 
+const _moonMassMt = 7.348e13;
+
 List<(String, String)> _ringFacts(BodyRing ring) => [
   if (ring.type case final type?) (tr('Type'), tr(type)),
   if (ring.mapped case final mapped?)
     (tr('Mapping status'), mapped ? tr('Mapped') : tr('Not mapped')),
-  if (ring.massMt case final mass?) (tr('Mass'), '${_number(mass)} Mt'),
+  if (ring.massMt case final mass?)
+    (
+      tr('Mass'),
+      ring.isBelt
+          ? tr('{value} Moon masses', {'value': _number(mass / _moonMassMt)})
+          : '${_number(mass)} Mt',
+    ),
   if (ring.innerRadiusKm case final radius?)
     (tr('Inner radius'), '${_number(radius)} km'),
   if (ring.outerRadiusKm case final radius?)
     (tr('Outer radius'), '${_number(radius)} km'),
+  if (ring.isBelt && ring.hasDimensions)
+    (tr('Width'), '${_number(ring.outerRadiusKm! - ring.innerRadiusKm!)} km'),
 ];
 
 class _SectionTitle extends StatelessWidget {

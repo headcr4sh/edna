@@ -20,9 +20,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// Each double click is a new camera request, even for the same body.
 final class OrreryFocus {
-  OrreryFocus(this.body);
+  OrreryFocus(this.body, {this.belt});
 
   final SystemBody body;
+  final BodyRing? belt;
 }
 
 /// Interactive view of measured orbits, with a clock independent of gameplay.
@@ -137,7 +138,9 @@ class _OrreryViewState extends State<OrreryView>
       // The mounted camera notifies its navigation widget when a flight starts.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || request != widget.focusRequest) return;
-        if (_model.match(request.body) case final node?) _fit(node);
+        if (_model.match(request.body) case final node?) {
+          _fit(node, belt: request.belt);
+        }
       });
     }
   }
@@ -161,7 +164,12 @@ class _OrreryViewState extends State<OrreryView>
     setState(() {});
   }
 
-  void _fit(OrreryNode? target, {bool animate = true, bool ownOrbit = false}) {
+  void _fit(
+    OrreryNode? target, {
+    bool animate = true,
+    bool ownOrbit = false,
+    BodyRing? belt,
+  }) {
     final old = _anchor;
     _target = target;
     _ownOrbit = ownOrbit;
@@ -174,11 +182,31 @@ class _OrreryViewState extends State<OrreryView>
         animate = false;
       }
     }
-    final radius = target == null
+    var azimuth = target == null
+        ? _model.overviewAzimuth
+        : _camera.pose.azimuth;
+    var elevation = target == null ? .74 : _camera.elevation;
+    var radius = target == null
         ? anchor?.span ?? 0
         : target == anchor
         ? target.focusSpan
         : target.orbitSpan;
+    if (target != null && belt != null && belt.hasDimensions) {
+      // Frame this band independently of distant planets and other belts.
+      // Look down at 30° to both the grid and the belt. Solve for the
+      // nearest yaw where the eye direction dotted with each normal is .5.
+      radius = belt.outerRadiusKm!;
+      final normal = target.equator.normal;
+      final up = normal.y < 0 ? normal * -1 : normal;
+      elevation = math.pi / 6;
+      if (up.y < 1 - 1e-12) {
+        final yaw = math.atan2(up.x, -up.z);
+        final offset = math.acos(
+          math.tan(elevation) * math.sqrt((1 - up.y) / (1 + up.y)),
+        );
+        azimuth = yaw + (math.sin(azimuth - yaw) < 0 ? -offset : offset);
+      }
+    }
     _camera.fitSphere(
       orbitOrigin,
       radius > 0
@@ -189,23 +217,27 @@ class _OrreryViewState extends State<OrreryView>
       extent: radius > 0 && (target == null || ownOrbit)
           ? anchor?.extent
           : null,
-      azimuth: target == null ? _model.overviewAzimuth : _camera.pose.azimuth,
-      elevation: target == null ? .74 : _camera.elevation,
+      azimuth: azimuth,
+      elevation: elevation,
       animate: animate && MediaQuery.maybeDisableAnimationsOf(context) != true,
     );
     _overview = target == null ? _camera.targetPose : null;
   }
 
-  void _focusOn(OrreryNode? node, {bool ownOrbit = false}) {
+  void _focusOn(OrreryNode? node, {bool ownOrbit = false, BodyRing? belt}) {
     BodyDetailsOverlay.cancelPreview(context);
-    _fit(node, ownOrbit: ownOrbit);
+    _fit(node, ownOrbit: ownOrbit, belt: belt);
   }
 
   void _select(OrreryHit? hit, bool center) {
     if (hit == null) {
       BodyDetailsOverlay.close(context);
     } else if (center) {
-      _focusOn(hit.node, ownOrbit: hit.orbit);
+      _focusOn(
+        hit.node,
+        ownOrbit: hit.orbit,
+        belt: hit.ring?.isBelt == true ? hit.ring : null,
+      );
     } else {
       BodyDetailsOverlay.preview(context, hit.node.body, hit.ring);
     }
@@ -222,7 +254,7 @@ class _OrreryViewState extends State<OrreryView>
         _size = size;
         _fit(null, animate: false);
         if (_model.match(widget.focusRequest?.body) case final node?) {
-          _fit(node);
+          _fit(node, belt: widget.focusRequest?.belt);
         }
       } else if (_size != size || paddingChanged) {
         _size = size;

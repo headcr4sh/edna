@@ -203,7 +203,7 @@ void main() {
     expect(closest, inInclusiveRange(-.001, .1));
   });
 
-  test('the overview and body focus include measured equatorial rings', () {
+  test('the overview and body focus include measured rings and belts', () {
     final planet = SystemBody(
       id: 1,
       name: 'Test 1',
@@ -241,12 +241,12 @@ void main() {
       ),
     ).primary!;
     final node = root.children.single;
-    expect(node.focusSpan, 140000);
-    expect(node.orbitSpan, planet.semiMajorAxisKm! + 140000);
+    expect(node.focusSpan, 300000);
+    expect(node.orbitSpan, planet.semiMajorAxisKm! + 300000);
     expect(root.span, node.orbitSpan);
     expect(root.extent(OrbitAxes.reference.p), closeTo(root.span, .001));
     // Orbital inclination plus axial tilt places the equator at 30 degrees.
-    expect(node.extent(OrbitAxes.reference.normal), closeTo(70000, .001));
+    expect(node.extent(OrbitAxes.reference.normal), closeTo(150000, .001));
     expect(node.extent(node.equator.normal), closeTo(50000, .001));
   });
 
