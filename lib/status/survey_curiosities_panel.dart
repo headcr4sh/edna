@@ -117,7 +117,7 @@ class SurveyCuriositiesPanel extends StatelessWidget {
                 Text(
                   tr('EDSM'),
                   style: const TextStyle(
-                    fontSize: 10,
+                    fontSize: EdnaTheme.fontTiny,
                     color: EdnaTheme.textMediumEmphasis,
                   ),
                 ),

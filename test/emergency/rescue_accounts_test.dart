@@ -73,11 +73,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('prefs-emergency')));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('The Hull Seals'),
+      find.text('THE HULL SEALS'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('The Fuel Rats'), findsOneWidget);
+    expect(find.text('THE FUEL RATS'), findsOneWidget);
     expect(find.text('irc.hullseals.space:6697 (TLS)'), findsOneWidget);
 
     await tester.tap(find.text('IRC Nickname').first);

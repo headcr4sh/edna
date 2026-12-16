@@ -30,6 +30,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/desktop/desktop_bus.dart'
     show DesktopBus, requestBackground;
 import 'package:edna/input/x52_display.dart' show X52Display;
+import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/navigation.dart';
 import 'package:edna/nav_structure.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -382,8 +383,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   }
 
   /// E.D.N.A. quits: the X52 is left without text and lit as after
-  /// power-on. The runner says so ("quitting") for `edna --quit` and signals.
-  void _releaseDevices() => X52Display.instance.configure(enabled: false);
+  /// power-on, its ministick no mouse. The runner says so ("quitting") for `edna --quit` and signals.
+  void _releaseDevices() {
+    X52Display.instance.configure(enabled: false);
+    X52Mouse.instance.configure(enabled: false);
+  }
 
   /// The window was closed.
   @override
@@ -735,7 +739,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   bool _isServer = false;
 
   /// The MCP server runs on a server instance whose player turned it on; so
-  /// do the display of the X52, the stick next to the game, and telemetry.
+  /// do the display of the X52 and its ministick as a mouse, the stick next
+  /// to the game, and telemetry.
   void _configureMcp() {
     final settings = EdnaAppSettings();
     unawaited(
@@ -745,6 +750,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       ),
     );
     X52Display.instance.configure(enabled: _isServer && settings.x52Display);
+    X52Mouse.instance.configure(enabled: _isServer && settings.x52Mouse);
     Telemetry.instance.configure(
       enabled: _isServer && settings.telemetryEnabled,
       endpoint: settings.telemetryEndpoint,

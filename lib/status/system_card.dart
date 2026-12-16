@@ -75,14 +75,14 @@ class SystemCard extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(child: facts),
-                              const VerticalDivider(width: 24),
+                              const SizedBox(width: 24),
                               SizedBox(width: 230, child: glance),
                             ],
                           ),
                         )
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [facts, const Divider(), glance],
+                          children: [facts, EdnaTheme.blockGap, glance],
                         ),
                 ),
                 Positioned(
@@ -160,7 +160,7 @@ class _Facts extends StatelessWidget {
           style: TextStyle(
             color: EdnaTheme.orange,
             fontWeight: FontWeight.bold,
-            fontSize: 16,
+            fontSize: EdnaTheme.fontLarge,
           ),
         ),
         const SizedBox(height: 2),

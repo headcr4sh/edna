@@ -1,10 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:edna/commander/commander.dart';
 import 'package:edna/commander/statistics.dart';
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:edna/l10n/tr.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The pilot dossier: who the commander is, their ranks, standing,
 /// allegiances, engineers and statistics.
@@ -222,7 +222,7 @@ class PilotDossierView extends StatelessWidget {
 /// [widgets] with dividers between them.
 List<Widget> _divided(final List<Widget> widgets) => [
   for (var i = 0; i < widgets.length; i++) ...[
-    if (i > 0) EdnaTheme.rowDivider,
+    if (i > 0) EdnaTheme.rowGap,
     widgets[i],
   ],
 ];
@@ -237,7 +237,10 @@ class _Empty extends StatelessWidget {
     padding: const EdgeInsets.all(16.0),
     child: Text(
       text,
-      style: const TextStyle(color: EdnaTheme.textDisabled, fontSize: 12),
+      style: const TextStyle(
+        color: EdnaTheme.textDisabled,
+        fontSize: EdnaTheme.fontSmall,
+      ),
     ),
   );
 }
@@ -348,7 +351,7 @@ class _Header extends StatelessWidget {
                       tr('COMMANDER'),
                       style: TextStyle(
                         color: EdnaTheme.darkOrange,
-                        fontSize: 11,
+                        fontSize: EdnaTheme.fontSmall,
                         letterSpacing: 1,
                         fontWeight: FontWeight.bold,
                       ),
@@ -361,7 +364,7 @@ class _Header extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: EdnaTheme.orange,
-                        fontSize: 22,
+                        fontSize: EdnaTheme.fontTitle,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 1.2,
                       ),
@@ -376,7 +379,7 @@ class _Header extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: EdnaTheme.textMediumEmphasis,
-                          fontSize: 10,
+                          fontSize: EdnaTheme.fontTiny,
                           letterSpacing: 1.0,
                         ),
                       ),
@@ -550,18 +553,14 @@ class _BarRow extends StatelessWidget {
                         title.toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: EdnaTheme.textMediumEmphasis,
-                          fontSize: 12,
-                          letterSpacing: 1.1,
-                        ),
+                        style: EdnaTheme.subHeading,
                       ),
                     ),
                     Text(
                       trailing,
                       style: TextStyle(
                         color: color,
-                        fontSize: 12,
+                        fontSize: EdnaTheme.fontSmall,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -574,7 +573,7 @@ class _BarRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: color,
-                    fontSize: 16,
+                    fontSize: EdnaTheme.fontLarge,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.8,
                   ),

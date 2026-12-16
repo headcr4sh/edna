@@ -1,8 +1,9 @@
-import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/l10n/numbers.dart' show formatDecimal;
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_shapes.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 extension on MapOption {
@@ -70,14 +71,7 @@ class GalaxyOptionsPanel extends StatelessWidget {
                   padding: EdgeInsets.symmetric(horizontal: 10),
                   child: Icon(Icons.tune, size: 20),
                 ),
-                Expanded(
-                  child: Text(
-                    tr('Map options'),
-                    style: theme.textTheme.titleSmall,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                Expanded(child: EdnaHeading(tr('Map options'))),
                 IconButton(
                   icon: const Icon(Icons.restore),
                   tooltip: tr('Reset to defaults'),
@@ -95,7 +89,7 @@ class GalaxyOptionsPanel extends StatelessWidget {
                 ),
               ],
             ),
-            EdnaTheme.rowDivider,
+            EdnaTheme.rowGap,
             Flexible(
               child: SliderTheme(
                 data: theme.sliderTheme.copyWith(
@@ -140,19 +134,7 @@ class GalaxyOptionsPanel extends StatelessWidget {
 
   Widget _section(ThemeData theme, String name) => Padding(
     padding: const EdgeInsets.only(top: 10, bottom: 6),
-    child: Row(
-      children: [
-        Text(
-          name,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.primary,
-            letterSpacing: .8,
-          ),
-        ),
-        const SizedBox(width: 8),
-        const Expanded(child: Divider(height: EdnaTheme.line)),
-      ],
-    ),
+    child: EdnaHeading(name, level: HeadingLevel.sub),
   );
 
   Widget _slider(ThemeData theme, MapOption option) {

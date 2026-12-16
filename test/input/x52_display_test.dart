@@ -110,12 +110,14 @@ void main() {
       expect(x52LightCommands(X52Lights.off).first, (0xb8, 0x0100));
     });
 
-    test('lights the display as chosen; it does not flash', () {
+    test('lights the display as bright as chosen; it does not flash', () {
       int mfd(final List<(int, int)> sent) =>
           sent.lastWhere((final c) => c.$1 == 0xb1).$2;
       for (final lights in X52Lights.values) {
-        expect(mfd(x52LightCommands(lights)), x52MfdBrightness);
-        expect(mfd(x52LightCommands(lights, {X52Light.mfd: X52Colour.off})), 0);
+        expect(mfd(x52LightCommands(lights)), x52MaxBrightness);
+        expect(mfd(x52LightCommands(lights, brightness: 40)), 40);
+        expect(mfd(x52LightCommands(lights, brightness: 0)), 0);
+        expect(mfd(x52LightCommands(lights, brightness: 999)), 128);
       }
     });
 
@@ -126,14 +128,17 @@ void main() {
         X52Light.pov2: X52Colour.red,
         X52Light.fire: X52Colour.off,
       };
-      expect(_lit(x52LightCommands(X52Lights.normal, colours)), {
+      expect(_lit(x52LightCommands(X52Lights.normal, colours: colours)), {
         ..._normal.difference({0x01, 0x07, 0x11}),
         0x02, // A: red and green, amber
         0x10, // POV 2: red
       });
       // Red for the HUD: the fire button stays as chosen.
-      expect(_lit(x52LightCommands(X52Lights.red, colours)), {..._red, 0x14});
-      expect(_lit(x52LightCommands(X52Lights.off, colours)), isEmpty);
+      expect(_lit(x52LightCommands(X52Lights.red, colours: colours)), {
+        ..._red,
+        0x14,
+      });
+      expect(_lit(x52LightCommands(X52Lights.off, colours: colours)), isEmpty);
     });
   });
 
@@ -281,13 +286,15 @@ void main() {
 
     test('lights the buttons as chosen, as after power-on when let go', () {
       final colours = ValueNotifier(<X52Light, X52Colour>{});
+      final brightness = ValueNotifier(x52MaxBrightness);
       final x52 = X52Display(
         open: () => (device: device, status: X52Status.ready, detail: null),
         system: () => system.value,
         danger: () => false,
         lights: () => X52Lights.normal,
         colours: () => colours.value,
-        changes: colours,
+        brightness: () => brightness.value,
+        changes: Listenable.merge([colours, brightness]),
         messageFor: Duration.zero,
       )..configure(enabled: true);
       expect(_lit(device.sent), _normal);
@@ -299,13 +306,17 @@ void main() {
       final count = device.sent.length;
       colours.value = {X52Light.b: X52Colour.red};
       expect(device.sent.length, count, reason: 'lit so already');
-      colours.value = {X52Light.b: X52Colour.red, X52Light.mfd: X52Colour.off};
-      expect(device.sent.last, (0xb1, 0), reason: 'the display dark');
+      (int, int) display() => device.sent.lastWhere((final c) => c.$1 == 0xb1);
+      brightness.value = 0;
+      expect(display(), (0xb1, 0), reason: 'the display dark');
+      brightness.value = 64;
+      expect(display(), (0xb1, 64), reason: 'half as bright');
+      expect(device.sent.last, (0xb2, 128), reason: 'the LEDs bright');
       x52.configure(enabled: false);
       expect(_lit(device.sent), _normal);
       expect(device.sent.lastWhere((final c) => c.$1 == 0xb1), (
         0xb1,
-        x52MfdBrightness,
+        x52MaxBrightness,
       ), reason: 'lit again when let go');
     });
 

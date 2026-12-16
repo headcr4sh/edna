@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
-import 'package:edna/input/x52_display.dart' show X52Colour, X52Light;
+import 'package:edna/input/x52_display.dart'
+    show X52Colour, X52Light, X52Status, x52MaxBrightness;
+import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/widgets/hud_toggle.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The drawing of the X52 Pro, in the orange of the HUD on transparency, so
@@ -12,10 +15,10 @@ import 'package:material_ui/material_ui.dart';
 const String x52Picture = 'assets/x52/x52_pro.webp';
 const Size _pictureSize = Size(928, 1075);
 
-/// A control of the X52 Pro and where it is on [x52Picture], in its pixels;
-/// on the [stick], else on the throttle, and with the [light] it has, if
-/// any. Some are hidden behind others: their line ends where they are, as
-/// on a printed bindings card.
+/// A control of the X52 Pro with something to set, and where it is on
+/// [x52Picture], in its pixels; on the [stick], else on the throttle. The
+/// colour of its [light], if it has one; else the brightness of the display
+/// (`mfd`) or the ministick as a mouse (`ministick`).
 class X52Control {
   const X52Control(this.id, this.at, {required this.stick, this.light});
 
@@ -25,35 +28,19 @@ class X52Control {
   final X52Light? light;
 
   String get label => switch (id) {
-    'stick' => tr('Stick: X, Y and twist'),
-    'trigger' => tr('Trigger'),
-    'pinkie' => tr('Pinkie switch'),
     'fire' => tr('Fire button'),
     'a' => tr('Button A'),
     'b' => tr('Button B'),
-    'c' => tr('Button C'),
-    'pov1' => tr('POV hat 1'),
     'pov2' => tr('POV hat 2'),
-    'mode' => tr('Mode selector'),
     't1t2' => tr('Toggles T1 and T2'),
     't3t4' => tr('Toggles T3 and T4'),
     't5t6' => tr('Toggles T5 and T6'),
-    'throttle' => tr('Throttle'),
     'throttleLights' => tr('Lights of the throttle scale'),
     'd' => tr('Button D'),
     'e' => tr('Button E'),
     'clutch' => tr('Clutch button (i)'),
-    'pov3' => tr('POV hat 3'),
-    'ministick' => tr('Ministick (mouse)'),
-    'rotaryE' => tr('Rotary around button E'),
-    'rotaryClutch' => tr('Rotary around clutch (i)'),
-    'scroll' => tr('Scroll wheel'),
-    'slider' => tr('Slider'),
-    'mfd' => tr('Light of the display (MFD)'),
-    'startStop' => tr('Start/Stop button'),
-    'reset' => tr('Reset button'),
-    'page' => tr('Page wheel'),
-    'select' => tr('Select wheel'),
+    'ministick' => tr('Ministick as mouse'),
+    'mfd' => tr('Display'),
     _ => id,
   };
 }
@@ -61,40 +48,24 @@ class X52Control {
 const List<X52Control> x52Controls = [
   // The stick.
   X52Control('fire', Offset(672, 62), stick: true, light: X52Light.fire),
-  X52Control('mode', Offset(727, 72), stick: true),
   X52Control('a', Offset(675, 97), stick: true, light: X52Light.a),
   X52Control('pov2', Offset(647, 122), stick: true, light: X52Light.pov2),
-  X52Control('c', Offset(635, 178), stick: true),
   X52Control('b', Offset(710, 142), stick: true, light: X52Light.b),
-  X52Control('pov1', Offset(702, 172), stick: true),
-  X52Control('trigger', Offset(588, 255), stick: true),
-  X52Control('stick', Offset(690, 300), stick: true),
-  X52Control('pinkie', Offset(650, 370), stick: true),
   X52Control('t5t6', Offset(790, 642), stick: true, light: X52Light.t5t6),
   X52Control('t3t4', Offset(742, 662), stick: true, light: X52Light.t3t4),
   X52Control('t1t2', Offset(697, 685), stick: true, light: X52Light.t1t2),
   // The throttle.
   X52Control('e', Offset(260, 405), stick: false, light: X52Light.e),
-  X52Control('rotaryE', Offset(250, 428), stick: false),
-  X52Control('pov3', Offset(232, 410), stick: false),
   X52Control('d', Offset(317, 450), stick: false, light: X52Light.d),
-  X52Control('scroll', Offset(182, 465), stick: false),
-  X52Control('slider', Offset(287, 480), stick: false),
-  X52Control('clutch', Offset(360, 520), stick: false, light: X52Light.clutch),
-  X52Control('rotaryClutch', Offset(345, 505), stick: false),
   X52Control('ministick', Offset(322, 482), stick: false),
-  X52Control('throttle', Offset(150, 600), stick: false),
-  X52Control('mfd', Offset(415, 795), stick: false, light: X52Light.mfd),
+  X52Control('clutch', Offset(360, 520), stick: false, light: X52Light.clutch),
+  X52Control('mfd', Offset(415, 795), stick: false),
   X52Control(
     'throttleLights',
     Offset(262, 800),
     stick: false,
     light: X52Light.throttle,
   ),
-  X52Control('select', Offset(520, 855), stick: false),
-  X52Control('startStop', Offset(470, 865), stick: false),
-  X52Control('reset', Offset(490, 887), stick: false),
-  X52Control('page', Offset(440, 900), stick: false),
 ];
 
 /// The card, in its own units: scaled to the width there is.
@@ -120,7 +91,7 @@ final Rect _picture = Rect.fromLTWH(
 Offset _onCard(final X52Control control) =>
     _picture.topLeft + control.at * _pictureScale;
 
-double _height(final X52Control control) => control.light == null ? 32 : 66;
+const double _height = 66;
 
 /// The callouts of one side of the card, top to bottom, each as near to
 /// the height of its control as the others leave room for.
@@ -133,25 +104,20 @@ Map<String, Rect> _layout(
   final tops = <double>[];
   var next = _margin;
   for (final control in sorted) {
-    final top = math.max(next, _onCard(control).dy - _height(control) / 2);
+    final top = math.max(next, _onCard(control).dy - _height / 2);
     tops.add(top);
-    next = top + _height(control) + _gap;
+    next = top + _height + _gap;
   }
   // Too low at the end: moved up as far as needed.
   var limit = _card.height - _margin;
   for (var i = sorted.length - 1; i >= 0; i--) {
-    tops[i] = math.min(tops[i], limit - _height(sorted[i]));
+    tops[i] = math.min(tops[i], limit - _height);
     limit = tops[i] - _gap;
   }
   final x = left ? _margin : _card.width - _margin - _calloutWidth;
   return {
     for (var i = 0; i < sorted.length; i++)
-      sorted[i].id: Rect.fromLTWH(
-        x,
-        tops[i],
-        _calloutWidth,
-        _height(sorted[i]),
-      ),
+      sorted[i].id: Rect.fromLTWH(x, tops[i], _calloutWidth, _height),
   };
 }
 
@@ -328,7 +294,6 @@ class _Callout extends StatelessWidget {
               color: selected ? EdnaTheme.orange : EdnaTheme.panelBorder,
               width: selected ? 2 : 1,
             ),
-            borderRadius: BorderRadius.circular(3),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -339,16 +304,18 @@ class _Callout extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 15,
+                  fontSize: EdnaTheme.fontLarge,
                   height: 1.25,
                   color: selected
                       ? EdnaTheme.orange
-                      : light == null
-                      ? EdnaTheme.textMediumEmphasis
                       : EdnaTheme.textHighEmphasis,
                 ),
               ),
-              if (light != null)
+              if (control.id == 'mfd')
+                _Brightness(onEnter: onEnter, onExit: onExit)
+              else if (control.id == 'ministick')
+                _MouseMode(onEnter: onEnter, onExit: onExit)
+              else if (light != null)
                 Row(
                   children: [
                     for (final c in light.colours)
@@ -371,6 +338,100 @@ class _Callout extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The brightness of the display: a slider, its value in its label.
+class _Brightness extends StatelessWidget {
+  const _Brightness({required this.onEnter, required this.onExit});
+
+  final VoidCallback onEnter, onExit;
+
+  @override
+  Widget build(final BuildContext context) {
+    final brightness = EdnaAppSettings().x52Brightness;
+    return SizedBox(
+      height: 32,
+      child: Row(
+        children: [
+          Icon(Icons.brightness_6_outlined, size: 18, color: EdnaTheme.label),
+          Expanded(
+            child: Focus(
+              onFocusChange: (final on) => on ? onEnter() : onExit(),
+              child: Slider(
+                key: const ValueKey('x52-brightness'),
+                value: brightness.toDouble(),
+                max: x52MaxBrightness.toDouble(),
+                divisions: 16,
+                label: '${(brightness * 100 / x52MaxBrightness).round()} %',
+                onChangeStart: (_) => onEnter(),
+                onChanged: (final value) =>
+                    EdnaAppSettings().x52Brightness = value.round(),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether the ministick moves the pointer, and what keeps it from doing so.
+class _MouseMode extends StatelessWidget {
+  const _MouseMode({required this.onEnter, required this.onExit});
+
+  final VoidCallback onEnter, onExit;
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: X52Mouse.instance,
+    builder: (final context, _) {
+      final on = EdnaAppSettings().x52Mouse;
+      final mouse = X52Mouse.instance;
+      final problem = !on
+          ? null
+          : switch (mouse.status) {
+              X52Status.noAccess => tr('No access'),
+              X52Status.notFound => tr('Ministick not found'),
+              X52Status.failed => tr('Failed'),
+              _ => null,
+            };
+      return SizedBox(
+        height: 32,
+        child: Row(
+          children: [
+            Focus(
+              onFocusChange: (final on) => on ? onEnter() : onExit(),
+              child: HudToggle(
+                key: const ValueKey('x52-mouse'),
+                value: on,
+                onChanged: (final value) {
+                  onEnter();
+                  EdnaAppSettings().x52Mouse = value;
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (problem != null)
+              Expanded(
+                child: Tooltip(
+                  message: mouse.detail ?? problem,
+                  child: Text(
+                    problem,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: EdnaTheme.fontSmall,
+                      color: EdnaTheme.warn,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// A button in the colour of a light, struck through if dark; ringed, with

@@ -221,7 +221,7 @@ class _PodcastTile extends StatelessWidget {
                             child: Text(
                               tr('Ended {date}', {'date': ended}),
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: EdnaTheme.fontSmall,
                                 color: EdnaTheme.label,
                               ),
                             ),
@@ -239,7 +239,10 @@ class _PodcastTile extends StatelessWidget {
                             tr('In {language}', {
                               'language': languageName(p.language),
                             }),
-                            style: TextStyle(fontSize: 12, color: accent),
+                            style: TextStyle(
+                              fontSize: EdnaTheme.fontSmall,
+                              color: accent,
+                            ),
                           ),
                         ),
                       ],

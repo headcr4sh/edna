@@ -4,6 +4,7 @@ import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_shapes.dart' show HudBorder;
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The issue tracker of E.D.N.A. on GitHub.
@@ -28,19 +29,9 @@ class EdnaFeedback extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.feedback_outlined, size: 20, color: accent),
-              const SizedBox(width: 8),
-              Text(
-                tr('Bugs, wishes and requests').toUpperCase(),
-                style: TextStyle(
-                  fontFamily: EdnaTheme.fontFamily,
-                  letterSpacing: 1,
-                  color: accent,
-                ),
-              ),
-            ],
+          EdnaHeading(
+            tr('Bugs, wishes and requests'),
+            icon: Icons.feedback_outlined,
           ),
           const SizedBox(height: 8),
           Text(

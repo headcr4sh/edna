@@ -179,7 +179,10 @@ class _ModuleRow extends StatelessWidget {
             ],
           ),
           if (details.isNotEmpty)
-            Text(details, style: const TextStyle(fontSize: 11)),
+            Text(
+              details,
+              style: const TextStyle(fontSize: EdnaTheme.fontSmall),
+            ),
           if (health != null)
             LinearProgressIndicator(
               key: ValueKey('module-health-${module.slot}'),

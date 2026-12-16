@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/emergency/open_link.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/widgets/hud_row.dart';
 import 'package:edna/widgets/hud_toggle.dart';
 import 'package:material_ui/material_ui.dart';
@@ -127,7 +127,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
             height: 1,
             child: !widget.layers.failed && widget.layers.needsLoad
                 ? const LinearProgressIndicator()
-                : const Divider(),
+                : null,
           ),
           if (widget.layers.failed)
             TextButton.icon(

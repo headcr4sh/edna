@@ -1285,16 +1285,16 @@ void main() {
     expect(find.text('Colonia 1'), findsOneWidget);
     expect(find.text('Gravity'), findsOneWidget);
     expect(find.text('Iron'), findsOneWidget);
-    expect(find.text('Atmospheric composition'), findsOneWidget);
+    expect(find.text('ATMOSPHERIC COMPOSITION'), findsOneWidget);
     expect(find.text('Scan + efficient mapping'), findsOneWidget);
     expect(find.text('Formula by MattG'), findsNothing);
-    expect(find.text('Biological signals'), findsOneWidget);
+    expect(find.text('BIOLOGICAL SIGNALS'), findsOneWidget);
     expect(find.text('Possible species'), findsNothing);
     expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsNothing);
     expect(find.text('Bacterium Volu - Lime'), findsOneWidget);
     expect(find.text('1 of 2 logged in Codex'), findsOneWidget);
     expect(find.text('0/3 samples'), findsOneWidget);
-    expect(find.text('Geological signals'), findsOneWidget);
+    expect(find.text('GEOLOGICAL SIGNALS'), findsOneWidget);
     expect(find.text('Detected signals'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
     expect(find.text('Volcanism'), findsOneWidget);
@@ -1338,8 +1338,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Absolute magnitude'), findsOneWidget);
     expect(find.text('2.45'), findsOneWidget);
-    expect(find.text('Biological signals'), findsNothing);
-    expect(find.text('Geological signals'), findsNothing);
+    expect(find.text('BIOLOGICAL SIGNALS'), findsNothing);
+    expect(find.text('GEOLOGICAL SIGNALS'), findsNothing);
     await mouse.removePointer();
 
     // The Explore Activity can also show the unconfirmed habitat matches

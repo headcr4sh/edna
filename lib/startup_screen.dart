@@ -366,7 +366,7 @@ class _StartupShip extends StatelessWidget {
                   child: Text(
                     'E.D.N.A.',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontSize: 30,
+                      fontSize: EdnaTheme.fontDisplay,
                       letterSpacing: 3,
                     ),
                   ),
@@ -414,7 +414,7 @@ class _ImportReadout extends StatelessWidget {
               ? null
               : Text(
                   '${formatDecimal(percentage, digits: 1)}%',
-                  style: heading?.copyWith(fontSize: 19),
+                  style: heading?.copyWith(fontSize: EdnaTheme.fontTitle),
                 ),
         ),
         const SizedBox(height: 8),

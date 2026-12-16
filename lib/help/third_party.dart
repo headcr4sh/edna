@@ -145,10 +145,19 @@ const List<ThirdPartyCredit> bundledAssets = [
   // What E.D.N.A. knows of the X52 (lib/input/x52_display.dart): the
   // protocol of its display and lights, and the udev rule; no code.
   ThirdPartyCredit(
-    name: 'libx52 (how the display and lights of the X52 are driven)',
+    name: 'libx52 (how the display, lights and ministick of the X52 work)',
     author: 'Nirenjan Krishnan',
     license: 'GPL-2.0; only the protocol is used, no code',
     url: 'https://github.com/nirenjan/libx52',
+  ),
+  // What GX52 found out about the X52 Pro (lib/input/x52_display.dart,
+  // x52_mouse.dart): the brightness the throttle's LEDs need, and the evdev
+  // codes of the ministick; no code.
+  ThirdPartyCredit(
+    name: 'GX52 (the LEDs of the throttle, the ministick)',
+    author: 'Roberto Leinardi and contributors',
+    license: 'GPL-3.0; only its documentation is used, no code',
+    url: 'https://github.com/leinardi/gx52',
   ),
   // The callouts of the X52's lights (lib/settings/x52_lights_editor.dart)
   // are laid out like a bindings template of the DCS World community; the
@@ -157,7 +166,8 @@ const List<ThirdPartyCredit> bundledAssets = [
     name: 'Layout of the X52 Pro bindings card',
     author: 'DCS World user files',
     license: 'The idea only; nothing is copied',
-    url: 'https://files.digitalcombatsimulator.com/upload/iblock/2a9/ckxobes0oo88mz624nb430011trt1wfp/x52pro_template.jpg',
+    url:
+        'https://files.digitalcombatsimulator.com/upload/iblock/2a9/ckxobes0oo88mz624nb430011trt1wfp/x52pro_template.jpg',
   ),
   ThirdPartyCredit(
     name: 'EDDN observations for body prediction',
@@ -629,7 +639,10 @@ class _HudRow extends StatelessWidget {
                       ),
                       Text(
                         subtitle,
-                        style: TextStyle(fontSize: 12, color: EdnaTheme.label),
+                        style: TextStyle(
+                          fontSize: EdnaTheme.fontSmall,
+                          color: EdnaTheme.label,
+                        ),
                       ),
                     ],
                   ),
@@ -665,7 +678,7 @@ class _AuthorTile extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: EdnaTheme.fontSmall,
             color: accent,
             decoration: TextDecoration.underline,
             decorationColor: accent.withValues(alpha: 0.5),
@@ -709,7 +722,10 @@ class _AuthorTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       tr('CMDR {name}', {'name': author.commander}),
-                      style: TextStyle(fontSize: 12.5, color: EdnaTheme.label),
+                      style: TextStyle(
+                        fontSize: EdnaTheme.fontSmall,
+                        color: EdnaTheme.label,
+                      ),
                     ),
                     Wrap(
                       spacing: 16,
@@ -795,7 +811,7 @@ class _CreditTile extends StatelessWidget {
                             ? c.author
                             : '${c.author} · ${c.license}',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: EdnaTheme.fontSmall,
                           color: EdnaTheme.label,
                         ),
                       ),
@@ -804,7 +820,7 @@ class _CreditTile extends StatelessWidget {
                         Text(
                           url.host,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: EdnaTheme.fontSmall,
                             color: accent,
                             decoration: TextDecoration.underline,
                             decorationColor: accent.withValues(alpha: 0.5),
@@ -860,7 +876,7 @@ class LicenseTextPage extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         for (final (i, entry) in entries.indexed) ...[
-          if (i > 0) const Divider(),
+          if (i > 0) EdnaTheme.blockGap,
           for (final p in entry.paragraphs)
             Padding(
               padding: EdgeInsetsDirectional.only(
@@ -874,7 +890,7 @@ class LicenseTextPage extends StatelessWidget {
                 textAlign: p.indent == LicenseParagraph.centeredIndent
                     ? TextAlign.center
                     : TextAlign.start,
-                style: const TextStyle(fontSize: 13),
+                style: const TextStyle(fontSize: EdnaTheme.fontBody),
               ),
             ),
         ],

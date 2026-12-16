@@ -129,14 +129,14 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     color: bannerColor,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 1,
-                    fontSize: 14,
+                    fontSize: EdnaTheme.fontBody,
                   ),
                 ),
                 Text(
                   details,
                   style: TextStyle(
                     color: EdnaTheme.textMediumEmphasis,
-                    fontSize: 12,
+                    fontSize: EdnaTheme.fontSmall,
                   ),
                 ),
               ],
@@ -186,7 +186,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     tr('HUD COCKPIT MODE'),
                     style: TextStyle(
                       color: modeColor.withValues(alpha: 0.7),
-                      fontSize: 10,
+                      fontSize: EdnaTheme.fontTiny,
                       letterSpacing: 1,
                       fontWeight: FontWeight.bold,
                     ),
@@ -195,7 +195,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                     mode,
                     style: TextStyle(
                       color: modeColor,
-                      fontSize: 18,
+                      fontSize: EdnaTheme.fontTitle,
                       letterSpacing: 1,
                       fontWeight: FontWeight.bold,
                     ),
@@ -214,7 +214,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
               mode,
               style: TextStyle(
                 color: modeColor,
-                fontSize: 11,
+                fontSize: EdnaTheme.fontSmall,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1.0,
               ),
@@ -505,7 +505,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: lit ? HudRow.onLit : effectiveColor,
-                              fontSize: 11,
+                              fontSize: EdnaTheme.fontSmall,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.8,
                             ),
@@ -519,7 +519,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                                   : isActive
                                   ? activeColor
                                   : EdnaTheme.textDisabled,
-                              fontSize: 10,
+                              fontSize: EdnaTheme.fontTiny,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

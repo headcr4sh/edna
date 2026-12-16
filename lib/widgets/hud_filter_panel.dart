@@ -1,6 +1,7 @@
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_shapes.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/hud_row.dart';
 import 'package:edna/widgets/hud_search.dart';
 import 'package:edna/widgets/hud_toggle.dart';
@@ -36,9 +37,7 @@ class HudFilterPanel extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: 10),
                 child: Icon(Icons.filter_list, size: 20),
               ),
-              Expanded(
-                child: Text(tr('Filters'), style: theme.textTheme.titleSmall),
-              ),
+              Expanded(child: EdnaHeading(tr('Filters'))),
               IconButton(
                 icon: const Icon(Icons.close),
                 tooltip: tr('Close'),
@@ -46,7 +45,7 @@ class HudFilterPanel extends StatelessWidget {
               ),
             ],
           ),
-          EdnaTheme.rowDivider,
+          EdnaTheme.rowGap,
           Flexible(
             child: SingleChildScrollView(
               primary: false,

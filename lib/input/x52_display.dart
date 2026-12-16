@@ -35,6 +35,7 @@ class X52Display extends ChangeNotifier {
     final X52Lights Function()? lights,
     final ShipLoadout? Function()? ship,
     final Map<X52Light, X52Colour> Function()? colours,
+    final int Function()? brightness,
     final Listenable? changes,
     this.retry = const Duration(seconds: 5),
     this.messageFor = const Duration(seconds: 10),
@@ -45,6 +46,7 @@ class X52Display extends ChangeNotifier {
        _lights = lights ?? (() => x52HudLights(PlayerJournal().status)),
        _ship = ship ?? _currentShip,
        _colours = colours ?? (() => EdnaAppSettings().x52Colours),
+       _brightness = brightness ?? (() => EdnaAppSettings().x52Brightness),
        _changes =
            changes ??
            Listenable.merge([
@@ -70,6 +72,7 @@ class X52Display extends ChangeNotifier {
   final X52Lights Function() _lights;
   final ShipLoadout? Function() _ship;
   final Map<X52Light, X52Colour> Function() _colours;
+  final int Function() _brightness;
   final Listenable _changes;
 
   /// The ship flown, once the journal was read: the switches while it is
@@ -229,10 +232,15 @@ class X52Display extends ChangeNotifier {
     _flashTimer = null;
   }
 
-  /// Lights the buttons as [lights] says, in the colours the player chose
-  /// or, if [powerOn], as after power-on; unless they are lit so already.
+  /// Lights the buttons as [lights] says, in the colours the player chose,
+  /// and the display as bright as they chose; or, if [powerOn], as after
+  /// power-on. Unless they are lit so already.
   void _light(final X52Lights lights, {final bool powerOn = false}) {
-    final commands = x52LightCommands(lights, powerOn ? const {} : _colours());
+    final commands = x52LightCommands(
+      lights,
+      colours: powerOn ? const {} : _colours(),
+      brightness: powerOn ? x52MaxBrightness : _brightness(),
+    );
     if (listEquals(commands, _litBy) || !_send(commands)) return;
     _lit = lights;
     _litBy = commands;
@@ -438,8 +446,7 @@ enum X52Lights {
 
 /// The lights of an X52 Pro, by the bit of their red light - or their only
 /// one - as libx52 numbers them: [coloured] ones have a green light in the
-/// next bit. And the light of its display, [mfd], which is no LED: it has a
-/// brightness of its own.
+/// next bit.
 enum X52Light {
   fire(0x01, coloured: false),
   a(0x02),
@@ -451,12 +458,11 @@ enum X52Light {
   t5t6(0x0e),
   pov2(0x10),
   clutch(0x12),
-  throttle(0x14, coloured: false),
-  mfd(-1, coloured: false);
+  throttle(0x14, coloured: false);
 
   const X52Light(this.bit, {this.coloured = true});
 
-  /// The bit of its LED; none for the [mfd].
+  /// The bit of its LED.
   final int bit;
 
   /// Whether it has a red and a green light, else just one.
@@ -475,26 +481,26 @@ enum X52Light {
 /// for those with a red and a green one; amber is both.
 enum X52Colour { off, on, green, amber, red }
 
-/// The brightness of the display (index `0xb1`) when it is lit, the most
-/// libx52 allows; 0 is dark.
-const int x52MfdBrightness = 128;
+/// The brightest the display can be (index `0xb1`), as after power-on, the
+/// most libx52 allows; 0 is dark.
+const int x52MaxBrightness = 128;
 
 /// The vendor requests (index, value) which light the buttons as [lights]
 /// says, in [colours] where it leaves them theirs (the colour after
 /// power-on where [colours] has none): index `0xb8`, the bit of the light
-/// in the high byte, 1 for on in the low byte. The display is lit as
-/// [colours] say whatever [lights] says: it does not flash.
+/// in the high byte, 1 for on in the low byte. And the display at
+/// [brightness] (index `0xb1`, 0 to [x52MaxBrightness]) whatever [lights]
+/// says: it does not flash. And every LED at full brightness (index `0xb2`).
 List<(int, int)> x52LightCommands(
-  final X52Lights lights, [
+  final X52Lights lights, {
   final Map<X52Light, X52Colour> colours = const {},
-]) {
+  final int brightness = x52MaxBrightness,
+}) {
   (int, int) led(final int bit, final bool on) =>
       (0xb8, (on ? 1 : 0) | bit << 8);
   return [
     for (final light in X52Light.values)
-      if (light == X52Light.mfd)
-        (0xb1, colours[light] == X52Colour.off ? 0 : x52MfdBrightness)
-      else if (lights == X52Lights.off) ...[
+      if (lights == X52Lights.off) ...[
         led(light.bit, false),
         if (light.coloured) led(light.bit + 1, false),
       ] else if (light.coloured && lights == X52Lights.red) ...[
@@ -514,5 +520,9 @@ List<(int, int)> x52LightCommands(
           ],
           final colour => [led(light.bit, colour != X52Colour.off)],
         },
+    (0xb1, brightness.clamp(0, x52MaxBrightness)),
+    // The LEDs at full brightness: after power-on the throttle's stay dark
+    // until this is sent, whatever their bits say (see gx52's protocol.md).
+    (0xb2, x52MaxBrightness),
   ];
 }

@@ -68,7 +68,7 @@ void main() {
       'credit-Aldrich (headings, tabs and buttons)',
       'credit-Sintony (text)',
       'credit-Share Tech Mono (numeric readouts)',
-      'credit-libx52 (how the display and lights of the X52 are driven)',
+      'credit-libx52 (how the display, lights and ministick of the X52 work)',
       'credit-Elite Dangerous Astrometrics – Planets and Moons',
       'credit-EDMC-Canonn – Orbital encounters',
       'credit-EDSM - Elite Dangerous Star Map',

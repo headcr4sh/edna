@@ -3,6 +3,7 @@ import 'package:edna/debug/debug_view.dart' show DebugView;
 import 'package:edna/help/books.dart' show BooksView;
 import 'package:edna/help/feedback.dart' show EdnaFeedback;
 import 'package:edna/help/links.dart' show LinksView;
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
 import 'package:edna/help/mission.dart' show EdnaMission;
 import 'package:edna/help/third_party.dart' show LicensesView;
@@ -422,13 +423,7 @@ class _InfoCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              children: [
-                Icon(icon, color: theme.colorScheme.primary),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(title, style: theme.textTheme.titleMedium),
-                ),
-              ],
+              children: [Expanded(child: EdnaHeading(title, icon: icon))],
             ),
             if (badge != null) ...[const SizedBox(height: 12), badge!],
             if (rows.isNotEmpty) ...[
@@ -458,7 +453,7 @@ class _InfoCard extends StatelessWidget {
               Text(
                 footnote!,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: EdnaTheme.fontSmall,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -491,7 +486,7 @@ class _WebAppCard extends StatelessWidget {
               children: [
                 Icon(Icons.language, color: theme.colorScheme.primary),
                 const SizedBox(width: 12),
-                Text(tr('Web app'), style: theme.textTheme.titleMedium),
+                EdnaHeading(tr('Web app')),
               ],
             ),
             const SizedBox(height: 12),
@@ -538,7 +533,7 @@ class _WebAppCard extends StatelessWidget {
                           'the self-signed certificate: that is expected.',
                         ),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: EdnaTheme.fontSmall,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),

@@ -1561,8 +1561,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ],
     ),
-    // Only while an X52 is connected and E.D.N.A. drives it: its lights are
-    // set on the stick there is.
+    // Only while an X52 is connected and E.D.N.A. drives it: it is set up on
+    // the stick there is.
     if (X52Display.supported && _settings.x52Display)
       ListenableBuilder(
         listenable: X52Display.instance,
@@ -1570,18 +1570,19 @@ class _SettingsPageState extends State<SettingsPage> {
             X52Display.instance.status != X52Status.ready
             ? const SizedBox.shrink()
             : PreferenceGroup(
-                title: tr('Lights'),
+                title: tr('Lights, display and ministick'),
                 children: [
                   _SettingTile(
-                    leading: const Icon(Icons.lightbulb_outline),
-                    title: tr('Colours of the buttons'),
+                    leading: const Icon(Icons.tune),
+                    title: tr('Set up on the drawing'),
                     description: Text(
                       tr(
-                        'Point at a callout to find its control on the drawing. The '
-                        'callouts of controls with a light choose its colour. In '
+                        'Point at a callout to find its control on the drawing. '
+                        'Choose the colours of the lights, the brightness of the '
+                        'display and whether the ministick moves the pointer. In '
                         'combat mode the buttons light red, and they flash red in '
-                        'danger. When E.D.N.A. lets go of the X52, its buttons light '
-                        'as after power-on.',
+                        'danger. When E.D.N.A. lets go of the X52, its buttons and '
+                        'its display light as after power-on.',
                       ),
                     ),
                   ),
@@ -2289,7 +2290,7 @@ class _SettingTile extends StatelessWidget {
         Text(
           title,
           style: textTheme.titleMedium?.copyWith(
-            fontSize: 15,
+            fontSize: EdnaTheme.fontLarge,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.6,
             color: lit ? HudRow.onLit : EdnaTheme.textHighEmphasis,

@@ -386,7 +386,10 @@ class _BookTile extends StatelessWidget {
   Widget build(final BuildContext context) {
     final accent = EdnaTheme.orange;
     final text = Theme.of(context).textTheme;
-    final small = TextStyle(fontSize: 12.5, color: EdnaTheme.label);
+    final small = TextStyle(
+      fontSize: EdnaTheme.fontSmall,
+      color: EdnaTheme.label,
+    );
     final cover = book.cover;
     final summary = inAppLanguage(book.summary);
     return Padding(

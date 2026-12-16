@@ -1,5 +1,6 @@
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
-import 'package:edna/input/x52_display.dart' show X52Colour, X52Light;
+import 'package:edna/input/x52_display.dart'
+    show X52Colour, X52Light, x52MaxBrightness;
 import 'package:edna/settings/x52_lights_editor.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
@@ -42,10 +43,15 @@ void main() {
         expect(rects[i].overlaps(rects[j]), isFalse);
       }
     }
-    // Every light can be chosen.
+    // Every light can be chosen; besides, only the display and the
+    // ministick have callouts: nothing else can be set.
     expect(
       x52Controls.map((final c) => c.light).nonNulls.toSet(),
       X52Light.values.toSet(),
+    );
+    expect(
+      x52Controls.where((final c) => c.light == null).map((final c) => c.id),
+      unorderedEquals(['mfd', 'ministick']),
     );
   });
 
@@ -57,9 +63,9 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
 
-    await mouse.moveTo(tester.getCenter(callout('pinkie')));
+    await mouse.moveTo(tester.getCenter(callout('e')));
     await tester.pumpAndSettle();
-    expect(lit(tester, 'pinkie'), isTrue);
+    expect(lit(tester, 'e'), isTrue);
     expect(find.byKey(const ValueKey('x52-colour-a-red')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('x52-colour-fire-red')),
@@ -70,7 +76,7 @@ void main() {
     final amber = find.byKey(const ValueKey('x52-colour-a-amber'));
     await mouse.moveTo(tester.getCenter(amber));
     await tester.pumpAndSettle();
-    expect(lit(tester, 'pinkie'), isFalse);
+    expect(lit(tester, 'e'), isFalse);
     expect(lit(tester, 'a'), isTrue);
     await tester.tap(amber);
     await tester.pumpAndSettle();
@@ -92,6 +98,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(lit(tester, 'd'), isTrue);
     expect(find.byType(SingleChildScrollView), findsNWidgets(2));
+  });
+
+  testWidgets('the display is as bright as chosen; the ministick a mouse', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(EdnaAppSettings().x52Brightness, x52MaxBrightness);
+    final slider = find.byKey(const ValueKey('x52-brightness'));
+    await tester.drag(slider, const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(EdnaAppSettings().x52Brightness, 0);
+    expect(lit(tester, 'mfd'), isTrue);
+
+    expect(EdnaAppSettings().x52Mouse, isFalse);
+    await tester.tap(find.byKey(const ValueKey('x52-mouse')));
+    await tester.pumpAndSettle();
+    expect(EdnaAppSettings().x52Mouse, isTrue);
+    expect(lit(tester, 'ministick'), isTrue);
   });
 
   test('keeps only colours a light can have', () async {

@@ -130,7 +130,7 @@ class _ProspectPanel extends StatelessWidget {
                   child: Text(
                     tr('Motherlode: {material}', {'material': p.motherlode!}),
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: EdnaTheme.fontTitle,
                       fontWeight: FontWeight.bold,
                       color: EdnaTheme.ok,
                     ),
@@ -162,7 +162,7 @@ class _ProspectPanel extends StatelessWidget {
                 child: Text(
                   m.name,
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: EdnaTheme.fontTitle,
                     fontWeight: highlights.contains(m.name)
                         ? FontWeight.bold
                         : null,
@@ -173,7 +173,7 @@ class _ProspectPanel extends StatelessWidget {
               Text(
                 '${m.percent.toStringAsFixed(1)} %',
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: EdnaTheme.fontTitle,
                   color: highlights.contains(m.name) ? EdnaTheme.ok : null,
                 ),
               ),
@@ -226,7 +226,7 @@ class _RefinedPanel extends StatelessWidget {
       ),
       children: [
         for (final e in sorted) line(e.key, '${formatNumber(e.value)} t'),
-        if (sorted.isNotEmpty) const Divider(),
+        if (sorted.isNotEmpty) EdnaTheme.blockGap,
         if (rate != null)
           line(
             tr('Tons per hour'),

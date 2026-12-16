@@ -1,16 +1,16 @@
 import 'dart:async' show unawaited;
 
 import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
-import 'package:edna/nav_structure.dart' show navSectionOf;
-import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/l10n/dates.dart';
-import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_fx.dart';
-import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
-import 'package:edna/status/session_storage.dart' show SessionStorage;
-import 'package:edna/widgets/elite_emblem.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/nav_structure.dart' show navSectionOf;
+import 'package:edna/network/service_health.dart' show ServiceHealth;
+import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/hud_fx.dart';
+import 'package:edna/widgets/elite_emblem.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:material_ui/material_ui.dart';
 
@@ -237,7 +237,7 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
                 sub.toUpperCase(),
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: EdnaTheme.fontTiny,
                   letterSpacing: 1.2,
                   color: EdnaTheme.orange.withValues(alpha: 0.65),
                 ),
@@ -278,7 +278,6 @@ class EdnaDrawerHeader extends StatelessWidget {
           EdnaTheme.orange.withValues(alpha: 0.03),
         ],
       ),
-      border: EdnaTheme.headingUnderline,
       boxShadow: [
         BoxShadow(
           color: EdnaTheme.orange.withValues(alpha: 0.25),
@@ -343,7 +342,7 @@ class EdnaDrawerHeader extends StatelessWidget {
                     maxLines: 1,
                     style: TextStyle(
                       fontFamily: EdnaTheme.fontFamily,
-                      fontSize: 24,
+                      fontSize: EdnaTheme.fontDisplay,
                       letterSpacing: 2,
                       color: EdnaTheme.orange,
                       shadows: HudFx.textBloom(EdnaTheme.orange),
@@ -380,7 +379,11 @@ class EdnaDrawerHeader extends StatelessWidget {
   );
 
   Widget _notice(final String text, final String? detail) {
-    final style = TextStyle(fontSize: 11, height: 1.3, color: EdnaTheme.warn);
+    final style = TextStyle(
+      fontSize: EdnaTheme.fontSmall,
+      height: 1.3,
+      color: EdnaTheme.warn,
+    );
     return Column(
       key: const ValueKey('nav-notice'),
       crossAxisAlignment: CrossAxisAlignment.start,

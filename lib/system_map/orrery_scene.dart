@@ -257,7 +257,7 @@ final class OrreryScene extends CustomPainter {
         text: label,
         style: TextStyle(
           fontFamily: EdnaTheme.fontFamily,
-          fontSize: active ? 14 : 12,
+          fontSize: active ? EdnaTheme.fontBody : EdnaTheme.fontSmall,
           fontWeight: active ? FontWeight.bold : FontWeight.w500,
           color: node == selected
               ? EdnaTheme.orange

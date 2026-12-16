@@ -211,12 +211,18 @@ class _MissionTile extends StatelessWidget {
                 if (details.isNotEmpty)
                   Text(
                     details.join(' · '),
-                    style: TextStyle(color: EdnaTheme.label, fontSize: 13),
+                    style: TextStyle(
+                      color: EdnaTheme.label,
+                      fontSize: EdnaTheme.fontBody,
+                    ),
                   ),
                 if (m.faction != null)
                   Text(
                     m.faction!,
-                    style: TextStyle(color: EdnaTheme.label, fontSize: 12),
+                    style: TextStyle(
+                      color: EdnaTheme.label,
+                      fontSize: EdnaTheme.fontSmall,
+                    ),
                   ),
               ],
             ),
@@ -256,6 +262,9 @@ class _Badge extends StatelessWidget {
   Widget build(final BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
     decoration: BoxDecoration(border: EdnaTheme.frame(color: color)),
-    child: Text(text, style: TextStyle(color: color, fontSize: 11)),
+    child: Text(
+      text,
+      style: TextStyle(color: color, fontSize: EdnaTheme.fontSmall),
+    ),
   );
 }

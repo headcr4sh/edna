@@ -1,15 +1,15 @@
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/intra/intra_lookup.dart';
 import 'package:edna/intra/intra_model.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/l10n/numbers.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/hud_filter_panel.dart';
 import 'package:edna/widgets/hud_search.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:material_ui/material_ui.dart';
 
 /// Where to hunt bounties near the player, as I.N.T.R.A. recommends: Shops
 /// handing out bounty-hunting missions and the Arenas to fulfil them in.
@@ -306,7 +306,7 @@ class _ResultCard extends StatelessWidget {
     children: [
       if (result.shop case final shop?)
         _SystemBlock(label: tr('Shop'), system: shop, rank: rank, shop: true),
-      if (result.shop != null && result.arena != null) const Divider(),
+      if (result.shop != null && result.arena != null) EdnaTheme.blockGap,
       if (result.arena case final arena?)
         _SystemBlock(
           label: tr('Arena'),

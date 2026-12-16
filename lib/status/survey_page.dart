@@ -383,7 +383,7 @@ List<SurveyBody> _rankBioTargets(
 const _progressDiameter = 88.0;
 
 /// The values of the survey: a readout, in the lettering of numbers.
-final _progressValueStyle = EdnaTheme.numbers(fontSize: 22);
+final _progressValueStyle = EdnaTheme.numbers(fontSize: EdnaTheme.fontTitle);
 
 /// Whole-system estimates while the FSS survey is still in progress.
 class _BodyPredictionPanel extends StatelessWidget {
@@ -422,7 +422,7 @@ class _BodyPredictionPanel extends StatelessWidget {
                     Text(
                       '${formatDecimal(score * 100, digits: 1)}%',
                       style: EdnaTheme.numbers(
-                        fontSize: 16,
+                        fontSize: EdnaTheme.fontLarge,
                         color: score >= strong
                             ? EdnaTheme.ok
                             : score >= highlighted
@@ -916,7 +916,7 @@ class _Tag extends StatelessWidget {
           child: Text(
             text,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: colour),
+            style: TextStyle(fontSize: EdnaTheme.fontSmall, color: colour),
           ),
         ),
       ],
@@ -1011,7 +1011,10 @@ class _MapTarget extends StatelessWidget {
                       tr('≈ {credits} when mapped', {
                         'credits': formatCredits(value),
                       }),
-                      style: TextStyle(color: EdnaTheme.orange, fontSize: 12),
+                      style: TextStyle(
+                        color: EdnaTheme.orange,
+                        fontSize: EdnaTheme.fontSmall,
+                      ),
                     ),
                   Wrap(children: _tags(b)),
                 ],

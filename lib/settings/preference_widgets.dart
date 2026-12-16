@@ -6,6 +6,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/theme/hud_shapes.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/hud_navigation.dart';
 import 'package:edna/widgets/hud_search.dart' show HudSearch;
 import 'package:material_ui/material_ui.dart';
@@ -173,26 +174,23 @@ class _CategoryTabs extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(border: EdnaTheme.headingUnderline),
-      child: SizedBox(
-        height: 56,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-          children: [
-            for (final c in categories)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: _CategoryTab(
-                  key: ValueKey('$keyPrefix-${c.id}'),
-                  category: c,
-                  selected: c.id == selected.id,
-                  onTap: () => onSelected(c),
-                ),
+    return SizedBox(
+      height: 56,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+        children: [
+          for (final c in categories)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: _CategoryTab(
+                key: ValueKey('$keyPrefix-${c.id}'),
+                category: c,
+                selected: c.id == selected.id,
+                onTap: () => onSelected(c),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -236,7 +234,7 @@ class _CategoryTab extends StatelessWidget {
                   category.title.toUpperCase(),
                   style: TextStyle(
                     fontFamily: EdnaTheme.fontFamily,
-                    fontSize: 12,
+                    fontSize: EdnaTheme.fontSmall,
                     letterSpacing: 1,
                     color: color,
                   ),
@@ -305,7 +303,7 @@ class _CategoryPage extends StatelessWidget {
               category.title.toUpperCase(),
               style: TextStyle(
                 fontFamily: EdnaTheme.fontFamily,
-                fontSize: 22,
+                fontSize: EdnaTheme.fontTitle,
                 letterSpacing: 1.5,
                 color: accent,
                 shadows: HudFx.textBloom(accent),
@@ -319,7 +317,7 @@ class _CategoryPage extends StatelessWidget {
         category.explanation,
         style: TextStyle(
           fontFamily: EdnaTheme.fontFamily,
-          fontSize: 13.5,
+          fontSize: EdnaTheme.fontBody,
           height: 1.45,
           color: EdnaTheme.textMediumEmphasis,
         ),
@@ -363,7 +361,7 @@ class CreditCard extends StatelessWidget {
                         tr('Credits').toUpperCase(),
                         style: TextStyle(
                           fontFamily: EdnaTheme.fontFamily,
-                          fontSize: 10,
+                          fontSize: EdnaTheme.fontTiny,
                           letterSpacing: 1,
                           color: EdnaTheme.label,
                         ),
@@ -380,13 +378,22 @@ class CreditCard extends StatelessWidget {
                         tr('Provided by {author} - thank you!', {
                           'author': credit.author,
                         }),
-                        style: TextStyle(fontSize: 12, color: EdnaTheme.label),
+                        style: TextStyle(
+                          fontSize: EdnaTheme.fontSmall,
+                          color: EdnaTheme.label,
+                        ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(url.host, style: TextStyle(fontSize: 12, color: accent)),
+                Text(
+                  url.host,
+                  style: TextStyle(
+                    fontSize: EdnaTheme.fontSmall,
+                    color: accent,
+                  ),
+                ),
                 const SizedBox(width: 4),
                 Icon(Icons.open_in_new, size: 16, color: accent),
               ],
@@ -399,8 +406,7 @@ class CreditCard extends StatelessWidget {
 }
 
 /// A panel of preferences which belong together, with an optional [title]:
-/// framed like the panels of the pages, the preferences separated by thin
-/// lines.
+/// a tile like the panels of the pages, see `EdnaPanel`.
 class PreferenceGroup extends StatelessWidget {
   const PreferenceGroup({super.key, this.title, required this.children});
 
@@ -408,59 +414,26 @@ class PreferenceGroup extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(final BuildContext context) {
-    final accent = EdnaTheme.orange;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+  Widget build(final BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Material(
+      color: EdnaTheme.panelBg.withValues(alpha: 0.78),
+      shape: EdnaTheme.panelShape(),
+      // The glow of the tile behind what is on it, not over it: painted over
+      // children with layers of their own, it comes apart into bands.
+      borderOnForeground: false,
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (title != null)
+          if (title case final title?)
             Padding(
-              padding: const EdgeInsets.only(left: 2, bottom: 6),
-              child: Row(
-                children: [
-                  Container(
-                    width: EdnaTheme.stripe,
-                    height: 14,
-                    margin: const EdgeInsets.only(right: 8),
-                    decoration: BoxDecoration(
-                      color: accent,
-                      boxShadow: HudFx.bloom(accent, strength: 0.6),
-                    ),
-                  ),
-                  Text(
-                    title!,
-                    style: TextStyle(
-                      fontFamily: EdnaTheme.fontFamily,
-                      letterSpacing: 1,
-                      color: accent,
-                    ),
-                  ),
-                ],
-              ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: EdnaHeading(title),
             ),
-          Material(
-            color: EdnaTheme.panelBg.withValues(alpha: 0.78),
-            shape: EdnaTheme.panelShape(),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, child) in children.indexed) ...[
-                  if (i > 0)
-                    const Divider(
-                      height: EdnaTheme.line,
-                      indent: 16,
-                      endIndent: 16,
-                    ),
-                  child,
-                ],
-              ],
-            ),
-          ),
+          ...children,
         ],
       ),
-    );
-  }
+    ),
+  );
 }

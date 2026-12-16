@@ -58,7 +58,10 @@ class PipsBar extends StatelessWidget {
 
   Widget _bar(final String label, final int halfPips) => Column(
     children: [
-      Text(label, style: const TextStyle(fontSize: 11, letterSpacing: 1)),
+      Text(
+        label,
+        style: const TextStyle(fontSize: EdnaTheme.fontSmall, letterSpacing: 1),
+      ),
       const SizedBox(height: 4),
       Row(
         children: [
@@ -78,7 +81,7 @@ class PipsBar extends StatelessWidget {
       ),
       Text(
         (halfPips / 2).toStringAsFixed(1),
-        style: const TextStyle(fontSize: 11),
+        style: const TextStyle(fontSize: EdnaTheme.fontSmall),
       ),
     ],
   );

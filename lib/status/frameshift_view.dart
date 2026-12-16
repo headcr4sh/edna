@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/jump_exploration.dart';
@@ -331,7 +332,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
                                 ],
                               ),
                               SizedBox(height: compact ? 5 : 10),
-                              EdnaTheme.rowDivider,
+                              EdnaTheme.rowGap,
                             ],
                           ),
                           Expanded(
@@ -439,7 +440,7 @@ class _FrameshiftViewState extends State<FrameshiftView>
                                   SizedBox(height: compact ? 8 : 18),
                               ],
                               if (metrics.isNotEmpty) ...[
-                                EdnaTheme.rowDivider,
+                                EdnaTheme.rowGap,
                                 SizedBox(height: compact ? 6 : 14),
                                 Wrap(
                                   alignment: WrapAlignment.center,
@@ -656,18 +657,7 @@ class _JumpShipStatus extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: rowGap,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      tr('Jump range'),
-                      style: theme.labelMedium?.copyWith(
-                        color: EdnaTheme.orange,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Expanded(child: Divider()),
-                  ],
-                ),
+                EdnaHeading(tr('Jump range'), level: HeadingLevel.sub),
                 if (ranges.laden case final laden?)
                   _JumpFact(tr('Laden'), distance(laden)),
                 if (ranges.unladen case final unladen?)
@@ -790,7 +780,7 @@ class _JumpExplorationPanel extends StatelessWidget {
             spacing: rowGap,
             children: edsm,
           ),
-        if (edsm.isNotEmpty && history.isNotEmpty) const Divider(),
+        if (edsm.isNotEmpty && history.isNotEmpty) EdnaTheme.blockGap,
         if (history.isNotEmpty)
           Column(
             mainAxisSize: MainAxisSize.min,

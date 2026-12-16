@@ -52,7 +52,7 @@ class _EliteSpinnerState extends State<EliteSpinner>
             (widget.message ?? tr('Loading...')).toUpperCase(),
             style: TextStyle(
               color: EdnaTheme.orange,
-              fontSize: 12,
+              fontSize: EdnaTheme.fontSmall,
               fontWeight: FontWeight.bold,
               letterSpacing: 1,
               fontFamily: 'monospace',
@@ -63,7 +63,7 @@ class _EliteSpinnerState extends State<EliteSpinner>
             tr('Please stand by').toUpperCase(),
             style: const TextStyle(
               color: EdnaTheme.textDisabled,
-              fontSize: 10,
+              fontSize: EdnaTheme.fontTiny,
               letterSpacing: 1,
               fontFamily: 'monospace',
             ),

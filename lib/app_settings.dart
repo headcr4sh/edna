@@ -7,7 +7,8 @@ import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
-import 'package:edna/input/x52_display.dart' show X52Colour, X52Light;
+import 'package:edna/input/x52_display.dart'
+    show X52Colour, X52Light, x52MaxBrightness;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
@@ -27,6 +28,8 @@ const _appHudEffectsKey = 'app.hudEffects';
 const _appHudAmbientKey = 'app.hudAmbient';
 const _inputX52DisplayKey = 'input.x52Display';
 const _inputX52ColoursKey = 'input.x52Colours';
+const _inputX52BrightnessKey = 'input.x52Brightness';
+const _inputX52MouseKey = 'input.x52Mouse';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
 const _screenshotJpegQualityKey = 'camera.screenshotJpegQuality';
@@ -83,6 +86,8 @@ const settingsPreferenceKeys = {
   _appHudAmbientKey,
   _inputX52DisplayKey,
   _inputX52ColoursKey,
+  _inputX52BrightnessKey,
+  _inputX52MouseKey,
   _convertScreenshotsKey,
   _screenshotFormatKey,
   _screenshotJpegQualityKey,
@@ -1038,6 +1043,30 @@ class EdnaAppSettings with ChangeNotifier {
     } on FormatException {
       return const {};
     }
+  }
+
+  /// How bright the display of the X52 is, 0 (dark) to [x52MaxBrightness]
+  /// (as after power-on), see `X52Display`.
+  int get x52Brightness => _isInitialized
+      ? (_preferences.getInt(_inputX52BrightnessKey) ?? x52MaxBrightness).clamp(
+          0,
+          x52MaxBrightness,
+        )
+      : x52MaxBrightness;
+
+  set x52Brightness(final int brightness) {
+    if (!_isInitialized || brightness == x52Brightness) return;
+    _save([_preferences.setInt(_inputX52BrightnessKey, brightness)]);
+  }
+
+  /// Whether the ministick of the X52 Pro moves the pointer, see `X52Mouse`.
+  /// Off until the player turns it on.
+  bool get x52Mouse =>
+      _isInitialized && (_preferences.getBool(_inputX52MouseKey) ?? false);
+
+  set x52Mouse(final bool enabled) {
+    if (!_isInitialized || enabled == x52Mouse) return;
+    _save([_preferences.setBool(_inputX52MouseKey, enabled)]);
   }
 
   /// Gives [light] the [colour].

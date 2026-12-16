@@ -80,7 +80,7 @@ final class GalaxyAnnotationCache {
             fontFamily: glyph.fontFamily,
             package: glyph.fontPackage,
             color: layer.color,
-            fontSize: 16,
+            fontSize: EdnaTheme.fontLarge,
             height: 1,
           ),
         ),

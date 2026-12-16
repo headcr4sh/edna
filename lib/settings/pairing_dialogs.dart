@@ -886,7 +886,10 @@ class LinkBadge extends StatelessWidget {
         else
           Icon(Icons.circle, size: 10, color: color),
         const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: color, fontSize: 12)),
+        Text(
+          label,
+          style: TextStyle(color: color, fontSize: EdnaTheme.fontSmall),
+        ),
       ],
     );
   }

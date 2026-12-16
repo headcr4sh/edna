@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' show max;
 import 'dart:typed_data';
 
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/camera/gallery.dart';
@@ -145,16 +146,7 @@ class GalleryView extends StatelessWidget {
             for (final day in days.entries) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 10),
-                child: Row(
-                  spacing: 12,
-                  children: [
-                    Text(
-                      day.key,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const Expanded(child: Divider()),
-                  ],
-                ),
+                child: EdnaHeading(day.key),
               ),
               for (var i = 0; i < day.value.length; i += columns)
                 Padding(
@@ -271,7 +263,7 @@ class _Tile extends StatelessWidget {
                       tr('HI-RES'),
                       style: TextStyle(
                         color: EdnaTheme.orange,
-                        fontSize: 10,
+                        fontSize: EdnaTheme.fontTiny,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -289,7 +281,7 @@ class _Tile extends StatelessWidget {
                   entry.caption,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11),
+                  style: const TextStyle(fontSize: EdnaTheme.fontSmall),
                 ),
               ),
             ),

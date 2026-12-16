@@ -225,7 +225,10 @@ class _PositionView extends StatelessWidget {
               Expanded(
                 child: SelectableText(
                   p.profileUrl!,
-                  style: TextStyle(color: EdnaTheme.label, fontSize: 12),
+                  style: TextStyle(
+                    color: EdnaTheme.label,
+                    fontSize: EdnaTheme.fontSmall,
+                  ),
                 ),
               ),
               IconButton(

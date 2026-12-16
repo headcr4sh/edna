@@ -253,7 +253,7 @@ class _OrreryViewState extends State<OrreryView>
           style: TextStyle(
             color: EdnaTheme.orange,
             fontWeight: FontWeight.bold,
-            fontSize: 16,
+            fontSize: EdnaTheme.fontLarge,
           ),
         ),
       ),
