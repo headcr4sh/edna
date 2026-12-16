@@ -18,6 +18,7 @@ import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/web_client/web_app.dart';
 import 'package:edna/web_client/web_connection.dart';
+import 'package:edna/window/screen_wake_lock_web.dart' show keepScreenOn;
 import 'package:material_ui/material_ui.dart';
 
 /// Entry point of the web client, which E.D.N.A. servers deliver to browsers:
@@ -27,6 +28,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // From the start: everything said and every error, see the debug page.
   installLogCapture();
+  // Next to the game, the page is read at a glance: the screen stays on.
+  keepScreenOn();
   final connection = WebClientConnection(
     origin: Uri.base.replace(path: '', query: null, fragment: null),
   );

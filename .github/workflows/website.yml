@@ -37,9 +37,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The version of the build (build.yml): the screenshots show the app
+      # as released, and the cached SDK is shared.
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.50.3
           cache: true
 
       - run: flutter pub get
