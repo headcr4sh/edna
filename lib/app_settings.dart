@@ -5,6 +5,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
+import 'package:edna/exploration/survey_options.dart' show SurveyOptions;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
@@ -67,6 +68,7 @@ const _feedHiddenKey = 'feed.hidden';
 const _galaxyLayersKey = 'galaxy.layers';
 const _galaxyHistoryFilterKey = 'galaxy.historyFilter';
 const _galaxyMapOptionsKey = 'galaxy.mapOptions';
+const _surveyOptionsKey = 'explore.interestingBodies';
 const _miningHighlightsKey = 'mining.highlights';
 const _materialsSortKey = 'materials.sort';
 
@@ -116,6 +118,7 @@ const settingsPreferenceKeys = {
   _galaxyLayersKey,
   _galaxyHistoryFilterKey,
   _galaxyMapOptionsKey,
+  _surveyOptionsKey,
   _miningHighlightsKey,
   _materialsSortKey,
   // Only read by builds without a Frontier client id of their own (a
@@ -1010,6 +1013,20 @@ class EdnaAppSettings with ChangeNotifier {
       options.isDefault
           ? _preferences.remove(_galaxyMapOptionsKey)
           : _preferences.setString(_galaxyMapOptionsKey, jsonEncode(options)),
+    ]);
+  }
+
+  /// The criteria used by Explore on this device.
+  SurveyOptions get surveyOptions =>
+      SurveyOptions.fromJson(_readJson(_surveyOptionsKey));
+
+  set surveyOptions(final SurveyOptions options) {
+    if (!_isInitialized) return;
+    final values = options.toJson();
+    _save([
+      values.isEmpty
+          ? _preferences.remove(_surveyOptionsKey)
+          : _preferences.setString(_surveyOptionsKey, jsonEncode(values)),
     ]);
   }
 

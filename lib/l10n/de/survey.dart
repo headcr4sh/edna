@@ -1,7 +1,33 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
   'EDSM': 'EDSM',
+  'Exploration options': 'Erkundungsoptionen',
+  'Options for {category}': 'Optionen für {category}',
+  'Back to exploration options': 'Zurück zu den Erkundungsoptionen',
+  'Black hole': 'Schwarzes Loch',
+  'Supermassive black hole': 'Supermassereiches Schwarzes Loch',
+  'White dwarf': 'Weißer Zwerg',
+  'Wolf-Rayet star': 'Wolf-Rayet-Stern',
+  'Carbon star': 'Kohlenstoffstern',
+  'S-type star': 'S-Stern',
+  'MS-type star': 'MS-Stern',
+  'Supergiant': 'Überriese',
+  'Giant star': 'Riesenstern',
+  'Herbig Ae/Be star': 'Herbig-Ae/Be-Stern',
+  'T Tauri star': 'T-Tauri-Stern',
   'Astronomical curiosities': 'Astronomische Besonderheiten',
+  'Minimum predicted value per signal': 'Mindestwert pro Signal (Prognose)',
+  'Minimum predicted value per body': 'Mindestwert pro Körper (Prognose)',
+  'Only signals whose highest estimate meets the signal minimum count toward the body total. Bodies with incomplete predictions are always included.':
+      'Für die Summe pro Körper zählen nur Signale, deren höchster Schätzwert den Mindestwert pro Signal erreicht. Körper mit unvollständiger Vorhersage werden immer angezeigt.',
+  'Planetary ancestors': 'Übergeordnete Planeten und Monde',
+  'Deviation from 90°': 'Abweichung von 90°',
+  'Surface gap': 'Abstand zwischen den Oberflächen',
+  'Angular diameter': 'Winkeldurchmesser',
+  'Ring clearance': 'Abstand zum Ringrand',
+  'Equatorial acceleration / gravity':
+      'Beschleunigung am Äquator / Schwerkraft',
+  'Invalid value': 'Ungültiger Wert',
   'Possible surface contact': 'Oberflächen könnten sich berühren',
   '≈ {distance} overlap at closest approach':
       'Bei größter Annäherung ≈ {distance} Überlappung',
@@ -34,11 +60,9 @@ const Map<String, String> deSurvey = {
   'Ringed Earth-like world': 'Erdähnliche Welt mit Ringen',
   'Ringed water world': 'Wasserwelt mit Ringen',
   'Ringed ammonia world': 'Ammoniakwelt mit Ringen',
-  'Moon of a moon of a moon': 'Mond eines Mondes eines Mondes',
-  'Approach estimates use orbital paths and body radii.':
-      'Die Annäherung wird anhand der Umlaufbahnen und Körperradien geschätzt.',
+  'Nested moon': 'Mond eines Mondes',
   '{minutes} min {seconds} s': '{minutes} min {seconds} s',
-  'Noteworthy system signals': 'Auffällige Systemsignale',
+  'Interesting signals': 'Interessante Signale',
   'Notable stellar phenomena': 'Bemerkenswerte Sternphänomene',
   'Guardian Beacon': 'Wächter-Signalbake',
   'Anomalous Signal': 'Anomales Signal',
@@ -110,10 +134,8 @@ const Map<String, String> deSurvey = {
   'Refuel as soon as possible': 'So bald wie möglich auftanken',
   'Jump to a system: its survey starts here.':
       'Springe in ein System: Seine Erkundung beginnt hier.',
-  'Honk!': 'Honken!',
-  'Fire the discovery scanner to find out how many bodies the system has.':
-      'Löse den Entdeckungsscanner aus, um zu erfahren, wie viele Körper das '
-      'System hat.',
+  'Discovery scan pending': 'Erkundungsscan ausstehend',
+  'FSS scan incomplete': 'VSS-Scan unvollständig',
   'bodies': 'Körper',
   'Scanned value': 'Erscannter Wert',
   'Known potential': 'Bekanntes Potenzial',
@@ -126,39 +148,30 @@ const Map<String, String> deSurvey = {
       '{name} · Aus einer Lücke in den Körpernamen abgeleitet',
   'Mapped': 'Kartiert',
   '{scanned} of {total} bodies': '{scanned} von {total} Körpern',
-  'All bodies found': 'Alle Körper gefunden',
-  'Open the Full Spectrum Scanner and find the remaining bodies.':
-      'Öffne den Vollspektrum-Scanner und finde die übrigen Körper.',
-  '{count} other signals': '{count} weitere Signale',
+  '{scanned} of {total} signals': '{scanned} von {total} Signalen',
   'Body prediction': 'Körpervorhersage',
   'Earth-like world': 'Erdähnliche Welt',
   'Terraformable planet': 'Terraformbarer Planet',
   'Water world': 'Wasserwelt',
   'Ammonia world': 'Ammoniakwelt',
-  'Estimated chance of at least one match in this system. '
-          'The model was trained on community scans shared through EDDN.':
-      'Geschätzte Chance auf mindestens einen solchen Fund in diesem System. Das Modell wurde mit den über EDDN geteilten Scans der Community trainiert.',
-  'Worth mapping': 'Lohnt das Kartieren',
+  'Interesting bodies': 'Interessante Himmelskörper',
   'Biological signals': 'Biologische Signale',
   'Geological signals': 'Geologische Signale',
   'Detected signals': 'Erkannte Signale',
   '{done} of {total} logged in Codex': '{done} von {total} im Codex erfasst',
   'Possible species': 'Mögliche Arten',
+  '1 signal could not be predicted': 'Für 1 Signal fehlt die Vorhersage',
+  '{count} signals could not be predicted':
+      'Für {count} Signale fehlt die Vorhersage',
   'Codex logged': 'Im Codex erfasst',
   'Codex pending': 'Codex-Scan ausstehend',
   '{count}/3 samples': '{count}/3 Proben',
   '≈ {credits}': '≈ {credits}',
-  'Species estimates use Deep Space Network habitat data. '
-          'Canonn provides base payouts before bonuses.':
-      'Die Artenschätzung nutzt Fundbedingungen von Deep Space Network. '
-      'Die Grundvergütungen vor Boni stammen von Canonn.',
   '{count} bio': '{count} Bio',
   '{count} geo': '{count} Geo',
   'First to map': 'Erstkartierung',
   '{done} of {total} analysed': '{done} von {total} analysiert',
   'Genera not known yet.': 'Gattungen noch nicht bekannt.',
-  'Map it to learn its genera.':
-      'Kartiere ihn, um seine Gattungen zu erfahren.',
   'EDSM has no body scans for this system yet.':
       'Für dieses System liegen bei EDSM noch keine Scans von Himmelskörpern vor.',
   'EDSM only lists {known} of {total} bodies for this system.':
@@ -172,10 +185,5 @@ const Map<String, String> deSurvey = {
   'EDSM bodies loaded: {count}': 'Körper aus EDSM geladen: {count}',
   'EDSM bodies loaded from cache: {count}':
       'Körper aus dem EDSM-Cache geladen: {count}',
-  'System surveyed: nothing left to do here.':
-      'System erkundet: Hier gibt es nichts mehr zu tun.',
-  'Mapping values are estimated using the community formula.':
-      'Die Kartierungswerte werden nach der Formel der Community geschätzt.',
   '{ls} ls': '{ls} Ls',
-  '≈ {credits} when mapped': '≈ {credits} kartiert',
 };

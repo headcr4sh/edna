@@ -5,6 +5,7 @@ import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show EdgeInsets;
 
 /// Galactic coordinates in light years, relative to Sol.
 typedef GalaxyPoint = ({double x, double y, double z});
@@ -46,6 +47,12 @@ final class OrbitCamera extends ChangeNotifier {
 
   /// Keep the eye outside the body being followed in a local view.
   double? minimumDistance;
+
+  // Shift the projection, not the orbit pivot. Rotation and zoom then keep
+  // the tracked body centred between the Orrery's controls.
+  Offset _centerOffset = Offset.zero;
+  Offset _center(Size size) => size.center(_centerOffset);
+
   // X and Z limits of the positioned systems in galaxy.db on 2026-12-13.
   static const _galaxyBounds = Rect.fromLTRB(
     -42213.8125,
@@ -90,7 +97,13 @@ final class OrbitCamera extends ChangeNotifier {
     notifyListeners();
   }
 
-  ({GalaxyCameraPose from, GalaxyCameraPose to})? _transition;
+  ({
+    GalaxyCameraPose from,
+    GalaxyCameraPose to,
+    Offset startOffset,
+    Offset endOffset,
+  })?
+  _transition;
   ({double target, double velocity})? _wheel;
   double _progress = 0;
   bool get centering => _transition != null;
@@ -112,9 +125,10 @@ final class OrbitCamera extends ChangeNotifier {
 
   /// Intersect a screen ray with the horizontal plane through the focus.
   GalaxyPoint? gridPoint(final Offset point, final Size size) {
-    final scale = size.height * focalLength;
-    final horizontal = (2 * point.dx - size.width) / scale;
-    final vertical = (size.height - 2 * point.dy) / scale;
+    final scale = size.height * focalLength / 2;
+    final center = _center(size);
+    final horizontal = (point.dx - center.dx) / scale;
+    final vertical = (center.dy - point.dy) / scale;
     final eye = position;
     final right = _right;
     final forward = _forward;
@@ -157,7 +171,8 @@ final class OrbitCamera extends ChangeNotifier {
     ), animate);
   }
 
-  /// Frame a spherical object, leaving a margin for the map controls.
+  /// Fit a sphere inside [padding] in logical pixels. If known, [extent]
+  /// gives tighter bounds along each side of the camera frustum.
   void fitSphere(
     GalaxyPoint center,
     double radius,
@@ -165,15 +180,51 @@ final class OrbitCamera extends ChangeNotifier {
     required double azimuth,
     required double elevation,
     required bool animate,
+    EdgeInsets? padding,
+    double Function(GalaxyPoint direction)? extent,
   }) {
-    final scale = size.height * focalLength / (size.shortestSide * .82);
+    if (size.isEmpty) return;
+    final bounds = Offset.zero & size;
+    var area = padding?.deflateRect(bounds);
+    if (area != null && (area.width < 1 || area.height < 1)) area = null;
+    final diameter = area?.shortestSide ?? size.shortestSide * .82;
+    final focal = size.height * focalLength;
+    final scale = focal / diameter;
+    var distance = radius * math.sqrt(1 + scale * scale);
+    if (extent != null && area != null) {
+      // For each edge, solve |x| * focal / width <= depth + distance
+      // (and similarly for y). Keep the pivot at the centre of the frame.
+      final forward = _forwardAt(azimuth, elevation);
+      double fit(GalaxyPoint axis, double factor) {
+        final normal = (
+          x: factor * axis.x - forward.x,
+          y: factor * axis.y - forward.y,
+          z: factor * axis.z - forward.z,
+        );
+        return extent(normal);
+      }
+
+      final right = _rightAt(azimuth);
+      final up = _upAt(azimuth, elevation);
+      final requiredDistance = [
+        fit(right, focal / area.width),
+        fit(right, -focal / area.width),
+        fit(up, focal / area.height),
+        fit(up, -focal / area.height),
+      ].reduce(math.max);
+      if (requiredDistance > 0) distance = math.min(distance, requiredDistance);
+    }
     _followedFocus = null;
-    _moveTo((
-      focus: center,
-      azimuth: azimuth,
-      elevation: elevation,
-      distance: radius * math.sqrt(1 + scale * scale),
-    ), animate);
+    _moveTo(
+      (
+        focus: center,
+        azimuth: azimuth,
+        elevation: elevation,
+        distance: distance,
+      ),
+      animate,
+      centerOffset: (area ?? bounds).center - bounds.center,
+    );
   }
 
   double _zoomOutDistance(final Size size) {
@@ -284,7 +335,11 @@ final class OrbitCamera extends ChangeNotifier {
     distance: distance,
   ), animate);
 
-  void _moveTo(final GalaxyCameraPose target, final bool animate) {
+  void _moveTo(
+    final GalaxyCameraPose target,
+    final bool animate, {
+    Offset? centerOffset,
+  }) {
     _wheel = null;
     final from = pose;
     final turn =
@@ -295,9 +350,28 @@ final class OrbitCamera extends ChangeNotifier {
       elevation: target.elevation,
       distance: target.distance,
     );
-    _transition = animate && to != from ? (from: from, to: to) : null;
+    final endOffset = centerOffset ?? _centerOffset;
+    // Consecutive scans may leave the fitted bounds unchanged. Do not
+    // restart the easing curve while the camera is already headed there.
+    if (animate &&
+        centerOffset != null &&
+        _transition?.to == to &&
+        _transition?.endOffset == endOffset) {
+      return;
+    }
+    if (animate && (to != from || endOffset != _centerOffset)) {
+      _transition = (
+        from: from,
+        to: to,
+        startOffset: _centerOffset,
+        endOffset: endOffset,
+      );
+    } else {
+      _transition = null;
+      _applyPose(to);
+      _centerOffset = endOffset;
+    }
     _progress = 0;
-    if (_transition == null) _applyPose(to);
     notifyListeners();
   }
 
@@ -337,14 +411,16 @@ final class OrbitCamera extends ChangeNotifier {
     _progress += seconds / 0.5;
     if (_progress >= 1) {
       _applyPose(transition.to);
+      _centerOffset = transition.endOffset;
       _transition = null;
     } else {
-      final (:from, :to) = transition;
+      final (:from, :to, :startOffset, :endOffset) = transition;
       // Reach cruising speed early and spend more of the flight braking.
       // Keep orientation-only changes and the Orrery's orbital zoom symmetric.
       final t = galacticBounds && from.focus != to.focus
           ? Curves.fastOutSlowIn.transform(_progress)
           : _progress * _progress * (3 - 2 * _progress);
+      _centerOffset = Offset.lerp(startOffset, endOffset, t)!;
       final distance = from.distance == to.distance
           ? from.distance
           : from.distance * math.pow(to.distance / from.distance, t);
@@ -462,6 +538,7 @@ extension on GalaxyPoint {
 final class ViewProjection {
   ViewProjection._(final OrbitCamera camera, this.size)
     : focus = camera.focus,
+      center = camera._center(size),
       options = camera.options,
       distance = camera.distance,
       elevation = camera.elevation,
@@ -496,6 +573,10 @@ final class ViewProjection {
   }
 
   final Size size;
+
+  /// Screen position of the orbit pivot in logical pixels.
+  final Offset center;
+
   final GalaxyMapOptions options;
   final GalaxyPoint focus;
   final double distance;
@@ -523,15 +604,13 @@ final class ViewProjection {
     double row(final int i) =>
         matrix[i] * x + matrix[i + 4] * y + matrix[i + 8] * z + matrix[i + 12];
     if (clipDepth && row(2).abs() > w) return null;
-    final horizontal = row(0) / w;
-    final vertical = row(1) / w;
-    if (clipViewport && (horizontal.abs() > 1 || vertical.abs() > 1)) {
+    final dx = center.dx + row(0) / w * size.width / 2;
+    final dy = center.dy - row(1) / w * size.height / 2;
+    if (clipViewport &&
+        (dx < 0 || dy < 0 || dx > size.width || dy > size.height)) {
       return null;
     }
-    return Offset(
-      (1 + horizontal) * size.width / 2,
-      (1 - vertical) * size.height / 2,
-    );
+    return Offset(dx, dy);
   }
 }
 

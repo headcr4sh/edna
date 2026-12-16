@@ -1,0 +1,110 @@
+import 'package:edna/player_journal/status.dart';
+import 'package:edna/system_map/system_body.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The commander's whereabouts and the game's navigation target, independent
+/// of the body selected for inspection in E.D.N.A.
+final class BodyMarkers {
+  const BodyMarkers({this.current, this.destination});
+
+  final SystemBody? current;
+  final SystemBody? destination;
+
+  factory BodyMarkers.forMap(SystemMap map, Status? status) {
+    SystemBody? resolve(int? id, String? name) {
+      if (id == null && name == null) return null;
+      final owner = ringOwnerName(name);
+      for (final body in map.bodies) {
+        if (!body.countsForDiscovery) continue;
+        if (owner == null && id != null && body.id != null) {
+          if (body.id == id) return body;
+        } else if (body.name == (owner ?? name)) {
+          return body;
+        }
+      }
+      return null;
+    }
+
+    final approach = map.approachedBody;
+    final current = resolve(approach?.id, approach?.name);
+    final live =
+        status != null && status.online && !status.telepresenceMulticrew
+        ? status
+        : null;
+    final target = live?.destination;
+    // Body IDs are only unique within a system. A hyperspace target often
+    // has the same body ID as the local arrival star.
+    final destination =
+        target != null && target.system != null && target.system == map.address
+        ? resolve(target.body, target.name)
+        : null;
+    return BodyMarkers(
+      current: current,
+      destination: destination == current ? null : destination,
+    );
+  }
+
+  bool get isEmpty => current == null && destination == null;
+  bool marks(SystemBody body) => body == current || body == destination;
+}
+
+/// Paint in screen space so the pins stay legible through zoom and the
+/// transition between the hierarchy and the projected orbits.
+final class BodyMarkerPainter extends CustomPainter {
+  BodyMarkerPainter(BodyMarkers markers, Map<SystemBody, Offset> centers)
+    : _current = centers[markers.current],
+      _destination = centers[markers.destination];
+
+  final Offset? _current;
+  final Offset? _destination;
+
+  static const _cyan = Color(0xFF43E8EE);
+  static const _orange = Color(0xFFFFB61F);
+
+  static final _pin = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(0, 0)
+    ..lineTo(-16, -47)
+    ..lineTo(0, -55)
+    ..lineTo(16, -47)
+    ..close()
+    ..moveTo(0, -53)
+    ..lineTo(-12.5, -47)
+    ..lineTo(0, -41)
+    ..lineTo(12.5, -47)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Keep even the pin's glow in screen space when a flyby projects its
+    // anchor far outside the viewport.
+    final visible = (Offset.zero & size).inflate(72);
+    if (_destination case final center? when visible.contains(center)) {
+      _draw(canvas, center, _orange);
+    }
+    if (_current case final center? when visible.contains(center)) {
+      _draw(canvas, center, _cyan);
+    }
+  }
+
+  void _draw(Canvas canvas, Offset center, Color color) {
+    canvas.save();
+    // Offset the tip in screen pixels before scaling the pin around it.
+    canvas.translate(center.dx, center.dy - 5);
+    canvas.scale(.75);
+    final paint = Paint()
+      ..color = color.withValues(alpha: .44)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
+    canvas.drawPath(_pin, paint);
+    paint
+      ..color = color
+      ..maskFilter = null;
+    canvas.drawPath(_pin, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(BodyMarkerPainter oldDelegate) =>
+      _current != oldDelegate._current ||
+      _destination != oldDelegate._destination;
+}

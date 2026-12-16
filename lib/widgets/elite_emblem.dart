@@ -2,8 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' as ui;
 
+import 'package:edna/rendering/texture.dart';
 import 'package:edna/theme/hud_fx.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 /// The emblem of Elite Dangerous in the colour of the HUD. Its sections -
@@ -98,9 +98,8 @@ final Future<List<_Part>> _parts = _split(
 /// sorts them into sections by how large they are and how far from the
 /// middle they sit.
 Future<List<_Part>> _split(final String asset) async {
-  final data = await rootBundle.load(asset);
-  final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-  final image = (await codec.getNextFrame()).image;
+  // All generated parts fit inside this source texture.
+  final image = await loadTextureAsset(asset);
   final w = image.width, h = image.height;
   final rgba = (await image.toByteData())!.buffer.asUint8List();
   image.dispose();

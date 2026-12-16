@@ -46,6 +46,9 @@ final class BodyParent {
 
 enum BodyKind { star, planet, barycentre }
 
+/// Belt clusters have a BodyID but count as signals in the discovery scan.
+bool isBeltCluster(String? name) => name?.contains(' Belt Cluster ') == true;
+
 final _ringSuffix = RegExp(r' [a-z] Ring$', caseSensitive: false);
 final _shortRingName = RegExp(r'^[a-z] Ring$', caseSensitive: false);
 
@@ -75,6 +78,17 @@ final class BodyRing {
   final double? innerRadiusKm;
   final double? outerRadiusKm;
   final bool isBelt;
+
+  /// A mapping event alone can name a ring without measuring its edges.
+  bool get hasDimensions {
+    final inner = innerRadiusKm, outer = outerRadiusKm;
+    return !isBelt &&
+        inner != null &&
+        inner > 0 &&
+        outer != null &&
+        outer.isFinite &&
+        outer > inner;
+  }
 
   /// Whether a ring scan or a surface mapping event established its status.
   final bool? mapped;
@@ -162,6 +176,11 @@ final class SystemBody {
     this.knownToEdsm = false,
   });
 
+  /// Identity within a system, including EDSM records without an ID.
+  bool sameBody(SystemBody other) =>
+      kind == other.kind &&
+      (id == null || other.id == null ? name == other.name : id == other.id);
+
   /// The id of the body within its system (`BodyID`), `null` if a source did
   /// not tell.
   final int? id;
@@ -248,7 +267,7 @@ final class SystemBody {
   bool get countsForDiscovery =>
       kind != BodyKind.barycentre &&
       ringOwnerName(name) == null &&
-      !name.contains(' Belt Cluster ');
+      !isBeltCluster(name);
 
   bool get isTerraformable =>
       terraformState != null &&
@@ -630,6 +649,9 @@ enum EdsmStatus {
   unavailable,
 }
 
+/// A journal observation may precede the scan identifying the body.
+typedef BodyReference = ({int? id, String? name});
+
 /// What is known about the bodies of one system.
 final class SystemMap {
   const SystemMap({
@@ -637,6 +659,7 @@ final class SystemMap {
     this.address,
     this._addressKey,
     this.bodyCount,
+    this.approachedBody,
     this.allBodiesFound = false,
     this.bodies = const [],
     this.edsm = EdsmStatus.unknown,
@@ -652,6 +675,9 @@ final class SystemMap {
   /// How many bodies the system has, as the discovery scan of the player's
   /// ship or EDSM told.
   final int? bodyCount;
+
+  /// Active `ApproachBody` until `LeaveBody` or the next arrival. Session only.
+  final BodyReference? approachedBody;
 
   /// Whether the player scanned all bodies with the full spectrum scanner.
   final bool allBodiesFound;
@@ -669,6 +695,8 @@ final class SystemMap {
     'name': name,
     'address': ?systemAddressJson(address, _addressKey),
     if (bodyCount != null) 'bodyCount': bodyCount,
+    if (approachedBody case final body?)
+      'approachedBody': {'id': ?body.id, 'name': ?body.name},
     if (allBodiesFound) 'allBodiesFound': true,
     'edsm': edsm.name,
     'bodies': [for (final b in bodies) b.toJson()],
@@ -682,6 +710,13 @@ final class SystemMap {
       address: parseSystemAddress(address),
       addressKey: address is String ? address : null,
       bodyCount: json['bodyCount'] as int?,
+      approachedBody: switch (json['approachedBody']) {
+        final Map<String, dynamic> body => (
+          id: body['id'] as int?,
+          name: body['name'] as String?,
+        ),
+        _ => null,
+      },
       allBodiesFound: json['allBodiesFound'] == true,
       edsm: EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown,
       bodies: [

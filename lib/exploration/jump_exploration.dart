@@ -51,7 +51,7 @@ final class JumpExploration {
       const SystemSurvey(),
       catalogue,
     ).potential.high;
-    final progress = local?.withEdsmTargets(catalogue);
+    final progress = local?.withMapTargets(catalogue);
     final bodies = local?.bodies ?? const <SurveyBody>[];
     final ids = {for (final body in bodies) body.id};
     final names = {for (final body in bodies) body.name.toLowerCase()};

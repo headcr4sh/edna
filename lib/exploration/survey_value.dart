@@ -8,6 +8,9 @@ import 'package:edna/system_map/system_body.dart';
 /// The range of estimated credits for an observation.
 typedef PayoutRange = ({int low, int high});
 
+/// One upper estimate per signal, before applying the exploration filters.
+typedef BioPayout = ({int low, int high, List<int> signalMaxima});
+
 /// The identified value of a bio signal, or the range for its possible species.
 PayoutRange? bioSignalPayout(
   final SurveyGenus signal,
@@ -44,7 +47,7 @@ final class SurveyPayout {
   final bool partial;
 
   /// The estimated biological payout range by body ID, where available.
-  final Map<int, PayoutRange> bioByBody;
+  final Map<int, BioPayout> bioByBody;
 
   /// Estimates [survey], including the confirmed bodies in its matching [map].
   factory SurveyPayout.estimate(
@@ -55,7 +58,7 @@ final class SurveyPayout {
     var low = 0;
     var high = 0;
     var partial = false;
-    final bioByBody = <int, PayoutRange>{};
+    final bioByBody = <int, BioPayout>{};
 
     void addCartographics(final SurveyBody? progress, final SystemBody? body) {
       final scan =
@@ -101,10 +104,11 @@ final class SurveyPayout {
         addCartographics(body, null);
         if (body.scanned) knownBodies++;
       }
+      if (body.bio == 0 && body.genuses.isEmpty) continue;
       final candidates = body.possibleSpecies;
       final knownGenera = <String>{};
       var bioLow = 0;
-      var bioHigh = 0;
+      final signalMaxima = <int>[];
       for (final signal in body.genuses) {
         knownGenera.add(signal.species?.genus ?? bioSymbol(signal.id));
         final payout = bioSignalPayout(signal, candidates);
@@ -113,7 +117,7 @@ final class SurveyPayout {
           continue;
         }
         bioLow += payout.low;
-        bioHigh += payout.high;
+        signalMaxima.add(payout.high);
         if (signal.done && signal.species != null) scanned += payout.low;
       }
       final unassigned = body.bio - body.genuses.length;
@@ -137,12 +141,19 @@ final class SurveyPayout {
         final maxima = byGenus.values.map((payout) => payout.high).toList()
           ..sort((a, b) => b.compareTo(a));
         bioLow += minima.take(unassigned).fold(0, (a, b) => a + b);
-        bioHigh += maxima.take(unassigned).fold(0, (a, b) => a + b);
+        signalMaxima.addAll(maxima.take(unassigned));
         if (byGenus.length < unassigned) partial = true;
       }
+      final bioHigh = signalMaxima.fold(0, (a, b) => a + b);
       low += bioLow;
       high += bioHigh;
-      if (bioHigh > 0) bioByBody[body.id] = (low: bioLow, high: bioHigh);
+      if (bioHigh > 0) {
+        bioByBody[body.id] = (
+          low: bioLow,
+          high: bioHigh,
+          signalMaxima: List.unmodifiable(signalMaxima),
+        );
+      }
     }
     final totalBodies = survey.bodyCount ?? map?.bodyCount;
     final bodiesMissing = totalBodies == null

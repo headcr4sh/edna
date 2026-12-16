@@ -341,7 +341,7 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://edcas.de',
   ),
-  // What commanders reported about a system, on the Explore page, and the
+  // What commanders reported about a system, on client request, and the
   // events the player may send it, see doc/edastro.md.
   ThirdPartyCredit(
     name: 'EDAstro (systems, Galactic Exploration Catalog)',

@@ -27,7 +27,7 @@ final class OrreryDisc {
     SystemBody body,
   ) {
     final p = view.project(position, clipDepth: false, clipViewport: false);
-    if (p == null) return null;
+    if (p == null || !p.isFinite) return null;
     final depth = view.depth(position);
     final star = body.kind == BodyKind.star;
     final km = body.physicalRadiusKm;
@@ -42,18 +42,19 @@ final class OrreryDisc {
     // centre moves outwards and the silhouette stretches in that direction.
     final ratio = known ? km / depth : 0.0;
     final k = 1 - ratio * ratio;
-    if (k <= 0) return null;
+    if (k <= 0 || !k.isFinite) return null;
     final focal = view.size.height * view.focalLength / 2;
     final radius = focal * ratio / math.sqrt(k);
     if (radius <= minimum) {
       return OrreryDisc._(p, minimum, Offset.zero, 1, enlarged: true);
     }
-    final origin = view.size.center(Offset.zero);
+    final origin = view.center;
     final offset = p - origin;
     if (offset == Offset.zero) {
       return OrreryDisc._(p, radius, Offset.zero, 1);
     }
     final stretch = math.sqrt(1 + offset.distanceSquared / (focal * focal * k));
+    if (!(stretch * radius).isFinite) return null;
     return OrreryDisc._(
       origin + offset / k,
       radius,
@@ -65,21 +66,55 @@ final class OrreryDisc {
   /// Half-width on screen, also for an obliquely viewed sphere.
   double get extentX =>
       radius * math.sqrt(1 + (_stretch * _stretch - 1) * _axis.dx * _axis.dx);
+  double get extentY =>
+      radius * math.sqrt(1 + (_stretch * _stretch - 1) * _axis.dy * _axis.dy);
   double get outerRadius => radius * _stretch;
+
+  /// The axis-aligned bounds of the stretched disc plus any local halo.
+  /// Keep layer sizes in screen space, even at grazing camera angles.
+  Rect visibleBounds(Size size, {double margin = 0}) {
+    final scale = 1 + margin / radius;
+    return Rect.fromCenter(
+      center: center,
+      width: 2 * extentX * scale,
+      height: 2 * extentY * scale,
+    ).intersect(Offset.zero & size);
+  }
+
+  /// Grow the diagram's circular symbol into its projected silhouette.
+  OrreryDisc fromDiagram(Offset start, double startRadius, double t) =>
+      OrreryDisc._(
+        Offset.lerp(start, center, t)!,
+        lerpDouble(startRadius, radius, t)!,
+        _axis,
+        lerpDouble(1, _stretch, t)!,
+      );
 
   /// Use the same transform for the glyph, its outline and pointer picking.
   void transform(Canvas canvas) {
     canvas.translate(center.dx, center.dy);
+    _scaleAxis(canvas, _stretch);
+  }
+
+  /// Return to viewport coordinates while keeping the planet's clip.
+  void untransform(Canvas canvas) {
+    _scaleAxis(canvas, 1 / _stretch);
+    canvas.translate(-center.dx, -center.dy);
+  }
+
+  void _scaleAxis(Canvas canvas, double scale) {
     if (_stretch == 1) return;
     final angle = _axis.direction;
     canvas.rotate(angle);
-    canvas.scale(_stretch, 1);
+    canvas.scale(scale, 1);
     canvas.rotate(-angle);
   }
 
-  double distanceTo(Offset point) {
+  double distanceTo(Offset point) => localPoint(point).distance;
+
+  Offset localPoint(Offset point) {
     final delta = point - center;
     final along = delta.dx * _axis.dx + delta.dy * _axis.dy;
-    return (delta + _axis * (along / _stretch - along)).distance;
+    return delta + _axis * (along / _stretch - along);
   }
 }

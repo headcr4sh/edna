@@ -50,14 +50,7 @@ String appBarText(final String page, {String? selectedSystem}) {
       if (session.mining.totalRefined > 0) '${session.mining.totalRefined} t',
       ?system,
     ],
-    'survey' => [
-      ?session.survey.system,
-      if (session.survey.bodyCount case final n?)
-        tr('{scanned} of {total} bodies', {
-          'scanned': session.survey.scanned,
-          'total': n,
-        }),
-    ],
+    'survey' => [?(session.survey.system ?? system)],
     'earnings' => [
       if (!session.earnings.isEmpty) formatCredits(session.earnings.net),
     ],

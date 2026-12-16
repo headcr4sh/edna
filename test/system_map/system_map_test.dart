@@ -11,8 +11,10 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/system_map_page.dart';
 import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/body_tree.dart';
 import 'package:edna/system_map/body_value.dart';
+import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_map_service.dart';
 import 'package:edna/system_map/system_orbits.dart';
@@ -98,6 +100,13 @@ final planetScan = {
   ],
   'WasDiscovered': false,
 };
+
+Future<void> _tapBody(final WidgetTester tester, final Finder target) async {
+  await tester.tap(target);
+  // Give the double-tap recognizer time to release the single tap.
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pumpAndSettle();
+}
 
 List<Rect> _orbitSegments(final WidgetTester tester, final Finder diagram) {
   final canvas = TestRecordingCanvas();
@@ -268,6 +277,97 @@ void main() {
     expect(tracker.bodyCount, isNull);
   });
 
+  test('clients mark only an approached body once it is known', () {
+    final tracker = SystemTracker()
+      ..apply(ev({...jump, 'Body': 'Colonia', 'BodyID': 0, 'BodyType': 'Star'}))
+      ..apply(ev(starScan));
+    SystemMap clientMap() =>
+        SystemMap.tryFromJson(jsonDecode(jsonEncode(tracker.toMap())))!;
+    expect(BodyMarkers.forMap(clientMap(), null).current, isNull);
+
+    const approach = {
+      'event': 'ApproachBody',
+      'Body': 'Colonia 1',
+      'BodyID': 1,
+    };
+    tracker.apply(ev({...approach, 'SystemAddress': 42}));
+    expect(clientMap().approachedBody, isNull);
+    expect(tracker.apply(ev(approach)), isTrue);
+    expect(clientMap().approachedBody, (id: 1, name: 'Colonia 1'));
+    expect(BodyMarkers.forMap(clientMap(), null).current, isNull);
+    tracker.apply(ev(planetScan));
+    expect(BodyMarkers.forMap(clientMap(), null).current?.id, 1);
+
+    tracker.apply(ev({...jump, 'StarSystem': 'Sol', 'SystemAddress': 1}));
+    expect(clientMap().approachedBody, isNull);
+  });
+
+  test('leaving a body restores its target despite a stale status body', () {
+    final address = jump['SystemAddress'];
+    final planet = {'Body': 'Colonia 1', 'BodyID': 1, 'SystemAddress': address};
+    final tracker = SystemTracker()
+      ..apply(ev({...jump, 'event': 'Location', ...planet}))
+      ..apply(ev(starScan))
+      ..apply(ev(planetScan))
+      ..apply(ev({'event': 'ScanOrganic', 'Body': 1, 'SystemAddress': address}))
+      ..apply(
+        ev({'event': 'SAAScanComplete', 'BodyID': 1, 'BodyName': 'Colonia 1'}),
+      );
+    final status = Status.fromServer(
+      online: true,
+      flags: 0x00200000,
+      flags2: 0,
+      guiFocus: 0,
+      extra: {
+        'BodyName': 'Colonia 1',
+        'Destination': {'System': address, 'Body': 1, 'Name': 'Colonia 1'},
+      },
+    );
+    BodyMarkers pins() => BodyMarkers.forMap(tracker.toMap()!, status);
+    expect(pins().current, isNull);
+    expect(pins().destination?.id, 1);
+    tracker.apply(ev({'event': 'ApproachBody', ...planet}));
+    expect(pins().current?.id, 1);
+    expect(pins().destination, isNull);
+    expect(tracker.apply(ev({'event': 'LeaveBody', ...planet})), isTrue);
+    expect(tracker.toMap()!.approachedBody, isNull);
+    expect(pins().current, isNull);
+    expect(pins().destination?.id, 1);
+  });
+
+  test('live navigation respects the system, connection and crew', () {
+    final map = SystemMap(
+      name: 'Colonia',
+      address: 123,
+      approachedBody: (id: 1, name: 'Colonia 1'),
+      bodies: [
+        SystemBody.fromScan(starScan)!,
+        SystemBody.fromScan(planetScan)!,
+      ],
+    );
+    BodyMarkers pins(int system, {bool guest = false, bool online = true}) =>
+        BodyMarkers.forMap(
+          map,
+          Status.fromServer(
+            online: online,
+            flags: 0x00200000,
+            flags2: guest ? 0x20000 : 0,
+            guiFocus: 0,
+            extra: {
+              'BodyName': 'Colonia',
+              'Destination': {'System': system, 'Body': 0, 'Name': 'Colonia'},
+            },
+          ),
+        );
+    expect(pins(123).current?.id, 1);
+    expect(pins(123).destination?.id, 0);
+    expect(pins(456).destination, isNull);
+    expect(pins(123, guest: true).current?.id, 1);
+    expect(pins(123, guest: true).destination, isNull);
+    expect(pins(123, online: false).destination, isNull);
+    expect(BodyMarkers.forMap(map, null).destination, isNull);
+  });
+
   test('ring mapping belongs to the parent body and survives a revisit', () {
     const system = 'NGC 2168 BSB 5313';
     const planet = '$system B 8';
@@ -318,6 +418,7 @@ void main() {
       jsonDecode(jsonEncode(tracker.toMap())),
     )!;
     final savedRings = packet.bodies.single.rings;
+    expect(BodyMarkers.forMap(packet, null).current, isNull);
     expect(savedRings.map((ring) => ring.type), ['Rocky', 'Icy']);
     expect(savedRings.map((ring) => ring.mapped), [null, true]);
 
@@ -702,10 +803,9 @@ void main() {
       tester.getCenter(find.byIcon(Icons.question_mark)).dy,
       closeTo(tester.getCenter(find.byType(BodyGlyph)).dy, 0.001),
     );
-    expect(
-      find.byTooltip('Colonia 1 · Predicted from a gap in the body names'),
-      findsOneWidget,
-    );
+    const prediction = 'Colonia 1 · Predicted from a gap in the body names';
+    expect(find.bySemanticsLabel(RegExp(prediction)), findsOneWidget);
+    expect(find.byTooltip(prediction), findsNothing);
     await show([first, last]);
     expect(find.text('2 of 2 bodies known'), findsOneWidget);
     expect(find.byIcon(Icons.question_mark), findsNothing);
@@ -772,12 +872,13 @@ void main() {
       final diagram = find.byWidgetPredicate(
         (widget) => widget is CustomPaint && widget.child is Stack,
       );
-      final topLeft = tester.getTopLeft(diagram);
+      final plane = tester.renderObject<RenderBox>(diagram);
       Finder body(final int id) =>
           find.byKey(ValueKey('orbit-body-planet-$id'));
       Finder glyph(final int id) =>
           find.descendant(of: body(id), matching: find.byType(BodyGlyph));
-      Offset center(final int id) => tester.getCenter(glyph(id)) - topLeft;
+      Offset center(final int id) =>
+          plane.globalToLocal(tester.getCenter(glyph(id)));
       double radius(final int id) => BodyGlyph.discRadius(
         BodyKind.planet,
         tester.getSize(glyph(id)).width,
@@ -793,11 +894,12 @@ void main() {
         (11, 12, '1 a'),
         (12, 13, '1 b'),
       ]) {
-        final label = tester
-            .getRect(
-              find.descendant(of: body(above), matching: find.text(name)),
-            )
-            .shift(-topLeft);
+        final text = find.descendant(
+          of: body(above),
+          matching: find.text(name),
+        );
+        final label =
+            plane.globalToLocal(tester.getTopLeft(text)) & tester.getSize(text);
         expect(label.top - center(above).dy - radius(above), closeTo(6, 0.1));
         expect(
           center(below).dy - radius(below) - label.bottom,
@@ -806,7 +908,9 @@ void main() {
       }
       final lines = _orbitSegments(tester, diagram);
       final bracket = lines.singleWhere(
-        (line) => line.left == first.dx && line.right == second.dx,
+        (line) =>
+            (line.left - first.dx).abs() < .001 &&
+            (line.right - second.dx).abs() < .001,
       );
       expect(bracket.height, 0);
       expect(bracket.top, lessThan(first.dy));
@@ -988,15 +1092,16 @@ void main() {
       (widget) => widget is CustomPaint && widget.child is Stack,
     );
     final lines = _orbitSegments(tester, diagram);
-    final topLeft = tester.getTopLeft(diagram);
-    Offset center(final String key) =>
-        tester.getCenter(
-          find.descendant(
-            of: find.byKey(ValueKey('orbit-body-$key')),
-            matching: find.byType(BodyGlyph),
-          ),
-        ) -
-        topLeft;
+    // The painter's paths are in diagram units, before fitting the viewport.
+    final plane = tester.renderObject<RenderBox>(diagram);
+    Offset center(final String key) => plane.globalToLocal(
+      tester.getCenter(
+        find.descendant(
+          of: find.byKey(ValueKey('orbit-body-$key')),
+          matching: find.byType(BodyGlyph),
+        ),
+      ),
+    );
     final a = center('star-1');
     final b = center('star-3');
     final c = center('star-4');
@@ -1017,7 +1122,8 @@ void main() {
     for (var i = 0; i < 8; i += 2) {
       final bracket = lines.singleWhere(
         (line) =>
-            line.left == positions[i].dx && line.right == positions[i + 1].dx,
+            (line.left - positions[i].dx).abs() < .001 &&
+            (line.right - positions[i + 1].dx).abs() < .001,
       );
       expect(bracket.height, 0);
       expect(bracket.top, lessThan(planet.dy));
@@ -1055,13 +1161,18 @@ void main() {
     );
 
     await tester.runAsync(() async {
-      final image = await tester
-          .renderObject<RenderRepaintBoundary>(find.byKey(snapshotKey))
-          .toImage();
+      final snapshot = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(snapshotKey),
+      );
+      final joint = plane.localToGlobal(
+        Offset(outer.left, planet.dy),
+        ancestor: snapshot,
+      );
+      final image = await snapshot.toImage();
       try {
         final bytes = (await image.toByteData())!;
-        final x = outer.left.floor();
-        final y = planet.dy.floor();
+        final x = joint.dx.round();
+        final y = joint.dy.round();
         List<int> railCoverage(final int row) => [
           for (final column in [x - 1, x])
             bytes.getUint8(4 * (row * image.width + column) + 3),
@@ -1069,6 +1180,62 @@ void main() {
         final before = railCoverage(y - 12);
         expect(before.any((alpha) => alpha > 0), isTrue);
         expect(railCoverage(y + 12), before);
+      } finally {
+        image.dispose();
+      }
+    });
+  });
+
+  testWidgets('the arrival star glows beyond the edge of the diagram', (
+    tester,
+  ) async {
+    const snapshot = ValueKey('star-glow');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: snapshot,
+            child: SystemOrbits(
+              system: 'Colonia',
+              bodies: [
+                const SystemBody(
+                  id: 0,
+                  name: 'Colonia',
+                  kind: BodyKind.star,
+                  subType: 'A',
+                  solarRadii: 1,
+                ),
+                // These widths put the last tile a rounding error past the
+                // right edge, which used to clip the whole diagram.
+                for (final id in [1, 2])
+                  SystemBody(
+                    id: id,
+                    name: 'Colonia $id',
+                    kind: BodyKind.planet,
+                    radiusKm: 3000,
+                    parents: const [BodyParent('Star', 0)],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final star = find.byType(BodyGlyph).first;
+    final center = tester.getCenter(star).dx.floor();
+    final top = tester.getTopLeft(star).dy.floor();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(snapshot),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      try {
+        final data = (await image.toByteData())!;
+        // A strip just above the glyph must be lit even between grid lines.
+        final row = (top - 4) * image.width;
+        for (var x = center - 5; x <= center + 5; x++) {
+          expect(data.getUint8(4 * (row + x)), greaterThan(15));
+        }
       } finally {
         image.dispose();
       }
@@ -1144,7 +1311,7 @@ void main() {
     }
   });
 
-  testWidgets('ringed glyphs share the same drawing and hover data', (
+  testWidgets('ringed glyphs share the same drawing and detail data', (
     tester,
   ) async {
     const body = SystemBody(
@@ -1170,8 +1337,7 @@ void main() {
     );
     final glyph = find.byType(BodyGlyph);
     expect(tester.widget<BodyGlyph>(glyph).rings, body.rings);
-    await tester.tap(glyph);
-    await tester.pumpAndSettle();
+    await _tapBody(tester, glyph);
     expect(find.text('Colonia 1 A Ring'), findsOneWidget);
     expect(find.text('Colonia 1 B Ring'), findsOneWidget);
     expect(find.text('Colonia 1 C Ring'), findsOneWidget);
@@ -1285,7 +1451,42 @@ void main() {
     },
   );
 
-  testWidgets('Nav/System uses the orbital view and scrollable hover cards', (
+  testWidgets('hover brackets frame the planet and leave its label clear', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SystemBodiesPanel(
+          map: SystemMap(
+            name: 'Colonia',
+            bodies: [
+              SystemBody(id: 1, name: 'Colonia 1', kind: BodyKind.planet),
+            ],
+          ),
+        ),
+      ),
+    );
+    final brackets = find.byKey(const ValueKey('orbit-body-hover'));
+    final center = tester.getCenter(find.byType(BodyGlyph));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    expect(brackets, findsNothing);
+    await mouse.moveTo(center);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.widget<CustomPaint>(brackets).painter, isNotNull);
+    expect(tester.getCenter(brackets), offsetMoreOrLessEquals(center));
+    expect(
+      tester.getBottomRight(brackets).dy,
+      lessThan(tester.getTopLeft(find.text('1')).dy),
+    );
+    expect(find.byKey(const ValueKey('orbit-body-details')), findsNothing);
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(brackets, findsNothing);
+    await mouse.removePointer();
+  });
+
+  testWidgets('Nav/System opens scrollable body details over the map', (
     tester,
   ) async {
     final scan = {
@@ -1344,12 +1545,30 @@ void main() {
 
     final planetIcon = find.byKey(const ValueKey('orbit-body-planet-1'));
     final details = find.byKey(const ValueKey('orbit-body-details'));
+    final viewport = tester.getRect(find.byType(SystemBodiesPanel));
+    final planetRect = tester.getRect(planetIcon);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(planetIcon));
-    await tester.pump(const Duration(milliseconds: 300));
+    await mouse.moveTo(planetRect.center);
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
+    expect(details, findsNothing);
+
+    await _tapBody(tester, planetIcon);
     expect(details, findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+    final panel = tester.getRect(details);
+    expect(panel.topRight, viewport.topRight + const Offset(0, 10));
+    expect(panel.bottomRight, viewport.bottomRight - const Offset(0, 10));
+    expect(panel.left, greaterThan(viewport.left));
+    final card = tester.widget<Material>(details);
+    expect(card.color!.a, 1);
+    final frame = card.shape! as Border;
+    expect(frame.top.style, BorderStyle.solid);
+    expect(frame.left, frame.top);
+    expect(frame.bottom, frame.top);
+    expect(frame.right, BorderSide.none);
+    expect(tester.getRect(planetIcon), planetRect);
     expect(find.text('Colonia 1'), findsOneWidget);
     expect(find.text('Gravity'), findsOneWidget);
     expect(find.text('Iron'), findsOneWidget);
@@ -1370,16 +1589,12 @@ void main() {
     final firstDiscovery = estimateScanValue(planet, firstDiscovered: true)!;
     expect(find.text('≈ ${formatCredits(firstDiscovery)}'), findsOneWidget);
 
-    await mouse.moveTo(tester.getCenter(find.text('0/3 samples')));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(details, findsOneWidget);
-
-    final position = tester.getCenter(details);
-    await mouse.moveTo(position);
+    final title = tester.getRect(find.text('Colonia 1'));
+    final close = tester.getRect(find.byTooltip('Close'));
+    await mouse.moveTo(panel.center);
     await tester.sendEventToBinding(
       PointerScrollEvent(
-        position: position,
+        position: panel.center,
         scrollDelta: const Offset(0, 500),
         kind: PointerDeviceKind.mouse,
       ),
@@ -1393,31 +1608,31 @@ void main() {
       tester.state<ScrollableState>(scroller).position.pixels,
       greaterThan(0),
     );
+    expect(tester.getRect(find.text('Colonia 1')), title);
+    expect(tester.getRect(find.byTooltip('Close')), close);
+    expect(tester.getRect(planetIcon), planetRect);
     await mouse.removePointer();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    expect(details, findsNothing);
-
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(
-      tester.getCenter(find.byKey(const ValueKey('orbit-body-star-0'))),
-    );
-    await tester.pump(const Duration(milliseconds: 300));
+    expect(details, findsOneWidget);
+    await tester.tapAt(viewport.centerLeft + const Offset(4, 0));
     await tester.pumpAndSettle();
+    expect(details, findsNothing);
+    expect(tester.getRect(planetIcon), planetRect);
+
+    await _tapBody(tester, find.byKey(const ValueKey('orbit-body-star-0')));
     expect(find.text('Absolute magnitude'), findsOneWidget);
     expect(find.text('2.45'), findsOneWidget);
     expect(find.text('Biological signals'), findsNothing);
     expect(find.text('Geological signals'), findsNothing);
-    await mouse.removePointer();
 
     // The Explore Activity can also show the unconfirmed habitat matches
     // for the very same observations.
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SystemOrbits(
-            system: map.name,
-            bodies: map.bodies,
+          body: SystemBodiesPanel(
+            map: map,
             surveyBodies: survey.bodies,
             showSurveyProgress: true,
           ),
@@ -1425,14 +1640,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(tester.getCenter(planetIcon));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
+    await _tapBody(tester, planetIcon);
     expect(find.text('Possible species'), findsOneWidget);
     expect(find.text('Stratum Tectonicas · 19,010,800 CR'), findsOneWidget);
     expect(find.text('Bacterium Volu - Lime'), findsOneWidget);
-    await mouse.removePointer();
   });
 
   testWidgets('tapping a body opens its details on narrow screens', (
@@ -1452,13 +1663,14 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('orbit-body-planet-1')));
-    await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsOneWidget);
+    final details = find.byKey(const ValueKey('orbit-body-details'));
+    await _tapBody(tester, find.byKey(const ValueKey('orbit-body-planet-1')));
+    expect(find.byType(Dialog), findsNothing);
+    expect(tester.getRect(details), const Rect.fromLTRB(0, 10, 360, 390));
     expect(find.text('Colonia 1'), findsOneWidget);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.byType(Dialog), findsNothing);
+    expect(details, findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

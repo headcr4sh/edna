@@ -79,7 +79,7 @@ class GalaxyOptionsPanel extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.restore),
+                  icon: const Icon(Icons.restart_alt),
                   tooltip: tr('Reset to defaults'),
                   onPressed: options.isDefault
                       ? null

@@ -1,50 +1,89 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_toolbar.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Each double click is a new camera request, even for the same body.
+final class OrreryFocus {
+  OrreryFocus(this.body);
+
+  final SystemBody body;
+}
 
 /// Interactive view of measured orbits, with a clock independent of gameplay.
 class OrreryView extends StatefulWidget {
   const OrreryView({
     super.key,
     required this.map,
-    required this.surveyBodies,
-    required this.onBack,
+    this.markers = const BodyMarkers(),
+    this.focusRequest,
+    this.padding = defaultPadding,
+    this.controlsPadding = EdgeInsets.zero,
+    this.dimmedAreas = const [],
+    this.orrerySelected = true,
+    this.onModeChanged,
+    this.extraTool,
+    this.progress = 1,
+    this.orbitOpacity = 1,
+    this.diagram = const {},
+    this.diagramBuilder,
   });
 
+  static const defaultPadding = EdgeInsets.fromLTRB(32, 60, 32, 56);
+
   final SystemMap map;
-  final Iterable<SurveyBody> surveyBodies;
-  final VoidCallback onBack;
+  final BodyMarkers markers;
+
+  /// Start a flight during the morph or refocus the current Orrery.
+  final OrreryFocus? focusRequest;
+
+  /// Margins used when framing the system. The grid fills the entire view.
+  final EdgeInsets padding;
+
+  /// Reserve space for the host's overlays around the Orrery's controls.
+  final EdgeInsets controlsPadding;
+  final List<Rect> dimmedAreas;
+  final bool orrerySelected;
+  final ValueChanged<bool>? onModeChanged;
+  final Widget? extraTool;
+  final double progress;
+  final double orbitOpacity;
+  final Map<SystemBody, DiagramBody> diagram;
+
+  /// The connectors and any diagram bodies without a projected counterpart.
+  final Widget Function(Set<SystemBody> moving)? diagramBuilder;
 
   @override
   State<OrreryView> createState() => _OrreryViewState();
 }
 
 class _OrreryViewState extends State<OrreryView>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, BodyHoverSource {
   late OrreryModel _model = OrreryModel(widget.map);
-  OrreryNode? _selected;
   OrreryNode? _target;
   bool _ownOrbit = false;
   OrreryNode? get _anchor =>
       (_ownOrbit ? _target?.parent : _target?.focus) ?? _model.primary;
   final _camera = OrbitCamera(galacticBounds: false);
   Size _size = Size.zero;
+  EdgeInsets? _padding;
   GalaxyCameraPose? _overview;
-  bool get _autoFit => _overview == _camera.targetPose;
+  bool _fitPending = false;
   Offset? _pointer;
 
   DateTime _time = DateTime.now().toUtc();
@@ -68,8 +107,9 @@ class _OrreryViewState extends State<OrreryView>
     _ticker.stop();
     setState(() {
       _speed = speed;
-      if (speed == 1) _time = DateTime.now().toUtc();
-      if (speed > 1) {
+      if (speed == 1) {
+        _time = DateTime.now().toUtc();
+      } else {
         _start = _time;
         _ticker.start();
       }
@@ -87,28 +127,44 @@ class _OrreryViewState extends State<OrreryView>
   @override
   void didUpdateWidget(OrreryView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.map.bodies == oldWidget.map.bodies) return;
-    final span = _anchor?.span;
-    _model = OrreryModel(widget.map);
-    _selected = _model.match(_selected?.body);
-    _target = _model.match(_target?.body);
-    if (_autoFit && span != _anchor?.span) {
+    if (!listEquals(widget.map.bodies, oldWidget.map.bodies)) {
+      _model = OrreryModel(widget.map);
+      _target = _model.match(_target?.body);
+      _scheduleFit();
+    }
+    final request = widget.focusRequest;
+    if (request != null && request != oldWidget.focusRequest) {
+      // The mounted camera notifies its navigation widget when a flight starts.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _autoFit) _fit(null, preserveSelection: true);
+        if (!mounted || request != widget.focusRequest) return;
+        if (_model.match(request.body) case final node?) _fit(node);
       });
     }
   }
 
-  void _fit(
-    OrreryNode? target, {
-    bool animate = true,
-    bool ownOrbit = false,
-    bool preserveSelection = false,
-  }) {
+  void _scheduleFit() {
+    if (_overview == null || _fitPending) return;
+    _fitPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fitPending = false;
+      if (mounted && _overview != null) _fit(null);
+    });
+  }
+
+  void _cameraChanged() {
+    // Keep an automatic fit through its own animation. A wheel gesture can
+    // begin before its first change of distance, so latch it immediately.
+    if (_camera.targetPose != _overview ||
+        (_camera.animating && !_camera.centering)) {
+      _overview = null;
+    }
+    setState(() {});
+  }
+
+  void _fit(OrreryNode? target, {bool animate = true, bool ownOrbit = false}) {
     final old = _anchor;
     _target = target;
     _ownOrbit = ownOrbit;
-    if (!preserveSelection) _selected = target;
     final anchor = _anchor;
     if (old != null && anchor != null && old != anchor) {
       if (old.frame == anchor.frame) {
@@ -126,14 +182,33 @@ class _OrreryViewState extends State<OrreryView>
     _camera.fitSphere(
       orbitOrigin,
       radius > 0
-          ? radius
+          ? math.max(radius, anchor?.body.physicalRadiusKm ?? 0.0)
           : math.max(1, anchor?.body.physicalRadiusKm ?? 100000) * 5.0,
       _size,
-      azimuth: target == null ? -.32 : _camera.pose.azimuth,
+      padding: widget.padding,
+      extent: radius > 0 && (target == null || ownOrbit)
+          ? anchor?.extent
+          : null,
+      azimuth: target == null ? _model.overviewAzimuth : _camera.pose.azimuth,
       elevation: target == null ? .74 : _camera.elevation,
       animate: animate && MediaQuery.maybeDisableAnimationsOf(context) != true,
     );
     _overview = target == null ? _camera.targetPose : null;
+  }
+
+  void _focusOn(OrreryNode? node, {bool ownOrbit = false}) {
+    BodyDetailsOverlay.cancelPreview(context);
+    _fit(node, ownOrbit: ownOrbit);
+  }
+
+  void _select(OrreryHit? hit, bool center) {
+    if (hit == null) {
+      BodyDetailsOverlay.close(context);
+    } else if (center) {
+      _focusOn(hit.node, ownOrbit: hit.orbit);
+    } else {
+      BodyDetailsOverlay.preview(context, hit.node.body, hit.ring);
+    }
   }
 
   @override
@@ -141,16 +216,17 @@ class _OrreryViewState extends State<OrreryView>
     builder: (context, constraints) {
       final size = constraints.biggest;
       if (size.isEmpty) return const SizedBox.shrink();
+      final paddingChanged = _padding != widget.padding;
+      _padding = widget.padding;
       if (_size.isEmpty) {
         _size = size;
         _fit(null, animate: false);
-      } else if (_size != size) {
+        if (_model.match(widget.focusRequest?.body) case final node?) {
+          _fit(node);
+        }
+      } else if (_size != size || paddingChanged) {
         _size = size;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _autoFit) {
-            _fit(null, animate: false, preserveSelection: true);
-          }
-        });
+        _scheduleFit();
       }
       final anchor = _anchor;
       final km = anchor?.body.physicalRadiusKm;
@@ -163,212 +239,135 @@ class _OrreryViewState extends State<OrreryView>
         final center = positions[anchor]!;
         positions.updateAll((_, p) => p - center);
       }
+      final selection = BodyDetailsOverlay.selectionOf(context);
       final scene = OrreryScene(
         _camera.view(size),
         widget.map.name,
         positions,
-        _selected,
+        _model.match(selection?.body),
         _pointer,
+        markers: widget.markers,
+        focused: _target,
+        listHover: _model.match(
+          BodyDetailsOverlay.hoverFromOthers(context, this),
+        ),
+        selectedRing: selection?.ring,
+        diagram: widget.diagram,
+        dimmedAreas: widget.dimmedAreas,
+        progress: widget.progress,
+        orbitOpacity: widget.orbitOpacity,
+        flyingToBody: widget.focusRequest != null && widget.progress < 1,
+      );
+      final over = scene.hovered;
+      syncBodyHover(
+        widget.orrerySelected && over?.ring == null ? over?.node.body : null,
       );
       final partial = _model.bodies.any((n) => !positions.containsKey(n));
       final local = frame?.parent != null || _model.roots.length > 1;
       final empty = frame == null || frame.span == 0;
-      final note = [
-        tr(
-          'Positions are estimated from scan times and orbital elements. Bodies are shown to scale above a minimum size when their radius is known.',
-        ),
-        tr(
-          'Double-click a body or barycentre to follow it, or an orbit to frame it.',
-        ),
-        if (partial)
-          tr(
-            'Dashed orbits have no known position. Missing node angles use 0°.',
-          ),
-      ].join('\n');
-      return ColoredBox(
-        color: const Color(0xFF05090D),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GalaxyNavigation(
-              camera: _camera,
-              rotateOnTouch: true,
-              overStar: scene.hovered != null,
-              onChanged: () => setState(() {}),
-              onHome: () => _fit(null),
-              onHover: (point) {
-                _pointer = point;
-                final hit = point == null ? null : scene.pick(point);
-                if (scene.hovered != hit) setState(() {});
-              },
-              onClear: () => setState(() => _selected = null),
-              onSelect: (point, center, _) {
-                final hit = scene.pick(point);
-                if (center && hit != null) {
-                  _fit(hit.node, ownOrbit: hit.orbit);
-                } else {
-                  setState(() => _selected = hit?.node);
-                }
-              },
-              child: CustomPaint(painter: scene),
-            ),
-            if (empty)
-              IgnorePointer(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 116),
-                    child: Text(
-                      tr('Scan bodies to reveal their orbits.'),
-                      textAlign: TextAlign.center,
+      final t = widget.progress;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            ignoring: t < 1,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (widget.diagramBuilder case final build? when t < 1)
+                  Opacity(
+                    opacity: 1 - t,
+                    child: build(scene.movingBodies.toSet()),
+                  ),
+                GalaxyNavigation(
+                  camera: _camera,
+                  rotateOnTouch: true,
+                  overStar: scene.hovered != null,
+                  onChanged: _cameraChanged,
+                  onHome: () => _focusOn(null),
+                  onHover: (point) {
+                    _pointer = point;
+                    final hit = point == null ? null : scene.pick(point);
+                    hoverBody(hit?.ring == null ? hit?.node.body : null);
+                    if (scene.hovered != hit) setState(() {});
+                  },
+                  onClear: () => _select(null, false),
+                  onSelect: (point, center, _) =>
+                      _select(scene.pick(point), center),
+                  child: CustomPaint(painter: scene),
+                ),
+                if (empty)
+                  IgnorePointer(
+                    child: Opacity(
+                      opacity: t,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 116),
+                          child: Text(
+                            tr('Scan bodies to reveal their orbits.'),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
+              ],
+            ),
+          ),
+          SystemToolbar(
+            padding: widget.controlsPadding,
+            orrery: widget.orrerySelected,
+            onModeChanged: widget.onModeChanged,
+            onFit: () => _focusOn(null),
+            extraTool: widget.extraTool,
+            progress: t,
+            clock: _clockControls(partial, local),
+            orbitTools: [
+              IconButton(
+                icon: const Icon(Icons.layers_outlined),
+                tooltip: tr('View from above'),
+                onPressed: () => _camera.lookDown(
+                  animate: !MediaQuery.disableAnimationsOf(context),
                 ),
               ),
-            Positioned(left: 4, right: 4, top: 4, child: _header()),
-            if (_selected case final node?)
-              Positioned(left: 12, bottom: 56, child: _details(node)),
-            Positioned(
-              left: 8,
-              right: 8,
-              bottom: 4,
-              child: _footer(note, partial, local),
-            ),
-          ],
-        ),
+              _bodyPicker(),
+            ],
+          ),
+        ],
       );
     },
   );
 
-  Widget _header() => Row(
-    children: [
-      IconButton(
-        tooltip: tr('System Map'),
-        onPressed: widget.onBack,
-        icon: const Icon(Icons.arrow_back),
-      ),
-      Expanded(
-        child: Text(
-          widget.map.name,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: EdnaTheme.orange,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
+  Widget _bodyPicker() => PopupMenuButton<SystemBody>(
+    tooltip: tr('Focus on a body'),
+    enabled: _model.bodies.isNotEmpty,
+    icon: const Icon(Icons.travel_explore),
+    onSelected: (body) {
+      if (_model.match(body) case final node?) _focusOn(node);
+    },
+    itemBuilder: (context) => [
+      for (final node in _model.bodies)
+        PopupMenuItem(
+          value: node.body,
+          height: 38,
+          child: Row(
+            children: [
+              BodyGlyph(
+                kind: node.body.kind,
+                subType: node.body.subType,
+                rings: node.body.rings,
+                size: 27,
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(node.body.name)),
+            ],
           ),
         ),
-      ),
-      PopupMenuButton<SystemBody>(
-        tooltip: tr('Focus on a body'),
-        enabled: _model.bodies.isNotEmpty,
-        icon: const Icon(Icons.travel_explore),
-        onSelected: (body) => _fit(_model.match(body)),
-        itemBuilder: (context) => [
-          for (final node in _model.bodies.followedBy(_model.barycentres))
-            PopupMenuItem(
-              value: node.body,
-              height: 38,
-              child: Row(
-                children: [
-                  if (node.isBarycentre)
-                    const Icon(Icons.adjust, size: 27)
-                  else
-                    BodyGlyph(
-                      kind: node.body.kind,
-                      subType: node.body.subType,
-                      rings: node.body.rings,
-                      size: 27,
-                    ),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(orreryName(node))),
-                ],
-              ),
-            ),
-        ],
-      ),
-      IconButton(
-        icon: const Icon(Icons.layers_outlined),
-        tooltip: tr('View from above'),
-        onPressed: () =>
-            _camera.lookDown(animate: !MediaQuery.disableAnimationsOf(context)),
-      ),
-      IconButton(
-        icon: const Icon(Icons.center_focus_strong),
-        tooltip: tr('Fit system'),
-        onPressed: () => _fit(null),
-      ),
     ],
   );
 
-  Widget _details(OrreryNode node) {
-    final body = node.body;
-    final canShowOrbit = node.orbit != null;
-    final survey = widget.surveyBodies
-        .where(
-          (s) => (body.id != null && s.id == body.id) || s.name == body.name,
-        )
-        .firstOrNull;
-    final title = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (node.isBarycentre)
-            const Icon(Icons.adjust, size: 18)
-          else
-            Icon(
-              Icons.info_outline,
-              size: 18,
-              semanticLabel: tr('Body details'),
-            ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: math.max(1, _size.width - (canShowOrbit ? 220 : 172)),
-            ),
-            child: Text(orreryName(node), overflow: TextOverflow.ellipsis),
-          ),
-        ],
-      ),
-    );
-    return Material(
-      color: EdnaTheme.panelBg,
-      shape: EdnaTheme.panelShape(),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (node.isBarycentre)
-            title
-          else
-            BodyDetails(
-              body: body,
-              name: body.name,
-              survey: survey,
-              child: title,
-            ),
-          if (canShowOrbit)
-            IconButton(
-              tooltip: tr('Show orbit'),
-              onPressed: () => _fit(node, ownOrbit: true),
-              icon: const Icon(Icons.track_changes, size: 18),
-            ),
-          IconButton(
-            tooltip: tr('Focus on a body'),
-            onPressed: () => _fit(node),
-            icon: const Icon(Icons.my_location, size: 18),
-          ),
-          IconButton(
-            tooltip: tr('Close'),
-            onPressed: () => setState(() => _selected = null),
-            icon: const Icon(Icons.close, size: 18),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _footer(String note, bool partial, bool local) {
+  Widget _clockControls(bool partial, bool local) {
     final speeds = {
-      0: tr('Paused'),
       1: tr('Real time'),
       3600: tr('1 hour per second'),
       86400: tr('1 day per second'),
@@ -379,85 +378,74 @@ class _OrreryViewState extends State<OrreryView>
         : partial
         ? tr('Orbit data incomplete')
         : null;
-    return Row(
-      children: [
-        PopupMenuButton<int>(
-          tooltip: tr('Time scale'),
-          initialValue: _speed,
-          onSelected: _setSpeed,
-          itemBuilder: (context) => [
-            for (final entry in speeds.entries)
-              PopupMenuItem(value: entry.key, child: Text(entry.value)),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  _speed == 0
-                      ? Icons.pause
-                      : _speed == 1
-                      ? Icons.schedule
-                      : Icons.fast_forward,
-                  color: EdnaTheme.orange,
-                  size: 21,
-                ),
-                if (_size.width > 530) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    speeds[_speed]!,
-                    style: TextStyle(color: EdnaTheme.orange),
-                  ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final fullTime = width >= 225;
+        return FittedBox(
+          alignment: Alignment.centerLeft,
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PopupMenuButton<int>(
+                tooltip: tr('Time scale'),
+                initialValue: _speed,
+                onSelected: _setSpeed,
+                itemBuilder: (context) => [
+                  for (final entry in speeds.entries)
+                    PopupMenuItem(value: entry.key, child: Text(entry.value)),
                 ],
-                const Icon(Icons.arrow_drop_down, size: 18),
-              ],
-            ),
-          ),
-        ),
-        if (_speed != 1)
-          IconButton(
-            tooltip: tr('Return to real time'),
-            onPressed: () => _setSpeed(1),
-            icon: const Icon(Icons.restore, size: 19),
-          ),
-        Expanded(
-          child: FittedBox(
-            alignment: Alignment.centerLeft,
-            fit: BoxFit.scaleDown,
-            child: Text(
-              formatDateTime(_time, seconds: true),
-              style: const TextStyle(
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ),
-        Tooltip(
-          message: note,
-          triggerMode: TooltipTriggerMode.tap,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_size.width > 725 && status != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(status),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
                   ),
-                Icon(
-                  status == null ? Icons.info_outline : Icons.warning_amber,
-                  color: status == null
-                      ? EdnaTheme.textMediumEmphasis
-                      : EdnaTheme.warn,
-                  size: 20,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _speed == 1 ? Icons.schedule : Icons.fast_forward,
+                        color: EdnaTheme.orange,
+                        size: 21,
+                      ),
+                      if (width >= 330) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          speeds[_speed]!,
+                          style: TextStyle(color: EdnaTheme.orange),
+                        ),
+                      ],
+                      if (width >= 60)
+                        const Icon(Icons.arrow_drop_down, size: 18),
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ),
+              if (_speed != 1)
+                IconButton(
+                  tooltip: tr('Return to real time'),
+                  onPressed: () => _setSpeed(1),
+                  icon: const Icon(Icons.restore, size: 19),
+                ),
+              if (width >= 135 || (_speed == 1 && width >= 90))
+                Text(
+                  fullTime
+                      ? formatDateTime(_time, seconds: true)
+                      : formatClock(_time, seconds: true),
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              if (width >= 520 && status != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 14),
+                  child: Text(status, style: TextStyle(color: EdnaTheme.warn)),
+                ),
+            ],
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }

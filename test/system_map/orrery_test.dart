@@ -146,7 +146,7 @@ void main() {
       }
 
       await show([_star]);
-      await tap(find.text('Orrery'));
+      await tap(find.byTooltip('Orrery'));
       expect(find.text('Scan bodies to reveal their orbits.'), findsOneWidget);
       await show([_star, _satellite(dated: false)]);
       expect(scene().positions, hasLength(1));
@@ -156,10 +156,12 @@ void main() {
       final distance = scene().view.distance;
       await tap(find.byTooltip('Focus on a body'));
       await tap(find.text('Test 3'));
-      expect(scene().selected!.body.id, 3);
-      expect(scene().positions[scene().selected], orbitOrigin);
+      expect(scene().selected, isNull);
+      expect(scene().focused!.body.id, 3);
+      expect(scene().positions[scene().focused], orbitOrigin);
       expect(scene().view.distance, lessThan(distance * .01));
-      await tap(find.byTooltip('Show orbit'));
+      expect(find.byIcon(Icons.info_outline), findsNothing);
+      await tap(find.byTooltip('Fit system'));
       expect(scene().view.distance, closeTo(distance, .002 * distance));
       await tap(find.byTooltip('View from above'));
       expect(scene().view.elevation, closeTo(math.pi / 2, 1e-8));
@@ -168,22 +170,19 @@ void main() {
       expect(scene().view.elevation, lessThan(math.pi / 2));
 
       await tap(find.byTooltip('Time scale'));
-      await tap(find.text('Paused').last);
-      final paused = scene().positions.values.last;
-      await tester.pump(const Duration(seconds: 2));
-      expect(scene().positions.values.last, paused);
-      await tap(find.byTooltip('Time scale'));
+      expect(find.text('Paused'), findsNothing);
+      final before = scene().positions.values.last;
       await tester.tap(find.text('1 hour per second'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(seconds: 2));
-      expect(scene().positions.values.last, isNot(paused));
+      expect(scene().positions.values.last, isNot(before));
       await tap(find.byTooltip('Return to real time'));
       await tap(find.byTooltip('Fit system'));
       expect(scene().selected, isNull);
       await tap(find.byTooltip('System Map'));
       expect(find.byType(OrreryView), findsNothing);
-      expect(find.text('Orrery'), findsOneWidget);
+      expect(find.byTooltip('Orrery'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

@@ -1,7 +1,32 @@
 /// The Italian texts of the exploration helper (survey page).
 const Map<String, String> itSurvey = {
   'EDSM': 'EDSM',
+  'Exploration options': 'Opzioni di esplorazione',
+  'Options for {category}': 'Opzioni per {category}',
+  'Back to exploration options': 'Torna alle opzioni di esplorazione',
+  'Black hole': 'Buco nero',
+  'Supermassive black hole': 'Buco nero supermassiccio',
+  'White dwarf': 'Nana bianca',
+  'Wolf-Rayet star': 'Stella di Wolf-Rayet',
+  'Carbon star': 'Stella al carbonio',
+  'S-type star': 'Stella di tipo S',
+  'MS-type star': 'Stella di tipo MS',
+  'Supergiant': 'Supergigante',
+  'Giant star': 'Stella gigante',
+  'Herbig Ae/Be star': 'Stella Ae/Be di Herbig',
+  'T Tauri star': 'Stella T Tauri',
   'Astronomical curiosities': 'Curiosità astronomiche',
+  'Minimum predicted value per signal': 'Valore minimo previsto per segnale',
+  'Minimum predicted value per body': 'Valore minimo previsto per corpo',
+  'Only signals whose highest estimate meets the signal minimum count toward the body total. Bodies with incomplete predictions are always included.':
+      'Nel totale del corpo rientrano solo i segnali la cui stima massima raggiunge il minimo per segnale. I corpi con previsioni incomplete sono sempre inclusi.',
+  'Planetary ancestors': 'Pianeti e lune di livello superiore',
+  'Deviation from 90°': 'Scostamento da 90°',
+  'Surface gap': 'Distanza tra le superfici',
+  'Angular diameter': 'Diametro angolare',
+  'Ring clearance': 'Distanza dal bordo dell’anello',
+  'Equatorial acceleration / gravity': 'Accelerazione all’equatore / gravità',
+  'Invalid value': 'Valore non valido',
   'Possible surface contact': 'Possibile contatto tra le superfici',
   '≈ {distance} overlap at closest approach':
       'Sovrapposizione massima ≈ {distance}',
@@ -33,11 +58,9 @@ const Map<String, String> itSurvey = {
   'Ringed Earth-like world': 'Earth-like world con anelli',
   'Ringed water world': 'Water world con anelli',
   'Ringed ammonia world': 'Ammonia world con anelli',
-  'Moon of a moon of a moon': 'Luna di una luna di una luna',
-  'Approach estimates use orbital paths and body radii.':
-      'Le stime degli avvicinamenti si basano sulle orbite e sui raggi dei corpi.',
+  'Nested moon': 'Luna di un’altra luna',
   '{minutes} min {seconds} s': '{minutes} min {seconds} s',
-  'Noteworthy system signals': 'Segnali rilevanti del sistema',
+  'Interesting signals': 'Segnali interessanti',
   'Notable stellar phenomena': 'Notable stellar phenomena',
   'Guardian Beacon': 'Guardian Beacon',
   'Anomalous Signal': 'Anomalous Signal',
@@ -110,10 +133,8 @@ const Map<String, String> itSurvey = {
   'Refuel as soon as possible': 'Fai rifornimento appena possibile',
   'Jump to a system: its survey starts here.':
       'Salta in un sistema: la sua esplorazione inizia qui.',
-  'Honk!': 'Honk!',
-  'Fire the discovery scanner to find out how many bodies the system has.':
-      'Attiva il Discovery Scanner per scoprire quanti corpi celesti ha il '
-      'sistema.',
+  'Discovery scan pending': 'In attesa del Discovery Scan',
+  'FSS scan incomplete': 'Scansione FSS incompleta',
   'bodies': 'corpi',
   'Scanned value': 'Valore scansionato',
   'Known potential': 'Potenziale noto',
@@ -126,38 +147,30 @@ const Map<String, String> itSurvey = {
       '{name} · Dedotto da un numero o una lettera mancante',
   'Mapped': 'Mappato',
   '{scanned} of {total} bodies': '{scanned} di {total} corpi',
-  'All bodies found': 'Tutti i corpi trovati',
-  'Open the Full Spectrum Scanner and find the remaining bodies.':
-      'Apri il Full Spectrum Scanner e trova i corpi rimanenti.',
-  '{count} other signals': '{count} altri segnali',
+  '{scanned} of {total} signals': '{scanned} di {total} segnali',
   'Body prediction': 'Previsione dei corpi celesti',
   'Earth-like world': 'Earth-like world',
   'Terraformable planet': 'Pianeta terraformabile',
   'Water world': 'Water world',
   'Ammonia world': 'Ammonia world',
-  'Estimated chance of at least one match in this system. '
-          'The model was trained on community scans shared through EDDN.':
-      'Probabilità stimata di trovare almeno un corpo di questo tipo nel sistema. Il modello è stato addestrato con le scansioni condivise dalla comunità tramite EDDN.',
-  'Worth mapping': 'Da mappare',
+  'Interesting bodies': 'Corpi interessanti',
   'Biological signals': 'Segnali biologici',
   'Geological signals': 'Segnali geologici',
   'Detected signals': 'Segnali rilevati',
   '{done} of {total} logged in Codex': '{done} di {total} registrati nel Codex',
   'Possible species': 'Specie possibili',
+  '1 signal could not be predicted': 'Previsione impossibile per 1 segnale',
+  '{count} signals could not be predicted':
+      'Previsione impossibile per {count} segnali',
   'Codex logged': 'Registrato nel Codex',
   'Codex pending': 'Scansione per il Codex in attesa',
   '{count}/3 samples': '{count}/3 campioni',
   '≈ {credits}': '≈ {credits}',
-  'Species estimates use Deep Space Network habitat data. '
-          'Canonn provides base payouts before bonuses.':
-      'Le specie sono stimate in base alle condizioni di Deep Space Network. '
-      'Canonn fornisce i valori base prima dei bonus.',
   '{count} bio': '{count} bio',
   '{count} geo': '{count} geo',
   'First to map': 'Primo a mappare',
   '{done} of {total} analysed': '{done} di {total} analizzati',
   'Genera not known yet.': 'Generi non ancora noti.',
-  'Map it to learn its genera.': 'Mappalo per conoscerne i generi.',
   'EDSM has no body scans for this system yet.':
       'EDSM non ha ancora scansioni di corpi celesti per questo sistema.',
   'EDSM only lists {known} of {total} bodies for this system.':
@@ -171,10 +184,5 @@ const Map<String, String> itSurvey = {
   'EDSM bodies loaded: {count}': 'Corpi caricati da EDSM: {count}',
   'EDSM bodies loaded from cache: {count}':
       'Corpi caricati dalla cache di EDSM: {count}',
-  'System surveyed: nothing left to do here.':
-      'Sistema esplorato: qui non resta nulla da fare.',
-  'Mapping values are estimated using the community formula.':
-      'I valori della mappatura sono stimati con la formula della community.',
   '{ls} ls': '{ls} ls',
-  '≈ {credits} when mapped': '≈ {credits} se mappato',
 };

@@ -18,9 +18,8 @@ The GPU samples two emissive gas fields and a dark dust field along rays through
 
 ## The API at run time
 
-Besides the bundled snapshots, E.D.N.A. asks EDAstro about the system the
-player is in and - if they switch it on - sends it the journal events it
-collects.
+Besides the bundled snapshots, the server supports optional system lookups
+for connected clients and optional journal uploads.
 
 ### Where the rules are written down
 
@@ -47,9 +46,8 @@ collects.
 | `GET /gec/json/id64/{systemAddress}` | the GEC entry of the current system | same |
 | `GET /gec/json/nearest/{x}/{y}/{z}` | the nearest GEC destination, only when the system has no entry | same |
 
-Shown in the "Reported to EDAstro" panel of the Explore page
-(`lib/status/edastro_panel.dart`), with the credit and links to the GEC pages.
-`{}` and `[]` are EDAstro's "nothing known", and show nothing.
+The server still accepts system requests from clients that use the EDAstro
+report. Opening Explore does not request these data.
 
 - **Off until the player turns it on** (Preferences > EDAstro,
   `EdnaAppSettings.edastroFetchData`, kept on the server; clients learn it

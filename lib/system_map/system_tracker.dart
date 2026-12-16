@@ -13,6 +13,7 @@ import 'package:edna/system_map/system_body.dart';
 class SystemTracker {
   String? _name;
   int? _address;
+  BodyReference? _approachedBody;
   int? _bodyCount;
   bool _allBodiesFound = false;
   final Map<String, SystemBody> _bodies = {};
@@ -43,7 +44,9 @@ class SystemTracker {
         final sameSystem =
             address != null && address == _address ||
             (address == null && name == _name);
-        if (sameSystem && name == _name) return false;
+        final hadApproach = _approachedBody != null;
+        _approachedBody = null;
+        if (sameSystem && name == _name) return hadApproach;
         _name = name;
         _address = address;
         _bodyCount = null;
@@ -64,6 +67,19 @@ class SystemTracker {
         return true;
       case 'SAAScanComplete' || 'SAASignalsFound':
         return _observeRing(json, true);
+      case 'ApproachBody':
+        if (_name == null || !_inSystem(json)) return false;
+        final id = event.integer('BodyID');
+        final name = event.string('Body');
+        if (id == null && name == null) return false;
+        final next = (id: id, name: name);
+        if (_approachedBody == next) return false;
+        _approachedBody = next;
+        return true;
+      case 'LeaveBody':
+        if (_approachedBody == null || !_inSystem(json)) return false;
+        _approachedBody = null;
+        return true;
       case 'Scan' || 'ScanBaryCentre':
         if (!_inSystem(json)) return false;
         final body = SystemBody.fromScan(
@@ -127,6 +143,7 @@ class SystemTracker {
     return SystemMap(
       name: name,
       address: _address,
+      approachedBody: _approachedBody,
       bodyCount: _bodyCount ?? stored?.bodyCount ?? edsmBodyCount,
       allBodiesFound: _allBodiesFound || stored?.allBodiesFound == true,
       bodies: [
@@ -156,6 +173,7 @@ class SystemTracker {
   void clear() {
     _name = null;
     _address = null;
+    _approachedBody = null;
     _bodyCount = null;
     _allBodiesFound = false;
     _bodies.clear();

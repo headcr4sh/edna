@@ -86,7 +86,7 @@
   source: https://forums.frontier.co.uk/threads/exploration-value-formulae.232000/
   author: MattG and contributors to the Exploration value formulae thread
   license: no licence stated. E.D.N.A. implements the formulas independently
-- filename: lib/exploration/survey_curiosities.dart (ideas for unusual bodies)
+- filename: lib/exploration/survey_curiosities.dart (unusual bodies, thresholds and ranking cutoffs, see doc/astronomical-curiosities.md)
   source: https://edastro.com/mapcharts/files.html and https://edastro.com/gec/view/295
   author: CMDR Orvidius, EDAstro and Galactic Exploration Catalog contributors
   license: community research, independent implementation using local scan data
@@ -178,7 +178,7 @@
   source: https://ravencolonial.com (API https://ravencolonial.net)
   author: njthomson (https://github.com/njthomson/RavenColonialWeb) and the commanders who plan their projects there
   license: theirs; looked up, not redistributed with E.D.N.A.
-- filename: (not bundled) what commanders reported to EDAstro about the current system and the nearest Galactic Exploration Catalog destination, on the Explore page, see doc/edastro.md
+- filename: (not bundled) EDAstro system reports and nearest Galactic Exploration Catalog destination requested by connected clients, see doc/edastro.md
   source: https://edastro.com/api-details.html (/api/starsystem, /gec/json/id64, /gec/json/nearest)
   author: CMDR Orvidius, EDAstro and the commanders who send it their finds
   license: CC BY-NC-SA 3.0 (https://creativecommons.org/licenses/by-nc-sa/3.0/)

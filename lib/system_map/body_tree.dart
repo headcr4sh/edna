@@ -295,7 +295,7 @@ final class BodyTree {
         if (order != 0) return order;
       }
       if (!byId) {
-        final order = _nameOrder(a.name).compareTo(_nameOrder(b.name));
+        final order = compareNames(a.name, b.name);
         if (order != 0) return order;
       }
       return (a.body.id ?? 0).compareTo(b.body.id ?? 0);
@@ -303,6 +303,10 @@ final class BodyTree {
   }
 
   static final _number = RegExp(r'\d+');
+
+  /// Compare body designations numerically at every level, including moons.
+  static int compareNames(String a, String b) =>
+      _nameOrder(a).compareTo(_nameOrder(b));
 
   static String _nameOrder(final String name) => name
       .toLowerCase()

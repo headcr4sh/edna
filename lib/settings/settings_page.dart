@@ -1198,11 +1198,9 @@ class _SettingsPageState extends State<SettingsPage> {
           title: tr('Ask EDAstro about systems'),
           description: Text(
             tr(
-              'Shows on the Explore page what commanders reported to EDAstro '
-              'about the system you are in, and the nearest destination of '
-              'the Galactic Exploration Catalog. E.D.N.A. sends EDAstro the '
-              'address and position of that system and nothing about you; '
-              'it asks once per system and day at most.',
+              'Allow connected clients to request system reports from EDAstro. '
+              'The server sends the system address and position and caches '
+              'the result for one day.',
             ),
           ),
           trailing: HudToggle(

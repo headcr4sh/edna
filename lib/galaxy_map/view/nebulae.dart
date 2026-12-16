@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/rendering/texture.dart';
 import 'package:flutter/services.dart';
 
 /// Order in tool/nebula_atlas.py. Tile 15 is reserved for periodic detail.
@@ -43,27 +44,17 @@ final class NebulaAtlas {
   static Future<NebulaAtlas> _read() async {
     try {
       final profiles = await rootBundle.loadString('$_path/profiles.json');
-      final bytes = await rootBundle.load('$_path/fields.png');
-      final codec = await ui.instantiateImageCodec(
-        Uint8List.sublistView(bytes),
-      );
+      final image = await loadTextureAsset('$_path/fields.png');
       try {
-        final image = (await codec.getNextFrame()).image;
-        try {
-          final data = await image.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          );
-          return NebulaAtlas._(
-            image.width,
-            image.height,
-            Uint8List.sublistView(data!),
-            jsonDecode(profiles) as Map<String, dynamic>,
-          );
-        } finally {
-          image.dispose();
-        }
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        return NebulaAtlas._(
+          image.width,
+          image.height,
+          Uint8List.sublistView(data!),
+          jsonDecode(profiles) as Map<String, dynamic>,
+        );
       } finally {
-        codec.dispose();
+        image.dispose();
       }
     } catch (_) {
       _loaded = null;

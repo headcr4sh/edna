@@ -192,7 +192,7 @@ void main() {
       isTrue,
     );
     expect(session.systemMap!.address, 3);
-    await tester.tap(find.text('Orrery'));
+    await tester.tap(find.byTooltip('Orrery'));
     await tester.pump();
     expect(tester.widget<OrreryView>(find.byType(OrreryView)).map.address, 2);
     // The journal takes precedence on arrival even after a rename.

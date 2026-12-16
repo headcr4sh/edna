@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:edna/rendering/texture.dart';
 import 'package:flutter/widgets.dart';
 
 /// One loop of the hyperspace tunnel, timed by the jump view.
@@ -10,7 +11,7 @@ final class HyperspacePainter extends CustomPainter {
 
   final Animation<double> phase;
   static const _turn = 2 * math.pi;
-  static const _cloudSize = 192;
+  static final _cloudSize = math.min(192, maxTextureSize);
   static final _cloud = _makeCloud();
   static final _clouds = _field(76);
   static final _sparks = _field(410);

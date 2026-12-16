@@ -1,7 +1,32 @@
 /// The Spanish texts of the exploration helper (survey page).
 const Map<String, String> esSurvey = {
   'EDSM': 'EDSM',
+  'Exploration options': 'Opciones de exploración',
+  'Options for {category}': 'Opciones de {category}',
+  'Back to exploration options': 'Volver a las opciones de exploración',
+  'Black hole': 'Agujero negro',
+  'Supermassive black hole': 'Agujero negro supermasivo',
+  'White dwarf': 'Enana blanca',
+  'Wolf-Rayet star': 'Estrella de Wolf-Rayet',
+  'Carbon star': 'Estrella de carbono',
+  'S-type star': 'Estrella de tipo S',
+  'MS-type star': 'Estrella de tipo MS',
+  'Supergiant': 'Supergigante',
+  'Giant star': 'Estrella gigante',
+  'Herbig Ae/Be star': 'Estrella Herbig Ae/Be',
+  'T Tauri star': 'Estrella T Tauri',
   'Astronomical curiosities': 'Curiosidades astronómicas',
+  'Minimum predicted value per signal': 'Valor mínimo previsto por señal',
+  'Minimum predicted value per body': 'Valor mínimo previsto por cuerpo',
+  'Only signals whose highest estimate meets the signal minimum count toward the body total. Bodies with incomplete predictions are always included.':
+      'Solo las señales cuya estimación máxima alcanza el mínimo por señal cuentan para el total del cuerpo. Siempre se incluyen los cuerpos con predicciones incompletas.',
+  'Planetary ancestors': 'Planetas y lunas de nivel superior',
+  'Deviation from 90°': 'Desviación respecto a 90°',
+  'Surface gap': 'Distancia entre superficies',
+  'Angular diameter': 'Diámetro angular',
+  'Ring clearance': 'Distancia al borde del anillo',
+  'Equatorial acceleration / gravity': 'Aceleración ecuatorial / gravedad',
+  'Invalid value': 'Valor no válido',
   'Possible surface contact': 'Posible contacto entre superficies',
   '≈ {distance} overlap at closest approach':
       'Solapamiento máximo ≈ {distance}',
@@ -33,11 +58,9 @@ const Map<String, String> esSurvey = {
   'Ringed Earth-like world': 'Mundo de tipo terrestre con anillos',
   'Ringed water world': 'Mundo acuático con anillos',
   'Ringed ammonia world': 'Mundo de amoníaco con anillos',
-  'Moon of a moon of a moon': 'Luna de una luna de una luna',
-  'Approach estimates use orbital paths and body radii.':
-      'Las aproximaciones se estiman a partir de las órbitas y los radios de los cuerpos.',
+  'Nested moon': 'Luna de otra luna',
   '{minutes} min {seconds} s': '{minutes} min {seconds} s',
-  'Noteworthy system signals': 'Señales destacadas del sistema',
+  'Interesting signals': 'Señales interesantes',
   'Notable stellar phenomena': 'Fenómenos estelares notables',
   'Guardian Beacon': 'Baliza guardiana',
   'Anomalous Signal': 'Señal anómala',
@@ -111,11 +134,8 @@ const Map<String, String> esSurvey = {
   'Refuel as soon as possible': 'Reposta cuanto antes',
   'Jump to a system: its survey starts here.':
       'Salta a un sistema: aquí empieza su reconocimiento.',
-  'Honk!': '¡Honk!',
-  'Fire the discovery scanner to find out how many bodies the system '
-          'has.':
-      'Dispara el escáner de descubrimiento para saber cuántos cuerpos tiene '
-      'el sistema.',
+  'Discovery scan pending': 'Escaneo de descubrimiento pendiente',
+  'FSS scan incomplete': 'Escaneo FSS incompleto',
   'bodies': 'cuerpos',
   'Scanned value': 'Valor escaneado',
   'Known potential': 'Potencial conocido',
@@ -128,40 +148,31 @@ const Map<String, String> esSurvey = {
       '{name} · Inferido por un número o una letra que falta',
   'Mapped': 'Cartografiado',
   '{scanned} of {total} bodies': '{scanned} de {total} cuerpos',
-  'All bodies found': 'Todos los cuerpos encontrados',
-  'Open the Full Spectrum Scanner and find the remaining bodies.':
-      'Abre el escáner de espectro completo y encuentra los cuerpos '
-      'restantes.',
-  '{count} other signals': '{count} señales más',
+  '{scanned} of {total} signals': '{scanned} de {total} señales',
   'Body prediction': 'Predicción de cuerpos celestes',
   'Earth-like world': 'Mundo de tipo terrestre',
   'Terraformable planet': 'Planeta terraformable',
   'Water world': 'Mundo acuático',
   'Ammonia world': 'Mundo de amoníaco',
-  'Estimated chance of at least one match in this system. '
-          'The model was trained on community scans shared through EDDN.':
-      'Probabilidad estimada de encontrar al menos un cuerpo de ese tipo en el sistema. El modelo se entrenó con escaneos compartidos por la comunidad a través de EDDN.',
-  'Worth mapping': 'Merece cartografiarse',
+  'Interesting bodies': 'Cuerpos interesantes',
   'Biological signals': 'Señales biológicas',
   'Geological signals': 'Señales geológicas',
   'Detected signals': 'Señales detectadas',
   '{done} of {total} logged in Codex':
       '{done} de {total} registrados en el Códice',
   'Possible species': 'Especies posibles',
+  '1 signal could not be predicted': 'No se pudo predecir 1 señal',
+  '{count} signals could not be predicted':
+      'No se pudieron predecir {count} señales',
   'Codex logged': 'Registrado en el Códice',
   'Codex pending': 'Escaneo para el Códice pendiente',
   '{count}/3 samples': '{count}/3 muestras',
   '≈ {credits}': '≈ {credits}',
-  'Species estimates use Deep Space Network habitat data. '
-          'Canonn provides base payouts before bonuses.':
-      'Las especies se estiman con las condiciones de Deep Space Network. '
-      'Canonn proporciona los valores base antes de las bonificaciones.',
   '{count} bio': '{count} bio',
   '{count} geo': '{count} geo',
   'First to map': 'Primero en cartografiar',
   '{done} of {total} analysed': '{done} de {total} analizados',
   'Genera not known yet.': 'Aún no se conocen los géneros.',
-  'Map it to learn its genera.': 'Cartografíalo para conocer sus géneros.',
   'EDSM has no body scans for this system yet.':
       'EDSM aún no tiene escaneos de cuerpos de este sistema.',
   'EDSM only lists {known} of {total} bodies for this system.':
@@ -175,10 +186,5 @@ const Map<String, String> esSurvey = {
   'EDSM bodies loaded: {count}': 'Cuerpos cargados de EDSM: {count}',
   'EDSM bodies loaded from cache: {count}':
       'Cuerpos cargados desde la caché de EDSM: {count}',
-  'System surveyed: nothing left to do here.':
-      'Sistema reconocido: aquí no queda nada por hacer.',
-  'Mapping values are estimated using the community formula.':
-      'Los valores de cartografiado se estiman con la fórmula de la comunidad.',
   '{ls} ls': '{ls} sl',
-  '≈ {credits} when mapped': '≈ {credits} cartografiado',
 };

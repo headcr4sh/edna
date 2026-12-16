@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
@@ -7,111 +8,411 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/gestures.dart'
+    show kDoubleTapTimeout, kDoubleTapTouchSlop;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
-/// A hover card for a body, also openable by tap or keyboard.
-class BodyDetails extends StatelessWidget {
+typedef BodySelection = ({
+  SystemBody body,
+  BodyRing? ring,
+  String name,
+  SurveyBody? survey,
+});
+
+typedef _BodyTap = ({Object source, TapUpDetails up});
+
+typedef _Hover = ({Object source, SystemBody body});
+
+/// Only rebuild the affected tiles and rows when crossing a busy system.
+class _SelectionScope extends InheritedModel<Object> {
+  const _SelectionScope(this.selection, this.hover, {required super.child});
+
+  final BodySelection? selection;
+  final _Hover? hover;
+
+  static _SelectionScope? of(BuildContext context, [SystemBody? body]) {
+    // Flutter retains dependencies for the lifetime of a tile. Register
+    // stable keys so rescans don't keep old body snapshots alive.
+    if (body?.id case final id?) {
+      InheritedModel.inheritFrom<_SelectionScope>(context, aspect: id);
+    }
+    return InheritedModel.inheritFrom<_SelectionScope>(
+      context,
+      aspect: body?.name,
+    );
+  }
+
+  @override
+  bool updateShouldNotify(_SelectionScope oldWidget) =>
+      selection != oldWidget.selection || hover != oldWidget.hover;
+
+  @override
+  bool updateShouldNotifyDependent(
+    _SelectionScope oldWidget,
+    Set<Object> dependencies,
+  ) {
+    bool matches(SystemBody? body) =>
+        body != null &&
+        (dependencies.contains(body.id) || dependencies.contains(body.name));
+    return matches(selection?.body) ||
+        matches(oldWidget.selection?.body) ||
+        matches(hover?.body) ||
+        matches(oldWidget.hover?.body);
+  }
+}
+
+/// A mouse exit or disposal must not clear a newer hover from another view.
+mixin BodyHoverSource<T extends StatefulWidget> on State<T> {
+  _BodyDetailsOverlayState? _host;
+  SystemBody? _lastHover;
+
+  void hoverBody(SystemBody? body) {
+    if (body == _lastHover) return;
+    _lastHover = body;
+    _host ??= context.findAncestorStateOfType<_BodyDetailsOverlayState>();
+    _host?._hover(this, body);
+  }
+
+  /// Update after painting if a moving orbit crossed a stationary pointer.
+  void syncBodyHover(SystemBody? body) {
+    if (body == _lastHover) return;
+    final previous = _lastHover;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _lastHover == previous) hoverBody(body);
+    });
+  }
+
+  @override
+  void dispose() {
+    // MouseRegion does not send an exit when a hovered row disappears.
+    final host = _host;
+    if (host != null && _lastHover != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (host.mounted) host._hover(this, null);
+      });
+    }
+    super.dispose();
+  }
+}
+
+/// A single details panel above the map, its controls and the survey lists.
+class BodyDetailsOverlay extends StatefulWidget {
+  const BodyDetailsOverlay({
+    super.key,
+    required this.builder,
+    required this.orrery,
+    required this.onFocus,
+    required this.map,
+    required this.surveyBodies,
+  });
+
+  static const panelWidth = 440.0;
+  final Widget Function(Widget panel) builder;
+  final bool orrery;
+  final ValueChanged<SystemBody> onFocus;
+  final SystemMap map;
+  final Iterable<SurveyBody> surveyBodies;
+
+  /// Both views and the survey lists share one selection.
+  static BodySelection? selectionOf(BuildContext context, [SystemBody? body]) =>
+      _SelectionScope.of(context, body)?.selection;
+
+  static SystemBody? hoverFromOthers(BuildContext context, Object source) {
+    final hover = _SelectionScope.of(context)?.hover;
+    return hover?.source == source ? null : hover?.body;
+  }
+
+  static void close(BuildContext context) =>
+      context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._close();
+
+  /// The Orrery already recognises double clicks through GalaxyNavigation.
+  static void preview(BuildContext context, SystemBody body, BodyRing? ring) =>
+      context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._preview((
+        body: body,
+        ring: ring,
+        name: body.name,
+        survey: null,
+      ));
+
+  static void cancelPreview(BuildContext context) => context
+      .findAncestorStateOfType<_BodyDetailsOverlayState>()
+      ?._cancelPreview();
+
+  @override
+  State<BodyDetailsOverlay> createState() => _BodyDetailsOverlayState();
+}
+
+class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
+  BodySelection? _selection;
+  BodySelection? _candidate;
+  Timer? _confirmation;
+  _BodyTap? _firstTap;
+
+  final _hovered = ValueNotifier<_Hover?>(null);
+
+  void _hover(Object source, SystemBody? body) {
+    if (body == null && _hovered.value?.source != source) return;
+    _hovered.value = body == null ? null : (source: source, body: body);
+  }
+
+  @override
+  void dispose() {
+    _confirmation?.cancel();
+    _hovered.dispose();
+    super.dispose();
+  }
+
+  void _click(BodySelection target, {required bool toggle, _BodyTap? tap}) {
+    final deselect =
+        toggle &&
+        _selection?.ring == null &&
+        _selection?.body.sameBody(target.body) == true;
+    final next = deselect ? null : target;
+    if (tap == null || !widget.map.bodies.any(target.body.sameBody)) {
+      // Keyboard activation and signals without a map position are immediate.
+      _commit(next);
+      return;
+    }
+    final first = _firstTap;
+    if (first != null &&
+        first.source == tap.source &&
+        first.up.kind == tap.up.kind &&
+        (first.up.globalPosition - tap.up.globalPosition).distance <=
+            kDoubleTapTouchSlop) {
+      _cancelPreview();
+      widget.onFocus(target.body);
+      return;
+    }
+    _preview(next, tap: tap);
+  }
+
+  // Only the highlight follows the first release. Keep the existing details
+  // until the click is confirmed, even when toggling off an active row.
+  void _preview(BodySelection? next, {_BodyTap? tap}) {
+    _confirmation?.cancel();
+    setState(() {
+      _candidate = next;
+      _firstTap = tap;
+      _confirmation = Timer(kDoubleTapTimeout, () => _commit(_candidate));
+    });
+  }
+
+  void _clearPreview() {
+    _confirmation?.cancel();
+    _confirmation = null;
+    _candidate = null;
+    _firstTap = null;
+  }
+
+  void _cancelPreview() {
+    if (_confirmation != null) setState(_clearPreview);
+  }
+
+  void _commit(BodySelection? next) {
+    setState(() {
+      _clearPreview();
+      _selection = next;
+    });
+  }
+
+  void _close() {
+    if (_selection != null || _confirmation != null) _commit(null);
+  }
+
+  @override
+  void didUpdateWidget(BodyDetailsOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.map;
+    final map = widget.map;
+    if (old.name != map.name ||
+        old.addressKey != null &&
+            map.addressKey != null &&
+            old.addressKey != map.addressKey) {
+      _selection = null;
+      _clearPreview();
+      _hovered.value = null;
+      return;
+    }
+    if (oldWidget.orrery != widget.orrery) _clearPreview();
+    if (_selection case final selected?) _selection = _refresh(selected, old);
+    if (_candidate case final candidate?) {
+      _candidate = _refresh(candidate, old);
+      if (_candidate == null) _clearPreview();
+    }
+  }
+
+  BodySelection? _refresh(BodySelection selected, SystemMap old) {
+    // A rescan replaces body and ring objects. Keep the selection on the
+    // same physical band even if the order of the rings changes.
+    final body = widget.map.bodies.where(selected.body.sameBody).firstOrNull;
+    if (body == null) {
+      // A parent referenced by its children can still be awaiting a scan.
+      return old.bodies.any(selected.body.sameBody) ? null : selected;
+    }
+    final ring = selected.ring == null
+        ? null
+        : body.rings.where((r) => r.name == selected.ring!.name).firstOrNull;
+    if (ring == null && selected.ring != null) return null;
+    return (
+      body: body,
+      ring: ring,
+      name: body.name.isNotEmpty && body.name != selected.body.name
+          ? body.name
+          : selected.name,
+      survey: selected.survey,
+    );
+  }
+
+  Widget? _details() {
+    final selection = _selection;
+    if (selection == null) return null;
+    final (:body, :ring, :name, :survey) = selection;
+    final live = widget.surveyBodies
+        .where(
+          (s) => body.id == null || s.id < 0
+              ? s.name == body.name
+              : s.id == body.id,
+        )
+        .firstOrNull;
+    return _BodyCard(
+      body: body,
+      ring: ring,
+      name: ring?.name ?? name,
+      survey: live ?? survey,
+      onClose: _close,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      if (_selection != null || _confirmation != null)
+        const SingleActivator(LogicalKeyboardKey.escape): _close,
+    },
+    child: ValueListenableBuilder(
+      valueListenable: _hovered,
+      builder: (context, hover, child) => _SelectionScope(
+        _confirmation == null ? _selection : _candidate,
+        hover,
+        child: child!,
+      ),
+      child: widget.builder(
+        IgnorePointer(
+          ignoring: _selection == null,
+          child: AnimatedSwitcher(
+            key: ValueKey((widget.map.name, widget.map.addressKey)),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeOutCubic,
+            transitionBuilder: _slide,
+            child: _details(),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _slide(Widget child, Animation<double> animation) => ClipRect(
+    child: SlideTransition(
+      position: Tween(
+        begin: const Offset(1, 0),
+        end: Offset.zero,
+      ).animate(animation),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: SizedBox(width: BodyDetailsOverlay.panelWidth, child: child),
+      ),
+    ),
+  );
+}
+
+/// Opens the body's details by tap or keyboard activation.
+class BodyDetails extends StatefulWidget {
   const BodyDetails({
     super.key,
     required this.body,
     required this.name,
     this.survey,
+    this.focusOnDoubleTap = false,
+    this.highlight,
+    this.toggle = false,
+    this.ringAt,
     required this.child,
   });
 
   final SystemBody body;
   final String name;
   final SurveyBody? survey;
+  final bool focusOnDoubleTap;
+  final Widget Function(Color color)? highlight;
+  final bool toggle;
+  final BodyRing? Function(Offset)? ringAt;
   final Widget child;
 
   @override
+  State<BodyDetails> createState() => _BodyDetailsState();
+}
+
+class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
+  TapUpDetails? _release;
+
+  @override
   Widget build(final BuildContext context) {
-    return RawTooltip(
-      semanticsTooltip: null,
-      enableTapToDismiss: false,
-      hoverDelay: const Duration(milliseconds: 275),
-      dismissDelay: const Duration(milliseconds: 250),
-      triggerMode: TooltipTriggerMode.manual,
-      positionDelegate: _position,
-      tooltipBuilder: (final context, final animation) => FadeTransition(
-        opacity: animation,
-        child: LayoutBuilder(
-          builder: (final context, final constraints) {
-            final wide = constraints.maxWidth >= 640;
-            return ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth:
-                    (wide
-                            ? (constraints.maxWidth - 104) / 2
-                            : constraints.maxWidth - 16)
-                        .clamp(0, 440),
-                maxHeight:
-                    (wide
-                            ? constraints.maxHeight - 16
-                            : constraints.maxHeight / 2 - 48)
-                        .clamp(0, 550),
-              ),
-              child: _BodyCard(body: body, name: name, survey: survey),
-            );
-          },
+    final scope = _SelectionScope.of(context, widget.body);
+    final selection = scope?.selection;
+    final selected =
+        selection != null &&
+        selection.ring == null &&
+        selection.body.sameBody(widget.body);
+    final hovered = scope?.hover?.body.sameBody(widget.body) == true;
+    final indicator = widget.highlight;
+    void open() {
+      final up = _release;
+      _release = null;
+      context.findAncestorStateOfType<_BodyDetailsOverlayState>()?._click(
+        (
+          body: widget.body,
+          name: widget.name,
+          survey: widget.survey,
+          ring: up == null ? null : widget.ringAt?.call(up.localPosition),
         ),
-      ),
-      child: Semantics(
-        label: name,
-        excludeSemantics: true,
-        button: true,
-        onTap: () => _open(context),
-        child: InkWell(onTap: () => _open(context), child: child),
-      ),
-    );
-  }
-
-  void _open(final BuildContext context) {
-    RawTooltip.dismissAllToolTips();
-    showDialog<void>(
-      context: context,
-      builder: (final context) => Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480, maxHeight: 660),
-          child: _BodyCard(
-            body: body,
-            name: name,
-            survey: survey,
-            onClose: () => Navigator.pop(context),
-          ),
-        ),
-      ),
-    );
-  }
-
-  static Offset _position(final TooltipPositionContext p) {
-    const margin = 8.0;
-    final left = p.target.dx - p.targetSize.width / 2;
-    final right = p.target.dx + p.targetSize.width / 2;
-    final top = p.target.dy - p.targetSize.height / 2;
-    final bottom = p.target.dy + p.targetSize.height / 2;
-    final maxX = math.max(
-      margin,
-      p.overlaySize.width - p.tooltipSize.width - margin,
-    );
-    final maxY = math.max(
-      margin,
-      p.overlaySize.height - p.tooltipSize.height - margin,
-    );
-    if (right <= maxX || left >= p.tooltipSize.width + margin) {
-      return Offset(
-        right <= maxX ? right : left - p.tooltipSize.width,
-        (p.target.dy - p.tooltipSize.height / 2).clamp(margin, maxY),
+        toggle: widget.toggle,
+        tap: widget.focusOnDoubleTap && up != null
+            ? (source: this, up: up)
+            : null,
       );
     }
-    return Offset(
-      (p.target.dx - p.tooltipSize.width / 2).clamp(margin, maxX),
-      (bottom <= maxY ? bottom : top - p.tooltipSize.height).clamp(
-        margin,
-        maxY,
+
+    return Semantics(
+      label: widget.name,
+      excludeSemantics: !widget.toggle,
+      selected: selected,
+      button: true,
+      onTap: open,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        // Let the first tap win the gesture arena immediately. The overlay
+        // defers the panel only, and a scroll or drag never reaches onTapUp.
+        onTapUp: (up) => _release = up,
+        onTap: open,
+        onHover: (over) => hoverBody(over ? widget.body : null),
+        hoverColor: indicator == null ? null : Colors.transparent,
+        highlightColor: indicator == null ? null : Colors.transparent,
+        splashFactory: indicator == null ? null : NoSplash.splashFactory,
+        child: indicator == null
+            ? widget.child
+            : Stack(
+                fit: StackFit.passthrough,
+                clipBehavior: Clip.none,
+                children: [
+                  widget.child,
+                  if (selected || hovered)
+                    indicator(selected ? EdnaTheme.orange : Colors.white),
+                ],
+              ),
       ),
     );
   }
@@ -119,16 +420,18 @@ class BodyDetails extends StatelessWidget {
 
 class _BodyCard extends StatefulWidget {
   const _BodyCard({
+    required this.ring,
     required this.body,
     required this.name,
     this.survey,
-    this.onClose,
+    required this.onClose,
   });
 
   final SystemBody body;
   final String name;
   final SurveyBody? survey;
-  final VoidCallback? onClose;
+  final BodyRing? ring;
+  final VoidCallback onClose;
 
   @override
   State<_BodyCard> createState() => _BodyCardState();
@@ -137,6 +440,11 @@ class _BodyCard extends StatefulWidget {
 class _BodyCardState extends State<_BodyCard> {
   final _scroll = ScrollController(keepScrollOffset: false);
 
+  Border get _frame {
+    final side = EdnaTheme.frameSide(color: EdnaTheme.orange);
+    return Border(top: side, left: side, bottom: side);
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -144,7 +452,71 @@ class _BodyCardState extends State<_BodyCard> {
   }
 
   @override
-  Widget build(final BuildContext context) {
+  Widget build(final BuildContext context) => Material(
+    key: const ValueKey('orbit-body-details'),
+    color: EdnaTheme.panelBg,
+    shape: _frame,
+    elevation: 12,
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.name,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: EdnaTheme.orange,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: tr('Close'),
+                onPressed: widget.onClose,
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+        ),
+        EdnaTheme.rowDivider,
+        _facts(context),
+      ],
+    ),
+  );
+
+  Widget _facts(BuildContext context) {
+    return Flexible(
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: Scrollbar(
+          controller: _scroll,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            key: ValueKey(widget.name),
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(14, 12, 16, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.ring case final ring?)
+                  _Facts(facts: _ringFacts(ring))
+                else
+                  ..._bodyFacts(context),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _bodyFacts(BuildContext context) {
     final theme = Theme.of(context);
     final b = widget.body;
     final survey = widget.survey;
@@ -166,151 +538,86 @@ class _BodyCardState extends State<_BodyCard> {
       if (survey?.mapped == true) tr('Mapped'),
       if (survey?.wasMapped == false) tr('First to map'),
     ];
-    return Material(
-      key: const ValueKey('orbit-body-details'),
-      color: EdnaTheme.panelBg,
-      shape: EdnaTheme.panelShape(color: EdnaTheme.orange, holo: false),
-      elevation: 12,
-      clipBehavior: Clip.antiAlias,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: Scrollbar(
-          controller: _scroll,
-          thumbVisibility: true,
-          child: SingleChildScrollView(
-            controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(14, 12, 16, 14),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: EdnaTheme.orange,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          if (b.subType case final type?)
-                            Text(tr(type), style: theme.textTheme.bodyMedium),
-                        ],
-                      ),
-                    ),
-                    if (widget.onClose != null)
-                      IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).closeButtonTooltip,
-                        onPressed: widget.onClose,
-                        icon: const Icon(Icons.close),
-                      ),
-                  ],
-                ),
-                if (status.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: Text(
-                      status.join(' · '),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: EdnaTheme.ok,
-                      ),
-                    ),
-                  ),
-                _Facts(
-                  title: tr('Estimated cartographics payout'),
-                  facts: [
-                    if (scan != null) (tr('Scan value'), _credits(scan)),
-                    if (mapping != null && scan != null)
-                      (
-                        tr('Scan + efficient mapping'),
-                        _credits(scan + mapping),
-                      ),
-                  ],
-                ),
-                if (survey != null && survey.bio > 0) ...[
-                  _SectionTitle(tr('Biological signals')),
-                  BioSignalDetails(body: survey, inlineStatus: true),
-                ],
-                if (survey != null && survey.surfaceSignals.isNotEmpty)
-                  _Facts(
-                    title: tr('Noteworthy surface signals'),
-                    facts: [
-                      for (final signal in survey.surfaceSignals)
-                        (signal.label, formatNumber(signal.count)),
-                    ],
-                  ),
-                if (hasGeology)
-                  _Facts(
-                    title: tr('Geological signals'),
-                    facts: [
-                      if (survey.geo > 0)
-                        (tr('Detected signals'), formatNumber(survey.geo)),
-                      if (b.volcanism case final value?)
-                        (tr('Volcanism'), tr(value)),
-                      if (survey.geologicalFeatures.isNotEmpty)
-                        (
-                          tr('Codex logged'),
-                          survey.geologicalFeatures.values.join('\n'),
-                        ),
-                    ],
-                  ),
-                _Facts(
-                  title: tr('Physical properties'),
-                  facts: _physicalFacts(b, showVolcanism: !hasGeology),
-                ),
-                _Facts(title: tr('Orbit and rotation'), facts: _orbitFacts(b)),
-                _Facts(
-                  title: tr('Atmospheric composition'),
-                  facts: _percentages(b.atmosphereComposition),
-                ),
-                _Facts(
-                  title: tr('Solid composition'),
-                  facts: _percentages(b.solidComposition),
-                ),
-                _Facts(
-                  title: tr('Materials'),
-                  facts: _percentages(b.materials),
-                ),
-                if (b.rings.isNotEmpty) ...[
-                  _SectionTitle(tr('Rings and belts')),
-                  for (final ring in b.rings) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(ring.name, style: theme.textTheme.bodyMedium),
-                    ),
-                    _Facts(
-                      facts: [
-                        if (ring.type case final type?) (tr('Type'), tr(type)),
-                        if (ring.mapped case final mapped?)
-                          (
-                            tr('Mapping status'),
-                            mapped ? tr('Mapped') : tr('Not mapped'),
-                          ),
-                        if (ring.massMt case final mass?)
-                          (tr('Mass'), '${_number(mass)} Mt'),
-                        if (ring.innerRadiusKm case final radius?)
-                          (tr('Inner radius'), '${_number(radius)} km'),
-                        if (ring.outerRadiusKm case final radius?)
-                          (tr('Outer radius'), '${_number(radius)} km'),
-                      ],
-                    ),
-                  ],
-                ],
-              ],
-            ),
+    return [
+      if (b.subType case final type?)
+        Text(tr(type), style: theme.textTheme.bodyMedium),
+      if (status.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Text(
+            status.join(' · '),
+            style: theme.textTheme.bodySmall?.copyWith(color: EdnaTheme.ok),
           ),
         ),
+      _Facts(
+        title: tr('Estimated cartographics payout'),
+        facts: [
+          if (scan != null) (tr('Scan value'), _credits(scan)),
+          if (mapping != null && scan != null)
+            (tr('Scan + efficient mapping'), _credits(scan + mapping)),
+        ],
       ),
-    );
+      if (survey != null && survey.bio > 0) ...[
+        _SectionTitle(tr('Biological signals')),
+        BioSignalDetails(body: survey, inlineStatus: true),
+      ],
+      if (survey != null && survey.surfaceSignals.isNotEmpty)
+        _Facts(
+          title: tr('Noteworthy surface signals'),
+          facts: [
+            for (final signal in survey.surfaceSignals)
+              (signal.label, formatNumber(signal.count)),
+          ],
+        ),
+      if (hasGeology)
+        _Facts(
+          title: tr('Geological signals'),
+          facts: [
+            if (survey.geo > 0)
+              (tr('Detected signals'), formatNumber(survey.geo)),
+            if (b.volcanism case final value?) (tr('Volcanism'), tr(value)),
+            if (survey.geologicalFeatures.isNotEmpty)
+              (tr('Codex logged'), survey.geologicalFeatures.values.join('\n')),
+          ],
+        ),
+      _Facts(
+        title: tr('Physical properties'),
+        facts: _physicalFacts(b, showVolcanism: !hasGeology),
+      ),
+      _Facts(title: tr('Orbit and rotation'), facts: _orbitFacts(b)),
+      _Facts(
+        title: tr('Atmospheric composition'),
+        facts: _percentages(b.atmosphereComposition),
+      ),
+      _Facts(
+        title: tr('Solid composition'),
+        facts: _percentages(b.solidComposition),
+      ),
+      _Facts(title: tr('Materials'), facts: _percentages(b.materials)),
+      if (b.rings.isNotEmpty) ...[
+        _SectionTitle(tr('Rings and belts')),
+        for (final ring in b.rings) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(ring.name, style: theme.textTheme.bodyMedium),
+          ),
+          _Facts(facts: _ringFacts(ring)),
+        ],
+      ],
+    ];
   }
 }
+
+List<(String, String)> _ringFacts(BodyRing ring) => [
+  if (ring.type case final type?) (tr('Type'), tr(type)),
+  if (ring.mapped case final mapped?)
+    (tr('Mapping status'), mapped ? tr('Mapped') : tr('Not mapped')),
+  if (ring.massMt case final mass?) (tr('Mass'), '${_number(mass)} Mt'),
+  if (ring.innerRadiusKm case final radius?)
+    (tr('Inner radius'), '${_number(radius)} km'),
+  if (ring.outerRadiusKm case final radius?)
+    (tr('Outer radius'), '${_number(radius)} km'),
+];
 
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.title);

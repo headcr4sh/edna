@@ -120,6 +120,29 @@ void main() {
   );
 
   test(
+    'a commander recovers scanned belt clusters without extra bodies',
+    () async {
+      const cluster = {
+        'event': 'Scan',
+        'ScanType': 'AutoScan',
+        'BodyName': 'Synuefe HE-G b44-5 A Belt Cluster 1',
+        'BodyID': 3,
+      };
+      await write(1, [
+        {'event': 'FSSDiscoveryScan', 'BodyCount': 1, 'NonBodyCount': 3},
+        cluster,
+        cluster,
+        {...cluster, 'BodyID': 4, 'ScanType': 'NavBeaconDetail'},
+      ]);
+      final restored = await survey(1);
+      expect(restored.signalsFound, 1);
+      expect(restored.nonBodyCount, 3);
+      expect(restored.bodies, isEmpty);
+      expect((await survey(2)).signalsFound, 0);
+    },
+  );
+
+  test(
     'a later scan keeps mapping efficiency and original discovery flags',
     () async {
       const mapped = {

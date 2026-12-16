@@ -14,11 +14,9 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/system_map/body_value.dart';
-import 'package:edna/system_map/orrery_view.dart';
+import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
-import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,7 +61,7 @@ class SystemMapPage extends StatelessWidget {
             map: map,
             exploration: session.exploration,
             survey: session.survey,
-            destination: destinationText(PlayerJournal().status),
+            status: PlayerJournal().status,
           );
         },
       ),
@@ -174,13 +172,13 @@ class _SelectedSystemState extends State<_SelectedSystem> {
   }
 }
 
-/// A [SystemMap] as header and tree of bodies.
-class SystemMapView extends StatefulWidget {
+/// A [SystemMap] with a compact summary over the upper left of the map.
+class SystemMapView extends StatelessWidget {
   const SystemMapView({
     super.key,
     required this.map,
     this.catalogueOnly = false,
-    this.destination,
+    this.status,
     this.exploration = const ExplorationState(),
     this.survey = const SystemSurvey(),
   });
@@ -191,23 +189,16 @@ class SystemMapView extends StatefulWidget {
   /// Local journal observations for the body details.
   final SystemSurvey survey;
 
-  /// The selected destination of the game, shown above the bodies.
-  final String? destination;
+  /// Live navigation data is available only in the commander's system.
+  final Status? status;
 
   final SystemMap map;
   final bool catalogueOnly;
 
   @override
-  State<SystemMapView> createState() => _SystemMapViewState();
-}
-
-class _SystemMapViewState extends State<SystemMapView> {
-  bool _orrery = false;
-
-  @override
   Widget build(final BuildContext context) {
-    final map = widget.map;
-    final survey = widget.survey;
+    final live = catalogueOnly ? null : status;
+    final destination = live == null ? null : destinationText(live);
     final confirmed = <SurveyBody>[
       if (survey.matchesMap(map))
         for (final body in survey.bodies)
@@ -215,106 +206,99 @@ class _SystemMapViewState extends State<SystemMapView> {
               ? body
               : body.copyWith(predictedSpecies: const []),
     ];
-    final destination = widget.destination;
-    final exploration = widget.exploration;
-    if (_orrery) {
-      return OrreryView(
-        key: ValueKey(map.addressKey ?? map.name),
-        map: map,
-        surveyBodies: confirmed,
-        onBack: () => setState(() => _orrery = false),
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        EdnaTheme.buildPanel(
+    return SystemBodiesPanel(
+      map: map,
+      status: live,
+      surveyBodies: confirmed,
+      topLeft: DefaultTextStyle.merge(
+        style: const TextStyle(
+          color: EdnaTheme.textHighEmphasis,
+          fontSize: 13,
+          height: 1.3,
+          shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 3,
           children: [
-            EdnaTheme.buildHeader(map.name, Icons.public),
-            if (destination != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Text(
-                  tr('Destination: {name}', {'name': destination}),
-                  key: const ValueKey('system-map-destination'),
+            Semantics(
+              header: true,
+              child: Text(
+                map.name.toUpperCase(),
+                style: TextStyle(
+                  color: EdnaTheme.orange,
+                  fontFamily: EdnaTheme.fontFamily,
+                  fontSize: 17,
+                  letterSpacing: 1,
                 ),
               ),
-            Text(_summary(map)),
-            if (_worth(map) case final worth?)
+            ),
+            if (destination case final target?)
               Text(
-                tr('Worth about {credits} when scanned', {
-                  'credits': formatCredits(worth),
-                }),
-                key: const ValueKey('system-worth'),
+                tr('Destination: {name}', {'name': target}),
+                key: const ValueKey('system-map-destination'),
               ),
+            Wrap(
+              spacing: 16,
+              runSpacing: 3,
+              children: [
+                Text(_summary(map)),
+                if (_worth(map) case final worth?)
+                  Text(
+                    tr('Worth about {credits} when scanned', {
+                      'credits': formatCredits(worth),
+                    }),
+                    key: const ValueKey('system-worth'),
+                    style: TextStyle(
+                      color: Color.lerp(EdnaTheme.orange, Colors.white, .5),
+                    ),
+                  ),
+              ],
+            ),
             if (exploration.unsoldBodies > 0 || exploration.unsoldOrganisms > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  [
-                    if (exploration.unsoldBodies > 0)
-                      tr('Unsold: {bodies} bodies, estimated {credits}', {
-                        'bodies': exploration.unsoldBodies,
-                        'credits': formatCredits(exploration.unsoldScans),
-                      }),
-                    if (exploration.unsoldOrganisms > 0)
-                      tr('{count} organisms analysed', {
-                        'count': exploration.unsoldOrganisms,
-                      }),
-                  ].join(' · '),
-                  key: const ValueKey('exploration-unsold'),
-                ),
+              Text(
+                [
+                  if (exploration.unsoldBodies > 0)
+                    tr('Unsold: {bodies} bodies, estimated {credits}', {
+                      'bodies': exploration.unsoldBodies,
+                      'credits': formatCredits(exploration.unsoldScans),
+                    }),
+                  if (exploration.unsoldOrganisms > 0)
+                    tr('{count} organisms analysed', {
+                      'count': exploration.unsoldOrganisms,
+                    }),
+                ].join(' · '),
+                key: const ValueKey('exploration-unsold'),
               ),
             if (exploration.organic case final o?)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  [
-                    '${o.genus}${o.species == null ? '' : ' · ${o.species}'}',
-                    tr('sample {n} of 3', {'n': o.samples}),
-                    if (o.minDistance != null)
-                      tr('{m} m between samples', {'m': o.minDistance}),
-                  ].join(' · '),
-                  key: const ValueKey('exploration-organic'),
-                ),
+              Text(
+                [
+                  '${o.genus}${o.species == null ? '' : ' · ${o.species}'}',
+                  tr('sample {n} of 3', {'n': o.samples}),
+                  if (o.minDistance != null)
+                    tr('{m} m between samples', {'m': o.minDistance}),
+                ].join(' · '),
+                key: const ValueKey('exploration-organic'),
               ),
             if (_edsmNote(map) case final note?)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(note, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                note,
+                style: const TextStyle(
+                  color: EdnaTheme.textMediumEmphasis,
+                  fontSize: 12,
+                ),
+              ),
+            if (map.knownBodies == 0 && !catalogueOnly)
+              Text(
+                tr(
+                  'No body of this system is known yet. Use the discovery '
+                  'scanner, or wait for EDSM.',
+                ),
               ),
           ],
         ),
-        const SizedBox(height: 16),
-        if (map.knownBodies == 0 && !widget.catalogueOnly)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              tr(
-                'No body of this system is known yet. Use the discovery '
-                'scanner, or wait for EDSM.',
-              ),
-            ),
-          )
-        else if (map.knownBodies > 0)
-          EdnaPanel(
-            title: tr('Bodies'),
-            trailing: TextButton.icon(
-              onPressed: () => setState(() => _orrery = true),
-              icon: const Icon(Icons.blur_circular),
-              label: Text(tr('Orrery')),
-            ),
-            children: [
-              SystemOrbits(
-                key: ValueKey(map.addressKey ?? map.name),
-                system: map.name,
-                bodies: map.bodies,
-                bodyCount: map.bodyCount,
-                surveyBodies: confirmed,
-              ),
-            ],
-          ),
-      ],
+      ),
     );
   }
 
@@ -347,7 +331,7 @@ class _SystemMapViewState extends State<SystemMapView> {
 
   String? _edsmNote(final SystemMap map) => switch (map.edsm) {
     EdsmStatus.unknown => tr('Asking EDSM…'),
-    EdsmStatus.ok when widget.catalogueOnly =>
+    EdsmStatus.ok when catalogueOnly =>
       map.edsmBodies == 0
           ? tr('EDSM has no body scans for this system yet.')
           : tr('EDSM bodies loaded: {count}', {'count': map.edsmBodies}),
@@ -356,7 +340,7 @@ class _SystemMapViewState extends State<SystemMapView> {
       'EDSM could not be reached, showing what it said before.',
     ),
     EdsmStatus.notKnown => tr('This system is not listed in EDSM.'),
-    EdsmStatus.unavailable when widget.catalogueOnly => tr(
+    EdsmStatus.unavailable when catalogueOnly => tr(
       'Could not check whether EDSM lists this system.',
     ),
     EdsmStatus.unavailable => tr(

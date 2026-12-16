@@ -1,8 +1,11 @@
 import 'package:edna/codex/canonn_catalogue.dart';
 import 'package:edna/exploration/bio_catalogue.dart';
 import 'package:edna/exploration/bio_prediction.dart';
+import 'package:edna/exploration/survey_curiosities.dart';
+import 'package:edna/exploration/survey_options.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/system_map/body_tree.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -149,6 +152,7 @@ class SurveyBody {
     this.geo = 0,
     this.geologicalFeatures = const {},
     this.surfaceSignals = const [],
+    this.curiosities = const [],
     this.genuses = const [],
     this.generaKnown = false,
     this.predictedSpecies = const [],
@@ -181,6 +185,9 @@ class SurveyBody {
   /// Whether the player mapped it (`SAAScanComplete`).
   final bool mapped;
 
+  /// Stars only need a scan. Planets and moons need a surface map.
+  bool get targetDone => star ? scanned : mapped;
+
   /// Whether this mapping met the probe target, if reported by the journal.
   final bool? mappingEfficient;
 
@@ -193,6 +200,9 @@ class SurveyBody {
 
   /// Other features that warrant a closer look, such as Guardian sites.
   final List<SurveySurfaceSignal> surfaceSignals;
+
+  /// Derived from the current system map, never saved as journal data.
+  final List<SurveyCuriosity> curiosities;
 
   /// The genera of the biological signals, known once the body is mapped.
   final List<SurveyGenus> genuses;
@@ -224,19 +234,60 @@ class SurveyBody {
     ];
   }
 
-  String get _class => (subType ?? '').toLowerCase();
+  /// Signals with neither an identified species nor a matching prediction.
+  /// Species of one genus are alternatives for the same signal.
+  int get unpredictedBioSignals {
+    final genera = {for (final candidate in possibleSpecies) candidate.genus};
+    var missing = 0;
+    for (final signal in genuses) {
+      final matched = genera.remove(
+        signal.species?.genus ?? bioSymbol(signal.id),
+      );
+      if (signal.symbol == null && !matched) missing++;
+    }
+    // Only signals without a known genus can use the remaining candidates.
+    final unassigned = bio - genuses.length - genera.length;
+    return missing + (unassigned > 0 ? unassigned : 0);
+  }
 
-  /// The classes which are worth mapping for their own sake.
-  bool get valuableClass =>
-      _class.contains('earth-like') ||
-      _class.contains('earthlike') ||
-      _class.contains('water world') ||
-      _class.contains('ammonia world');
+  BodyInterest? get _worldType {
+    final type = subType?.toLowerCase() ?? '';
+    if (type.contains('earth-like') || type.contains('earthlike')) {
+      return BodyInterest.earthLike;
+    }
+    if (type.contains('water world')) return BodyInterest.water;
+    if (type.contains('ammonia world')) return BodyInterest.ammonia;
+    return null;
+  }
 
-  /// Whether mapping it pays or reveals noteworthy features.
-  bool get worthMapping =>
-      !star &&
-      (valuableClass || terraformable || bio > 0 || surfaceSignals.isNotEmpty);
+  bool get valuableClass => _worldType != null;
+
+  /// A single match is enough. An unknown mapping history never qualifies
+  /// a body for a first map, even if the player hasn't mapped it locally.
+  bool interesting(
+    SurveyOptions options, {
+    Iterable<int> bioSignalValues = const [],
+  }) {
+    if (curiosities.any((f) => options.curiosities.includes(f.kind))) {
+      return true;
+    }
+    if (star) {
+      final type = StarInterest.fromSubType(subType);
+      return options.includes(BodyInterest.stars) &&
+          type != null &&
+          options.includesStar(type);
+    }
+    final type = _worldType;
+    return (type != null && options.includes(type)) ||
+        (terraformable && options.includes(BodyInterest.terraformable)) ||
+        (bio > 0 &&
+            options.includes(BodyInterest.biological) &&
+            (options.acceptsBioValues(bioSignalValues) ||
+                unpredictedBioSignals > 0)) ||
+        (wasMapped == false && options.includes(BodyInterest.firstToMap)) ||
+        (surfaceSignals.isNotEmpty &&
+            options.includes(BodyInterest.surfaceSignals));
+  }
 
   /// Count each signal once, even if it still needs both scans.
   int get bioRemaining =>
@@ -266,6 +317,7 @@ class SurveyBody {
     final int? geo,
     final Map<String, String>? geologicalFeatures,
     final List<SurveySurfaceSignal>? surfaceSignals,
+    final List<SurveyCuriosity>? curiosities,
     final List<SurveyGenus>? genuses,
     final bool? generaKnown,
     final List<String>? predictedSpecies,
@@ -287,6 +339,7 @@ class SurveyBody {
     geo: geo ?? this.geo,
     geologicalFeatures: geologicalFeatures ?? this.geologicalFeatures,
     surfaceSignals: surfaceSignals ?? this.surfaceSignals,
+    curiosities: curiosities ?? this.curiosities,
     genuses: genuses ?? this.genuses,
     generaKnown: generaKnown ?? this.generaKnown,
     predictedSpecies: predictedSpecies ?? this.predictedSpecies,
@@ -376,6 +429,7 @@ class SystemSurvey {
     this.honked = false,
     this.bodyCount,
     this.nonBodyCount,
+    this.signalsFound = 0,
     this.allFound = false,
     this.lastSurfaceBodyId,
     this.bodies = const [],
@@ -391,8 +445,12 @@ class SystemSurvey {
   /// Stars and planets of the system, known after the honk.
   final int? bodyCount;
 
-  /// Signals which are not bodies: stations, USS, ...
+  /// Additional signals reported by the honk, including belt clusters.
   final int? nonBodyCount;
+
+  /// Identified clusters and non-expiring signal sources, independent of FSS
+  /// body completion and the subset shown as noteworthy destinations.
+  final int signalsFound;
 
   /// Complete according to the honk or `FSSAllBodiesFound`.
   final bool allFound;
@@ -414,40 +472,70 @@ class SystemSurvey {
       system == map.name &&
       (address == null || map.address == null || address == map.address);
 
-  /// Preview targets without adding community scans to the journal or to
-  /// the commander's progress. A body can already have signals before Scan.
-  SystemSurvey withEdsmTargets(SystemMap map) {
+  /// Combine astronomical findings and EDSM previews with local progress.
+  /// A body can already have signals before Scan.
+  SystemSurvey withMapTargets(
+    SystemMap map, {
+    SurveyOptions options = const SurveyOptions(),
+  }) {
     if (!matchesMap(map)) return this;
+    final findings = <SystemBody, List<SurveyCuriosity>>{};
+    for (final f in surveyCuriosities(map, options: options.curiosities)) {
+      (findings[f.body] ??= []).add(f);
+      // Both participants are interesting for encounters. A ring gap or
+      // a spectacular view of a giant applies only to the observing moon.
+      if (f.other case final other? when f.isEncounter) {
+        (findings[other] ??= []).add(
+          SurveyCuriosity(f.kind, other, other: f.body, value: f.value),
+        );
+      }
+    }
     final targets = {for (final b in bodies) b.id: b};
     final byName = {for (final b in bodies) b.name: b};
-    for (final (index, planet) in map.bodies.indexed) {
-      if (!planet.knownToEdsm ||
-          planet.kind != BodyKind.planet ||
-          !planet.countsForDiscovery) {
+    for (final (index, source) in map.bodies.indexed) {
+      if (!source.countsForDiscovery) continue;
+      final local = targets[source.id] ?? byName[source.name];
+      final sights = findings[source];
+      if (sights == null &&
+          source.kind == BodyKind.planet &&
+          (!source.knownToEdsm || local?.scanned == true)) {
         continue;
       }
-      final local = targets[planet.id] ?? byName[planet.name];
-      if (local?.scanned == true) continue;
       // Old EDSM entries can lack a BodyID. Use a view-only key outside
       // the journal ID range until the body can be matched by name.
       final body =
-          local ?? SurveyBody(id: planet.id ?? -1 - index, name: planet.name);
+          local ?? SurveyBody(id: source.id ?? -1 - index, name: source.name);
       final preview = body.copyWith(
-        name: planet.name,
-        subType: planet.subType,
-        terraformable: planet.isTerraformable,
-        landable: planet.landable,
-        distanceLs: planet.distanceLs,
+        name: body.scanned ? body.name : source.name,
+        star: source.kind == BodyKind.star,
+        subType: body.subType ?? source.subType,
+        terraformable: body.terraformable || source.isTerraformable,
+        landable: body.landable ?? source.landable,
+        distanceLs: body.distanceLs ?? source.distanceLs,
+        scanned: body.scanned || source.scannedByPlayer,
+        wasMapped: body.wasMapped ?? source.wasMapped,
+        curiosities: sights,
       );
-      if (!preview.worthMapping) continue;
+      // The habitat predictions and the separate biology panel need the
+      // planet's data even when biology is not a mapping criterion.
+      if (preview.bio == 0 && !preview.interesting(options)) continue;
       targets[body.id] = preview.copyWith(
-        scanValue: estimateScanValue(planet),
-        mapValue: estimateMappingValue(
-          planet,
-          efficient: body.mappingEfficient ?? true,
-          firstMapped: body.wasMapped == false,
-        ),
-        predictedSpecies: body.bio > 0 ? predictBioSpecies(planet) : null,
+        scanValue:
+            body.scanValue ??
+            estimateScanValue(
+              source,
+              firstDiscovered: source.wasDiscovered == false,
+            ),
+        mapValue:
+            body.mapValue ??
+            estimateMappingValue(
+              source,
+              efficient: body.mappingEfficient ?? true,
+              firstMapped: preview.wasMapped == false,
+            ),
+        predictedSpecies: body.bio > 0 && !preview.scanned
+            ? predictBioSpecies(source)
+            : null,
       );
     }
     return SystemSurvey(
@@ -456,6 +544,7 @@ class SystemSurvey {
       honked: honked,
       bodyCount: bodyCount,
       nonBodyCount: nonBodyCount,
+      signalsFound: signalsFound,
       allFound: allFound,
       lastSurfaceBodyId: lastSurfaceBodyId,
       bodies: targets.values.toList(),
@@ -468,31 +557,60 @@ class SystemSurvey {
 
   bool get fssDone => allFound || (bodyCount != null && scanned >= bodyCount!);
 
-  /// Bodies worth mapping, ordered by progress, surface signals and payout.
+  /// Only surface mapping targets count towards the remaining DSS work.
   List<SurveyBody> get mapTargets =>
-      bodies.where((final b) => b.worthMapping).toList()..sort((a, b) {
-        if (a.mapped != b.mapped) return a.mapped ? 1 : -1;
-        if (a.surfaceSignals.isNotEmpty != b.surfaceSignals.isNotEmpty) {
-          return a.surfaceSignals.isNotEmpty ? -1 : 1;
-        }
-        final value = (b.valueWhenMapped ?? -1).compareTo(
-          a.valueWhenMapped ?? -1,
-        );
-        return value != 0 ? value : a.id.compareTo(b.id);
-      });
+      interestingBodies(const SurveyOptions()).where((b) => !b.star).toList();
 
-  /// The bodies with organisms, in the order they were found.
+  List<SurveyBody> interestingBodies(
+    SurveyOptions options, {
+    Iterable<int>? Function(int bodyId)? bioSignalValues,
+  }) => _orderedTargets(
+    bodies.where(
+      (b) => b.interesting(
+        options,
+        bioSignalValues: bioSignalValues?.call(b.id) ?? const [],
+      ),
+    ),
+    (b) => b.targetDone,
+  );
+
   List<SurveyBody> get bioTargets =>
-      bodies.where((final b) => b.bio > 0).toList();
+      _orderedTargets(bodies.where((b) => b.bio > 0), (b) => b.bioDone);
+
+  /// Keep unfinished targets first, then sort each group by its displayed name.
+  List<SurveyBody> _orderedTargets(
+    Iterable<SurveyBody> targets,
+    bool Function(SurveyBody) done,
+  ) => targets.toList()
+    ..sort((a, b) {
+      final aDone = done(a);
+      if (aDone != done(b)) return aDone ? 1 : -1;
+      return BodyTree.compareNames(shortBodyName(a), shortBodyName(b));
+    });
+
+  /// The body name without the system prefix, e.g. `Sol 3 a` becomes `3 a`.
+  String shortBodyName(SurveyBody body) {
+    final prefix = system;
+    if (body.star && body.name == prefix) return tr('Arrival star');
+    if (prefix != null && body.name.startsWith('$prefix ')) {
+      return body.name.substring(prefix.length + 1);
+    }
+    return body.name;
+  }
 
   SurveyStep get step => stepWithDiscovery(fssDone: fssDone);
 
   /// The next step, using the discovery state from the available journal data.
-  SurveyStep stepWithDiscovery({required final bool fssDone}) {
+  SurveyStep stepWithDiscovery({
+    required final bool fssDone,
+    List<SurveyBody>? targets,
+  }) {
     if (!honked && !fssDone) return SurveyStep.honk;
     if (!fssDone) return SurveyStep.fss;
-    if (mapTargets.any((final b) => !b.mapped)) return SurveyStep.map;
-    if (bioTargets.any((final b) => !b.bioDone)) return SurveyStep.bio;
+    if ((targets ?? mapTargets).any((b) => !b.star && !b.mapped)) {
+      return SurveyStep.map;
+    }
+    if (bodies.any((b) => b.bio > 0 && !b.bioDone)) return SurveyStep.bio;
     return SurveyStep.done;
   }
 
@@ -502,6 +620,7 @@ class SystemSurvey {
     if (honked) 'honked': true,
     'bodyCount': ?bodyCount,
     'nonBodyCount': ?nonBodyCount,
+    if (signalsFound > 0) 'signalsFound': signalsFound,
     if (allFound) 'allFound': true,
     'lastSurfaceBodyId': ?lastSurfaceBodyId,
     'bodies': [for (final b in bodies) b.toJson()],
@@ -519,6 +638,7 @@ class SystemSurvey {
       honked: j['honked'] == true,
       bodyCount: (j['bodyCount'] as num?)?.toInt(),
       nonBodyCount: (j['nonBodyCount'] as num?)?.toInt(),
+      signalsFound: (j['signalsFound'] as num?)?.toInt() ?? 0,
       allFound: j['allFound'] == true,
       lastSurfaceBodyId: (j['lastSurfaceBodyId'] as num?)?.toInt(),
       bodies: [
@@ -553,16 +673,17 @@ class SurveyTracker {
   final _scans = <int, SystemBody>{};
   // Only live observations can supersede an incoming database snapshot.
   final _liveScans = <int, SystemBody>{};
-  final _systemSignals = <(SystemSignalKind, String), SurveySystemSignal>{};
-  final _pendingSignals =
-      <int, Map<(SystemSignalKind, String), SurveySystemSignal>>{};
+  final _clusters = <int>{};
+  var _systemSignals = SurveySignalTracker();
+  final _pendingSignals = <int, SurveySignalTracker>{};
 
   void clear() {
     _survey = const SystemSurvey();
     _bodies.clear();
     _scans.clear();
     _liveScans.clear();
-    _systemSignals.clear();
+    _clusters.clear();
+    _systemSignals = SurveySignalTracker();
     _pendingSignals.clear();
   }
 
@@ -584,16 +705,20 @@ class SurveyTracker {
     final int? lastSurfaceBodyId,
   }) {
     final s = _survey;
+    final total = nonBodyCount ?? s.nonBodyCount;
+    final found = _clusters.length + _systemSignals.count;
     _survey = SystemSurvey(
       system: s.system,
       address: s.address,
       honked: honked ?? s.honked,
       bodyCount: bodyCount ?? s.bodyCount,
-      nonBodyCount: nonBodyCount ?? s.nonBodyCount,
+      nonBodyCount: total,
+      // The honk is a snapshot. Later arrivals cannot raise its denominator.
+      signalsFound: total != null && total < found ? total : found,
       allFound: allFound ?? s.allFound,
       lastSurfaceBodyId: lastSurfaceBodyId ?? s.lastSurfaceBodyId,
       bodies: List.unmodifiable(_bodies.values),
-      systemSignals: List.unmodifiable(_systemSignals.values),
+      systemSignals: List.unmodifiable(_systemSignals.destinations),
     );
   }
 
@@ -724,6 +849,10 @@ class SurveyTracker {
       }
       final id = row['BodyID'] as int;
       final bodyName = _s(row['BodyName']);
+      if (isBeltCluster(bodyName)) {
+        if (row['Scanned'] == true) _clusters.add(id);
+        continue;
+      }
       final owner = ringOwnerName(bodyName);
       final mapped = row['Mapped'] == true;
       if (owner != null) {
@@ -824,6 +953,13 @@ class SurveyTracker {
   bool _apply(final Map<String, dynamic> j, {required bool restoring}) {
     final before = _survey;
     switch (j['event']) {
+      case 'LoadGame':
+        // The game can resend the entire arrival batch on login, even when
+        // Location stays the same. Scanned clusters belong to the commander.
+        _pendingSignals.clear();
+        if (_systemSignals.count == 0) return false;
+        _systemSignals = SurveySignalTracker();
+        _publish();
       case 'Location' || 'FSDJump' || 'CarrierJump':
         final name = _s(j['StarSystem']);
         final address = _i(j['SystemAddress']);
@@ -837,30 +973,27 @@ class SurveyTracker {
         _bodies.clear();
         _scans.clear();
         _liveScans.clear();
-        _systemSignals.clear();
-        if (_pendingSignals[address] case final signals?) {
-          _systemSignals.addAll(signals);
-        }
+        _clusters.clear();
+        _systemSignals = _pendingSignals[address] ?? SurveySignalTracker();
         _pendingSignals.clear();
         _survey = SystemSurvey(
           system: name,
           address: address,
-          systemSignals: List.unmodifiable(_systemSignals.values),
+          signalsFound: _systemSignals.count,
+          systemSignals: List.unmodifiable(_systemSignals.destinations),
         );
         return true;
       case 'FSSSignalDiscovered':
         final address = _i(j['SystemAddress']);
-        final signal = SurveySystemSignal.fromDiscovery(j);
-        if (address == null || signal == null) return false;
-        final key = (signal.kind, signal.id);
+        if (address == null) return false;
         // Arrival signals can be written just before Location or FSDJump.
         if (address != _survey.address) {
-          _pendingSignals.putIfAbsent(address, () => {})[key] = signal;
+          _pendingSignals
+              .putIfAbsent(address, SurveySignalTracker.new)
+              .discover(j);
           return false;
         }
-        final previous = _systemSignals[key];
-        if (previous != null && previous.name == signal.name) return false;
-        _systemSignals[key] = signal;
+        if (!_systemSignals.discover(j)) return false;
         _publish();
       case 'FSSDiscoveryScan':
         if (!_here(j)) return false;
@@ -882,6 +1015,12 @@ class SurveyTracker {
         );
       case 'Scan':
         if (!_here(j) || isBeaconScan(j)) return false;
+        if (isBeltCluster(_s(j['BodyName']))) {
+          final id = _i(j['BodyID']);
+          if (id == null || id < 0 || !_clusters.add(id)) return false;
+          _publish();
+          break;
+        }
         final scan = SystemBody.fromScan(j);
         if (scan == null || scan.id == null) return false;
         _recordBody(scan, restoring: false);

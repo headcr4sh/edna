@@ -139,7 +139,7 @@ final class BodyStore {
     final kind = switch (event['event']) {
       'ScanBaryCentre' => _Kind.barycentre,
       _ when ringOwnerName(name) != null => _Kind.ring,
-      _ when name?.contains(' Belt Cluster ') == true => _Kind.beltCluster,
+      _ when isBeltCluster(name) => _Kind.beltCluster,
       _ when _name(event['StarType']) != null => _Kind.star,
       _ when _name(event['PlanetClass']) != null => _Kind.planet,
       _ => _Kind.unknown,

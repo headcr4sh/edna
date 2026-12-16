@@ -12,20 +12,25 @@ SystemBody _scan(int id, Map<String, Object?> data) => SystemBody.fromScan({
   ...data,
 })!;
 
-List<SurveyCuriosity> _find(List<SystemBody> bodies) =>
-    surveyCuriosities(SystemMap(name: 'System', bodies: bodies));
+List<SurveyCuriosity> _find(
+  List<SystemBody> bodies, {
+  CuriosityOptions options = const CuriosityOptions(),
+}) => surveyCuriosities(
+  SystemMap(name: 'System', bodies: bodies),
+  options: options,
+);
 
 void main() {
   test('signed periods, rapid spin and synchronous orbits', () {
     final results = _find([
       _scan(1, {'OrbitalPeriod': -86.4, 'RotationPeriod': 86.4}),
       _scan(2, {
-        'OrbitalPeriod': 21599,
+        'OrbitalPeriod': 14400,
         'RotationPeriod': -3600,
         'Radius': 1000000,
         'SurfaceGravity': 1,
       }),
-      _scan(3, {'OrbitalPeriod': 21600, 'RotationPeriod': 21600}),
+      _scan(3, {'OrbitalPeriod': 14401, 'RotationPeriod': 14401}),
     ]);
     expect(results.map((f) => f.kind), [
       CuriosityKind.extremeSpin,
@@ -36,6 +41,176 @@ void main() {
     expect(results.first.value, closeTo(3.046, 0.001));
     expect(results[1].value, closeTo(86.4, 0.001));
     expect(results.last.value, 3600);
+  });
+
+  test('EDAstro periods include the cutoff in either direction', () {
+    final results = _find([
+      _scan(1, {'OrbitalPeriod': -14400, 'RotationPeriod': 14400}),
+      _scan(2, {'OrbitalPeriod': 14401, 'RotationPeriod': -9525.326288}),
+      _scan(3, {'OrbitalPeriod': -14400, 'RotationPeriod': 9525.326289}),
+      _scan(4, {'OrbitalPeriod': 18000, 'RotationPeriod': 16200}),
+    ]);
+    expect(results.map((f) => (f.body.id, f.kind)), [
+      (1, CuriosityKind.fastOrbitAndRotation),
+      (3, CuriosityKind.fastOrbit),
+      (2, CuriosityKind.fastRotation),
+    ]);
+  });
+
+  test(
+    'EDAstro radius and the two eccentricity lists have distinct limits',
+    () {
+      final bodies = [
+        _scan(1, {'Eccentricity': 0.9989, 'Radius': 190000}),
+        _scan(2, {'Eccentricity': 0.999, 'Radius': 189999}),
+        _scan(3, {'Eccentricity': 0.9, 'Landable': true}),
+        _scan(4, {'Eccentricity': 0.999, 'Landable': true}),
+        _scan(5, {'Eccentricity': 0.899, 'Landable': true}),
+      ];
+      expect(_find(bodies).map((f) => (f.body.id, f.kind)), [
+        (2, CuriosityKind.eccentric),
+        (4, CuriosityKind.eccentric),
+        (3, CuriosityKind.eccentricLandable),
+        (2, CuriosityKind.tiny),
+      ]);
+      const options = CuriosityOptions(
+        disabled: {CuriosityKind.eccentric, CuriosityKind.tiny},
+        thresholds: {CuriosityKind.eccentricLandable: 0.95},
+      );
+      expect(_find(bodies, options: options).single.body.id, 4);
+    },
+  );
+
+  test('changing filters updates a cached map and reuses equal selections', () {
+    final map = SystemMap(
+      name: 'System',
+      bodies: [
+        _scan(1, {'Radius': 300000, 'Eccentricity': 0.999}),
+      ],
+    );
+    expect(surveyCuriosities(map).single.kind, CuriosityKind.eccentric);
+    final limits = {CuriosityKind.tiny: 301.0};
+    final disabled = {CuriosityKind.eccentric};
+    final options = CuriosityOptions(disabled: disabled, thresholds: limits);
+    final changed = surveyCuriosities(map, options: options);
+    expect(changed.single.kind, CuriosityKind.tiny);
+    final copy = CuriosityOptions(
+      disabled: {...disabled},
+      thresholds: {...limits},
+    );
+    expect(surveyCuriosities(map, options: copy), same(changed));
+    limits[CuriosityKind.tiny] = 300;
+    expect(surveyCuriosities(map, options: options), isEmpty);
+    disabled.clear();
+    expect(
+      surveyCuriosities(map, options: options).single.kind,
+      CuriosityKind.eccentric,
+    );
+    const off = CuriosityOptions(enabled: false);
+    expect(surveyCuriosities(map, options: off), isEmpty);
+    expect(surveyCuriosities(map).single.kind, CuriosityKind.eccentric);
+  });
+
+  test('hour limits and switches distinguish synchronous periods', () {
+    final bodies = [
+      _scan(1, {'OrbitalPeriod': -25200, 'RotationPeriod': 25200.5}),
+      _scan(2, {'OrbitalPeriod': 25200, 'RotationPeriod': -3600}),
+    ];
+    const options = CuriosityOptions(
+      thresholds: {
+        CuriosityKind.fastOrbitAndRotation: 8,
+        CuriosityKind.fastOrbit: 7,
+        CuriosityKind.fastRotation: 1,
+      },
+    );
+    final result = _find(bodies, options: options);
+    expect(result.map((f) => f.kind), [
+      CuriosityKind.fastOrbitAndRotation,
+      CuriosityKind.fastOrbit,
+      CuriosityKind.fastRotation,
+    ]);
+    expect(result.first.value, 25200);
+    const separate = {
+      CuriosityKind.fastOrbit: 8.0,
+      CuriosityKind.fastRotation: 8.0,
+    };
+    for (final filters in const [
+      CuriosityOptions(
+        disabled: {CuriosityKind.fastOrbitAndRotation},
+        thresholds: {...separate, CuriosityKind.fastOrbitAndRotation: 8},
+      ),
+      CuriosityOptions(thresholds: separate),
+    ]) {
+      final result = _find(bodies, options: filters);
+      expect(result.map((f) => f.kind), [
+        CuriosityKind.fastOrbit,
+        CuriosityKind.fastRotation,
+      ]);
+      expect(result.every((f) => f.body == bodies.last), isTrue);
+    }
+  });
+
+  test('custom planet thresholds compare scan values in display units', () {
+    final body = _scan(1, {
+      'Parents': [
+        {'Planet': 2},
+        {'Null': 3},
+        {'Planet': 4},
+      ],
+      'Landable': true,
+      'SurfaceGravity': 20,
+      'SurfaceTemperature': 1100,
+      'Radius': 300000,
+      'RotationPeriod': 3600,
+      'Eccentricity': 0.8,
+      'AxialTilt': -89 * math.pi / 180,
+      'Rings': [
+        {'Name': 'System 1 A Ring', 'OuterRad': 800000000},
+      ],
+    });
+    const options = CuriosityOptions(
+      disabled: {CuriosityKind.ringedMoon, CuriosityKind.fastRotation},
+      thresholds: {
+        CuriosityKind.nestedMoon: 2,
+        CuriosityKind.vastRings: 800000,
+        CuriosityKind.highGravity: 2,
+        CuriosityKind.hotSurface: 1100,
+        CuriosityKind.tiny: 301,
+        CuriosityKind.eccentric: 0.8,
+        CuriosityKind.sideways: 1.1,
+        CuriosityKind.extremeSpin: 0.04,
+      },
+    );
+    final result = _find([body], options: options);
+    expect(result.map((f) => f.kind), unorderedEquals(options.thresholds.keys));
+    expect(
+      result.singleWhere((f) => f.kind == CuriosityKind.nestedMoon).value,
+      2,
+    );
+  });
+
+  test('zero thresholds still require known measurements and a real moon', () {
+    final body = _scan(1, {
+      'Landable': true,
+      'SurfaceGravity': 0,
+      'SurfaceTemperature': 0,
+      'Rings': [
+        {'Name': 'System 1 A Ring'},
+      ],
+    });
+    final options = CuriosityOptions(
+      thresholds: {
+        for (final kind in CuriosityKind.values)
+          if (kind.defaultThreshold != null) kind: 0,
+      },
+    );
+    expect(
+      _find([
+        body,
+        _scan(2, {'Landable': true}),
+      ], options: options),
+      isEmpty,
+    );
   });
 
   test(
@@ -82,6 +257,16 @@ void main() {
     final contact = _find([host, moon(0.4)]).single;
     expect(contact.kind, CuriosityKind.contact);
     expect(contact.value, closeTo(500, 0.001));
+    const options = CuriosityOptions(
+      thresholds: {CuriosityKind.closeApproach: 0},
+    );
+    expect(_find([host, moon(0.3)], options: options), isEmpty);
+    expect(
+      _find([host, moon(0.4)], options: options).single.kind,
+      CuriosityKind.contact,
+    );
+    const noContact = CuriosityOptions(disabled: {CuriosityKind.contact});
+    expect(_find([host, moon(0.4)], options: noContact), isEmpty);
   });
 
   test('a common barycentre alone does not make two bodies a binary', () {
@@ -141,6 +326,8 @@ void main() {
         _find([a, moon(3, 1, 110000)]).single.kind,
         CuriosityKind.crossing,
       );
+      const noCrossing = CuriosityOptions(disabled: {CuriosityKind.crossing});
+      expect(_find([a, moon(3, 1, 110000)], options: noCrossing), isEmpty);
       final inner = moon(2, 1, 100000, type: 'Null');
       expect(_find([inner, moon(3, 1, 0, type: 'Null')]), isEmpty);
       expect(
@@ -164,6 +351,8 @@ void main() {
     final result = _find([planet, star]).single;
     expect(result.kind, CuriosityKind.giantSky);
     expect(result.value, closeTo(2 * math.asin(0.6957) * 180 / math.pi, 0.001));
+    const options = CuriosityOptions(thresholds: {CuriosityKind.giantSky: 90});
+    expect(_find([planet, star], options: options), isEmpty);
   });
 
   test('a ring gap must fit the whole moon throughout its orbit', () {
@@ -185,9 +374,16 @@ void main() {
     expect(gap.kind, CuriosityKind.ringGap);
     expect(gap.value, closeTo(500, 0.001));
     expect(_find([planet, moon(10000000, 0.16)]), isEmpty);
-    final edge = _find([planet, moon(16700000, 0)]).single;
+    final edge = _find([planet, moon(16588000, 0)]).single;
     expect(edge.kind, CuriosityKind.ringEdge);
-    expect(edge.value, closeTo(200, 0.001));
+    expect(edge.value, closeTo(88, 0.001));
+    expect(_find([planet, moon(16589000, 0)]), isEmpty);
+    const options = CuriosityOptions(thresholds: {CuriosityKind.ringEdge: 100});
+    expect(_find([planet, moon(16589000, 0)], options: options), hasLength(1));
+    expect(
+      _find([planet, moon(10000000, 0.1)], options: options).single.kind,
+      CuriosityKind.ringGap,
+    );
   });
 
   test('ringed worlds, nested moons and extreme landing conditions', () {
@@ -206,7 +402,7 @@ void main() {
       'Landable': true,
       'SurfaceGravity': 32,
       'SurfaceTemperature': 1500,
-      'Radius': 248000,
+      'Radius': 188000,
       'Eccentricity': 0.9,
       'AxialTilt': -math.pi / 2,
       'Rings': [ring],
@@ -221,7 +417,7 @@ void main() {
         CuriosityKind.highGravity,
         CuriosityKind.hotSurface,
         CuriosityKind.tiny,
-        CuriosityKind.eccentric,
+        CuriosityKind.eccentricLandable,
         CuriosityKind.sideways,
       ]),
     );

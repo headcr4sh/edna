@@ -667,7 +667,7 @@ void main() {
       mirror({...sections}..remove('hyperspace'), fuel: 20);
       await tester.pump(const Duration(seconds: 2));
       expect(find.byType(FrameshiftView), findsNothing);
-      expect(find.text('Honk!'), findsOneWidget);
+      expect(find.text('Discovery scan pending'), findsOneWidget);
     },
   );
 

@@ -61,57 +61,71 @@ class BioSignalDetails extends StatelessWidget {
           return byValue != 0 ? byValue : a.index.compareTo(b.index);
         });
     final unassigned = candidates.where((c) => !knownGenera.contains(c.genus));
+    final missing = b.unpredictedBioSignals;
+    // The target row already dims the entire body once it is complete.
+    final dimCompletedSignals = !inlineStatus && !b.bioDone;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          children: [
-            Text(
-              tr('{done} of {total} analysed', {
-                'done': b.analysed,
-                'total': b.bio,
-              }),
-              style: TextStyle(
-                color: b.analysed >= b.bio ? EdnaTheme.ok : EdnaTheme.orange,
-                fontSize: 12,
+        if (inlineStatus)
+          Wrap(
+            spacing: 12,
+            children: [
+              Text(
+                tr('{done} of {total} analysed', {
+                  'done': b.analysed,
+                  'total': b.bio,
+                }),
+                style: TextStyle(
+                  color: b.analysed >= b.bio ? EdnaTheme.ok : EdnaTheme.orange,
+                  fontSize: 12,
+                ),
               ),
-            ),
-            Text(
-              tr('{done} of {total} logged in Codex', {
-                'done': b.codexScanned,
-                'total': b.bio,
-              }),
-              style: TextStyle(
-                color: b.codexScanned >= b.bio
-                    ? EdnaTheme.ok
-                    : EdnaTheme.orange,
-                fontSize: 12,
+              Text(
+                tr('{done} of {total} logged in Codex', {
+                  'done': b.codexScanned,
+                  'total': b.bio,
+                }),
+                style: TextStyle(
+                  color: b.codexScanned >= b.bio
+                      ? EdnaTheme.ok
+                      : EdnaTheme.orange,
+                  fontSize: 12,
+                ),
               ),
-            ),
-          ],
-        ),
-        if (b.genuses.isEmpty)
-          Text(
-            b.mapped
-                ? tr('Genera not known yet.')
-                : tr('Map it to learn its genera.'),
-            style: small,
+            ],
           ),
+        if (inlineStatus && b.mapped && b.genuses.isEmpty)
+          Text(tr('Genera not known yet.'), style: small),
         for (final (:organism, :candidates, :payout, index: _) in signals)
-          _BioSignal(
+          Opacity(
             key: ValueKey(
               'survey-genus-${b.id}-${organism.id}${organism.symbol ?? ''}',
             ),
-            organism: organism,
-            candidates: candidates,
-            payout: payout,
-            inlineStatus: inlineStatus,
+            opacity:
+                dimCompletedSignals && organism.done && organism.codexScanned
+                ? .55
+                : 1,
+            child: _BioSignal(
+              organism: organism,
+              candidates: candidates,
+              payout: payout,
+              inlineStatus: inlineStatus,
+            ),
           ),
         if (unassigned.isNotEmpty) ...[
           const SizedBox(height: 4),
           _PossibleSpecies(candidates: unassigned),
         ],
+        if (missing > 0)
+          Text(
+            missing == 1
+                ? tr('1 signal could not be predicted')
+                : tr('{count} signals could not be predicted', {
+                    'count': missing,
+                  }),
+            style: small?.copyWith(color: EdnaTheme.warn),
+          ),
       ],
     );
   }
@@ -141,7 +155,6 @@ class _PossibleSpecies extends StatelessWidget {
 
 class _BioSignal extends StatelessWidget {
   const _BioSignal({
-    super.key,
     required this.organism,
     required this.candidates,
     required this.payout,
@@ -173,20 +186,28 @@ class _BioSignal extends StatelessWidget {
     final samples = tr('{count}/3 samples', {'count': g.samples});
     final small = Theme.of(context).textTheme.bodySmall;
     final payout = _payoutText;
+    const speciesIndent = EdgeInsets.only(left: 8);
     return Padding(
       padding: const EdgeInsets.only(top: 3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(g.identifiedName ?? g.species?.name ?? g.name),
-                if (payout != null) Text(payout, style: small),
+                if (payout != null)
+                  Padding(
+                    padding: g.species == null
+                        ? EdgeInsets.zero
+                        : speciesIndent,
+                    child: Text(payout, style: small),
+                  ),
                 if (candidates.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(left: 8),
+                    padding: speciesIndent,
                     child: _PossibleSpecies(candidates: candidates),
                   ),
                 if (inlineStatus)

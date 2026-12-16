@@ -9,6 +9,41 @@ const _landingStroke = 2.0;
 const _landingStart = 115 * math.pi / 180;
 const _landingSweep = 200 * math.pi / 180;
 const _landingColour = Color(0xFF3BA7C5);
+const _ringAngle = -math.pi / 12;
+const _ringAspect = .36;
+
+/// Corner strokes shared by the diagram and the projected Orrery disc.
+class BodyBrackets extends CustomPainter {
+  const BodyBrackets(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = (size.shortestSide * .035).clamp(1.2, 1.8);
+    final bounds = (Offset.zero & size).deflate(stroke / 2);
+    final arm = size.shortestSide * .18;
+    final path = Path();
+    for (final x in [bounds.left, bounds.right]) {
+      for (final y in [bounds.top, bounds.bottom]) {
+        path
+          ..moveTo(x == bounds.left ? x + arm : x - arm, y)
+          ..lineTo(x, y)
+          ..lineTo(x, y == bounds.top ? y + arm : y - arm);
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(BodyBrackets oldDelegate) => color != oldDelegate.color;
+}
 
 /// A body's schematic glyph, with a blue halo and landing arc where applicable.
 class BodyGlyph extends StatelessWidget {
@@ -18,6 +53,7 @@ class BodyGlyph extends StatelessWidget {
     this.hasAtmosphere = false,
     this.landable = false,
     this.rings = const [],
+    this.highlightedRing,
     this.size = 40,
     super.key,
   });
@@ -27,24 +63,68 @@ class BodyGlyph extends StatelessWidget {
   final bool hasAtmosphere;
   final bool landable;
   final List<BodyRing> rings;
+  final BodyRing? highlightedRing;
   final double size;
+
+  /// The scans identify the material, not the exact colour of the particles.
+  static Color ringColour(BodyRing ring) => switch (ring.type?.toLowerCase()) {
+    'icy' => const Color(0xFFE7F2FA),
+    'rocky' => const Color(0xFFC7966C),
+    'metal rich' => const Color(0xFFDAB08A),
+    'metallic' => const Color(0xFFA8B7BE),
+    _ => const Color(0xFFB7A898),
+  };
+
+  /// Pick a visible schematic ring in glyph coordinates relative to the disc.
+  static BodyRing? pickRing(
+    Offset relativeToCenter,
+    SystemBody body,
+    double size,
+  ) {
+    if (body.kind != BodyKind.planet ||
+        body.rings.isEmpty ||
+        relativeToCenter.distanceSquared > size * size / 4) {
+      return null;
+    }
+    final radius = discRadius(body.kind, size);
+    final local = Offset.fromDirection(
+      relativeToCenter.direction - _ringAngle,
+      relativeToCenter.distance,
+    );
+    if (local.dy < 0 && relativeToCenter.distanceSquared <= radius * radius) {
+      return null;
+    }
+    final distance = Offset(local.dx, local.dy / _ringAspect).distance;
+    for (final (ring, inner, outer) in _ringBands(body.rings, radius, size)) {
+      if (distance >= inner && distance <= outer) return ring;
+    }
+    return null;
+  }
 
   /// Draw the same symbol directly into a projected map.
   static void paintAt(
     Canvas canvas,
     Offset center,
     SystemBody body,
-    double size,
-  ) {
+    double size, {
+    double schematicRings = 1,
+    BodyRing? highlightedRing,
+    double bandAngle = 0,
+    void Function(Canvas, Offset, double)? shade,
+  }) {
     canvas.save();
     canvas.translate(center.dx - size / 2, center.dy - size / 2);
     _GlyphPainter(
       body.kind,
       body.subType,
       body.hasSurfaceAtmosphere,
-      false,
-      body.rings,
+      body.landable == true,
+      schematicRings > 0 ? body.rings : const [],
       projected: true,
+      ringOpacity: schematicRings,
+      highlightedRing: highlightedRing,
+      bandAngle: bandAngle,
+      shade: shade,
     ).paint(canvas, Size.square(size));
     canvas.restore();
   }
@@ -52,6 +132,29 @@ class BodyGlyph extends StatelessWidget {
   /// The visible disc's radius within a glyph of the given size.
   static double discRadius(final BodyKind kind, final double size) =>
       size * (kind == BodyKind.star ? 0.3 : 0.34);
+
+  static double _starGlowExtent(double radius, {required bool projected}) =>
+      projected ? math.min(96.0, radius * 1.8) : radius * 1.8;
+
+  /// Extra space for the projected glyph. Measured rings have their own
+  /// projection and can still be visible when the entire glyph is off screen.
+  static double projectedMargin(
+    SystemBody body,
+    double radius, {
+    required bool schematicRings,
+  }) {
+    if (body.kind == BodyKind.star) {
+      final glow = _starGlowExtent(radius, projected: true);
+      return body.subType?.toLowerCase().contains('black hole') == true
+          ? math.max(glow, radius * .15 + 1)
+          : glow;
+    }
+    // At most seven pixels for the atmosphere and four for the brackets.
+    const margin = 11.0;
+    return schematicRings && body.rings.isNotEmpty
+        ? math.max(margin, radius * .5)
+        : margin;
+  }
 
   /// Four exact quarter arcs avoid the GPU circle primitive, which can
   /// paint its bounding box corners beyond 256 physical pixels in the Orrery.
@@ -91,10 +194,44 @@ class BodyGlyph extends StatelessWidget {
       width: size,
       height: size,
       child: CustomPaint(
-        painter: _GlyphPainter(kind, subType, hasAtmosphere, landable, rings),
+        painter: _GlyphPainter(
+          kind,
+          subType,
+          hasAtmosphere,
+          landable,
+          rings,
+          highlightedRing: highlightedRing,
+        ),
       ),
     );
   }
+}
+
+List<(BodyRing, double, double)> _ringBands(
+  List<BodyRing> rings,
+  double radius,
+  double size,
+) {
+  if (rings.isEmpty) return const [];
+  final sorted = rings.where((ring) => !ring.isBelt).toList()
+    ..sort((a, b) {
+      final byRadius = (a.innerRadiusKm ?? double.infinity).compareTo(
+        b.innerRadiusKm ?? double.infinity,
+      );
+      return byRadius == 0 ? a.name.compareTo(b.name) : byRadius;
+    });
+  if (sorted.isEmpty) return const [];
+  final innerRadius = radius * 1.07;
+  final width = (size * .49 - innerRadius) / sorted.length;
+  final gap = math.min(.65, width * .22);
+  return [
+    for (final (i, ring) in sorted.indexed)
+      (
+        ring,
+        innerRadius + i * width + gap / 2,
+        innerRadius + (i + 1) * width - gap / 2,
+      ),
+  ];
 }
 
 class _GlyphPainter extends CustomPainter {
@@ -105,9 +242,17 @@ class _GlyphPainter extends CustomPainter {
     this.landable,
     this.rings, {
     this.projected = false,
+    this.ringOpacity = 1,
+    this.highlightedRing,
+    this.bandAngle = 0,
+    this.shade,
   });
 
   final bool projected;
+  final double ringOpacity;
+  final BodyRing? highlightedRing;
+  final double bandAngle;
+  final void Function(Canvas, Offset, double)? shade;
   final BodyKind kind;
   final String? subType;
   final bool hasAtmosphere;
@@ -175,12 +320,22 @@ class _GlyphPainter extends CustomPainter {
     if (kind == BodyKind.star) {
       final colour = _starColour(t);
       final glow = t.contains('neutron') ? const Color(0xFF7FE7FF) : colour;
-      final glowWidth = projected ? math.min(32.0, r * .6) : r * .6;
+      // A mask blur allocates a texture for the entire transformed path,
+      // even when only a sliver of an oblique star is on screen.
+      final extent = BodyGlyph._starGlowExtent(r, projected: projected);
+      final outer = r + extent;
       circle(
-        r + glowWidth,
+        outer,
         Paint()
-          ..color = glow.withValues(alpha: 0.35)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, glowWidth / 1.2),
+          ..shader = RadialGradient(
+            colors: [
+              for (final alpha in const [.29, .23, .15, .076, .026, .006, 0.0])
+                glow.withValues(alpha: alpha),
+            ],
+            stops: [
+              for (var i = 0; i <= 6; i++) (r + extent * (i / 6)) / outer,
+            ],
+          ).createShader(Rect.fromCircle(center: c, radius: outer)),
       );
       circle(r, Paint()..color = colour);
       if (t.contains('black hole')) {
@@ -212,15 +367,26 @@ class _GlyphPainter extends CustomPainter {
           ).createShader(Rect.fromCircle(center: c, radius: halo)),
       );
     }
-    final bands = rings.where((final ring) => !ring.isBelt).toList()
-      ..sort((final a, final b) {
-        final byRadius = (a.innerRadiusKm ?? double.infinity).compareTo(
-          b.innerRadiusKm ?? double.infinity,
-        );
-        return byRadius == 0 ? a.name.compareTo(b.name) : byRadius;
-      });
-    final outerRadius = size.shortestSide * 0.49;
-    _drawRings(canvas, c, r, outerRadius, bands, front: false);
+    Rect ellipse(double r) => Rect.fromCenter(
+      center: Offset.zero,
+      width: r * 2,
+      height: r * 2 * _ringAspect,
+    );
+    final bands = [
+      for (final (ring, inner, outer) in _ringBands(
+        rings,
+        r,
+        size.shortestSide,
+      ))
+        (
+          ring,
+          Path()
+            ..fillType = PathFillType.evenOdd
+            ..addOval(ellipse(outer))
+            ..addOval(ellipse(inner)),
+        ),
+    ];
+    _drawRings(canvas, c, bands, front: false);
     final (light, dark) = _planetColours(t);
     final disc = Rect.fromCircle(center: c, radius: r);
     circle(
@@ -234,21 +400,19 @@ class _GlyphPainter extends CustomPainter {
     if (t.contains('gas giant')) {
       canvas.save();
       canvas.clipPath(BodyGlyph.discPath(c, r));
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(bandAngle);
       final band = Paint()..color = dark.withValues(alpha: 0.45);
       for (var i = -2; i <= 2; i++) {
         canvas.drawRect(
-          Rect.fromLTWH(
-            c.dx - r,
-            c.dy + i * r * 0.4 - r * 0.07,
-            2 * r,
-            r * 0.14,
-          ),
+          Rect.fromLTWH(-r, i * r * 0.4 - r * 0.07, 2 * r, r * 0.14),
           band,
         );
       }
       canvas.restore();
     }
-    _drawRings(canvas, c, r, outerRadius, bands, front: true);
+    shade?.call(canvas, c, r);
+    _drawRings(canvas, c, bands, front: true);
     if (landable) _drawLandingArc(canvas, c, halo + _landingGap);
   }
 
@@ -281,40 +445,31 @@ class _GlyphPainter extends CustomPainter {
   void _drawRings(
     final Canvas canvas,
     final Offset center,
-    final double bodyRadius,
-    final double outerRadius,
-    final List<BodyRing> bands, {
+    final List<(BodyRing, Path)> bands, {
     required final bool front,
   }) {
     if (bands.isEmpty) return;
-    final innerRadius = bodyRadius * 1.07;
-    final width = (outerRadius - innerRadius) / bands.length;
-    final gap = math.min(0.65, width * 0.22);
-    Rect ellipse(final double radius) => Rect.fromCenter(
-      center: Offset.zero,
-      width: radius * 2,
-      height: radius * 0.72,
-    );
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.rotate(-math.pi / 12);
+    canvas.rotate(_ringAngle);
     if (front) {
-      canvas.clipRect(Rect.fromLTRB(-outerRadius, 0, outerRadius, outerRadius));
+      canvas.clipRect(Rect.fromLTRB(-center.dx, 0, center.dx, center.dy));
     }
-    for (final (index, ring) in bands.indexed) {
-      final inner = innerRadius + index * width;
-      final band = Path()
-        ..fillType = PathFillType.evenOdd
-        ..addOval(ellipse(inner + width - gap / 2))
-        ..addOval(ellipse(inner + gap / 2));
-      final colour = switch (ring.type?.toLowerCase()) {
-        'icy' => const Color(0xFFE7F2FA),
-        'rocky' => const Color(0xFFC7966C),
-        'metal rich' => const Color(0xFFDAB08A),
-        'metallic' => const Color(0xFFA8B7BE),
-        _ => const Color(0xFFB7A898),
-      };
-      canvas.drawPath(band, Paint()..color = colour);
+    for (final (ring, band) in bands) {
+      final colour = BodyGlyph.ringColour(ring);
+      canvas.drawPath(
+        band,
+        Paint()..color = colour.withValues(alpha: ringOpacity),
+      );
+      if (ring.name == highlightedRing?.name) {
+        canvas.drawPath(
+          band,
+          Paint()
+            ..color = EdnaTheme.orange.withValues(alpha: ringOpacity)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = .8,
+        );
+      }
     }
     canvas.restore();
   }
@@ -325,5 +480,6 @@ class _GlyphPainter extends CustomPainter {
       old.subType != subType ||
       old.hasAtmosphere != hasAtmosphere ||
       old.landable != landable ||
+      old.highlightedRing != highlightedRing ||
       old.rings != rings;
 }

@@ -37,15 +37,11 @@ final class SurveySystemSignal {
 
   static final _callsign = RegExp(r'(?:^|\s)([A-Z0-9]{3}-[A-Z0-9]{3})$');
 
-  /// Keeps useful destinations and unusual signals from a discovery event.
-  static SurveySystemSignal? fromDiscovery(final Map<String, dynamic> event) {
-    final raw = event['SignalName'];
-    if (raw is! String ||
-        raw.trim().isEmpty ||
-        event['TimeRemaining'] != null) {
-      return null;
-    }
-    final symbol = raw.trim();
+  /// Only some of the signals counted by the FSS are useful destinations.
+  static SurveySystemSignal? _destination(
+    String symbol,
+    Map<String, dynamic> event,
+  ) {
     final type = event['SignalType'];
     final callsign = _callsign.firstMatch(symbol)?.group(1);
     final kind = switch (type) {
@@ -105,5 +101,45 @@ final class SurveySystemSignal {
       kind: kind,
       name: json['name'] is String ? json['name'] as String : null,
     );
+  }
+}
+
+/// FSSSignalDiscovered observations for one visit. The destination list
+/// groups similar sites, whereas the FSS counts each of those sites.
+final class SurveySignalTracker {
+  final _destinations = <(SystemSignalKind, String), SurveySystemSignal>{};
+  final _named = <String>{};
+  int _sites = 0;
+
+  Iterable<SurveySystemSignal> get destinations => _destinations.values;
+  int get count => _named.length + _sites;
+
+  bool discover(Map<String, dynamic> event) {
+    final raw = event['SignalName'];
+    if (raw is! String ||
+        raw.trim().isEmpty ||
+        event['TimeRemaining'] != null ||
+        event['SignalType'] == 'USS' ||
+        event['USSType'] != null) {
+      return false;
+    }
+    final symbol = raw.trim();
+    final signal = SurveySystemSignal._destination(symbol, event);
+    // Distinct phenomena and extraction sites can have identical journal
+    // records down to the timestamp. Named objects can be reported again,
+    // e.g. a carrier on system entry and once more during the FSS scan.
+    final bool added;
+    if (signal?.kind == SystemSignalKind.stellarPhenomena ||
+        event['SignalType'] == 'ResourceExtraction') {
+      _sites++;
+      added = true;
+    } else {
+      added = _named.add(signal?.id ?? symbol);
+    }
+    if (signal == null) return added;
+    final key = (signal.kind, signal.id);
+    final previous = _destinations[key];
+    _destinations[key] = signal;
+    return added || previous == null || previous.name != signal.name;
   }
 }

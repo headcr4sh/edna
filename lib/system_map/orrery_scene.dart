@@ -1,24 +1,77 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
-import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
+import 'package:edna/system_map/orrery_light.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_path.dart';
+import 'package:edna/system_map/orrery_rings.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
-typedef OrreryHit = ({OrreryNode node, bool orbit});
-typedef _Symbol = ({OrreryNode node, OrreryDisc disc, double depth});
-typedef _Caption = ({OrreryNode node, Offset start, double depth});
+typedef OrreryHit = ({OrreryNode node, bool orbit, BodyRing? ring});
+typedef _Symbol = ({
+  OrreryNode node,
+  OrreryDisc disc,
+  double depth,
+  OrreryLight? light,
+  OrreryRings? rings,
+});
+typedef _Caption = ({
+  OrreryNode node,
+  Offset start,
+  double depth,
+  OrreryDisc? disc,
+});
 
-String orreryName(OrreryNode node) => node.isBarycentre
-    ? tr('Barycentre {id}', {'id': node.body.id})
-    : node.body.name;
+/// Measurements in the diagram's viewport after panning and zooming.
+typedef DiagramBody = ({
+  Offset center,
+  double radius,
+  Size brackets,
+  double scale,
+  double labelTop,
+  String label,
+  TextStyle labelStyle,
+  bool dimmed,
+});
+
+const dimBodyColors = ColorFilter.matrix(<double>[
+  0.6, 0, 0, 0, 0, // Red
+  0, 0.6, 0, 0, 0, // Green
+  0, 0, 0.6, 0, 0, // Blue
+  0, 0, 0, 1, 0, // Preserve alpha
+]);
+
+/// Fade only the foreground layer beneath the map panels. The grid
+/// has already been painted outside this layer, so its contrast is unchanged.
+class BodyOverlayMask extends CustomPainter {
+  const BodyOverlayMask(this.areas);
+
+  final List<Rect> areas;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..blendMode = BlendMode.dstOut
+      ..color = const Color(0xCF000000)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    for (final area in areas) {
+      canvas.drawRect(area.inflate(2), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(BodyOverlayMask oldDelegate) =>
+      !listEquals(areas, oldDelegate.areas);
+}
 
 /// One perspective projection shared by drawing and pointer picking.
 final class OrreryScene extends CustomPainter {
@@ -27,10 +80,20 @@ final class OrreryScene extends CustomPainter {
     this.system,
     this.positions,
     this.selected,
-    Offset? pointer,
-  ) {
+    Offset? pointer, {
+    this.markers = const BodyMarkers(),
+    this.focused,
+    this.listHover,
+    this.selectedRing,
+    this.diagram = const {},
+    this.dimmedAreas = const [],
+    this.progress = 1,
+    this.orbitOpacity = 1,
+    this.flyingToBody = false,
+  }) {
     final viewport = Offset.zero & view.size;
     final minimum = <OrreryNode, double>{};
+    final stars = OrreryLight.stars(positions);
     for (final entry in positions.entries) {
       final node = entry.key;
       final position = entry.value;
@@ -44,33 +107,82 @@ final class OrreryScene extends CustomPainter {
           limit != null &&
           orbit != null &&
           orbit.a * (1 + orbit.e) < limit &&
-          node != selected;
+          node != selected &&
+          node != focused &&
+          node != listHover &&
+          !markers.marks(node.body);
       for (final child in node.children) {
         final orbit = child.orbit;
         if (orbit == null) continue;
-        _paths[child] = OrreryPath(view, position, orbit);
+        if (orbitOpacity > 0) _paths[child] = OrreryPath(view, position, orbit);
         if (!orbit.timed && child.visible) _pathLabel(child, position, orbit);
       }
-      if (node.isBarycentre) {
-        if (unresolved) {
-          minimum[node] = limit;
-          continue;
-        }
-        final point = _screen(position);
-        if (point != null && viewport.inflate(10).contains(point)) {
-          _centres[node] = point;
-        }
-      } else if (node.visible) {
+      if (node.isBarycentre && unresolved) minimum[node] = limit;
+      if (node.visible) {
+        OrreryLight? illumination() =>
+            OrreryLight.at(node.body, position, stars, view, progress);
         final disc = OrreryDisc.project(view, position, node.body);
-        if (disc == null ||
-            !viewport.inflate(2 * disc.outerRadius).contains(disc.center)) {
+        if (disc == null) {
+          // Looking out from a gap between rings, the planet may be behind us.
+          if (node.outerRingRadiusKm > 0 && node.outerRingRadiusKm > -depth) {
+            _ringsOnly.add(
+              OrreryRings(
+                node,
+                view,
+                position,
+                null,
+                progress,
+                null,
+                light: illumination(),
+              ),
+            );
+          }
           continue;
         }
         if (disc.enlarged) {
           minimum[node] = disc.radius * depth / _focalPixels;
-          if (unresolved) continue;
+          if (unresolved) {
+            if (progress == 1) continue;
+            // A moon that ends up inside its parent's minimum symbol
+            // still travels with the other bodies before disappearing.
+            _unresolved.add(node);
+          }
         }
-        _symbols.add((node: node, disc: disc, depth: depth));
+        final origin = diagram[node.body];
+        final symbol = origin == null || progress == 1
+            ? disc
+            : disc.fromDiagram(origin.center, origin.radius, progress);
+        // A camera flight can move the destination off screen while the
+        // symbol is still crossing the diagram.
+        final bounds = flyingToBody ? symbol : disc;
+        if (!viewport.inflate(2 * bounds.outerRadius).contains(bounds.center)) {
+          // A wide ring can cross the viewport long after its planet leaves.
+          final outer = node.outerRingRadiusKm;
+          if (outer == 0) continue;
+          if (depth > outer) {
+            final offset = (bounds.center - view.center).distance;
+            final reach = outer * (_focalPixels + offset) / (depth - outer);
+            if (!viewport.inflate(reach).contains(bounds.center)) continue;
+          }
+        }
+        final light = illumination();
+        _symbols.add((
+          node: node,
+          disc: symbol,
+          depth: depth,
+          light: light,
+          rings: node.outerRingRadiusKm > 0 && !unresolved
+              ? OrreryRings(
+                  node,
+                  view,
+                  position,
+                  disc,
+                  progress,
+                  origin?.center,
+                  light: light,
+                )
+              : null,
+        ));
       }
     }
     _symbols.sort((a, b) => b.depth.compareTo(a.depth));
@@ -78,49 +190,87 @@ final class OrreryScene extends CustomPainter {
   }
 
   final ViewProjection view;
+  final BodyMarkers markers;
   double get _focalPixels => view.size.height * view.focalLength / 2;
   final String system;
+  final Map<SystemBody, DiagramBody> diagram;
+  final List<Rect> dimmedAreas;
+  final double progress;
+  final double orbitOpacity;
+  final bool flyingToBody;
+
+  // During a flight the diagram copy must stay hidden even after its symbol
+  // leaves the viewport. On the way back, off-screen bodies just fade in.
+  Iterable<SystemBody> get movingBodies => flyingToBody
+      ? positions.keys.where((node) => node.visible).map((node) => node.body)
+      : _symbols.map((s) => s.node.body);
   final Map<OrreryNode, OrbitPoint> positions;
+
+  /// A camera target can be too close to its parent to resolve at first.
+  final OrreryNode? focused;
+  final OrreryNode? listHover;
   final OrreryNode? selected;
+  final BodyRing? selectedRing;
   late final OrreryHit? hovered;
   final _symbols = <_Symbol>[];
-  final _centres = <OrreryNode, Offset>{};
+  final _ringsOnly = <OrreryRings>[];
+  final _unresolved = <OrreryNode>{};
   final _paths = <OrreryNode, OrreryPath>{};
   final _pathLabels = <OrreryNode, Rect>{};
   final _captions = <_Caption>[];
 
-  bool _active(OrreryNode node) => selected == node || hovered?.node == node;
+  bool _selectedBody(OrreryNode node) =>
+      selected == node && selectedRing == null;
+  bool _active(OrreryNode node) =>
+      _selectedBody(node) ||
+      listHover == node ||
+      hovered?.node == node && hovered?.ring == null;
+
+  BodyRing? _highlighted(OrreryNode node) =>
+      selected == node ? selectedRing : null;
 
   OrreryHit? pick(Offset pointer) {
     OrreryHit? result;
     var nearest = double.infinity;
-    for (final entry in _centres.entries) {
-      final d = (entry.value - pointer).distance;
-      if (d <= 8 && d < nearest) {
-        nearest = d;
-        result = (node: entry.key, orbit: false);
-      }
-    }
-    if (result != null) return result;
-    // The frontmost solid disc wins. Only use the extra pick margin if
-    // there is no actual disc under the pointer.
+    // Reverse the paint order. A foreground arc can cross its own
+    // planet, while a ring behind the planet must never intercept it.
     for (final s in _symbols.reversed) {
-      final d = s.disc.distanceTo(pointer);
-      if (d <= s.disc.radius) return (node: s.node, orbit: false);
+      final local = s.disc.localPoint(pointer);
+      final d = local.distance;
+      final inside = d <= s.disc.radius;
+      final body = s.node.body;
+      final measured = s.rings;
+      var ring = measured?.pick(pointer, front: inside);
+      if ((measured?.opacity ?? 0) < .5 && body.rings.isNotEmpty) {
+        ring ??= BodyGlyph.pickRing(
+          local,
+          body,
+          s.disc.radius / BodyGlyph.discRadius(body.kind, 1),
+        );
+      }
+      if (ring != null || inside) {
+        return (node: s.node, orbit: false, ring: ring);
+      }
       if (d < nearest && d < math.max(10, s.disc.radius + 4)) {
         nearest = d;
-        result = (node: s.node, orbit: false);
+        result = (node: s.node, orbit: false, ring: null);
       }
+    }
+    for (final rings in _ringsOnly.reversed) {
+      final ring = rings.pick(pointer, front: false);
+      if (ring != null) return (node: rings.node, orbit: false, ring: ring);
     }
     if (result != null) return result;
     for (final entry in _pathLabels.entries) {
-      if (entry.value.contains(pointer)) return (node: entry.key, orbit: true);
+      if (entry.value.contains(pointer)) {
+        return (node: entry.key, orbit: true, ring: null);
+      }
     }
     for (final entry in _paths.entries) {
       final distance = entry.value.distanceTo(pointer, 5);
       if (distance < nearest) {
         nearest = distance;
-        result = (node: entry.key, orbit: true);
+        result = (node: entry.key, orbit: true, ring: null);
       }
     }
     return result;
@@ -131,19 +281,38 @@ final class OrreryScene extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _grid(canvas);
+    if (dimmedAreas.isNotEmpty) canvas.saveLayer(Offset.zero & size, Paint());
     for (final entry in _paths.entries) {
       if (!_active(entry.key)) _drawPath(canvas, entry.key, entry.value.path);
     }
     for (final entry in _paths.entries) {
       if (_active(entry.key)) _drawPath(canvas, entry.key, entry.value.path);
     }
+    for (final rings in _ringsOnly) {
+      final filter = diagram[rings.node.body]?.dimmed == true
+          ? dimBodyColors
+          : null;
+      rings.paint(
+        canvas,
+        front: false,
+        filter: filter,
+        highlighted: _highlighted(rings.node),
+      );
+    }
     for (final s in _symbols) {
       _drawBody(canvas, s);
     }
-    for (final entry in _centres.entries) {
-      _drawCentre(canvas, entry.key, entry.value);
-    }
     _labels(canvas, size);
+    if (!markers.isEmpty) {
+      BodyMarkerPainter(markers, {
+        for (final s in _symbols)
+          if (markers.marks(s.node.body)) s.node.body: s.disc.center,
+      }).paint(canvas, size);
+    }
+    if (dimmedAreas.isNotEmpty) {
+      BodyOverlayMask(dimmedAreas).paint(canvas, size);
+      canvas.restore();
+    }
     canvas.restore();
   }
 
@@ -158,6 +327,7 @@ final class OrreryScene extends CustomPainter {
         : node.body.kind == BodyKind.star
         ? const Color(0xB1E2B889)
         : const Color(0x998AC9E1);
+    final alpha = !over && orbit.a > view.distance * 2 ? .28 : color.a;
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = over
@@ -165,9 +335,7 @@ final class OrreryScene extends CustomPainter {
           : active
           ? 1.6
           : 1
-      ..color = !over && orbit.a > view.distance * 2
-          ? color.withValues(alpha: .28)
-          : color;
+      ..color = color.withValues(alpha: alpha * orbitOpacity);
     if (orbit.timed) {
       canvas.drawPath(path, pen);
     } else {
@@ -182,49 +350,99 @@ final class OrreryScene extends CustomPainter {
   }
 
   void _drawBody(Canvas canvas, _Symbol symbol) {
-    final (:node, :disc, depth: _) = symbol;
+    final (:node, :disc, :rings, :light, depth: _) = symbol;
     final body = node.body;
-    canvas.save();
+    final dimmed = diagram[body]?.dimmed == true;
+    final fading = _unresolved.contains(node);
+    final filter = dimmed ? dimBodyColors : null;
+    final highlighted = _highlighted(node);
+    rings?.paint(
+      canvas,
+      front: false,
+      filter: filter,
+      highlighted: highlighted,
+    );
+    // The projected centre can be millions of pixels off screen even when
+    // the coarse circular visibility test passes. Check the actual ellipse
+    // separately from the rings, which can remain visible on their own.
+    final schematic = 1.0 - (rings?.opacity ?? 0.0);
+    final visible = disc.visibleBounds(
+      view.size,
+      margin: BodyGlyph.projectedMargin(
+        body,
+        disc.radius,
+        schematicRings: schematic > 0,
+      ),
+    );
+    if (visible.isEmpty) return;
+    if (dimmed || fading) {
+      canvas.saveLayer(
+        visible,
+        Paint()
+          ..colorFilter = filter
+          ..color = Colors.white.withValues(alpha: fading ? 1 - progress : 1),
+      );
+    } else {
+      canvas.save();
+    }
     disc.transform(canvas);
     BodyGlyph.paintAt(
       canvas,
       Offset.zero,
       body,
       disc.radius / BodyGlyph.discRadius(body.kind, 1),
+      schematicRings: schematic,
+      highlightedRing: highlighted,
+      bandAngle: rings?.bandAngle ?? 0,
+      shade: light?.paintSurface,
     );
-    if (_active(node)) {
-      final radius = disc.radius + math.min(7, disc.radius * .52) + 3;
-      canvas.drawPath(
-        BodyGlyph.discPath(Offset.zero, radius),
-        Paint()
-          ..color = node == selected ? EdnaTheme.orange : Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4,
-      );
-    }
     canvas.restore();
-  }
-
-  // A quartered centre-of-mass marker stays visible even inside a star.
-  void _drawCentre(Canvas canvas, OrreryNode node, Offset point) {
-    final ink = Paint()..color = const Color(0xFF04131B);
-    canvas.drawCircle(point, 7.5, ink);
-    ink.color = node == selected
-        ? EdnaTheme.orange
-        : _active(node)
-        ? Colors.white
-        : const Color(0xFF62DBEF);
-    final box = Rect.fromCircle(center: point, radius: 6);
-    for (final angle in [0.0, math.pi]) {
-      canvas.drawArc(box, angle, math.pi / 2, true, ink);
+    // Draw the continuous bands behind the planet, then restore only the
+    // part in front of its disc. Two adjacent translucent halves leave a seam.
+    if (rings != null && rings.opacity > 0) {
+      canvas.save();
+      disc.transform(canvas);
+      canvas.clipPath(
+        BodyGlyph.discPath(Offset.zero, disc.radius),
+        doAntiAlias: false,
+      );
+      disc.untransform(canvas);
+      rings.paint(
+        canvas,
+        front: true,
+        filter: filter,
+        highlighted: highlighted,
+      );
+      canvas.restore();
     }
-    canvas.drawCircle(
-      point,
-      6,
-      ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
+    if (_active(node) && highlighted == null) {
+      final margin =
+          math.min(4.0, disc.radius * .4) +
+          (body.hasSurfaceAtmosphere ? math.min(7.0, disc.radius * .43) : 0);
+      // The disc is already interpolated. Only blend the extra space for
+      // the diagram's rings and landing arc, and its scaled stroke width.
+      final origin = diagram[body];
+      var dx = margin, dy = margin, scale = 1.0;
+      if (origin != null && progress < 1) {
+        double gap(double span) =>
+            lerpDouble(span / 2 - origin.radius, margin, progress)!;
+        dx = gap(origin.brackets.width);
+        dy = gap(origin.brackets.height);
+        scale = lerpDouble(origin.scale, 1, progress)!;
+      }
+      final size = Size((disc.extentX + dx) * 2, (disc.extentY + dy) * 2);
+      final color = _selectedBody(node)
+          ? EdnaTheme.orange
+          : Colors.white.withValues(alpha: progress);
+      canvas.save();
+      canvas.translate(
+        disc.center.dx - size.width / 2,
+        disc.center.dy - size.height / 2,
+      );
+      canvas.scale(scale);
+      BodyBrackets(color).paint(canvas, size / scale);
+      canvas.restore();
+    }
   }
 
   // Undated paths have no disc. Attach their label to the right-hand
@@ -240,29 +458,48 @@ final class OrreryScene extends CustomPainter {
     final point = _screen(edge);
     if (point == null || !view.size.contains(point)) return;
     final start = point + const Offset(5, 0);
-    _captions.add((node: node, start: start, depth: view.depth(edge)));
-    final text = _text(node, selected == node);
+    _captions.add((
+      node: node,
+      start: start,
+      depth: view.depth(edge),
+      disc: null,
+    ));
+    final text = _text(node, _selectedBody(node));
     _pathLabels[node] = (start.translate(0, -text.height / 2) & text.size)
         .inflate(3);
     text.dispose();
   }
 
   TextPainter _text(OrreryNode node, bool active, [double opacity = 1]) {
-    final name = orreryName(node);
-    final label = !active && name.startsWith('$system ')
-        ? name.substring(system.length + 1)
-        : name;
+    final origin = diagram[node.body];
+    final name = node.body.name;
+    final label = _selectedBody(node)
+        ? name
+        : origin?.label ??
+              (name.startsWith('$system ')
+                  ? name.substring(system.length + 1)
+                  : name);
+    final style =
+        origin?.labelStyle ??
+        const TextStyle(
+          fontFamily: EdnaTheme.fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+        );
+    var color = _selectedBody(node)
+        ? EdnaTheme.orange
+        : style.color ?? const Color(0xFFE0EDF3);
+    if (origin?.dimmed == true && !active) {
+      color = Color.lerp(color, Colors.black, .4)!;
+    }
     return TextPainter(
       text: TextSpan(
         text: label,
-        style: TextStyle(
-          fontFamily: EdnaTheme.fontFamily,
-          fontSize: active ? 14 : 12,
-          fontWeight: active ? FontWeight.bold : FontWeight.w500,
-          color: node == selected
-              ? EdnaTheme.orange
-              : const Color(0xFFE0EDF3).withValues(alpha: opacity),
-          shadows: const [Shadow(blurRadius: 4, color: Colors.black)],
+        style: style.copyWith(
+          fontSize: lerpDouble(style.fontSize, active ? 14 : 12, progress),
+          fontWeight: active ? FontWeight.bold : null,
+          color: color.withValues(alpha: color.a * opacity),
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -271,26 +508,26 @@ final class OrreryScene extends CustomPainter {
     )..layout(maxWidth: math.max(1, view.size.width - 12));
   }
 
+  // Keep the text clear of the moving disc along a quarter ellipse.
+  Offset _labelPosition(OrreryDisc disc, DiagramBody? origin, Size text) {
+    final right = disc.extentX + math.min(7, disc.extentX * .52) + 7;
+    if (origin == null || progress == 1) {
+      return disc.center.translate(right, -text.height / 2);
+    }
+    final angle = progress * math.pi / 2;
+    final bottom = disc.radius + origin.labelTop - origin.radius;
+    return disc.center.translate(
+      (right + text.width / 2) * math.sin(angle) - text.width / 2,
+      (bottom + text.height / 2) * math.cos(angle) - text.height / 2,
+    );
+  }
+
   void _labels(Canvas canvas, Size size) {
     final captions =
         [
           ..._captions,
-          for (final (:node, :disc, :depth) in _symbols)
-            (
-              node: node,
-              start: disc.center.translate(
-                disc.extentX + math.min(7, disc.extentX * .52) + 7,
-                0,
-              ),
-              depth: depth,
-            ),
-          for (final entry in _centres.entries)
-            if (_active(entry.key))
-              (
-                node: entry.key,
-                start: entry.value.translate(12, 0),
-                depth: 0.0,
-              ),
+          for (final (:node, :disc, :depth, rings: _, light: _) in _symbols)
+            (node: node, start: disc.center, disc: disc, depth: depth),
         ]..sort(
           (a, b) => _active(a.node) == _active(b.node)
               ? a.depth.compareTo(b.depth)
@@ -301,11 +538,22 @@ final class OrreryScene extends CustomPainter {
     // Keep the side and offset fixed. Give the nearest label priority and
     // paint it last, without making other labels jump to another quadrant.
     final labels = <({TextPainter text, Rect box})>[];
-    for (final (:node, :start, depth: _) in captions) {
-      if (!size.contains(start)) continue;
+    for (final (:node, :start, :disc, depth: _) in captions) {
       final active = _active(node);
-      var text = _text(node, active);
-      final box = start.translate(0, -text.height / 2) & text.size;
+      final opacity = disc == null
+          ? progress
+          : _unresolved.contains(node)
+          ? 1 - progress
+          : 1.0;
+      var text = _text(node, active, opacity);
+      final topLeft = disc == null
+          ? start.translate(0, -text.height / 2)
+          : _labelPosition(disc, diagram[node.body], text.size);
+      final box = topLeft & text.size;
+      if (!(Offset.zero & size).overlaps(box)) {
+        text.dispose();
+        continue;
+      }
       if (!active) {
         var overlap = 0.0;
         for (final label in labels) {
@@ -319,7 +567,11 @@ final class OrreryScene extends CustomPainter {
         }
         if (overlap > 0) {
           text.dispose();
-          text = _text(node, false, 1 - .72 * math.min(1, overlap * 2));
+          text = _text(
+            node,
+            false,
+            opacity * (1 - .72 * progress * math.min(1, overlap * 2)),
+          );
         }
       }
       labels.add((text: text, box: box));
@@ -357,7 +609,7 @@ final class OrreryScene extends CustomPainter {
     }
     final horizon = (view.elevation.abs() / .15).clamp(0, 1);
     for (final path in [major, minor]) {
-      final opacity = (path == major ? .4 : .19) * horizon;
+      final opacity = (path == major ? .4 : .19) * horizon * progress;
       canvas.drawPath(
         path,
         Paint()

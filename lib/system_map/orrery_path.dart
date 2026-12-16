@@ -9,10 +9,25 @@ final class OrreryPath {
   final path = Path();
   final _arcs = <(Offset, Offset, Offset, double)>[];
 
-  OrreryPath(ViewProjection view, OrbitPoint focus, KeplerOrbit orbit) {
-    final center = focus - orbit.p * (orbit.e * orbit.a);
-    final x = orbit.p * orbit.a, y = orbit.q * orbit.b;
-    final bounds = (Offset.zero & view.size).inflate(8);
+  OrreryPath(ViewProjection view, OrbitPoint focus, KeplerOrbit orbit)
+    : this.ellipse(
+        view,
+        focus - orbit.p * (orbit.e * orbit.a),
+        orbit.p * orbit.a,
+        orbit.q * orbit.b,
+      );
+
+  /// A ring edge and an orbit need the same perspective clipping, including
+  /// when the camera is inside the ellipse. [start] trims the foreground arc.
+  OrreryPath.ellipse(
+    ViewProjection view,
+    OrbitPoint center,
+    OrbitPoint x,
+    OrbitPoint y, {
+    double? start,
+    Offset offset = Offset.zero,
+  }) {
+    final bounds = (Offset.zero & view.size).inflate(8).shift(-offset);
     final near = view.distance * .001;
     Offset screen(OrbitPoint p) =>
         view.project(p, clipViewport: false, clipDepth: false)!;
@@ -44,16 +59,23 @@ final class OrreryPath {
       arc(mid + half / 2, half / 2, middle, b);
     }
 
-    const half = math.pi / 4;
-    final corners = [
-      center + x,
-      center + y,
-      center - x,
-      center - y,
-      center + x,
-    ];
-    for (var i = 0; i < 4; i++) {
-      arc((i * 2 + 1) * half, half, corners[i], corners[i + 1]);
+    if (start != null) {
+      final half = (math.pi / 2 - start) / 2;
+      final side = x * math.cos(start), up = center + y * math.sin(start);
+      arc(start + half, half, up + side, center + y);
+      arc(math.pi - start - half, half, center + y, up - side);
+    } else {
+      const half = math.pi / 4;
+      final corners = [
+        center + x,
+        center + y,
+        center - x,
+        center - y,
+        center + x,
+      ];
+      for (var i = 0; i < 4; i++) {
+        arc((i * 2 + 1) * half, half, corners[i], corners[i + 1]);
+      }
     }
   }
 

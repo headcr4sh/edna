@@ -2,6 +2,8 @@ import 'dart:io' show Directory, File;
 
 import 'package:edna/app_settings.dart'
     show EdnaAppSettings, settingsSecretKeys;
+import 'package:edna/exploration/survey_curiosities.dart';
+import 'package:edna/exploration/survey_options.dart';
 import 'package:edna/galaxy_map/view/map_options.dart';
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/preferences.dart'
@@ -199,6 +201,38 @@ void main() {
       await (await preferences()).remove('galaxy.layers');
       expect((await start()).galaxyMapOptions.isDefault, isTrue);
     });
+
+    test(
+      'Explore keeps custom criteria and thresholds across restarts',
+      () async {
+        final file = File(path.join(dir.path, 'preferences.json'));
+        Future<EdnaAppSettings> start() async {
+          debugPreferences = await FilePreferences.open(file);
+          forgetPreferences();
+          return EdnaAppSettings().initialize();
+        }
+
+        final settings = await start();
+        const options = SurveyOptions(
+          interests: {BodyInterest.water: false, BodyInterest.firstToMap: true},
+          starTypes: {StarInterest.neutron: false, StarInterest.classG: true},
+          minimumBioSignalValue: 2500000,
+          minimumBioValue: 5000000,
+          curiosities: CuriosityOptions(
+            enabled: false,
+            disabled: {CuriosityKind.ringedMoon},
+            thresholds: {CuriosityKind.highGravity: 2.5},
+          ),
+        );
+        settings.surveyOptions = options;
+        await (await preferences()).setString('app.locale', 'de');
+        final restarted = await start();
+        expect(restarted.surveyOptions.toJson(), options.toJson());
+        restarted.surveyOptions = const SurveyOptions();
+        await (await preferences()).remove('app.locale');
+        expect((await start()).surveyOptions.isDefault, isTrue);
+      },
+    );
 
     test('a file which cannot be read is kept aside', () async {
       final file = File(path.join(dir.path, 'preferences.json'))

@@ -10,6 +10,20 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('render targets follow the viewport even above 2K', () {
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    final view = camera.view(const Size(1920, 1080));
+    final frame = GalaxyFrame(
+      view: view,
+      grid: GalaxyGrid(view),
+      dpr: 2,
+      seconds: 0,
+      systems: [],
+    );
+    expect((frame.width, frame.height), (3840, 2160));
+  });
+
   test('overview uses the edmap zoom transition', () {
     final camera = OrbitCamera();
     addTearDown(camera.dispose);

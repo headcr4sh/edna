@@ -8,11 +8,9 @@ import 'package:edna/network/external_access.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/rate_limiter.dart';
 import 'package:edna/player_journal/player_journal.dart';
-import 'package:edna/status/edastro_panel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:material_ui/material_ui.dart';
 import '../mock_preferences.dart';
 
 const _system = 1234567890;
@@ -175,30 +173,6 @@ void main() {
     limiter.observe(200, {'ratelimit-remaining': '5', 'ratelimit-reset': '50'});
     // Five requests left for 50 s: the next in ten seconds.
     expect(limiter.acquire(), throwsA(isA<RateLimited>()));
-  });
-
-  testWidgets('the panel shows what was reported', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: EdastroPanel(
-              system: 'Synuefe EN-H d11-106',
-              position: (x: 3, y: 4, z: 0),
-              ask: () async => EdastroSystem.fromJson({
-                'nearest': _nearest,
-                ..._details.first,
-              }),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Guardian Sentinel'), findsOneWidget);
-    expect(find.text('9 d'), findsOneWidget);
-    expect(find.textContaining('The Solar System'), findsOneWidget);
-    expect(find.textContaining('5 ly'), findsOneWidget);
   });
 
   group('EdastroUpload', () {

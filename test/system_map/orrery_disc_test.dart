@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' hide TextStyle;
 
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
@@ -7,6 +7,8 @@ import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_model.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/painting.dart' show TextStyle;
 import 'package:flutter_test/flutter_test.dart';
 
 const _size = Size(800, 600);
@@ -58,6 +60,153 @@ void main() {
     }
   });
 
+  testWidgets('grazing a star or planet never blurs the projected ellipse', (
+    _,
+  ) async {
+    const companion = SystemBody(id: 2, name: 'Test B', kind: BodyKind.star);
+    final model = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [_planet, _star, companion]),
+    );
+    for (final body in [_star, _planet]) {
+      // Reproduce a fast flyby where the limb crosses the centre of the
+      // screen while the disc centre is millions of pixels off screen.
+      final km = body.physicalRadiusKm!;
+      final view = _view(km * 1.0001);
+      final position = (x: km, y: 0.0, z: 0.0);
+      final disc = OrreryDisc.project(view, position, body)!;
+      expect(disc.outerRadius, greaterThan(1e6));
+      final canvas = TestRecordingCanvas();
+      final scene = OrreryScene(
+        view,
+        'Test',
+        {
+          if (body == _planet) ...{
+            model.match(_star)!: (x: 1e8, y: 0.0, z: 0.0),
+            model.match(companion)!: (x: 0.0, y: 1e8, z: 0.0),
+          },
+          model.match(body)!: position,
+        },
+        null,
+        null,
+        diagram: {
+          body: (
+            center: Offset.zero,
+            radius: 10,
+            brackets: const Size.square(28),
+            scale: 1,
+            labelTop: 16,
+            label: body.name,
+            labelStyle: const TextStyle(),
+            dimmed: true,
+          ),
+        },
+      );
+      expect(scene.pick(view.center.translate(5, 0))?.node.body, body);
+      scene.paint(canvas, _size);
+      final calls = canvas.invocations.map((record) => record.invocation);
+      final layers = calls.where((c) => c.memberName == #saveLayer);
+      expect(layers.first.positionalArguments.first, isA<Rect>());
+      for (final layer in layers) {
+        if (layer.positionalArguments.first case final Rect bounds) {
+          expect(bounds.intersect(Offset.zero & _size), bounds);
+        }
+      }
+      final fills = calls
+          .where((c) => c.memberName == #drawPath)
+          .map((c) => c.positionalArguments.last as Paint)
+          .where((p) => p.style == PaintingStyle.fill);
+      expect(fills, isNotEmpty);
+      expect(fills.every((p) => p.maskFilter == null), isTrue);
+      expect(canvas.getSaveCount(), 0);
+    }
+  });
+
+  testWidgets('selection brackets follow the moving disc at full opacity', (
+    _,
+  ) async {
+    final model = OrreryModel(const SystemMap(name: 'Test', bodies: [_planet]));
+    final node = model.match(_planet)!;
+    final view = _view(1e8);
+    final end = OrreryDisc.project(view, orbitOrigin, _planet)!;
+    const start = (
+      center: Offset(140, 180),
+      radius: 20.0,
+      brackets: Size(80, 56),
+      scale: 2.0,
+      labelTop: 32.0,
+      label: '1',
+      labelStyle: TextStyle(fontSize: 20),
+      dimmed: false,
+    );
+    for (final t in [0.0, .5, 1.0]) {
+      final canvas = TestRecordingCanvas();
+      OrreryScene(
+        view,
+        'Test',
+        {node: orbitOrigin},
+        node,
+        null,
+        diagram: {_planet: start},
+        progress: t,
+      ).paint(canvas, _size);
+      final calls = canvas.invocations.map((call) => call.invocation);
+      final brackets = calls.lastWhere((c) => c.memberName == #drawPath);
+      final path = brackets.positionalArguments.first as Path;
+      final pen = brackets.positionalArguments.last as Paint;
+      expect(path.computeMetrics().length, 4);
+      expect(pen.color.toARGB32(), EdnaTheme.orange.toARGB32());
+      final move = calls.lastWhere((c) => c.memberName == #translate);
+      final offset = Offset(
+        move.positionalArguments[0] as double,
+        move.positionalArguments[1] as double,
+      );
+      final zoom = calls.lastWhere((c) => c.memberName == #scale);
+      final scale = zoom.positionalArguments.first as double;
+      final bounds = path.getBounds().inflate(pen.strokeWidth / 2);
+      final center = offset + bounds.center * scale;
+      expect(
+        center,
+        offsetMoreOrLessEquals(
+          Offset.lerp(start.center, end.center, t)!,
+          epsilon: .001,
+        ),
+      );
+      if (t == 0) {
+        expect(bounds.width * scale, closeTo(start.brackets.width, .001));
+        expect(bounds.height * scale, closeTo(start.brackets.height, .001));
+      }
+    }
+  });
+
+  testWidgets('skip a stretched star whose halo misses the viewport', (
+    _,
+  ) async {
+    final star = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [_star]),
+    ).primary!;
+    final view = _view(800000);
+    const position = (x: 10000000.0, y: 0.0, z: 0.0);
+    final disc = OrreryDisc.project(view, position, _star)!;
+    expect(disc.outerRadius, greaterThan(16000));
+    final canvas = TestRecordingCanvas();
+    OrreryScene(
+      view,
+      'Test',
+      {star: position},
+      null,
+      null,
+    ).paint(canvas, _size);
+    for (final record in canvas.invocations) {
+      final call = record.invocation;
+      if (call.memberName == #drawPath) {
+        expect(
+          (call.positionalArguments.last as Paint).style,
+          PaintingStyle.stroke,
+        );
+      }
+    }
+  });
+
   test(
     'contact on the viewing axis leaves no gap or overlap between limbs',
     () {
@@ -78,7 +227,7 @@ void main() {
   );
 
   testWidgets(
-    'close-ups use circular paths for the surface, air and highlight',
+    'close-ups use circular paths for the surface and air with four corner brackets',
     (_) async {
       const body = SystemBody(
         id: 13,
@@ -109,7 +258,20 @@ void main() {
         final paths = calls
             .where((call) => call.memberName == #drawPath)
             .map((call) => call.positionalArguments.first as Path);
-        for (final r in [radius, radius + 7, radius + 10]) {
+        final highlight = calls.lastWhere(
+          (call) =>
+              call.memberName == #drawPath &&
+              (call.positionalArguments[1] as Paint).style ==
+                  PaintingStyle.stroke,
+        );
+        final brackets = highlight.positionalArguments.first as Path;
+        expect(brackets.computeMetrics().length, 4);
+        expect(brackets.getBounds().width, greaterThan(2 * (radius + 7)));
+        expect(
+          (highlight.positionalArguments[1] as Paint).color.toARGB32(),
+          selected ? EdnaTheme.orange.toARGB32() : 0xFFFFFFFF,
+        );
+        for (final r in [radius, radius + 7]) {
           final outline = paths.singleWhere(
             (p) => (p.getBounds().width - 2 * r).abs() < .01,
           );

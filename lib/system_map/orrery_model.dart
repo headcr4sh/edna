@@ -44,18 +44,27 @@ final class OrreryModel {
   final List<OrreryNode> barycentres = [];
   OrreryNode? primary;
 
+  /// Present the widest drawable orbit as face-on as the fixed elevation
+  /// allows. An undated orbit is visible if its parent's position is known.
+  double get overviewAzimuth {
+    KeplerOrbit? widest;
+    for (final node in bodies.followedBy(barycentres)) {
+      final path = node.orbit;
+      if (path == null || node.parent?.frame != primary) continue;
+      if (widest == null || path.a > widest.a) widest = path;
+    }
+    final normal = widest?.normal;
+    if (normal == null || normal.y.abs() >= 1 - 1e-12) return -.32;
+    // The camera is above the grid. Align its X/Z offset with the upward
+    // plane normal, including for retrograde orbits.
+    final up = normal.y < -1e-12 ? normal * -1 : normal;
+    return math.atan2(up.x, -up.z);
+  }
+
   OrreryNode? match(SystemBody? previous) {
     if (previous == null) return null;
     final nodes = previous.kind == BodyKind.barycentre ? barycentres : bodies;
-    return nodes
-        .where(
-          (n) =>
-              n.body.kind == previous.kind &&
-              (previous.id != null
-                  ? n.body.id == previous.id
-                  : n.body.name == previous.name),
-        )
-        .firstOrNull;
+    return nodes.where((node) => previous.sameBody(node.body)).firstOrNull;
   }
 }
 
@@ -74,7 +83,7 @@ final class OrreryNode {
             ) {
     final axes = orbit?.axes ?? OrbitAxes.reference;
     final tilt = body.axialTilt;
-    final equator = tilt != null && tilt.isFinite ? axes.tilt(tilt) : axes;
+    equator = tilt != null && tilt.isFinite ? axes.tilt(tilt) : axes;
     // Both binary members orbit in the barycentre's frame. Wider orbits
     // around that same centre use the orientation of its first member,
     // but do not inherit that member's displacement.
@@ -128,6 +137,14 @@ final class OrreryNode {
   final KeplerOrbit? orbit;
   final List<OrreryNode> children = [];
 
+  /// The ring plane and reference frame for satellite orbits.
+  late final OrbitAxes equator;
+  late final double outerRingRadiusKm = body.rings.fold<double>(
+    0,
+    (radius, ring) =>
+        ring.hasDimensions ? math.max(radius, ring.outerRadiusKm!) : radius,
+  );
+
   Iterable<OrreryNode> get descendants sync* {
     yield this;
     for (final child in children) {
@@ -143,8 +160,11 @@ final class OrreryNode {
     return radius != null && radius.isFinite && radius > 0 ? radius : 0;
   }
 
-  /// Bound all the paths and discs that can be drawn relative to this body.
-  late final double span = children.fold<double>(0, (radius, child) {
+  /// Bound all the paths, rings and discs drawn relative to this body.
+  late final double span = children.fold<double>(outerRingRadiusKm, (
+    radius,
+    child,
+  ) {
     final path = child.orbit;
     if (path == null) return radius;
     return math.max(
@@ -153,6 +173,28 @@ final class OrreryNode {
           (path.timed ? math.max(child.span, child._radius) : 0),
     );
   });
+
+  /// Maximum dot product with a frustum plane normal over every phase.
+  /// An ellipse projects to an interval about its centre, displaced from
+  /// the focus by -ae. Add the satellite's own extent recursively so moon
+  /// systems stay in frame even when the simulation clock is accelerated.
+  double extent(OrbitPoint normal) {
+    var result = _radius * math.sqrt(normal.dot(normal));
+    if (outerRingRadiusKm > 0) {
+      final x = normal.dot(equator.p);
+      final y = normal.dot(equator.q);
+      result = math.max(result, outerRingRadiusKm * math.sqrt(x * x + y * y));
+    }
+    for (final child in children) {
+      final path = child.orbit;
+      if (path == null) continue;
+      final x = path.a * normal.dot(path.p);
+      final y = path.b * normal.dot(path.q);
+      final far = math.sqrt(x * x + y * y) - path.e * x;
+      result = math.max(result, far + (path.timed ? child.extent(normal) : 0));
+    }
+    return result;
+  }
 
   /// A timed body can be followed even without satellites. An undated leaf
   /// has only a path to focus on, relative to its parent.
@@ -182,11 +224,12 @@ final class OrreryNode {
     return inner?.orbitSpan;
   }
 
-  /// Include the surface of a close companion, or the inner pair when the
-  /// companion is itself a binary. Wider satellites are framed separately.
+  /// Include the surface and rings of a close companion, or the inner pair
+  /// when the companion is itself a binary. Frame wider satellites separately.
   double get _envelope {
     final path = orbit!;
-    return path.a * (1 + path.e) + (path.timed ? _binarySpan ?? _radius : 0);
+    final size = _binarySpan ?? math.max(_radius, outerRingRadiusKm);
+    return path.a * (1 + path.e) + (path.timed ? size : 0);
   }
 
   /// Frame both halves of a binary, without zooming out to any wider
