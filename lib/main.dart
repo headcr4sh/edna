@@ -14,6 +14,7 @@ import 'package:edna/network/response_cache.dart'
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
+import 'package:edna/window/window_state.dart' show desktopWindow;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
@@ -42,6 +43,7 @@ Future<void> main(final List<String> args) async {
   final startupLog = StartupLog.begin(args);
   // From the start: everything said and every error, see the debug page.
   installLogCapture();
+  await desktopWindow.restore();
   // Something on screen right away, and what went wrong if a step fails: not
   // a white window.
   final progress = StartupProgress(logPath: startupLog?.file.path);

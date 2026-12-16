@@ -6,6 +6,7 @@
 #include <wincodec.h>
 #include <wrl/client.h>
 
+#include <climits>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -151,6 +152,7 @@ bool FlutterWindow::OnCreate() {
                  result) {
         if (call.method_name() == "toggleFullscreen") {
           result->Success(flutter::EncodableValue(ToggleFullscreen()));
+          NotifyWindowState();
         } else if (call.method_name() == "dragFile" ||
                    call.method_name() == "revealFile") {
           const auto* path = std::get_if<std::string>(call.arguments());
@@ -173,9 +175,78 @@ bool FlutterWindow::OnCreate() {
           result->NotImplemented();
         }
       });
+  window_state_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "edna/window-state",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_state_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() != "restore") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* state = std::get_if<flutter::EncodableMap>(call.arguments());
+        if (state && !window_restored_) RestoreWindow(*state);
+        result->Success(flutter::EncodableValue(fullscreen_));
+        NotifyWindowState();
+      });
   run_loop_->RegisterFlutterInstance(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  // Still show the startup screen if Dart could not restore the window.
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    if (!window_restored_) ShowWindow(GetHandle(), SW_SHOW);
+  });
   return true;
+}
+
+void FlutterWindow::RestoreWindow(const flutter::EncodableMap& state) {
+  const auto get = [&state](const char* key, auto fallback) {
+    auto it = state.find(flutter::EncodableValue(key));
+    if (it == state.end()) return fallback;
+    const auto* value = std::get_if<decltype(fallback)>(&it->second);
+    return value ? *value : fallback;
+  };
+  HWND hwnd = GetHandle();
+  WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
+  if (GetWindowPlacement(hwnd, &placement)) {
+    // Keep workspace coordinates throughout. SetWindowPlacement also brings
+    // an off-screen window back when a monitor has been disconnected.
+    RECT& r = placement.rcNormalPosition;
+    const int x = get("x", static_cast<int>(r.left));
+    const int y = get("y", static_cast<int>(r.top));
+    const int width = get("width", static_cast<int>(r.right - r.left));
+    const int height = get("height", static_cast<int>(r.bottom - r.top));
+    if (width > 0 && height > 0 && x <= INT_MAX - width &&
+        y <= INT_MAX - height) {
+      r = {x, y, x + width, y + height};
+    }
+    placement.showCmd =
+        get("maximized", false) ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    SetWindowPlacement(hwnd, &placement);
+  }
+  if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_SHOW);
+  if (get("fullscreen", false) != fullscreen_) ToggleFullscreen();
+  window_restored_ = true;
+}
+
+void FlutterWindow::NotifyWindowState() {
+  HWND hwnd = GetHandle();
+  if (!window_state_channel_ || !window_restored_ || IsIconic(hwnd)) return;
+  WINDOWPLACEMENT placement = saved_placement_;
+  if (!fullscreen_ && !GetWindowPlacement(hwnd, &placement)) return;
+
+  using Value = flutter::EncodableValue;
+  const RECT& r = placement.rcNormalPosition;
+  flutter::EncodableMap state{
+      {Value("x"), Value(static_cast<int>(r.left))},
+      {Value("y"), Value(static_cast<int>(r.top))},
+      {Value("width"), Value(static_cast<int>(r.right - r.left))},
+      {Value("height"), Value(static_cast<int>(r.bottom - r.top))},
+      {Value("maximized"), Value(placement.showCmd == SW_SHOWMAXIMIZED)},
+      {Value("fullscreen"), Value(fullscreen_)}};
+  window_state_channel_->InvokeMethod("changed", std::make_unique<Value>(state));
 }
 
 bool FlutterWindow::ToggleFullscreen() {
@@ -191,11 +262,12 @@ bool FlutterWindow::ToggleFullscreen() {
                         &monitor)) {
       return false;
     }
+    // Ignore window position messages until the normal frame is restored.
+    fullscreen_ = true;
     SetWindowLongPtr(hwnd, GWL_STYLE, saved_style_ & ~WS_OVERLAPPEDWINDOW);
     const RECT& r = monitor.rcMonitor;
     SetWindowPos(hwnd, HWND_TOP, r.left, r.top, r.right - r.left,
                  r.bottom - r.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
-    fullscreen_ = true;
   } else {
     SetWindowLongPtr(hwnd, GWL_STYLE, saved_style_);
     SetWindowPlacement(hwnd, &saved_placement_);
@@ -208,6 +280,7 @@ bool FlutterWindow::ToggleFullscreen() {
 }
 
 void FlutterWindow::OnDestroy() {
+  window_state_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {
     run_loop_->UnregisterFlutterInstance(flutter_controller_->engine());
@@ -232,6 +305,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_WINDOWPOSCHANGED:
+      if (!fullscreen_) NotifyWindowState();
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

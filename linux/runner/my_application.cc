@@ -9,6 +9,7 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "window_state.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -237,6 +238,7 @@ static void quit_cb(GSimpleAction* action, GVariant* parameter,
 static gboolean window_delete_cb(GtkWidget* widget, GdkEvent* event,
                                  gpointer user_data) {
   MyApplication* self = MY_APPLICATION(user_data);
+  remember_monitor_before_hide(GTK_WINDOW(widget));
   gtk_widget_hide(widget);
   if (!self->held) {
     g_application_hold(G_APPLICATION(self));
@@ -352,6 +354,7 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  register_window_state(window, view);
 
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   FlMethodChannel* window_channel = fl_method_channel_new(

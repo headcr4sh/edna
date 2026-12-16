@@ -5,6 +5,7 @@ import Security
 class MainFlutterWindow: NSWindow, NSDraggingSource {
   private var mousePress: NSEvent?
   private var dragResult: FlutterResult?
+  private var windowState: WindowState?
 
   // The Flutter gesture crosses the platform channel asynchronously. AppKit
   // needs the original mouse-down event even if another event has arrived.
@@ -22,6 +23,7 @@ class MainFlutterWindow: NSWindow, NSDraggingSource {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     Keychain.register(messenger: flutterViewController.engine.binaryMessenger)
+    windowState = WindowState(window: self, messenger: flutterViewController.engine.binaryMessenger)
     let channel = FlutterMethodChannel(
       name: "edna/window", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
@@ -92,6 +94,109 @@ class MainFlutterWindow: NSWindow, NSDraggingSource {
     dragResult = nil
     result?(nil)
   }
+}
+
+/// Keep AppKit's user frame behind both Zoom and native fullscreen.
+private final class WindowState: NSObject, NSWindowDelegate {
+  private unowned let window: NSWindow
+  private let channel: FlutterMethodChannel
+  private var switchingFullscreen = false
+
+  init(window: NSWindow, messenger: FlutterBinaryMessenger) {
+    self.window = window
+    channel = FlutterMethodChannel(name: "edna/window-state", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "restore", let state = self else {
+        return result(FlutterMethodNotImplemented)
+      }
+      result(state.restore(call.arguments as? [String: Any] ?? [:]))
+    }
+  }
+
+  private func restore(_ saved: [String: Any]) -> Bool {
+    let fullscreen = window.styleMask.contains(.fullScreen)
+    if !fullscreen {
+      restoreFrame(saved)
+      if saved["maximized"] as? Bool == true && !window.isZoomed {
+        window.zoom(nil)
+      }
+    }
+    window.delegate = self
+    if !fullscreen && saved["fullscreen"] as? Bool == true {
+      window.toggleFullScreen(nil)
+      return true
+    }
+    changed()
+    return fullscreen
+  }
+
+  private func restoreFrame(_ saved: [String: Any]) {
+    var frame = window.frame
+    if let x = saved["x"] as? Int, let y = saved["y"] as? Int {
+      frame.origin = NSPoint(x: x, y: y)
+    }
+    if let width = saved["width"] as? Int, let height = saved["height"] as? Int {
+      frame.size = NSSize(width: width, height: height)
+    }
+    guard frame != window.frame else { return }
+
+    // The old display may have disappeared or changed resolution.
+    let center = NSPoint(x: frame.midX, y: frame.midY)
+    let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? window.screen ?? NSScreen.main
+    guard let area = screen?.visibleFrame else { return }
+    frame.size.width = min(frame.width, area.width)
+    frame.size.height = min(frame.height, area.height)
+    frame.origin.x = max(area.minX, min(frame.minX, area.maxX - frame.width))
+    frame.origin.y = max(area.minY, min(frame.minY, area.maxY - frame.height))
+    window.setFrame(frame, display: true)
+  }
+
+  // AppKit runs the zoom animation in a nested run loop. Read the final
+  // frame when it returns to the default mode.
+  private func frameChanged() {
+    guard !switchingFullscreen else { return }
+    NSObject.cancelPreviousPerformRequests(withTarget: self)
+    perform(#selector(changed), with: nil, afterDelay: 0)
+  }
+
+  @objc private func changed() {
+    guard !switchingFullscreen, !window.isMiniaturized else { return }
+    let fullscreen = window.styleMask.contains(.fullScreen)
+    var state: [String: Any] = ["fullscreen": fullscreen]
+    if !fullscreen {
+      let maximized = window.isZoomed
+      state["maximized"] = maximized
+      if !maximized {
+        let frame = window.frame
+        state["x"] = Int(frame.minX.rounded())
+        state["y"] = Int(frame.minY.rounded())
+        state["width"] = Int(frame.width.rounded())
+        state["height"] = Int(frame.height.rounded())
+      }
+    }
+    channel.invokeMethod("changed", arguments: state)
+  }
+
+  private func fullscreenChanged() {
+    switchingFullscreen = false
+    changed()
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    NSObject.cancelPreviousPerformRequests(withTarget: self)
+    changed()
+    window.delegate = nil
+  }
+
+  func windowDidMove(_ notification: Notification) { frameChanged() }
+  func windowDidResize(_ notification: Notification) { frameChanged() }
+  func windowWillEnterFullScreen(_ notification: Notification) { switchingFullscreen = true }
+  func windowWillExitFullScreen(_ notification: Notification) { switchingFullscreen = true }
+  func windowDidEnterFullScreen(_ notification: Notification) { fullscreenChanged() }
+  func windowDidExitFullScreen(_ notification: Notification) { fullscreenChanged() }
+  func windowDidFailToEnterFullScreen(_ window: NSWindow) { fullscreenChanged() }
+  func windowDidFailToExitFullScreen(_ window: NSWindow) { fullscreenChanged() }
 }
 
 /// "edna/keychain": read, write and delete a secret of E.D.N.A. in the login

@@ -41,6 +41,12 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
 
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      window_state_channel_;
+  void RestoreWindow(const flutter::EncodableMap& state);
+  void NotifyWindowState();
+  bool window_restored_ = false;
+
   // Switches fullscreen on or off; returns whether it is now on.
   bool ToggleFullscreen();
 

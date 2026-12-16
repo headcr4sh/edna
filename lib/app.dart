@@ -56,6 +56,7 @@ import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/window/fullscreen_button.dart';
+import 'package:edna/window/window_state.dart' show desktopWindow;
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart' show ServerStatus;
 
@@ -356,9 +357,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       case 'toggleFullscreen':
         await FullscreenKey.toggle();
       case 'windowHidden':
+        await desktopWindow.flush();
         await _keepRunningInBackground();
       case 'quitting':
         _releaseDevices();
+        await desktopWindow.flush();
       default:
         throw MissingPluginException(call.method);
     }
@@ -393,6 +396,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   @override
   Future<AppExitResponse> didRequestAppExit() async {
     _releaseDevices();
+    await desktopWindow.flush();
     return AppExitResponse.exit;
   }
 

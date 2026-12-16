@@ -7,6 +7,7 @@ import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/network/trust.dart' show trustPreferenceKeys;
 import 'package:edna/web_client/web_connection.dart' show webPreferenceKeys;
+import 'package:edna/window/window_state.dart' show DesktopWindow;
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart'
@@ -94,6 +95,7 @@ File preferencesFile({final bool windows = false}) {
 /// Every owner of preferences lists its keys; a key of a setting E.D.N.A.
 /// dropped, or one of the plugin's old interface (`flutter.`), is none.
 bool isPreferenceKey(final String key) =>
+    key == DesktopWindow.preferenceKey ||
     settingsPreferenceKeys.contains(key) ||
     trustPreferenceKeys.contains(key) ||
     webPreferenceKeys.contains(key) ||
