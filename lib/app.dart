@@ -30,6 +30,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/desktop/desktop_bus.dart'
     show DesktopBus, requestBackground;
 import 'package:edna/input/x52_display.dart' show X52Display;
+import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/navigation.dart';
 import 'package:edna/nav_structure.dart';
 import 'package:edna/widgets/elite_spinner.dart';
@@ -321,22 +322,26 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     }
   }
 
-  /// The server chose what this client shows, see [ClientDisplay]: it goes
-  /// there, holds the screen as told, and remembers it for its next start.
+  /// What this client shows changed, see [ClientDisplay]: it goes there and
+  /// remembers it for its next start.
   void _onClientDisplay() {
+    _rememberDisplay();
     final display = clientDisplay.value;
-    applyClientOrientation(display.orientation);
-    final settings = EdnaAppSettings();
-    final server = settings.serverId;
-    if (_followsServer && server != null) {
-      settings.rememberedDisplay = rememberDisplay(display, server);
-    }
     if (!mounted) return;
     final page = navPageId(display.constrain(_currentPage, _sectionMemory));
     if (page != _currentPage) {
       currentPage = page;
     } else {
       setState(() {});
+    }
+  }
+
+  /// Remembers what this client shows and what its server suggested.
+  void _rememberDisplay() {
+    final settings = EdnaAppSettings();
+    final server = settings.serverId;
+    if (_followsServer && server != null) {
+      settings.rememberedDisplay = rememberDisplay(server);
     }
   }
 
@@ -378,8 +383,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   }
 
   /// E.D.N.A. quits: the X52 is left without text and lit as after
-  /// power-on. The runner says so ("quitting") for `edna --quit` and signals.
-  void _releaseDevices() => X52Display.instance.configure(enabled: false);
+  /// power-on, its ministick no mouse. The runner says so ("quitting") for `edna --quit` and signals.
+  void _releaseDevices() {
+    X52Display.instance.configure(enabled: false);
+    X52Mouse.instance.configure(enabled: false);
+  }
 
   /// The window was closed.
   @override
@@ -567,11 +575,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
             },
           );
           followsServer = true;
-          // What the server chose for this client, as it told last time.
-          clientDisplay.value = rememberedDisplay(
-            settings.rememberedDisplay,
-            server.id,
-          );
+          // What this client showed last time with this server.
+          restoreDisplay(settings.rememberedDisplay, server.id);
           // Data of the internet - Galnet, EDSM - comes from the server too.
           RemoteData.instance.remote = source.fetchData;
           // So do the images: logos, Galnet.
@@ -606,7 +611,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         } else {
           // No server to wait for: there is no connection, and that is all.
           _linkSettled = true;
-          clientDisplay.value = ClientDisplay.standard;
+          restoreDisplay(null, '');
           _eventRecordSource = PlayerJournalEventRecordSource.empty();
           PlayerJournal().followLocal();
           actions.configure(EdnaAppMode.client);
@@ -630,8 +635,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         _eventRecordSource = PlayerJournalEventRecordSource.local(
           path: journalDir,
         );
-        // A server shows everything; it chooses for its clients.
-        clientDisplay.value = ClientDisplay.standard;
+        // A server shows everything; it suggests for its clients.
+        restoreDisplay(null, '');
         PlayerJournal().followLocal();
         // This instance runs where the game runs: it triggers actions itself and
         // does so for the clients connected to it, too.
@@ -714,6 +719,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     EdsmAccount.instance.removeListener(_onCommanderMatch);
     pageRequest.removeListener(_onPageRequest);
     clientDisplay.removeListener(_onClientDisplay);
+    serverDisplay.removeListener(_rememberDisplay);
     if (FullscreenKey.supported) {
       FullscreenKey.channel.setMethodCallHandler(null);
     }
@@ -733,7 +739,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   bool _isServer = false;
 
   /// The MCP server runs on a server instance whose player turned it on; so
-  /// do the display of the X52, the stick next to the game, and telemetry.
+  /// do the display of the X52 and its ministick as a mouse, the stick next
+  /// to the game, and telemetry.
   void _configureMcp() {
     final settings = EdnaAppSettings();
     unawaited(
@@ -743,6 +750,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       ),
     );
     X52Display.instance.configure(enabled: _isServer && settings.x52Display);
+    X52Mouse.instance.configure(enabled: _isServer && settings.x52Mouse);
     Telemetry.instance.configure(
       enabled: _isServer && settings.telemetryEnabled,
       endpoint: settings.telemetryEndpoint,
@@ -800,6 +808,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     EdsmAccount.instance.addListener(_onCommanderMatch);
     pageRequest.addListener(_onPageRequest);
     clientDisplay.addListener(_onClientDisplay);
+    serverDisplay.addListener(_rememberDisplay);
     // A page asked for before the app was built (`edna --page`).
     _onPageRequest();
     if (FullscreenKey.supported) {

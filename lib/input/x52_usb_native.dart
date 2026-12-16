@@ -1,10 +1,14 @@
+import 'dart:async' show StreamTransformer, unawaited;
 import 'dart:ffi' as ffi;
 import 'dart:io' show Directory, File, Platform;
+import 'dart:typed_data' show ByteData, Endian, Uint8List;
 
 import 'package:ffi/ffi.dart' show calloc, StringUtf8Pointer;
 
+import 'input_linux.dart' show mouseDevice, UinputDevice;
 import 'libc_linux.dart';
 import 'x52_display.dart';
+import 'x52_mouse.dart';
 
 /// The display of the X52 is written on Linux only, see [X52Display].
 final bool x52Supported = Platform.isLinux;
@@ -36,7 +40,11 @@ const int _eAcces = 13;
   final error = fd < 0 ? libcErrno() : 0;
   calloc.free(pathPointer);
   if (fd >= 0) {
-    return (device: _UsbX52(fd), status: X52Status.ready, detail: found.name);
+    return (
+      device: _UsbX52(fd, found.path),
+      status: X52Status.ready,
+      detail: found.name,
+    );
   }
   return switch (error) {
     _eAcces ||
@@ -82,9 +90,15 @@ const int _eAcces = 13;
 /// An X52 opened through usbfs. Control requests to the device need no claim
 /// on an interface: the HID driver keeps the stick.
 class _UsbX52 implements X52Device {
-  _UsbX52(this._fd);
+  _UsbX52(this._fd, this._path);
 
   int _fd;
+
+  /// The device file, which udev removes when the stick is unplugged.
+  final String _path;
+
+  @override
+  bool get attached => _fd >= 0 && File(_path).existsSync();
   final ffi.Pointer<ffi.Uint8> _transfer = calloc<ffi.Uint8>(_ctrlTransferSize);
 
   @override
@@ -120,4 +134,148 @@ class _UsbX52 implements X52Device {
     _fd = -1;
     calloc.free(_transfer);
   }
+}
+
+/// Where the kernel lists the input devices; their files are in
+/// `/dev/input`.
+const String _sysInput = '/sys/class/input';
+
+// `_IOR('E', 0x40 + abs, struct input_absinfo)`, see <linux/input.h>: six
+// 32 bit values - value, minimum, maximum, fuzz, flat, resolution.
+const int _eviocgabs = 0x80184540;
+const int _absInfoSize = 24;
+const int _absMax = 0x3f;
+const int _oReadOnly = 0x0000;
+
+/// The size of a `struct input_event` on 64 bit systems: the time (16
+/// bytes), then type, code and value.
+const int _eventSize = 24;
+
+/// Opens the events of the first X52 Pro with a ministick: the two axes of
+/// a range of 0 to 15 (4 bits, see libx52's `x52pro_controller_map.md`).
+({X52Ministick? stick, X52Status status, String? detail}) openX52Ministick() {
+  final List<String> names;
+  try {
+    names = [
+      for (final entry in Directory(_sysInput).listSync())
+        if (entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty)
+            case final name when name.startsWith('event'))
+          name,
+    ]..sort();
+  } on Exception {
+    return (stick: null, status: X52Status.notFound, detail: null);
+  }
+  for (final name in names) {
+    String read(final String file) {
+      try {
+        return File(
+          '$_sysInput/$name/device/id/$file',
+        ).readAsStringSync().trim();
+      } on Exception {
+        return '';
+      }
+    }
+
+    if (int.tryParse(read('vendor'), radix: 16) != x52Vendor ||
+        !x52Products.contains(int.tryParse(read('product'), radix: 16))) {
+      continue;
+    }
+    final path = '/dev/input/$name';
+    final pathPointer = path.toNativeUtf8();
+    final fd = Libc.open(pathPointer, _oReadOnly | _oCloseExec);
+    final error = fd < 0 ? libcErrno() : 0;
+    calloc.free(pathPointer);
+    if (fd < 0) {
+      return error == _eAcces || error == _ePerm
+          ? (stick: null, status: X52Status.noAccess, detail: path)
+          : (stick: null, status: X52Status.notFound, detail: null);
+    }
+    final axes = <int>[];
+    final info = calloc<ffi.Uint8>(_absInfoSize);
+    try {
+      for (var code = 0; code <= _absMax; code++) {
+        if (Libc.ioctlPointer(fd, _eviocgabs + code, info.cast()) < 0) {
+          continue;
+        }
+        final data = ByteData.sublistView(info.asTypedList(_absInfoSize));
+        if (data.getInt32(4, Endian.host) == 0 &&
+            data.getInt32(8, Endian.host) == 15) {
+          axes.add(code);
+        }
+      }
+    } finally {
+      calloc.free(info);
+      Libc.close(fd);
+    }
+    if (axes.length < 2) continue;
+    return (
+      stick: _EvdevMinistick(path, axes[0], axes[1]),
+      status: X52Status.ready,
+      detail: path,
+    );
+  }
+  return (stick: null, status: X52Status.notFound, detail: null);
+}
+
+/// The events of the X52 read from its evdev file; reading does not grab
+/// the device: the game reads it as before.
+class _EvdevMinistick implements X52Ministick {
+  _EvdevMinistick(this._path, this.xAxis, this.yAxis);
+
+  final String _path;
+
+  @override
+  final int xAxis, yAxis;
+
+  @override
+  double get centre => 7.5;
+
+  @override
+  Stream<X52InputEvent> get events => File(_path).openRead().transform(
+    StreamTransformer.fromBind((final chunks) async* {
+      var rest = Uint8List(0);
+      await for (final chunk in chunks) {
+        final bytes = Uint8List.fromList([...rest, ...chunk]);
+        final whole = bytes.length - bytes.length % _eventSize;
+        final data = ByteData.sublistView(bytes);
+        for (var offset = 0; offset < whole; offset += _eventSize) {
+          yield (
+            type: data.getUint16(offset + 16, Endian.host),
+            code: data.getUint16(offset + 18, Endian.host),
+            value: data.getInt32(offset + 20, Endian.host),
+          );
+        }
+        rest = bytes.sublist(whole);
+      }
+    }),
+  );
+
+  @override
+  void close() {}
+}
+
+/// E.D.N.A.'s virtual mouse; throws if uinput cannot be used.
+X52Pointer x52Pointer() => _UinputPointer(mouseDevice);
+
+class _UinputPointer implements X52Pointer {
+  _UinputPointer(this._mouse) {
+    // Events before the kernel set the device up are lost.
+    unawaited(_mouse.ready());
+  }
+
+  final UinputDevice _mouse;
+
+  @override
+  void moveBy(final int dx, final int dy) => _mouse.moveBy(dx, dy);
+
+  @override
+  void button(final int code, {required final bool down}) =>
+      down ? _mouse.keyDown(code) : _mouse.keyUp(code);
+
+  @override
+  void scroll(final int steps) => _mouse.scroll(steps);
+
+  /// The virtual mouse is shared: it stays.
+  @override
+  void close() {}
 }

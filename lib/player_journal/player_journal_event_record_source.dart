@@ -1,4 +1,4 @@
-import 'package:edna/network/client_display.dart' show clientDisplay;
+import 'package:edna/network/client_display.dart' show followServerDisplay;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'dart:async' show Completer, Stream, Timer, unawaited;
 import 'dart:io' show Directory, File, FileSystemException, WebSocket;
@@ -707,7 +707,7 @@ class WebsocketPlayerJournalEventRecordSource
     }
     final display = ClientDisplayMessage.tryDecode(message);
     if (display != null) {
-      clientDisplay.value = display.display;
+      followServerDisplay(display.display);
       return;
     }
     final state = GameStateMessage.tryDecode(message);

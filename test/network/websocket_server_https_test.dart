@@ -372,8 +372,8 @@ void main() {
     await clientTrust.forgetServer(peer.id);
   });
 
-  test('a client shows what the server chose for it', () async {
-    clientDisplay.value = ClientDisplay.standard;
+  test('a client shows what the server suggests for it', () async {
+    restoreDisplay(null, '');
     final session = server.startPairing();
     final peer = await pairWithServer(
       trust: clientTrust,
@@ -382,10 +382,7 @@ void main() {
       code: session.code,
     );
     final clientId = clientTrust.identity.id;
-    const missions = ClientDisplay(
-      page: 'missions',
-      orientation: ClientOrientation.portrait,
-    );
+    const missions = ClientDisplay(page: 'missions');
     // Chosen before the client connects: told when it does.
     await serverTrust.setClientDisplay(clientId, missions);
     final client = PlayerJournalEventRecordSource.websocket(
@@ -420,7 +417,7 @@ void main() {
     );
 
     client.close();
-    clientDisplay.value = ClientDisplay.standard;
+    restoreDisplay(null, '');
     await clientTrust.forgetServer(peer.id);
   });
 

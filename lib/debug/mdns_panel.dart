@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 const TextStyle _mono = TextStyle(
   fontFamily: 'monospace',
-  fontSize: 12,
+  fontSize: EdnaTheme.fontSmall,
   height: 1.35,
   color: EdnaTheme.textHighEmphasis,
 );
@@ -141,7 +141,7 @@ class _Lamp extends StatelessWidget {
         color: on ? EdnaTheme.ok : EdnaTheme.label,
       ),
       const SizedBox(width: 6),
-      Text(label, style: const TextStyle(fontSize: 13)),
+      Text(label, style: const TextStyle(fontSize: EdnaTheme.fontBody)),
     ],
   );
 }
@@ -229,7 +229,7 @@ class _ServerTile extends StatelessWidget {
                           child: Text(
                             label,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: EdnaTheme.fontSmall,
                               color: EdnaTheme.label,
                             ),
                           ),
@@ -245,7 +245,7 @@ class _ServerTile extends StatelessWidget {
                 tr('TXT record').toUpperCase(),
                 style: TextStyle(
                   fontFamily: EdnaTheme.fontFamily,
-                  fontSize: 11,
+                  fontSize: EdnaTheme.fontSmall,
                   letterSpacing: 1.2,
                   color: EdnaTheme.label,
                 ),
@@ -294,7 +294,10 @@ class _Badge extends StatelessWidget {
   Widget build(final BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
     decoration: BoxDecoration(border: EdnaTheme.frame(color: color)),
-    child: Text(text, style: TextStyle(fontSize: 12, color: color)),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: EdnaTheme.fontSmall, color: color),
+    ),
   );
 }
 

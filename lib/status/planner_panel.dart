@@ -4,6 +4,7 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Plots a neutron route at Spansh, shows how far the player came and puts
@@ -99,14 +100,7 @@ class _PlannerPanelState extends State<PlannerPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              tr('Route plotter (neutron)').toUpperCase(),
-              style: TextStyle(
-                color: EdnaTheme.orange,
-                letterSpacing: 1,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            EdnaHeading(tr('Route plotter (neutron)')),
             const SizedBox(height: 8),
             TextField(
               key: const ValueKey('planner-to'),
@@ -187,7 +181,7 @@ class _PlannerPanelState extends State<PlannerPanel> {
                 ),
               ),
             if (!r.isEmpty) ...[
-              const Divider(),
+              EdnaTheme.blockGap,
               Text(
                 r.arrived
                     ? tr('You arrived at {system}.', {

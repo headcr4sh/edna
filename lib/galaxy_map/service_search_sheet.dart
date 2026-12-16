@@ -3,6 +3,7 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The name of [kind] for the player.
@@ -81,14 +82,7 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(
-              tr('Find nearest…').toUpperCase(),
-              style: TextStyle(
-                color: EdnaTheme.orange,
-                letterSpacing: 1,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            child: EdnaHeading(tr('Find nearest…')),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

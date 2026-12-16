@@ -1,12 +1,19 @@
 import 'package:edna/theme/hud_colors.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/theme/hud_shapes.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The look of the menus and panels of Elite Dangerous for E.D.N.A.:
 /// near-black glass, square tiles lit in the colour of the HUD, capital
-/// headings over a thin rule, and what is selected filled with that colour,
-/// its lettering dark.
+/// headings, and what is selected filled with that colour, its lettering
+/// dark.
+///
+/// Pages take their styles from here - the sizes of [fontTiny] to
+/// [fontDisplay], the headings of [sectionHeading] to [subHeading] (drawn by
+/// `EdnaHeading`), [line] and [panelShape] - and do not make up their own:
+/// blocks are set apart by space and by their tiles, not by rules, and every
+/// corner is square.
 ///
 /// Every colour derives from the HUD colour the player chose - orange unless
 /// they recoloured the cockpit, see [HudColors] - and the colours which carry
@@ -43,6 +50,52 @@ abstract final class EdnaTheme {
     letterSpacing: 0,
   );
 
+  // The type scale: every text of the app is one of these sizes.
+
+  /// The smallest lettering: the axes of charts, marks on a scale.
+  static const double fontTiny = 10;
+
+  /// Descriptions, captions, the names of fields, and the text of chips.
+  static const double fontSmall = 12;
+
+  /// Text and values: the size of the body of a page.
+  static const double fontBody = 14;
+
+  /// Section headings, and readouts that stand out from the text.
+  static const double fontLarge = 16;
+
+  /// The titles of pages and dialogs.
+  static const double fontTitle = 20;
+
+  /// The one big readout of a view.
+  static const double fontDisplay = 28;
+
+  // Headings: in capitals, in the colour of the HUD, without rules. One of
+  // three levels; `EdnaHeading` draws them.
+
+  /// The heading of a section of a long page.
+  static TextStyle get sectionHeading =>
+      _heading(fontLarge, orange, letterSpacing: 1.2);
+
+  /// The heading of a panel, a group of preferences, a card.
+  static TextStyle get panelHeading => _heading(fontBody, orange);
+
+  /// The heading of a part of a panel.
+  static TextStyle get subHeading => _heading(fontSmall, label);
+
+  static TextStyle _heading(
+    final double size,
+    final Color color, {
+    final double letterSpacing = 1,
+  }) => TextStyle(
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFallback,
+    fontSize: size,
+    fontWeight: FontWeight.w400,
+    letterSpacing: letterSpacing,
+    color: color,
+  );
+
   // HUD colours
   /// The colour of the HUD of Elite Dangerous - orange unless the player
   /// recoloured it, see [HudColors]. All accents derive from it.
@@ -73,11 +126,12 @@ abstract final class EdnaTheme {
   static const Color textMediumEmphasis = Color(0xB3FFFFFF);
   static const Color textDisabled = Color(0x61FFFFFF); // ~38% opacity white
 
-  // Lines: the HUD draws thin. Every frame, rule and divider is [line]
-  // wide; only what must stand out - selected, active, urgent, focused - is
-  // framed [strongLine] wide. Corners are square.
+  // Lines: the HUD draws thin. Every frame is [line] wide; only what must
+  // stand out - selected, active, urgent, focused - is framed [strongLine]
+  // wide. Corners are square. Blocks are set apart by [blockGap], not by
+  // rules: a [Divider] is for where a line carries meaning.
 
-  /// The width of every frame, rule and divider.
+  /// The width of every frame and rule.
   static const double line = 1;
 
   /// The width of the frame of what is selected, active or urgent, and of
@@ -87,14 +141,20 @@ abstract final class EdnaTheme {
   /// The width of the bar along the edge of a row that marks its kind.
   static const double stripe = 3;
 
-  /// The space a rule between two blocks takes. A rule between the rows of
-  /// a list takes [line] only, see [rowDivider].
+  /// The space between two blocks of a panel or a page.
   static const double ruleSpace = 16;
 
-  /// The colour of the rules between rows and blocks: fainter than a frame.
+  /// What sets two blocks of a panel apart: space, not a rule.
+  static const Widget blockGap = SizedBox(height: ruleSpace, width: ruleSpace);
+
+  /// What sets the rows of a list apart.
+  static const Widget rowGap = SizedBox(height: 4);
+
+  /// The colour of the rare rules, where a line carries meaning: fainter
+  /// than a frame.
   static Color get rule => Color.lerp(bgBlack, orange, 0.32)!;
 
-  /// The colour of the rule under a heading.
+  /// The colour of lit frames: what is chosen, the mission statement.
   static Color get headingRule => orange.withValues(alpha: 0.7);
 
   /// A frame line: [panelBorder] unless [color] says otherwise.
@@ -106,14 +166,6 @@ abstract final class EdnaTheme {
   /// The frame of a box: [panelBorder] unless [color] says otherwise.
   static Border frame({final Color? color, final double width = line}) =>
       Border.fromBorderSide(frameSide(color: color, width: width));
-
-  /// The rule under a heading.
-  static Border get headingUnderline => Border(
-    bottom: BorderSide(color: headingRule, width: line),
-  );
-
-  /// The rule between the rows of a list.
-  static const Widget rowDivider = Divider(height: line);
 
   /// The shape of a panel: a square tile, lit in the HUD colour unless
   /// [holo] is off. Like the tiles of the game it has no frame, unless one
@@ -151,35 +203,48 @@ abstract final class EdnaTheme {
     );
     // Text in Sintony; headings, titles and labels in Aldrich, which has one
     // weight only: drawn as it is, not made bold.
-    TextStyle? heading(final TextStyle? style) =>
-        style?.copyWith(fontFamily: fontFamily, fontWeight: FontWeight.w400);
+    TextStyle? heading(final TextStyle? style, final double size) =>
+        style?.copyWith(
+          fontFamily: fontFamily,
+          fontWeight: FontWeight.w400,
+          fontSize: size,
+        );
     final base = baseDark.textTheme.apply(
       fontFamily: bodyFontFamily,
       fontFamilyFallback: fontFallback,
       bodyColor: textHighEmphasis,
     );
+    // On the scale of [fontTiny] to [fontDisplay]: the titles are the
+    // headings of [sectionHeading] and [panelHeading].
     final text = base.copyWith(
-      displayLarge: heading(base.displayLarge),
-      displayMedium: heading(base.displayMedium),
-      displaySmall: heading(base.displaySmall),
-      headlineLarge: heading(base.headlineLarge),
-      headlineMedium: heading(base.headlineMedium),
-      headlineSmall: heading(base.headlineSmall),
-      bodySmall: base.bodySmall?.copyWith(color: label, letterSpacing: 0.2),
+      displayLarge: heading(base.displayLarge, fontDisplay),
+      displayMedium: heading(base.displayMedium, fontDisplay),
+      displaySmall: heading(base.displaySmall, fontDisplay),
+      headlineLarge: heading(base.headlineLarge, fontDisplay),
+      headlineMedium: heading(base.headlineMedium, fontDisplay),
+      headlineSmall: heading(base.headlineSmall, fontTitle),
+      bodyLarge: base.bodyLarge?.copyWith(fontSize: fontLarge),
+      bodyMedium: base.bodyMedium?.copyWith(fontSize: fontBody),
+      bodySmall: base.bodySmall?.copyWith(
+        fontSize: fontSmall,
+        color: label,
+        letterSpacing: 0.2,
+      ),
       labelSmall: heading(
         base.labelSmall,
+        fontTiny,
       )?.copyWith(color: label, letterSpacing: 0.6),
-      labelMedium: heading(base.labelMedium),
+      labelMedium: heading(base.labelMedium, fontSmall),
       titleLarge: heading(
         base.titleLarge,
+        fontTitle,
       )?.copyWith(letterSpacing: 1, color: accent),
-      titleMedium: heading(
-        base.titleMedium,
-      )?.copyWith(letterSpacing: 0.8, color: accent),
-      titleSmall: heading(
-        base.titleSmall,
-      )?.copyWith(letterSpacing: 0.8, color: accent),
-      labelLarge: heading(base.labelLarge)?.copyWith(letterSpacing: 0.8),
+      titleMedium: base.titleMedium?.merge(sectionHeading),
+      titleSmall: base.titleSmall?.merge(panelHeading),
+      labelLarge: heading(
+        base.labelLarge,
+        fontBody,
+      )?.copyWith(letterSpacing: 0.8),
     );
     final buttonShape = HudBorder(side: frameSide(color: accent));
     final buttonText = TextStyle(
@@ -275,11 +340,10 @@ abstract final class EdnaTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        shape: headingUnderline,
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           color: accent,
-          fontSize: 20,
+          fontSize: fontTitle,
           fontWeight: FontWeight.w400,
           letterSpacing: 1,
         ),
@@ -306,7 +370,34 @@ abstract final class EdnaTheme {
       navigationDrawerTheme: NavigationDrawerThemeData(
         backgroundColor: Color.lerp(bgBlack, accent, 0.03),
         indicatorColor: accent.withValues(alpha: 0.2),
+        indicatorShape: const HudBorder(),
         elevation: 0,
+      ),
+      // Square, as every box; and without the rules Material draws around
+      // an open tile and under the tabs.
+      expansionTileTheme: const ExpansionTileThemeData(
+        shape: Border(),
+        collapsedShape: Border(),
+      ),
+      tabBarTheme: const TabBarThemeData(dividerColor: Colors.transparent),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: WidgetStatePropertyAll(HudBorder(side: frameSide())),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          shape: WidgetStatePropertyAll(panelShape(color: panelBorder)),
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          shape: WidgetStatePropertyAll(panelShape(color: panelBorder)),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: panelBg,
+        shape: Border(top: frameSide(color: accent)),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: bgBlack.withValues(alpha: 0.7),
@@ -325,7 +416,7 @@ abstract final class EdnaTheme {
         labelTextStyle: WidgetStateProperty.resolveWith(
           (final states) => TextStyle(
             fontFamily: fontFamily,
-            fontSize: 11,
+            fontSize: fontSmall,
             letterSpacing: 0.8,
             fontWeight: FontWeight.w400,
             color: states.contains(WidgetState.selected) ? accent : label,
@@ -338,13 +429,13 @@ abstract final class EdnaTheme {
         selectedTileColor: accent.withValues(alpha: 0.16),
         subtitleTextStyle: TextStyle(
           fontFamily: bodyFontFamily,
-          fontSize: 12,
+          fontSize: fontSmall,
           letterSpacing: 0.3,
           color: label,
         ),
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
-          fontSize: 15,
+          fontSize: fontBody,
           letterSpacing: 0.4,
           fontWeight: FontWeight.w400,
           color: textHighEmphasis,
@@ -490,32 +581,9 @@ abstract final class EdnaTheme {
     );
   }
 
-  /// Creates a standard section header, as the game heads its menus: the
-  /// title in capitals over a thin rule.
-  static Widget buildHeader(String title, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-      decoration: BoxDecoration(border: headingUnderline),
-      child: Row(
-        children: [
-          Icon(icon, color: orange, size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              title.toUpperCase(),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: fontFamily,
-                color: orange,
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 1,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  /// The heading of a panel of [buildPanel]: [title] with its [icon].
+  static Widget buildHeader(final String title, final IconData icon) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+    child: EdnaHeading(title, icon: icon),
+  );
 }

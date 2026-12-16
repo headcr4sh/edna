@@ -293,12 +293,10 @@ const Map<String, String> itNetwork = {
   'Shows': 'Mostra',
   'Pinned to a section, the device shows only its pages; pinned to a page, it shows no navigation at all. Its preferences and its information stay reachable.':
       'Fissato a una sezione, il dispositivo mostra solo le sue pagine; fissato a una pagina, non mostra alcuna navigazione. Le sue preferenze e le sue informazioni restano raggiungibili.',
-  'Screen orientation': 'Orientamento dello schermo',
-  'Device decides': 'Decide il dispositivo',
-  'Portrait': 'Verticale',
-  'Landscape': 'Orizzontale',
-  'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
-      'Telefoni e tablet orientano lo schermo così; i browser solo a schermo intero, le finestre desktop mai.',
+  'The device follows this choice and can choose otherwise in its own preferences.':
+      'Il dispositivo segue questa scelta e può sceglierne un\'altra nelle proprie preferenze.',
+  'The server may suggest another choice; this device follows it when the suggestion changes.':
+      'Il server può suggerire un\'altra scelta; questo dispositivo la segue quando il suggerimento cambia.',
   // Why the server does not run.
   'Ports {ports} are used by other programs, most likely other '
           'E.D.N.A.s that are still running. Quit one and start E.D.N.A. '

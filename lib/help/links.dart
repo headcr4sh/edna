@@ -273,7 +273,7 @@ class LinkTile extends StatelessWidget {
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: EdnaTheme.fontSmall,
                           color: EdnaTheme.label,
                         ),
                       ),
@@ -281,7 +281,7 @@ class LinkTile extends StatelessWidget {
                       Text(
                         '${url.host}${url.path == '/' ? '' : url.path}',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: EdnaTheme.fontSmall,
                           color: accent,
                           decoration: TextDecoration.underline,
                           decorationColor: accent.withValues(alpha: 0.5),

@@ -312,12 +312,10 @@ const Map<String, String> frNetwork = {
   'Shows': 'Affiche',
   'Pinned to a section, the device shows only its pages; pinned to a page, it shows no navigation at all. Its preferences and its information stay reachable.':
       'Épinglé à une section, l\'appareil n\'affiche que ses pages ; épinglé à une page, il n\'affiche aucune navigation. Ses préférences et ses informations restent accessibles.',
-  'Screen orientation': 'Orientation de l\'écran',
-  'Device decides': 'L\'appareil décide',
-  'Portrait': 'Portrait',
-  'Landscape': 'Paysage',
-  'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
-      'Les téléphones et tablettes orientent leur écran ainsi ; les navigateurs seulement en plein écran, les fenêtres de bureau jamais.',
+  'The device follows this choice and can choose otherwise in its own preferences.':
+      'L\'appareil suit ce choix et peut en faire un autre dans ses propres préférences.',
+  'The server may suggest another choice; this device follows it when the suggestion changes.':
+      'Le serveur peut suggérer un autre choix ; cet appareil le suit quand la suggestion change.',
   // Why the server does not run.
   'Ports {ports} are used by other programs, most likely other '
           'E.D.N.A.s that are still running. Quit one and start E.D.N.A. '

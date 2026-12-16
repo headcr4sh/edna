@@ -46,7 +46,7 @@ class LocationLamp extends StatelessWidget {
                 color: isOn
                     ? EdnaTheme.textHighEmphasis
                     : EdnaTheme.textMediumEmphasis,
-                fontSize: 13,
+                fontSize: EdnaTheme.fontBody,
                 letterSpacing: 1.1,
                 fontWeight: FontWeight.w600,
               ),
@@ -71,7 +71,7 @@ class LocationLamp extends StatelessWidget {
               isOn ? (onText ?? tr('ON')) : (offText ?? tr('OFF')),
               style: TextStyle(
                 color: color,
-                fontSize: 11,
+                fontSize: EdnaTheme.fontSmall,
                 fontWeight: FontWeight.bold,
               ),
             ),

@@ -148,7 +148,7 @@ class _HudNavTileState extends State<HudNavTile> {
                           duration: duration,
                           style: TextStyle(
                             fontFamily: EdnaTheme.fontFamily,
-                            fontSize: 15,
+                            fontSize: EdnaTheme.fontLarge,
                             letterSpacing: 1,
                             color: fg,
                           ),
@@ -165,7 +165,7 @@ class _HudNavTileState extends State<HudNavTile> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: EdnaTheme.fontFamily,
-                              fontSize: 11.5,
+                              fontSize: EdnaTheme.fontSmall,
                               letterSpacing: 0.3,
                               color: sub,
                             ),
@@ -459,7 +459,7 @@ class _HudTabButtonState extends State<_HudTabButton> {
                     maxLines: 1,
                     style: TextStyle(
                       fontFamily: EdnaTheme.fontFamily,
-                      fontSize: 11,
+                      fontSize: EdnaTheme.fontSmall,
                       letterSpacing: 0.8,
                       color: color,
                     ),

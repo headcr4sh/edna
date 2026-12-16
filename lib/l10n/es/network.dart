@@ -309,12 +309,10 @@ const Map<String, String> esNetwork = {
   'Shows': 'Muestra',
   'Pinned to a section, the device shows only its pages; pinned to a page, it shows no navigation at all. Its preferences and its information stay reachable.':
       'Fijado a una sección, el dispositivo solo muestra sus páginas; fijado a una página, no muestra ninguna navegación. Sus preferencias y su información siguen accesibles.',
-  'Screen orientation': 'Orientación de la pantalla',
-  'Device decides': 'Decide el dispositivo',
-  'Portrait': 'Vertical',
-  'Landscape': 'Horizontal',
-  'Phones and tablets hold their screen this way; browsers only in fullscreen, desktop windows not at all.':
-      'Los teléfonos y tabletas orientan su pantalla así; los navegadores solo en pantalla completa, las ventanas de escritorio nunca.',
+  'The device follows this choice and can choose otherwise in its own preferences.':
+      'El dispositivo sigue esta elección y puede elegir otra cosa en sus propias preferencias.',
+  'The server may suggest another choice; this device follows it when the suggestion changes.':
+      'El servidor puede sugerir otra elección; este dispositivo la sigue cuando la sugerencia cambia.',
   // Why the server does not run.
   'Ports {ports} are used by other programs, most likely other '
           'E.D.N.A.s that are still running. Quit one and start E.D.N.A. '

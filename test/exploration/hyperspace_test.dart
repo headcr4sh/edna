@@ -586,7 +586,7 @@ void main() {
       expect(inShip('95%'), findsOneWidget);
       expect(inShip('Last reported FSD integrity'), findsOneWidget);
       expect(inShip('91%'), findsOneWidget);
-      expect(inShip('Jump range'), findsOneWidget);
+      expect(inShip('JUMP RANGE'), findsOneWidget);
       for (final label in ['Laden', 'Unladen', 'Maximum']) {
         expect(
           tester.getTopLeft(inShip(label)).dy,

@@ -81,7 +81,7 @@ class _LicenseViewState extends State<LicenseView> {
                       ednaLicenseName.toUpperCase(),
                       style: const TextStyle(
                         fontFamily: EdnaTheme.fontFamily,
-                        fontSize: 18,
+                        fontSize: EdnaTheme.fontTitle,
                         letterSpacing: 1,
                         color: Colors.black,
                       ),
@@ -91,7 +91,7 @@ class _LicenseViewState extends State<LicenseView> {
                     tr('SPDX: {id}', {'id': ednaLicenseSpdx}),
                     style: TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 13,
+                      fontSize: EdnaTheme.fontBody,
                       color: EdnaTheme.label,
                     ),
                   ),
@@ -117,7 +117,7 @@ class _LicenseViewState extends State<LicenseView> {
                   'without any warranty.',
                 ),
                 style: const TextStyle(
-                  fontSize: 13.5,
+                  fontSize: EdnaTheme.fontBody,
                   height: 1.45,
                   color: EdnaTheme.textMediumEmphasis,
                 ),
@@ -143,7 +143,7 @@ class _LicenseViewState extends State<LicenseView> {
                         key: const ValueKey('edna-license-text'),
                         style: const TextStyle(
                           fontFamily: 'monospace',
-                          fontSize: 12.5,
+                          fontSize: EdnaTheme.fontSmall,
                           height: 1.45,
                           color: EdnaTheme.textHighEmphasis,
                         ),

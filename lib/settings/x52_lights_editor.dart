@@ -1,0 +1,601 @@
+import 'dart:math' as math;
+
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/input/x52_display.dart'
+    show X52Colour, X52Light, X52Status, x52MaxBrightness;
+import 'package:edna/input/x52_mouse.dart' show X52Mouse;
+import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
+import 'package:edna/theme/hud_colors.dart' show HudColors;
+import 'package:edna/widgets/hud_toggle.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The drawing of the X52 Pro, in the orange of the HUD on transparency, so
+/// that it can be recoloured like the HUD; [X52Control.at] is in its pixels.
+const String x52Picture = 'assets/x52/x52_pro.webp';
+const Size _pictureSize = Size(928, 1075);
+
+/// A control of the X52 Pro with something to set, and where it is on
+/// [x52Picture], in its pixels; on the [stick], else on the throttle. The
+/// colour of its [light], if it has one; else the brightness of the display
+/// (`mfd`) or the ministick as a mouse (`ministick`).
+class X52Control {
+  const X52Control(this.id, this.at, {required this.stick, this.light});
+
+  final String id;
+  final Offset at;
+  final bool stick;
+  final X52Light? light;
+
+  String get label => switch (id) {
+    'fire' => tr('Fire button'),
+    'a' => tr('Button A'),
+    'b' => tr('Button B'),
+    'pov2' => tr('POV hat 2'),
+    't1t2' => tr('Toggles T1 and T2'),
+    't3t4' => tr('Toggles T3 and T4'),
+    't5t6' => tr('Toggles T5 and T6'),
+    'throttleLights' => tr('Lights of the throttle scale'),
+    'd' => tr('Button D'),
+    'e' => tr('Button E'),
+    'clutch' => tr('Clutch button (i)'),
+    'ministick' => tr('Ministick as mouse'),
+    'mfd' => tr('Display'),
+    _ => id,
+  };
+}
+
+const List<X52Control> x52Controls = [
+  // The stick.
+  X52Control('fire', Offset(672, 62), stick: true, light: X52Light.fire),
+  X52Control('a', Offset(675, 97), stick: true, light: X52Light.a),
+  X52Control('pov2', Offset(647, 122), stick: true, light: X52Light.pov2),
+  X52Control('b', Offset(710, 142), stick: true, light: X52Light.b),
+  X52Control('t5t6', Offset(790, 642), stick: true, light: X52Light.t5t6),
+  X52Control('t3t4', Offset(742, 662), stick: true, light: X52Light.t3t4),
+  X52Control('t1t2', Offset(697, 685), stick: true, light: X52Light.t1t2),
+  // The throttle.
+  X52Control('e', Offset(260, 405), stick: false, light: X52Light.e),
+  X52Control('d', Offset(317, 450), stick: false, light: X52Light.d),
+  X52Control('ministick', Offset(322, 482), stick: false),
+  X52Control('clutch', Offset(360, 520), stick: false, light: X52Light.clutch),
+  X52Control('mfd', Offset(415, 795), stick: false),
+  X52Control(
+    'throttleLights',
+    Offset(262, 800),
+    stick: false,
+    light: X52Light.throttle,
+  ),
+];
+
+/// The card, in its own units: scaled to the width there is.
+const Size _card = Size(1200, 800);
+const double _calloutWidth = 250;
+const double _margin = 8;
+const double _gap = 6;
+
+/// How wide the card is drawn: as wide as there is room, but no narrower
+/// than [_minWidth] (it scrolls then) and no wider than [_maxWidth].
+const double _minWidth = 760, _maxWidth = 1320;
+
+/// The drawing, in the units of the card: as high as the card, centred.
+final double _pictureScale = _card.height / _pictureSize.height;
+final Rect _picture = Rect.fromLTWH(
+  (_card.width - _pictureSize.width * _pictureScale) / 2,
+  0,
+  _pictureSize.width * _pictureScale,
+  _card.height,
+);
+
+/// Where [control] is on the card.
+Offset _onCard(final X52Control control) =>
+    _picture.topLeft + control.at * _pictureScale;
+
+const double _height = 66;
+
+/// The callouts of one side of the card, top to bottom, each as near to
+/// the height of its control as the others leave room for.
+Map<String, Rect> _layout(
+  final List<X52Control> controls, {
+  required final bool left,
+}) {
+  final sorted = [...controls]
+    ..sort((a, b) => _onCard(a).dy.compareTo(_onCard(b).dy));
+  final tops = <double>[];
+  var next = _margin;
+  for (final control in sorted) {
+    final top = math.max(next, _onCard(control).dy - _height / 2);
+    tops.add(top);
+    next = top + _height + _gap;
+  }
+  // Too low at the end: moved up as far as needed.
+  var limit = _card.height - _margin;
+  for (var i = sorted.length - 1; i >= 0; i--) {
+    tops[i] = math.min(tops[i], limit - _height);
+    limit = tops[i] - _gap;
+  }
+  final x = left ? _margin : _card.width - _margin - _calloutWidth;
+  return {
+    for (var i = 0; i < sorted.length; i++)
+      sorted[i].id: Rect.fromLTWH(x, tops[i], _calloutWidth, _height),
+  };
+}
+
+/// The callouts, by the id of their control: those of the throttle on the
+/// left, those of the stick on the right.
+final Map<String, Rect> _callouts = {
+  ..._layout(x52Controls.where((final c) => !c.stick).toList(), left: true),
+  ..._layout(x52Controls.where((final c) => c.stick).toList(), left: false),
+};
+
+/// For tests: the callouts on the card, by the id of their control.
+@visibleForTesting
+Map<String, Rect> get x52Callouts => _callouts;
+
+/// For tests: the card.
+@visibleForTesting
+Size get x52Card => _card;
+
+/// [picture] in the colours of the app, see `HudColors.pictureMatrix`.
+Widget _recoloured(final Widget picture) => switch (HudColors().pictureMatrix) {
+  null => picture,
+  final matrix => ColorFiltered(
+    colorFilter: ColorFilter.matrix(matrix),
+    child: picture,
+  ),
+};
+
+/// The X52 Pro as on a printed bindings card: its drawing, and around it a
+/// callout for each control with a line to it. Pointing at a callout - or
+/// tapping it - highlights its line and its control; the callouts of
+/// controls with a light choose its colour, see
+/// `EdnaAppSettings.x52Colours`.
+class X52LightsEditor extends StatefulWidget {
+  const X52LightsEditor({super.key});
+
+  @override
+  State<X52LightsEditor> createState() => _X52LightsEditorState();
+}
+
+class _X52LightsEditorState extends State<X52LightsEditor> {
+  /// The control whose callout is pointed at or was tapped.
+  String? _selected;
+
+  void _select(final String? id) {
+    if (id != _selected) setState(() => _selected = id);
+  }
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([EdnaAppSettings(), HudColors()]),
+    builder: (final context, _) {
+      final colours = EdnaAppSettings().x52Colours;
+      return LayoutBuilder(
+        builder: (final context, final constraints) {
+          final width = constraints.maxWidth.clamp(_minWidth, _maxWidth);
+          final card = SizedBox(
+            width: width,
+            height: width * _card.height / _card.width,
+            child: FittedBox(
+              child: SizedBox.fromSize(
+                size: _card,
+                child: Stack(
+                  children: [
+                    Positioned.fromRect(
+                      rect: _picture,
+                      child: _recoloured(
+                        Image.asset(
+                          x52Picture,
+                          fit: BoxFit.contain,
+                          semanticLabel: tr('Drawing of the X52 Pro'),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _LinesPainter(
+                            selected: _selected,
+                            accent: EdnaTheme.orange,
+                            line: EdnaTheme.label,
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (final control in x52Controls)
+                      Positioned.fromRect(
+                        rect: _callouts[control.id]!,
+                        child: _Callout(
+                          control: control,
+                          selected: control.id == _selected,
+                          colour: switch (control.light) {
+                            null => null,
+                            final light => colours[light] ?? light.powerOn,
+                          },
+                          onEnter: () => _select(control.id),
+                          onExit: () {
+                            if (_selected == control.id) _select(null);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          return constraints.maxWidth < _minWidth
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: card,
+                )
+              : card;
+        },
+      );
+    },
+  );
+}
+
+/// How a light of [colour] is drawn; `null` if dark.
+Color? _glow(final X52Colour colour) => switch (colour) {
+  X52Colour.off => null,
+  X52Colour.on => const Color(0xFFFFF1DC),
+  X52Colour.green => const Color(0xFF3CD070),
+  X52Colour.amber => const Color(0xFFFFB300),
+  X52Colour.red => const Color(0xFFFF3B30),
+};
+
+String _colourName(final X52Colour colour) => switch (colour) {
+  X52Colour.off => tr('Off'),
+  X52Colour.on => tr('On'),
+  X52Colour.green => tr('Green'),
+  X52Colour.amber => tr('Amber'),
+  X52Colour.red => tr('Red'),
+};
+
+/// The callout of one control: its name and, if it has a light, the
+/// colours it can have, the current one ringed.
+class _Callout extends StatelessWidget {
+  const _Callout({
+    required this.control,
+    required this.selected,
+    required this.colour,
+    required this.onEnter,
+    required this.onExit,
+  });
+
+  final X52Control control;
+  final bool selected;
+
+  /// The colour of its light; `null` if it has none.
+  final X52Colour? colour;
+
+  /// Pointed at or tapped; and no more pointed at.
+  final VoidCallback onEnter, onExit;
+
+  @override
+  Widget build(final BuildContext context) {
+    final light = control.light;
+    final theme = Theme.of(context);
+    return MouseRegion(
+      onEnter: (_) => onEnter(),
+      onExit: (_) => onExit(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onEnter,
+        child: AnimatedContainer(
+          key: ValueKey('x52-callout-${control.id}'),
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: selected
+                ? Color.lerp(EdnaTheme.panelBg, EdnaTheme.orange, 0.14)
+                : EdnaTheme.panelBg.withValues(alpha: 0.88),
+            border: Border.all(
+              color: selected ? EdnaTheme.orange : EdnaTheme.panelBorder,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                control.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: EdnaTheme.fontLarge,
+                  height: 1.25,
+                  color: selected
+                      ? EdnaTheme.orange
+                      : EdnaTheme.textHighEmphasis,
+                ),
+              ),
+              if (control.id == 'mfd')
+                _Brightness(onEnter: onEnter, onExit: onExit)
+              else if (control.id == 'ministick')
+                _MouseMode(onEnter: onEnter, onExit: onExit)
+              else if (light != null)
+                Row(
+                  children: [
+                    for (final c in light.colours)
+                      _Swatch(
+                        c,
+                        key: ValueKey('x52-colour-${light.name}-${c.name}'),
+                        selected: c == colour,
+                        onTap: () {
+                          onEnter();
+                          EdnaAppSettings().setX52Colour(light, c);
+                        },
+                        // Working a colour with the keys lights its line.
+                        onFocus: (final on) => on ? onEnter() : onExit(),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The brightness of the display: a slider, its value in its label.
+class _Brightness extends StatelessWidget {
+  const _Brightness({required this.onEnter, required this.onExit});
+
+  final VoidCallback onEnter, onExit;
+
+  @override
+  Widget build(final BuildContext context) {
+    final brightness = EdnaAppSettings().x52Brightness;
+    return SizedBox(
+      height: 32,
+      child: Row(
+        children: [
+          Icon(Icons.brightness_6_outlined, size: 18, color: EdnaTheme.label),
+          Expanded(
+            child: Focus(
+              onFocusChange: (final on) => on ? onEnter() : onExit(),
+              child: Slider(
+                key: const ValueKey('x52-brightness'),
+                value: brightness.toDouble(),
+                max: x52MaxBrightness.toDouble(),
+                divisions: 16,
+                label: '${(brightness * 100 / x52MaxBrightness).round()} %',
+                onChangeStart: (_) => onEnter(),
+                onChanged: (final value) =>
+                    EdnaAppSettings().x52Brightness = value.round(),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Whether the ministick moves the pointer, and what keeps it from doing so.
+class _MouseMode extends StatelessWidget {
+  const _MouseMode({required this.onEnter, required this.onExit});
+
+  final VoidCallback onEnter, onExit;
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: X52Mouse.instance,
+    builder: (final context, _) {
+      final on = EdnaAppSettings().x52Mouse;
+      final mouse = X52Mouse.instance;
+      final problem = !on
+          ? null
+          : switch (mouse.status) {
+              X52Status.noAccess => tr('No access'),
+              X52Status.notFound => tr('Ministick not found'),
+              X52Status.failed => tr('Failed'),
+              _ => null,
+            };
+      return SizedBox(
+        height: 32,
+        child: Row(
+          children: [
+            Focus(
+              onFocusChange: (final on) => on ? onEnter() : onExit(),
+              child: HudToggle(
+                key: const ValueKey('x52-mouse'),
+                value: on,
+                onChanged: (final value) {
+                  onEnter();
+                  EdnaAppSettings().x52Mouse = value;
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (problem != null)
+              Expanded(
+                child: Tooltip(
+                  message: mouse.detail ?? problem,
+                  child: Text(
+                    problem,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: EdnaTheme.fontSmall,
+                      color: EdnaTheme.warn,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// A button in the colour of a light, struck through if dark; ringed, with
+/// room between ring and colour, if [selected].
+class _Swatch extends StatelessWidget {
+  const _Swatch(
+    this.colour, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+    required this.onFocus,
+  });
+
+  final X52Colour colour;
+  final bool selected;
+  final VoidCallback onTap;
+  final ValueChanged<bool> onFocus;
+
+  @override
+  Widget build(final BuildContext context) => Tooltip(
+    message: _colourName(colour),
+    child: Semantics(
+      selected: selected,
+      child: InkResponse(
+        onTap: onTap,
+        onFocusChange: onFocus,
+        radius: 17,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: CustomPaint(
+            size: const Size.square(32),
+            painter: _SwatchPainter(colour, selected: selected),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SwatchPainter extends CustomPainter {
+  _SwatchPainter(this.colour, {required this.selected});
+
+  final X52Colour colour;
+  final bool selected;
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    final centre = size.center(Offset.zero);
+    const radius = 9.0;
+    final glow = _glow(colour);
+    canvas
+      ..drawCircle(
+        centre,
+        radius,
+        Paint()..color = glow ?? const Color(0xFF1C1814),
+      )
+      // A fine light edge: dark colours stand out of the dark callout.
+      ..drawCircle(
+        centre,
+        radius,
+        Paint()
+          ..color = Colors.white.withValues(alpha: glow == null ? 0.55 : 0.3)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+    if (glow == null) {
+      canvas.drawLine(
+        centre + const Offset(-radius, radius) * 0.6,
+        centre + const Offset(radius, -radius) * 0.6,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.55)
+          ..strokeWidth = 1.5,
+      );
+    }
+    if (selected) {
+      // White: it stands out of green, amber and red alike.
+      canvas.drawCircle(
+        centre,
+        radius + 5,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(final _SwatchPainter old) =>
+      old.colour != colour || old.selected != selected;
+}
+
+/// The lines from the callouts to their controls, and a mark on each; that
+/// of the [selected] control lit.
+class _LinesPainter extends CustomPainter {
+  _LinesPainter({
+    required this.selected,
+    required this.accent,
+    required this.line,
+  });
+
+  final String? selected;
+  final Color accent;
+  final Color line;
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    // The selected one last: on top of the others.
+    final ordered = [
+      ...x52Controls.where((final c) => c.id != selected),
+      ...x52Controls.where((final c) => c.id == selected),
+    ];
+    for (final control in ordered) {
+      final lit = control.id == selected;
+      final box = _callouts[control.id]!;
+      final target = _onCard(control);
+      final start = control.stick ? box.centerLeft : box.centerRight;
+      // Out of the callout level first, then on to the control.
+      final knee = start + Offset(control.stick ? -14 : 14, 0);
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..lineTo(knee.dx, knee.dy)
+        ..lineTo(target.dx, target.dy);
+      // Quiet unless selected: there are many.
+      final colour = lit ? accent : line.withValues(alpha: 0.4);
+      if (lit) {
+        // A dark edge keeps the line readable on the drawing.
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = Colors.black.withValues(alpha: 0.6)
+            ..strokeWidth = 5
+            ..style = PaintingStyle.stroke,
+        );
+      }
+      canvas
+        ..drawPath(
+          path,
+          Paint()
+            ..color = colour
+            ..strokeWidth = lit ? 2.5 : 1
+            ..style = PaintingStyle.stroke,
+        )
+        ..drawCircle(target, lit ? 4 : 2.5, Paint()..color = colour);
+      if (lit) {
+        canvas
+          ..drawCircle(
+            target,
+            13,
+            Paint()..color = accent.withValues(alpha: 0.25),
+          )
+          ..drawCircle(
+            target,
+            13,
+            Paint()
+              ..color = accent
+              ..strokeWidth = 2
+              ..style = PaintingStyle.stroke,
+          );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(final _LinesPainter old) =>
+      old.selected != selected || old.accent != accent || old.line != line;
+}

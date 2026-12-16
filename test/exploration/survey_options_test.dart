@@ -329,7 +329,7 @@ void main() {
     await tester.tap(arrow);
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: submenu, matching: find.text(category)),
+      find.descendant(of: submenu, matching: find.text(category.toUpperCase())),
       findsOneWidget,
     );
   }

@@ -1,14 +1,14 @@
-import 'package:edna/l10n/dates.dart';
 import 'package:edna/cargo/cargo_model.dart' show CargoItem;
 import 'package:edna/cargo/nearby_markets_list.dart';
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/codex/codex.dart' show commodityNameOf, shipSpecOf;
 import 'package:edna/codex/codex_detail_page.dart' show padSize;
-import 'package:edna/frontier/capi_model.dart' show CapiStatus, shipTypeName;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/frontier/capi_model.dart' show CapiStatus, shipTypeName;
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/station/station_services.dart' show MarketItem;
@@ -676,7 +676,7 @@ class _RavenProjectPanelState extends State<_RavenProjectPanel> {
         key: const ValueKey('raven-project'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Divider(),
+          EdnaTheme.blockGap,
           Row(
             children: [
               Expanded(

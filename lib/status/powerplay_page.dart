@@ -6,6 +6,7 @@ import 'package:edna/powerplay/faction_text.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -396,7 +397,7 @@ class PowerplayView extends StatelessWidget {
           ),
         if (s.conflicts.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(tr('Conflicts'), style: Theme.of(context).textTheme.titleSmall),
+          EdnaHeading(tr('Conflicts'), level: HeadingLevel.sub),
           for (final c in s.conflicts)
             Padding(
               key: ValueKey('conflict-${c.first.name}'),

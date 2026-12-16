@@ -30,7 +30,7 @@ class _Tag extends StatelessWidget {
         Text(
           text,
           softWrap: false,
-          style: TextStyle(fontSize: 11, color: colour),
+          style: TextStyle(fontSize: EdnaTheme.fontSmall, color: colour),
         ),
       ],
     ),

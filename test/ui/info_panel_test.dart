@@ -11,9 +11,9 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: InfoPage())),
     );
-    expect(find.text('Elite Dangerous servers'), findsOneWidget);
-    expect(find.text('Frontier account'), findsOneWidget);
-    expect(find.text('Game'), findsOneWidget);
+    expect(find.text('ELITE DANGEROUS SERVERS'), findsOneWidget);
+    expect(find.text('FRONTIER ACCOUNT'), findsOneWidget);
+    expect(find.text('GAME'), findsOneWidget);
     expect(find.byKey(const ValueKey('edna-mission')), findsOneWidget);
     expect(find.byType(FilledButton), findsNothing);
     expect(find.text('Log in with Frontier'), findsNothing);

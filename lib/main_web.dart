@@ -5,7 +5,7 @@ import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/network/client_display.dart'
-    show clientDisplay, rememberedDisplay, webServer;
+    show restoreDisplay, webServer;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
@@ -55,11 +55,8 @@ Future<void> main() async {
   final settings = await EdnaAppSettings().initialize();
   // The colours of the server, as it told last time, until it tells.
   HudColors().applyJson(settings.rememberedHud);
-  // What the server chose for this browser, as it told last time.
-  clientDisplay.value = rememberedDisplay(
-    settings.rememberedDisplay,
-    webServer,
-  );
+  // What this browser showed last time.
+  restoreDisplay(settings.rememberedDisplay, webServer);
   registerBundledLicenses();
   runApp(EdnaWebApp(connection: connection));
   await connection.start();

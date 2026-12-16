@@ -228,7 +228,7 @@ class ArticleList extends StatelessWidget {
                                           ).toUpperCase(),
                                           style: TextStyle(
                                             color: EdnaTheme.darkOrange,
-                                            fontSize: 10,
+                                            fontSize: EdnaTheme.fontTiny,
                                             letterSpacing: 1.2,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -249,7 +249,7 @@ class ArticleList extends StatelessWidget {
                                                   .toUpperCase(),
                                               style: TextStyle(
                                                 color: EdnaTheme.orange,
-                                                fontSize: 10,
+                                                fontSize: EdnaTheme.fontTiny,
                                                 letterSpacing: 1.2,
                                               ),
                                             ),
@@ -262,7 +262,7 @@ class ArticleList extends StatelessWidget {
                                       article.title,
                                       style: const TextStyle(
                                         color: EdnaTheme.textHighEmphasis,
-                                        fontSize: 14,
+                                        fontSize: EdnaTheme.fontBody,
                                         fontWeight: FontWeight.bold,
                                         letterSpacing: 0.5,
                                       ),
@@ -379,7 +379,7 @@ class ArticleDetailPage extends StatelessWidget {
                       '$source • ${articleDate(article.date)}'.toUpperCase(),
                       style: TextStyle(
                         color: EdnaTheme.darkOrange,
-                        fontSize: 11,
+                        fontSize: EdnaTheme.fontSmall,
                         letterSpacing: 1.2,
                         fontWeight: FontWeight.bold,
                       ),
@@ -394,7 +394,7 @@ class ArticleDetailPage extends StatelessWidget {
                     ),
                 ],
               ),
-              const Divider(),
+              EdnaTheme.blockGap,
               if (article.image case final image?) ...[
                 ArticleImage(image),
                 const SizedBox(height: 16),
@@ -403,7 +403,7 @@ class ArticleDetailPage extends StatelessWidget {
                 article.title.toUpperCase(),
                 style: TextStyle(
                   color: EdnaTheme.orange,
-                  fontSize: 18,
+                  fontSize: EdnaTheme.fontTitle,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.0,
                 ),
@@ -413,7 +413,7 @@ class ArticleDetailPage extends StatelessWidget {
                 articleText(article.content),
                 style: const TextStyle(
                   color: EdnaTheme.textHighEmphasis,
-                  fontSize: 14,
+                  fontSize: EdnaTheme.fontBody,
                   height: 1.6,
                   letterSpacing: 0.3,
                 ),

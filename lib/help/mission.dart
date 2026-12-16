@@ -16,7 +16,7 @@ class EdnaMission extends StatelessWidget {
   Widget build(final BuildContext context) {
     final accent = EdnaTheme.orange;
     const body = TextStyle(
-      fontSize: 14,
+      fontSize: EdnaTheme.fontBody,
       height: 1.5,
       color: EdnaTheme.textHighEmphasis,
     );
@@ -45,7 +45,7 @@ class EdnaMission extends StatelessWidget {
             tr('Standing on the shoulders of giants').toUpperCase(),
             style: TextStyle(
               fontFamily: EdnaTheme.fontFamily,
-              fontSize: 18,
+              fontSize: EdnaTheme.fontTitle,
               letterSpacing: 1,
               color: accent,
               shadows: HudFx.textBloom(accent),

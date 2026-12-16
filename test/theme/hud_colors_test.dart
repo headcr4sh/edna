@@ -114,6 +114,33 @@ void main() {
       expect(HudColors().accent.b, 1.0, reason: 'the game file again');
     });
 
+    test('pictures drawn in orange are recoloured like the HUD', () {
+      Color apply(final List<double> m, final Color c) => Color.from(
+        alpha: 1,
+        red: (m[0] * c.r + m[1] * c.g + m[2] * c.b).clamp(0, 1),
+        green: (m[5] * c.r + m[6] * c.g + m[7] * c.b).clamp(0, 1),
+        blue: (m[10] * c.r + m[11] * c.g + m[12] * c.b).clamp(0, 1),
+      );
+      void expectAccent(final Color c) {
+        final accent = HudColors().accent;
+        expect(c.r, closeTo(accent.r, 0.01));
+        expect(c.g, closeTo(accent.g, 0.01));
+        expect(c.b, closeTo(accent.b, 0.01));
+      }
+
+      expect(HudColors().pictureMatrix, isNull, reason: 'drawn in orange');
+      HudColors().matrix = HudColorMatrix.tryParse(_blue);
+      expectAccent(
+        apply(HudColors().pictureMatrix!, HudColorMatrix.defaultHud),
+      );
+      HudColors().scheme = HudScheme.green;
+      expectAccent(
+        apply(HudColors().pictureMatrix!, HudColorMatrix.defaultHud),
+      );
+      HudColors().scheme = HudScheme.orange;
+      expect(HudColors().pictureMatrix, isNull);
+    });
+
     test('the scheme and the matrix travel together', () {
       expect(HudColors().toJson(), isNull);
       HudColors()

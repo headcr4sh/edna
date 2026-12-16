@@ -8,6 +8,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/gestures.dart'
     show kDoubleTapTimeout, kDoubleTapTouchSlop;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -483,7 +484,7 @@ class _BodyCardState extends State<_BodyCard> {
             ],
           ),
         ),
-        EdnaTheme.rowDivider,
+        EdnaTheme.rowGap,
         _facts(context),
       ],
     ),
@@ -625,17 +626,9 @@ class _SectionTitle extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(final BuildContext context) => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(top: 10, bottom: 3),
-    padding: const EdgeInsets.only(top: 6),
-    decoration: BoxDecoration(border: Border(top: EdnaTheme.frameSide())),
-    child: Text(
-      title,
-      style: Theme.of(
-        context,
-      ).textTheme.labelLarge?.copyWith(color: EdnaTheme.orange),
-    ),
+  Widget build(final BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14, bottom: 3),
+    child: EdnaHeading(title, level: HeadingLevel.sub),
   );
 }
 

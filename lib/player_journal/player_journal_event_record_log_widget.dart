@@ -129,14 +129,14 @@ class _PlayerJournalEventRecordLogWidgetState
                 tr('JOURNAL EVENTS'),
                 style: TextStyle(
                   color: EdnaTheme.orange,
-                  fontSize: 13,
+                  fontSize: EdnaTheme.fontBody,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1,
                 ),
               ),
             ],
           ),
-          const Divider(),
+          EdnaTheme.blockGap,
           // Technical Info Grid
           Wrap(
             spacing: 20,
@@ -178,7 +178,7 @@ class _PlayerJournalEventRecordLogWidgetState
               label,
               style: const TextStyle(
                 color: Colors.white38,
-                fontSize: 9,
+                fontSize: EdnaTheme.fontTiny,
                 letterSpacing: 1.0,
                 fontWeight: FontWeight.bold,
               ),
@@ -191,7 +191,7 @@ class _PlayerJournalEventRecordLogWidgetState
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: EdnaTheme.orange,
-                  fontSize: 12,
+                  fontSize: EdnaTheme.fontSmall,
                   fontFamily: 'monospace',
                   fontWeight: FontWeight.bold,
                 ),
@@ -212,10 +212,16 @@ class _PlayerJournalEventRecordLogWidgetState
           Expanded(
             child: TextField(
               onChanged: (val) => setState(() => _filterQuery = val),
-              style: const TextStyle(color: Colors.white, fontSize: 13),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: EdnaTheme.fontBody,
+              ),
               decoration: InputDecoration(
                 hintText: tr('Search raw payload or event type...'),
-                hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                hintStyle: const TextStyle(
+                  color: Colors.white38,
+                  fontSize: EdnaTheme.fontSmall,
+                ),
                 prefixIcon: Icon(
                   Icons.search,
                   color: EdnaTheme.orange,
@@ -242,10 +248,16 @@ class _PlayerJournalEventRecordLogWidgetState
               dropdownColor: EdnaTheme.panelBg,
               underline: const SizedBox(),
               icon: Icon(Icons.filter_list, color: EdnaTheme.orange, size: 18),
-              style: TextStyle(color: EdnaTheme.orange, fontSize: 12),
+              style: TextStyle(
+                color: EdnaTheme.orange,
+                fontSize: EdnaTheme.fontSmall,
+              ),
               hint: Text(
                 tr('All Events'),
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: EdnaTheme.fontSmall,
+                ),
               ),
               items: [
                 DropdownMenuItem<String?>(
@@ -302,7 +314,7 @@ class _PlayerJournalEventRecordLogWidgetState
                               : tr('NO EVENTS MATCH FILTER'),
                           style: TextStyle(
                             color: EdnaTheme.orange,
-                            fontSize: 13,
+                            fontSize: EdnaTheme.fontBody,
                             letterSpacing: 1.2,
                           ),
                         ),
@@ -345,7 +357,7 @@ class _PlayerJournalEventRecordLogWidgetState
                                   record.event.toUpperCase(),
                                   style: TextStyle(
                                     color: EdnaTheme.orange,
-                                    fontSize: 13,
+                                    fontSize: EdnaTheme.fontBody,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 1.0,
                                   ),
@@ -355,7 +367,7 @@ class _PlayerJournalEventRecordLogWidgetState
                                   formatClock(record.timestamp, seconds: true),
                                   style: const TextStyle(
                                     color: Colors.white54,
-                                    fontSize: 11,
+                                    fontSize: EdnaTheme.fontSmall,
                                     fontFamily: 'monospace',
                                   ),
                                 ),
@@ -374,7 +386,7 @@ class _PlayerJournalEventRecordLogWidgetState
                                   style: const TextStyle(
                                     color: Colors.amberAccent,
                                     fontFamily: 'monospace',
-                                    fontSize: 11,
+                                    fontSize: EdnaTheme.fontSmall,
                                     height: 1.4,
                                   ),
                                 ),

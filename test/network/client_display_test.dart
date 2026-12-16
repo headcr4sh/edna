@@ -36,10 +36,7 @@ void main() {
   });
 
   test('survives the protocol and the list of paired clients', () {
-    const display = ClientDisplay(
-      section: NavSection.nav,
-      orientation: ClientOrientation.landscape,
-    );
+    const display = ClientDisplay(section: NavSection.nav);
     final message = ClientDisplayMessage.tryDecode(
       const ClientDisplayMessage(display).encode(),
     );
@@ -70,18 +67,47 @@ void main() {
       ClientDisplay.standard,
     );
     expect(
-      ClientDisplay.fromJson({'section': 'future', 'orientation': 'tilted'}),
+      ClientDisplay.fromJson({'section': 'future'}),
       ClientDisplay.standard,
     );
     expect(ClientDisplay.fromJson('nonsense'), ClientDisplay.standard);
   });
 
   test('is remembered per server', () {
-    const display = ClientDisplay(page: 'codex');
-    final text = rememberDisplay(display, 'server-1');
-    expect(rememberedDisplay(text, 'server-1'), display);
-    expect(rememberedDisplay(text, 'server-2'), ClientDisplay.standard);
-    expect(rememberedDisplay(null, 'server-1'), ClientDisplay.standard);
-    expect(rememberedDisplay('{', 'server-1'), ClientDisplay.standard);
+    restoreDisplay(null, 'server-1');
+    followServerDisplay(const ClientDisplay(page: 'codex'));
+    clientDisplay.value = const ClientDisplay(section: NavSection.cmdr);
+    final text = rememberDisplay('server-1');
+
+    restoreDisplay(text, 'server-1');
+    expect(clientDisplay.value, const ClientDisplay(section: NavSection.cmdr));
+    expect(serverDisplay.value, const ClientDisplay(page: 'codex'));
+    restoreDisplay(text, 'server-2');
+    expect(clientDisplay.value, ClientDisplay.standard);
+    expect(serverDisplay.value, ClientDisplay.standard);
+    restoreDisplay('{', 'server-1');
+    expect(clientDisplay.value, ClientDisplay.standard);
+    // Written before the client chose for itself: shown as suggested.
+    restoreDisplay('{"server":"server-1","page":"codex"}', 'server-1');
+    expect(clientDisplay.value, const ClientDisplay(page: 'codex'));
+    expect(serverDisplay.value, const ClientDisplay(page: 'codex'));
+    restoreDisplay(null, 'server-1');
+  });
+
+  test('the client decides; the server suggests', () {
+    restoreDisplay(null, 'server-1');
+    const missions = ClientDisplay(page: 'missions');
+    followServerDisplay(missions);
+    expect(clientDisplay.value, missions);
+    // The player chooses otherwise: told the same again on the next
+    // connect, the client keeps its choice.
+    clientDisplay.value = ClientDisplay.standard;
+    followServerDisplay(missions);
+    expect(clientDisplay.value, ClientDisplay.standard);
+    // A new suggestion is followed.
+    const nav = ClientDisplay(section: NavSection.nav);
+    followServerDisplay(nav);
+    expect(clientDisplay.value, nav);
+    restoreDisplay(null, 'server-1');
   });
 }

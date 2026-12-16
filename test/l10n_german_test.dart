@@ -16,7 +16,7 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('Frontier account'), findsNothing);
-    expect(find.text('Frontier-Konto'), findsOneWidget);
+    expect(find.text('FRONTIER-KONTO'), findsOneWidget);
     expect(find.text('FEHLER, WÜNSCHE UND ANLIEGEN'), findsOneWidget);
   });
 }

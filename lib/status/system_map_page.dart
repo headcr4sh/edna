@@ -17,6 +17,7 @@ import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -213,7 +214,7 @@ class SystemMapView extends StatelessWidget {
       topLeft: DefaultTextStyle.merge(
         style: const TextStyle(
           color: EdnaTheme.textHighEmphasis,
-          fontSize: 13,
+          fontSize: EdnaTheme.fontBody,
           height: 1.3,
           shadows: [Shadow(blurRadius: 4, color: Colors.black)],
         ),
@@ -222,18 +223,7 @@ class SystemMapView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 3,
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                map.name.toUpperCase(),
-                style: TextStyle(
-                  color: EdnaTheme.orange,
-                  fontFamily: EdnaTheme.fontFamily,
-                  fontSize: 17,
-                  letterSpacing: 1,
-                ),
-              ),
-            ),
+            EdnaHeading(map.name, level: HeadingLevel.section),
             if (destination case final target?)
               Text(
                 tr('Destination: {name}', {'name': target}),
@@ -286,7 +276,7 @@ class SystemMapView extends StatelessWidget {
                 note,
                 style: const TextStyle(
                   color: EdnaTheme.textMediumEmphasis,
-                  fontSize: 12,
+                  fontSize: EdnaTheme.fontSmall,
                 ),
               ),
             if (map.knownBodies == 0 && !catalogueOnly)

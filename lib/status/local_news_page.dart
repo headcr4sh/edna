@@ -250,7 +250,10 @@ class _FactionRow extends StatelessWidget {
               color: EdnaTheme.orange,
             ),
           if (states.isNotEmpty)
-            Text(states.join(', '), style: const TextStyle(fontSize: 11)),
+            Text(
+              states.join(', '),
+              style: const TextStyle(fontSize: EdnaTheme.fontSmall),
+            ),
         ],
       ),
     );

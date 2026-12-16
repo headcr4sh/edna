@@ -266,7 +266,7 @@ class _LogsPanelState extends State<LogsPanel> {
                     }),
               key: const ValueKey('log-server-note'),
               style: TextStyle(
-                fontSize: 12,
+                fontSize: EdnaTheme.fontSmall,
                 color: _serverError == null
                     ? EdnaTheme.label
                     : EdnaTheme.danger,
@@ -307,7 +307,10 @@ class _LogsPanelState extends State<LogsPanel> {
             child: Text(
               tr('The newest {n} entries.', {'n': LogsPanel.limit}),
               key: const ValueKey('log-limit'),
-              style: TextStyle(fontSize: 12, color: EdnaTheme.label),
+              style: TextStyle(
+                fontSize: EdnaTheme.fontSmall,
+                color: EdnaTheme.label,
+              ),
             ),
           ),
         Expanded(
@@ -360,7 +363,7 @@ String logTimeExact(final DateTime t) {
 
 const TextStyle _mono = TextStyle(
   fontFamily: 'monospace',
-  fontSize: 12,
+  fontSize: EdnaTheme.fontSmall,
   height: 1.35,
   color: EdnaTheme.textHighEmphasis,
 );
@@ -534,7 +537,7 @@ class _ErrorTileState extends State<_ErrorTile> {
                                     'last': logTime(r.last),
                                   }),
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: EdnaTheme.fontSmall,
                               color: EdnaTheme.label,
                             ),
                           ),

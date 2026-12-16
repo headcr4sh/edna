@@ -351,16 +351,7 @@ const Map<String, String> frSettings = {
   'Delete': 'Supprimer',
   'Input': 'Entrées',
   'Joysticks & HOTAS': 'Joysticks & HOTAS',
-  'Devices on this computer which E.D.N.A. uses besides the '
-          'screen, such as the display of a Logitech X52 Pro.':
-      'Les appareils de cet ordinateur qu’E.D.N.A. utilise en plus de '
-      'l’écran, comme l’écran d’un Logitech X52 Pro.',
   'Linux only': 'Linux uniquement',
-  'Sorry: E.D.N.A. can write to the display of the X52 on Linux only.':
-      'Désolé : E.D.N.A. ne peut écrire sur l’écran du X52 que sous Linux.',
-  'Show on the display': 'Afficher sur l’écran',
-  'E.D.N.A. controls the text on the display and the lights of the buttons.':
-      'E.D.N.A. contrôle le texte de l’écran et l’éclairage des boutons.',
   'Connected: {name}': 'Connecté : {name}',
   'An X52 is connected, but E.D.N.A. may not write to it. Give the '
           'user at the computer access with a udev rule:':
@@ -424,4 +415,34 @@ const Map<String, String> frSettings = {
       'd’E.D.N.A., le système d’exploitation, ainsi que la version, le '
       'build, la langue et le mode du jeu en cours. Rien sur votre '
       'commandant.',
+  // The lights of the X52.
+  'Lights, display and ministick': 'Éclairage, écran et mini-stick',
+  'Set up on the drawing': 'Réglages sur le dessin',
+  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. In combat mode the buttons light red, and they flash red in danger. When E.D.N.A. lets go of the X52, its buttons and its display light as after power-on.':
+      'Pointez une légende pour trouver sa commande sur le dessin. Choisissez les couleurs de l\'éclairage, la luminosité de l\'écran et si le mini-stick déplace le pointeur. En mode combat, les boutons s\'allument en rouge et clignotent en rouge en cas de danger. Quand E.D.N.A. libère le X52, ses boutons et son écran s\'allument comme après la mise sous tension.',
+  'Ministick as mouse': 'Mini-stick comme souris',
+  'Display': 'Écran',
+  'No access': 'Pas d\'accès',
+  'Ministick not found': 'Mini-stick introuvable',
+  'Fire button': 'Bouton de tir',
+  'Button A': 'Bouton A',
+  'Button B': 'Bouton B',
+  'Button D': 'Bouton D',
+  'Button E': 'Bouton E',
+  'POV hat 2': 'Chapeau chinois 2',
+  'Toggles T1 and T2': 'Interrupteurs T1 et T2',
+  'Toggles T3 and T4': 'Interrupteurs T3 et T4',
+  'Toggles T5 and T6': 'Interrupteurs T5 et T6',
+  'Clutch button (i)': 'Bouton d\'embrayage (i)',
+  'Amber': 'Ambre',
+  'Red': 'Rouge',
+  'Lights of the throttle scale': 'Éclairage de la graduation des gaz',
+  'Drawing of the X52 Pro': 'Dessin du X52 Pro',
+  'Devices on this computer which E.D.N.A. uses besides the screen, such as a Logitech X52 Pro.':
+      'Les périphériques de cet ordinateur qu\'E.D.N.A. utilise en plus de l\'écran, comme un Logitech X52 Pro.',
+  'Sorry: E.D.N.A. can control the X52 on Linux only.':
+      'Désolé : E.D.N.A. ne peut piloter le X52 que sous Linux.',
+  'Connect to Elite Dangerous': 'Connecter à Elite Dangerous',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
+      'E.D.N.A. pilote le X52 pendant que vous jouez : son écran affiche le système stellaire et les changements de vaisseau, ses boutons s\'allument en rouge en mode combat et clignotent lors des alertes, et son éclairage est celui que vous choisissez.',
 };

@@ -483,7 +483,7 @@ final class OrreryScene extends CustomPainter {
         origin?.labelStyle ??
         const TextStyle(
           fontFamily: EdnaTheme.fontFamily,
-          fontSize: 12,
+          fontSize: EdnaTheme.fontSmall,
           fontWeight: FontWeight.w500,
           shadows: [Shadow(blurRadius: 4, color: Colors.black)],
         );
@@ -497,7 +497,11 @@ final class OrreryScene extends CustomPainter {
       text: TextSpan(
         text: label,
         style: style.copyWith(
-          fontSize: lerpDouble(style.fontSize, active ? 14 : 12, progress),
+          fontSize: lerpDouble(
+            style.fontSize,
+            active ? EdnaTheme.fontBody : EdnaTheme.fontSmall,
+            progress,
+          ),
           fontWeight: active ? FontWeight.bold : null,
           color: color.withValues(alpha: color.a * opacity),
         ),

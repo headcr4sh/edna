@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
@@ -1016,7 +1017,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xfff3dfb6),
-                          fontSize: 14,
+                          fontSize: EdnaTheme.fontBody,
                           shadows: [
                             Shadow(blurRadius: 4, color: Color(0xff000000)),
                           ],

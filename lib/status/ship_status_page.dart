@@ -1,10 +1,10 @@
+import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show pageRequest;
-import 'package:material_ui/material_ui.dart';
 import 'package:edna/ship/loadout_panel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:edna/l10n/tr.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ShipStatusPage extends StatefulWidget {
   const ShipStatusPage({super.key});
@@ -32,15 +32,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
           ),
           const SizedBox(width: 14),
           Expanded(
-            child: Text(
-              title.toUpperCase(),
-              style: const TextStyle(
-                color: EdnaTheme.textHighEmphasis,
-                fontSize: 13,
-                letterSpacing: 1.1,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            child: Text(title.toUpperCase(), style: EdnaTheme.panelHeading),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -52,7 +44,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               '$count',
               style: TextStyle(
                 color: EdnaTheme.orange,
-                fontSize: 14,
+                fontSize: EdnaTheme.fontBody,
                 fontWeight: FontWeight.bold,
                 fontFamily: 'monospace',
               ),
@@ -78,7 +70,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: EdnaTheme.textMediumEmphasis,
-              fontSize: 12,
+              fontSize: EdnaTheme.fontSmall,
               letterSpacing: 1.0,
             ),
           ),
@@ -91,7 +83,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: EdnaTheme.orange,
-                fontSize: 13,
+                fontSize: EdnaTheme.fontBody,
                 fontWeight: FontWeight.bold,
                 fontFamily: 'monospace',
               ),
@@ -144,19 +136,19 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                     currentSystem,
                     Icons.public,
                   ),
-                  EdnaTheme.rowDivider,
+                  EdnaTheme.rowGap,
                   _buildTelemetryItem(
                     tr('Docking Status'),
                     isDocked ? tr('DOCKED') : tr('UNDOCKED'),
                     isDocked ? Icons.anchor : Icons.flight_takeoff,
                   ),
-                  EdnaTheme.rowDivider,
+                  EdnaTheme.rowGap,
                   _buildTelemetryItem(
                     tr('Station / Body'),
                     currentStation,
                     Icons.business,
                   ),
-                  EdnaTheme.rowDivider,
+                  EdnaTheme.rowGap,
                   InkWell(
                     key: const ValueKey('status-wing'),
                     // The wing page exists while in a wing only.
@@ -194,7 +186,7 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                         tr('NO BACKPACK OR MATERIAL DATA RECEIVED YET.'),
                         style: TextStyle(
                           color: EdnaTheme.textDisabled,
-                          fontSize: 12,
+                          fontSize: EdnaTheme.fontSmall,
                         ),
                       ),
                     )
@@ -204,19 +196,19 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
                       materials.items?.length ?? 0,
                       Icons.category,
                     ),
-                    EdnaTheme.rowDivider,
+                    EdnaTheme.rowGap,
                     _buildMaterialRow(
                       tr('Engineering Components'),
                       materials.components?.length ?? 0,
                       Icons.build,
                     ),
-                    EdnaTheme.rowDivider,
+                    EdnaTheme.rowGap,
                     _buildMaterialRow(
                       tr('Consumables & Cell Packs'),
                       materials.consumables?.length ?? 0,
                       Icons.battery_charging_full,
                     ),
-                    EdnaTheme.rowDivider,
+                    EdnaTheme.rowGap,
                     _buildMaterialRow(
                       tr('Encoded Data Logs'),
                       materials.data?.length ?? 0,

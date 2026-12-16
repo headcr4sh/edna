@@ -78,7 +78,7 @@ class BioSignalDetails extends StatelessWidget {
                 }),
                 style: TextStyle(
                   color: b.analysed >= b.bio ? EdnaTheme.ok : EdnaTheme.orange,
-                  fontSize: 12,
+                  fontSize: EdnaTheme.fontSmall,
                 ),
               ),
               Text(
@@ -90,7 +90,7 @@ class BioSignalDetails extends StatelessWidget {
                   color: b.codexScanned >= b.bio
                       ? EdnaTheme.ok
                       : EdnaTheme.orange,
-                  fontSize: 12,
+                  fontSize: EdnaTheme.fontSmall,
                 ),
               ),
             ],

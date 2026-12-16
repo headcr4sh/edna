@@ -128,7 +128,7 @@ class CentreDeltaChip extends StatelessWidget {
         '$symbol $amount',
         style: TextStyle(
           fontFamily: EdnaTheme.fontFamily,
-          fontSize: 12,
+          fontSize: EdnaTheme.fontSmall,
           color: color,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),

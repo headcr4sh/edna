@@ -22,7 +22,7 @@ const _bodyPadding = 6.0;
 const _glyphScale = 1.5;
 const _labelGap = 6.0;
 const _bodyLabelStyle = TextStyle(
-  fontSize: 11,
+  fontSize: EdnaTheme.fontSmall,
   shadows: [Shadow(color: EdnaTheme.panelBg, blurRadius: 3)],
 );
 

@@ -1,7 +1,9 @@
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A framed block of a page, with an optional orange [title].
+/// A block of a page - a square, lit tile - with an optional [title], see
+/// [EdnaHeading].
 ///
 /// A [Material], not a coloured box: list tiles in it show their ink - in a
 /// coloured box they assert.
@@ -30,6 +32,9 @@ class EdnaPanel extends StatelessWidget {
     child: Material(
       color: EdnaTheme.panelBg.withValues(alpha: 0.78),
       shape: EdnaTheme.panelShape(),
+      // The glow of the tile behind what is on it, not over it: painted over
+      // children with layers of their own, it comes apart into bands.
+      borderOnForeground: false,
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -64,28 +69,5 @@ class EdnaPanel extends StatelessWidget {
     ),
   );
 
-  // A heading for screen readers, which can jump from one to the next. As
-  // the game heads its tiles: in capitals, over a thin rule.
-  Widget _heading(final String title) => Semantics(
-    header: true,
-    child: Container(
-      padding: const EdgeInsets.only(bottom: 4),
-      decoration: BoxDecoration(border: EdnaTheme.headingUnderline),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title.toUpperCase(),
-              style: TextStyle(
-                fontFamily: EdnaTheme.fontFamily,
-                color: EdnaTheme.orange,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ),
-          ?trailing,
-        ],
-      ),
-    ),
-  );
+  Widget _heading(final String title) => EdnaHeading(title, trailing: trailing);
 }

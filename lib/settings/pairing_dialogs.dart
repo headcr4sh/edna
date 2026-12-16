@@ -142,23 +142,25 @@ String describePin(final ClientDisplay display) {
   return '$title › ${tr(item.label)}';
 }
 
-/// Chooses what the paired client [clientId] shows, see [ClientDisplay]: the
-/// whole app, one section or one page, and how its screen is held. Takes
-/// effect at once, also on the client if it is connected.
+/// Every choice of pages a client can show, see [ClientDisplay]: the whole
+/// app, then per section the section - if it has more than one page - and
+/// each of its pages.
+List<ClientDisplay> get clientDisplayChoices => [
+  ClientDisplay.standard,
+  for (final section in NavSection.values) ...[
+    if (navItems[section]!.length > 1) ClientDisplay(section: section),
+    for (final item in navItems[section]!) ClientDisplay(page: item.page),
+  ],
+];
+
+/// Suggests what the paired client [clientId] shows, see [ClientDisplay]:
+/// the whole app, one section or one page. Told at once if the client is
+/// connected, else when it connects; the client may choose otherwise in its
+/// preferences.
 class ClientDisplayDialog extends StatelessWidget {
   const ClientDisplayDialog({super.key, required this.clientId});
 
   final String clientId;
-
-  /// Every choice of pages: the whole app, then per section the section -
-  /// if it has more than one page - and each of its pages.
-  static List<ClientDisplay> get _pins => [
-    ClientDisplay.standard,
-    for (final section in NavSection.values) ...[
-      if (navItems[section]!.length > 1) ClientDisplay(section: section),
-      for (final item in navItems[section]!) ClientDisplay(page: item.page),
-    ],
-  ];
 
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
@@ -168,10 +170,6 @@ class ClientDisplayDialog extends StatelessWidget {
           .where((final c) => c.id == clientId)
           .firstOrNull;
       if (client == null) return const SizedBox.shrink();
-      final display = client.display;
-      void choose(final ClientDisplay chosen) =>
-          EdnaTrust().setClientDisplay(clientId, chosen);
-      final pin = ClientDisplay(section: display.section, page: display.page);
       return AlertDialog(
         title: Text(client.name),
         content: SingleChildScrollView(
@@ -183,9 +181,9 @@ class ClientDisplayDialog extends StatelessWidget {
               DropdownButton<ClientDisplay>(
                 key: const ValueKey('client-pin'),
                 isExpanded: true,
-                value: pin,
+                value: client.display,
                 items: [
-                  for (final option in _pins)
+                  for (final option in clientDisplayChoices)
                     DropdownMenuItem(
                       value: option,
                       child: Text(
@@ -195,14 +193,9 @@ class ClientDisplayDialog extends StatelessWidget {
                     ),
                 ],
                 onChanged: (final chosen) {
-                  if (chosen == null) return;
-                  choose(
-                    ClientDisplay(
-                      section: chosen.section,
-                      page: chosen.page,
-                      orientation: display.orientation,
-                    ),
-                  );
+                  if (chosen != null) {
+                    EdnaTrust().setClientDisplay(clientId, chosen);
+                  }
                 },
               ),
               const SizedBox(height: 8),
@@ -214,37 +207,11 @@ class ClientDisplayDialog extends StatelessWidget {
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              const SizedBox(height: 16),
-              Text(tr('Screen orientation')),
-              const SizedBox(height: 8),
-              SegmentedButton<ClientOrientation>(
-                key: const ValueKey('client-orientation'),
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: ClientOrientation.auto,
-                    label: Text(tr('Device decides')),
-                  ),
-                  ButtonSegment(
-                    value: ClientOrientation.portrait,
-                    icon: const Icon(Icons.stay_current_portrait),
-                    label: Text(tr('Portrait')),
-                  ),
-                  ButtonSegment(
-                    value: ClientOrientation.landscape,
-                    icon: const Icon(Icons.stay_current_landscape),
-                    label: Text(tr('Landscape')),
-                  ),
-                ],
-                selected: {display.orientation},
-                onSelectionChanged: (final chosen) =>
-                    choose(display.withOrientation(chosen.single)),
-              ),
               const SizedBox(height: 8),
               Text(
                 tr(
-                  'Phones and tablets hold their screen this way; browsers '
-                  'only in fullscreen, desktop windows not at all.',
+                  'The device follows this choice and can choose otherwise '
+                  'in its own preferences.',
                 ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -919,7 +886,10 @@ class LinkBadge extends StatelessWidget {
         else
           Icon(Icons.circle, size: 10, color: color),
         const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: color, fontSize: 12)),
+        Text(
+          label,
+          style: TextStyle(color: color, fontSize: EdnaTheme.fontSmall),
+        ),
       ],
     );
   }

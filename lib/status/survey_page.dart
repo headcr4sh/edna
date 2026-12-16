@@ -21,6 +21,7 @@ import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/animated_order_column.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The exploration helper: what to do next in the current system - honk,
@@ -292,7 +293,7 @@ String _ls(final double? ls) =>
 const _progressDiameter = 88.0;
 
 /// The values of the survey: a readout, in the lettering of numbers.
-final _progressValueStyle = EdnaTheme.numbers(fontSize: 22);
+final _progressValueStyle = EdnaTheme.numbers(fontSize: EdnaTheme.fontTitle);
 
 /// Whole-system estimates while the FSS survey is still in progress.
 class _BodyPredictions extends StatelessWidget {
@@ -334,7 +335,7 @@ class _BodyPredictions extends StatelessWidget {
                       label,
                       softWrap: false,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: EdnaTheme.fontBody,
                         height: 1.1,
                         shadows: shadows,
                       ),
@@ -343,7 +344,7 @@ class _BodyPredictions extends StatelessWidget {
                       '${formatDecimal(score * 100, digits: 1)}%',
                       softWrap: false,
                       style: EdnaTheme.numbers(
-                        fontSize: 15,
+                        fontSize: EdnaTheme.fontLarge,
                         color: score >= strong
                             ? EdnaTheme.ok
                             : score >= highlighted
@@ -552,7 +553,7 @@ class _ProgressRing extends StatelessWidget {
                   key: ValueKey(countKey),
                   semanticsLabel: semantics,
                   style: _progressValueStyle.copyWith(
-                    fontSize: 18,
+                    fontSize: EdnaTheme.fontLarge,
                     color: color,
                     height: 1.1,
                   ),
@@ -563,7 +564,10 @@ class _ProgressRing extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     label,
-                    style: const TextStyle(fontSize: 11, height: 1.1),
+                    style: const TextStyle(
+                      fontSize: EdnaTheme.fontSmall,
+                      height: 1.1,
+                    ),
                   ),
                 ),
               ),
@@ -807,35 +811,24 @@ class _OverlayHeading extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    child: Container(
-      padding: const EdgeInsets.only(bottom: 4, right: 4),
-      decoration: BoxDecoration(border: EdnaTheme.headingUnderline),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        runSpacing: 2,
-        children: [
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: trailing == null ? 0 : 8),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                title.toUpperCase(),
-                softWrap: false,
-                style: TextStyle(
-                  fontFamily: EdnaTheme.fontFamily,
-                  letterSpacing: .8,
-                  color: EdnaTheme.orange,
-                ),
-              ),
-            ),
-          ),
-          if (trailing case final controls?)
-            FittedBox(fit: BoxFit.scaleDown, child: controls),
-        ],
-      ),
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.only(bottom: 4, right: 4),
+    // Separate the fixed heading from rows scrolling over the map.
+    decoration: BoxDecoration(
+      border: Border(bottom: EdnaTheme.frameSide(color: EdnaTheme.headingRule)),
+    ),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 2,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.only(end: trailing == null ? 0 : 8),
+          child: FittedBox(fit: BoxFit.scaleDown, child: EdnaHeading(title)),
+        ),
+        if (trailing case final controls?)
+          FittedBox(fit: BoxFit.scaleDown, child: controls),
+      ],
     ),
   );
 }
@@ -887,7 +880,7 @@ class _TargetsState extends State<_Targets> {
                     ? formatNumber(rows.length)
                     : '${widget.count} / ${rows.length}',
                 style: EdnaTheme.numbers(
-                  fontSize: 14,
+                  fontSize: EdnaTheme.fontBody,
                   color: widget.count == rows.length
                       ? EdnaTheme.ok
                       : EdnaTheme.orange,
@@ -961,7 +954,10 @@ List<Widget> _interestingRows(
   final typeStyle = Theme.of(
     context,
   ).textTheme.bodySmall!.copyWith(color: EdnaTheme.textMediumEmphasis);
-  final numberStyle = EdnaTheme.numbers(fontSize: 14, color: EdnaTheme.orange);
+  final numberStyle = EdnaTheme.numbers(
+    fontSize: EdnaTheme.fontBody,
+    color: EdnaTheme.orange,
+  );
   final painter = TextPainter(
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),

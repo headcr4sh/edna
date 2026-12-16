@@ -1,4 +1,4 @@
-import 'package:edna/network/client_display.dart' show clientDisplay;
+import 'package:edna/network/client_display.dart' show followServerDisplay;
 import 'package:edna/l10n/tr.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -283,7 +283,7 @@ class WebClientConnection extends ChangeNotifier
     }
     final display = ClientDisplayMessage.tryDecode(message);
     if (display != null) {
-      clientDisplay.value = display.display;
+      followServerDisplay(display.display);
       return;
     }
     final state = GameStateMessage.tryDecode(message);

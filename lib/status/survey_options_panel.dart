@@ -7,6 +7,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/survey_tags.dart' show CuriosityText;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_shapes.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/hud_row.dart';
 import 'package:edna/widgets/hud_toggle.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -182,14 +183,7 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
                       _Submenu.curiosities => Icons.auto_awesome,
                     }, size: 20),
                   ),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleSmall,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                Expanded(child: EdnaHeading(title)),
                 if (main)
                   IconButton(
                     tooltip: tr('Reset to defaults'),
@@ -205,7 +199,7 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
                 ),
               ],
             ),
-            EdnaTheme.rowDivider,
+            EdnaTheme.rowGap,
             Flexible(
               child: SingleChildScrollView(
                 key: ValueKey(submenu),
@@ -259,7 +253,7 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
             _ => null,
           },
         ),
-      EdnaTheme.rowDivider,
+      EdnaTheme.rowGap,
       _row(
         tr('Astronomical curiosities'),
         Icons.auto_awesome,
@@ -407,7 +401,9 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
                           if (description != null && active)
                             Text(
                               description,
-                              style: const TextStyle(fontSize: 11),
+                              style: const TextStyle(
+                                fontSize: EdnaTheme.fontSmall,
+                              ),
                             ),
                         ],
                       ),
@@ -540,7 +536,10 @@ class _LimitState extends State<_Limit> {
             ),
             onTapOutside: (_) => _focus.unfocus(),
             textAlign: TextAlign.end,
-            style: EdnaTheme.numbers(fontSize: 14, color: EdnaTheme.orange),
+            style: EdnaTheme.numbers(
+              fontSize: EdnaTheme.fontBody,
+              color: EdnaTheme.orange,
+            ),
             decoration: InputDecoration(
               isDense: true,
               errorText: _invalid ? tr('Invalid value') : null,
@@ -559,7 +558,10 @@ class _LimitState extends State<_Limit> {
       const SizedBox(width: 4),
       SizedBox(
         width: 24,
-        child: Text(widget.unit, style: const TextStyle(fontSize: 12)),
+        child: Text(
+          widget.unit,
+          style: const TextStyle(fontSize: EdnaTheme.fontSmall),
+        ),
       ),
     ],
   );

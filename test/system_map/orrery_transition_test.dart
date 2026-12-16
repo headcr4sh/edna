@@ -301,7 +301,7 @@ void main() {
       expect(find.text('123 Mt'), findsOneWidget);
       expect(find.text('Inner radius'), findsOneWidget);
       expect(find.text('Outer radius'), findsOneWidget);
-      expect(find.text('Physical properties'), findsNothing);
+      expect(find.text('PHYSICAL PROPERTIES'), findsNothing);
       final rect = tester.getRect(details);
       expect(rect.centerRight, const Offset(1280, 360));
       expect(rect.height, lessThan(350));
@@ -350,7 +350,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(_scene(tester).selectedRing, isNull);
       expect(_scene(tester).selected?.body.name, 'Test 1');
-      expect(find.text('Physical properties'), findsOneWidget);
+      expect(find.text('PHYSICAL PROPERTIES'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
       expect(_scene(tester).selected, isNull);

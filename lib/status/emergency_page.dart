@@ -7,6 +7,7 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/ship/ship_fuel.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -734,13 +735,7 @@ class _ServiceCardState extends State<_ServiceCard> {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  Text(
-                    tr('Call them when').toUpperCase(),
-                    style: text.labelSmall?.copyWith(
-                      color: EdnaTheme.label,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
+                  EdnaHeading(tr('Call them when'), level: HeadingLevel.sub),
                   const SizedBox(height: 6),
                   for (final line in s.callWhen)
                     Padding(
@@ -825,7 +820,10 @@ class _ServiceCardState extends State<_ServiceCard> {
         Icon(icon, size: 14, color: color),
         const SizedBox(width: 6),
         Flexible(
-          child: Text(label, style: TextStyle(color: color, fontSize: 12)),
+          child: Text(
+            label,
+            style: TextStyle(color: color, fontSize: EdnaTheme.fontSmall),
+          ),
         ),
       ],
     );
@@ -856,14 +854,11 @@ class _ServiceCardState extends State<_ServiceCard> {
       key: ValueKey('emergency-logo-${s.id.name}'),
       width: size,
       height: size,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Image(
-          image: logo,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, _, _) => badge,
-        ),
+      child: Image(
+        image: logo,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => badge,
       ),
     );
   }

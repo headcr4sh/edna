@@ -1,6 +1,8 @@
 import 'package:edna/galaxy_map/flight_history.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 class FlightHistoryOptions extends StatelessWidget {
@@ -73,7 +75,7 @@ class FlightHistoryOptions extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(tr('From'), style: theme.titleSmall)),
+            Expanded(child: EdnaHeading(tr('From'), level: HeadingLevel.sub)),
             Text(zone, style: theme.bodySmall),
           ],
         ),
@@ -96,8 +98,8 @@ class FlightHistoryOptions extends StatelessWidget {
             exact(start: true),
           ],
         ),
-        const Divider(),
-        Text(tr('To'), style: theme.titleSmall),
+        EdnaTheme.blockGap,
+        EdnaHeading(tr('To'), level: HeadingLevel.sub),
         Wrap(
           spacing: 6,
           children: [

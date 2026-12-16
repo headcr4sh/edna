@@ -2,6 +2,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/materials/locker_tracker.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
@@ -105,14 +106,7 @@ class _LockerViewState extends State<LockerView> {
           if (stacks.any((s) => s.category == cat)) ...[
             Padding(
               padding: const EdgeInsets.only(top: 12, bottom: 4),
-              child: Text(
-                lockerCategoryTitle(cat).toUpperCase(),
-                style: TextStyle(
-                  color: EdnaTheme.orange,
-                  letterSpacing: 1,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: EdnaHeading(lockerCategoryTitle(cat)),
             ),
             for (final s in stacks.where((s) => s.category == cat))
               Padding(

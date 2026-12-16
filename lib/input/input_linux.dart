@@ -59,6 +59,9 @@ const int _evSyn = 0x00;
 const int _evKey = 0x01;
 const int _evRel = 0x02;
 const int _synReport = 0x00;
+const int _relX = 0x00;
+const int _relY = 0x01;
+const int _relWheel = 0x08;
 const int _keyReleased = 0;
 const int _keyPressed = 1;
 
@@ -274,6 +277,26 @@ final class UinputDevice {
 
   @override
   String toString() => 'UinputDevice($name, ${_keyCodes.length} keys)';
+
+  /// Moves the pointer by [dx] and [dy]: for a device with the axes of a
+  /// mouse, see [LinuxKeyCodes.mouseAxes].
+  void moveBy(final int dx, final int dy) {
+    if (!isOpen || (dx == 0 && dy == 0)) return;
+    _write(<_RawEvent>[
+      if (dx != 0) (type: _evRel, code: _relX, value: dx),
+      if (dy != 0) (type: _evRel, code: _relY, value: dy),
+      (type: _evSyn, code: _synReport, value: 0),
+    ]);
+  }
+
+  /// Turns the wheel by [steps]: up if positive.
+  void scroll(final int steps) {
+    if (!isOpen || steps == 0) return;
+    _write(<_RawEvent>[
+      (type: _evRel, code: _relWheel, value: steps),
+      (type: _evSyn, code: _synReport, value: 0),
+    ]);
+  }
 
   void _emit(final int keyCode, final int value) {
     if (!isOpen) {
