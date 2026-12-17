@@ -459,8 +459,8 @@ const Map<String, String> esSettings = {
       'E.D.N.A. controla el X52 mientras juegas: su pantalla muestra el sistema estelar y los cambios de nave, su reloj la hora tal como la muestra E.D.N.A. (la del juego o la de este dispositivo), sus botones se iluminan en rojo en modo combate y parpadean con las alertas, y su iluminación es la que elijas.',
   'Hardware': 'Hardware',
   'HOTAS & Lighting': 'HOTAS e iluminación',
-  'Devices on this computer which E.D.N.A. uses besides the screen: a Logitech X52 Pro, the lights of Razer devices.':
-      'Dispositivos de este ordenador que E.D.N.A. usa además de la pantalla: un Logitech X52 Pro, la iluminación de los dispositivos Razer.',
+  'Devices on this computer which E.D.N.A. uses besides the screen: a Logitech X52 Pro, the lights of Razer devices and of QMK keyboards.':
+      'Dispositivos de este ordenador que E.D.N.A. usa además de la pantalla: un Logitech X52 Pro, la iluminación de los dispositivos Razer y de los teclados QMK.',
   'Light Razer devices': 'Iluminar dispositivos Razer',
   'E.D.N.A. lights your Razer devices in the colour of the HUD, flashes them red in danger, as the X52, and lets them breathe in the colours of hyperspace during a jump. Devices without breathing stay in the first of these colours. Their own lighting cannot be read: when this is turned off, they keep the colour of the HUD.':
       'E.D.N.A. ilumina tus dispositivos Razer del color del HUD, los hace parpadear en rojo ante el peligro, como el X52, y los hace respirar en los colores del hiperespacio durante un salto. Los dispositivos sin efecto de respiración se quedan en el primero de esos colores. Su propia iluminación no se puede leer: al desactivar esto, conservan el color del HUD.',
@@ -490,4 +490,27 @@ const Map<String, String> esSettings = {
       'Synapse ilumina a la vez todos los dispositivos de un tipo y no dice cuáles están conectados: desactiva los tipos que E.D.N.A. debe dejar en paz.',
   'Razer Synapse does not answer. Install it with Chroma Connect, which brings the Chroma SDK, and keep it running.':
       'Razer Synapse no responde. Instálalo con Chroma Connect, que trae el Chroma SDK, y mantenlo en marcha.',
+  'Backlight': 'Retroiluminación',
+  'Underglow': 'Iluminación inferior',
+  'RGB matrix': 'Matriz RGB',
+  'LED matrix': 'Matriz LED',
+  'Lights under the keys in one colour: E.D.N.A. sets how bright they are.':
+      'Luces bajo las teclas de un solo color: E.D.N.A. ajusta su brillo.',
+  'A strip of coloured lights, often under the keyboard.':
+      'Una tira de luces de colores, a menudo bajo el teclado.',
+  'A coloured light under every key: E.D.N.A. lights them all in one colour.':
+      'Una luz de color bajo cada tecla: E.D.N.A. las ilumina todas del mismo color.',
+  'A light for every key in one colour: E.D.N.A. sets how bright they are.':
+      'Una luz por tecla de un solo color: E.D.N.A. ajusta su brillo.',
+  'Lit through Razer Synapse.': 'Iluminado a través de Razer Synapse.',
+  'Sorry: E.D.N.A. can light QMK keyboards on Linux only.':
+      'Lo sentimos: E.D.N.A. solo puede iluminar teclados QMK en Linux.',
+  'Light QMK keyboards': 'Iluminar teclados QMK',
+  'E.D.N.A. lights your keyboards with QMK and VIA in the colour of the HUD, flashes them red in danger, as the X52, and lets them breathe in the colours of hyperspace during a jump. Lights in one colour only get brighter and darker. Nothing is saved on the keyboard: when this is turned off, it gets its own lighting back.':
+      'E.D.N.A. ilumina tus teclados con QMK y VIA del color del HUD, los hace parpadear en rojo en peligro, como el X52, y los hace respirar con los colores del hiperespacio durante un salto. Las luces de un solo color solo se vuelven más claras y más oscuras. No se guarda nada en el teclado: al desactivar esto, recupera su propia iluminación.',
+  'Lit through VIA.': 'Iluminado a través de VIA.',
+  'No keyboard with VIA found. E.D.N.A. lights keyboards whose QMK firmware has VIA turned on, as the VIA app does.':
+      'No se encontró ningún teclado con VIA. E.D.N.A. ilumina los teclados cuyo firmware QMK tiene VIA activado, como hace la aplicación VIA.',
+  'E.D.N.A. may not write to the keyboard. Let the user at the computer write to it with a udev rule:':
+      'E.D.N.A. no puede escribir en el teclado. Permíteselo al usuario del ordenador con una regla de udev:',
 };

@@ -218,6 +218,14 @@
   source: Razer Chroma SDK (https://assets.razerzone.com/dev_portal/REST/html/index.html): the REST API Razer Synapse serves on the player's computer - its session, heartbeat, the static effect and the kinds of devices
   author: Razer, Inc.
   license: E.D.N.A. uses the API only, no code of Razer; Razer Chroma is a trademark of Razer, Inc.
+- filename: (no file) lib/input/qmk_via.dart (the lights of keyboards with QMK and VIA, Preferences > Hardware > QMK, see doc/qmk-via.md)
+  source: QMK Firmware (https://qmk.fm, https://github.com/qmk/qmk_firmware): the protocol of VIA as quantum/via.h and quantum/via.c define it - the raw HID interface (usage page 0xFF60, usage 0x61) and its 32-byte reports, the commands to get the protocol version and to get and set values, the channels of Backlight, RGB Light, RGB Matrix and LED Matrix, and their values brightness, effect and colour
+  author: The QMK contributors
+  license: GPL-2.0-or-later; E.D.N.A. uses the protocol only, no code of QMK
+- filename: (no file) lib/input/qmk_via.dart (Preferences > Hardware > QMK)
+  source: VIA (https://caniusevia.com, https://github.com/the-via/app): the configurator whose protocol E.D.N.A. speaks, and the names it gives the light groups (Backlight, Underglow, RGB Matrix, LED Matrix)
+  author: The VIA team
+  license: GPL-3.0; E.D.N.A. uses no code of VIA
 - filename: (no file) lib/telemetry/telemetry.dart (Preferences > Telemetry, see doc/opentelemetry.md)
   source: OpenTelemetry (https://opentelemetry.io): the OpenTelemetry Protocol (OTLP, https://github.com/open-telemetry/opentelemetry-proto), its environment variables and its semantic conventions
   author: The OpenTelemetry Authors, a project of the Cloud Native Computing Foundation

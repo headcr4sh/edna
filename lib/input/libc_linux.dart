@@ -7,7 +7,7 @@ import 'package:ffi/ffi.dart' show Utf8;
 /// Only meaningful directly after a call which reported failure.
 int libcErrno() => Libc.errnoLocation().value;
 
-/// The libc functions E.D.N.A. calls on Linux (uinput, the X52 over usbfs),
+/// The libc functions E.D.N.A. calls on Linux (uinput, the X52 over usbfs, hidraw),
 /// resolved lazily on first use.
 abstract final class Libc {
   static final ffi.DynamicLibrary _process = ffi.DynamicLibrary.process();
@@ -44,6 +44,14 @@ abstract final class Libc {
         ffi.IntPtr Function(ffi.Int32, ffi.Pointer<ffi.Uint8>, ffi.Size),
         int Function(int, ffi.Pointer<ffi.Uint8>, int)
       >('write');
+
+  /// `ssize_t read(int fd, void *buffer, size_t count)`
+  static final int Function(int fd, ffi.Pointer<ffi.Uint8> buffer, int count)
+  read = _process
+      .lookupFunction<
+        ffi.IntPtr Function(ffi.Int32, ffi.Pointer<ffi.Uint8>, ffi.Size),
+        int Function(int, ffi.Pointer<ffi.Uint8>, int)
+      >('read');
 
   /// `int close(int fd)`
   static final int Function(int fd) close = _process

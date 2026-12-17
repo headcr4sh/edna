@@ -136,6 +136,7 @@ void main() {
       'SRV',
       'Logitech X52 Pro',
       'Razer Chroma',
+      'QMK',
       'OpenTelemetry',
       'OTLP/HTTP',
     };

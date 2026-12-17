@@ -35,6 +35,8 @@ const _inputX52MouseKey = 'input.x52Mouse';
 const _inputX52PinkieShiftKey = 'input.x52PinkieShift';
 const _razerChromaKey = 'hardware.razerChroma';
 const _razerChromaOffKey = 'hardware.razerChromaOff';
+const _qmkLightsKey = 'hardware.qmkLights';
+const _qmkLightsOffKey = 'hardware.qmkLightsOff';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
 const _screenshotJpegQualityKey = 'camera.screenshotJpegQuality';
@@ -93,6 +95,8 @@ const settingsPreferenceKeys = {
   _inputX52DisplayKey,
   _razerChromaKey,
   _razerChromaOffKey,
+  _qmkLightsKey,
+  _qmkLightsOffKey,
   _inputX52ColoursKey,
   _inputX52BrightnessKey,
   _inputX52BacklightTimeoutKey,
@@ -1160,7 +1164,7 @@ class EdnaAppSettings with ChangeNotifier {
   }
 
   /// Whether a server instance lights the Razer Chroma devices of this
-  /// computer, see `RazerChroma`. Off until the player turns it on.
+  /// computer, see `DeviceLights`. Off until the player turns it on.
   bool get razerChroma =>
       _isInitialized && (_preferences.getBool(_razerChromaKey) ?? false);
 
@@ -1176,6 +1180,25 @@ class EdnaAppSettings with ChangeNotifier {
 
   set razerChromaOff(final Set<String> devices) =>
       _saveList(_razerChromaOffKey, devices);
+
+  /// Whether a server instance lights the keyboards with QMK and VIA of this
+  /// computer, see `DeviceLights.qmk`. Off until the player turns it on.
+  bool get qmkLights =>
+      _isInitialized && (_preferences.getBool(_qmkLightsKey) ?? false);
+
+  set qmkLights(final bool enabled) {
+    if (!_isInitialized || enabled == qmkLights) return;
+    _save([_preferences.setBool(_qmkLightsKey, enabled)]);
+  }
+
+  /// The light groups of keyboards (`QmkLights.id`) which E.D.N.A. leaves
+  /// alone.
+  Set<String> get qmkLightsOff => _isInitialized
+      ? {...?_preferences.getStringList(_qmkLightsOffKey)}
+      : const {};
+
+  set qmkLightsOff(final Set<String> groups) =>
+      _saveList(_qmkLightsOffKey, groups);
 
   void setX52Mouse(final X52Mode mode, final bool enabled) {
     if (!_isInitialized || enabled == x52Mouse(mode)) return;

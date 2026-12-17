@@ -46,7 +46,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:edna/help/third_party.dart' show ThirdPartyCredit, dataServices;
 import 'package:edna/input/x52_display.dart'
     show X52Display, X52Status, x52UdevRule;
-import 'package:edna/input/razer_chroma.dart' show RazerChroma, RazerStatus;
+import 'package:edna/input/device_lights.dart'
+    show DeviceLights, LightDevice, LightStatus;
+import 'package:edna/input/qmk_via.dart' show QmkLights;
 import 'package:edna/settings/preference_widgets.dart';
 import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
 import 'package:edna/secrets/secrets.dart' show Secrets;
@@ -116,7 +118,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _settings = EdnaAppSettings();
   final _playerJournal = PlayerJournal();
 
-  /// The page shown of the hardware category: X52 or Razer Chroma.
+  /// The page shown of the hardware category: X52, Razer Chroma or QMK.
   int _hardwareTab = 0;
 
   /// Whether Razer devices are lit through Synapse, see `RazerChromaSdk`.
@@ -199,7 +201,8 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: tr('HOTAS & Lighting'),
               explanation: tr(
                 'Devices on this computer which E.D.N.A. uses besides the '
-                'screen: a Logitech X52 Pro, the lights of Razer devices.',
+                'screen: a Logitech X52 Pro, the lights of Razer devices and '
+                'of QMK keyboards.',
               ),
               body: _hardwarePages,
             ),
@@ -1572,6 +1575,7 @@ class _SettingsPageState extends State<SettingsPage> {
             for (final (id, panels) in [
               ('x52', _x52Panels),
               ('razer', _razerPanels),
+              ('qmk', _qmkPanels),
             ])
               SingleChildScrollView(
                 key: PageStorageKey('prefs-list-hardware-$id'),
@@ -1599,6 +1603,11 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.light_outlined,
             label: 'Razer Chroma',
           ),
+          HudTab(
+            key: ValueKey('hardware-tab-qmk'),
+            icon: Icons.keyboard_outlined,
+            label: 'QMK',
+          ),
         ],
       ),
     ],
@@ -1608,7 +1617,7 @@ class _SettingsPageState extends State<SettingsPage> {
     PreferenceGroup(
       title: 'Razer Chroma',
       children: [
-        if (!RazerChroma.supported)
+        if (!DeviceLights.razer.supported)
           _SettingTile(
             key: const ValueKey('razer-linux-only'),
             leading: const Icon(Icons.info_outline),
@@ -1651,18 +1660,40 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           if (_settings.razerChroma)
             ListenableBuilder(
-              listenable: RazerChroma.instance,
-              builder: (final context, _) =>
-                  _RazerState(chroma: RazerChroma.instance),
+              listenable: DeviceLights.razer,
+              builder: (final context, _) => _LightsState(
+                name: 'razer',
+                lights: DeviceLights.razer,
+                ready: _windows
+                    ? tr('Lit through Razer Synapse.')
+                    : tr('Lit through the OpenRazer driver.'),
+                noDriver: _windows
+                    ? tr(
+                        'Razer Synapse does not answer. Install it with Chroma '
+                        'Connect, which brings the Chroma SDK, and keep it '
+                        'running.',
+                      )
+                    : tr(
+                        'The OpenRazer driver is not loaded. Install it as '
+                        'openrazer.github.io describes for your distribution; '
+                        'its daemon is not needed.',
+                      ),
+                notFound: tr('No Razer device with lights found.'),
+                noAccess: tr(
+                  'E.D.N.A. may not write to the Razer devices. Add the user '
+                  'at the computer to the group plugdev, then log in again:',
+                ),
+                command: (_) => r'sudo gpasswd -a "$USER" plugdev',
+              ),
             ),
         ],
       ],
     ),
-    if (RazerChroma.supported && _settings.razerChroma)
+    if (DeviceLights.razer.supported && _settings.razerChroma)
       ListenableBuilder(
-        listenable: Listenable.merge([RazerChroma.instance, _settings]),
+        listenable: Listenable.merge([DeviceLights.razer, _settings]),
         builder: (final context, _) {
-          final devices = RazerChroma.instance.devices;
+          final devices = DeviceLights.razer.devices;
           if (devices.isEmpty) return const SizedBox.shrink();
           final off = _settings.razerChromaOff;
           return PreferenceGroup(
@@ -1697,6 +1728,115 @@ class _SettingsPageState extends State<SettingsPage> {
         },
       ),
   ];
+
+  List<Widget> _qmkPanels() => [
+    PreferenceGroup(
+      title: 'QMK',
+      children: [
+        if (!DeviceLights.qmk.supported)
+          _SettingTile(
+            key: const ValueKey('qmk-linux-only'),
+            leading: const Icon(Icons.info_outline),
+            title: tr('Linux only'),
+            description: Text(
+              tr('Sorry: E.D.N.A. can light QMK keyboards on Linux only.'),
+            ),
+          )
+        else ...[
+          _SettingTile(
+            leading: const Icon(Icons.keyboard_outlined),
+            title: tr('Light QMK keyboards'),
+            description: Text(
+              tr(
+                'E.D.N.A. lights your keyboards with QMK and VIA in the colour '
+                'of the HUD, flashes them red in danger, as the X52, and lets '
+                'them breathe in the colours of hyperspace during a jump. '
+                'Lights in one colour only get brighter and darker. Nothing is '
+                'saved on the keyboard: when this is turned off, it gets its '
+                'own lighting back.',
+              ),
+            ),
+            trailing: HudToggle(
+              key: const ValueKey('qmk-lights'),
+              value: _settings.qmkLights,
+              onChanged: (final bool value) =>
+                  setState(() => _settings.qmkLights = value),
+            ),
+          ),
+          if (_settings.qmkLights)
+            ListenableBuilder(
+              listenable: DeviceLights.qmk,
+              builder: (final context, _) => _LightsState(
+                name: 'qmk',
+                lights: DeviceLights.qmk,
+                ready: tr('Lit through VIA.'),
+                noDriver: '',
+                notFound: tr(
+                  'No keyboard with VIA found. E.D.N.A. lights keyboards whose '
+                  'QMK firmware has VIA turned on, as the VIA app does.',
+                ),
+                noAccess: tr(
+                  'E.D.N.A. may not write to the keyboard. Let the user at the '
+                  'computer write to it with a udev rule:',
+                ),
+                command: _qmkUdevSetup,
+              ),
+            ),
+        ],
+      ],
+    ),
+    if (DeviceLights.qmk.supported && _settings.qmkLights)
+      ListenableBuilder(
+        listenable: Listenable.merge([DeviceLights.qmk, _settings]),
+        builder: (final context, _) {
+          final off = _settings.qmkLightsOff;
+          final keyboards = <String, List<QmkLights>>{};
+          for (final lights in DeviceLights.qmk.devices) {
+            (keyboards[lights.keyboard] ??= []).add(lights);
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final groups in keyboards.values)
+                PreferenceGroup(
+                  title: groups.first.name,
+                  children: [
+                    for (final lights in groups)
+                      _SettingTile(
+                        title: lights.label,
+                        description: Text(lights.group.description),
+                        trailing: HudToggle(
+                          key: ValueKey('qmk-lights-${lights.id}'),
+                          value: !off.contains(lights.id),
+                          onChanged: (final bool on) =>
+                              _settings.qmkLightsOff = on
+                              ? ({...off}..remove(lights.id))
+                              : {...off, lights.id},
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
+  ];
+
+  /// The udev rule which lets the user at the computer write to the keyboard
+  /// with the USB vendor and product ID in [detail], and how to apply it.
+  static String _qmkUdevSetup(final String? detail) {
+    final ids = (detail ?? '').split(':');
+    final (vendor, product) = ids.length >= 2
+        ? (ids[0], ids[1])
+        : ('VVVV', 'PPPP');
+    return "sudo tee /etc/udev/rules.d/60-edna-qmk-$vendor-$product.rules <<'EOF'\n"
+        'KERNEL=="hidraw*", SUBSYSTEM=="hidraw", '
+        'ATTRS{idVendor}=="$vendor", ATTRS{idProduct}=="$product", '
+        'TAG+="uaccess"\n'
+        'EOF\n'
+        'sudo udevadm control --reload-rules\n'
+        'sudo udevadm trigger --subsystem-match=hidraw';
+  }
 
   List<Widget> _x52Panels() => [
     PreferenceGroup(
@@ -2557,68 +2697,50 @@ class _SettingTile extends StatelessWidget {
 /// only, see [Secrets].
 /// How the display of the X52 is doing; how to give E.D.N.A. access to it
 /// where it has none.
-/// How the Razer devices are doing, and what to do about it.
-class _RazerState extends StatelessWidget {
-  const _RazerState({required this.chroma});
+/// How the devices are doing, and what to do about it: the texts for each
+/// status, and the command which gives E.D.N.A. access, for its detail.
+class _LightsState extends StatelessWidget {
+  const _LightsState({
+    required this.name,
+    required this.lights,
+    required this.ready,
+    required this.noDriver,
+    required this.notFound,
+    required this.noAccess,
+    required this.command,
+  });
 
-  final RazerChroma chroma;
-
-  static const String _group = r'sudo gpasswd -a "$USER" plugdev';
-
-  static bool get _windows => defaultTargetPlatform == TargetPlatform.windows;
+  /// What the keys of its widgets start with.
+  final String name;
+  final DeviceLights<LightDevice> lights;
+  final String ready, noDriver, notFound, noAccess;
+  final String Function(String? detail) command;
 
   @override
   Widget build(final BuildContext context) {
     final theme = Theme.of(context);
-    final (icon, color, text, help) = switch (chroma.status) {
+    final status = lights.status;
+    final (icon, color, text) = switch (status) {
       // Not yet asked: the switch was just turned on.
-      RazerStatus.off || RazerStatus.unsupported => (null, null, '', false),
-      RazerStatus.ready => (
-        Icons.check_circle_outline,
-        EdnaTheme.ok,
-        tr('Lit through the OpenRazer driver.'),
-        false,
-      ),
-      RazerStatus.noDriver => (
+      LightStatus.off || LightStatus.unsupported => (null, null, ''),
+      LightStatus.ready => (Icons.check_circle_outline, EdnaTheme.ok, ready),
+      LightStatus.noDriver => (
         Icons.extension_off_outlined,
         EdnaTheme.warn,
-        _windows
-            ? tr(
-                'Razer Synapse does not answer. Install it with Chroma '
-                'Connect, which brings the Chroma SDK, and keep it running.',
-              )
-            : tr(
-                'The OpenRazer driver is not loaded. Install it as '
-                'openrazer.github.io describes for your distribution; its '
-                'daemon is not needed.',
-              ),
-        false,
+        noDriver,
       ),
-      RazerStatus.notFound => (
-        Icons.usb_off,
-        EdnaTheme.warn,
-        tr('No Razer device with lights found.'),
-        false,
-      ),
-      RazerStatus.noAccess => (
-        Icons.lock_outline,
-        EdnaTheme.warn,
-        tr(
-          'E.D.N.A. may not write to the Razer devices. Add the user at the '
-          'computer to the group plugdev, then log in again:',
-        ),
-        true,
-      ),
-      RazerStatus.failed => (
+      LightStatus.notFound => (Icons.usb_off, EdnaTheme.warn, notFound),
+      LightStatus.noAccess => (Icons.lock_outline, EdnaTheme.warn, noAccess),
+      LightStatus.failed => (
         Icons.error_outline,
         EdnaTheme.warn,
-        tr('The lights cannot be set: {reason}', {'reason': chroma.detail}),
-        false,
+        tr('The lights cannot be set: {reason}', {'reason': lights.detail}),
       ),
     };
     if (icon == null) return const SizedBox.shrink();
+    final help = status == LightStatus.noAccess ? command(lights.detail) : null;
     return Padding(
-      key: ValueKey('razer-state-${chroma.status.name}'),
+      key: ValueKey('$name-state-${status.name}'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2631,7 +2753,7 @@ class _RazerState extends StatelessWidget {
               Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
             ],
           ),
-          if (help) ...[
+          if (help != null) ...[
             const SizedBox(height: 8),
             Container(
               width: double.infinity,
@@ -2641,7 +2763,7 @@ class _RazerState extends StatelessWidget {
                 children: [
                   Expanded(
                     child: SelectableText(
-                      _group,
+                      help,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontFamily: 'monospace',
                         fontFamilyFallback: const ['DejaVu Sans Mono'],
@@ -2649,12 +2771,11 @@ class _RazerState extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    key: const ValueKey('razer-copy-group'),
+                    key: ValueKey('$name-copy-command'),
                     tooltip: tr('Copy'),
                     icon: const Icon(Icons.copy),
-                    onPressed: () => unawaited(
-                      Clipboard.setData(const ClipboardData(text: _group)),
-                    ),
+                    onPressed: () =>
+                        unawaited(Clipboard.setData(ClipboardData(text: help))),
                   ),
                 ],
               ),

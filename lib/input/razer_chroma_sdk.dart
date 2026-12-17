@@ -4,6 +4,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:http/http.dart' as http;
 
+import 'device_lights.dart';
 import 'razer_chroma.dart';
 
 /// Razer devices on Windows, through the Chroma SDK which Razer Synapse
@@ -15,7 +16,7 @@ import 'razer_chroma.dart';
 /// neither which devices there are nor which kinds are connected: all kinds
 /// are offered. It has no breathing of two colours, so E.D.N.A. lets the
 /// devices breathe itself.
-class RazerChromaSdk implements RazerBackend {
+class RazerChromaSdk implements LightBackend<RazerDevice> {
   RazerChromaSdk({
     final http.Client? client,
     this.heartbeat = const Duration(seconds: 1),
@@ -54,6 +55,11 @@ class RazerChromaSdk implements RazerBackend {
   Timer? _heartbeatTimer;
 
   static const _json = {'Content-Type': 'application/json'};
+
+  /// The lighting before cannot be read back: the device keeps the HUD
+  /// colour, or Synapse lights the kind again when the session ends.
+  @override
+  Future<void> release(final RazerDevice device) async {}
 
   @override
   bool get breathes => false;
@@ -95,9 +101,9 @@ class RazerChromaSdk implements RazerBackend {
   /// Lights all devices of the kind. A kind of which none is connected says
   /// so in its answer, which is all right.
   @override
-  Future<void> light(final RazerDevice device, final RazerLight light) async {
+  Future<void> light(final RazerDevice device, final DeviceLight light) async {
     final session = _session;
-    if (session == null) throw const RazerException(RazerStatus.noDriver);
+    if (session == null) throw const LightException(LightStatus.noDriver);
     final c = light.colour;
     // Blue, green, red: the SDK's order.
     final bgr = (c & 0xff) << 16 | (c >> 8 & 0xff) << 8 | (c >> 16 & 0xff);
@@ -114,7 +120,7 @@ class RazerChromaSdk implements RazerBackend {
           .timeout(timeout);
     } on Exception catch (e) {
       if (identical(session, _session)) _drop();
-      throw RazerException(RazerStatus.failed, '$e');
+      throw LightException(LightStatus.failed, '$e');
     }
   }
 

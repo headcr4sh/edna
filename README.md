@@ -130,6 +130,12 @@ On Linux this needs the kernel driver of
 group `plugdev`; the Flatpak sees the driver's files read-only and cannot. On
 Windows it needs Razer Synapse with Chroma Connect.
 
+Keyboards with QMK and VIA turned on in their firmware are lit the same way,
+each light group (backlight, underglow, RGB or LED matrix) on its own
+(Preferences > Hardware > QMK; Linux only, see
+[doc/qmk-via.md](doc/qmk-via.md)). Nothing is saved on the keyboard: it gets
+its own lighting back when E.D.N.A. lets it go.
+
 Screenshot conversion needs write access to the game's pictures folder. For a Flatpak with a custom Steam library, grant access to just that directory using a [Flatpak filesystem override](https://docs.flatpak.org/en/latest/sandbox-permissions.html#filesystem-access). Replace `/path/to/SteamLibrary` with the library containing the Proton prefix and restart EDNA.
 
 ```sh

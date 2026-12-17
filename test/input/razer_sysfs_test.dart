@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:edna/input/device_lights.dart';
 import 'package:edna/input/razer_chroma.dart';
 import 'package:edna/input/razer_sysfs.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,11 +34,11 @@ const _device = RazerDevice(
 );
 
 void main() {
-  const breath = RazerLight.breath(0xFF010203, 0xFF040506);
+  const breath = DeviceLight.breath(0xFF010203, 0xFF040506);
 
   test('static in every zone, breathing where a zone can', () async {
     final sysfs = _Recording();
-    await sysfs.light(_device, const RazerLight.static(0xFFFF8000));
+    await sysfs.light(_device, const DeviceLight.static(0xFFFF8000));
     await sysfs.light(_device, breath);
     expect(sysfs.writes, [
       '/m/logo_matrix_effect_static 255,128,0',
@@ -65,23 +66,23 @@ void main() {
       ..refuse.add('/m/logo_matrix_effect_static')
       ..error = 13;
     await expectLater(
-      sysfs.light(_device, const RazerLight.static(0)),
+      sysfs.light(_device, const DeviceLight.static(0)),
       throwsA(
-        isA<RazerException>().having(
+        isA<LightException>().having(
           (e) => e.status,
           'status',
-          RazerStatus.noAccess,
+          LightStatus.noAccess,
         ),
       ),
     );
     sysfs.error = 19;
     await expectLater(
-      sysfs.light(_device, const RazerLight.static(0)),
+      sysfs.light(_device, const DeviceLight.static(0)),
       throwsA(
-        isA<RazerException>().having(
+        isA<LightException>().having(
           (e) => e.status,
           'status',
-          RazerStatus.failed,
+          LightStatus.failed,
         ),
       ),
     );
@@ -143,7 +144,7 @@ void main() {
       // the driver's, cannot be read.
       final static = found[1].zones.first.file('static');
       await Process.run('chmod', ['220', static]);
-      await sysfs.light(found[1], const RazerLight.static(0xFF010203));
+      await sysfs.light(found[1], const DeviceLight.static(0xFF010203));
       await Process.run('chmod', ['644', static]);
       expect(File(found[1].zones.first.file('static')).readAsBytesSync(), [
         1,

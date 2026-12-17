@@ -29,7 +29,7 @@ import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/desktop/desktop_bus.dart'
     show DesktopBus, requestBackground;
-import 'package:edna/input/razer_chroma.dart' show RazerChroma;
+import 'package:edna/input/device_lights.dart' show DeviceLights;
 import 'package:edna/input/x52_display.dart' show X52Display, X52Mode;
 import 'package:edna/input/x52_mode.dart' show X52ModeSelector;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
@@ -391,7 +391,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// button lights. The runner also calls this for `edna --quit` and signals.
   void _releaseDevices() {
     X52Display.instance.configure(enabled: false);
-    RazerChroma.instance.configure(enabled: false);
+    DeviceLights.razer.configure(enabled: false);
+    DeviceLights.qmk.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
     X52ModeSelector.instance.configure(enabled: false);
   }
@@ -749,7 +750,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   /// The MCP server runs on a server instance whose player turned it on; so
   /// do the display of the X52 and its ministick as a mouse, the stick next
-  /// to the game, the lights of Razer devices, and telemetry.
+  /// to the game, the lights of Razer devices and keyboards, and telemetry.
   void _configureMcp() {
     final settings = EdnaAppSettings();
     unawaited(
@@ -761,7 +762,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final x52 = _isServer && settings.x52Display;
     X52ModeSelector.instance.configure(enabled: x52);
     X52Display.instance.configure(enabled: x52);
-    RazerChroma.instance.configure(enabled: _isServer && settings.razerChroma);
+    DeviceLights.razer.configure(enabled: _isServer && settings.razerChroma);
+    DeviceLights.qmk.configure(enabled: _isServer && settings.qmkLights);
     // As set up for the mode selected on the stick.
     final mode = X52ModeSelector.instance.mode ?? X52Mode.one;
     X52Mouse.instance.configure(enabled: _isServer && settings.x52Mouse(mode));

@@ -1,16 +1,18 @@
+import 'package:edna/input/device_lights.dart';
 import 'package:edna/input/razer_chroma.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Devices as given; lights recorded as `<id> <colour>`, `~` for breathing.
-class _FakeBackend implements RazerBackend {
+class _FakeBackend implements LightBackend<RazerDevice> {
   _FakeBackend(this.found, {this.breathes = true});
 
   List<RazerDevice>? found;
   final lit = <String>[];
-  final refuse = <String, RazerException>{};
+  final refuse = <String, LightException>{};
   var closed = 0;
+  LightException? scanRefused;
 
   @override
   final bool breathes;
@@ -19,10 +21,13 @@ class _FakeBackend implements RazerBackend {
   bool get restoresOnClose => !breathes;
 
   @override
-  Future<List<RazerDevice>?> devices() async => found;
+  Future<List<RazerDevice>?> devices() async {
+    if (scanRefused case final e?) throw e;
+    return found;
+  }
 
   @override
-  Future<void> light(final RazerDevice device, final RazerLight light) async {
+  Future<void> light(final RazerDevice device, final DeviceLight light) async {
     if (refuse[device.id] case final e?) throw e;
     lit.add(
       light.breathes
@@ -30,6 +35,10 @@ class _FakeBackend implements RazerBackend {
           : '${device.id} ${_hex(light.colour)}',
     );
   }
+
+  @override
+  Future<void> release(final RazerDevice device) async =>
+      lit.add('${device.id} released');
 
   @override
   Future<void> close() async => closed++;
@@ -46,7 +55,7 @@ void main() {
   late Set<String> off;
   late ChangeNotifier changes;
 
-  RazerChroma chroma() => RazerChroma(
+  DeviceLights<RazerDevice> chroma() => DeviceLights(
     backend: backend,
     accent: () => 0xFFFF8000,
     danger: () => danger,
@@ -66,13 +75,13 @@ void main() {
   setUpAll(() => debugDefaultTargetPlatformOverride = TargetPlatform.linux);
   tearDownAll(() => debugDefaultTargetPlatformOverride = null);
 
-  final (a, b) = RazerChroma.jumpColours;
+  final (a, b) = DeviceLights.jumpColours;
 
   test('lights every device in the HUD colour, once', () {
     fakeAsync((final async) {
       final c = chroma()..configure(enabled: true);
       async.flushMicrotasks();
-      expect(c.status, RazerStatus.ready);
+      expect(c.status, LightStatus.ready);
       expect(backend.lit, ['DK1 ff8000', 'PM1 ff8000']);
       backend.lit.clear();
       changes.notifyListeners();
@@ -162,20 +171,55 @@ void main() {
     });
   });
 
-  test('tells of missing access, of no driver and of no devices', () {
+  test('gives a device turned off its own lighting back', () {
     fakeAsync((final async) {
-      backend.refuse['DK1'] = const RazerException(RazerStatus.noAccess);
       final c = chroma()..configure(enabled: true);
       async.flushMicrotasks();
-      expect(c.status, RazerStatus.noAccess);
+      off = {'PM1'};
+      changes.notifyListeners();
+      async.flushMicrotasks();
+      expect(backend.lit.last, 'PM1 released');
+      backend.lit.clear();
+      changes.notifyListeners();
+      async.flushMicrotasks();
+      expect(backend.lit, isEmpty);
+      c.configure(enabled: false);
+    });
+  });
+
+  test('tells why the devices cannot be asked, until they can', () {
+    fakeAsync((final async) {
+      backend.scanRefused = const LightException(
+        LightStatus.noAccess,
+        '5436:6060',
+      );
+      final c = chroma()..configure(enabled: true);
+      async.flushMicrotasks();
+      expect(c.status, LightStatus.noAccess);
+      expect(c.detail, '5436:6060');
+      expect(c.devices, isEmpty);
+      backend.scanRefused = null;
+      async.elapse(const Duration(seconds: 5));
+      expect(c.status, LightStatus.ready);
+      expect(backend.lit, ['DK1 ff8000', 'PM1 ff8000']);
+      c.configure(enabled: false);
+    });
+  });
+
+  test('tells of missing access, of no driver and of no devices', () {
+    fakeAsync((final async) {
+      backend.refuse['DK1'] = const LightException(LightStatus.noAccess);
+      final c = chroma()..configure(enabled: true);
+      async.flushMicrotasks();
+      expect(c.status, LightStatus.noAccess);
       backend.found = const [];
       async.elapse(const Duration(seconds: 5));
-      expect(c.status, RazerStatus.notFound);
+      expect(c.status, LightStatus.notFound);
       backend.found = null;
       async.elapse(const Duration(seconds: 5));
-      expect(c.status, RazerStatus.noDriver);
+      expect(c.status, LightStatus.noDriver);
       c.configure(enabled: false);
-      expect(c.status, RazerStatus.off);
+      expect(c.status, LightStatus.off);
     });
   });
 

@@ -20,8 +20,8 @@ final class HyperspacePainter extends CustomPainter {
     Rect.fromLTWH(0, 0, _cloudSize.toDouble(), _cloudSize.toDouble()),
   );
 
-  /// The colours of the clouds; Razer devices breathe in them, see
-  /// `RazerChroma.jumpColours`.
+  /// The colours of the clouds; lit devices breathe in them, see
+  /// `DeviceLights.jumpColours`.
   static const colours = [
     Color(0xff4865ec),
     Color(0xff27bddd),

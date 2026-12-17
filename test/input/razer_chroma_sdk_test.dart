@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:edna/input/device_lights.dart';
 import 'package:edna/input/razer_chroma.dart';
 import 'package:edna/input/razer_chroma_sdk.dart';
 import 'package:fake_async/fake_async.dart';
@@ -51,7 +52,7 @@ void main() {
       requests.clear();
 
       // Red in blue, green, red order: 0x0000ff.
-      sdk.light(found![1], const RazerLight.static(0xFFFF0000));
+      sdk.light(found![1], const DeviceLight.static(0xFFFF0000));
       async.flushMicrotasks();
       expect(requests, [
         'PUT http://localhost:51234/chromasdk/mouse '
@@ -88,10 +89,10 @@ void main() {
       running = false;
       Object? error;
       sdk
-          .light(found!.first, const RazerLight.static(0))
+          .light(found!.first, const DeviceLight.static(0))
           .catchError((final Object e) => error = e);
       async.flushMicrotasks();
-      expect(error, isA<RazerException>());
+      expect(error, isA<LightException>());
       requests.clear();
       running = true;
       async.elapse(const Duration(seconds: 3));

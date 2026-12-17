@@ -1,6 +1,7 @@
 import 'dart:io'
     show Directory, File, FileMode, FileSystemEntity, FileSystemException;
 
+import 'device_lights.dart';
 import 'razer_chroma.dart';
 
 /// Razer devices on Linux, through the files the OpenRazer kernel driver
@@ -8,7 +9,7 @@ import 'razer_chroma.dart';
 /// computer may write when in the group `plugdev`; its daemon is not needed.
 /// Every device and every lighting zone the driver offers an effect for is
 /// lit; a zone without breathing shows the first colour of it.
-class RazerSysfs implements RazerBackend {
+class RazerSysfs implements LightBackend<RazerDevice> {
   RazerSysfs({this.root = '/sys/bus/hid/drivers'});
 
   final String root;
@@ -27,6 +28,11 @@ class RazerSysfs implements RazerBackend {
     'fast_charging_',
     'fully_charged_',
   };
+
+  /// The lighting before cannot be read back: the device keeps the HUD
+  /// colour, or Synapse lights the kind again when the session ends.
+  @override
+  Future<void> release(final RazerDevice device) async {}
 
   @override
   bool get breathes => true;
@@ -104,7 +110,7 @@ class RazerSysfs implements RazerBackend {
   }
 
   @override
-  Future<void> light(final RazerDevice device, final RazerLight light) async {
+  Future<void> light(final RazerDevice device, final DeviceLight light) async {
     try {
       for (final zone in device.zones) {
         _lightZone(zone, light);
@@ -113,12 +119,12 @@ class RazerSysfs implements RazerBackend {
       // Unplugged, most likely, where not denied: found again, or not, by
       // the next scan.
       throw _denied(e)
-          ? const RazerException(RazerStatus.noAccess)
-          : RazerException(RazerStatus.failed, e.osError?.message ?? e.message);
+          ? const LightException(LightStatus.noAccess)
+          : LightException(LightStatus.failed, e.osError?.message ?? e.message);
     }
   }
 
-  void _lightZone(final RazerZone zone, final RazerLight light) {
+  void _lightZone(final RazerZone zone, final DeviceLight light) {
     final first = _rgb(light.colour);
     final second = light.second == null ? null : _rgb(light.second!);
     if (light.breathes && zone.breathes) {

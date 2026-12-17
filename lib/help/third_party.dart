@@ -175,6 +175,20 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'only its API is used, no code',
     url: 'https://assets.razerzone.com/dev_portal/REST/html/index.html',
   ),
+  // The protocol of VIA, as QMK defines it, through which the lights of
+  // keyboards are set (lib/input/qmk_via.dart, doc/qmk-via.md); no code.
+  ThirdPartyCredit(
+    name: 'QMK Firmware (the lights of keyboards with VIA)',
+    author: 'The QMK contributors',
+    license: 'GPL-2.0-or-later; only its protocol is used, no code',
+    url: 'https://qmk.fm',
+  ),
+  ThirdPartyCredit(
+    name: 'VIA (its protocol and the names of the light groups)',
+    author: 'The VIA team',
+    license: 'GPL-3.0; no code is used',
+    url: 'https://caniusevia.com',
+  ),
   // The callouts of the X52's lights (lib/settings/x52_lights_editor.dart)
   // are laid out like a bindings template of the DCS World community; the
   // drawing itself is E.D.N.A.'s own (assets/images/x52_pro.webp).
