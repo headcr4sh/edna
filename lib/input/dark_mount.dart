@@ -1,26 +1,24 @@
-import 'dart:async' show Timer, unawaited;
+import 'dart:async' show FutureOr, Timer, unawaited;
 
+import 'package:archive/archive.dart' show getCrc32;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
-import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/player_journal/status.dart' show Status;
-import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
-import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart' show Logger;
 
-import 'device_lights.dart' show LightException, LightStatus;
+import 'dark_mount_colours.dart' show isDarkMount;
+import 'dark_mount_layout.dart';
+import 'device_lights.dart' show DeviceLights, LightException, LightStatus;
+import 'lamp_array.dart' show LampArrayDevice;
 import 'display_keys.dart';
-import 'edna_actions.dart' show EdnaActions;
-import 'action_emitter.dart' show ActionException;
-import 'game_action.dart' show GameAction;
+import 'input_bindings.dart' show InputBindings;
+import 'hid_worker.dart';
 import 'hidraw.dart';
 
 final _log = Logger();
 
 /// The eight display keys above the numpad of the Dark Mount keyboard of
-/// be quiet!: each shows a state of the ship from the game's status file,
-/// and pressing it triggers the action of the game which changes it. See
-/// doc/bequiet-dark-mount.md.
+/// be quiet! Each shows its assigned icon and can trigger a game action.
+/// See doc/bequiet-dark-mount.md.
 ///
 /// Linux only, through the hidraw device of the keyboard's vendor
 /// interface (USB `373f:0001`, usage page `0xFF00`) and the protocol of be
@@ -28,39 +26,19 @@ final _log = Logger();
 /// [QLink]). Only one program can have the keyboard: while IO Center has
 /// it, E.D.N.A. waits.
 ///
-/// The keys get E.D.N.A.'s pictures, one at a time and only when one
-/// changes, as the keyboard keeps them in its flash memory. What the keys
-/// did before (their bindings) is read first, kept in the preferences, and
-/// set again when E.D.N.A. lets the keyboard go; their pictures are not:
-/// IO Center sets them again.
+/// The keyboard stores the pictures and sends the assigned keystrokes
+/// itself. Update only changed assignments and leave them in place on exit.
 class DarkMountKeys extends ChangeNotifier {
   DarkMountKeys({
     this.root = '/sys/class/hidraw',
     this.dev = '/dev',
-    final HidPort Function(String node)? open,
-    final Future<Uint8List> Function(DisplayKeyFace face)? render,
-    final List<DisplayKeyFunction> Function()? functions,
-    final Status Function()? status,
-    final int Function()? accent,
-    final int Function()? danger,
-    final void Function(GameAction action)? trigger,
-    final Listenable? changes,
+    this._open,
+    final Future<Uint8List> Function(DisplayKeyFunction function)? render,
     this.supported = true,
     this.rescan = const Duration(seconds: 5),
-    this.pollEvery = const Duration(milliseconds: 20),
     this.keepAlive = const Duration(seconds: 1),
-    this.settle = const Duration(milliseconds: 300),
     this.answer = const Duration(milliseconds: 500),
-  }) : _open = open ?? ((final node) => Hidraw.open(node, reportSize: 64)),
-       _render = render ?? renderDisplayKey,
-       _functions = functions ?? (() => EdnaAppSettings().darkMountKeys),
-       _status = status ?? (() => PlayerJournal().status),
-       _accent = accent ?? (() => HudColors().accent.toARGB32()),
-       _danger = danger ?? (() => EdnaTheme.danger.toARGB32()),
-       _trigger = trigger ?? _triggerInGame,
-       _changes =
-           changes ??
-           Listenable.merge([PlayerJournal(), EdnaAppSettings(), HudColors()]);
+  }) : _render = render ?? renderDisplayKey;
 
   static DarkMountKeys get instance => _instance;
   static DarkMountKeys _instance = DarkMountKeys(supported: Hidraw.supported);
@@ -76,40 +54,38 @@ class DarkMountKeys extends ChangeNotifier {
   /// Whether this platform has hidraw.
   final bool supported;
 
-  /// How often to look for the keyboard, to read what it sent, and to tell
-  /// it E.D.N.A. is still there.
-  final Duration rescan, pollEvery, keepAlive;
-
-  /// How long the ship's state has to stay before a key gets its picture:
-  /// states which come and go at once do not wear the keyboard's flash.
-  final Duration settle;
+  /// Check for device changes and keep the session alive during uploads.
+  final Duration rescan, keepAlive;
 
   /// How long the keyboard may take to answer.
   final Duration answer;
 
-  final HidPort Function(String node) _open;
-  final Future<Uint8List> Function(DisplayKeyFace face) _render;
-  final List<DisplayKeyFunction> Function() _functions;
-  final Status Function() _status;
-  final int Function() _accent, _danger;
-  final void Function(GameAction action) _trigger;
-  final Listenable _changes;
+  final HidPort Function(String node)? _open;
+  final Future<Uint8List> Function(DisplayKeyFunction function) _render;
+  InputBindings? _bindings;
+  final _settings = EdnaAppSettings();
 
   bool _enabled = false;
-  Timer? _rescanTimer, _pollTimer, _keepAliveTimer, _settleTimer;
+  Timer? _rescanTimer;
 
-  /// The keyboard, while E.D.N.A. has it.
-  QLink? _link;
+  // Remember synced keys only while the same keyboard stays connected.
+  // The keyboard needs no open USB session between edits.
   String? _node, _uevent;
-
-  /// Whether the session is the active one; else another program has it.
-  bool _active = false;
-
-  /// Whether the keys were set up: bindings set, presses reported.
   bool _setUp = false;
+  final _programmed = <int, DisplayKeyShortcut>{};
 
-  /// Each key's picture last sent, by its number.
-  final Map<int, DisplayKeyFace> _shown = {};
+  // The JPEG comment is written in the first chunk. On an interrupted
+  // upload it can already match even though the image is incomplete.
+  final _interrupted = <int>{};
+  int _retries = 0;
+  bool _queued = false;
+
+  List<({DisplayKeyFunction function, DisplayKeyShortcut shortcut})>
+  _assignments = const [];
+
+  // Forget comparisons whenever we reconnect. Another program can have
+  // replaced a picture even if the assignment hasn't changed.
+  final _checked = <int, DisplayKeyFunction>{};
 
   /// One thing at a time with the keyboard.
   Future<void> _queue = Future.value();
@@ -121,43 +97,114 @@ class DarkMountKeys extends ChangeNotifier {
   String? get detail => _detail;
   String? _detail;
 
-  /// What each key shows now.
-  List<DisplayKeyFace> get faces {
-    final functions = _functions();
-    final status = _status();
-    return [
-      for (var i = 0; i < displayKeyCount; i++)
-        DisplayKeyFace(
-          i < functions.length ? functions[i] : DisplayKeyFunction.none,
-          (i < functions.length ? functions[i] : DisplayKeyFunction.none)
-              .stateIn(status),
-          _accent(),
-          _danger(),
-        ),
-    ];
+  DeviceLights<LampArrayDevice>? _lights;
+  LampArrayDevice? _keyboard;
+  DarkMountLayout? _layout;
+  DarkMountLayout? get layout => _layout;
+
+  void configure({
+    required final bool enabled,
+    InputBindings? bindings,
+    DeviceLights<LampArrayDevice>? lights,
+  }) {
+    if (_lights != lights) {
+      _lights?.removeListener(_keyboardChanged);
+      _lights = lights;
+      _lights?.addListener(_keyboardChanged);
+      _keyboardChanged();
+    }
+    if (!enabled) {
+      if (_enabled) _stop();
+      return;
+    }
+    if (!supported) {
+      _enabled = true;
+      return _set(DarkMountStatus.unsupported);
+    }
+    if (_enabled && identical(_bindings, bindings)) return;
+    if (!_enabled) _settings.addListener(_changed);
+    _enabled = true;
+    _bindings?.removeListener(_changed);
+    _bindings = bindings;
+    _bindings?.addListener(_changed);
+    _changed();
+    _scheduleScan();
   }
 
-  void configure({required final bool enabled}) {
-    if (enabled == _enabled) return;
-    _enabled = enabled;
-    if (enabled) {
-      if (!supported) return _set(DarkMountStatus.unsupported);
-      _changes.addListener(_changed);
-      _rescanTimer = Timer.periodic(rescan, (_) => _run(_scan));
-      _run(_scan);
-    } else {
-      _changes.removeListener(_changed);
-      for (final timer in [_rescanTimer, _settleTimer]) {
-        timer?.cancel();
-      }
-      _rescanTimer = _settleTimer = null;
-      _run(_letGo);
-      _set(DarkMountStatus.off);
+  // Only probe on a new LampArray connection. Repainting the editor,
+  // changing a colour or turning assignments off must not reopen QLink.
+  void _keyboardChanged() {
+    final device = _lights?.devices.firstOrNull;
+    if (identical(device, _keyboard)) return;
+    if (_enabled && _keyboard != null) {
+      _run(_forget);
+      _scheduleScan();
     }
+    _keyboard = device;
+    _layout = null;
+    if (!supported || device == null || !device.knownLayout) return;
+    _run(() async {
+      if (!identical(device, _keyboard)) return;
+      try {
+        final layout = await _readLayout(device.id);
+        if (identical(device, _keyboard) && layout != null) {
+          _layout = layout;
+          notifyListeners();
+        }
+      } on LightException {
+        // The layout selector remains available if QLink cannot answer.
+      }
+    });
+  }
+
+  /// Read the keyboard layout independently of any display key assignments.
+  Future<DarkMountLayout?> _readLayout(String usb) async {
+    bool matches(String uevent) =>
+        Hidraw.identify(uevent, fallback: '').usb == usb;
+    for (final node in Hidraw.nodes(root)) {
+      final uevent = Hidraw.uevent(root, node);
+      if (!matches(uevent) ||
+          !_isQLink(uevent, Hidraw.descriptor(root, node))) {
+        continue;
+      }
+      final link = _connect('$dev/$node', answer, _open);
+      try {
+        if (await link.open(keepAlive)) {
+          return DarkMountLayout.fromReport(
+            await link.request(QLink.keyboard, QLink.getLayout, const []),
+          );
+        }
+      } finally {
+        await link.close((q) => q.close());
+      }
+      break;
+    }
+    return null;
+  }
+
+  void _stop() {
+    _bindings?.removeListener(_changed);
+    _bindings = null;
+    _assignments = const [];
+    _enabled = false;
+    _settings.removeListener(_changed);
+    _rescanTimer?.cancel();
+    _rescanTimer = null;
+    _run(_forget);
+    _set(DarkMountStatus.off);
+  }
+
+  /// Never reopen or reset keys that the player switched off.
+  Future<void> close() {
+    if (_enabled) _stop();
+    _lights?.removeListener(_keyboardChanged);
+    _lights = null;
+    _keyboardChanged();
+    return _queue;
   }
 
   /// Runs [task] after those before it.
-  void _run(final Future<void> Function() task) {
+  void _run(final FutureOr<void> Function() task) {
     _queue = _queue.then((_) => task()).catchError((final Object e) {
       _log.w('Dark Mount: $e');
     });
@@ -166,228 +213,197 @@ class DarkMountKeys extends ChangeNotifier {
 
   void _changed() {
     if (!_enabled) return;
-    _settleTimer?.cancel();
-    _settleTimer = Timer(settle, () => _run(_paint));
+    final preset = _bindings?.preset;
+    // Do not mistake a missing or still loading preset for eight empty keys.
+    final assignments = [
+      if (preset != null)
+        for (final function in _settings.darkMountKeys)
+          (
+            function: function,
+            shortcut:
+                function.assignment(preset).shortcut ?? disabledDisplayKey,
+          ),
+    ];
+    if (listEquals(_assignments, assignments)) return;
+    _assignments = assignments;
+    _scheduleScan();
   }
 
-  /// Looks for the keyboard; takes it where found, when no other program
-  /// has it.
+  /// Coalesce edits during a transfer. Retry incomplete keys after a delay
+  /// instead of accumulating scans while the device is busy.
+  void _scheduleScan() {
+    if (!_enabled || _queued) return;
+    _queued = true;
+    _rescanTimer?.cancel();
+    _run(() async {
+      _queued = false;
+      if (!_enabled) return;
+      try {
+        await _scan();
+      } on LightException catch (e) {
+        _set(DarkMountStatus.failed, e.detail);
+      } finally {
+        if (_enabled && !_queued) {
+          _retries = status == DarkMountStatus.failed
+              ? (_retries + 1).clamp(1, 5)
+              : 0;
+          final delay = rescan * (_retries == 0 ? 1 : 1 << (_retries - 1));
+          _rescanTimer = Timer(delay, _scheduleScan);
+        }
+      }
+    });
+  }
+
+  /// Open a short session only while applying changes.
   Future<void> _scan() async {
     if (!_enabled) return;
-    if (_link != null) {
-      // Unplugged, or another device under its device file now.
-      if (Hidraw.uevent(root, _node!) != _uevent) {
-        await _letGo(restore: false);
-      } else if (!_active) {
-        return _activate();
-      } else {
-        return;
-      }
+    if (_assignments.isEmpty) return _set(DarkMountStatus.waitingForBindings);
+    if (_keyboard?.lampCount == DarkMountLayout.mainCount) {
+      return _set(DarkMountStatus.noNumpad);
+    }
+    if (_node != null && Hidraw.uevent(root, _node!) != _uevent) _forget();
+    // A rescan only checks for unplugging. No USB traffic while up to date.
+    if (_setUp &&
+        _assignments.indexed.every((entry) {
+          final (i, assignment) = entry;
+          return _checked[i] == assignment.function &&
+              _programmed[i] == assignment.shortcut;
+        })) {
+      return _set(DarkMountStatus.ready);
     }
     String? denied;
     for (final node in Hidraw.nodes(root)) {
+      if (!_enabled) return;
       final uevent = Hidraw.uevent(root, node);
       if (!_isQLink(uevent, Hidraw.descriptor(root, node))) continue;
-      final HidPort port;
-      try {
-        port = _open('$dev/$node');
-      } on LightException catch (e) {
-        if (e.status == LightStatus.noAccess) denied ??= '373f:0001';
-        continue;
-      }
-      _link = QLink(port, answer: answer, onNotice: _notice);
+      if (_node != node || _uevent != uevent) _forget();
       _node = node;
       _uevent = uevent;
-      _pollTimer = Timer.periodic(pollEvery, (_) => _poll());
       try {
-        final opened = await _link!.request(
-          QLink.root,
-          QLink.openSession,
-          const [0x34, 0x12, 0x00, 0x00, 0x01],
-          session: 0,
-        );
-        if (opened == null || opened.length < 6) {
-          throw const LightException(LightStatus.failed, 'no answer');
+        final link = _connect('$dev/$node', answer, _open);
+        try {
+          if (!await link.open(keepAlive)) {
+            return _set(DarkMountStatus.otherApp);
+          }
+          await _program(link);
+        } finally {
+          await link.close((q) => q.close());
         }
-        _link!.session = opened[4];
-        _active = opened[5] == 1;
-        final timeout = opened.length > 6 ? opened[6] : 2;
-        _keepAliveTimer = Timer.periodic(
-          timeout > 1 ? keepAlive : const Duration(milliseconds: 400),
-          (_) => _run(_keepSessionAlive),
-        );
-        if (!_active) return _set(DarkMountStatus.otherApp);
-        return await _activate();
       } on LightException catch (e) {
-        await _letGo(restore: false);
-        return _set(DarkMountStatus.failed, e.detail);
+        if (e.status != LightStatus.noAccess) rethrow;
+        denied = '373f:0001';
+        continue;
       }
+      return;
     }
     if (denied != null) return _set(DarkMountStatus.noAccess, denied);
     _set(DarkMountStatus.notFound);
   }
 
-  /// Sets the keys up once E.D.N.A.'s session is the active one.
-  Future<void> _activate() async {
-    final link = _link!;
-    if (!_active) {
-      final info = await link.request(QLink.root, QLink.activeSession, []);
-      _active = info != null && info.isNotEmpty && info[0] == link.session;
-      if (!_active) return _set(DarkMountStatus.otherApp);
+  static HidWorker<QLink> _connect(
+    String path,
+    Duration answer,
+    HidPort Function(String)? open,
+  ) {
+    QLink connect(HidPort port) => QLink(port, answer: answer);
+    if (open != null) return HidWorker.local(connect(open(path)));
+    return HidWorker(() => connect(Hidraw.open(path, reportSize: 64)));
+  }
+
+  Future<void> _program(HidWorker<QLink> link) async {
+    if (!_enabled || _assignments.isEmpty) return;
+    // A rejected command affects only that key. A transport failure
+    // invalidates the session and requires a fresh connection.
+    final failures = <String>[];
+    void failed(int index, LightException error) {
+      if (error is _ImageWriteError) _interrupted.add(index);
+      final problem = error is _ImageWriteError ? error.cause : error;
+      final reason = 'B${index + 1} · ${problem.detail}';
+      if (problem is! _ReplyError) throw LightException(problem.status, reason);
+      failures.add(reason);
     }
-    final numpad = await link.request(QLink.numpad, QLink.numpadState, []);
-    if (numpad == null || numpad.isEmpty || numpad[0] != 1) {
-      return _set(DarkMountStatus.noNumpad);
-    }
-    final settings = EdnaAppSettings();
-    final saved = {...settings.darkMountBindings};
-    for (var i = 0; i < displayKeyCount; i++) {
-      final key = [displayKeyId(i), 0];
-      final name = '${displayKeyId(i)}';
-      if (!saved.containsKey(name)) {
-        final binding = await link.request(
-          QLink.bindings,
-          QLink.getBinding,
+
+    _setUp = false;
+    final assignments = _assignments;
+    bool current() => _enabled && identical(assignments, _assignments);
+    for (var i = 0; i < assignments.length; i++) {
+      if (!current()) return;
+      final (:function, :shortcut) = assignments[i];
+      final key = displayKeyId(i);
+      if (_checked[i] != function) {
+        final jpeg = await _render(function);
+        if (!current()) return;
+        _checked.remove(i);
+        try {
+          await link.syncImage(key, jpeg, _interrupted.contains(i));
+          _interrupted.remove(i);
+          _checked[i] = function;
+        } on LightException catch (e) {
+          failed(i, e);
+        }
+      }
+      if (!current()) return;
+      if (_programmed[i] == shortcut) continue;
+      _programmed.remove(i);
+      try {
+        // Dark Mount Setup skips the write only for an exact match.
+        final wanted = shortcut == disabledDisplayKey
+            ? [key, 0, 0]
+            : [key, 0, 1, shortcut.modifiers, shortcut.usage];
+        final stored = await link.request(QLink.bindings, QLink.getBinding, [
           key,
-        );
-        if (binding == null) {
-          throw const LightException(LightStatus.failed, 'no binding');
+          0,
+        ]);
+        if (!current()) return;
+        if (!listEquals(stored, wanted)) {
+          await link.request(QLink.bindings, QLink.setBinding, wanted);
         }
-        saved[name] = binding;
-        // Kept before it is changed: set again even after a crash.
-        settings.darkMountBindings = saved;
-      }
-      // "Disable": no key press for the computer, the press is reported.
-      await link.request(QLink.bindings, QLink.setBinding, [...key, 0, 0]);
-    }
-    await link.request(QLink.macros, QLink.startRecording, const [8, 9, 0xb]);
-    _setUp = true;
-    _shown.clear();
-    _set(DarkMountStatus.ready);
-    await _paint();
-  }
-
-  Future<void> _keepSessionAlive() async {
-    final link = _link;
-    if (link == null) return;
-    try {
-      await link.request(QLink.root, QLink.keepAlive, const [], wait: false);
-    } on LightException {
-      await _letGo(restore: false);
-      _set(DarkMountStatus.notFound);
-    }
-  }
-
-  /// Sends the pictures of the keys which changed.
-  Future<void> _paint() async {
-    final link = _link;
-    if (link == null || !_setUp) return;
-    final faces = this.faces;
-    for (var i = 0; i < faces.length; i++) {
-      if (_shown[i] == faces[i]) continue;
-      final jpeg = await _render(faces[i]);
-      if (!identical(_link, link) || !_setUp) return;
-      try {
-        await link.sendImage(displayKeyId(i), jpeg, displayKeySize);
-        _shown[i] = faces[i];
+        _programmed[i] = shortcut;
       } on LightException catch (e) {
-        _shown.remove(i);
-        _set(DarkMountStatus.failed, e.detail);
-        return;
+        failed(i, e);
       }
     }
-    _set(DarkMountStatus.ready);
-  }
-
-  void _poll() {
-    try {
-      _link?.poll();
-    } on LightException {
-      _run(() async {
-        await _letGo(restore: false);
-        _set(DarkMountStatus.notFound);
-      });
+    if (!current()) return;
+    if (_programmed.isNotEmpty) {
+      // Enable custom bindings only when necessary, as Dark Mount Setup does.
+      final config = await link.request(
+        QLink.bindings,
+        QLink.getConfig,
+        const [],
+      );
+      if (!current()) return;
+      if (!listEquals(config, const [1])) {
+        await link.request(QLink.bindings, QLink.setConfig, const [1]);
+      }
+      _setUp = true;
+    }
+    if (failures.isNotEmpty) {
+      _set(DarkMountStatus.failed, failures.join(' / '));
+    } else if (_enabled && !_queued) {
+      _set(DarkMountStatus.ready);
     }
   }
 
-  /// What the keyboard says by itself: a display key pressed, or the
-  /// session given to E.D.N.A.
-  void _notice(final int feature, final int command, final List<int> data) {
-    if (feature == QLink.bindings && command == QLink.actionFired) {
-      if (data.isEmpty) return;
-      final i = data[0] - displayKeyId(0);
-      if (i < 0 || i >= displayKeyCount || !_setUp) return;
-      final functions = _functions();
-      final action = i < functions.length ? functions[i].action : null;
-      if (action != null) _trigger(action);
-    } else if (feature == QLink.root && command == QLink.sessionChanged) {
-      if (!_active && _link != null) _run(_activate);
-    }
-    // Key presses while recording, and everything else: not kept.
-  }
-
-  /// Gives the keys their bindings back and closes the keyboard; [restore]
-  /// only where it is still there.
-  Future<void> _letGo({final bool restore = true}) async {
-    final link = _link;
-    _pollTimer?.cancel();
-    _keepAliveTimer?.cancel();
-    _pollTimer = _keepAliveTimer = null;
-    _link = null;
+  void _forget() {
     _node = _uevent = null;
-    _shown.clear();
-    final wasSetUp = _setUp;
-    _setUp = _active = false;
-    if (link == null) return;
-    if (restore && wasSetUp) {
-      try {
-        await link.request(QLink.macros, QLink.stopRecording, const []);
-        final settings = EdnaAppSettings();
-        final saved = {...settings.darkMountBindings};
-        for (final MapEntry<String, List<int>>(:key, :value)
-            in saved.entries.toList()) {
-          final id = int.tryParse(key);
-          // The binding as read, for the key it was read for.
-          if (id != null && value.length >= 3) {
-            await link.request(QLink.bindings, QLink.setBinding, [
-              id,
-              0,
-              ...value.sublist(2),
-            ]);
-          }
-          saved.remove(key);
-        }
-        settings.darkMountBindings = saved;
-      } on LightException {
-        // Unplugged: set again next time.
-      }
-    }
-    link.close();
+    _setUp = false;
+    _checked.clear();
+    _programmed.clear();
   }
 
   void _set(final DarkMountStatus state, [final String? detail]) {
     if (state == _state && detail == _detail) return;
     if (!_enabled && state != DarkMountStatus.off) return;
+    if (state == DarkMountStatus.failed) _log.w('Dark Mount: $detail');
     _state = state;
     _detail = detail;
     notifyListeners();
   }
 
-  static void _triggerInGame(final GameAction action) {
-    unawaited(
-      EdnaActions().trigger(action).catchError((final Object e) {
-        if (e is! ActionException) throw e;
-        _log.i('Dark Mount: ${e.message}');
-      }),
-    );
-  }
-
   /// Whether a hidraw device is the vendor interface of the Dark Mount: be
   /// quiet!'s USB IDs, usage page `0xFF00`.
   static bool _isQLink(final String uevent, final List<int> descriptor) {
-    if (!uevent.toUpperCase().contains('HID_ID=0003:0000373F:00000001')) {
-      return false;
-    }
+    if (!isDarkMount(uevent)) return false;
     for (var i = 0; i + 2 < descriptor.length; i++) {
       if (descriptor[i] == 0x06 &&
           descriptor[i + 1] == 0x00 &&
@@ -397,6 +413,18 @@ class DarkMountKeys extends ChangeNotifier {
     }
     return false;
   }
+}
+
+// Only capture the parameters of each operation in the worker message.
+extension on HidWorker<QLink> {
+  Future<bool> open(Duration keep) => run((q) => q.open(keep));
+
+  Future<void> syncImage(int key, Uint8List jpeg, bool interrupted) => run(
+    (q) => q.syncImage(key, jpeg, displayKeySize, interrupted: interrupted),
+  );
+
+  Future<List<int>> request(int feature, int command, List<int> data) =>
+      run((q) => q.request(feature, command, data));
 }
 
 /// How the display keys are doing.
@@ -411,6 +439,7 @@ enum DarkMountStatus {
 
   /// The numpad with the display keys is not attached.
   noNumpad,
+  waitingForBindings,
   ready,
   failed,
 }
@@ -422,121 +451,215 @@ const int displayKeyCount = 8;
 /// first.
 int displayKeyId(final int i) => 0x6d + i;
 
+/// A failed command on an otherwise live link. Transport errors instead
+/// invalidate the entire session, including failures during an image write.
+class _ReplyError extends LightException {
+  const _ReplyError(String reason) : super(LightStatus.failed, reason);
+}
+
+class _ImageWriteError extends LightException {
+  _ImageWriteError(this.cause) : super(cause.status, cause.detail);
+  final LightException cause;
+}
+
 /// The protocol of IO Center with the keyboards of be quiet!, as the
 /// community found it out (OnyxIO, darkmount-linux-oss, OverMount; see
 /// doc/bequiet-dark-mount.md): messages of
 /// `[status][request][feature][command][data…]`, in reports of 64 bytes
 /// of `[length][sequence][session][up to 59 bytes][CRC-16/MODBUS]`.
 class QLink {
-  QLink(this._port, {required this.answer, required this.onNotice});
-
+  QLink(this._port, {required this.answer});
   final HidPort _port;
   final Duration answer;
-
-  /// Messages the keyboard sends by itself: feature, command, data.
-  final void Function(int feature, int command, List<int> data) onNotice;
+  LightException? _heartbeatError;
 
   int session = 0;
   int _request = 0;
 
   /// Frames of a message which go on in the next.
   final List<int> _partial = [];
+  int _nextFrame = 0;
 
-  /// Answers read while waiting for another.
-  final Map<int, List<int>> _answers = {};
+  Timer? _timer;
+  final _heartbeat = Stopwatch();
+  Duration _interval = Duration.zero;
+  bool _waiting = false;
 
   // Features and commands.
   static const int root = 0x01;
   static const int openSession = 0x01;
-  static const int sessionChanged = 0x01;
+  static const int closeSession = 0x02;
   static const int keepAlive = 0x03;
-  static const int activeSession = 0x06;
+  static const int keyboard = 0x07;
+  static const int getLayout = 0x01;
   static const int bindings = 0x11;
   static const int setBinding = 0x02;
-  static const int actionFired = 0x02;
+  static const int getConfig = 0x04;
+  static const int setConfig = 0x05;
   static const int getBinding = 0x06;
-  static const int macros = 0x12;
-  static const int startRecording = 0x09;
-  static const int stopRecording = 0x0a;
   static const int numpad = 0x20;
-  static const int numpadState = 0x01;
   static const int setImage = 0x02;
+  static const int getImage = 0x03;
 
   /// The most of a message one report carries.
   static const int framePayload = 59;
 
   /// The most of a picture one request carries.
-  static const int imageChunk = 248;
+  static const int imageChunk = 1024;
 
-  /// Sends a request and waits for its answer, unless not to [wait]: the
-  /// answer's data, `null` if none came in time. Throws a
-  /// [LightException] where the keyboard refuses, or cannot be written.
-  Future<List<int>?> request(
-    final int feature,
-    final int command,
-    final List<int> data, {
-    final int? session,
-    final bool wait = true,
-  }) async {
-    _request = _request % 255 + 1;
-    final id = _request;
-    for (final frame in frames(session ?? this.session, [
+  Future<bool> open(Duration keepEvery) async {
+    const nonce = [0x34, 0x12, 0, 0];
+    final opened = await request(root, openSession, [...nonce, 1]);
+    if (opened.length < 6 ||
+        !listEquals(opened.take(4).toList(), nonce) ||
+        opened[4] == 0) {
+      throw const LightException(LightStatus.failed, 'invalid session');
+    }
+    session = opened[4];
+    _interval = opened.length > 6 && opened[6] <= 1
+        ? const Duration(milliseconds: 400)
+        : keepEvery;
+    _heartbeat.start();
+    _timer = Timer.periodic(_interval, (timer) {
+      if (_waiting) return;
+      try {
+        _keepAlive();
+      } on LightException catch (e) {
+        timer.cancel();
+        _heartbeatError = e;
+      }
+    });
+    return opened[5] == 1;
+  }
+
+  /// Send between requests as well as when idle. A large upload must not
+  /// queue the heartbeat behind all eight images or split a USB message.
+  void _keepAlive() {
+    if (_heartbeat.isRunning && _heartbeat.elapsed >= _interval) {
+      _send(root, keepAlive, const []);
+      _heartbeat.reset();
+    }
+  }
+
+  int _send(int feature, int command, List<int> data) {
+    _request = _request % 127 + 1;
+    for (final frame in frames(session, [
       0,
-      id,
+      _request,
       feature,
       command,
       ...data,
     ])) {
       _port.write(frame);
     }
-    if (!wait) return null;
-    final deadline = DateTime.now().add(answer);
-    while (true) {
-      poll();
-      final message = _answers.remove(id);
-      if (message != null) {
-        if (message[0] != 0) {
+    return _request;
+  }
+
+  Future<List<int>> request(int feature, int command, List<int> data) async {
+    if (_heartbeatError case final error?) throw error;
+    _keepAlive();
+    final id = _send(feature, command, data);
+    final elapsed = Stopwatch()..start();
+    _waiting = true;
+    try {
+      while (true) {
+        final message = _poll(id, feature, command);
+        if (message != null) {
+          // GetBinding reports status 5 for a key without a stored mapping.
+          if (feature == bindings && command == getBinding && message[0] == 5) {
+            return const [];
+          }
+          if (message[0] != 0) {
+            throw _ReplyError('status ${message[0]} for $feature/$command');
+          }
+          return message.sublist(4);
+        }
+        if (elapsed.elapsed >= answer) {
           throw LightException(
             LightStatus.failed,
-            'status ${message[0]} for $feature/$command',
+            'no answer for $feature/$command',
           );
         }
-        return message.sublist(4);
+        await Future<void>.delayed(const Duration(milliseconds: 2));
       }
-      if (DateTime.now().isAfter(deadline)) return null;
-      await Future<void>.delayed(const Duration(milliseconds: 2));
+    } finally {
+      _waiting = false;
     }
   }
 
-  /// Sends a picture for display key [key]: its size and format, then the
-  /// JPEG, in pieces of [imageChunk] bytes.
-  Future<void> sendImage(
-    final int key,
-    final Uint8List jpeg,
-    final int side,
-  ) async {
-    final stream = [
-      ..._u32(9 + jpeg.length),
-      side & 0xff,
-      side >> 8,
-      side & 0xff,
-      side >> 8,
-      3, // JPEG
-      ...jpeg,
+  /// The Dark Mount Setup JPEG identifier. Its COM segment follows SOI.
+  /// The CRC covers the original, untagged JPEG, including SOI.
+  static List<int> _identifier(Uint8List jpeg) {
+    final checksum = getCrc32(jpeg);
+    return [
+      0xff,
+      0xd8,
+      0xff,
+      0xfe,
+      0,
+      16,
+      ...'darkmount'.codeUnits,
+      1,
+      ..._u32(checksum).reversed,
     ];
-    for (var offset = 0; offset < stream.length; offset += imageChunk) {
-      final end = offset + imageChunk < stream.length
-          ? offset + imageChunk
-          : stream.length;
-      final answer = await request(numpad, setImage, [
-        key & 0xff,
-        key >> 8,
+  }
+
+  /// The firmware returns only the nine-byte device header at offset zero.
+  /// Read the JPEG comment separately, and only if the header matches.
+  Future<void> syncImage(
+    int key,
+    Uint8List jpeg,
+    int side, {
+    required bool interrupted,
+  }) async {
+    if (jpeg.length < 2 || jpeg[0] != 0xff || jpeg[1] != 0xd8) {
+      throw const LightException(LightStatus.failed, 'invalid display JPEG');
+    }
+    final id = [key & 0xff, key >> 8];
+    final marker = _identifier(jpeg);
+    final length = 9 + marker.length + jpeg.length - 2;
+    if (length > 32768) {
+      throw const LightException(LightStatus.failed, 'display JPEG too large');
+    }
+    final header = [
+      ..._u32(length),
+      side & 0xff,
+      side >> 8,
+      side & 0xff,
+      side >> 8,
+      3,
+    ];
+    Future<bool> matches(int offset, List<int> expected) async {
+      final current = await request(numpad, getImage, [
+        ...id,
         ..._u32(offset),
-        ...stream.sublist(offset, end),
+        ..._u32(expected.length),
       ]);
-      if (answer == null) {
-        throw const LightException(LightStatus.failed, 'picture not taken');
+      if (current.length != expected.length) {
+        throw const _ReplyError('incomplete image identifier');
       }
+      return listEquals(current, expected);
+    }
+
+    if (!interrupted &&
+        await matches(0, header) &&
+        await matches(header.length, marker)) {
+      return;
+    }
+
+    Future<void> write(int offset, List<int> bytes) async {
+      try {
+        await request(numpad, setImage, [...id, ..._u32(offset), ...bytes]);
+      } on LightException catch (e) {
+        throw _ImageWriteError(e);
+      }
+    }
+
+    await write(0, header);
+    final tagged = [...marker, ...jpeg.skip(2)];
+    for (var at = 0; at < tagged.length; at += imageChunk) {
+      final end = (at + imageChunk).clamp(0, tagged.length);
+      await write(header.length + at, tagged.sublist(at, end));
     }
   }
 
@@ -547,31 +670,46 @@ class QLink {
     v >> 24 & 0xff,
   ];
 
-  /// Reads what the keyboard sent: answers are kept for [request], the
-  /// rest goes to [onNotice].
-  void poll() {
-    for (List<int>? report; (report = _port.read()) != null;) {
-      final message = take(report!);
+  /// Only the current request can have a reply pending. Discard delayed
+  /// replies (including heartbeats) before their sequence number is reused.
+  List<int>? _poll(int id, int feature, int command) {
+    for (var i = 0; i < 64; i++) {
+      final report = _port.read();
+      if (report == null) break;
+      final message = take(report);
       if (message == null || message.length < 4) continue;
-      if (message[1] == 0) {
-        onNotice(message[2], message[3], message.sublist(4));
-      } else {
-        _answers[message[1]] = message;
+      if (message[1] == id && message[2] == feature && message[3] == command) {
+        return message;
       }
     }
+    return null;
   }
 
   /// Adds a report to the message under way; the whole message once its
   /// last report came, `null` before, and for reports which are not sound.
   List<int>? take(final List<int> report) {
-    if (report.length < 64 || report[0] < 2 || report[0] > 61) return null;
-    if (crc(report.sublist(0, 62)) != (report[62] | report[63] << 8)) {
+    if (report.length < 64 ||
+        report[0] < 2 ||
+        report[0] > 61 ||
+        crc(report.sublist(0, 62)) != (report[62] | report[63] << 8)) {
       _partial.clear();
+      _nextFrame = 0;
       return null;
     }
-    if (report[1] & 0x7f == 0) _partial.clear();
+    final sequence = report[1] & 0x7f;
+    if (sequence == 0) {
+      _partial.clear();
+    } else if (sequence != _nextFrame) {
+      _partial.clear();
+      _nextFrame = 0;
+      return null;
+    }
     _partial.addAll(report.sublist(3, report[0] + 1));
-    if (report[1] & 0x80 != 0) return null;
+    if (report[1] & 0x80 != 0) {
+      _nextFrame = sequence + 1;
+      return null;
+    }
+    _nextFrame = 0;
     final message = [..._partial];
     _partial.clear();
     return message;
@@ -610,5 +748,13 @@ class QLink {
     return crc;
   }
 
-  void close() => _port.close();
+  Future<void> close() async {
+    _timer?.cancel();
+    _heartbeat.stop();
+    try {
+      if (session != 0) await request(root, closeSession, const []);
+    } finally {
+      _port.close();
+    }
+  }
 }

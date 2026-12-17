@@ -9,7 +9,7 @@ import '../app_mode.dart' show EdnaAppMode;
 import '../player_journal/status.dart' show Status;
 import './action_emitter.dart';
 import './game_action.dart';
-import './input_bindings.dart' show InputBinding;
+import './input_bindings.dart' show InputBinding, InputBindings;
 
 /// The actions of the running E.D.N.A. instance.
 ///
@@ -53,6 +53,12 @@ class EdnaActions with ChangeNotifier {
 
   /// The [ActionEmitter] currently in use, see [configure].
   ActionEmitter get emitter => _emitter;
+
+  /// The watched game controls for devices which send their own keystrokes.
+  InputBindings? get localBindings => switch (_emitter) {
+    LocalActionEmitter(:final bindings) => bindings,
+    _ => null,
+  };
 
   /// Whether the user interface of this instance may trigger actions.
   ///

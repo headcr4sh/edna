@@ -62,13 +62,20 @@ class _Hidraw implements HidPort {
     for (var i = 0; i < _size; i++) {
       _buffer[i + 1] = i < report.length ? report[i] : 0;
     }
-    if (Libc.write(_fd, _buffer, _size + 1) < 0) _fail();
+    final count = Libc.write(_fd, _buffer, _size + 1);
+    if (count < 0) _fail();
+    if (count != _size + 1) {
+      throw const LightException(LightStatus.failed, 'incomplete HID write');
+    }
   }
 
   @override
   List<int>? read() {
     final count = Libc.read(_fd, _buffer, _size + 1);
-    if (count >= 0) return [for (var i = 0; i < count; i++) _buffer[i]];
+    if (count > 0) return [for (var i = 0; i < count; i++) _buffer[i]];
+    if (count == 0) {
+      throw const LightException(LightStatus.failed, 'HID device disconnected');
+    }
     final error = libcErrno();
     if (error == _eAgain) return null;
     throw LightException(LightStatus.failed, 'errno $error');

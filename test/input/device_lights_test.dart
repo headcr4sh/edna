@@ -30,9 +30,7 @@ class _FakeBackend implements LightBackend<RazerDevice> {
   Future<void> light(final RazerDevice device, final DeviceLight light) async {
     if (refuse[device.id] case final e?) throw e;
     lit.add(
-      light.phase != null
-          ? '${device.id} ${_hex(light.colour)}@${light.phase}'
-          : light.breathes
+      light.breathes
           ? '${device.id} ~${_hex(light.colour)}~${_hex(light.second!)}'
           : '${device.id} ${_hex(light.colour)}',
     );
@@ -153,40 +151,6 @@ void main() {
       backend.lit.clear();
       danger = false;
       async.elapse(const Duration(milliseconds: 500));
-      expect(backend.lit, ['DK1 ff8000']);
-      c.configure(enabled: false);
-    });
-  });
-
-  test('with an edge, the light runs around it in danger instead', () {
-    fakeAsync((final async) {
-      backend.found = [_dock];
-      final c = DeviceLights(
-        backend: backend,
-        accent: () => 0xFFFF8000,
-        danger: () => danger,
-        jumping: () => jumping,
-        changes: changes,
-        alarm: true,
-        alarmFrame: const Duration(milliseconds: 250),
-        alarmLap: const Duration(seconds: 1),
-      )..configure(enabled: true);
-      async.flushMicrotasks();
-      backend.lit.clear();
-      danger = true;
-      changes.notifyListeners();
-      async.elapse(const Duration(milliseconds: 1100));
-      // The keys keep the HUD colour; once around, then again.
-      expect(backend.lit, [
-        'DK1 ff8000@0.0',
-        'DK1 ff8000@0.25',
-        'DK1 ff8000@0.5',
-        'DK1 ff8000@0.75',
-        'DK1 ff8000@0.0',
-      ]);
-      backend.lit.clear();
-      danger = false;
-      async.elapse(const Duration(milliseconds: 300));
       expect(backend.lit, ['DK1 ff8000']);
       c.configure(enabled: false);
     });

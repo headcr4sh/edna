@@ -452,8 +452,8 @@ const Map<String, String> frSettings = {
       'E.D.N.A. pilote le X52 pendant que vous jouez : son écran affiche le système stellaire et les changements de vaisseau, son horloge l\'heure telle qu\'E.D.N.A. l\'affiche (celle du jeu ou celle de cet appareil), ses boutons s\'allument en rouge en mode combat et clignotent lors des alertes, et son éclairage est celui que vous choisissez.',
   'Hardware': 'Matériel',
   'HOTAS & Lighting': 'HOTAS & éclairage',
-  'Devices on this computer which E.D.N.A. uses besides the screen: a Logitech X52 Pro, the lights of Razer devices and of QMK keyboards.':
-      'Les périphériques de cet ordinateur qu\'E.D.N.A. utilise en plus de l\'écran : un Logitech X52 Pro, l\'éclairage des périphériques Razer et des claviers QMK.',
+  'Connect a Logitech X52 Pro or a be quiet! Dark Mount, or set up lighting for Razer devices and QMK keyboards.':
+      'Connectez un Logitech X52 Pro ou un be quiet! Dark Mount, ou configurez l’éclairage des appareils Razer et des claviers QMK.',
   'Light Razer devices': 'Éclairer les périphériques Razer',
   'E.D.N.A. lights your Razer devices in the colour of the HUD, flashes them red in danger, as the X52, and lets them breathe in the colours of hyperspace during a jump. Devices without breathing stay in the first of these colours. Their own lighting cannot be read: when this is turned off, they keep the colour of the HUD.':
       'E.D.N.A. éclaire vos périphériques Razer dans la couleur du HUD, les fait clignoter en rouge en cas de danger, comme le X52, et les fait respirer dans les couleurs de l\'hyperespace pendant un saut. Les périphériques sans effet de respiration restent dans la première de ces couleurs. Leur propre éclairage ne peut pas être lu : une fois ceci désactivé, ils gardent la couleur du HUD.',
@@ -507,37 +507,48 @@ const Map<String, String> frSettings = {
       'E.D.N.A. n\'a pas le droit d\'écrire sur le clavier. Autorisez l\'utilisateur de l\'ordinateur avec une règle udev :',
   'Another program, such as IO Center, has the keyboard. E.D.N.A. takes it once it is closed.':
       'Un autre programme, comme IO Center, a le clavier. E.D.N.A. le prend dès qu\'il est fermé.',
-  'As E.D.N.A. paints them now, from the game\'s status file, whether a keyboard is there or not. Tap a key to choose.':
-      'Telles qu\'E.D.N.A. les dessine maintenant d\'après le fichier d\'état du jeu, qu\'un clavier soit branché ou non. Touchez une touche pour choisir.',
-  'Display keys of the Dark Mount': 'Touches à écran du Dark Mount',
-  'E.D.N.A. lights the be quiet! Dark Mount, and other devices with the HID LampArray interface ("Dynamic Lighting"), in the colour of the HUD and lets them breathe in the colours of hyperspace during a jump. In danger, a red light runs around the edge; the keys stay as they are. Nothing is saved on the device: when this is turned off, it lights itself again.':
-      'E.D.N.A. éclaire le be quiet! Dark Mount et les autres appareils dotés de l\'interface HID LampArray (« éclairage dynamique ») dans la couleur du HUD et les fait respirer dans les couleurs de l\'hyperespace pendant un saut. En danger, une lumière rouge court le long du bord ; les touches restent comme elles sont. Rien n\'est enregistré sur l\'appareil : quand ceci est désactivé, il s\'éclaire de nouveau lui-même.',
-  'E.D.N.A. may not write to the device. Let the user at the computer write to it with a udev rule:':
-      'E.D.N.A. ne peut pas écrire sur l\'appareil. Autorisez l\'utilisateur de l\'ordinateur avec une règle udev :',
-  '{keys} lamps for keys, {edge} around the edge':
-      '{keys} lampes pour les touches, {edge} sur le bord',
-  'Light keyboards with LampArray': 'Éclairer les claviers LampArray',
-  'Lights (HID LampArray)': 'Éclairage (HID LampArray)',
-  'Lit through LampArray.': 'Éclairé via LampArray.',
+  'Keyboard': 'Clavier',
+  'Click a display key above the numpad to assign a game action. Icons and key assignments stay on the keyboard when you turn this off or close E.D.N.A.':
+      'Cliquez sur une touche à écran au-dessus du pavé numérique pour lui attribuer une action du jeu. Le clavier conserve les icônes et les affectations après la désactivation ou la fermeture d’E.D.N.A.',
+  'Waiting for the Elite Dangerous key bindings.':
+      'En attente des affectations de touches d’Elite Dangerous.',
+  'In Elite Dangerous under Options → Controls, assign a key with or without Shift, Ctrl, Alt or Win.':
+      'Dans Elite Dangerous, sous Options → Commandes, attribuez une touche avec ou sans Maj, Ctrl, Alt ou Windows.',
+  'Physical keyboard layout': 'Disposition physique du clavier',
+  'US ANSI': 'US ANSI',
+  'DE ISO': 'DE ISO',
+  'UK ISO': 'UK ISO',
+  'FR ISO': 'FR ISO',
+  '{keys} keys · {edge} edge LEDs': '{keys} touches · {edge} LED de contour',
   'No Dark Mount found.': 'Aucun Dark Mount trouvé.',
-  'No device with LampArray found.': 'Aucun appareil LampArray trouvé.',
   'Nothing': 'Rien',
-  'press: {action}': 'appuyer : {action}',
-  'Preview danger': 'Aperçu du danger',
-  'Show the ship on the display keys':
-      'Afficher le vaisseau sur les touches à écran',
-  'Sorry: E.D.N.A. can light keyboards with LampArray on Linux only.':
-      'Désolé : E.D.N.A. ne peut éclairer les claviers LampArray que sous Linux.',
-  'Sorry: E.D.N.A. can show the ship on the display keys on Linux only.':
-      'Désolé : E.D.N.A. ne peut afficher le vaisseau sur les touches à écran que sous Linux.',
+  'Target next system in route': 'Cibler le prochain système de l’itinéraire',
+  'Full Spectrum System Scanner': 'Scanner de système à spectre complet',
+  'Toggle orbit lines': 'Afficher ou masquer les orbites',
+  'Switch cockpit mode': 'Changer de mode du cockpit',
+  'Target highest threat': 'Cibler la menace principale',
+  'Preview jump': 'Tester le saut',
+  'Preview danger': 'Tester l’alerte de danger',
   'Stop the preview': 'Arrêter l\'aperçu',
-  'The display keys cannot be set: {reason}':
-      'Les touches à écran ne peuvent pas être réglées : {reason}',
-  'The display keys show the ship.':
-      'Les touches à écran affichent le vaisseau.',
-  'The eight keys above the numpad show the state of the ship from the game, and pressing one triggers it in the game with your key bindings. What the keys did before is kept and set again when this is turned off; their pictures are not, IO Center sets them again. IO Center cannot have the keyboard at the same time.':
-      'Les huit touches au-dessus du pavé numérique montrent l\'état du vaisseau dans le jeu, et en appuyer une le déclenche dans le jeu avec vos assignations de touches. Ce que faisaient les touches avant est conservé et rétabli quand ceci est désactivé ; leurs images non, IO Center les remet. IO Center ne peut pas avoir le clavier en même temps.',
+  'Display keys · Retrying automatically ({reason})':
+      'Touches à écran · Nouvelle tentative automatique ({reason})',
+  'The display keys are ready.': 'Les touches à écran sont prêtes.',
   'The numpad with the display keys is not attached.':
       'Le pavé numérique avec les touches à écran n\'est pas branché.',
-  'What the keys show': 'Ce que montrent les touches',
+  'Key assignments': 'Affectation des touches',
+  'E.D.N.A. supports the Dark Mount on Linux only.':
+      'E.D.N.A. prend en charge le Dark Mount uniquement sous Linux.',
+  'The edge LEDs pulse blue during hyperspace jumps and red in danger. The keys keep their colours. Your colours return after effects and stay on when E.D.N.A. closes. Close IO Center before connecting.':
+      'Les LED du contour pulsent en bleu pendant les sauts en hyperespace et en rouge en cas de danger. Les touches gardent leurs couleurs. Vos couleurs reviennent après les effets et restent affichées à la fermeture d’E.D.N.A. Fermez IO Center avant la connexion.',
+  'Colour editing is paused during the preview.':
+      'La modification des couleurs est suspendue pendant l’aperçu.',
+  'Choose a colour, then click an LED to apply it.':
+      'Choisissez une couleur, puis cliquez sur une LED pour l’appliquer.',
+  'Reset LED colours': 'Réinitialiser les couleurs des LED',
+  'Add colour': 'Ajouter une couleur',
+  'Remove selected colour from palette':
+      'Retirer la couleur sélectionnée de la palette',
+  'be quiet! Dark Mount': 'be quiet! Dark Mount',
+  '#RRGGBB': '#RRGGBB',
+  'LED {id} · {colour}': 'LED {id} · {colour}',
 };

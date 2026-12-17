@@ -213,10 +213,24 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://github.com/RJCogburn/darkmount-linux-oss',
   ),
   ThirdPartyCredit(
-    name: 'OverMount (the Dark Mount\'s lamps are a LampArray)',
+    name: 'OverMount (Dark Mount lighting, keyboard layout and bindings)',
     author: 'kosherplay-betatester',
     license: 'MIT; only its documentation is used, no code',
-    url: 'https://github.com/kosherplay-betatester/overmount',
+    url:
+        'https://github.com/kosherplay-betatester/overmount/blob/main/docs/QLINK_KEYBOARD.md',
+  ),
+  ThirdPartyCredit(
+    name: 'Dark Mount Setup (LED layout, JPEG identification and display keys)',
+    author: 'Dark Mount Setup contributors',
+    license: 'protocol and user-supplied colour layout only, no code',
+    url:
+        'https://github.com/headcr4sh/edna/blob/main/doc/bequiet-dark-mount.md',
+  ),
+  ThirdPartyCredit(
+    name: 'Elite (1984) cargo canister (Dark Mount Cargo scoop icon)',
+    author: 'David Braben and Ian Bell, documentation by Mark Moxon',
+    license: 'Original vector drawing by E.D.N.A. inspired by the game',
+    url: 'https://elite.bbcelite.com/compare/main/variable/ship_canister.html',
   ),
   // The callouts of the X52's lights (lib/settings/x52_lights_editor.dart)
   // are laid out like a bindings template of the DCS World community; the

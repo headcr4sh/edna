@@ -363,8 +363,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         await desktopWindow.flush();
         await _keepRunningInBackground();
       case 'quitting':
-        _releaseDevices();
-        await desktopWindow.flush();
+        await _prepareExit();
       default:
         throw MissingPluginException(call.method);
     }
@@ -383,28 +382,34 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       ),
     );
     if (_background == false) {
-      _releaseDevices();
+      await _prepareExit();
       await FullscreenKey.channel.invokeMethod<void>('quit');
     }
   }
 
-  /// Clear the X52 text and release the ministick without changing the
-  /// button lights. The runner also calls this for `edna --quit` and signals.
-  void _releaseDevices() {
+  bool _quitting = false;
+
+  /// The runner also calls this for `edna --quit` and signals. Wait for
+  /// hardware handoffs alongside the window state save before replying.
+  Future<void> _prepareExit() async {
+    // Disconnecting the X52 can notify the mode listener synchronously.
+    _quitting = true;
     X52Display.instance.configure(enabled: false);
-    DeviceLights.razer.configure(enabled: false);
-    DeviceLights.qmk.configure(enabled: false);
-    DeviceLights.lampArray.configure(enabled: false);
-    DarkMountKeys.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
     X52ModeSelector.instance.configure(enabled: false);
+    await Future.wait([
+      desktopWindow.flush(),
+      DeviceLights.lampArray.close(),
+      DarkMountKeys.instance.close(),
+      DeviceLights.qmk.close(),
+      DeviceLights.razer.close(),
+    ]);
   }
 
   /// The window was closed.
   @override
   Future<AppExitResponse> didRequestAppExit() async {
-    _releaseDevices();
-    await desktopWindow.flush();
+    await _prepareExit();
     return AppExitResponse.exit;
   }
 
@@ -755,6 +760,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// do the display of the X52 and its ministick as a mouse, the stick next
   /// to the game, the lights of Razer devices and keyboards, and telemetry.
   void _configureMcp() {
+    if (_quitting) return;
     final settings = EdnaAppSettings();
     unawaited(
       McpServer.instance.configure(
@@ -767,9 +773,12 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     X52Display.instance.configure(enabled: x52);
     DeviceLights.razer.configure(enabled: _isServer && settings.razerChroma);
     DeviceLights.qmk.configure(enabled: _isServer && settings.qmkLights);
-    DeviceLights.lampArray.configure(enabled: _isServer && settings.lampArray);
+    final darkMount = _isServer && settings.darkMount;
+    DeviceLights.lampArray.configure(enabled: darkMount);
     DarkMountKeys.instance.configure(
-      enabled: _isServer && settings.darkMountKeysOn,
+      enabled: darkMount && settings.darkMountKeysOn,
+      bindings: EdnaActions().localBindings,
+      lights: darkMount ? DeviceLights.lampArray : null,
     );
     // As set up for the mode selected on the stick.
     final mode = X52ModeSelector.instance.mode ?? X52Mode.one;

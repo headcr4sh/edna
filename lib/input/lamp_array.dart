@@ -2,26 +2,42 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import 'dark_mount_colours.dart' show isDarkMount;
+import 'dark_mount_layout.dart';
 import 'device_lights.dart';
 import 'hid_descriptor.dart';
+import 'hid_worker.dart';
 import 'hidraw.dart';
 
-/// Devices with the HID LampArray interface (usage page `0x59`, the
-/// "Lighting and Illumination" page of the HID Usage Tables, which Windows
-/// calls Dynamic Lighting), on Linux through their hidraw device: such as
-/// the Dark Mount and Light Mount keyboards of be quiet!. See
-/// doc/bequiet-dark-mount.md.
-///
-/// No list of models: each device tells how many lamps it has, where each
-/// one is and what it is for. Lamps for keys (purpose "control") are lit in
-/// the colour given; the others, on the Dark Mount the edge around the
-/// keyboard and the numpad, the same, except in danger (see
-/// [DeviceLight.alarm]): then a red light runs around the edge, ordered by
-/// the position of each lamp, and the keys keep their colour. A device
-/// without such lamps flashes red and dark instead.
-///
-/// The device lights itself again ("autonomous mode") when E.D.N.A. lets it
-/// go; nothing is saved on it.
+/// Keep the entire probe (two USB feature reports per lamp) and all light
+/// updates off Flutter's UI isolate. The same worker owns the open devices.
+class BackgroundLampArray implements LightBackend<LampArrayDevice> {
+  final _worker = HidWorker<LampArray>(LampArray.new);
+
+  @override
+  bool get breathes => false;
+
+  @override
+  bool get restoresOnClose => false;
+
+  @override
+  Future<List<LampArrayDevice>> devices() => _worker.run((a) => a.devices());
+
+  @override
+  Future<void> light(LampArrayDevice device, DeviceLight light) =>
+      _worker.run((a) => a.light(device, light));
+
+  @override
+  Future<void> release(LampArrayDevice device) =>
+      _worker.run((a) => a.release(device));
+
+  @override
+  Future<void> close() => _worker.close((a) => a.close());
+}
+
+/// The Dark Mount's HID LampArray interface. E.D.N.A. uses the device's
+/// own reports for lamp IDs, channel levels and timing.
+/// See doc/bequiet-dark-mount.md.
 class LampArray implements LightBackend<LampArrayDevice> {
   LampArray({
     this.root = '/sys/class/hidraw',
@@ -43,7 +59,7 @@ class LampArray implements LightBackend<LampArrayDevice> {
   bool get breathes => false;
 
   @override
-  bool get restoresOnClose => true;
+  bool get restoresOnClose => false;
 
   /// The LampArray devices. Throws a [LightException] where there are none,
   /// but some which E.D.N.A. may not open, with the vendor and product ID of
@@ -57,9 +73,10 @@ class LampArray implements LightBackend<LampArrayDevice> {
       final known = _arrays[node];
       if (known != null && known.uevent == uevent) continue;
       if (known != null) _drop(node);
-      final layout = uevent.isEmpty
-          ? null
-          : _Layout.of(parseHidDescriptor(Hidraw.descriptor(root, node)));
+      if (!isDarkMount(uevent)) continue;
+      final layout = _Layout.of(
+        parseHidDescriptor(Hidraw.descriptor(root, node)),
+      );
       if (layout == null) {
         _arrays[node] = _Array(uevent);
         continue;
@@ -90,13 +107,14 @@ class LampArray implements LightBackend<LampArrayDevice> {
       for (var n = 2; _arrays.values.any((a) => a.device?.id == id); n++) {
         id = '$usb#$n';
       }
-      final edge = array.lamps.where((l) => l.edge).length;
       array.device = LampArrayDevice(
         id: id,
         name: name,
         node: '$dev/$node',
-        keys: array.lamps.length - edge,
-        edge: edge,
+        lampCount: array.lampCount,
+        lamps: List.unmodifiable([
+          for (final l in array.lamps) (id: l.id, x: l.x, y: l.y, edge: l.edge),
+        ]),
       );
     }
     for (final node in [..._arrays.keys]) {
@@ -116,7 +134,12 @@ class LampArray implements LightBackend<LampArrayDevice> {
     final port = array.port!;
     final layout = array.layout!;
     final attributes = layout.get(port, layout.attributes);
-    final count = layout.value(attributes, layout.attributes, _lampCount);
+    final count = array.lampCount = layout.value(
+      attributes,
+      layout.attributes,
+      _lampCount,
+    );
+    final physical = DarkMountLayout.supports(count);
     array.minInterval = Duration(
       microseconds: layout.value(attributes, layout.attributes, _minInterval),
     );
@@ -141,7 +164,10 @@ class LampArray implements LightBackend<LampArrayDevice> {
           id,
           x: at(_positionX),
           y: at(_positionY),
-          edge: purposes != 0 && purposes & _purposeControl == 0,
+          // ISO includes lamp 151, which is absent on ANSI keyboards.
+          edge: physical
+              ? DarkMountLayout.de.lamps[id]!.legend == null
+              : purposes != 0 && purposes & _purposeControl == 0,
           red: levels(_redLevels),
           green: levels(_greenLevels),
           blue: levels(_blueLevels),
@@ -151,24 +177,9 @@ class LampArray implements LightBackend<LampArrayDevice> {
       // Others get a turn while a device with many lamps is asked.
       if (id % 16 == 15) await Future<void>.delayed(Duration.zero);
     }
-    _order(lamps.where((l) => l.edge).toList());
     array.lamps
       ..clear()
       ..addAll(lamps);
-  }
-
-  /// Gives each lamp of the edge its place on the way around: its angle
-  /// around the middle of the edge, clockwise from the left.
-  static void _order(final List<_Lamp> edge) {
-    if (edge.isEmpty) return;
-    final xs = edge.map((l) => l.x), ys = edge.map((l) => l.y);
-    final cx = (xs.reduce(math.min) + xs.reduce(math.max)) / 2;
-    final cy = (ys.reduce(math.min) + ys.reduce(math.max)) / 2;
-    for (final lamp in edge) {
-      // y grows downwards: atan2 grows clockwise.
-      final angle = math.atan2(lamp.y - cy, lamp.x - cx) + math.pi;
-      lamp.place = angle / (2 * math.pi) % 1;
-    }
   }
 
   @override
@@ -184,18 +195,13 @@ class LampArray implements LightBackend<LampArrayDevice> {
         _autonomous(array, on: false);
         array.host = true;
         array.sent.clear();
+        // HID Usage Tables §26.10.1: taking control freezes the existing
+        // colours until the first update, after the minimum interval.
+        array.sentAt = DateTime.now();
       }
-      final hasEdge = array.lamps.any((l) => l.edge);
-      int colourOf(final _Lamp lamp) {
-        final phase = light.phase;
-        if (phase == null) return light.colour;
-        if (!hasEdge) return phase < .5 ? DeviceLights.dangerColour : 0;
-        return lamp.edge ? alarmColour(phase - lamp.place) : light.colour;
-      }
-
       final changed = <_Lamp, int>{};
       for (final lamp in array.lamps) {
-        final colour = colourOf(lamp) & 0xffffff;
+        final colour = light.lampColour(lamp.id, isEdge: lamp.edge);
         if (array.sent[lamp.id] != colour) changed[lamp] = colour;
       }
       if (changed.isEmpty) return;
@@ -235,19 +241,6 @@ class LampArray implements LightBackend<LampArrayDevice> {
       _drop(_node(device));
       rethrow;
     }
-  }
-
-  /// The colour of a lamp of the edge [behind] the head of the running light
-  /// (in laps; wrapped): bright at the head, a fading red tail, the rest of
-  /// the edge dim red. In few steps, so only some lamps change each frame.
-  static int alarmColour(final double behind) {
-    final d = behind % 1;
-    const tail = .3;
-    if (d < .03) return 0xffffff60;
-    final strength = d < tail ? math.pow(1 - d / tail, 2).toDouble() : 0.0;
-    final red = (40 + 215 * (strength * 8).round() / 8).round();
-    final other = (64 * (strength * 4).floor() / 4).round();
-    return 0xff000000 | red << 16 | other << 8 | other;
   }
 
   /// All lamps in [colour], with one report.
@@ -309,20 +302,15 @@ class LampArray implements LightBackend<LampArrayDevice> {
     }
   }
 
-  /// Lets every device light itself again, and closes them.
+  /// DeviceLights has already flushed the saved layout. Closing the handle
+  /// in host mode leaves that frame on the keyboard. Switching back to
+  /// autonomous mode here would immediately replace it with a firmware effect.
   @override
   Future<void> close() async {
     for (final array in _arrays.values) {
-      if (array.port == null || !array.host) continue;
-      try {
-        _autonomous(array, on: true);
-      } on LightException {
-        // Unplugged: it lights itself anyway.
-      }
+      array.port?.close();
     }
-    for (final node in [..._arrays.keys]) {
-      _drop(node);
-    }
+    _arrays.clear();
   }
 
   _Array _arrayOf(final LampArrayDevice device) {
@@ -336,30 +324,57 @@ class LampArray implements LightBackend<LampArrayDevice> {
   static String _node(final LampArrayDevice device) =>
       device.node.substring(device.node.lastIndexOf('/') + 1);
 
-  void _drop(final String node) => _arrays.remove(node)?.port?.close();
+  void _drop(final String node) {
+    final array = _arrays.remove(node);
+    if (array == null) return;
+    try {
+      if (array.host) _autonomous(array, on: true);
+    } on LightException {
+      // A disconnected device can no longer receive the handoff.
+    } finally {
+      array.port?.close();
+    }
+  }
 }
 
-/// A device with the LampArray interface: its keyboard (or other) lamps
-/// and those of its edge, as it tells.
+/// Physical coordinates in micrometres, measured from the top left.
+typedef LampPosition = ({int id, int x, int y, bool edge});
+
+/// Layout reported by the keyboard. The HID worker keeps the native handles.
 @immutable
 class LampArrayDevice extends LightDevice {
   const LampArrayDevice({
     required super.id,
     required super.name,
     required this.node,
-    required this.keys,
-    required this.edge,
+    required this.lampCount,
+    required this.lamps,
   });
 
   /// Its hidraw device file, such as `/dev/hidraw8`.
   final String node;
 
-  /// How many lamps it has for keys (or other things), and around its edge.
-  final int keys, edge;
+  /// Includes lamps skipped because they are not programmable.
+  final int lampCount;
+  final List<LampPosition> lamps;
+  int get edge => lamps.where((lamp) => lamp.edge).length;
+
+  bool get knownLayout => DarkMountLayout.supports(lampCount);
+
+  int keyCount(DarkMountLayout layout) => lamps
+      .where(
+        (lamp) =>
+            !lamp.edge && (!knownLayout || layout.lamps.containsKey(lamp.id)),
+      )
+      .length;
 
   @override
   bool operator ==(final Object other) =>
-      other is LampArrayDevice && other.id == id && other.node == node;
+      other is LampArrayDevice &&
+      other.id == id &&
+      other.node == node &&
+      other.lampCount == lampCount &&
+      listEquals(other.lamps, lamps);
 
   @override
   int get hashCode => Object.hash(id, node);
@@ -375,6 +390,7 @@ class _Array {
   final HidPort? port;
   final _Layout? layout;
   LampArrayDevice? device;
+  int lampCount = 0;
   final List<_Lamp> lamps = [];
 
   /// How long the device wants between updates.
@@ -414,14 +430,11 @@ class _Lamp {
   /// Where it is, in micrometres from the top left.
   final int x, y;
 
-  /// Whether it is not for a key: on the edge, for the light running round.
+  /// True for frame LEDs on either module.
   final bool edge;
 
   /// The highest level of each channel.
   final int red, green, blue, intensity;
-
-  /// Where it is on the way around the edge, 0 to 1.
-  double place = 0;
 }
 
 /// Where the fields of the LampArray reports are, as the device's report

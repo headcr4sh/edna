@@ -8,6 +8,8 @@ import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
 import 'package:edna/exploration/survey_options.dart' show SurveyOptions;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
+import 'package:edna/input/dark_mount_colours.dart';
+import 'package:edna/input/dark_mount_layout.dart';
 import 'package:edna/input/display_keys.dart' show DisplayKeyFunction;
 import 'package:edna/input/x52_display.dart'
     show X52Colour, X52Light, X52Mode, x52MaxBacklightTimeout, x52MaxBrightness;
@@ -38,11 +40,12 @@ const _razerChromaKey = 'hardware.razerChroma';
 const _razerChromaOffKey = 'hardware.razerChromaOff';
 const _qmkLightsKey = 'hardware.qmkLights';
 const _qmkLightsOffKey = 'hardware.qmkLightsOff';
-const _lampArrayKey = 'hardware.lampArray';
-const _lampArrayOffKey = 'hardware.lampArrayOff';
+const _darkMountKey = 'hardware.darkMount';
+const _darkMountLayoutKey = 'hardware.darkMountLayout';
+const _darkMountColoursKey = 'hardware.darkMountColours';
+const _darkMountPaletteKey = 'hardware.darkMountPalette';
 const _darkMountKeysOnKey = 'hardware.darkMountKeysOn';
 const _darkMountKeysKey = 'hardware.darkMountKeys';
-const _darkMountBindingsKey = 'hardware.darkMountBindings';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
 const _screenshotJpegQualityKey = 'camera.screenshotJpegQuality';
@@ -103,11 +106,13 @@ const settingsPreferenceKeys = {
   _razerChromaOffKey,
   _qmkLightsKey,
   _qmkLightsOffKey,
-  _lampArrayKey,
-  _lampArrayOffKey,
+  _darkMountKey,
+  _darkMountLayoutKey,
+  _darkMountColoursKey,
+  _darkMountPaletteKey,
   _darkMountKeysOnKey,
   _darkMountKeysKey,
-  _darkMountBindingsKey,
+  'hardware.darkMountBindings', // Preserve backups saved by older versions.
   _inputX52ColoursKey,
   _inputX52BrightnessKey,
   _inputX52BacklightTimeoutKey,
@@ -191,6 +196,7 @@ class EdnaAppSettings with ChangeNotifier {
     _preferences = await preferences();
     await Secrets.instance.load(settingsSecretKeys);
     _isInitialized = true;
+    _darkMountColours = null;
     notifyListeners();
     return this;
   }
@@ -1211,34 +1217,99 @@ class EdnaAppSettings with ChangeNotifier {
   set qmkLightsOff(final Set<String> groups) =>
       _saveList(_qmkLightsOffKey, groups);
 
-  /// Whether a server instance lights the devices with the HID LampArray
-  /// interface of this computer, such as the Dark Mount of be quiet!, see
-  /// `DeviceLights.lampArray`. Off until the player turns it on.
-  bool get lampArray =>
-      _isInitialized && (_preferences.getBool(_lampArrayKey) ?? false);
+  /// Master switch for the Dark Mount.
+  bool get darkMount =>
+      _isInitialized && (_preferences.getBool(_darkMountKey) ?? false);
 
-  set lampArray(final bool enabled) {
-    if (!_isInitialized || enabled == lampArray) return;
-    _save([_preferences.setBool(_lampArrayKey, enabled)]);
+  set darkMount(bool enabled) {
+    if (!_isInitialized || darkMount == enabled) return;
+    _save([_preferences.setBool(_darkMountKey, enabled)]);
   }
 
-  /// The LampArray devices (`LampArrayDevice.id`) which E.D.N.A. leaves
-  /// alone.
-  Set<String> get lampArrayOff => _isInitialized
-      ? {...?_preferences.getStringList(_lampArrayOffKey)}
-      : const {};
+  /// Used only when Keyboard.GetLayout is unavailable.
+  DarkMountLayout get darkMountLayout {
+    final saved = _isInitialized
+        ? _preferences.getString(_darkMountLayoutKey)
+        : null;
+    return DarkMountLayout.values.asNameMap()[saved] ?? DarkMountLayout.us;
+  }
 
-  set lampArrayOff(final Set<String> devices) =>
-      _saveList(_lampArrayOffKey, devices);
+  set darkMountLayout(DarkMountLayout layout) {
+    if (!_isInitialized || darkMountLayout == layout) return;
+    _save([_preferences.setString(_darkMountLayoutKey, layout.name)]);
+  }
 
-  /// Whether a server instance shows the ship on the display keys of the
-  /// Dark Mount, see `DarkMountKeys`. Off until the player turns it on.
+  /// The eight display keys require a separate opt-in.
   bool get darkMountKeysOn =>
       _isInitialized && (_preferences.getBool(_darkMountKeysOnKey) ?? false);
 
   set darkMountKeysOn(final bool enabled) {
     if (!_isInitialized || enabled == darkMountKeysOn) return;
     _save([_preferences.setBool(_darkMountKeysOnKey, enabled)]);
+  }
+
+  // Reuse the immutable map across status updates and animation frames.
+  Map<int, int>? _darkMountColours;
+
+  Map<int, int> get darkMountColours {
+    if (!_isInitialized) return darkMountDefaultColours;
+    return _darkMountColours ??= Map.unmodifiable({
+      ...darkMountDefaultColours,
+      if (_readJson(_darkMountColoursKey)
+          case final Map<String, Object?> overrides)
+        for (final entry in overrides.entries)
+          if (int.tryParse(entry.key) case final int id
+              when id >= 0 && id < 4096)
+            if (entry.value case final int rgb when rgb >= 0 && rgb <= 0xffffff)
+              id: rgb,
+    });
+  }
+
+  void setDarkMountColour(int id, int rgb) {
+    if (!_isInitialized ||
+        id < 0 ||
+        id >= 4096 ||
+        rgb < 0 ||
+        rgb > 0xffffff ||
+        darkMountColours[id] == rgb) {
+      return;
+    }
+    final colours = _darkMountColours = Map.unmodifiable({
+      ...darkMountColours,
+      id: rgb,
+    });
+    _save([
+      _preferences.setString(
+        _darkMountColoursKey,
+        jsonEncode({
+          for (final entry in colours.entries)
+            if (entry.value != darkMountDefaultColours[entry.key])
+              '${entry.key}': entry.value,
+        }),
+      ),
+    ]);
+  }
+
+  void resetDarkMountColours() {
+    if (!_isInitialized) return;
+    _darkMountColours = darkMountDefaultColours;
+    _save([_preferences.remove(_darkMountColoursKey)]);
+  }
+
+  List<int> get darkMountPalette {
+    if (_readJson(_darkMountPaletteKey) case final List<Object?> stored) {
+      return stored
+          .whereType<int>()
+          .where((rgb) => rgb >= 0 && rgb <= 0xffffff)
+          .toSet()
+          .toList();
+    }
+    return darkMountDefaultPalette;
+  }
+
+  set darkMountPalette(List<int> colours) {
+    if (!_isInitialized) return;
+    _save([_preferences.setString(_darkMountPaletteKey, jsonEncode(colours))]);
   }
 
   /// What each display key of the Dark Mount shows, left to right, top row
@@ -1250,40 +1321,26 @@ class EdnaAppSettings with ChangeNotifier {
     const defaults = DisplayKeyFunction.defaults;
     return [
       for (var i = 0; i < defaults.length; i++)
-        (names != null && i < names.length
-                ? DisplayKeyFunction.byName(names[i])
-                : null) ??
-            defaults[i],
+        names != null && i < names.length
+            ? DisplayKeyFunction.byName(names[i]) ?? DisplayKeyFunction.none
+            : defaults[i],
     ];
   }
 
   void setDarkMountKey(final int key, final DisplayKeyFunction function) {
     final keys = darkMountKeys;
-    if (!_isInitialized || key < 0 || key >= keys.length) return;
+    if (!_isInitialized ||
+        key < 0 ||
+        key >= keys.length ||
+        keys[key] == function) {
+      return;
+    }
     keys[key] = function;
     _save([
       _preferences.setStringList(_darkMountKeysKey, [
         for (final f in keys) f.name,
       ]),
     ]);
-  }
-
-  /// What the display keys of the Dark Mount did before E.D.N.A. took them,
-  /// as the keyboard told, by key number: set again when it lets them go.
-  Map<String, List<int>> get darkMountBindings => {
-    if (_readJson(_darkMountBindingsKey) case final Map<String, Object?> map)
-      for (final MapEntry(:key, :value) in map.entries)
-        if (value is List) key: [for (final b in value) b as int],
-  };
-
-  /// Kept quietly: nothing else changes with it.
-  set darkMountBindings(final Map<String, List<int>> bindings) {
-    if (!_isInitialized) return;
-    unawaited(
-      bindings.isEmpty
-          ? _preferences.remove(_darkMountBindingsKey)
-          : _preferences.setString(_darkMountBindingsKey, jsonEncode(bindings)),
-    );
   }
 
   void setX52Mouse(final X52Mode mode, final bool enabled) {
