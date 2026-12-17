@@ -118,9 +118,17 @@ ln -s ~/.local/share/flatpak/exports/bin/com.cathive.edna ~/.local/bin/edna
 ```
 
 A server instance can control the display and the button lights of a
-Saitek/Logitech X52 or X52 Pro (Preferences > Input; Linux only). The .deb
+Saitek/Logitech X52 or X52 Pro (Preferences > Hardware; Linux only). The .deb
 and .rpm bring the udev rule it needs; with the Flatpak, add it yourself:
 the preferences show how.
+
+It can also light Razer devices in the colour of the HUD, red in danger and
+in the colours of hyperspace during a jump (Preferences > Hardware > Razer
+Chroma; Linux and Windows, see [doc/razer-chroma.md](doc/razer-chroma.md)).
+On Linux this needs the kernel driver of
+[OpenRazer](https://openrazer.github.io), not its daemon, and the user in the
+group `plugdev`; the Flatpak sees the driver's files read-only and cannot. On
+Windows it needs Razer Synapse with Chroma Connect.
 
 Screenshot conversion needs write access to the game's pictures folder. For a Flatpak with a custom Steam library, grant access to just that directory using a [Flatpak filesystem override](https://docs.flatpak.org/en/latest/sandbox-permissions.html#filesystem-access). Replace `/path/to/SteamLibrary` with the library containing the Proton prefix and restart EDNA.
 

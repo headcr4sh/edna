@@ -5,7 +5,8 @@ import 'dart:typed_data' show ByteData, Endian, Uint8List;
 
 import 'package:ffi/ffi.dart' show calloc, StringUtf8Pointer;
 
-import 'input_linux.dart' show mouseDevice, UinputDevice;
+import 'input_linux.dart'
+    show keyUpCode, keyDownCode, mouseDevice, UinputDevice;
 import 'libc_linux.dart';
 import 'x52_display.dart';
 import 'x52_mouse.dart';
@@ -145,6 +146,11 @@ const String _sysInput = '/sys/class/input';
 const int _eviocgabs = 0x80184540;
 const int _absInfoSize = 24;
 const int _absMax = 0x3f;
+
+// `_IOC(_IOC_READ, 'E', 0x18, len)`, see <linux/input.h>: the buttons held
+// down, one bit each, up to `KEY_MAX` (0x2ff).
+const int _keyBytes = 0x300 ~/ 8;
+const int _eviocgkey = 0x80004518 | _keyBytes << 16;
 const int _oReadOnly = 0x0000;
 
 /// The size of a `struct input_event` on 64 bit systems: the time (16
@@ -231,6 +237,26 @@ class _EvdevMinistick implements X52Ministick {
   double get centre => 7.5;
 
   @override
+  Set<int> pressed() {
+    final path = _path.toNativeUtf8();
+    final fd = Libc.open(path, _oReadOnly | _oCloseExec);
+    calloc.free(path);
+    if (fd < 0) return const {};
+    final bits = calloc<ffi.Uint8>(_keyBytes);
+    try {
+      if (Libc.ioctlPointer(fd, _eviocgkey, bits.cast()) < 0) return const {};
+      final bytes = bits.asTypedList(_keyBytes);
+      return {
+        for (var code = 0; code < _keyBytes * 8; code++)
+          if (bytes[code ~/ 8] & 1 << code % 8 != 0) code,
+      };
+    } finally {
+      calloc.free(bits);
+      Libc.close(fd);
+    }
+  }
+
+  @override
   Stream<X52InputEvent> get events => File(_path).openRead().transform(
     StreamTransformer.fromBind((final chunks) async* {
       var rest = Uint8List(0);
@@ -252,6 +278,12 @@ class _EvdevMinistick implements X52Ministick {
 
   @override
   void close() {}
+}
+
+/// Holds the left Shift of E.D.N.A.'s virtual keyboard [down], or lets go.
+void x52ShiftKey(final bool down) {
+  const leftShift = 42; // KEY_LEFTSHIFT
+  unawaited(down ? keyDownCode(leftShift) : keyUpCode(leftShift));
 }
 
 /// E.D.N.A.'s virtual mouse; throws if uinput cannot be used.

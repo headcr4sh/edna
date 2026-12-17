@@ -355,8 +355,6 @@ const Map<String, String> deSettings = {
   'Download': 'Herunterladen',
   'Update': 'Aktualisieren',
   'Delete': 'Löschen',
-  'Input': 'Eingabe',
-  'Joysticks & HOTAS': 'Joysticks & HOTAS',
   'Linux only': 'Nur unter Linux',
   'Connected: {name}': 'Verbunden: {name}',
   'An X52 is connected, but E.D.N.A. may not write to it. Give the '
@@ -424,8 +422,11 @@ const Map<String, String> deSettings = {
   // The lights of the X52.
   'Lights, display and ministick': 'Beleuchtung, Display und Ministick',
   'Set up on the drawing': 'Auf der Zeichnung einstellen',
-  'Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display and whether the ministick moves the pointer. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger.':
-      'Zeige auf eine Beschriftung, um ihr Bedienelement in der Zeichnung zu finden. Wähle die Farben der Beleuchtung, die Helligkeit des Displays und ob der Ministick den Mauszeiger bewegt. Mit dem Timer stellst du ein, wie lange die Displaybeleuchtung nach jeder Textänderung anbleibt. Im Kampfmodus leuchten die Tasten rot, bei Gefahr blinken sie rot.',
+  'Each mode of the stick has its own page: E.D.N.A. follows the mode selector. Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display, whether the ministick moves the pointer and whether the pinkie switch holds Shift, for bindings with Shift in the game, and lights SHIFT on the display. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger. The clock shows the same time in every mode.':
+      'Jeder Modus des Sticks hat eine eigene Seite: E.D.N.A. folgt dem Moduswahlschalter. Zeige auf eine Beschriftung, um ihr Bedienelement in der Zeichnung zu finden. Wähle die Farben der Beleuchtung, die Helligkeit des Displays, ob der Ministick den Mauszeiger bewegt und ob der Pinkie-Schalter die Umschalttaste hält, für Belegungen mit Umschalt im Spiel, und SHIFT im Display anzeigt. Mit dem Timer stellst du ein, wie lange die Displaybeleuchtung nach jeder Textänderung anbleibt. Im Kampfmodus leuchten die Tasten rot, bei Gefahr blinken sie rot. Die Uhr zeigt in jedem Modus dieselbe Zeit.',
+  'Pinkie switch as Shift': 'Pinkie-Schalter als Umschalttaste',
+  'Mode {n}': 'Modus {n}',
+  'selected on the stick': 'am Stick gewählt',
   'Backlight always on': 'Beleuchtung immer an',
   'Backlight off after {seconds} s': 'Beleuchtung aus nach {seconds} s',
   'Ministick as mouse': 'Ministick als Maus',
@@ -446,11 +447,41 @@ const Map<String, String> deSettings = {
   'Red': 'Rot',
   'Lights of the throttle scale': 'Beleuchtung der Schubskala',
   'Drawing of the X52 Pro': 'Zeichnung des X52 Pro',
-  'Devices on this computer which E.D.N.A. uses besides the screen, such as a Logitech X52 Pro.':
-      'Geräte an diesem Computer, die E.D.N.A. neben dem Bildschirm nutzt, etwa ein Logitech X52 Pro.',
   'Sorry: E.D.N.A. can control the X52 on Linux only.':
       'Leider kann E.D.N.A. den X52 nur unter Linux steuern.',
   'Connect to Elite Dangerous': 'Mit Elite Dangerous verbinden',
   'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
       'E.D.N.A. steuert den X52, während du spielst: Sein Display zeigt das Sternsystem und Schiffswechsel, seine Uhr die Zeit, wie E.D.N.A. sie anzeigt (die des Spiels oder die dieses Geräts), seine Tasten leuchten im Kampfmodus rot und blinken bei Alarmen, und seine Beleuchtung ist so, wie du sie wählst.',
+  'Hardware': 'Hardware',
+  'HOTAS & Lighting': 'HOTAS & Beleuchtung',
+  'Devices on this computer which E.D.N.A. uses besides the screen: a Logitech X52 Pro, the lights of Razer devices.':
+      'Geräte an diesem Computer, die E.D.N.A. neben dem Bildschirm nutzt: ein Logitech X52 Pro, die Beleuchtung von Razer-Geräten.',
+  'Light Razer devices': 'Razer-Geräte beleuchten',
+  'E.D.N.A. lights your Razer devices in the colour of the HUD, flashes them red in danger, as the X52, and lets them breathe in the colours of hyperspace during a jump. Devices without breathing stay in the first of these colours. Their own lighting cannot be read: when this is turned off, they keep the colour of the HUD.':
+      'E.D.N.A. lässt deine Razer-Geräte in der Farbe des HUD leuchten, bei Gefahr wie den X52 rot blinken und während eines Sprungs in den Farben des Hyperraums pulsieren. Geräte ohne Pulsieren bleiben in der ersten dieser Farben. Ihre eigene Beleuchtung lässt sich nicht auslesen: Wird dies ausgeschaltet, behalten sie die Farbe des HUD.',
+  'Lit through the OpenRazer driver.': 'Beleuchtet über den OpenRazer-Treiber.',
+  'The OpenRazer driver is not loaded. Install it as openrazer.github.io describes for your distribution; its daemon is not needed.':
+      'Der OpenRazer-Treiber ist nicht geladen. Installiere ihn, wie openrazer.github.io es für deine Distribution beschreibt; sein Daemon wird nicht gebraucht.',
+  'No Razer device with lights found.':
+      'Kein Razer-Gerät mit Beleuchtung gefunden.',
+  'E.D.N.A. may not write to the Razer devices. Add the user at the computer to the group plugdev, then log in again:':
+      'E.D.N.A. darf nicht auf die Razer-Geräte schreiben. Füge den Benutzer am Computer der Gruppe plugdev hinzu und melde dich dann neu an:',
+  'The lights cannot be set: {reason}':
+      'Die Beleuchtung lässt sich nicht setzen: {reason}',
+  'Keyboards': 'Tastaturen',
+  'Mice': 'Mäuse',
+  'Headsets': 'Headsets',
+  'Mouse mats': 'Mauspads',
+  'Keypads': 'Keypads',
+  'Linux and Windows only': 'Nur unter Linux und Windows',
+  'Sorry: E.D.N.A. can light Razer devices on Linux, with the OpenRazer driver, and on Windows, with Razer Synapse, only.':
+      'Leider kann E.D.N.A. Razer-Geräte nur unter Linux, mit dem OpenRazer-Treiber, und unter Windows, mit Razer Synapse, beleuchten.',
+  'E.D.N.A. lights your Razer devices in the colour of the HUD, flashes them red in danger, as the X52, and lets them breathe in the colours of hyperspace during a jump, through Razer Synapse. When this is turned off, Synapse lights them as before.':
+      'E.D.N.A. lässt deine Razer-Geräte über Razer Synapse in der Farbe des HUD leuchten, bei Gefahr wie den X52 rot blinken und während eines Sprungs in den Farben des Hyperraums pulsieren. Wird dies ausgeschaltet, beleuchtet Synapse sie wieder wie zuvor.',
+  'Kinds of devices': 'Gerätearten',
+  'All kinds Synapse knows': 'Alle Arten, die Synapse kennt',
+  'Synapse lights all devices of a kind together and does not tell which are connected: turn off the kinds E.D.N.A. is to leave alone.':
+      'Synapse beleuchtet alle Geräte einer Art gemeinsam und verrät nicht, welche angeschlossen sind: Schalte die Arten aus, die E.D.N.A. in Ruhe lassen soll.',
+  'Razer Synapse does not answer. Install it with Chroma Connect, which brings the Chroma SDK, and keep it running.':
+      'Razer Synapse antwortet nicht. Installiere es mit Chroma Connect, das das Chroma SDK mitbringt, und lass es laufen.',
 };

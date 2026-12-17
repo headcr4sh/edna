@@ -11,5 +11,8 @@ const bool x52Supported = false;
 ({X52Ministick? stick, X52Status status, String? detail}) openX52Ministick() =>
     (stick: null, status: X52Status.unsupported, detail: null);
 
+/// No keyboard to hold Shift on there.
+void x52ShiftKey(final bool down) {}
+
 /// No pointer to move there either.
 X52Pointer x52Pointer() => throw UnsupportedError('no virtual mouse');

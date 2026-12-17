@@ -146,6 +146,8 @@ void main() {
         x52ClockCommands(DateTime.utc(2026, 12, 17, 22, 5), TimeDisplay.game),
         [
           (0xc0, 0x8000 | 22 << 8 | 5), // 22:05, 24 hours
+          (0xc1, 0x8000), // clocks 2 and 3: the same time
+          (0xc2, 0x8000),
           (0xc4, 12 << 8 | 17), // 17 December
           (0xc8, 12), // 3312
         ],
@@ -156,6 +158,8 @@ void main() {
       final t = DateTime(2026, 3, 4, 9, 30);
       expect(x52ClockCommands(t, TimeDisplay.local), [
         (0xc0, 0x8000 | 9 << 8 | 30),
+        (0xc1, 0x8000),
+        (0xc2, 0x8000),
         (0xc4, 3 << 8 | 4),
         (0xc8, 26),
       ]);
@@ -332,6 +336,40 @@ void main() {
         expect(clock().last, 0x8000 | local.hour << 8 | local.minute);
         expect(device.sent.last, (0xc8, local.year % 100));
         x52.configure(enabled: false);
+      });
+    });
+
+    test('the pinkie switch holds Shift and lights SHIFT', () {
+      fakeAsync((final async) {
+        final shift = ValueNotifier(false);
+        final keys = <bool>[];
+        List<int> indicator() => [
+          for (final (index, value) in device.sent)
+            if (index == 0xfd) value,
+        ];
+        final x52 = X52Display(
+          open: () => (device: device, status: X52Status.ready, detail: null),
+          system: () => system.value,
+          danger: () => false,
+          lights: () => X52Lights.normal,
+          shift: () => shift.value,
+          shiftKey: keys.add,
+          changes: shift,
+          messageFor: Duration.zero,
+        )..configure(enabled: true);
+        expect(keys, isEmpty);
+        expect(indicator(), [0x50]);
+        shift.value = true;
+        expect(keys, [true]);
+        expect(indicator().last, 0x51);
+        shift.value = false;
+        expect(keys, [true, false]);
+        expect(indicator().last, 0x50);
+        shift.value = true;
+        // Let go of the stick while held: Shift is not left down.
+        x52.configure(enabled: false);
+        expect(keys.last, isFalse);
+        expect(indicator().last, 0x50);
       });
     });
 

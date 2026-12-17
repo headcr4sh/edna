@@ -20,6 +20,9 @@ abstract interface class X52Ministick {
   /// The middle of their range, where the ministick rests.
   double get centre;
 
+  /// The codes of the buttons held down now (`BTN_*`).
+  Set<int> pressed();
+
   void close();
 }
 

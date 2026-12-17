@@ -5,9 +5,11 @@ import 'package:edna/input/x52_display.dart'
     show
         X52Colour,
         X52Light,
+        X52Mode,
         X52Status,
         x52MaxBacklightTimeout,
         x52MaxBrightness;
+import 'package:edna/input/x52_mode.dart' show X52ModeSelector;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
@@ -23,7 +25,8 @@ const Size _pictureSize = Size(928, 1075);
 /// A control of the X52 Pro with something to set, and where it is on
 /// [x52Picture], in its pixels; on the [stick], else on the throttle. The
 /// colour of its [light], if it has one; else the backlight of the display
-/// (`mfd`) or the ministick as a mouse (`ministick`).
+/// (`mfd`), the ministick as a mouse (`ministick`) or the pinkie switch as
+/// Shift (`pinkie`).
 class X52Control {
   const X52Control(this.id, this.at, {required this.stick, this.light});
 
@@ -48,6 +51,7 @@ class X52Control {
     'e' => tr('Button E'),
     'clutch' => tr('Clutch button (i)'),
     'ministick' => tr('Ministick as mouse'),
+    'pinkie' => tr('Pinkie switch as Shift'),
     'mfd' => tr('Display'),
     _ => id,
   };
@@ -55,10 +59,11 @@ class X52Control {
 
 const List<X52Control> x52Controls = [
   // The stick.
-  X52Control('fire', Offset(672, 62), stick: true, light: X52Light.fire),
-  X52Control('a', Offset(675, 97), stick: true, light: X52Light.a),
+  X52Control('fire', Offset(675, 100), stick: true, light: X52Light.fire),
+  X52Control('a', Offset(714, 95), stick: true, light: X52Light.a),
   X52Control('pov2', Offset(647, 122), stick: true, light: X52Light.pov2),
   X52Control('b', Offset(710, 142), stick: true, light: X52Light.b),
+  X52Control('pinkie', Offset(720, 400), stick: true),
   X52Control('t5t6', Offset(790, 642), stick: true, light: X52Light.t5t6),
   X52Control('t3t4', Offset(742, 662), stick: true, light: X52Light.t3t4),
   X52Control('t1t2', Offset(697, 685), stick: true, light: X52Light.t1t2),
@@ -155,9 +160,11 @@ Widget _recoloured(final Widget picture) => switch (HudColors().pictureMatrix) {
 /// callout for each control with a line to it. Pointing at a callout - or
 /// tapping it - highlights its line and its control; the callouts of
 /// controls with a light choose its colour, see
-/// `EdnaAppSettings.x52Colours`.
+/// `EdnaAppSettings.x52Colours`, in [mode].
 class X52LightsEditor extends StatefulWidget {
-  const X52LightsEditor({super.key});
+  const X52LightsEditor({super.key, required this.mode});
+
+  final X52Mode mode;
 
   @override
   State<X52LightsEditor> createState() => _X52LightsEditorState();
@@ -175,7 +182,7 @@ class _X52LightsEditorState extends State<X52LightsEditor> {
   Widget build(final BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([EdnaAppSettings(), HudColors()]),
     builder: (final context, _) {
-      final colours = EdnaAppSettings().x52Colours;
+      final colours = EdnaAppSettings().x52Colours(widget.mode);
       return LayoutBuilder(
         builder: (final context, final constraints) {
           final width = constraints.maxWidth.clamp(_minWidth, _maxWidth);
@@ -212,6 +219,7 @@ class _X52LightsEditorState extends State<X52LightsEditor> {
                       Positioned.fromRect(
                         rect: _callouts[control.id]!,
                         child: _Callout(
+                          mode: widget.mode,
                           control: control,
                           selected: control.id == _selected,
                           colour: switch (control.light) {
@@ -262,6 +270,7 @@ String _colourName(final X52Colour colour) => switch (colour) {
 /// colours it can have, the current one ringed.
 class _Callout extends StatelessWidget {
   const _Callout({
+    required this.mode,
     required this.control,
     required this.selected,
     required this.colour,
@@ -269,6 +278,7 @@ class _Callout extends StatelessWidget {
     required this.onExit,
   });
 
+  final X52Mode mode;
   final X52Control control;
   final bool selected;
 
@@ -318,9 +328,11 @@ class _Callout extends StatelessWidget {
                 ),
               ),
               if (control.id == 'mfd')
-                _Backlight(onEnter: onEnter, onExit: onExit)
+                _Backlight(mode: mode, onEnter: onEnter, onExit: onExit)
               else if (control.id == 'ministick')
-                _MouseMode(onEnter: onEnter, onExit: onExit)
+                _MouseMode(mode: mode, onEnter: onEnter, onExit: onExit)
+              else if (control.id == 'pinkie')
+                _PinkieShift(mode: mode, onEnter: onEnter, onExit: onExit)
               else if (light != null)
                 Row(
                   children: [
@@ -331,7 +343,7 @@ class _Callout extends StatelessWidget {
                         selected: c == colour,
                         onTap: () {
                           onEnter();
-                          EdnaAppSettings().setX52Colour(light, c);
+                          EdnaAppSettings().setX52Colour(mode, light, c);
                         },
                         // Working a colour with the keys lights its line.
                         onFocus: (final on) => on ? onEnter() : onExit(),
@@ -348,8 +360,13 @@ class _Callout extends StatelessWidget {
 
 /// How bright the display is and how long it stays lit after a text change.
 class _Backlight extends StatelessWidget {
-  const _Backlight({required this.onEnter, required this.onExit});
+  const _Backlight({
+    required this.mode,
+    required this.onEnter,
+    required this.onExit,
+  });
 
+  final X52Mode mode;
   final VoidCallback onEnter, onExit;
 
   Widget _slider(final IconData icon, final Slider slider) => SizedBox(
@@ -369,8 +386,8 @@ class _Backlight extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final settings = EdnaAppSettings();
-    final brightness = settings.x52Brightness;
-    final timeout = settings.x52BacklightTimeout.toDouble();
+    final brightness = settings.x52Brightness(mode);
+    final timeout = settings.x52BacklightTimeout(mode).toDouble();
     return Focus(
       onFocusChange: (final on) => on ? onEnter() : onExit(),
       child: Column(
@@ -386,7 +403,7 @@ class _Backlight extends StatelessWidget {
               label: '${(brightness * 100 / x52MaxBrightness).round()} %',
               onChangeStart: (_) => onEnter(),
               onChanged: (final value) =>
-                  settings.x52Brightness = value.round(),
+                  settings.setX52Brightness(mode, value.round()),
               padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
           ),
@@ -407,7 +424,7 @@ class _Backlight extends StatelessWidget {
               semanticFormatterCallback: _timeout,
               onChangeStart: (_) => onEnter(),
               onChanged: (final value) =>
-                  settings.x52BacklightTimeout = value.round(),
+                  settings.setX52BacklightTimeout(mode, value.round()),
               padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
           ),
@@ -419,15 +436,20 @@ class _Backlight extends StatelessWidget {
 
 /// Whether the ministick moves the pointer, and what keeps it from doing so.
 class _MouseMode extends StatelessWidget {
-  const _MouseMode({required this.onEnter, required this.onExit});
+  const _MouseMode({
+    required this.mode,
+    required this.onEnter,
+    required this.onExit,
+  });
 
+  final X52Mode mode;
   final VoidCallback onEnter, onExit;
 
   @override
   Widget build(final BuildContext context) => ListenableBuilder(
     listenable: X52Mouse.instance,
     builder: (final context, _) {
-      final on = EdnaAppSettings().x52Mouse;
+      final on = EdnaAppSettings().x52Mouse(mode);
       final mouse = X52Mouse.instance;
       final problem = !on
           ? null
@@ -448,7 +470,7 @@ class _MouseMode extends StatelessWidget {
                 value: on,
                 onChanged: (final value) {
                   onEnter();
-                  EdnaAppSettings().x52Mouse = value;
+                  EdnaAppSettings().setX52Mouse(mode, value);
                 },
               ),
             ),
@@ -472,6 +494,39 @@ class _MouseMode extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+/// Whether the pinkie switch holds Shift - on E.D.N.A.'s virtual keyboard,
+/// for bindings with Shift in the game - and lights SHIFT on the display.
+class _PinkieShift extends StatelessWidget {
+  const _PinkieShift({
+    required this.mode,
+    required this.onEnter,
+    required this.onExit,
+  });
+
+  final X52Mode mode;
+  final VoidCallback onEnter, onExit;
+
+  @override
+  Widget build(final BuildContext context) => SizedBox(
+    height: 32,
+    child: Row(
+      children: [
+        Focus(
+          onFocusChange: (final on) => on ? onEnter() : onExit(),
+          child: HudToggle(
+            key: const ValueKey('x52-pinkie-shift'),
+            value: EdnaAppSettings().x52PinkieShift(mode),
+            onChanged: (final value) {
+              onEnter();
+              EdnaAppSettings().setX52PinkieShift(mode, value);
+            },
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -639,4 +694,119 @@ class _LinesPainter extends CustomPainter {
   @override
   bool shouldRepaint(final _LinesPainter old) =>
       old.selected != selected || old.accent != accent || old.line != line;
+}
+
+/// One page of the [X52LightsEditor] per mode of the stick, behind tabs in
+/// the colours its LED shows the modes in. It opens on the mode selected on
+/// the stick and follows the selector; the clock is the same in every mode.
+class X52ModePages extends StatefulWidget {
+  const X52ModePages({super.key});
+
+  @override
+  State<X52ModePages> createState() => _X52ModePagesState();
+}
+
+class _X52ModePagesState extends State<X52ModePages> {
+  final _selector = X52ModeSelector.instance;
+  late X52Mode _shown = _selector.mode ?? X52Mode.one;
+
+  @override
+  void initState() {
+    super.initState();
+    _selector.addListener(_follow);
+  }
+
+  @override
+  void dispose() {
+    _selector.removeListener(_follow);
+    super.dispose();
+  }
+
+  void _follow() {
+    if (_selector.mode case final mode?) setState(() => _shown = mode);
+  }
+
+  @override
+  Widget build(final BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: Row(
+          children: [
+            for (final mode in X52Mode.values)
+              Expanded(
+                child: _ModeTab(
+                  mode: mode,
+                  selected: mode == _shown,
+                  onStick: mode == _selector.mode,
+                  onTap: () => setState(() => _shown = mode),
+                ),
+              ),
+          ],
+        ),
+      ),
+      X52LightsEditor(key: ValueKey(_shown), mode: _shown),
+    ],
+  );
+}
+
+/// The tab of [mode]: framed in the colour of its LED, filled with it when
+/// [selected]; a lit dot if [onStick], the mode selected on the stick.
+class _ModeTab extends StatelessWidget {
+  const _ModeTab({
+    required this.mode,
+    required this.selected,
+    required this.onStick,
+    required this.onTap,
+  });
+
+  final X52Mode mode;
+  final bool selected, onStick;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(final BuildContext context) {
+    final colour = Color(mode.argb);
+    final ink = selected ? EdnaTheme.bgBlack : colour;
+    final label = tr('Mode {n}', {'n': mode.number});
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: onStick ? '$label, ${tr('selected on the stick')}' : label,
+      excludeSemantics: true,
+      child: InkWell(
+        key: ValueKey('x52-mode-${mode.number}'),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? colour : colour.withValues(alpha: 0.08),
+            border: Border.all(color: colour),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (onStick) ...[
+                Tooltip(
+                  message: tr('selected on the stick'),
+                  child: Icon(Icons.circle, size: 10, color: ink),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label.toUpperCase(),
+                style: TextStyle(
+                  fontFamily: EdnaTheme.fontFamily,
+                  letterSpacing: 1,
+                  color: ink,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

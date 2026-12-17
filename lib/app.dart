@@ -29,7 +29,9 @@ import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/desktop/desktop_bus.dart'
     show DesktopBus, requestBackground;
-import 'package:edna/input/x52_display.dart' show X52Display;
+import 'package:edna/input/razer_chroma.dart' show RazerChroma;
+import 'package:edna/input/x52_display.dart' show X52Display, X52Mode;
+import 'package:edna/input/x52_mode.dart' show X52ModeSelector;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/navigation.dart';
 import 'package:edna/nav_structure.dart';
@@ -389,7 +391,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// button lights. The runner also calls this for `edna --quit` and signals.
   void _releaseDevices() {
     X52Display.instance.configure(enabled: false);
+    RazerChroma.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
+    X52ModeSelector.instance.configure(enabled: false);
   }
 
   /// The window was closed.
@@ -730,6 +734,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     unawaited(DesktopBus.instance.stop());
     _sessionStorage.gameVersion.removeListener(_onGameVersion);
     EdnaAppSettings().removeListener(_onSettingsChanged);
+    X52ModeSelector.instance.removeListener(_onSettingsChanged);
     HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
     _sessionStorage.removeListener(_onLocationChanged);
@@ -744,7 +749,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   /// The MCP server runs on a server instance whose player turned it on; so
   /// do the display of the X52 and its ministick as a mouse, the stick next
-  /// to the game, and telemetry.
+  /// to the game, the lights of Razer devices, and telemetry.
   void _configureMcp() {
     final settings = EdnaAppSettings();
     unawaited(
@@ -753,8 +758,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         token: settings.mcpToken,
       ),
     );
-    X52Display.instance.configure(enabled: _isServer && settings.x52Display);
-    X52Mouse.instance.configure(enabled: _isServer && settings.x52Mouse);
+    final x52 = _isServer && settings.x52Display;
+    X52ModeSelector.instance.configure(enabled: x52);
+    X52Display.instance.configure(enabled: x52);
+    RazerChroma.instance.configure(enabled: _isServer && settings.razerChroma);
+    // As set up for the mode selected on the stick.
+    final mode = X52ModeSelector.instance.mode ?? X52Mode.one;
+    X52Mouse.instance.configure(enabled: _isServer && settings.x52Mouse(mode));
     Telemetry.instance.configure(
       enabled: _isServer && settings.telemetryEnabled,
       endpoint: settings.telemetryEndpoint,
@@ -802,6 +812,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     // Startup already loaded the settings. Draw the actual page on the
     // first frame so it is ready when the startup overlay fades away.
     EdnaAppSettings().addListener(_onSettingsChanged);
+    X52ModeSelector.instance.addListener(_onSettingsChanged);
     // Which pages are shown depends on where the player is and whether the game
     // runs at all, see `_effectivePage`.
     PlayerJournal().addListener(_onLocationChanged);

@@ -70,7 +70,7 @@ void main() {
         home: SettingsPage(),
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('prefs-input')));
+    await tester.tap(find.byKey(const ValueKey('prefs-hardware')));
     await tester.pumpAndSettle();
     expect(x52.status, X52Status.notFound);
     expect(find.byType(X52LightsEditor), findsNothing);

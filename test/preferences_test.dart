@@ -15,6 +15,7 @@ import 'package:edna/preferences.dart'
         preferences,
         preferencesFile;
 import 'package:path/path.dart' as path;
+import 'package:edna/input/x52_display.dart' show X52Mode;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'mock_preferences.dart';
@@ -188,10 +189,10 @@ void main() {
       }
 
       final settings = await start();
-      expect(settings.x52BacklightTimeout, 0);
-      settings.x52BacklightTimeout = 12;
+      expect(settings.x52BacklightTimeout(X52Mode.one), 0);
+      settings.setX52BacklightTimeout(X52Mode.one, 12);
       await (await preferences()).setBool('input.x52Display', true);
-      expect((await start()).x52BacklightTimeout, 12);
+      expect((await start()).x52BacklightTimeout(X52Mode.one), 12);
     });
 
     test('Galaxy Map options survive restart alongside the layers', () async {

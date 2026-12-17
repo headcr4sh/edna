@@ -3,7 +3,8 @@ import 'package:edna/l10n/dates.dart'
     show TimeDisplay, formatDate, formatDateTime;
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/telemetry/telemetry.dart' show Telemetry;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show unawaited;
@@ -38,14 +39,16 @@ import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/network/client_display.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
-import 'package:edna/settings/x52_lights_editor.dart' show X52LightsEditor;
+import 'package:edna/settings/x52_lights_editor.dart' show X52ModePages;
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:material_ui/material_ui.dart';
 import 'package:edna/help/third_party.dart' show ThirdPartyCredit, dataServices;
 import 'package:edna/input/x52_display.dart'
     show X52Display, X52Status, x52UdevRule;
+import 'package:edna/input/razer_chroma.dart' show RazerChroma, RazerStatus;
 import 'package:edna/settings/preference_widgets.dart';
+import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 import 'package:edna/theme/hud_colors.dart'
@@ -112,6 +115,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   final _settings = EdnaAppSettings();
   final _playerJournal = PlayerJournal();
+
+  /// The page shown of the hardware category: X52 or Razer Chroma.
+  int _hardwareTab = 0;
+
+  /// Whether Razer devices are lit through Synapse, see `RazerChromaSdk`.
+  static bool get _windows => defaultTargetPlatform == TargetPlatform.windows;
 
   /// What the current operation mode does, in one line.
   String _modeDescription(final EdnaAppMode mode) {
@@ -184,15 +193,15 @@ class _SettingsPageState extends State<SettingsPage> {
           // Devices next to the game: only the server runs there.
           if (server)
             PreferenceCategory(
-              id: 'input',
+              id: 'hardware',
               icon: Icons.sports_esports_outlined,
-              title: tr('Input'),
-              subtitle: tr('Joysticks & HOTAS'),
+              title: tr('Hardware'),
+              subtitle: tr('HOTAS & Lighting'),
               explanation: tr(
                 'Devices on this computer which E.D.N.A. uses besides the '
-                'screen, such as a Logitech X52 Pro.',
+                'screen: a Logitech X52 Pro, the lights of Razer devices.',
               ),
-              build: _inputPanels,
+              body: _hardwarePages,
             ),
           if (server)
             PreferenceCategory(
@@ -1552,7 +1561,144 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   ];
 
-  List<Widget> _inputPanels() => [
+  /// The page of each kind of hardware, chosen along the bottom.
+  Widget _hardwarePages() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: IndexedStack(
+          index: _hardwareTab,
+          children: [
+            for (final (id, panels) in [
+              ('x52', _x52Panels),
+              ('razer', _razerPanels),
+            ])
+              SingleChildScrollView(
+                key: PageStorageKey('prefs-list-hardware-$id'),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: panels(),
+                ),
+              ),
+          ],
+        ),
+      ),
+      HudTabBar(
+        key: const ValueKey('hardware-nav'),
+        selected: _hardwareTab,
+        onSelected: (final i) => setState(() => _hardwareTab = i),
+        tabs: const [
+          HudTab(
+            key: ValueKey('hardware-tab-x52'),
+            icon: Icons.sports_esports_outlined,
+            label: 'X52',
+          ),
+          HudTab(
+            key: ValueKey('hardware-tab-razer'),
+            icon: Icons.light_outlined,
+            label: 'Razer Chroma',
+          ),
+        ],
+      ),
+    ],
+  );
+
+  List<Widget> _razerPanels() => [
+    PreferenceGroup(
+      title: 'Razer Chroma',
+      children: [
+        if (!RazerChroma.supported)
+          _SettingTile(
+            key: const ValueKey('razer-linux-only'),
+            leading: const Icon(Icons.info_outline),
+            title: tr('Linux and Windows only'),
+            description: Text(
+              tr(
+                'Sorry: E.D.N.A. can light Razer devices on Linux, with the '
+                'OpenRazer driver, and on Windows, with Razer Synapse, only.',
+              ),
+            ),
+          )
+        else ...[
+          _SettingTile(
+            leading: const Icon(Icons.light_outlined),
+            title: tr('Light Razer devices'),
+            description: Text(
+              _windows
+                  ? tr(
+                      'E.D.N.A. lights your Razer devices in the colour of the '
+                      'HUD, flashes them red in danger, as the X52, and lets '
+                      'them breathe in the colours of hyperspace during a '
+                      'jump, through Razer Synapse. When this is turned off, '
+                      'Synapse lights them as before.',
+                    )
+                  : tr(
+                      'E.D.N.A. lights your Razer devices in the colour of the '
+                      'HUD, flashes them red in danger, as the X52, and lets '
+                      'them breathe in the colours of hyperspace during a '
+                      'jump. Devices without breathing stay in the first of '
+                      'these colours. Their own lighting cannot be read: when '
+                      'this is turned off, they keep the colour of the HUD.',
+                    ),
+            ),
+            trailing: HudToggle(
+              key: const ValueKey('razer-chroma'),
+              value: _settings.razerChroma,
+              onChanged: (final bool value) =>
+                  setState(() => _settings.razerChroma = value),
+            ),
+          ),
+          if (_settings.razerChroma)
+            ListenableBuilder(
+              listenable: RazerChroma.instance,
+              builder: (final context, _) =>
+                  _RazerState(chroma: RazerChroma.instance),
+            ),
+        ],
+      ],
+    ),
+    if (RazerChroma.supported && _settings.razerChroma)
+      ListenableBuilder(
+        listenable: Listenable.merge([RazerChroma.instance, _settings]),
+        builder: (final context, _) {
+          final devices = RazerChroma.instance.devices;
+          if (devices.isEmpty) return const SizedBox.shrink();
+          final off = _settings.razerChromaOff;
+          return PreferenceGroup(
+            title: _windows ? tr('Kinds of devices') : tr('Devices'),
+            children: [
+              // Synapse lights all devices of a kind together and does not
+              // tell which are connected.
+              if (_windows)
+                _SettingTile(
+                  title: tr('All kinds Synapse knows'),
+                  description: Text(
+                    tr(
+                      'Synapse lights all devices of a kind together and does '
+                      'not tell which are connected: turn off the kinds E.D.N.A. '
+                      'is to leave alone.',
+                    ),
+                  ),
+                ),
+              for (final device in devices)
+                _SettingTile(
+                  title: device.label,
+                  trailing: HudToggle(
+                    key: ValueKey('razer-device-${device.id}'),
+                    value: !off.contains(device.id),
+                    onChanged: (final bool on) => _settings.razerChromaOff = on
+                        ? ({...off}..remove(device.id))
+                        : {...off, device.id},
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+  ];
+
+  List<Widget> _x52Panels() => [
     PreferenceGroup(
       title: 'Logitech X52 Pro',
       children: [
@@ -1610,16 +1756,21 @@ class _SettingsPageState extends State<SettingsPage> {
                     title: tr('Set up on the drawing'),
                     description: Text(
                       tr(
-                        'Point at a callout to find its control on the drawing. '
-                        'Choose the colours of the lights, the brightness of the '
-                        'display and whether the ministick moves the pointer. '
-                        'The timer sets how long the backlight stays on after '
-                        'each text change. In combat mode the buttons light red, '
-                        'and they flash red in danger.',
+                        'Each mode of the stick has its own page: E.D.N.A. '
+                        'follows the mode selector. Point at a callout to find '
+                        'its control on the drawing. Choose the colours of the '
+                        'lights, the brightness of the display, whether the '
+                        'ministick moves the pointer and whether the pinkie '
+                        'switch holds Shift, for bindings with Shift in the '
+                        'game, and lights SHIFT on the display. The timer sets how long '
+                        'the backlight stays on after each text change. In '
+                        'combat mode the buttons light red, and they flash red '
+                        'in danger. The clock shows the same time in every '
+                        'mode.',
                       ),
                     ),
                   ),
-                  const X52LightsEditor(),
+                  const X52ModePages(),
                 ],
               ),
       ),
@@ -2406,6 +2557,115 @@ class _SettingTile extends StatelessWidget {
 /// only, see [Secrets].
 /// How the display of the X52 is doing; how to give E.D.N.A. access to it
 /// where it has none.
+/// How the Razer devices are doing, and what to do about it.
+class _RazerState extends StatelessWidget {
+  const _RazerState({required this.chroma});
+
+  final RazerChroma chroma;
+
+  static const String _group = r'sudo gpasswd -a "$USER" plugdev';
+
+  static bool get _windows => defaultTargetPlatform == TargetPlatform.windows;
+
+  @override
+  Widget build(final BuildContext context) {
+    final theme = Theme.of(context);
+    final (icon, color, text, help) = switch (chroma.status) {
+      // Not yet asked: the switch was just turned on.
+      RazerStatus.off || RazerStatus.unsupported => (null, null, '', false),
+      RazerStatus.ready => (
+        Icons.check_circle_outline,
+        EdnaTheme.ok,
+        tr('Lit through the OpenRazer driver.'),
+        false,
+      ),
+      RazerStatus.noDriver => (
+        Icons.extension_off_outlined,
+        EdnaTheme.warn,
+        _windows
+            ? tr(
+                'Razer Synapse does not answer. Install it with Chroma '
+                'Connect, which brings the Chroma SDK, and keep it running.',
+              )
+            : tr(
+                'The OpenRazer driver is not loaded. Install it as '
+                'openrazer.github.io describes for your distribution; its '
+                'daemon is not needed.',
+              ),
+        false,
+      ),
+      RazerStatus.notFound => (
+        Icons.usb_off,
+        EdnaTheme.warn,
+        tr('No Razer device with lights found.'),
+        false,
+      ),
+      RazerStatus.noAccess => (
+        Icons.lock_outline,
+        EdnaTheme.warn,
+        tr(
+          'E.D.N.A. may not write to the Razer devices. Add the user at the '
+          'computer to the group plugdev, then log in again:',
+        ),
+        true,
+      ),
+      RazerStatus.failed => (
+        Icons.error_outline,
+        EdnaTheme.warn,
+        tr('The lights cannot be set: {reason}', {'reason': chroma.detail}),
+        false,
+      ),
+    };
+    if (icon == null) return const SizedBox.shrink();
+    return Padding(
+      key: ValueKey('razer-state-${chroma.status.name}'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
+            ],
+          ),
+          if (help) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              color: Colors.black26,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      _group,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        fontFamilyFallback: const ['DejaVu Sans Mono'],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('razer-copy-group'),
+                    tooltip: tr('Copy'),
+                    icon: const Icon(Icons.copy),
+                    onPressed: () => unawaited(
+                      Clipboard.setData(const ClipboardData(text: _group)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _X52State extends StatelessWidget {
   const _X52State({required this.display});
 

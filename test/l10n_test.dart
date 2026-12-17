@@ -135,6 +135,7 @@ void main() {
       'Frontier',
       'SRV',
       'Logitech X52 Pro',
+      'Razer Chroma',
       'OpenTelemetry',
       'OTLP/HTTP',
     };

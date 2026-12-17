@@ -23,6 +23,12 @@ class _FakeStick implements X52Ministick {
   @override
   double get centre => 7.5;
 
+  /// The buttons held down, see [pressed].
+  Set<int> held = {};
+
+  @override
+  Set<int> pressed() => held;
+
   @override
   void close() => closed = true;
 

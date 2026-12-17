@@ -159,6 +159,22 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'GPL-3.0; only its documentation is used, no code',
     url: 'https://github.com/leinardi/gx52',
   ),
+  // The files of the OpenRazer kernel driver through which the lights of
+  // Razer devices are set on Linux (lib/input/razer_sysfs.dart); no code.
+  ThirdPartyCredit(
+    name: 'OpenRazer (the lights of Razer devices)',
+    author: 'The OpenRazer contributors',
+    license: 'GPL-2.0; only its driver\'s files are written, no code',
+    url: 'https://openrazer.github.io',
+  ),
+  // The REST API of the Chroma SDK which Razer Synapse serves on Windows
+  // (lib/input/razer_chroma_sdk.dart, doc/razer-chroma.md); no code.
+  ThirdPartyCredit(
+    name: 'Razer Chroma SDK (the lights of Razer devices on Windows)',
+    author: 'Razer, Inc.',
+    license: 'only its API is used, no code',
+    url: 'https://assets.razerzone.com/dev_portal/REST/html/index.html',
+  ),
   // The callouts of the X52's lights (lib/settings/x52_lights_editor.dart)
   // are laid out like a bindings template of the DCS World community; the
   // drawing itself is E.D.N.A.'s own (assets/images/x52_pro.webp).

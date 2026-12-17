@@ -10,6 +10,7 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
 import 'package:flutter/foundation.dart';
 
+import 'x52_mode.dart' show X52ModeSelector;
 import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 
 /// The multi-function display (MFD) and the button lights of a
@@ -18,7 +19,9 @@ import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 /// (see [x52Wrap]), tells of a switch of ships, lights the buttons for the HUD mode
 /// (see [x52HudLights]) and flashes them red while the game reports danger
 /// (see [x52Danger]). Its clock and date follow the time E.D.N.A. shows,
-/// the game's or the device's (see [x52ClockCommands]).
+/// the game's or the device's, the same in every mode (see
+/// [x52ClockCommands]); lights and display follow the mode selected on the
+/// stick, see [X52ModeSelector].
 ///
 /// The stick is written with vendor requests over USB, as libx52 by
 /// Nirenjan Krishnan does (credited in `bundledAssets`): no driver and no claim on the stick,
@@ -39,6 +42,8 @@ class X52Display extends ChangeNotifier {
     final int Function()? backlightTimeout,
     final TimeDisplay Function()? timeDisplay,
     final DateTime Function()? now,
+    final bool Function()? shift,
+    final void Function(bool down)? shiftKey,
     final Listenable? changes,
     this.retry = const Duration(seconds: 5),
     this.messageFor = const Duration(seconds: 10),
@@ -48,18 +53,29 @@ class X52Display extends ChangeNotifier {
        _danger = danger ?? (() => x52Danger(PlayerJournal().status)),
        _lights = lights ?? (() => x52HudLights(PlayerJournal().status)),
        _ship = ship ?? _currentShip,
-       _colours = colours ?? (() => EdnaAppSettings().x52Colours),
-       _brightness = brightness ?? (() => EdnaAppSettings().x52Brightness),
+       _colours =
+           colours ?? (() => EdnaAppSettings().x52Colours(_selectedMode())),
+       _brightness =
+           brightness ??
+           (() => EdnaAppSettings().x52Brightness(_selectedMode())),
        _backlightTimeout =
-           backlightTimeout ?? (() => EdnaAppSettings().x52BacklightTimeout),
+           backlightTimeout ??
+           (() => EdnaAppSettings().x52BacklightTimeout(_selectedMode())),
        _timeDisplay = timeDisplay ?? (() => EdnaAppSettings().timeDisplay),
        _now = now ?? DateTime.now,
+       _shift =
+           shift ??
+           (() =>
+               X52ModeSelector.instance.pinkie &&
+               EdnaAppSettings().x52PinkieShift(_selectedMode())),
+       _shiftKey = shiftKey ?? usb.x52ShiftKey,
        _changes =
            changes ??
            Listenable.merge([
              SessionStorage(),
              PlayerJournal(),
              EdnaAppSettings(),
+             X52ModeSelector.instance,
            ]);
 
   /// The one which drives the stick.
@@ -83,7 +99,15 @@ class X52Display extends ChangeNotifier {
   final int Function() _backlightTimeout;
   final TimeDisplay Function() _timeDisplay;
   final DateTime Function() _now;
+
+  /// Whether the pinkie switch holds Shift now, and how Shift is held.
+  final bool Function() _shift;
+  final void Function(bool down) _shiftKey;
   final Listenable _changes;
+
+  /// The mode selected on the stick; the first while that is not known.
+  static X52Mode _selectedMode() =>
+      X52ModeSelector.instance.mode ?? X52Mode.one;
 
   /// The ship flown, once the journal was read: the switches while it is
   /// read are history.
@@ -108,6 +132,11 @@ class X52Display extends ChangeNotifier {
 
   /// The requests which last set the clock; `null` where unknown.
   List<(int, int)>? _clockBy;
+
+  /// Whether Shift is held for the pinkie switch; whether the display's
+  /// SHIFT indicator was last lit, `null` where unknown.
+  bool _shifted = false;
+  bool? _shownShift;
   bool _enabled = false, _welcomed = false;
 
   Timer? _backlightTimer;
@@ -156,6 +185,8 @@ class X52Display extends ChangeNotifier {
       }
       // No timer will remain to turn off an empty display.
       if (_backlightTimer != null) _setBacklight(0);
+      _holdShift(false);
+      if (_shownShift ?? true) _send([(0xfd, 0x50)]);
       _disconnect(X52Status.off);
     }
   }
@@ -209,6 +240,7 @@ class X52Display extends ChangeNotifier {
   }
 
   void _update() {
+    _holdShift(_enabled && _shift());
     if (_device == null) return;
     final ship = _ship();
     final last = _lastShip;
@@ -233,6 +265,10 @@ class X52Display extends ChangeNotifier {
     _updateBacklight(textChanged: changed);
     if (_device == null) return;
     _setClock();
+    if (_device == null) return;
+    if (_shownShift != _shifted && _send([(0xfd, _shifted ? 0x51 : 0x50)])) {
+      _shownShift = _shifted;
+    }
     if (_device == null) return;
     if (!_danger()) {
       _stopFlashing();
@@ -292,6 +328,18 @@ class X52Display extends ChangeNotifier {
     if (seconds == 0 || _backlightTimer != null) _setBacklight(_brightness());
   }
 
+  /// Holds Shift [down] for the pinkie switch, or lets go of it.
+  void _holdShift(final bool down) {
+    if (down == _shifted) return;
+    _shifted = down;
+    try {
+      _shiftKey(down);
+    } on Object catch (error) {
+      // Without uinput there is no keyboard to hold Shift on.
+      debugPrint('E.D.N.A. X52: Shift cannot be held: $error');
+    }
+  }
+
   /// Sets the clock and date when they change, and again at the next minute.
   void _setClock() {
     final now = _now();
@@ -342,6 +390,7 @@ class X52Display extends ChangeNotifier {
     _clockTimer?.cancel();
     _clockTimer = null;
     _clockBy = null;
+    _shownShift = null;
     _watchTimer?.cancel();
     _watchTimer = null;
     _device?.close();
@@ -486,7 +535,8 @@ List<String> x52Wrap(final String text) {
 /// The vendor requests (index, value) which set the first clock of the
 /// display to [now] in 24 hours and the date to day, month and year, as
 /// [display] tells the time: the game's (UTC, its year) or the device's.
-/// The other two clocks are offsets from the first and are left alone.
+/// The other two clocks are offsets from the first: none, so that the
+/// display shows the same time whichever clock it is on.
 List<(int, int)> x52ClockCommands(
   final DateTime now,
   final TimeDisplay display,
@@ -496,6 +546,8 @@ List<(int, int)> x52ClockCommands(
   final year = (t.year + (game ? gameYearOffset : 0)) % 100;
   return [
     (0xc0, 0x8000 | t.hour << 8 | t.minute),
+    (0xc1, 0x8000),
+    (0xc2, 0x8000),
     (0xc4, t.month << 8 | t.day),
     (0xc8, year),
   ];
@@ -568,6 +620,29 @@ enum X52Light {
 /// The colour of an [X52Light]: [on] for those with one light, the others
 /// for those with a red and a green one; amber is both.
 enum X52Colour { off, on, green, amber, red }
+
+/// The modes of the X52's mode selector, in the colour its LED shows them
+/// in: red, purple, blue. The stick lights that LED itself; E.D.N.A. cannot
+/// set it. While one is selected the stick holds its button down: buttons
+/// 27 to 29 in libx52's controller map, `BTN_TRIGGER_HAPPY` + 11 to 13, as
+/// measured on an X52 Pro. The stick reports them only with its next
+/// report: until something on it moves, the mode is not known.
+enum X52Mode {
+  one(0x2cb, 0xFFFF3B30),
+  two(0x2cc, 0xFFB15CFF),
+  three(0x2cd, 0xFF3D8BFF);
+
+  const X52Mode(this.code, this.argb);
+
+  /// The code of its button (`BTN_*`).
+  final int code;
+
+  /// The colour of the LED in this mode, as 0xAARRGGBB.
+  final int argb;
+
+  /// Its number on the stick: 1 to 3.
+  int get number => index + 1;
+}
 
 /// The brightest the display can be (index `0xb1`), as after power-on, the
 /// most libx52 allows; 0 is dark.

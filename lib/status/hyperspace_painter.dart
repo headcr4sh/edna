@@ -19,7 +19,10 @@ final class HyperspacePainter extends CustomPainter {
     _clouds.length,
     Rect.fromLTWH(0, 0, _cloudSize.toDouble(), _cloudSize.toDouble()),
   );
-  static const _colours = [
+
+  /// The colours of the clouds; Razer devices breathe in them, see
+  /// `RazerChroma.jumpColours`.
+  static const colours = [
     Color(0xff4865ec),
     Color(0xff27bddd),
     Color(0xff7954d9),
@@ -106,7 +109,7 @@ final class HyperspacePainter extends CustomPainter {
   void _drawClouds(Canvas canvas, double span, double spin) {
     final t = phase.value;
     final transforms = <RSTransform>[];
-    final colours = <Color>[];
+    final tints = <Color>[];
     for (final (i, cloud) in _clouds.indexed) {
       final depth = (2 * t + cloud.delay) % 1;
       final r = span * .93 / (9 - 8.2 * depth);
@@ -123,8 +126,8 @@ final class HyperspacePainter extends CustomPainter {
           translateY: pos.dy,
         ),
       );
-      colours.add(
-        _colours[i % _colours.length].withValues(
+      tints.add(
+        colours[i % colours.length].withValues(
           alpha: .36 * math.sin(depth * math.pi) * cloud.scale,
         ),
       );
@@ -133,7 +136,7 @@ final class HyperspacePainter extends CustomPainter {
       _cloud,
       transforms,
       _tiles,
-      colours,
+      tints,
       BlendMode.modulate,
       null,
       Paint()

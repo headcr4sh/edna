@@ -9,7 +9,7 @@ import 'package:edna/exploration/survey_options.dart' show SurveyOptions;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
 import 'package:edna/input/x52_display.dart'
-    show X52Colour, X52Light, x52MaxBacklightTimeout, x52MaxBrightness;
+    show X52Colour, X52Light, X52Mode, x52MaxBacklightTimeout, x52MaxBrightness;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
@@ -32,6 +32,9 @@ const _inputX52ColoursKey = 'input.x52Colours';
 const _inputX52BrightnessKey = 'input.x52Brightness';
 const _inputX52BacklightTimeoutKey = 'input.x52BacklightTimeout';
 const _inputX52MouseKey = 'input.x52Mouse';
+const _inputX52PinkieShiftKey = 'input.x52PinkieShift';
+const _razerChromaKey = 'hardware.razerChroma';
+const _razerChromaOffKey = 'hardware.razerChromaOff';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
 const _screenshotJpegQualityKey = 'camera.screenshotJpegQuality';
@@ -88,10 +91,13 @@ const settingsPreferenceKeys = {
   _appHudEffectsKey,
   _appHudAmbientKey,
   _inputX52DisplayKey,
+  _razerChromaKey,
+  _razerChromaOffKey,
   _inputX52ColoursKey,
   _inputX52BrightnessKey,
   _inputX52BacklightTimeoutKey,
   _inputX52MouseKey,
+  _inputX52PinkieShiftKey,
   _convertScreenshotsKey,
   _screenshotFormatKey,
   _screenshotJpegQualityKey,
@@ -139,7 +145,15 @@ const settingsPreferenceKeys = {
 
 /// The prefixes of keys [EdnaAppSettings] makes up as it goes, see
 /// [settingsPreferenceKeys].
-const settingsPreferencePrefixes = {_rescueKeyPrefix};
+const settingsPreferencePrefixes = {
+  _rescueKeyPrefix,
+  // Per mode of the X52, see `EdnaAppSettings._x52Key`.
+  '$_inputX52ColoursKey.',
+  '$_inputX52BrightnessKey.',
+  '$_inputX52BacklightTimeoutKey.',
+  '$_inputX52MouseKey.',
+  '$_inputX52PinkieShiftKey.',
+};
 
 /// The settings which are secrets: kept in the credential store of the
 /// system, see [Secrets].
@@ -1040,11 +1054,21 @@ class EdnaAppSettings with ChangeNotifier {
     ]);
   }
 
-  /// The colours the player chose for the lights of the X52, see
+  /// The key of a preference of the X52 in [mode]. A mode with none yet
+  /// starts from the one setting of earlier versions, the plain [key].
+  String _x52Key(final String key, final X52Mode mode) => '$key.${mode.name}';
+
+  T? _x52Value<T>(
+    final String key,
+    final X52Mode mode,
+    final T? Function(String key) read,
+  ) => read(_x52Key(key, mode)) ?? read(key);
+
+  /// The colours the player chose for the lights of the X52 in [mode], see
   /// `X52Display`: only those which differ from the colour after power-on.
-  Map<X52Light, X52Colour> get x52Colours {
+  Map<X52Light, X52Colour> x52Colours(final X52Mode mode) {
     if (!_isInitialized) return const {};
-    final text = _preferences.getString(_inputX52ColoursKey);
+    final text = _x52Value(_inputX52ColoursKey, mode, _preferences.getString);
     if (text == null) return const {};
     try {
       final json = jsonDecode(text);
@@ -1064,68 +1088,98 @@ class EdnaAppSettings with ChangeNotifier {
     }
   }
 
-  /// How bright the display of the X52 is, 0 (dark) to [x52MaxBrightness]
-  /// (as after power-on), see `X52Display`.
-  int get x52Brightness => _isInitialized
-      ? (_preferences.getInt(_inputX52BrightnessKey) ?? x52MaxBrightness).clamp(
-          0,
-          x52MaxBrightness,
-        )
+  /// Gives [light] the [colour] in [mode].
+  void setX52Colour(
+    final X52Mode mode,
+    final X52Light light,
+    final X52Colour colour,
+  ) {
+    if (!_isInitialized) return;
+    final colours = {...x52Colours(mode), light: colour}
+      ..removeWhere((final light, final colour) => colour == light.powerOn);
+    _save([
+      _preferences.setString(
+        _x52Key(_inputX52ColoursKey, mode),
+        jsonEncode({
+          for (final MapEntry(:key, :value) in colours.entries)
+            key.name: value.name,
+        }),
+      ),
+    ]);
+  }
+
+  /// How bright the display of the X52 is in [mode], 0 (dark) to
+  /// [x52MaxBrightness] (as after power-on), see `X52Display`.
+  int x52Brightness(final X52Mode mode) => _isInitialized
+      ? (_x52Value(_inputX52BrightnessKey, mode, _preferences.getInt) ??
+                x52MaxBrightness)
+            .clamp(0, x52MaxBrightness)
       : x52MaxBrightness;
 
-  set x52Brightness(final int brightness) {
-    if (!_isInitialized || brightness == x52Brightness) return;
-    _save([_preferences.setInt(_inputX52BrightnessKey, brightness)]);
+  void setX52Brightness(final X52Mode mode, final int brightness) {
+    if (!_isInitialized || brightness == x52Brightness(mode)) return;
+    _save([
+      _preferences.setInt(_x52Key(_inputX52BrightnessKey, mode), brightness),
+    ]);
   }
 
-  /// Seconds to keep the MFD lit after a text change. Zero keeps it lit.
-  int get x52BacklightTimeout => _isInitialized
-      ? (_preferences.getInt(_inputX52BacklightTimeoutKey) ?? 0).clamp(
-          0,
-          x52MaxBacklightTimeout,
-        )
+  /// Seconds to keep the MFD lit after a text change in [mode]. Zero keeps
+  /// it lit.
+  int x52BacklightTimeout(final X52Mode mode) => _isInitialized
+      ? (_x52Value(_inputX52BacklightTimeoutKey, mode, _preferences.getInt) ??
+                0)
+            .clamp(0, x52MaxBacklightTimeout)
       : 0;
 
-  set x52BacklightTimeout(final int seconds) {
+  void setX52BacklightTimeout(final X52Mode mode, final int seconds) {
     final value = seconds.clamp(0, x52MaxBacklightTimeout);
-    if (!_isInitialized || value == x52BacklightTimeout) return;
-    _save([_preferences.setInt(_inputX52BacklightTimeoutKey, value)]);
+    if (!_isInitialized || value == x52BacklightTimeout(mode)) return;
+    _save([
+      _preferences.setInt(_x52Key(_inputX52BacklightTimeoutKey, mode), value),
+    ]);
   }
 
-  /// Whether the ministick of the X52 Pro moves the pointer, see `X52Mouse`.
-  /// Off until the player turns it on.
-  bool get x52Mouse =>
-      _isInitialized && (_preferences.getBool(_inputX52MouseKey) ?? false);
+  /// Whether the ministick of the X52 Pro moves the pointer in [mode], see
+  /// `X52Mouse`. Off until the player turns it on.
+  bool x52Mouse(final X52Mode mode) =>
+      _isInitialized &&
+      (_x52Value(_inputX52MouseKey, mode, _preferences.getBool) ?? false);
 
-  set x52Mouse(final bool enabled) {
-    if (!_isInitialized || enabled == x52Mouse) return;
-    _save([_preferences.setBool(_inputX52MouseKey, enabled)]);
+  /// Whether the pinkie switch of the X52 holds Shift in [mode], and lights
+  /// SHIFT on the display, see `X52Display`. Off until the player turns it
+  /// on.
+  bool x52PinkieShift(final X52Mode mode) =>
+      _isInitialized &&
+      (_x52Value(_inputX52PinkieShiftKey, mode, _preferences.getBool) ?? false);
+
+  void setX52PinkieShift(final X52Mode mode, final bool enabled) {
+    if (!_isInitialized || enabled == x52PinkieShift(mode)) return;
+    _save([
+      _preferences.setBool(_x52Key(_inputX52PinkieShiftKey, mode), enabled),
+    ]);
   }
 
-  /// Gives [light] the [colour].
-  void setX52Colour(final X52Light light, final X52Colour colour) {
-    if (!_isInitialized) return;
-    final colours = {...x52Colours, light: colour}
-      ..removeWhere((final light, final colour) => colour == light.powerOn);
-    _preferences
-        .setString(
-          _inputX52ColoursKey,
-          jsonEncode({
-            for (final MapEntry(:key, :value) in colours.entries)
-              key.name: value.name,
-          }),
-        )
-        .then(
-          (_) => notifyListeners(),
-          onError: (error, stackTrace) {
-            logger.e(
-              'Error while saving settings.',
-              error: error,
-              stackTrace: stackTrace is StackTrace ? stackTrace : null,
-            );
-            return false;
-          },
-        );
+  /// Whether a server instance lights the Razer Chroma devices of this
+  /// computer, see `RazerChroma`. Off until the player turns it on.
+  bool get razerChroma =>
+      _isInitialized && (_preferences.getBool(_razerChromaKey) ?? false);
+
+  set razerChroma(final bool enabled) {
+    if (!_isInitialized || enabled == razerChroma) return;
+    _save([_preferences.setBool(_razerChromaKey, enabled)]);
+  }
+
+  /// The Razer devices (`RazerDevice.id`) which E.D.N.A. leaves alone.
+  Set<String> get razerChromaOff => _isInitialized
+      ? {...?_preferences.getStringList(_razerChromaOffKey)}
+      : const {};
+
+  set razerChromaOff(final Set<String> devices) =>
+      _saveList(_razerChromaOffKey, devices);
+
+  void setX52Mouse(final X52Mode mode, final bool enabled) {
+    if (!_isInitialized || enabled == x52Mouse(mode)) return;
+    _save([_preferences.setBool(_x52Key(_inputX52MouseKey, mode), enabled)]);
   }
 
   /// The materials this device highlights in prospector results, by the
