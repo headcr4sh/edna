@@ -1,13 +1,11 @@
-import 'dart:io' show Directory, File, FileSystemException, sleep;
+import 'dart:io' show sleep;
 
 import 'package:edna/l10n/tr.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color, HSVColor;
 
 import 'device_lights.dart';
-import 'qmk_hidraw_stub.dart'
-    if (dart.library.ffi) 'qmk_hidraw_native.dart'
-    as hidraw;
+import 'hidraw.dart';
 
 /// Keyboards with the QMK firmware and VIA turned on in it, on Linux,
 /// through the hidraw device of their raw HID interface (usage page
@@ -27,13 +25,12 @@ class QmkVia implements LightBackend<QmkLights> {
     final HidPort Function(String node)? open,
     this.answer = const Duration(milliseconds: 300),
     this.poll = const Duration(milliseconds: 1),
-  }) : _open = open ?? hidraw.openHidraw;
+  }) : _open =
+           open ??
+           ((final node) => Hidraw.open(node, reportSize: viaReportSize));
 
   /// Whether this platform has hidraw: Linux.
-  static bool get supported =>
-      hidraw.hidrawSupported &&
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.linux;
+  static bool get supported => Hidraw.supported;
 
   /// Where the kernel lists the hidraw devices, and where their device files
   /// are.
@@ -64,26 +61,18 @@ class QmkVia implements LightBackend<QmkLights> {
   /// E.D.N.A. may not open, with the vendor and product ID of one.
   @override
   Future<List<QmkLights>> devices() async {
-    var nodes = const <String>[];
-    try {
-      nodes = [
-        for (final entry in Directory(root).listSync())
-          entry.path.substring(entry.path.lastIndexOf('/') + 1),
-      ]..sort();
-    } on FileSystemException {
-      // No hidraw: no keyboards.
-    }
+    final nodes = Hidraw.nodes(root);
     String? denied;
     for (final node in nodes) {
-      final uevent = _text('$root/$node/device/uevent');
+      final uevent = Hidraw.uevent(root, node);
       final known = _keyboards[node];
       if (known != null && known.uevent == uevent) continue;
       if (known != null) _drop(node);
-      if (uevent.isEmpty || !_isVia('$root/$node/device/report_descriptor')) {
+      if (uevent.isEmpty || !_isVia(Hidraw.descriptor(root, node))) {
         _keyboards[node] = _Keyboard(uevent);
         continue;
       }
-      final (:usb, :name) = _identify(uevent);
+      final (:usb, :name) = Hidraw.identify(uevent, fallback: 'QMK');
       final HidPort port;
       try {
         port = _open('$dev/$node');
@@ -320,15 +309,9 @@ class QmkVia implements LightBackend<QmkLights> {
     }
   }
 
-  /// Whether the HID report descriptor in [file] has the raw HID interface
+  /// Whether the HID report descriptor [bytes] has the raw HID interface
   /// of QMK: usage page `0xFF60`, then usage `0x61`.
-  static bool _isVia(final String file) {
-    final List<int> bytes;
-    try {
-      bytes = File(file).readAsBytesSync();
-    } on FileSystemException {
-      return false;
-    }
+  static bool _isVia(final List<int> bytes) {
     int find(final List<int> part, final int from) {
       for (var i = from; i + part.length <= bytes.length; i++) {
         if (listEquals(bytes.sublist(i, i + part.length), part)) return i;
@@ -339,46 +322,6 @@ class QmkVia implements LightBackend<QmkLights> {
     final page = find(const [0x06, 0x60, 0xff], 0);
     return page >= 0 && find(const [0x09, 0x61], page + 3) >= 0;
   }
-
-  /// The USB vendor and product ID (and serial number, if it has one) of a
-  /// hidraw device, and its name, from its `uevent`.
-  static ({String usb, String name}) _identify(final String uevent) {
-    final values = {
-      for (final line in uevent.split('\n'))
-        if (line.indexOf('=') case final i when i > 0)
-          line.substring(0, i): line.substring(i + 1),
-    };
-    final ids = (values['HID_ID'] ?? '').split(':');
-    String hex(final int i) => i < ids.length && ids[i].length >= 4
-        ? ids[i].substring(ids[i].length - 4).toLowerCase()
-        : '0000';
-    final serial = values['HID_UNIQ'] ?? '';
-    final usb = '${hex(1)}:${hex(2)}';
-    return (
-      usb: serial.isEmpty ? usb : '$usb:$serial',
-      name: values['HID_NAME'] ?? 'QMK $usb',
-    );
-  }
-
-  static String _text(final String file) {
-    try {
-      return File(file).readAsStringSync().trim();
-    } on FileSystemException {
-      return '';
-    }
-  }
-}
-
-/// A hidraw device opened to send reports and read those that came.
-abstract interface class HidPort {
-  /// Sends [report], [viaReportSize] bytes, the rest zero; throws a
-  /// [LightException] where that fails.
-  void write(List<int> report);
-
-  /// The next report the device sent; `null` if none is waiting.
-  List<int>? read();
-
-  void close();
 }
 
 /// What was found at a hidraw device.

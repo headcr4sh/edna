@@ -49,6 +49,9 @@ import 'package:edna/input/x52_display.dart'
 import 'package:edna/input/device_lights.dart'
     show DeviceLights, LightDevice, LightStatus;
 import 'package:edna/input/qmk_via.dart' show QmkLights;
+import 'package:edna/input/dark_mount.dart' show DarkMountKeys, DarkMountStatus;
+import 'package:edna/input/lamp_array.dart' show LampArrayDevice;
+import 'package:edna/settings/dark_mount_preview.dart';
 import 'package:edna/settings/preference_widgets.dart';
 import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
 import 'package:edna/secrets/secrets.dart' show Secrets;
@@ -1576,6 +1579,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ('x52', _x52Panels),
               ('razer', _razerPanels),
               ('qmk', _qmkPanels),
+              ('bequiet', _beQuietPanels),
             ])
               SingleChildScrollView(
                 key: PageStorageKey('prefs-list-hardware-$id'),
@@ -1607,6 +1611,11 @@ class _SettingsPageState extends State<SettingsPage> {
             key: ValueKey('hardware-tab-qmk'),
             icon: Icons.keyboard_outlined,
             label: 'QMK',
+          ),
+          HudTab(
+            key: ValueKey('hardware-tab-bequiet'),
+            icon: Icons.keyboard_alt_outlined,
+            label: 'be quiet!',
           ),
         ],
       ),
@@ -1779,7 +1788,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'E.D.N.A. may not write to the keyboard. Let the user at the '
                   'computer write to it with a udev rule:',
                 ),
-                command: _qmkUdevSetup,
+                command: (detail) => _udevSetup('qmk', detail),
               ),
             ),
         ],
@@ -1822,20 +1831,246 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
   ];
 
-  /// The udev rule which lets the user at the computer write to the keyboard
-  /// with the USB vendor and product ID in [detail], and how to apply it.
-  static String _qmkUdevSetup(final String? detail) {
+  /// The udev rule which lets the user at the computer write to the [kind]
+  /// of device with the USB vendor and product ID in [detail], and how to
+  /// apply it.
+  static String _udevSetup(final String kind, final String? detail) {
     final ids = (detail ?? '').split(':');
     final (vendor, product) = ids.length >= 2
         ? (ids[0], ids[1])
         : ('VVVV', 'PPPP');
-    return "sudo tee /etc/udev/rules.d/60-edna-qmk-$vendor-$product.rules <<'EOF'\n"
+    return "sudo tee /etc/udev/rules.d/60-edna-$kind-$vendor-$product.rules <<'EOF'\n"
         'KERNEL=="hidraw*", SUBSYSTEM=="hidraw", '
         'ATTRS{idVendor}=="$vendor", ATTRS{idProduct}=="$product", '
         'TAG+="uaccess"\n'
         'EOF\n'
         'sudo udevadm control --reload-rules\n'
         'sudo udevadm trigger --subsystem-match=hidraw';
+  }
+
+  /// The keyboards of be quiet!: the lights of the Dark Mount (and of other
+  /// devices with LampArray) and its display keys. The display keys are
+  /// shown as E.D.N.A. paints them, with or without the keyboard.
+  List<Widget> _beQuietPanels() => [
+    PreferenceGroup(
+      title: tr('Lights (HID LampArray)'),
+      children: [
+        if (!DeviceLights.lampArray.supported)
+          _SettingTile(
+            key: const ValueKey('lamp-array-linux-only'),
+            leading: const Icon(Icons.info_outline),
+            title: tr('Linux only'),
+            description: Text(
+              tr(
+                'Sorry: E.D.N.A. can light keyboards with LampArray on Linux '
+                'only.',
+              ),
+            ),
+          )
+        else ...[
+          _SettingTile(
+            leading: const Icon(Icons.light_outlined),
+            title: tr('Light keyboards with LampArray'),
+            description: Text(
+              tr(
+                'E.D.N.A. lights the be quiet! Dark Mount, and other devices '
+                'with the HID LampArray interface ("Dynamic Lighting"), in the '
+                'colour of the HUD and lets them breathe in the colours of '
+                'hyperspace during a jump. In danger, a red light runs around '
+                'the edge; the keys stay as they are. Nothing is saved on the '
+                'device: when this is turned off, it lights itself again.',
+              ),
+            ),
+            trailing: HudToggle(
+              key: const ValueKey('lamp-array'),
+              value: _settings.lampArray,
+              onChanged: (final bool value) =>
+                  setState(() => _settings.lampArray = value),
+            ),
+          ),
+          if (_settings.lampArray)
+            ListenableBuilder(
+              listenable: DeviceLights.lampArray,
+              builder: (final context, _) => _LightsState(
+                name: 'lamp-array',
+                lights: DeviceLights.lampArray,
+                ready: tr('Lit through LampArray.'),
+                noDriver: '',
+                notFound: tr('No device with LampArray found.'),
+                noAccess: tr(
+                  'E.D.N.A. may not write to the device. Let the user at the '
+                  'computer write to it with a udev rule:',
+                ),
+                command: (detail) => _udevSetup('lamparray', detail),
+              ),
+            ),
+        ],
+        const EdgeAlarmPreview(),
+      ],
+    ),
+    if (DeviceLights.lampArray.supported && _settings.lampArray)
+      ListenableBuilder(
+        listenable: Listenable.merge([DeviceLights.lampArray, _settings]),
+        builder: (final context, _) {
+          final devices = DeviceLights.lampArray.devices;
+          if (devices.isEmpty) return const SizedBox.shrink();
+          final off = _settings.lampArrayOff;
+          return PreferenceGroup(
+            title: tr('Devices'),
+            children: [
+              for (final LampArrayDevice device in devices)
+                _SettingTile(
+                  title: device.label,
+                  description: Text(
+                    tr('{keys} lamps for keys, {edge} around the edge', {
+                      'keys': device.keys,
+                      'edge': device.edge,
+                    }),
+                  ),
+                  trailing: HudToggle(
+                    key: ValueKey('lamp-array-device-${device.id}'),
+                    value: !off.contains(device.id),
+                    onChanged: (final bool on) => _settings.lampArrayOff = on
+                        ? ({...off}..remove(device.id))
+                        : {...off, device.id},
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    PreferenceGroup(
+      title: tr('Display keys of the Dark Mount'),
+      children: [
+        if (!DarkMountKeys.instance.supported)
+          _SettingTile(
+            key: const ValueKey('dark-mount-linux-only'),
+            leading: const Icon(Icons.info_outline),
+            title: tr('Linux only'),
+            description: Text(
+              tr(
+                'Sorry: E.D.N.A. can show the ship on the display keys on '
+                'Linux only.',
+              ),
+            ),
+          )
+        else ...[
+          _SettingTile(
+            leading: const Icon(Icons.apps),
+            title: tr('Show the ship on the display keys'),
+            description: Text(
+              tr(
+                'The eight keys above the numpad show the state of the ship '
+                'from the game, and pressing one triggers it in the game with '
+                'your key bindings. What the keys did before is kept and set '
+                'again when this is turned off; their pictures are not, IO '
+                'Center sets them again. IO Center cannot have the keyboard '
+                'at the same time.',
+              ),
+            ),
+            trailing: HudToggle(
+              key: const ValueKey('dark-mount-keys'),
+              value: _settings.darkMountKeysOn,
+              onChanged: (final bool value) =>
+                  setState(() => _settings.darkMountKeysOn = value),
+            ),
+          ),
+          if (_settings.darkMountKeysOn)
+            ListenableBuilder(
+              listenable: DarkMountKeys.instance,
+              builder: (final context, _) => _darkMountState(),
+            ),
+        ],
+        _SettingTile(
+          title: tr('What the keys show'),
+          description: Text(
+            tr(
+              'As E.D.N.A. paints them now, from the game\'s status file, '
+              'whether a keyboard is there or not. Tap a key to choose.',
+            ),
+          ),
+        ),
+        const DisplayKeysPreview(),
+      ],
+    ),
+  ];
+
+  /// How the display keys are doing, and what to do about it.
+  Widget _darkMountState() {
+    final keys = DarkMountKeys.instance;
+    final status = keys.status;
+    final (icon, colour, text) = switch (status) {
+      DarkMountStatus.off || DarkMountStatus.unsupported => (null, null, ''),
+      DarkMountStatus.ready => (
+        Icons.check_circle_outline,
+        EdnaTheme.ok,
+        tr('The display keys show the ship.'),
+      ),
+      DarkMountStatus.notFound => (
+        Icons.usb_off,
+        EdnaTheme.warn,
+        tr('No Dark Mount found.'),
+      ),
+      DarkMountStatus.noNumpad => (
+        Icons.extension_off_outlined,
+        EdnaTheme.warn,
+        tr('The numpad with the display keys is not attached.'),
+      ),
+      DarkMountStatus.otherApp => (
+        Icons.hourglass_empty,
+        EdnaTheme.warn,
+        tr(
+          'Another program, such as IO Center, has the keyboard. E.D.N.A. '
+          'takes it once it is closed.',
+        ),
+      ),
+      DarkMountStatus.noAccess => (
+        Icons.lock_outline,
+        EdnaTheme.warn,
+        tr(
+          'E.D.N.A. may not write to the keyboard. Let the user at the '
+          'computer write to it with a udev rule:',
+        ),
+      ),
+      DarkMountStatus.failed => (
+        Icons.error_outline,
+        EdnaTheme.warn,
+        tr('The display keys cannot be set: {reason}', {'reason': keys.detail}),
+      ),
+    };
+    if (icon == null) return const SizedBox.shrink();
+    final help = status == DarkMountStatus.noAccess
+        ? _udevSetup('bequiet', keys.detail)
+        : null;
+    return Padding(
+      key: ValueKey('dark-mount-state-${status.name}'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 18, color: colour),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+              ),
+            ],
+          ),
+          if (help != null) ...[
+            const SizedBox(height: 8),
+            SelectableText(
+              help,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+                fontFamilyFallback: const ['DejaVu Sans Mono'],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   List<Widget> _x52Panels() => [

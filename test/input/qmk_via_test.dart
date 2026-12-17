@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:edna/input/device_lights.dart';
+import 'package:edna/input/hidraw.dart' show HidPort;
 import 'package:edna/input/qmk_via.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -57,6 +58,13 @@ class _FakeKeyboard implements HidPort {
 
   @override
   List<int>? read() => _replies.isEmpty ? null : _replies.removeAt(0);
+
+  @override
+  void setFeature(final List<int> report) => throw UnimplementedError();
+
+  @override
+  List<int> getFeature(final int id, final int length) =>
+      throw UnimplementedError();
 
   @override
   void close() => closed = true;

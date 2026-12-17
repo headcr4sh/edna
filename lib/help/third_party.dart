@@ -189,6 +189,35 @@ const List<ThirdPartyCredit> bundledAssets = [
     license: 'GPL-3.0; no code is used',
     url: 'https://caniusevia.com',
   ),
+  // The LampArray reports of the HID Usage Tables, through which devices
+  // such as the Dark Mount are lit (lib/input/lamp_array.dart); no code.
+  ThirdPartyCredit(
+    name: 'HID LampArray (the lights of the be quiet! Dark Mount and others)',
+    author: 'USB Implementers Forum, Microsoft',
+    license: 'only the published specification is used, no code',
+    url:
+        'https://learn.microsoft.com/windows-hardware/design/component-guidelines/dynamic-lighting-devices',
+  ),
+  // What the community found out about the Dark Mount's protocol
+  // (lib/input/dark_mount.dart, doc/bequiet-dark-mount.md); no code.
+  ThirdPartyCredit(
+    name: 'OnyxIO (the protocol of the Dark Mount\'s display keys)',
+    author: 'Moepchi',
+    license: 'MIT; only its documentation is used, no code',
+    url: 'https://github.com/Moepchi/OnyxIO',
+  ),
+  ThirdPartyCredit(
+    name: 'darkmount-linux-oss (the frames and sessions of QLink)',
+    author: 'RJCogburn',
+    license: 'MIT; only its documentation is used, no code',
+    url: 'https://github.com/RJCogburn/darkmount-linux-oss',
+  ),
+  ThirdPartyCredit(
+    name: 'OverMount (the Dark Mount\'s lamps are a LampArray)',
+    author: 'kosherplay-betatester',
+    license: 'MIT; only its documentation is used, no code',
+    url: 'https://github.com/kosherplay-betatester/overmount',
+  ),
   // The callouts of the X52's lights (lib/settings/x52_lights_editor.dart)
   // are laid out like a bindings template of the DCS World community; the
   // drawing itself is E.D.N.A.'s own (assets/images/x52_pro.webp).

@@ -8,6 +8,8 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:flutter/foundation.dart';
 
+import 'hidraw.dart' show Hidraw;
+import 'lamp_array.dart' show LampArray, LampArrayDevice;
 import 'qmk_via.dart' show QmkLights, QmkVia;
 import 'razer_chroma.dart' show RazerDevice;
 import 'razer_chroma_sdk.dart' show RazerChromaSdk;
@@ -21,13 +23,17 @@ import 'x52_display.dart' show x52Danger;
 /// [razer] lights Razer devices: on Linux through the files of the OpenRazer
 /// kernel driver, see [RazerSysfs]; on Windows through the Chroma SDK of
 /// Razer Synapse, see [RazerChromaSdk]. [qmk] lights the light groups of
-/// keyboards with QMK and VIA, see [QmkVia]. Where the devices cannot breathe
-/// by themselves, E.D.N.A. lets them, a few times a second.
+/// keyboards with QMK and VIA, see [QmkVia]. [lampArray] lights devices
+/// with the HID LampArray interface, such as the Dark Mount of be quiet!,
+/// see [LampArray]: in danger only their edge runs red, the keys stay calm
+/// (see [alarm]). Where the devices cannot breathe by themselves, E.D.N.A.
+/// lets them, a few times a second.
 class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   DeviceLights({
     required this._backend,
     final Set<String> Function()? off,
     this.supported = true,
+    this.alarm = false,
     final int Function()? accent,
     final bool Function()? danger,
     final bool Function()? jumping,
@@ -36,6 +42,8 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
     this.flashEvery = const Duration(milliseconds: 500),
     this.breathFrame = const Duration(milliseconds: 100),
     this.breathEvery = const Duration(seconds: 8),
+    this.alarmFrame = const Duration(milliseconds: 50),
+    this.alarmLap = const Duration(milliseconds: 1200),
   }) : _accent = accent ?? (() => HudColors().accent.toARGB32()),
        _danger = danger ?? (() => x52Danger(PlayerJournal().status)),
        _jumping = jumping ?? _inHyperspace,
@@ -75,6 +83,20 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   @visibleForTesting
   static set qmk(final DeviceLights<QmkLights> lights) => _qmk = lights;
 
+  /// The one which lights devices with the HID LampArray interface.
+  static DeviceLights<LampArrayDevice> get lampArray => _lampArray;
+  static DeviceLights<LampArrayDevice> _lampArray = DeviceLights(
+    backend: LampArray(),
+    off: () => EdnaAppSettings().lampArrayOff,
+    supported: Hidraw.supported,
+    alarm: true,
+  );
+
+  /// Tests may set another.
+  @visibleForTesting
+  static set lampArray(final DeviceLights<LampArrayDevice> lights) =>
+      _lampArray = lights;
+
   /// Whether this is Linux, or Windows if [windows].
   static bool _desktop({required final bool windows}) =>
       !kIsWeb &&
@@ -83,6 +105,11 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
 
   /// Whether this platform can light the devices at all.
   final bool supported;
+
+  /// Whether danger is shown as a red light running around the edge of the
+  /// devices, [DeviceLight.alarm], rather than by flashing them all: the
+  /// backend lights each frame.
+  final bool alarm;
 
   /// The colours the hyperspace tunnel of the jump view is painted in, the
   /// devices breathe from one to the other.
@@ -112,9 +139,14 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   /// takes.
   final Duration breathFrame, breathEvery;
 
+  /// How often the light running around the edge moves in danger, and how
+  /// long one lap takes, see [alarm].
+  final Duration alarmFrame, alarmLap;
+
   bool _enabled = false;
   Timer? _rescanTimer, _flashTimer, _breathTimer;
   bool _flashOn = false;
+  int _alarmFrames = 0;
   int _breathFrames = 0;
 
   /// What the backend was last let go with; the next scan waits for it.
@@ -232,7 +264,8 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
     if (_danger()) {
       _stopBreathing();
       if (_flashTimer != null) return;
-      _flashTimer = Timer.periodic(flashEvery, (_) => _flash());
+      final every = alarm ? alarmFrame : flashEvery;
+      _flashTimer = Timer.periodic(every, (_) => _flash());
       return _flash();
     }
     _stopFlashing();
@@ -273,10 +306,19 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
     _breathFrames = 0;
   }
 
-  /// Turns the devices red, or dark; stops when the danger is over, as the
-  /// game may have stopped writing its status.
+  /// Turns the devices red, or dark, or moves the light around their edge;
+  /// stops when the danger is over, as the game may have stopped writing its
+  /// status.
   void _flash() {
     if (!_danger()) return _update();
+    if (alarm) {
+      final frames = math.max(
+        1,
+        alarmLap.inMicroseconds ~/ alarmFrame.inMicroseconds,
+      );
+      final phase = (_alarmFrames++ % frames) / frames;
+      return _light(DeviceLight.alarm(_accent(), phase));
+    }
     _flashOn = !_flashOn;
     _light(DeviceLight.static(_flashOn ? dangerColour : 0xFF000000));
   }
@@ -285,6 +327,7 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
     _flashTimer?.cancel();
     _flashTimer = null;
     _flashOn = false;
+    _alarmFrames = 0;
   }
 
   /// Lights the devices which are not turned off, each once; the latest
@@ -391,26 +434,40 @@ class LightException implements Exception {
 }
 
 /// How devices are lit: in one colour, or breathing between [colour]
-/// and [second] - or in and out of [colour] alone.
+/// and [second] - or in and out of [colour] alone; or in danger, with the
+/// keys in [colour] and a red light running around the edge, at [phase].
 @immutable
 class DeviceLight {
-  const DeviceLight.static(this.colour) : second = null, breathes = false;
-  const DeviceLight.breath(this.colour, [this.second]) : breathes = true;
+  const DeviceLight.static(this.colour)
+    : second = null,
+      breathes = false,
+      phase = null;
+  const DeviceLight.breath(this.colour, [this.second])
+    : breathes = true,
+      phase = null;
+
+  /// Danger, see `DeviceLights.alarm`: the head of the light running around
+  /// the edge is at [phase], from 0 to 1 once around.
+  const DeviceLight.alarm(this.colour, double this.phase)
+    : second = null,
+      breathes = false;
 
   /// As ARGB; the alpha is ignored.
   final int colour;
   final int? second;
   final bool breathes;
+  final double? phase;
 
   @override
   bool operator ==(final Object other) =>
       other is DeviceLight &&
       other.colour == colour &&
       other.second == second &&
-      other.breathes == breathes;
+      other.breathes == breathes &&
+      other.phase == phase;
 
   @override
-  int get hashCode => Object.hash(colour, second, breathes);
+  int get hashCode => Object.hash(colour, second, breathes, phase);
 }
 
 /// How the devices are doing.
