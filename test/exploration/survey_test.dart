@@ -2935,6 +2935,70 @@ void main() {
       }
     });
 
+    testWidgets('both bio tags replace predictions as scans identify species', (
+      tester,
+    ) async {
+      final t = surveyed()..apply(oxygenWorld());
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      Future<void> hover(String row) async {
+        await show(tester, t.survey, size: const Size(1440, 900));
+        await tester.pumpAndSettle();
+        final tag = find.descendant(
+          of: find.byKey(ValueKey('survey-$row-2')),
+          matching: find.text('2 bio'),
+        );
+        await mouse.moveTo(tester.getCenter(tag));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('BIOLOGICAL SIGNALS'), findsOneWidget);
+      }
+
+      await hover('map');
+      expect(find.text('Detected signals'), findsNothing);
+      expect(find.text('Predicted from body data'), findsOneWidget);
+      expect(find.text('Stratum Tectonicas'), findsOneWidget);
+      expect(find.text('Bacterium Volu'), findsOneWidget);
+
+      t.apply(
+        signals(2, 2, [
+          {
+            'Genus': r'$Codex_Ent_Electricae_Genus_Name;',
+            'Genus_Localised': 'Electricae',
+          },
+          {
+            'Genus': r'$Codex_Ent_Bacterial_Genus_Name;',
+            'Genus_Localised': 'Bacterium',
+          },
+        ]),
+      );
+      await hover('bio');
+      expect(find.text('Stratum Tectonicas'), findsNothing);
+      expect(find.text('Electricae · Unknown species'), findsOneWidget);
+      expect(find.byIcon(Icons.question_mark), findsOneWidget);
+      expect(find.text('Bacterium Volu'), findsOneWidget);
+
+      t.apply(
+        codex(r'$Codex_Ent_Electricae_01_Technetium_Name;', entry: 2360101),
+      );
+      await hover('bio');
+      expect(find.textContaining('Unknown species'), findsNothing);
+      expect(find.text('Detected signals'), findsOneWidget);
+      expect(find.text('Electricae Pluma - Magenta'), findsNWidgets(2));
+      expect(find.text('Bacterium Volu'), findsOneWidget);
+
+      t.apply({
+        ...organic(2, 'Bacterial', 'Log'),
+        'Variant': r'$Codex_Ent_Bacterial_09_Technetium_Name;',
+      });
+      await hover('map');
+      expect(find.text('Predicted from body data'), findsNothing);
+      expect(find.text('Bacterium Volu - Lime'), findsNWidgets(2));
+      expect(find.text('Electricae Pluma - Magenta'), findsNWidgets(2));
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('missing species belong to the genus revealed by the DSS', (
       tester,
     ) async {

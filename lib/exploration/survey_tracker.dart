@@ -63,6 +63,13 @@ class SurveyGenus {
   /// The identified species and its reference value, when catalogued.
   BioSpecies? get species => bioSpecies(symbol);
 
+  /// Prefer the journal's localised name, retaining the variant when known.
+  String? get speciesName {
+    final variant = symbol;
+    if (variant == null) return identifiedName;
+    return identifiedName ?? bioCodexEntry(variant)?.name ?? species?.name;
+  }
+
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,

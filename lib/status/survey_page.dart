@@ -1119,7 +1119,7 @@ class _BioTarget extends StatelessWidget {
               system.shortBodyName(body),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            bioTag(body.bio),
+            bioTag(body),
           ],
         ),
         BioSignalDetails(body: body),
