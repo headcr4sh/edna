@@ -78,6 +78,10 @@
   source: https://ed-dsn.net/en/conditions-of-emergence-of-exobiological-species-on-planets-a-atmosphere-fine/
   author: Deep Space Network
   license: game facts used with credit, see doc/deep-space-network.md
+- filename: lib/exploration/geo_prediction.dart (geological features)
+  source: https://github.com/mcmuttons/GeoPredictor
+  author: mcmuttons and GeoPredictor contributors
+  license: MIT (see licenses/GeoPredictor-MIT.txt)
 - filename: lib/exploration/survey_tracker.dart (independent Codex and sampling progress)
   source: https://github.com/kayahr/exploration-helper
   author: Klaus Reimer

@@ -155,6 +155,7 @@ const Map<String, String> itSurvey = {
   'Water world': 'Water world',
   'Ammonia world': 'Ammonia world',
   'Interesting bodies': 'Corpi interessanti',
+  'Predicted from body data': 'Previsioni basate sui dati del corpo',
   'Biological signals': 'Segnali biologici',
   'Geological signals': 'Segnali geologici',
   'Detected signals': 'Segnali rilevati',

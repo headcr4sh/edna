@@ -240,6 +240,13 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://ed-dsn.net/en/conditions-of-emergence-of-exobiological-species-on-planets-a-atmosphere-fine/',
   ),
   ThirdPartyCredit(
+    name: 'GeoPredictor',
+    author: 'mcmuttons and contributors',
+    license: 'MIT',
+    url: 'https://github.com/mcmuttons/GeoPredictor',
+    licenseAsset: 'assets/licenses/GeoPredictor-MIT.txt',
+  ),
+  ThirdPartyCredit(
     name: 'Exploration Helper',
     author: 'Klaus Reimer',
     license: 'MIT',

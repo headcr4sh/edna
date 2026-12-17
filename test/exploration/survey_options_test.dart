@@ -6,6 +6,7 @@ import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -348,6 +349,69 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('geo tag and body details show the predicted features', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      const SystemSurvey(
+        system: 'Test',
+        address: 42,
+        honked: true,
+        bodyCount: 1,
+        bodies: [
+          SurveyBody(
+            id: 1,
+            name: 'Test 1',
+            scanned: true,
+            wasMapped: false,
+            geo: 3,
+          ),
+        ],
+      ),
+      map: const SystemMap(
+        name: 'Test',
+        address: 42,
+        bodies: [
+          SystemBody(
+            id: 1,
+            name: 'Test 1',
+            kind: BodyKind.planet,
+            subType: 'Rocky body',
+            volcanism: 'metallic magma volcanism',
+            landable: true,
+          ),
+        ],
+      ),
+    );
+    expect(mapping, findsNothing);
+    await open(tester);
+    await toggle(tester, 'First to map');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    const features = [
+      'Sulphur Dioxide Fumarole',
+      'Sulphur Dioxide Gas Vent',
+      'Iron Magma Lava Spout',
+    ];
+    final tag = find.text('3 geo');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(tag));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('GEOLOGICAL SIGNALS'), findsOneWidget);
+    expect(find.text('Predicted from body data'), findsOneWidget);
+    for (final feature in features) {
+      expect(find.text(feature), findsOneWidget);
+    }
+    await mouse.removePointer();
+    await tester.tap(tag);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text(features.join('\n')), findsOneWidget);
+  });
 
   testWidgets(
     'Stars remembers the selected types and counts a scan as complete',

@@ -1,9 +1,11 @@
+import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Tag extends StatelessWidget {
@@ -56,15 +58,70 @@ List<Widget> surveyTags(SurveyBody b, SystemBody? details) => [
   if (b.terraformable) _Tag(tr('Terraformable'), EdnaTheme.ok),
   if (b.landable == true) _Tag(tr('Landable'), EdnaTheme.orange),
   if (b.bio > 0) bioTag(b.bio),
-  if (b.geo > 0)
-    _Tag(
-      tr('{count} geo', {'count': b.geo}),
-      EdnaTheme.warn,
-      icon: Icons.landscape,
-    ),
+  if (b.geo > 0) _geoTag(b, details),
   if (!b.star && b.wasMapped == false)
     _Tag(tr('First to map'), EdnaTheme.orange, icon: Icons.flag),
 ];
+
+Widget _geoTag(SurveyBody body, SystemBody? details) {
+  final tag = _Tag(
+    tr('{count} geo', {'count': body.geo}),
+    EdnaTheme.warn,
+    icon: Icons.landscape,
+  );
+  final features = [
+    for (final name in predictGeoFeatures(body, details)) tr(name),
+  ];
+  if (features.isEmpty) return tag;
+  final title = tr('Geological signals');
+  final hint = tr('Predicted from body data');
+  return RawTooltip(
+    semanticsTooltip: [title, hint, ...features].join('\n'),
+    ignorePointer: true,
+    positionDelegate: (p) => positionDependentBox(
+      size: p.overlaySize,
+      childSize: p.tooltipSize,
+      target: p.target,
+      verticalOffset: p.targetSize.height / 2 + 6,
+      preferBelow: false,
+    ),
+    tooltipBuilder: (context, animation) => FadeTransition(
+      opacity: animation,
+      child: Material(
+        color: EdnaTheme.panelBg,
+        shape: EdnaTheme.panelShape(color: EdnaTheme.orange, holo: false),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              EdnaHeading(title, icon: Icons.landscape),
+              const SizedBox(height: 2),
+              Text(
+                hint,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: EdnaTheme.textMediumEmphasis,
+                ),
+              ),
+              const SizedBox(height: 6),
+              for (final feature in features)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    Icon(Icons.square, color: EdnaTheme.orange, size: 5),
+                    Flexible(child: Text(feature)),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    child: tag,
+  );
+}
 
 extension CuriosityText on CuriosityKind {
   String get label => switch (this) {

@@ -156,6 +156,7 @@ const Map<String, String> deSurvey = {
   'Water world': 'Wasserwelt',
   'Ammonia world': 'Ammoniakwelt',
   'Interesting bodies': 'Interessante Himmelskörper',
+  'Predicted from body data': 'Prognose anhand der Körperdaten',
   'Biological signals': 'Biologische Signale',
   'Geological signals': 'Geologische Signale',
   'Detected signals': 'Erkannte Signale',

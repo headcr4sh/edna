@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
+import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -674,6 +675,12 @@ class _BodyCardState extends State<_BodyCard> {
             if (survey.geo > 0)
               (tr('Detected signals'), formatNumber(survey.geo)),
             if (b.volcanism case final value?) (tr('Volcanism'), tr(value)),
+            if (predictGeoFeatures(survey, b) case final features
+                when features.isNotEmpty)
+              (
+                tr('Predicted from body data'),
+                features.map((name) => tr(name)).join('\n'),
+              ),
             if (survey.geologicalFeatures.isNotEmpty)
               (tr('Codex logged'), survey.geologicalFeatures.values.join('\n')),
           ],

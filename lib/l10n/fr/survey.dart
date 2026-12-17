@@ -156,6 +156,7 @@ const Map<String, String> frSurvey = {
   'Water world': 'Monde aquatique',
   'Ammonia world': 'Monde d’ammoniac',
   'Interesting bodies': 'Corps intéressants',
+  'Predicted from body data': 'Prédictions d’après les données du corps',
   'Biological signals': 'Signaux biologiques',
   'Geological signals': 'Signaux géologiques',
   'Detected signals': 'Signaux détectés',

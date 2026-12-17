@@ -156,6 +156,7 @@ const Map<String, String> esSurvey = {
   'Water world': 'Mundo acuático',
   'Ammonia world': 'Mundo de amoníaco',
   'Interesting bodies': 'Cuerpos interesantes',
+  'Predicted from body data': 'Predicciones según los datos del cuerpo',
   'Biological signals': 'Señales biológicas',
   'Geological signals': 'Señales geológicas',
   'Detected signals': 'Señales detectadas',
