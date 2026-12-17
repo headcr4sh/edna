@@ -51,8 +51,6 @@ List<Widget> surveyTags(SurveyBody b, SystemBody? details) => [
       EdnaTheme.warn,
       icon: Icons.radar,
     ),
-  if (details?.knownToEdsm == true && !b.scanned && !b.mapped)
-    _Tag(tr('EDSM'), EdnaTheme.info),
   for (final finding in b.curiosities) _curiosityTag(finding),
   if (b.terraformable) _Tag(tr('Terraformable'), EdnaTheme.ok),
   if (b.landable == true) _Tag(tr('Landable'), EdnaTheme.orange),

@@ -1,6 +1,5 @@
 /// The French texts of the exploration helper (survey page).
 const Map<String, String> frSurvey = {
-  'EDSM': 'EDSM',
   'Exploration options': 'Options d’exploration',
   'Options for {category}': 'Options pour {category}',
   'Back to exploration options': 'Retour aux options d’exploration',

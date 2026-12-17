@@ -1192,13 +1192,7 @@ void main() {
         expect(find.byKey(const ValueKey('survey-map-1')), findsOneWidget);
         expect(find.byKey(const ValueKey('survey-map-2')), findsOneWidget);
         expect(find.text('123 ls'), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('survey-map-1')),
-            matching: find.text('EDSM'),
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('EDSM'), findsNothing);
         expect(find.text('First to map'), findsNothing);
         expect(find.byKey(const ValueKey('survey-bio')), findsNothing);
         expect(find.text('All bodies found'), findsNothing);
@@ -1463,10 +1457,6 @@ void main() {
             findsOneWidget,
           );
         }
-        expect(
-          find.descendant(of: panel, matching: find.text('EDSM')),
-          findsOneWidget,
-        );
         final details = find.byKey(const ValueKey('orbit-body-details'));
         for (final name in ['1', '1 a']) {
           final target = find

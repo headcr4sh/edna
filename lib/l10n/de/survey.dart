@@ -1,6 +1,5 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
-  'EDSM': 'EDSM',
   'Exploration options': 'Erkundungsoptionen',
   'Options for {category}': 'Optionen für {category}',
   'Back to exploration options': 'Zurück zu den Erkundungsoptionen',

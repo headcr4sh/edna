@@ -1,6 +1,5 @@
 /// The Spanish texts of the exploration helper (survey page).
 const Map<String, String> esSurvey = {
-  'EDSM': 'EDSM',
   'Exploration options': 'Opciones de exploración',
   'Options for {category}': 'Opciones de {category}',
   'Back to exploration options': 'Volver a las opciones de exploración',
