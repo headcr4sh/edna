@@ -128,6 +128,9 @@ class GalaxyService {
     _update();
   }
 
+  /// Reads the journals now, as far as they are new to `galaxy.db`.
+  void importNow() => _update();
+
   void _update() => _scheduleUpdate(refreshMap: true);
 
   Timer? _journalTimer;

@@ -2,6 +2,7 @@ import 'dart:async' show Timer;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
+import 'package:edna/l10n/dates.dart' show TimeDisplay, gameYearOffset;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/player_journal/status.dart' show PlayerLocation, Status;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
@@ -16,7 +17,8 @@ import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 /// on Linux greets the commander, then shows the current star system
 /// (see [x52Wrap]), tells of a switch of ships, lights the buttons for the HUD mode
 /// (see [x52HudLights]) and flashes them red while the game reports danger
-/// (see [x52Danger]).
+/// (see [x52Danger]). Its clock and date follow the time E.D.N.A. shows,
+/// the game's or the device's (see [x52ClockCommands]).
 ///
 /// The stick is written with vendor requests over USB, as libx52 by
 /// Nirenjan Krishnan does (credited in `bundledAssets`): no driver and no claim on the stick,
@@ -35,6 +37,8 @@ class X52Display extends ChangeNotifier {
     final Map<X52Light, X52Colour> Function()? colours,
     final int Function()? brightness,
     final int Function()? backlightTimeout,
+    final TimeDisplay Function()? timeDisplay,
+    final DateTime Function()? now,
     final Listenable? changes,
     this.retry = const Duration(seconds: 5),
     this.messageFor = const Duration(seconds: 10),
@@ -48,6 +52,8 @@ class X52Display extends ChangeNotifier {
        _brightness = brightness ?? (() => EdnaAppSettings().x52Brightness),
        _backlightTimeout =
            backlightTimeout ?? (() => EdnaAppSettings().x52BacklightTimeout),
+       _timeDisplay = timeDisplay ?? (() => EdnaAppSettings().timeDisplay),
+       _now = now ?? DateTime.now,
        _changes =
            changes ??
            Listenable.merge([
@@ -75,6 +81,8 @@ class X52Display extends ChangeNotifier {
   final Map<X52Light, X52Colour> Function() _colours;
   final int Function() _brightness;
   final int Function() _backlightTimeout;
+  final TimeDisplay Function() _timeDisplay;
+  final DateTime Function() _now;
   final Listenable _changes;
 
   /// The ship flown, once the journal was read: the switches while it is
@@ -96,7 +104,10 @@ class X52Display extends ChangeNotifier {
   final Duration flashEvery;
 
   X52Device? _device;
-  Timer? _retryTimer, _watchTimer, _messageTimer, _flashTimer;
+  Timer? _retryTimer, _watchTimer, _messageTimer, _flashTimer, _clockTimer;
+
+  /// The requests which last set the clock; `null` where unknown.
+  List<(int, int)>? _clockBy;
   bool _enabled = false, _welcomed = false;
 
   Timer? _backlightTimer;
@@ -221,6 +232,8 @@ class X52Display extends ChangeNotifier {
     if (_device == null) return;
     _updateBacklight(textChanged: changed);
     if (_device == null) return;
+    _setClock();
+    if (_device == null) return;
     if (!_danger()) {
       _stopFlashing();
       _light(_lights());
@@ -279,6 +292,23 @@ class X52Display extends ChangeNotifier {
     if (seconds == 0 || _backlightTimer != null) _setBacklight(_brightness());
   }
 
+  /// Sets the clock and date when they change, and again at the next minute.
+  void _setClock() {
+    final now = _now();
+    final commands = x52ClockCommands(now, _timeDisplay());
+    if (listEquals(commands, _clockBy) && _clockTimer != null) return;
+    if (!listEquals(commands, _clockBy) && !_send(commands)) return;
+    _clockBy = commands;
+    _clockTimer?.cancel();
+    _clockTimer = Timer(
+      Duration(seconds: 60 - now.second, milliseconds: -now.millisecond),
+      () {
+        _clockTimer = null;
+        _setClock();
+      },
+    );
+  }
+
   void _setBacklight(final int brightness) {
     final value = brightness.clamp(0, x52MaxBrightness);
     if (value != _sentBrightness && _send([(0xb1, value)])) {
@@ -309,6 +339,9 @@ class X52Display extends ChangeNotifier {
     _backlightTimer?.cancel();
     _backlightTimer = null;
     _sentBrightness = null;
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    _clockBy = null;
     _watchTimer?.cancel();
     _watchTimer = null;
     _device?.close();
@@ -448,6 +481,24 @@ List<String> x52Wrap(final String text) {
     lines.add('');
   }
   return [lines[0], lines[1], x52Text(lines.skip(2).join(' '))];
+}
+
+/// The vendor requests (index, value) which set the first clock of the
+/// display to [now] in 24 hours and the date to day, month and year, as
+/// [display] tells the time: the game's (UTC, its year) or the device's.
+/// The other two clocks are offsets from the first and are left alone.
+List<(int, int)> x52ClockCommands(
+  final DateTime now,
+  final TimeDisplay display,
+) {
+  final game = display == TimeDisplay.game;
+  final t = game ? now.toUtc() : now.toLocal();
+  final year = (t.year + (game ? gameYearOffset : 0)) % 100;
+  return [
+    (0xc0, 0x8000 | t.hour << 8 | t.minute),
+    (0xc4, t.month << 8 | t.day),
+    (0xc8, year),
+  ];
 }
 
 /// The vendor requests (index, value) which show [text] (see [x52Text]) on

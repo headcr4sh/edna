@@ -1,0 +1,283 @@
+import 'dart:io' show Directory, File, FileMode, Platform, Process;
+
+import 'package:edna/galaxy_map/journal_importer.dart';
+import 'package:edna/galaxy_map/visited_systems.dart';
+import 'package:edna/mining/edtools_res.dart' show ResKind;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+const _kuang = 2869708727649;
+const _other = 1000000000;
+
+String _line(final String time, final String event, final String fields) =>
+    '{"timestamp":"2026-12-01T$time","event":"$event"$fields}\n';
+
+String _commander(final String time) =>
+    _line(time, 'Commander', ',"FID":"F1","Name":"Cmdr F1"');
+
+String _jump(final String time, {final String event = 'FSDJump'}) => _line(
+  time,
+  event,
+  ',"StarSystem":"Kuang","SystemAddress":$_kuang,'
+  '"StarPos":[55.0625,-93.625,90.5]',
+);
+
+String _signal(final String time, final int scenario) => _line(
+  time,
+  'FSSSignalDiscovered',
+  ',"SystemAddress":$_kuang,'
+      '"SignalName":"\$MULTIPLAYER_SCENARIO${scenario}_TITLE;"',
+);
+
+String _drop(final String time) => _line(
+  time,
+  'SupercruiseDestinationDrop',
+  r',"Type":"$MULTIPLAYER_SCENARIO79_TITLE;","Threat":2',
+);
+
+String _exit(final String time) => _line(
+  time,
+  'SupercruiseExit',
+  ',"StarSystem":"Kuang","SystemAddress":$_kuang,'
+      '"Body":"Kuang 4 A Ring","BodyID":12,"BodyType":"PlanetaryRing"',
+);
+
+String _crew(final String time, {required final bool join}) => join
+    ? _line(time, 'JoinACrew', ',"Captain":"Someone","Telepresence":true')
+    : _line(time, 'QuitACrew', ',"Captain":"Someone","Telepresence":true');
+
+void main() {
+  late Directory dir;
+  late Directory journal;
+  late VisitedSystems visited;
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('edna_importer');
+    journal = Directory('${dir.path}/journal')..createSync();
+    visited = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+  });
+  tearDown(() async {
+    await visited.close();
+    dir.deleteSync(recursive: true);
+  });
+
+  File log(final String name) => File('${journal.path}/$name');
+  const first = 'Journal.2026-12-01T100000.01.log';
+
+  Future<Database> raw() => databaseFactoryFfi.openDatabase(
+    '${dir.path}/galaxy.db',
+    options: OpenDatabaseOptions(singleInstance: false),
+  );
+
+  /// The version of the importer which reached the position.
+  Future<int?> readBy() async {
+    final db = await raw();
+    try {
+      return (await db.rawQuery(
+            'SELECT importer_version FROM journal_read',
+          )).firstOrNull?['importer_version']
+          as int?;
+    } finally {
+      await db.close();
+    }
+  }
+
+  test('the import keeps the RES the journal tells of', () async {
+    // The game writes the signals of a system before the jump into it.
+    log(first).writeAsStringSync(
+      _commander('10:00:00Z') +
+          _signal('10:00:30Z', 78) +
+          _jump('10:01:00Z') +
+          _signal('10:01:10Z', 14) +
+          _signal('10:01:20Z', 80) +
+          _drop('10:05:00Z') +
+          _exit('10:05:00Z'),
+    );
+    final changes = visited.resChanges.value;
+    await visited.importJournals(journal);
+    expect(visited.resChanges.value, changes + 1);
+    final kept = await visited.resSightings();
+    expect(
+      {for (final s in kept) (s.kind, s.shortRing)},
+      {
+        (ResKind.high, null),
+        (ResKind.medium, null),
+        (ResKind.hazardous, '4 A Ring'),
+      },
+    );
+    expect(kept.map((s) => s.system?.name), everyElement('Kuang'));
+  });
+
+  test('a drop and its exit may be read in different passes', () async {
+    final file = log(first)
+      ..writeAsStringSync(
+        _commander('10:00:00Z') + _jump('10:01:00Z') + _drop('10:05:00Z'),
+      );
+    await visited.importJournals(journal);
+    expect(await visited.resSightings(), isEmpty);
+    file.writeAsStringSync(_exit('10:05:01Z'), mode: FileMode.append);
+    await visited.importJournals(journal);
+    expect((await visited.resSightings()).single.shortRing, '4 A Ring');
+  });
+
+  test('RES seen in multicrew count, travel does not', () async {
+    log(first).writeAsStringSync(
+      _commander('10:00:00Z') +
+          _jump('10:01:00Z') +
+          _crew('10:02:00Z', join: true) +
+          // The pilot's ship: in another system, then a RES there.
+          _line(
+            '10:03:00Z',
+            'FSDJump',
+            ',"StarSystem":"Elsewhere","SystemAddress":$_other,'
+                '"StarPos":[0.0,0.0,0.0]',
+          ) +
+          _signal('10:03:10Z', 77) +
+          // A drop on the pilot's ship is no drop of our own next exit.
+          _drop('10:04:00Z') +
+          _crew('10:04:30Z', join: false) +
+          _exit('10:05:00Z'),
+    );
+    await visited.importJournals(journal);
+    final kept = await visited.resSightings();
+    expect(kept.single.kind, ResKind.low);
+    expect(kept.single.address, _kuang, reason: 'the signal names it');
+    final visits = (await visited.all(commander: 'F1')).map((s) => s.name);
+    expect(visits, ['Kuang'], reason: 'the pilot travelled, not F1');
+  });
+
+  test('a new importer reads every journal again, once', () async {
+    log(first).writeAsStringSync(
+      _commander('10:00:00Z') +
+          _jump('10:01:00Z') +
+          _line(
+            '10:02:00Z',
+            'Location',
+            ',"StarSystem":"Kuang","SystemAddress":$_kuang,'
+                '"StarPos":[55.0625,-93.625,90.5]',
+          ) +
+          _signal('10:01:10Z', 79),
+    );
+    // A build which kept no RES yet, and knew no importer version.
+    await visited.importJournals(journal);
+    final visits = (await visited.all(commander: 'F1')).single.visits;
+    final db = await raw();
+    await db.delete('res');
+    await db.close();
+    expect(await readBy(), 0);
+
+    // Version 1 of the importer: everything is read again.
+    visited.importerVersion = 1;
+    await visited.importJournals(journal);
+    expect(await visited.resSightings(), hasLength(1));
+    expect(await readBy(), 1);
+    expect(
+      (await visited.all(commander: 'F1')).single.visits,
+      visits,
+      reason: 'reading again adds no visit',
+    );
+
+    // Done for 1: the next start reads on from where it was.
+    final again = await raw();
+    await again.delete('res');
+    await again.close();
+    await visited.importJournals(journal);
+    expect(await visited.resSightings(), isEmpty);
+
+    // Unless the player asks for it: read in a worker, telling how far.
+    final before = (await visited.lastFullRead())!;
+    final changes = visited.resChanges.value;
+    final read = <JournalByteProgress>[];
+    await visited.readJournalsAgain(journal, onBytes: read.add);
+    expect(read, isNotEmpty);
+    expect(read.last.bytes, read.last.totalBytes);
+    expect(visited.resChanges.value, greaterThan(changes));
+    expect(await visited.resSightings(), hasLength(1));
+    expect(await readBy(), 1);
+    expect((await visited.lastFullRead())!.isAfter(before), isTrue);
+  });
+
+  test('a reading which stopped goes on from where it was', () async {
+    log(first).writeAsStringSync(
+      _commander('10:00:00Z') + _jump('10:01:00Z') + _signal('10:01:10Z', 79),
+    );
+    final second = log('Journal.2026-12-01T110000.01.log')
+      ..writeAsStringSync(
+        _commander('11:00:00Z') + _jump('11:01:00Z') + _signal('11:01:10Z', 77),
+      );
+    // The second journal cannot be read: the reading stops before it.
+    Process.runSync('chmod', ['000', second.path]);
+    visited.importerVersion = 1;
+    await visited.importJournals(journal);
+    expect((await visited.resSightings()).map((s) => s.kind), [
+      ResKind.hazardous,
+    ]);
+    expect(await readBy(), 1);
+    expect(
+      await visited.lastFullRead(),
+      isNull,
+      reason: 'not through every journal yet',
+    );
+
+    Process.runSync('chmod', ['644', second.path]);
+    final db = await raw();
+    await db.delete('res');
+    await db.close();
+    await visited.importJournals(journal);
+    expect((await visited.resSightings()).map((s) => s.kind), [
+      ResKind.low,
+    ], reason: 'the first journal is not read again');
+    expect(await visited.lastFullRead(), isNotNull);
+  }, skip: Platform.isWindows ? 'chmod' : null);
+
+  test('the app is version 1 of the importer', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    expect(await loadJournalImporterVersion(), 1);
+  });
+
+  group('migrations', () {
+    test('a new galaxy.db looks like one upgraded from version 7', () async {
+      Future<Map<String, Set<String>>> columns(final Database db) async => {
+        for (final t in await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table' "
+          "AND name NOT LIKE 'sqlite_%'",
+        ))
+          t['name']! as String: {
+            for (final c in await db.rawQuery(
+              'PRAGMA table_info(${t['name']})',
+            ))
+              c['name']! as String,
+          },
+      };
+      await visited.resSightings();
+      await visited.close();
+      final fresh = await raw();
+      final created = await columns(fresh);
+      // Back to version 7: what version 8 adds, gone again.
+      await fresh.execute('DROP TABLE res');
+      await fresh.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
+      await fresh.execute(
+        'ALTER TABLE journal_read DROP COLUMN importer_version',
+      );
+      await fresh.execute(
+        'ALTER TABLE journal_read DROP COLUMN full_read_started',
+      );
+      await fresh.execute('ALTER TABLE journal_read DROP COLUMN full_read_at');
+      await fresh.execute('PRAGMA user_version = 7');
+      await fresh.close();
+
+      await visited.resSightings();
+      await visited.close();
+      final upgraded = await raw();
+      try {
+        expect(await columns(upgraded), created);
+        expect(
+          (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
+          8,
+        );
+      } finally {
+        await upgraded.close();
+      }
+    });
+  });
+}

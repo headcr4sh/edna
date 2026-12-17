@@ -1,8 +1,8 @@
 # Authors of E.D.N.A. (MIT licence, see LICENSE)
 # - Benjamin P. Jung (CMDR headcr4sh), https://github.com/headcr4sh, Inara: https://inara.cz/elite/searchglobal/?search=headcr4sh
 # - Klaus Reimer (CMDR Kayahr), https://github.com/kayahr, Inara: https://inara.cz/elite/searchglobal/?search=Kayahr
-- filename: authors/headcr4sh.jpg, authors/kayahr.jpg (Status & information > Licenses > Authors)
-  source: the authors' own avatars on Inara (https://inara.cz), uploaded there by the authors
+- filename: authors/headcr4sh.webp, authors/kayahr.webp (Status & information > Licenses > Authors)
+  source: the authors' own avatars on Inara (https://inara.cz), uploaded there by the authors; converted to WebP by E.D.N.A.
   author: Benjamin P. Jung and Klaus Reimer; portraits of their commanders in Elite Dangerous
   license: used with the authors' permission; imagery of Elite Dangerous is the intellectual property of Frontier Developments plc, used under Frontier's media usage rules for non-commercial purposes
 - filename: icons/**/ed_logo_clean.png
@@ -30,16 +30,16 @@
   source: https://edassets.org/#/wings (https://github.com/SpyTec/EDAssets, public/static/img/wings/wings-icon-01.svg ... 04.svg), rendered to PNG by E.D.N.A. on 2026-12-15 without the gauge below each ring
   author: CMDR SpyTec (Eric Gustavsson), fan-made after the wing icons of Elite Dangerous
   license: MIT (Copyright (c) 2015 Eric "SpyTec" Gustavsson, see licenses/EDAssets-MIT.txt). Imagery of Elite Dangerous is the intellectual property of Frontier Developments plc; EDAssets uses it with Frontier's permission for non-commercial purposes
-- filename: books/*.jpg, books/books.json (Status & information > Books, see doc/books.md)
-  source: Open Library (https://openlibrary.org): the covers (https://covers.openlibrary.org/b/id/<id>-M.jpg, downloaded once) and the facts of the books; the source of each book is given in books.json; the covers of Elite: Reclamation, Elite: And Here the Wheel and Elite: Mostly Harmless from the store of their publisher, Fantastic Books Publishing (https://www.fantasticbooksstore.com), downloaded once and scaled down
+- filename: books/*.webp, books/books.json (Status & information > Books, see doc/books.md)
+  source: Open Library (https://openlibrary.org): the covers (https://covers.openlibrary.org/b/id/<id>-M.jpg, downloaded once) and the facts of the books; the source of each book is given in books.json; the covers of Elite: Reclamation, Elite: And Here the Wheel and Elite: Mostly Harmless from the store of their publisher, Fantastic Books Publishing (https://www.fantasticbooksstore.com), downloaded once and scaled down; all converted to WebP by E.D.N.A.
   author: the covers of Elite: Wanted (Gollancz), Elite: Docking is Difficult (Gollancz), Elite: Nemorensis (Gollancz), Elite: Reclamation, Elite: And Here the Wheel and Elite: Mostly Harmless (Fantastic Books Publishing) and Elite Dangerous: Premonition (Frontier Developments plc); descriptions written for E.D.N.A. from the publishers' blurbs
   license: the covers are the intellectual property of their publishers and of Frontier Developments plc, shown to identify the books, under Frontier's media usage rules for non-commercial purposes; Open Library's data is free to use
-- filename: podcasts/lave-radio.jpg, podcasts/podcasts.json (Links > Podcasts, see doc/podcasts.md)
-  source: https://laveradio.com (logo https://laveradio.com/wp-content/uploads/2015/02/New-LR-Twitter-Icon.jpg, downloaded once; description after https://laveradio.com/about-lave-radio/)
+- filename: podcasts/lave-radio.webp, podcasts/podcasts.json (Links > Podcasts, see doc/podcasts.md)
+  source: https://laveradio.com (logo https://laveradio.com/wp-content/uploads/2015/02/New-LR-Twitter-Icon.jpg, downloaded once and converted to WebP; description after https://laveradio.com/about-lave-radio/)
   author: Lave Radio
   license: the logo is Lave Radio's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
-- filename: podcasts/loose-screws.jpg
-  source: https://loosescrewsed.com (the logo of the site, "LS Pod Logo", downloaded once)
+- filename: podcasts/loose-screws.webp
+  source: https://loosescrewsed.com (the logo of the site, "LS Pod Logo", downloaded once and converted to WebP)
   author: Loose Screws - The Dangerousest
   license: the logo is Loose Screws', shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
 - filename: podcasts/sagittarius-eye.png
@@ -50,11 +50,11 @@
   source: https://tunein.com/podcasts/Media--Entertainment-Podcasts/Algorab-AM-p1382710/ (the show's logo on its TuneIn page, downloaded once; description after that page)
   author: Algorab AM, Sidewinder Syndicate Studios
   license: the logo is Algorab AM's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
-- filename: podcasts/galnet-news-digest.jpg
-  source: https://www.youtube.com/@GalnetDigest (the show's avatar on its YouTube channel, downloaded once at 256x256; description after https://open.spotify.com/show/07f3yYarr2XdYjcLQBsZJo)
+- filename: podcasts/galnet-news-digest.webp
+  source: https://www.youtube.com/@GalnetDigest (the show's avatar on its YouTube channel, downloaded once at 256x256 and converted to WebP; description after https://open.spotify.com/show/07f3yYarr2XdYjcLQBsZJo)
   author: Galnet News Digest, CMDRs Wotherspoon and Beetlejude
   license: the logo is Galnet News Digest's, shown only to identify the podcast next to a link to it; not covered by E.D.N.A.'s licence
-- filename: x52/x52_pro.webp (Preferences > Input > Lights)
+- filename: images/x52_pro.webp (Preferences > Input > Lights)
   source: a drawing of the X52 Pro made for E.D.N.A., in the orange of the HUD on transparency so that the app can recolour it; the layout of its callouts follows the idea of the X-52 Pro bindings template shared on the DCS World user files (https://files.digitalcombatsimulator.com/upload/iblock/2a9/ckxobes0oo88mz624nb430011trt1wfp/x52pro_template.jpg), nothing of it is copied
   author: the authors of E.D.N.A.
   license: MIT, as the rest of E.D.N.A. (see LICENSE)
@@ -150,6 +150,10 @@
   source: https://www.edsm.net/en/nightly-dumps and Elite Dangerous journals via the local galaxy.db
   author: EDSM and its contributors, Frontier Developments
   license: system identifiers and positions matched against the local catalogue, see doc/edsm.md
+- filename: mining/res.json (systems with Resource Extraction Sites, shown on the mining page; unchanged copy of 2023-09-05, bundled on 2026-12-17, see doc/edtools.md)
+  source: https://edtools.cc/res.json, the data of the RES Distances Calculator https://edtools.cc/res.php, offered there "for your own use as a JSON file"
+  author: CMDR VicTic (https://edtools.cc/res.php?a=about)
+  license: no licence stated
 - filename: lib/galaxy_map/star_catalogue.dart (optional system catalogue and updates, downloaded separately)
   source: https://www.spansh.co.uk/dumps
   author: CMDR Spansh and contributors
@@ -199,7 +203,7 @@
   author: The contributors of the Elite Dangerous Wiki, Fandom
   license: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/); not fetched or redistributed by E.D.N.A.
 - filename: (no file) lib/input/x52_display.dart, lib/input/x52_usb_native.dart (the display and lights of the X52, Preferences > Input)
-  source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines, the LEDs and the brightness of the display - its udev rule, the names of the controls of the X52 Pro, its mouse buttons and the 4 bits of its ministick (docs/specs/x52pro_controller_map.md), and the idea of the ministick as a mouse, after libx52's daemon
+  source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines, of the clock and the date, the LEDs and the brightness of the display - its udev rule, the names of the controls of the X52 Pro, its mouse buttons and the 4 bits of its ministick (docs/specs/x52pro_controller_map.md), and the idea of the ministick as a mouse, after libx52's daemon
   author: Nirenjan Krishnan
   license: GPL-2.0; E.D.N.A. uses the protocol only, no code of libx52
 - filename: (no file) lib/input/x52_display.dart, lib/input/x52_mouse.dart (Preferences > Input)

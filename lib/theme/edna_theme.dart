@@ -2,6 +2,7 @@ import 'package:edna/theme/hud_colors.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/widgets/edna_heading.dart';
+import 'package:edna/widgets/focus_visible.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The look of the menus and panels of Elite Dangerous for E.D.N.A.:
@@ -261,8 +262,7 @@ abstract final class EdnaTheme {
           if (s.contains(WidgetState.pressed)) {
             return Color.lerp(accent, Colors.white, 0.25);
           }
-          if (s.contains(WidgetState.hovered) ||
-              s.contains(WidgetState.focused)) {
+          if (s.contains(WidgetState.hovered) || FocusVisible.of(s)) {
             return accent;
           }
           return accent.withValues(alpha: rest);
@@ -270,23 +270,20 @@ abstract final class EdnaTheme {
     final litText = WidgetStateProperty.resolveWith<Color?>((final s) {
       if (s.contains(WidgetState.disabled)) return textDisabled;
       if (s.contains(WidgetState.hovered) ||
-          s.contains(WidgetState.focused) ||
+          FocusVisible.of(s) ||
           s.contains(WidgetState.pressed)) {
         return Colors.black;
       }
       return accent;
     });
     final litShadow = WidgetStateProperty.resolveWith<Color?>(
-      (final s) =>
-          s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
+      (final s) => s.contains(WidgetState.hovered) || FocusVisible.of(s)
           ? accent.withValues(alpha: 0.8)
           : Colors.transparent,
     );
     final litElevation = WidgetStateProperty.resolveWith<double?>(
       (final s) =>
-          s.contains(WidgetState.hovered) || s.contains(WidgetState.focused)
-          ? 6
-          : 0,
+          s.contains(WidgetState.hovered) || FocusVisible.of(s) ? 6 : 0,
     );
     const noOverlay = WidgetStatePropertyAll<Color?>(Colors.transparent);
     return baseDark.copyWith(
@@ -322,8 +319,7 @@ abstract final class EdnaTheme {
           overlayColor: WidgetStateProperty.resolveWith(
             (final s) => s.contains(WidgetState.pressed)
                 ? accent.withValues(alpha: 0.35)
-                : s.contains(WidgetState.hovered) ||
-                      s.contains(WidgetState.focused)
+                : s.contains(WidgetState.hovered) || FocusVisible.of(s)
                 ? accent.withValues(alpha: 0.18)
                 : null,
           ),

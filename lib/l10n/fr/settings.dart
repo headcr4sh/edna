@@ -98,6 +98,10 @@ const Map<String, String> frSettings = {
   'Only paired devices can connect to this server.':
       'Seuls les appareils appairés peuvent se connecter à ce serveur.',
   'Player Journal Location': 'Emplacement du journal du joueur',
+  'Last read in full on {date}.': 'Dernière lecture complète le {date}.',
+  'Read all journals again': 'Relire tous les journaux',
+  'Reads every journal again from the first one, for what E.D.N.A. has learned to find in them since. What it has kept stays.':
+      'Relit chaque journal depuis le premier, pour ce qu’E.D.N.A. a appris à y trouver depuis. Ce qu’il a déjà gardé reste.',
   'Not found': 'Introuvable',
   'Frontier Account': 'Compte Frontier',
   'Frontier Login': 'Connexion Frontier',
@@ -445,6 +449,6 @@ const Map<String, String> frSettings = {
   'Sorry: E.D.N.A. can control the X52 on Linux only.':
       'Désolé : E.D.N.A. ne peut piloter le X52 que sous Linux.',
   'Connect to Elite Dangerous': 'Connecter à Elite Dangerous',
-  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
-      'E.D.N.A. pilote le X52 pendant que vous jouez : son écran affiche le système stellaire et les changements de vaisseau, ses boutons s\'allument en rouge en mode combat et clignotent lors des alertes, et son éclairage est celui que vous choisissez.',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
+      'E.D.N.A. pilote le X52 pendant que vous jouez : son écran affiche le système stellaire et les changements de vaisseau, son horloge l\'heure telle qu\'E.D.N.A. l\'affiche (celle du jeu ou celle de cet appareil), ses boutons s\'allument en rouge en mode combat et clignotent lors des alertes, et son éclairage est celui que vous choisissez.',
 };

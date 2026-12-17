@@ -1,6 +1,7 @@
 import 'package:edna/widgets/hud_row.dart';
 import 'package:edna/widgets/hud_toggle.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,6 +65,28 @@ void main() {
           .first,
     );
     expect(text.style.color, HudRow.onLit);
+  });
+
+  testWidgets('a clicked row goes dark once the pointer leaves it', (
+    tester,
+  ) async {
+    await pump(tester, on: true, onChanged: (_) {});
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(
+      location: tester.getCenter(find.text('Ship lights')),
+    );
+    await mouse.down(tester.getCenter(find.text('Ship lights')));
+    await mouse.up();
+    // The focus stays on the row after the click.
+    Focus.of(tester.element(find.text('Ship lights'))).requestFocus();
+    await mouse.moveTo(const Offset(400, 590));
+    await tester.pumpAndSettle();
+    expect(painter(tester).color, isNot(HudRow.onLit));
+    // Moving with the keys shows the focus again.
+    await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(painter(tester).color, HudRow.onLit);
   });
 
   testWidgets('a row with nothing to do stays dark', (tester) async {

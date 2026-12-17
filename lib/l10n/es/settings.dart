@@ -101,6 +101,10 @@ const Map<String, String> esSettings = {
   'Only paired devices can connect to this server.':
       'Solo los dispositivos emparejados pueden conectarse a este servidor.',
   'Player Journal Location': 'Ubicación del diario del jugador',
+  'Last read in full on {date}.': 'Última lectura completa el {date}.',
+  'Read all journals again': 'Volver a leer todos los diarios',
+  'Reads every journal again from the first one, for what E.D.N.A. has learned to find in them since. What it has kept stays.':
+      'Vuelve a leer cada diario desde el primero, por lo que E.D.N.A. ha aprendido a encontrar en ellos desde entonces. Lo que ya guardó se queda.',
   'Not found': 'No encontrado',
   'Frontier Account': 'Cuenta de Frontier',
   'Frontier Login': 'Inicio de sesión de Frontier',
@@ -452,6 +456,6 @@ const Map<String, String> esSettings = {
   'Sorry: E.D.N.A. can control the X52 on Linux only.':
       'Lo sentimos: E.D.N.A. solo puede controlar el X52 en Linux.',
   'Connect to Elite Dangerous': 'Conectar con Elite Dangerous',
-  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
-      'E.D.N.A. controla el X52 mientras juegas: su pantalla muestra el sistema estelar y los cambios de nave, sus botones se iluminan en rojo en modo combate y parpadean con las alertas, y su iluminación es la que elijas.',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
+      'E.D.N.A. controla el X52 mientras juegas: su pantalla muestra el sistema estelar y los cambios de nave, su reloj la hora tal como la muestra E.D.N.A. (la del juego o la de este dispositivo), sus botones se iluminan en rojo en modo combate y parpadean con las alertas, y su iluminación es la que elijas.',
 };

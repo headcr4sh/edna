@@ -7,11 +7,21 @@ import 'package:edna/galaxy_map/landmarks.dart' show loadLandmarks;
 import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
 import 'package:edna/galaxy_map/system_address.dart' show systemAddressJson;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
+import 'package:edna/mining/res_sightings.dart' show ResSighting;
 import 'package:edna/network/protocol.dart' show Protocol;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:flutter/foundation.dart' show Listenable;
 import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
 
 Future<List<int>>? _landmarks;
+
+/// The Resource Extraction Sites the journal import kept, see
+/// `VisitedSystems.resSightings`.
+Future<List<ResSighting>> readResSightings() =>
+    VisitedSystems.instance.resSightings();
+
+/// Told whenever the journal import kept more of them.
+Listenable get resSightingChanges => VisitedSystems.instance.resChanges;
 
 /// Always use the server's active commander. No profile can be requested by
 /// the client. The survey is independent of the current system's live state.

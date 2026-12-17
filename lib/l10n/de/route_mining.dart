@@ -40,6 +40,13 @@ const Map<String, String> deRouteMining = {
   'Asteroids prospected': 'Asteroiden untersucht',
   'Cores cracked': 'Kerne gesprengt',
   'Mining for': 'Abbau seit',
+  // RES nearby, from edtools.cc
+  'Site': 'Ort',
+  'As your journal tells': 'Laut deinem Logbuch',
+  'Resource Extraction Sites nearby': 'RES in der Nähe',
+  'From the RES Distances Calculator of CMDR VicTic at edtools.cc, entered by hand and not complete; list as of {date}.':
+      'Aus dem RES Distances Calculator von CMDR VicTic auf edtools.cc, von Hand eingetragen und nicht vollständig; Liste vom {date}.',
+  'Open the RES Distances Calculator': 'RES Distances Calculator öffnen',
   // Community goals
   'Your community goals': 'Deine Community-Ziele',
   'Completed': 'Abgeschlossen',

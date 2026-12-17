@@ -82,6 +82,8 @@ flutter:
 
   assets:
   - assets/honk-model.json
+  # When every journal has to be read again, see doc/galaxy-scans.md.
+  - assets/journal-importer.json
   - path: assets/galaxy/
     platforms: [web]
   - assets/galaxy/nebulae/
@@ -101,7 +103,9 @@ flutter:
   - assets/wing/
   - assets/authors/
   - assets/podcasts/
-  - assets/x52/
+  - assets/images/
+  # CMDR VicTic's RES list, see doc/edtools.md.
+  - assets/mining/
   - assets/fonts/Aldrich-OFL.txt
   - assets/fonts/Sintony-OFL.txt
   - assets/fonts/ShareTechMono-OFL.txt

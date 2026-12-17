@@ -14,6 +14,11 @@ import 'package:edna/network/protocol.dart'
         HostileRequestMessage,
         PlannerRequestMessage;
 import 'package:edna/hostile/commander_db.dart' show CommanderDb;
+import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
+    if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
+    show readResSightings, resSightingChanges;
+import 'package:edna/mining/res_sightings.dart'
+    show ResSighting, ResSightingTracker;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/hostile/hostile_tracker.dart' show HostileTracker;
 import 'package:flutter/services.dart'
@@ -725,6 +730,36 @@ class SessionStorage with ChangeNotifier {
     }
   }();
 
+  /// The Resource Extraction Sites the journal told of, see
+  /// [ResSightingTracker]: what the journal import keeps in `galaxy.db` (its
+  /// `res` table, see `ResStore`) where the journal is read, and what this
+  /// session saw since; from the server on clients - the `resSightings`
+  /// block of the game state.
+  final ResSightingTracker resSightingTracker = ResSightingTracker();
+  List<ResSighting> resSightings = const [];
+  String? _resSightingsJson;
+  Future<void>? _resStoreOpening;
+
+  void _setResSightings(final List<ResSighting> value) {
+    final json = jsonEncode([for (final s in value) s.toJson()]);
+    if (json == _resSightingsJson) return;
+    _resSightingsJson = json;
+    resSightings = value;
+  }
+
+  /// Reads the RES `galaxy.db` keeps, for the instance reading the
+  /// journal: now, and whenever the journal import kept more.
+  Future<void> _openResStore() => _resStoreOpening ??= () async {
+    Future<void> reload() async {
+      resSightingTracker.load(await readResSightings());
+      _setResSightings(resSightingTracker.sightings);
+      notifyListeners();
+    }
+
+    resSightingChanges.addListener(() => unawaited(reload()));
+    await reload();
+  }();
+
   /// Clears hostile commanders, as the player (or a client) asks.
   void handleHostile(final HostileRequestMessage request) {
     final now = DateTime.now().toUtc();
@@ -1347,8 +1382,21 @@ class SessionStorage with ChangeNotifier {
     );
     StateSections.instance.register(
       StateSection(
+        name: 'resSightings',
+        produce: () => resSightings.isEmpty
+            ? null
+            : [for (final s in resSightings) s.toJson()],
+        apply: (json) => _setResSightings([
+          if (json is List)
+            for (final s in json) ?ResSighting.tryFromJson(s),
+        ]),
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
         name: 'mining',
-        produce: () => mining.isEmpty ? null : mining.toJson(),
+        produce: () =>
+            mining.isEmpty && mining.site == null ? null : mining.toJson(),
         apply: (json) => _setMining(
           MiningSession.tryFromJson(json) ?? const MiningSession(),
         ),
@@ -1475,6 +1523,7 @@ class SessionStorage with ChangeNotifier {
     // Only the instance which reads the journal remembers commanders.
     if (!kIsWeb && source is LocalPlayerJournalEventRecordSource) {
       unawaited(_openCommanderDb());
+      unawaited(_openResStore());
     }
     navRouteTracker.clear();
     _pendingNavRouteFile = null;
@@ -1876,6 +1925,14 @@ class SessionStorage with ChangeNotifier {
     }
     if (miningTracker.apply(event.rawJson)) {
       _publish(_setMining, () => _setMining(miningTracker.session));
+      updated = true;
+    }
+    if (resSightingTracker.apply(event.rawJson) case final seen
+        when seen.isNotEmpty) {
+      _publish(
+        _setResSightings,
+        () => _setResSightings(resSightingTracker.sightings),
+      );
       updated = true;
     }
     if (communityGoalTracker.apply(event.rawJson)) {

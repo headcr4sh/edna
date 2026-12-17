@@ -503,4 +503,6 @@ const Map<String, String> itApp = {
           'to show the window.':
       'E.D.N.A. continua a funzionare mentre la sua finestra è chiusa. '
       'Avvialo di nuovo per mostrare la finestra.',
+  'Systems with Resource Extraction Sites and Compromised Nav Beacons, and where in them, kept by CMDR VicTic.':
+      'Sistemi con Resource Extraction Site e Compromised Nav Beacon, e dove si trovano, curati da CMDR VicTic.',
 };

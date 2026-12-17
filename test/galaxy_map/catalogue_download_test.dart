@@ -141,15 +141,20 @@ void main() {
   );
 
   test(
-    'v5 upgrades to v7 with journal progress and offline EDSM lookups intact',
+    'v5 upgrades to v8 with journal progress and offline EDSM lookups intact',
     () async {
       const centre = GalaxySystem(address: 1, name: 'Sol', x: 0, y: 0, z: 0);
       await db.insertExternalSystems([centre]);
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 7);
+      expect(seed.userVersion, 8);
       seed.execute('ALTER TABLE journal_read DROP COLUMN telepresence');
+      seed.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
+      seed.execute('DROP TABLE res');
+      seed.execute('ALTER TABLE journal_read DROP COLUMN importer_version');
+      seed.execute('ALTER TABLE journal_read DROP COLUMN full_read_started');
+      seed.execute('ALTER TABLE journal_read DROP COLUMN full_read_at');
       seed.execute('DROP TABLE spansh_catalogue');
       seed.execute('DROP TABLE spansh_resume');
       seed.execute(
@@ -169,7 +174,8 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 7);
+      expect(reader.userVersion, 8);
+      expect(reader.select('SELECT * FROM res'), isEmpty);
       final cursor = reader.select('SELECT * FROM journal_read').single;
       expect(cursor['offset'], 456);
       expect(cursor['telepresence'], 0);
@@ -296,6 +302,15 @@ void main() {
         // A paused import from a development v5 or a released v6 survives.
         final previous = sqlite3.open(path.path);
         previous.execute('ALTER TABLE journal_read DROP COLUMN telepresence');
+        previous.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
+        previous.execute('DROP TABLE res');
+        previous.execute(
+          'ALTER TABLE journal_read DROP COLUMN importer_version',
+        );
+        previous.execute(
+          'ALTER TABLE journal_read DROP COLUMN full_read_started',
+        );
+        previous.execute('ALTER TABLE journal_read DROP COLUMN full_read_at');
         previous.userVersion = i == 0 ? 5 : 6;
         previous.close();
         db = VisitedSystems(file: () => path);

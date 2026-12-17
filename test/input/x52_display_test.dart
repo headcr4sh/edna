@@ -1,4 +1,5 @@
 import 'package:edna/input/x52_display.dart';
+import 'package:edna/l10n/dates.dart' show TimeDisplay;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
@@ -139,6 +140,28 @@ void main() {
     });
   });
 
+  group('x52ClockCommands', () {
+    test('the game time: UTC and the year of the game', () {
+      expect(
+        x52ClockCommands(DateTime.utc(2026, 12, 17, 22, 5), TimeDisplay.game),
+        [
+          (0xc0, 0x8000 | 22 << 8 | 5), // 22:05, 24 hours
+          (0xc4, 12 << 8 | 17), // 17 December
+          (0xc8, 12), // 3312
+        ],
+      );
+    });
+
+    test('the device time: its zone and year', () {
+      final t = DateTime(2026, 3, 4, 9, 30);
+      expect(x52ClockCommands(t, TimeDisplay.local), [
+        (0xc0, 0x8000 | 9 << 8 | 30),
+        (0xc4, 3 << 8 | 4),
+        (0xc8, 26),
+      ]);
+    });
+  });
+
   group('X52Display', () {
     late _FakeX52 device;
     late ValueNotifier<String?> system;
@@ -261,7 +284,7 @@ void main() {
     test('flashes the buttons red while in danger, then lights them', () {
       fakeAsync((final async) {
         final x52 = display()..configure(enabled: true);
-        async.flushTimers(flushPeriodicTimers: false);
+        async.elapse(const Duration(seconds: 1));
         expect(_lit(device.sent), _normal);
         danger.value = true;
         expect(_lit(device.sent), {..._red, 0x01, 0x14});
@@ -274,6 +297,40 @@ void main() {
         final count = device.sent.length;
         async.elapse(const Duration(seconds: 2));
         expect(device.sent.length, count, reason: 'stopped flashing');
+        x52.configure(enabled: false);
+      });
+    });
+
+    test('sets the clock as E.D.N.A. tells the time, every minute', () {
+      fakeAsync((final async) {
+        var now = DateTime.utc(2026, 12, 17, 22, 5, 30);
+        final time = ValueNotifier(TimeDisplay.game);
+        List<int> clock() => [
+          for (final (index, value) in device.sent)
+            if (index == 0xc0) value,
+        ];
+        final x52 = X52Display(
+          open: () => (device: device, status: X52Status.ready, detail: null),
+          system: () => system.value,
+          danger: () => false,
+          lights: () => X52Lights.normal,
+          timeDisplay: () => time.value,
+          now: () => now,
+          changes: time,
+          messageFor: Duration.zero,
+        )..configure(enabled: true);
+        expect(clock(), [0x8000 | 22 << 8 | 5]);
+        expect(device.sent, contains((0xc8, 12)));
+        now = DateTime.utc(2026, 12, 17, 22, 6);
+        async.elapse(const Duration(seconds: 30));
+        expect(clock().last, 0x8000 | 22 << 8 | 6, reason: 'the next minute');
+        final sent = clock().length;
+        async.elapse(const Duration(seconds: 59));
+        expect(clock(), hasLength(sent), reason: 'only when it changes');
+        time.value = TimeDisplay.local;
+        final local = now.toLocal();
+        expect(clock().last, 0x8000 | local.hour << 8 | local.minute);
+        expect(device.sent.last, (0xc8, local.year % 100));
         x52.configure(enabled: false);
       });
     });

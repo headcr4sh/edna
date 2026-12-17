@@ -1,4 +1,4 @@
-import 'dart:async' show Timer;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/galaxy_map/visited_systems.dart' show JournalByteProgress;
@@ -232,6 +232,64 @@ class _EdnaStartingAppState extends State<EdnaStartingApp>
   );
 }
 
+/// Shows over the app what the start shows while it imports the journals,
+/// as long as [run] takes; [run] is told how far the journals are read.
+Future<T> showJournalImport<T>(
+  final BuildContext context,
+  final Future<T> Function(void Function(JournalByteProgress) onBytes) run,
+) async {
+  final progress = StartupProgress();
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = PageRouteBuilder<void>(
+    transitionDuration: const Duration(milliseconds: 650),
+    reverseTransitionDuration: const Duration(milliseconds: 650),
+    pageBuilder: (context, _, _) => PopScope(
+      canPop: false,
+      child: ColoredBox(
+        color: EdnaTheme.bgBlack,
+        child: EdnaTheme.backdrop(
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            body: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: ListenableBuilder(
+                      listenable: progress,
+                      child: const _StartupShip(),
+                      builder: (context, ship) =>
+                          _StartupScreen._importing(context, progress, ship!),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    transitionsBuilder: (_, animation, _, child) => FadeTransition(
+      opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
+      child: child,
+    ),
+  );
+  unawaited(navigator.push(route));
+  progress.step = tr('Importing journals');
+  try {
+    return await run(progress.journalProgress);
+  } finally {
+    progress._timer?.cancel();
+    // Fade out as it faded in, unless something was opened on top meanwhile.
+    if (route.isCurrent) {
+      navigator.pop();
+    } else if (route.isActive) {
+      navigator.removeRoute(route);
+    }
+  }
+}
+
 class _StartupScreen extends StatelessWidget {
   const _StartupScreen({required this.progress});
 
@@ -257,28 +315,34 @@ class _StartupScreen extends StatelessWidget {
                 child: const _StartupShip(),
                 builder: (context, ship) => progress.error != null
                     ? _failed(context)
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ship!,
-                          _ImportReadout(progress: progress),
-                          if (progress.slow) ...[
-                            const SizedBox(height: 16),
-                            Text(
-                              tr('This takes longer than it should.'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: EdnaTheme.warn),
-                            ),
-                            ..._log(context),
-                          ],
-                        ],
-                      ),
+                    : _importing(context, progress, ship!),
               ),
             ),
           ),
         ),
       ),
     ),
+  );
+
+  static Widget _importing(
+    final BuildContext context,
+    final StartupProgress progress,
+    final Widget ship,
+  ) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ship,
+      _ImportReadout(progress: progress),
+      if (progress.slow) ...[
+        const SizedBox(height: 16),
+        Text(
+          tr('This takes longer than it should.'),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: EdnaTheme.warn),
+        ),
+        ..._log(context, progress),
+      ],
+    ],
   );
 
   Widget _failed(final BuildContext context) => Column(
@@ -306,7 +370,7 @@ class _StartupScreen extends StatelessWidget {
         textAlign: TextAlign.center,
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),
-      ..._log(context),
+      ..._log(context, progress),
       const SizedBox(height: 16),
       Builder(
         builder: (final context) => TextButton.icon(
@@ -325,7 +389,10 @@ class _StartupScreen extends StatelessWidget {
     ],
   );
 
-  List<Widget> _log(final BuildContext context) => [
+  static List<Widget> _log(
+    final BuildContext context,
+    final StartupProgress progress,
+  ) => [
     if (progress.logPath case final path?) ...[
       const SizedBox(height: 16),
       Text(

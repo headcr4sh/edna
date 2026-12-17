@@ -61,7 +61,7 @@ void main() {
     );
     expect(find.text('CMDR Kayahr'), findsOneWidget);
     for (final a in ednaAuthors) {
-      final path = 'assets/authors/${a.github}.jpg';
+      final path = 'assets/authors/${a.github}.webp';
       expect(File(path).existsSync(), isTrue, reason: path);
     }
     for (final key in [

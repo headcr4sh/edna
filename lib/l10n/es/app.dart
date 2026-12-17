@@ -521,4 +521,6 @@ const Map<String, String> esApp = {
           'to show the window.':
       'E.D.N.A. sigue funcionando mientras su ventana está cerrada. '
       'Vuelve a iniciarlo para mostrar la ventana.',
+  'Systems with Resource Extraction Sites and Compromised Nav Beacons, and where in them, kept by CMDR VicTic.':
+      'Sistemas con RES y balizas de navegación comprometidas, y dónde están en ellos, mantenidos por CMDR VicTic.',
 };

@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// The drawing of the X52 Pro, in the orange of the HUD on transparency, so
 /// that it can be recoloured like the HUD; [X52Control.at] is in its pixels.
-const String x52Picture = 'assets/x52/x52_pro.webp';
+const String x52Picture = 'assets/images/x52_pro.webp';
 const Size _pictureSize = Size(928, 1075);
 
 /// A control of the X52 Pro with something to set, and where it is on

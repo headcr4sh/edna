@@ -10,7 +10,7 @@
       "pages": 264,
       "isbn": "978-1-4732-0128-6",
       "asin": "1473201284",
-      "cover": "assets/books/elite-wanted.jpg",
+      "cover": "assets/books/elite-wanted.webp",
       "about": {
         "en": "One of the three Gollancz novels for the Kickstarter of Elite Dangerous: piracy and bounty hunting, told by the hunted and the hunter.",
         "de": "Einer der drei Gollancz-Romane zum Kickstarter von Elite Dangerous: Piraterie und Kopfgeldjagd, erzählt von den Gejagten und der Jägerin.",
@@ -36,7 +36,7 @@
       "pages": 162,
       "isbn": "978-1-4732-0130-9",
       "asin": "1473201306",
-      "cover": "assets/books/elite-docking-is-difficult.jpg",
+      "cover": "assets/books/elite-docking-is-difficult.webp",
       "about": {
         "en": "The comic one of the three Gollancz novels for the Kickstarter of Elite Dangerous, by the author of The Pirates!",
         "de": "Der komische unter den drei Gollancz-Romanen zum Kickstarter von Elite Dangerous, vom Autor von The Pirates!",
@@ -62,7 +62,7 @@
       "pages": 176,
       "isbn": "978-1-4732-0126-2",
       "asin": "1473201268",
-      "cover": "assets/books/elite-nemorensis.jpg",
+      "cover": "assets/books/elite-nemorensis.webp",
       "about": {
         "en": "The darkest of the three Gollancz novels for the Kickstarter of Elite Dangerous.",
         "de": "Der düsterste der drei Gollancz-Romane zum Kickstarter von Elite Dangerous.",
@@ -108,7 +108,7 @@
       "pages": 228,
       "isbn": "978-1-5228-2275-2",
       "asin": "1522822755",
-      "cover": "assets/books/elite-mostly-harmless.jpg",
+      "cover": "assets/books/elite-mostly-harmless.webp",
       "about": {
         "en": "A licensed Elite Dangerous novel by Kate Russell of the BBC.",
         "de": "Ein lizenzierter Roman zu Elite Dangerous von Kate Russell (BBC).",
@@ -134,7 +134,7 @@
       "pages": 404,
       "isbn": "978-1-5228-1901-1",
       "asin": "1522819010",
-      "cover": "assets/books/elite-reclamation.jpg",
+      "cover": "assets/books/elite-reclamation.webp",
       "about": {
         "en": "A licensed Elite Dangerous novel: the first story of Kahina Loren, later known as Salomé.",
         "de": "Ein lizenzierter Roman zu Elite Dangerous: die erste Geschichte von Kahina Loren, später bekannt als Salomé.",
@@ -160,7 +160,7 @@
       "pages": 310,
       "isbn": "978-1-5228-9530-5",
       "asin": "1522895302",
-      "cover": "assets/books/elite-and-here-the-wheel.jpg",
+      "cover": "assets/books/elite-and-here-the-wheel.webp",
       "about": {
         "en": "A licensed Elite Dangerous novel.",
         "de": "Ein lizenzierter Roman zu Elite Dangerous.",
@@ -180,7 +180,7 @@
       "pages": 472,
       "isbn": "978-0-9931396-7-3",
       "asin": "0993139671",
-      "cover": "assets/books/elite-dangerous-premonition.jpg",
+      "cover": "assets/books/elite-dangerous-premonition.webp",
       "about": {
         "en": "The official novel of the Thargoid story, and the sequel to Elite: Reclamation.",
         "de": "Der offizielle Roman zur Geschichte der Thargoiden und die Fortsetzung von Elite: Reclamation.",

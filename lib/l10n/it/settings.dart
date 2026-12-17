@@ -97,6 +97,10 @@ const Map<String, String> itSettings = {
   'Only paired devices can connect to this server.':
       'Solo i dispositivi abbinati possono connettersi a questo server.',
   'Player Journal Location': 'Posizione del Player Journal',
+  'Last read in full on {date}.': 'Ultima lettura completa il {date}.',
+  'Read all journals again': 'Rileggi tutti i journal',
+  'Reads every journal again from the first one, for what E.D.N.A. has learned to find in them since. What it has kept stays.':
+      'Rilegge ogni journal dal primo, per ciò che E.D.N.A. ha imparato a trovarvi da allora. Ciò che ha già conservato resta.',
   'Not found': 'Non trovato',
   'Frontier Account': 'Account Frontier',
   'Frontier Login': 'Accesso a Frontier',
@@ -438,6 +442,6 @@ const Map<String, String> itSettings = {
   'Sorry: E.D.N.A. can control the X52 on Linux only.':
       'Spiacenti: E.D.N.A. può controllare l\'X52 solo su Linux.',
   'Connect to Elite Dangerous': 'Collega a Elite Dangerous',
-  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
-      'E.D.N.A. controlla l\'X52 mentre giochi: il suo display mostra il sistema stellare e i cambi di nave, i suoi pulsanti si illuminano di rosso in modalità combattimento e lampeggiano con gli allarmi, e la sua illuminazione è quella che scegli.',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
+      'E.D.N.A. controlla l\'X52 mentre giochi: il suo display mostra il sistema stellare e i cambi di nave, il suo orologio l\'ora come la mostra E.D.N.A. (quella del gioco o quella di questo dispositivo), i suoi pulsanti si illuminano di rosso in modalità combattimento e lampeggiano con gli allarmi, e la sua illuminazione è quella che scegli.',
 };

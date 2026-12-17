@@ -488,4 +488,6 @@ const Map<String, String> frApp = {
           'to show the window.':
       'E.D.N.A. continue de fonctionner lorsque sa fenêtre est fermée. '
       'Relancez-le pour afficher la fenêtre.',
+  'Systems with Resource Extraction Sites and Compromised Nav Beacons, and where in them, kept by CMDR VicTic.':
+      'Systèmes avec des RES et des balises de navigation compromises, et leur emplacement, tenus à jour par CMDR VicTic.',
 };

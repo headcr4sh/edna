@@ -1,3 +1,6 @@
+import 'package:edna/mining/edtools_res.dart' show ResKind;
+import 'package:edna/mining/res_sightings.dart' show resSignalKinds;
+
 /// How much material an asteroid holds, as a prospector limpet tells.
 enum AsteroidContent { low, medium, high }
 
@@ -73,6 +76,7 @@ final class MiningSession {
     this.collectors = 0,
     this.prospected = 0,
     this.cracked = 0,
+    this.site,
   });
 
   final Prospect? lastProspect;
@@ -91,6 +95,23 @@ final class MiningSession {
   /// Asteroids prospected, and cores cracked.
   final int prospected;
   final int cracked;
+
+  /// The Resource Extraction Site the player dropped into, until they leave
+  /// it: the game tells which kind in `SupercruiseDestinationDrop`.
+  final ResKind? site;
+
+  /// This session in [site] instead.
+  MiningSession withSite(final ResKind? site) => MiningSession(
+    lastProspect: lastProspect,
+    refined: refined,
+    started: started,
+    lastRefined: lastRefined,
+    prospectors: prospectors,
+    collectors: collectors,
+    prospected: prospected,
+    cracked: cracked,
+    site: site,
+  );
 
   int get totalRefined => refined.values.fold(0, (a, b) => a + b);
 
@@ -121,6 +142,7 @@ final class MiningSession {
     if (collectors > 0) 'collectors': collectors,
     if (prospected > 0) 'prospected': prospected,
     if (cracked > 0) 'cracked': cracked,
+    if (site != null) 'site': site!.name,
   };
 
   static MiningSession? tryFromJson(final Object? json) {
@@ -140,13 +162,15 @@ final class MiningSession {
       collectors: count('collectors'),
       prospected: count('prospected'),
       cracked: count('cracked'),
+      site: ResKind.values.asNameMap()[json['site']],
     );
   }
 }
 
 /// Folds the journal into the [MiningSession]: `ProspectedAsteroid`,
-/// `MiningRefined`, `AsteroidCracked`, `LaunchDrone`. A new session of the
-/// game (`LoadGame`) starts a new tally.
+/// `MiningRefined`, `AsteroidCracked`, `LaunchDrone`, and the RES the player
+/// is in (`SupercruiseDestinationDrop`, left with supercruise, a jump or a
+/// death). A new session of the game (`LoadGame`) starts a new tally.
 class MiningTracker {
   MiningSession _session = const MiningSession();
   MiningSession get session => _session;
@@ -175,11 +199,25 @@ class MiningTracker {
       collectors: collectors ?? s.collectors,
       prospected: prospected ?? s.prospected,
       cracked: cracked ?? s.cracked,
+      site: s.site,
     );
     switch (json['event']) {
       case 'LoadGame':
-        if (s.isEmpty) return false;
+        if (s.isEmpty && s.site == null) return false;
         _session = const MiningSession();
+        return true;
+      case 'SupercruiseDestinationDrop':
+        final site = resSignalKinds[json['Type']];
+        if (site == s.site) return false;
+        _session = s.withSite(site);
+        return true;
+      case 'SupercruiseEntry' ||
+          'FSDJump' ||
+          'CarrierJump' ||
+          'Location' ||
+          'Died':
+        if (s.site == null) return false;
+        _session = s.withSite(null);
         return true;
       case 'ProspectedAsteroid':
         if (at == null) return false;

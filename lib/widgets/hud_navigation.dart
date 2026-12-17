@@ -1,6 +1,7 @@
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/theme/hud_shapes.dart';
+import 'package:edna/widgets/focus_visible.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The panel the navigation sits in: dark glass, lit faintly from above, with
@@ -96,12 +97,30 @@ class HudNavTile extends StatefulWidget {
 
 class _HudNavTileState extends State<HudNavTile> {
   bool _hover = false;
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusVisible.watch();
+    FocusVisible.shown.addListener(_focusShown);
+  }
+
+  @override
+  void dispose() {
+    FocusVisible.shown.removeListener(_focusShown);
+    super.dispose();
+  }
+
+  void _focusShown() {
+    if (_focused) setState(() {});
+  }
 
   @override
   Widget build(final BuildContext context) {
     final accent = widget.alert ? EdnaTheme.danger : EdnaTheme.orange;
     final selected = widget.selected;
-    final lit = _hover && !selected;
+    final lit = (_hover || (_focused && FocusVisible.shown.value)) && !selected;
     final fg = selected ? Colors.black : accent;
     final sub = selected
         ? Colors.black.withValues(alpha: 0.7)
@@ -117,7 +136,7 @@ class _HudNavTileState extends State<HudNavTile> {
           child: InkWell(
             onTap: widget.onTap,
             onHover: (final h) => setState(() => _hover = h),
-            onFocusChange: (final f) => setState(() => _hover = f),
+            onFocusChange: (final f) => setState(() => _focused = f),
             hoverColor: Colors.transparent,
             highlightColor: accent.withValues(alpha: 0.2),
             focusColor: Colors.transparent,

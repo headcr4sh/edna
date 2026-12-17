@@ -1,6 +1,6 @@
 # Local exploration data in galaxy.db
 
-Schema version 7 stores six scan and progress tables alongside the system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
+Schema version 8 stores six scan and progress tables and the Resource Extraction Sites the journal told of alongside the system catalogue and flight history. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
 
 | Table | Contents |
 | --- | --- |
@@ -10,6 +10,7 @@ Schema version 7 stores six scan and progress tables alongside the system catalo
 | `commander_system` | Honk, body counts, FSS progress and completion. |
 | `commander_body` | Personal scan and mapping times, first discovery flags, probes and efficiency target. |
 | `commander_organism` | Personal Codex, sampling and analysis progress. |
+| `res` | Resource Extraction Sites keyed by `(system_address, kind, ring)`, with when they were seen last; see [edtools.md](edtools.md). Name and position come from the `system` row. |
 
 Measurements retain journal units. Composition, materials and ring measurements are keyed by component within each body. A partial observation fills or updates known fields while preserving values omitted or reported as null. A body's orbital phase stays paired with its observation time. An inferred parent can acquire its own measurements later.
 
@@ -24,6 +25,16 @@ Upgrading from versions earlier than 5 drops the local catalogue and its EDSM im
 Upgrading from version 5 to 6 adds the two Spansh tables. Existing systems, EDSM imports, journal progress, scans, visits and any Spansh downloads started with a development build are preserved.
 
 Version 7 adds `journal_read.telepresence` to the saved journal position. The upgrade preserves existing visits. When `JoinACrew` or `ChangeCrewRole` reports `Telepresence: true`, the captain's travel, docking and scans are excluded from the commander's live state and journal import. `QuitACrew` ends this even when it omits the flag. A new game session also resets it. Physical multicrew and hosting other players still count as travel.
+
+Version 8 adds the `res` table, `journal_read.res_drop` - a drop into a RES whose `SupercruiseExit`, which names its ring, has not been read yet - and `journal_read.importer_version`.
+
+RES are the galaxy's, not the commander's: unlike travel and scans, the importer keeps them in remote multicrew too. `FSSSignalDiscovered` and `SupercruiseExit` name their system. A pending drop is forgotten when multicrew starts or ends, so a drop on the pilot's ship is never paired with an exit of the player's own. Only RES signals among the many `FSSSignalDiscovered` are decoded. The live session (`commanderEvents`) and the uploads to EDDN and EDSM still leave multicrew events out.
+
+## Reading every journal again
+
+When the importer learns to collect something new, journals it has read before hold it too. `assets/journal-importer.json` gives the version of the journal importer, starting at 1, with the reason for each version. `journal_read` keeps, next to the saved position, the version of the importer which read the journals up to there (`importer_version`). At every start, and at every import, a position an older importer reached is forgotten and every journal is read from the first one again, over what is kept: every statement only adds to it or keeps the later value, and the first `Location` of a commander is not compared with a later visit. The version is saved with each new position, so a reading that stopped goes on from where it was, and one that reached the newest journal is done. Raise the version, and add the reason, whenever a change needs old journals read again. Schema version 8 comes with importer version 1, which reads every journal once for the RES in them.
+
+**Read all journals again** under **Preferences → General → Behavior** on the server does the same on demand (`VisitedSystems.readJournalsAgain`): it forgets the saved position and reads every journal in a worker, as at startup, while the live imports wait. The screen the start shows while it imports the journals covers the app meanwhile. Below the button, the preferences tell when every journal was last read from the first one to the newest (`journal_read.full_read_at`; `full_read_started` while such a reading is under way).
 
 To install the [Spansh star catalogue](spansh.md#star-catalogue), select **Download** under **Preferences → Spansh** on the server. Only a completed Spansh import enables automatic catalogue updates. The server reconstructs [procedural names](edts.md) that match their system addresses exactly.
 

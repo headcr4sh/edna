@@ -1,4 +1,5 @@
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/focus_visible.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A row of a list the way the game lights one: under the pointer or with
@@ -37,9 +38,27 @@ class _HudRowState extends State<HudRow> {
   bool _focused = false;
 
   @override
+  void initState() {
+    super.initState();
+    FocusVisible.watch();
+    FocusVisible.shown.addListener(_focusShown);
+  }
+
+  @override
+  void dispose() {
+    FocusVisible.shown.removeListener(_focusShown);
+    super.dispose();
+  }
+
+  void _focusShown() {
+    if (_focused) setState(() {});
+  }
+
+  @override
   Widget build(final BuildContext context) {
     final tappable = widget.onTap != null;
-    final lit = tappable && (_hovered || _focused);
+    final lit =
+        tappable && (_hovered || (_focused && FocusVisible.shown.value));
     // The same widgets lit or not: a control which takes the focus lights
     // the row, and must not lose its state to that.
     final theme = Theme.of(context);

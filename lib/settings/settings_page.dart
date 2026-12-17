@@ -19,7 +19,10 @@ import 'package:edna/frontier/frontier_oauth.dart'
     show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
-// No catalogue in a browser, which has no `dart:ffi`.
+// No catalogue and no journal in a browser, which has no `dart:ffi`.
+import 'package:edna/galaxy_map/journal_importer_stub.dart'
+    if (dart.library.io) 'package:edna/galaxy_map/journal_importer.dart'
+    show lastFullJournalRead, readJournalsAgain;
 import 'package:edna/galaxy_map/star_catalogue.dart'
     if (dart.library.js_interop) 'package:edna/galaxy_map/star_catalogue_web.dart'
     show StarCatalogue, StarCatalogueState, StarCatalogueTask;
@@ -104,6 +107,9 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  /// When every journal was last read in full, see [lastFullJournalRead].
+  Future<DateTime?>? _lastFullRead;
+
   final _settings = EdnaAppSettings();
   final _playerJournal = PlayerJournal();
 
@@ -651,6 +657,34 @@ class _SettingsPageState extends State<SettingsPage> {
                   : PlayerJournal.localJournalPath()?.path ?? tr('Not found'),
               description: _journalStatus(context),
               onTap: () => _showJournalDirectoryDialog(context),
+            ),
+          // Only the instance reading the journal keeps what it learns from
+          // it, in galaxy.db; see doc/galaxy-scans.md.
+          if (_settings.mode != EdnaAppMode.client)
+            _SettingTile(
+              key: const ValueKey('journal-read-again'),
+              leading: const Icon(Icons.restart_alt),
+              title: tr('Read all journals again'),
+              description: FutureBuilder(
+                future: _lastFullRead ??= lastFullJournalRead(),
+                builder: (context, last) => Text(
+                  [
+                    tr(
+                      'Reads every journal again from the first one, for '
+                      'what E.D.N.A. has learned to find in them since. '
+                      'What it has kept stays.',
+                    ),
+                    if (last.data case final at?)
+                      tr('Last read in full on {date}.', {
+                        'date': formatDateTime(at),
+                      }),
+                  ].join('\n'),
+                ),
+              ),
+              onTap: () async {
+                await readJournalsAgain(context);
+                if (mounted) setState(() => _lastFullRead = null);
+              },
             ),
         ],
       ),
@@ -1538,9 +1572,10 @@ class _SettingsPageState extends State<SettingsPage> {
             description: Text(
               tr(
                 'E.D.N.A. controls the X52 while you play: its display shows '
-                'the star system and changes of ship, its buttons light red '
-                'in combat mode and flash on alerts, and its lights are as '
-                'you choose them.',
+                'the star system and changes of ship, its clock the time as '
+                'E.D.N.A. shows it (the game\'s or this device\'s), its '
+                'buttons light red in combat mode and flash on alerts, and '
+                'its lights are as you choose them.',
               ),
             ),
             trailing: HudToggle(

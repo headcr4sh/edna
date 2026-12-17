@@ -12,6 +12,10 @@ import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/journal_writer.dart';
 import 'package:edna/galaxy_map/procedural_names.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
+import 'package:edna/mining/edtools_res.dart' show ResKind;
+import 'package:edna/mining/res_sightings.dart'
+    show ResSighting, ResSightingTracker;
+import 'package:edna/mining/res_store.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/player_journal/journal_log_file.dart';
 import 'package:edna/player_journal/telepresence.dart';
@@ -19,7 +23,7 @@ import 'package:edna/system_map/body_store.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_progress_store.dart';
 import 'package:edna/system_map/system_body.dart' show SystemBody;
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:sqlite3/sqlite3.dart' show OpenMode, jsonb, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show
@@ -103,6 +107,17 @@ class VisitedSystems {
 
   final GalaxyCellChanges cellChanges;
 
+  /// The version of this journal importer, from
+  /// `assets/journal-importer.json` (see [loadJournalImporterVersion]): a
+  /// position in `journal_read` reached by a lower `importer_version` is
+  /// forgotten, and the import starts from the first journal. 0: unknown,
+  /// nothing is read again.
+  int importerVersion = 0;
+
+  /// Counts the imports which kept Resource Extraction Sites, see
+  /// [resSightings].
+  final ValueNotifier<int> resChanges = ValueNotifier(0);
+
   /// System addresses with new local scan data, published after commit.
   Stream<Set<int>> get scanChanges => cellChanges.scans;
 
@@ -154,17 +169,33 @@ class VisitedSystems {
   }
 
   /// Runs before the live writer opens. Keep file I/O, parsing and SQLite
-  /// on one worker, sending only progress to the startup screen.
+  /// on one worker, sending only progress to the startup screen. The worker
+  /// cannot read the asset bundle: [importerVersion] is handed over.
   static Future<int> importAtStartup(
     Directory directory, {
     required void Function(JournalByteProgress) onBytes,
+    final int importerVersion = 0,
+  }) => _importInWorker(
+    visitedSystemsFile(),
+    directory,
+    onBytes: onBytes,
+    importerVersion: importerVersion,
+  );
+
+  static Future<int> _importInWorker(
+    final File file,
+    final Directory directory, {
+    required final void Function(JournalByteProgress) onBytes,
+    required final int importerVersion,
+    final bool fromStart = false,
   }) async {
-    final file = visitedSystemsFile();
     final updates = ReceivePort();
     final port = updates.sendPort;
     updates.cast<JournalByteProgress>().listen(onBytes);
     try {
-      return await Isolate.run(() => _replay(file, directory, port));
+      return await Isolate.run(
+        () => _replay(file, directory, port, importerVersion, fromStart),
+      );
     } finally {
       updates.close();
     }
@@ -174,14 +205,16 @@ class VisitedSystems {
     File file,
     Directory directory,
     SendPort port,
+    int importerVersion,
+    bool fromStart,
   ) async {
-    final store = VisitedSystems._startup(file);
+    final store = VisitedSystems._startup(file)
+      ..importerVersion = importerVersion;
     final interval = Stopwatch();
     var index = 0;
     try {
-      return await store.importJournals(
-        directory,
-        onBytes: (p) {
+      return await store._queued(
+        () => store._import(directory, null, null, (p) {
           if (p.index == index &&
               p.bytes < p.totalBytes &&
               interval.elapsedMilliseconds < 500) {
@@ -192,7 +225,7 @@ class VisitedSystems {
             ..reset()
             ..start();
           port.send(p);
-        },
+        }, fromStart: fromStart),
       );
     } finally {
       await store.close();
@@ -208,13 +241,37 @@ class VisitedSystems {
     final void Function(JournalImport progress)? progress,
     final void Function(JournalByteProgress progress)? onBytes,
   }) async {
+    return _queued(() => _import(directory, activeFile, progress, onBytes));
+  }
+
+  /// Reads every journal again from the first one, as Preferences > General
+  /// asks, in a worker like [importAtStartup] while the live imports wait;
+  /// what is kept stays.
+  Future<int> readJournalsAgain(
+    final Directory directory, {
+    required final void Function(JournalByteProgress) onBytes,
+  }) async {
+    final added = await _queued(
+      () => _importInWorker(
+        _file(),
+        directory,
+        onBytes: onBytes,
+        importerVersion: importerVersion,
+        fromStart: true,
+      ),
+    );
+    resChanges.value++;
+    return added;
+  }
+
+  Future<int> _queued(final Future<int> Function() run) async {
     // A second caller must read the cursor after the first committed it.
     var pending = _importing;
     while (pending != null) {
       await pending;
       pending = _importing;
     }
-    final importing = _import(directory, activeFile, progress, onBytes);
+    final importing = run();
     _importing = importing;
     try {
       final added = await importing;
@@ -229,8 +286,9 @@ class VisitedSystems {
     final Directory directory,
     final String? activeFile,
     final void Function(JournalImport)? progress,
-    final void Function(JournalByteProgress)? onBytes,
-  ) async {
+    final void Function(JournalByteProgress)? onBytes, {
+    final bool fromStart = false,
+  }) async {
     final db = await _database();
     if (db == null) return 0;
     var added = 0;
@@ -250,13 +308,28 @@ class VisitedSystems {
       return startup!.transaction(write);
     }
 
+    var resKept = false;
     try {
-      final rows = await db.rawQuery(
+      final stored = (await db.rawQuery(
         'SELECT j.*, c.fid '
         'FROM journal_read j LEFT JOIN commander c ON c.id = j.commander_id '
         'WHERE j.id = 1',
-      );
-      final row = rows.firstOrNull;
+      )).firstOrNull;
+      // A position an older importer reached is forgotten: every journal
+      // is read again from the first one, over what is kept already, which
+      // every statement here only adds to. The position keeps the version
+      // of the importer which reached it, so a reading which stopped goes
+      // on from there, and one which reached the newest journal is done.
+      final readBy = stored?['importer_version'] as int? ?? 0;
+      final row = fromStart || readBy < importerVersion ? null : stored;
+      final version = math.max(readBy, importerVersion);
+      // When the reading from the first journal began, until it reaches
+      // the newest one; when the last one did.
+      final fullReadStarted = row == null
+          ? DateTime.now().millisecondsSinceEpoch
+          : row['full_read_started'] as int?;
+      final fullReadAt = stored?['full_read_at'] as int?;
+      var reachedNewest = true;
       final cursor = _cursorFile(row);
       final offset = row?['offset'] as int? ?? 0;
       // The cursor covers the active commander. Restore anyone else lazily
@@ -289,6 +362,7 @@ class VisitedSystems {
       var fid = row?['fid'] as String?;
       var scanAddress = row?['scan_system_address'] as int?;
       var telepresence = row?['telepresence'] == 1;
+      var resDrop = ResKind.values.asNameMap()[row?['res_drop']];
 
       // Snapshot lengths only. The reader finds the last complete line
       // as it parses and leaves later appends for the live import.
@@ -341,10 +415,14 @@ class VisitedSystems {
           onBytes: pending ? report : null,
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
+          resDrop: sameSession ? resDrop : null,
           telepresence: sameSession && telepresence,
         );
         // Keep the cursor before a file that could not be read, so it is retried.
-        if (read == null) break;
+        if (read == null) {
+          reachedNewest = false;
+          break;
+        }
         if (!atCursor || read.end != offset) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
@@ -364,10 +442,13 @@ class VisitedSystems {
               read.systems.values.toList(),
             );
             final changedScans = await _storeScans(txn, read.scans, commanders);
+            ResStore.write(txn.execute, read.res);
             for (final visit in read.visits) {
               final id = commanders[visit.fid]!;
               if (visit.isLocation) {
-                if (!lastAddresses.containsKey(id)) {
+                // Read from the first journal, the last visit kept is no
+                // earlier one: as on the very first import, there is none.
+                if (cursor != null && !lastAddresses.containsKey(id)) {
                   final last = await txn.query(
                     'SELECT system_address FROM visit WHERE commander_id = ? '
                     'ORDER BY at DESC LIMIT 1',
@@ -396,8 +477,9 @@ class VisitedSystems {
             final current = commanders[read.fid];
             txn.execute(
               'INSERT OR REPLACE INTO journal_read '
-              '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence) '
-              'VALUES (1, ?, ?, ?, ?, ?, ?)',
+              '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, importer_version, '
+              'full_read_started, full_read_at) '
+              'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
               [
                 file.toString(),
                 read.end,
@@ -405,6 +487,10 @@ class VisitedSystems {
                 lastAddresses[current],
                 read.scanAddress,
                 read.telepresence ? 1 : 0,
+                read.resDrop?.name,
+                version,
+                fullReadStarted,
+                fullReadAt,
               ],
             );
             final results = await txn.flush();
@@ -414,10 +500,12 @@ class VisitedSystems {
           added += count;
           cellChanges.publish(cells);
           cellChanges.publishScans(scans);
+          if (read.res.isNotEmpty) resKept = true;
         }
         previous = file;
         fid = read.fid;
         scanAddress = read.scanAddress;
+        resDrop = read.resDrop;
         telepresence = read.telepresence;
         progress?.call((done: index + 1, files: files.length));
         if (pending) {
@@ -426,11 +514,22 @@ class VisitedSystems {
           processed += end - from;
         }
       }
+      if (reachedNewest && fullReadStarted != null) {
+        await writeFile((txn) async {
+          txn.execute(
+            'UPDATE journal_read SET full_read_at = ?, full_read_started = NULL '
+            'WHERE id = 1',
+            [DateTime.now().millisecondsSinceEpoch],
+          );
+          await txn.flush();
+        });
+      }
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: the journal cannot be imported: $error');
     } finally {
       startup?.close();
     }
+    if (resKept) resChanges.value++;
     return added;
   }
 
@@ -882,6 +981,28 @@ class VisitedSystems {
     );
   }
 
+  /// The Resource Extraction Sites the journal told of, see [ResStore];
+  /// none while the store cannot be opened.
+  Future<List<ResSighting>> resSightings() async {
+    final db = await _database();
+    if (db == null) return const [];
+    return ResStore.read(db, systemName);
+  }
+
+  /// When the import last got through every journal from the first one;
+  /// `null` if it has not yet, or the store cannot be opened.
+  Future<DateTime?> lastFullRead() async {
+    final db = await _database();
+    if (db == null) return null;
+    final rows = await db.rawQuery(
+      'SELECT full_read_at FROM journal_read WHERE id = 1',
+    );
+    return switch (rows.firstOrNull?['full_read_at']) {
+      final int at => DateTime.fromMillisecondsSinceEpoch(at),
+      _ => null,
+    };
+  }
+
   /// A carrier's jump request gives the system address without a position.
   Future<GalaxySystem?> position(int address) async {
     final db = await _database();
@@ -976,7 +1097,7 @@ class VisitedSystems {
       return _db = await factory.openDatabase(
         file.path,
         options: OpenDatabaseOptions(
-          version: 7,
+          version: 8,
           onConfigure: (db) async {
             await db.execute('PRAGMA busy_timeout = 10000');
             await db.rawQuery('PRAGMA journal_mode = WAL');
@@ -995,6 +1116,22 @@ class VisitedSystems {
             if (from < 7) {
               await db.execute(
                 'ALTER TABLE journal_read ADD COLUMN telepresence INTEGER NOT NULL DEFAULT 0',
+              );
+            }
+            if (from < 8) {
+              await ResStore.create(db);
+              await db.execute(
+                'ALTER TABLE journal_read ADD COLUMN res_drop TEXT',
+              );
+              await db.execute(
+                'ALTER TABLE journal_read '
+                'ADD COLUMN importer_version INTEGER NOT NULL DEFAULT 0',
+              );
+              await db.execute(
+                'ALTER TABLE journal_read ADD COLUMN full_read_started INTEGER',
+              );
+              await db.execute(
+                'ALTER TABLE journal_read ADD COLUMN full_read_at INTEGER',
               );
             }
           },
@@ -1038,6 +1175,7 @@ class VisitedSystems {
       'spansh_catalogue',
       'spansh_resume',
       'galaxy_fleet',
+      'res',
       'commander_organism',
       'body_organism',
       'body_signal',
@@ -1090,10 +1228,13 @@ class VisitedSystems {
       'CREATE TABLE journal_read (id INTEGER PRIMARY KEY, file TEXT NOT NULL, '
       'offset INTEGER NOT NULL, commander_id INTEGER REFERENCES commander(id), '
       'last_system_address INTEGER, scan_system_address INTEGER, '
-      'telepresence INTEGER NOT NULL DEFAULT 0)',
+      'telepresence INTEGER NOT NULL DEFAULT 0, res_drop TEXT, '
+      'importer_version INTEGER NOT NULL DEFAULT 0, '
+      'full_read_started INTEGER, full_read_at INTEGER)',
     );
     await BodyStore.create(db);
     await ScanProgressStore.create(db);
+    await ResStore.create(db);
     await _createSpanshTables(db);
   }
 
@@ -1214,13 +1355,27 @@ final _fleetEvents = {
   ...JournalTelepresence.events,
 };
 final _fleetLine = _eventPattern(_fleetEvents);
-final _journalLine = _eventPattern({
-  ..._fleetEvents,
-  ..._arrivals,
-  ...storedScanEvents,
-  'StartJump',
-  'FSDTarget',
-});
+
+/// The events which tell of Resource Extraction Sites, see
+/// [ResSightingTracker]. Of the many `FSSSignalDiscovered`, only RES signals
+/// are decoded.
+const _resEvents = {
+  'FSSSignalDiscovered',
+  'SupercruiseDestinationDrop',
+  'SupercruiseExit',
+  'SupercruiseEntry',
+};
+final _journalLine = RegExp(
+  '${_eventPattern({
+    ..._fleetEvents,
+    ..._arrivals,
+    ...storedScanEvents,
+    'StartJump',
+    'FSDTarget',
+    ...(_resEvents.difference({'FSSSignalDiscovered'})),
+  }).pattern}'
+  r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
+);
 
 /// Processes only complete lines after [from]. The commander carries over
 /// to the next part of the same session until the journal identifies another.
@@ -1235,6 +1390,8 @@ Future<
     String? fid,
     int? scanAddress,
     bool telepresence,
+    List<ResSighting> res,
+    ResKind? resDrop,
   })?
 >
 _readJournal(
@@ -1245,12 +1402,15 @@ _readJournal(
   required Map<String, FleetManifest> fleets,
   bool fleetOnly = false,
   int? scanAddress,
+  ResKind? resDrop,
   int? until,
   int? knownEnd,
   void Function(int)? onBytes,
 }) async {
   final commanders = <String, String?>{?fid: null};
   final crew = JournalTelepresence(active: telepresence);
+  final res = ResSightingTracker()..dropped = resDrop;
+  final seen = <(int, ResKind, String), ResSighting>{};
   final systems = <int, _SystemObservation>{};
   final visits = <_Visit>[];
   final scans = <_Scan>[];
@@ -1268,8 +1428,21 @@ _readJournal(
         } on FormatException {
           return;
         }
-        if (json is! Map<String, dynamic> || crew.ignores(json)) return;
+        if (json is! Map<String, dynamic>) return;
+        final wasRemote = crew.active;
+        final remote = crew.ignores(json);
         final event = json['event'];
+        // A drop on another pilot's ship is no drop of this one's exit.
+        if (crew.active != wasRemote) res.dropped = null;
+        // A RES belongs to the galaxy, not to whoever's ship saw it: unlike
+        // travel and scans, it is kept in multicrew too. Each event names
+        // its system, but for the drop, which only waits for its exit.
+        if (!fleetOnly && _resEvents.contains(event)) {
+          for (final s in res.apply(json)) {
+            seen[s.key] = s;
+          }
+        }
+        if (remote) return;
         if (event == 'Commander' || event == 'LoadGame') {
           if (json['FID'] case final String id when id.isNotEmpty) {
             if (id != fid) scanAddress = null;
@@ -1401,6 +1574,8 @@ _readJournal(
       fid: fid,
       scanAddress: scanAddress,
       telepresence: crew.active,
+      res: seen.values.toList(),
+      resDrop: res.dropped,
     );
   } on FileSystemException {
     return null;

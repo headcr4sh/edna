@@ -2,6 +2,7 @@ import 'dart:async' show Completer;
 
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/debug/startup_log.dart';
+import 'package:edna/galaxy_map/visited_systems.dart' show JournalByteProgress;
 import 'package:edna/startup_screen.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/widgets/cobra_mesh.dart' as cobra;
@@ -218,4 +219,48 @@ void main() {
       expect(find.byWidget(app), findsOneWidget);
     });
   }
+
+  testWidgets('reading the journals again shows what the start shows', (
+    tester,
+  ) async {
+    final done = Completer<int>();
+    late void Function(JournalByteProgress) report;
+    Future<int>? reading;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => reading = showJournalImport(context, (onBytes) {
+              report = onBytes;
+              return done.future;
+            }),
+            child: const Text('again'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('again'));
+    await _frames(tester, 20);
+    expect(find.byType(CobraWireframe), findsOneWidget);
+    expect(find.text('IMPORTING JOURNALS'), findsOneWidget);
+    report((
+      file: 'Journal.2026-12-17T100000.01.log',
+      index: 1,
+      files: 2,
+      bytes: 500,
+      totalBytes: 1000,
+    ));
+    await tester.pump();
+    expect(find.text('Journal.2026-12-17T100000.01.log'), findsOneWidget);
+    expect(find.text('1 / 2'), findsOneWidget);
+    // The player cannot leave it half read.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(CobraWireframe), findsOneWidget);
+    done.complete(3);
+    expect(await reading, 3);
+    await _frames(tester, 20);
+    expect(find.byType(CobraWireframe), findsNothing);
+    expect(find.text('again'), findsOneWidget);
+  });
 }

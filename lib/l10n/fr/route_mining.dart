@@ -41,6 +41,13 @@ const Map<String, String> frRouteMining = {
   'Asteroids prospected': 'Astéroïdes prospectés',
   'Cores cracked': 'Noyaux fracturés',
   'Mining for': 'Minage depuis',
+  // RES nearby, from edtools.cc
+  'Site': 'Site',
+  'As your journal tells': 'D’après votre journal',
+  'Resource Extraction Sites nearby': 'RES à proximité',
+  'From the RES Distances Calculator of CMDR VicTic at edtools.cc, entered by hand and not complete; list as of {date}.':
+      'D’après le RES Distances Calculator de CMDR VicTic sur edtools.cc, saisi à la main et incomplet ; liste du {date}.',
+  'Open the RES Distances Calculator': 'Ouvrir le RES Distances Calculator',
   // Community goals
   'Your community goals': 'Vos objectifs communautaires',
   'Completed': 'Terminé',

@@ -22,7 +22,8 @@ each entry (`test/help/books_test.dart`).
 - **Covers:** from the Covers API of Open Library
   (`https://covers.openlibrary.org/b/id/<id>-M.jpg`) or, where Open Library
   has none, from the publisher's own store; downloaded once, scaled to
-  270 pixels high and bundled, never fetched at run time. Not from Amazon:
+  270 pixels high, converted to WebP (quality 85) and bundled, never
+  fetched at run time. Not from Amazon:
   its product images may only be used through its Associates program. Credited in `assets/CREDITS.txt`.
 - **Links:** `https://www.<store>/dp/<asin>`, the store chosen by the
   region setting of the device (`amazonStore`; no service is asked where

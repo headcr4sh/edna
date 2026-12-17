@@ -100,6 +100,10 @@ const Map<String, String> deSettings = {
   'Only paired devices can connect to this server.':
       'Nur gekoppelte Geräte können sich mit diesem Server verbinden.',
   'Player Journal Location': 'Speicherort des Spieler-Journals',
+  'Last read in full on {date}.': 'Zuletzt vollständig eingelesen am {date}.',
+  'Read all journals again': 'Alle Journale neu einlesen',
+  'Reads every journal again from the first one, for what E.D.N.A. has learned to find in them since. What it has kept stays.':
+      'Liest jedes Journal noch einmal ab dem ersten ein, für das, was E.D.N.A. seitdem darin zu finden gelernt hat. Was es schon behalten hat, bleibt.',
   'Not found': 'Nicht gefunden',
   'Frontier Account': 'Frontier-Konto',
   'Frontier Login': 'Frontier-Anmeldung',
@@ -447,6 +451,6 @@ const Map<String, String> deSettings = {
   'Sorry: E.D.N.A. can control the X52 on Linux only.':
       'Leider kann E.D.N.A. den X52 nur unter Linux steuern.',
   'Connect to Elite Dangerous': 'Mit Elite Dangerous verbinden',
-  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
-      'E.D.N.A. steuert den X52, während du spielst: Sein Display zeigt das Sternsystem und Schiffswechsel, seine Tasten leuchten im Kampfmodus rot und blinken bei Alarmen, und seine Beleuchtung ist so, wie du sie wählst.',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
+      'E.D.N.A. steuert den X52, während du spielst: Sein Display zeigt das Sternsystem und Schiffswechsel, seine Uhr die Zeit, wie E.D.N.A. sie anzeigt (die des Spiels oder die dieses Geräts), seine Tasten leuchten im Kampfmodus rot und blinken bei Alarmen, und seine Beleuchtung ist so, wie du sie wählst.',
 };

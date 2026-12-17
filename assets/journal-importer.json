@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "history": [
+    {
+      "version": 1,
+      "date": "2026-12-17",
+      "reason": "Resource Extraction Sites from FSSSignalDiscovered and SupercruiseDestinationDrop/SupercruiseExit, in the res table of galaxy.db"
+    }
+  ]
+}

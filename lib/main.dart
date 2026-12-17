@@ -7,6 +7,8 @@ import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/debug/log_capture.dart'
     show installLogCapture, useLogDatabase;
 import 'package:edna/debug/startup_log.dart' show StartupLog;
+import 'package:edna/galaxy_map/journal_importer.dart'
+    show loadJournalImporterVersion;
 import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/help/third_party.dart' show registerBundledLicenses;
 import 'package:edna/network/response_cache.dart'
@@ -131,6 +133,10 @@ Future<Widget> _start(
   // Populate the local survey and visit store before any page asks for it.
   // GalaxyService will pick up new lines written during this import.
   if (local) {
+    // Every journal is read again once by a new version of the importer,
+    // see assets/journal-importer.json.
+    final importer = await loadJournalImporterVersion();
+    VisitedSystems.instance.importerVersion = importer;
     final directory = PlayerJournal.localJournalPath();
     if (directory != null) {
       await progress.run(
@@ -138,6 +144,7 @@ Future<Widget> _start(
         () => VisitedSystems.importAtStartup(
           directory,
           onBytes: progress.journalProgress,
+          importerVersion: importer,
         ),
       );
     }

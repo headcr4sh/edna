@@ -174,6 +174,12 @@ const List<EdnaLinkSection> ednaLinks = [
       'https://edsy.org',
     ),
     EdnaLink(
+      'RES Distances Calculator',
+      'Systems with Resource Extraction Sites and Compromised Nav Beacons, '
+          'and where in them, kept by CMDR VicTic.',
+      'https://edtools.cc/res.php',
+    ),
+    EdnaLink(
       'EDAstro',
       'Maps and statistics drawn from the data of the community.',
       'https://edastro.com',

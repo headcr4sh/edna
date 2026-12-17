@@ -161,7 +161,7 @@ const List<ThirdPartyCredit> bundledAssets = [
   ),
   // The callouts of the X52's lights (lib/settings/x52_lights_editor.dart)
   // are laid out like a bindings template of the DCS World community; the
-  // drawing itself is E.D.N.A.'s own (assets/x52/).
+  // drawing itself is E.D.N.A.'s own (assets/images/x52_pro.webp).
   ThirdPartyCredit(
     name: 'Layout of the X52 Pro bindings card',
     author: 'DCS World user files',
@@ -359,6 +359,13 @@ const List<ThirdPartyCredit> dataServices = [
     author: 'njthomson and the commanders who plan there',
     license: 'API',
     url: 'https://ravencolonial.com',
+  ),
+  // The RES nearest to the player, on the mining page, see doc/edtools.md.
+  ThirdPartyCredit(
+    name: 'RES Distances Calculator (edtools.cc)',
+    author: 'CMDR VicTic',
+    license: 'Data offered for download, bundled; no licence stated',
+    url: 'https://edtools.cc/res.php',
   ),
   // When a system ticks, on the local news page, see doc/edcas.md.
   ThirdPartyCredit(
@@ -709,7 +716,7 @@ class _AuthorTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: EdnaTheme.frame(color: accent),
                   image: DecorationImage(
-                    image: AssetImage('assets/authors/${author.github}.jpg'),
+                    image: AssetImage('assets/authors/${author.github}.webp'),
                     fit: BoxFit.cover,
                   ),
                 ),

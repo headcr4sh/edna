@@ -454,4 +454,6 @@ const Map<String, String> deApp = {
           'to show the window.':
       'E.D.N.A. läuft weiter, während sein Fenster geschlossen ist. Starte '
       'es erneut, um das Fenster zu zeigen.',
+  'Systems with Resource Extraction Sites and Compromised Nav Beacons, and where in them, kept by CMDR VicTic.':
+      'Systeme mit RES und kompromittierten Navigationsbaken, und wo sie darin liegen, gepflegt von CMDR VicTic.',
 };

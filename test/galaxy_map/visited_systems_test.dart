@@ -587,9 +587,18 @@ void main() {
       'body_signal',
       'journal_read',
     ]) {
+      // When a reading of every journal began and ended: times of day.
+      final columns = table == 'journal_read'
+          ? [
+              for (final c in await actual.rawQuery(
+                'PRAGMA table_info(journal_read)',
+              ))
+                if (!'${c['name']}'.startsWith('full_read_')) '${c['name']}',
+            ]
+          : null;
       expect(
-        await actual.query(table),
-        unorderedEquals(await expected.query(table)),
+        await actual.query(table, columns: columns),
+        unorderedEquals(await expected.query(table, columns: columns)),
         reason: table,
       );
     }
@@ -879,7 +888,7 @@ void main() {
     },
   );
 
-  test('version 7 rebuilds version 2 state from the journal', () async {
+  test('version 8 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -921,7 +930,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        7,
+        8,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -1074,7 +1083,7 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          7,
+          8,
         );
         for (final table in [
           'system',
@@ -1082,6 +1091,7 @@ void main() {
           'journal_read',
           'spansh_catalogue',
           'spansh_resume',
+          'res',
         ]) {
           expect(await db.query(table), isEmpty, reason: table);
         }
