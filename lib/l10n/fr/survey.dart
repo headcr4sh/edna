@@ -151,6 +151,7 @@ const Map<String, String> frSurvey = {
   '{scanned} of {total} signals': '{scanned} signaux sur {total}',
   'Body prediction': 'Prévision des astres',
   'Earth-like world': 'Monde de type Terre',
+  'Earth-like moon': 'Lune de type Terre',
   'Terraformable planet': 'Planète terraformable',
   'Water world': 'Monde aquatique',
   'Ammonia world': 'Monde d’ammoniac',

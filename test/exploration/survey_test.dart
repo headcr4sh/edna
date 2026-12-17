@@ -189,6 +189,25 @@ void main() {
     await show(pending, scores: {...low, 'ammonia': .08});
     expect(tester.widget<Text>(find.text('8%')).style?.color, EdnaTheme.ok);
 
+    for (final (key, label) in [
+      ('ringedElw', 'Ringed Earth-like world'),
+      ('elwMoon', 'Earth-like moon'),
+    ]) {
+      await show(pending, scores: {...low, key: .00099});
+      expect(visible, findsNothing);
+      await show(pending, scores: {...low, key: .001});
+      expect(find.text(label), findsOneWidget);
+      expect(find.text('Earth-like world'), findsNothing);
+      expect(find.text('0.1%'), findsOneWidget);
+      await show(pending, scores: {...low, key: .003});
+      expect(
+        tester.widget<Text>(find.text('0.3%')).style?.color,
+        EdnaTheme.orange,
+      );
+      await show(pending, scores: {...low, key: .005});
+      expect(tester.widget<Text>(find.text('0.5%')).style?.color, EdnaTheme.ok);
+    }
+
     await show(
       pending,
       map: const SystemMap(name: _sys, bodyCount: 16, allBodiesFound: true),
@@ -229,6 +248,8 @@ void main() {
       'terraformable': .70,
       'water': .38,
       'ammonia': .08,
+      'ringedElw': .005,
+      'elwMoon': .003,
     });
     final diagram = find.byType(SystemOrbits);
     final star = find.byKey(const ValueKey('orbit-body-star-0'));
@@ -307,6 +328,8 @@ void main() {
             'terraformable': .75,
             'water': .39,
             'ammonia': .087,
+            'ringedElw': .00123,
+            'elwMoon': .00568,
           }),
         ),
       ),
@@ -316,6 +339,8 @@ void main() {
       ('Water world', '39%'),
       ('Ammonia world', '8.7%'),
       ('Earth-like world', '4.5%'),
+      ('Earth-like moon', '0.57%'),
+      ('Ringed Earth-like world', '0.12%'),
     ];
     Rect bounds(String text) => tester.getRect(find.text(text));
     final block = find.byKey(const ValueKey('survey-body-prediction'));

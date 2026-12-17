@@ -10,6 +10,12 @@ The panel appears after the first discovery scan of a visit, once a star has bee
 | Terraformable planet | 30% | 50% | 65% |
 | Water world | 15% | 25% | 35% |
 | Ammonia world | 3% | 5% | 8% |
+| Ringed Earth-like world | 0.1% | 0.3% | 0.5% |
+| Earth-like moon | 0.1% | 0.3% | 0.5% |
+
+Both rare outcomes require the journal class `Earthlike body`. A ringed world has rings of its own. A moon has a planet in its parent chain, including moons of moons. A ringed Earth-like moon counts towards both estimates and the general Earth-like estimate.
+
+The two rare estimates appear independently of the 2% Earth-like threshold. They apply only while the discovery scan leaves bodies unresolved and automatic scans have yet to reveal an Earth-like world. The percentages refer to the whole system. A green 0.5% estimate still means about one chance in 200.
 
 ## Journal inputs
 
@@ -31,7 +37,9 @@ Let *S* be the total stellar weight, *A* the weight of automatic planet scans pr
 
 ## Training and verification
 
-The bundled `edmap-honk-v3` asset contains one calibrated LightGBM forest per body type. Training used 16,920,547 distinct fully scanned systems. The October 2026 validation set contained 448,711 systems. The [November 2026 evaluation set](https://edgalaxydata.space/EDDN/2026-11/) contained 410,014. System addresses are disjoint between these sets. The archive matches events by uploader, system and time from 60 seconds before to five seconds after discovery. A live visit can also retain earlier arrivals.
+The bundled `edmap-honk-v3` asset contains four base LightGBM forests and three more for the rare Earth-like variants. All seven share the same 332 inputs. Training used 16,920,547 distinct fully scanned systems. The October 2026 validation set contained 448,711 systems. The [November 2026 evaluation set](https://edgalaxydata.space/EDDN/2026-11/) contained 410,014. System addresses are disjoint between these sets. The archive matches events by uploader, system and time from 60 seconds before to five seconds after discovery. A live visit can also retain earlier arrivals.
+
+Of the training systems, 11,026,490 qualified for the rare estimates. These included 1,839 systems with a ringed Earth-like world and 1,561 with an Earth-like moon. Two forests trained on the Earth-like systems estimate the chance of each variant given an Earth-like world. Multiplying by the general Earth-like probability gives a system-wide estimate. For rings, the model averages that result with a direct estimate trained on all eligible systems, capped at the general Earth-like probability before averaging.
 
 The archived discovery events lack `Progress`. For training and archive evaluation, the total mass weight from complete scans reconstructs the six-decimal fraction for a honk preceding automatic planet scans. Only aggregate progress enters the calculation. The game supplies the original fraction at runtime. A random 7.5% of training examples omit the reading to support missing data. In an independent replay of 953 complete visits, reconstructed progress accounting for journal order differed from recorded progress by at most 0.000031. Fully scanned systems are a selected sample. Accuracy can vary with region and play style.
 
@@ -49,3 +57,10 @@ These November results use 259,704 systems that both versions could score and th
 | Ammonia world | 842 | 8,653 | 9.7% |
 
 For Ammonia worlds the V2 hit rate was 313 hits in 3,173 highlighted systems (9.9%). V3 identifies more candidates at the same threshold with a similar fraction of successful visits. A strong highlight alone is a weak reason to make a detour.
+
+The rare estimates were evaluated separately on 267,141 eligible November systems. The table shows hits divided by systems at or above each threshold. Only a few systems reached green and contained the predicted variant, so the observed rates are imprecise.
+
+| Variant | All eligible | Show | Highlight | Strong |
+|---|---:|---:|---:|---:|
+| Ringed Earth-like world | 57 / 267,141 | 47 / 13,729 | 21 / 3,492 | 9 / 792 |
+| Earth-like moon | 40 / 267,141 | 24 / 12,630 | 9 / 2,263 | 3 / 576 |

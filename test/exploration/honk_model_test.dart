@@ -53,10 +53,7 @@ void main() {
         );
       }
       final scores = model.predict(honk: honk, scans: scans)!.toJson();
-      expect(
-        scores.keys,
-        unorderedEquals(['elw', 'terraformable', 'water', 'ammonia']),
-      );
+      expect(scores.keys, unorderedEquals((example['expected'] as Map).keys));
       for (final field in scores.keys) {
         expect(
           scores[field],
@@ -85,6 +82,39 @@ void main() {
       }
     },
   );
+
+  test('paired clients validate both overlapping Earth-like subtypes', () {
+    const scores = {
+      'elw': .04,
+      'terraformable': .76,
+      'water': .38,
+      'ammonia': .07,
+      'ringedElw': .04,
+      'elwMoon': .03,
+    };
+    expect(HonkPrediction.tryFromJson(scores)!.toJson(), scores);
+    for (final key in ['ringedElw', 'elwMoon']) {
+      for (final value in [null, -.01, .041, double.nan, '0.003']) {
+        expect(HonkPrediction.tryFromJson({...scores, key: value}), isNull);
+      }
+    }
+  });
+
+  test('subtypes require unresolved bodies and no known Earth-like', () {
+    final example = fixtures.firstWhere((e) => e['name'] == 'Planetary auto scan');
+    final honk = example['honk'] as Map<String, dynamic>;
+    final scans = (example['scans'] as List).cast<Map<String, dynamic>>();
+    final world = {...scans.last, 'PlanetClass': 'Earthlike body'};
+    for (final prediction in [
+      model.predict(honk: {...honk, 'BodyCount': 2}, scans: scans),
+      model.predict(honk: honk, scans: [scans.first, world]),
+    ]) {
+      expect(
+        prediction!.toJson().keys,
+        unorderedEquals(['elw', 'terraformable', 'water', 'ammonia']),
+      );
+    }
+  });
 
   test(
     'scores the honk and accepts late companion stars only in this visit',
@@ -203,6 +233,8 @@ void main() {
     await revised.future.timeout(const Duration(seconds: 5));
     final encoded = StateSections.instance.produceAll()['bodyPrediction'];
     expect(encoded, model.predict(honk: honk, scans: scans)!.toJson());
+    expect(encoded, contains('ringedElw'));
+    expect(encoded, contains('elwMoon'));
     source.add({
       'event': 'FSSAllBodiesFound',
       'SystemAddress': address,
@@ -275,7 +307,7 @@ void main() {
       final world = <String, dynamic>{
         'SystemAddress': honk['SystemAddress'],
         'BodyID': 999,
-        'PlanetClass': 'Ammonia world',
+        'PlanetClass': 'Earthlike body',
         'ScanType': 'Detailed',
         'event': 'Scan',
         'timestamp': honk['timestamp'],

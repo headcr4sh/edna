@@ -16,11 +16,19 @@ class HonkPrediction {
   /// At least one Ammonia world. Absent only on messages from older clients.
   final double? ammonia;
 
+  /// An Earth-like body with rings of its own, when eligible for prediction.
+  final double? ringedElw;
+
+  /// An Earth-like body orbiting a planet, when eligible for prediction.
+  final double? elwMoon;
+
   const HonkPrediction._(
     this.elw,
     this.terraformable,
     this.water,
     this.ammonia,
+    this.ringedElw,
+    this.elwMoon,
   );
 
   /// Encodes the scores for paired clients and persisted visit state.
@@ -29,9 +37,12 @@ class HonkPrediction {
     'terraformable': terraformable,
     'water': water,
     if (ammonia case final double value) 'ammonia': value,
+    if (ringedElw case final double value) 'ringedElw': value,
+    if (elwMoon case final double value) 'elwMoon': value,
   };
 
-  /// Accepts both three- and four-score messages. Invalid scores reject the message.
+  /// Older peers can omit newer scores. Neither subtype can exceed the
+  /// probability of an Earth-like world anywhere in the system.
   static HonkPrediction? tryFromJson(Object? json) {
     if (json is! Map) return null;
     double? score(String key) {
@@ -42,11 +53,18 @@ class HonkPrediction {
     final elw = score('elw'),
         terra = score('terraformable'),
         water = score('water'),
-        ammonia = score('ammonia');
+        ammonia = score('ammonia'),
+        ringed = score('ringedElw'),
+        moon = score('elwMoon');
+    if (elw == null || terra == null || water == null) return null;
     if (json.containsKey('ammonia') && ammonia == null) return null;
-    return elw == null || terra == null || water == null
-        ? null
-        : HonkPrediction._(elw, terra, water, ammonia);
+    if (json.containsKey('ringedElw') && (ringed == null || ringed > elw)) {
+      return null;
+    }
+    if (json.containsKey('elwMoon') && (moon == null || moon > elw)) {
+      return null;
+    }
+    return HonkPrediction._(elw, terra, water, ammonia, ringed, moon);
   }
 }
 
@@ -56,8 +74,19 @@ class HonkModel {
   final List<dynamic> _terraformable;
   final List<dynamic> _water;
   final List<dynamic> _ammonia;
+  final List<dynamic> _ringedElwConditional;
+  final List<dynamic> _ringedElwDirect;
+  final List<dynamic> _elwMoonConditional;
 
-  HonkModel._(this._elw, this._terraformable, this._water, this._ammonia);
+  HonkModel._(
+    this._elw,
+    this._terraformable,
+    this._water,
+    this._ammonia,
+    this._ringedElwConditional,
+    this._ringedElwDirect,
+    this._elwMoonConditional,
+  );
 
   /// Decodes the text from the bundled honk-model.json asset.
   factory HonkModel.fromJson(String source) {
@@ -80,6 +109,9 @@ class HonkModel {
       forest('terraformable'),
       forest('water'),
       forest('ammonia'),
+      forest('ringedElwConditional'),
+      forest('ringedElwDirect'),
+      forest('elwMoonConditional'),
     );
   }
 
@@ -93,17 +125,30 @@ class HonkModel {
     required Iterable<Map<String, dynamic>> scans,
     Set<int> planetsBeforeHonk = const {},
   }) {
-    final row = honkFeatures(
-      honk: honk,
-      scans: scans,
-      planetsBeforeHonk: planetsBeforeHonk,
-    );
-    if (row == null) return null;
+    final inputs = _honkInputs(honk, scans, planetsBeforeHonk);
+    if (inputs == null) return null;
+    return _score(inputs.row, predictSubtypes: inputs.predictSubtypes);
+  }
+
+  HonkPrediction _score(List<double> row, {required bool predictSubtypes}) {
+    final elw = _probability(_elw, row);
+    double? ringed, moon;
+    if (predictSubtypes) {
+      // Conditional forests were trained on systems containing an Earth-like.
+      // For rings, validation favoured blending with a direct estimate trained
+      // on all eligible systems. Cap that estimate before averaging.
+      final conditional = elw * _probability(_ringedElwConditional, row);
+      final direct = math.min(elw, _probability(_ringedElwDirect, row));
+      ringed = (conditional + direct) / 2;
+      moon = elw * _probability(_elwMoonConditional, row);
+    }
     return HonkPrediction._(
-      _probability(_elw, row),
+      elw,
       _probability(_terraformable, row),
       _probability(_water, row),
       _probability(_ammonia, row),
+      ringed,
+      moon,
     );
   }
 
@@ -162,7 +207,14 @@ List<double>? honkFeatures({
   required Map<String, dynamic> honk,
   required Iterable<Map<String, dynamic>> scans,
   Set<int> planetsBeforeHonk = const {},
-}) {
+}) => _honkInputs(honk, scans, planetsBeforeHonk)?.row;
+
+/// Determine eligibility from the same deduplicated scans as the features.
+({List<double> row, bool predictSubtypes})? _honkInputs(
+  _Event honk,
+  Iterable<_Event> scans,
+  Set<int> planetsBeforeHonk,
+) {
   final time = DateTime.tryParse('${honk['timestamp']}');
   final id = honk['SystemAddress'];
   final bodies = honk['BodyCount'];
@@ -193,7 +245,7 @@ List<double>? honkFeatures({
       clusters++;
     }
   }
-  return _features(
+  final row = _features(
     bodies,
     _optional(honk, 'NonBodyCount'),
     stars,
@@ -202,6 +254,13 @@ List<double>? honkFeatures({
     _optional(honk, 'Progress'),
     planetsBeforeHonk,
     orbits,
+  );
+  if (row == null) return null;
+  return (
+    row: row,
+    predictSubtypes:
+        bodies > stars.length + planets.length &&
+        !planets.any((p) => p['PlanetClass'] == 'Earthlike body'),
   );
 }
 

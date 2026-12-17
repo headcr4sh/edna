@@ -150,6 +150,7 @@ const Map<String, String> itSurvey = {
   '{scanned} of {total} signals': '{scanned} di {total} segnali',
   'Body prediction': 'Previsione dei corpi celesti',
   'Earth-like world': 'Earth-like world',
+  'Earth-like moon': 'Luna Earth-like',
   'Terraformable planet': 'Pianeta terraformabile',
   'Water world': 'Water world',
   'Ammonia world': 'Ammonia world',

@@ -151,6 +151,7 @@ const Map<String, String> deSurvey = {
   '{scanned} of {total} signals': '{scanned} von {total} Signalen',
   'Body prediction': 'Körpervorhersage',
   'Earth-like world': 'Erdähnliche Welt',
+  'Earth-like moon': 'Erdähnlicher Mond',
   'Terraformable planet': 'Terraformbarer Planet',
   'Water world': 'Wasserwelt',
   'Ammonia world': 'Ammoniakwelt',

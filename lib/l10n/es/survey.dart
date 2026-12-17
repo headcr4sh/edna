@@ -151,6 +151,7 @@ const Map<String, String> esSurvey = {
   '{scanned} of {total} signals': '{scanned} de {total} señales',
   'Body prediction': 'Predicción de cuerpos celestes',
   'Earth-like world': 'Mundo de tipo terrestre',
+  'Earth-like moon': 'Luna de tipo terrestre',
   'Terraformable planet': 'Planeta terraformable',
   'Water world': 'Mundo acuático',
   'Ammonia world': 'Mundo de amoníaco',

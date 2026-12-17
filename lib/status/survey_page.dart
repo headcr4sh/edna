@@ -246,8 +246,9 @@ class _SurveyViewState extends State<SurveyView> {
               ),
             ),
       notice: switch (widget.bodyPrediction) {
-        final prediction? when s.honked && !fssDone => _BodyPredictions(
-          prediction,
+        final prediction? when s.honked && !fssDone => ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: _BodyPredictions(prediction),
         ),
         _ => null,
       },
@@ -303,14 +304,18 @@ class _BodyPredictions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Keep the thresholds of the evaluated model. Earth-like worlds are
-    // rare enough that a modest probability is worth calling out.
+    // Each outcome has its own display, orange and green thresholds.
+    // Rare variants can qualify even when the general estimate is hidden.
     final scores = [
       (tr('Earth-like world'), prediction.elw, .02, .03, .05),
       (tr('Terraformable planet'), prediction.terraformable, .30, .50, .65),
       (tr('Water world'), prediction.water, .15, .25, .35),
       if (prediction.ammonia case final score?)
         (tr('Ammonia world'), score, .03, .05, .08),
+      if (prediction.ringedElw case final score?)
+        (tr('Ringed Earth-like world'), score, .001, .003, .005),
+      if (prediction.elwMoon case final score?)
+        (tr('Earth-like moon'), score, .001, .003, .005),
     ].where((p) => p.$2 >= p.$3).toList()..sort((a, b) => b.$2.compareTo(a.$2));
     if (scores.isEmpty) return const SizedBox.shrink();
     const shadows = [Shadow(color: Colors.black, blurRadius: 3)];
@@ -325,7 +330,7 @@ class _BodyPredictions extends StatelessWidget {
           spacing: 4,
           children: [
             _OverlayHeading(tr('Body prediction')),
-            for (final (label, score, _, highlighted, strong) in scores)
+            for (final (label, score, minimum, highlighted, strong) in scores)
               MergeSemantics(
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -341,7 +346,7 @@ class _BodyPredictions extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${formatDecimal(score * 100, digits: 1)}%',
+                      '${formatDecimal(score * 100, digits: minimum < .01 ? 2 : 1)}%',
                       softWrap: false,
                       style: EdnaTheme.numbers(
                         fontSize: EdnaTheme.fontLarge,
