@@ -61,7 +61,10 @@ class BioSignalDetails extends StatelessWidget {
           return byValue != 0 ? byValue : a.index.compareTo(b.index);
         });
     final unassigned = candidates.where((c) => !knownGenera.contains(c.genus));
-    final missing = b.unpredictedBioSignals;
+    // Known genera show missing predictions in their own rows. Each
+    // remaining candidate genus can account for one unnamed signal.
+    final missing =
+        b.bio - signals.length - unassigned.map((c) => c.genus).toSet().length;
     // The target row already dims the entire body once it is complete.
     final dimCompletedSignals = !inlineStatus && !b.bioDone;
     return Column(
@@ -186,6 +189,8 @@ class _BioSignal extends StatelessWidget {
     final samples = tr('{count}/3 samples', {'count': g.samples});
     final small = Theme.of(context).textTheme.bodySmall;
     final payout = _payoutText;
+    final unknown =
+        g.symbol == null && g.identifiedName == null && candidates.isEmpty;
     const speciesIndent = EdgeInsets.only(left: 8);
     return Padding(
       padding: const EdgeInsets.only(top: 3),
@@ -198,7 +203,21 @@ class _BioSignal extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(g.identifiedName ?? g.species?.name ?? g.name),
-                if (payout != null)
+                if (unknown)
+                  Padding(
+                    padding: speciesIndent,
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        Text(
+                          tr('Unknown species'),
+                          style: small?.copyWith(color: EdnaTheme.warn),
+                        ),
+                        if (payout != null) Text(payout, style: small),
+                      ],
+                    ),
+                  )
+                else if (payout != null)
                   Padding(
                     padding: g.species == null
                         ? EdgeInsets.zero

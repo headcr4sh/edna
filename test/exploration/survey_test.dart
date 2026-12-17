@@ -2948,6 +2948,51 @@ void main() {
       }
     });
 
+    testWidgets('missing species belong to the genus revealed by the DSS', (
+      tester,
+    ) async {
+      const electricae = r'$Codex_Ent_Electricae_Genus_Name;';
+      final t = surveyed()
+        ..apply({...oxygenWorld(), 'AtmosphereType': 'Argon'})
+        ..apply(ev('SAAScanComplete', {'BodyID': 2}))
+        ..apply(
+          signals(2, 2, [
+            {'Genus': electricae, 'Genus_Localised': 'Electricae'},
+            {
+              'Genus': r'$Codex_Ent_Bacterial_Genus_Name;',
+              'Genus_Localised': 'Bacterium',
+            },
+          ]),
+        );
+      await show(tester, t.survey);
+      final row = find.byKey(const ValueKey('survey-genus-2-$electricae'));
+      final unknown = find.text('Unknown species');
+      final missing = find.text('1 signal could not be predicted');
+      expect(find.descendant(of: row, matching: unknown), findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('≈ 6,284,600 CR')),
+        findsOneWidget,
+      );
+      expect(find.text('Bacterium Vesicula · 1,000,000 CR'), findsOneWidget);
+      expect(missing, findsNothing);
+      expect(t.survey.bioTargets.single.unpredictedBioSignals, 1);
+
+      // Only a third, unnamed signal should still count towards the footer.
+      t.apply(signals(2, 3));
+      await show(tester, t.survey);
+      expect(unknown, findsOneWidget);
+      expect(missing, findsOneWidget);
+      expect(t.survey.bioTargets.single.unpredictedBioSignals, 2);
+
+      t.apply(
+        codex(r'$Codex_Ent_Electricae_01_Technetium_Name;', entry: 2360101),
+      );
+      await show(tester, t.survey);
+      expect(unknown, findsNothing);
+      expect(find.text('Electricae Pluma - Magenta'), findsOneWidget);
+      expect(missing, findsOneWidget);
+    });
+
     testWidgets('bio predictions belong to their signal and sort by payout', (
       tester,
     ) async {

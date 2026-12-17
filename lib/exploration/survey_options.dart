@@ -1,3 +1,4 @@
+import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/galaxy_map/spansh_star_class.dart';
 import 'package:edna/system_map/system_body.dart' show starClassName;
@@ -9,11 +10,12 @@ enum BodyInterest {
   ammonia,
   terraformable,
   biological,
+  geological,
   firstToMap,
   surfaceSignals,
   stars;
 
-  bool get initiallyEnabled => this != firstToMap;
+  bool get initiallyEnabled => this != firstToMap && this != geological;
 }
 
 /// Group spectral variants that share a display type in the journal.
@@ -110,6 +112,7 @@ final class SurveyOptions {
   const SurveyOptions({
     this.interests = const {},
     this.starTypes = const {},
+    this.disabledGeo = const {},
     this.minimumBioSignalValue = 0,
     this.minimumBioValue = 0,
     this.curiosities = const CuriosityOptions(),
@@ -117,6 +120,7 @@ final class SurveyOptions {
 
   final Map<BodyInterest, bool> interests;
   final Map<StarInterest, bool> starTypes;
+  final Set<GeoFeature> disabledGeo;
   final int minimumBioSignalValue;
   final int minimumBioValue;
   final CuriosityOptions curiosities;
@@ -126,6 +130,8 @@ final class SurveyOptions {
 
   bool includesStar(StarInterest type) =>
       starTypes[type] ?? type.initiallyEnabled;
+
+  bool includesGeo(GeoFeature feature) => !disabledGeo.contains(feature);
 
   /// Only qualifying signals contribute to the body's minimum. Even with
   /// a zero body minimum, at least one signal must pass the signal filter.
@@ -143,12 +149,14 @@ final class SurveyOptions {
   SurveyOptions _copyWith({
     Map<BodyInterest, bool>? interests,
     Map<StarInterest, bool>? starTypes,
+    Set<GeoFeature>? disabledGeo,
     int? minimumBioSignalValue,
     int? minimumBioValue,
     CuriosityOptions? curiosities,
   }) => SurveyOptions(
     interests: interests ?? this.interests,
     starTypes: starTypes ?? this.starTypes,
+    disabledGeo: disabledGeo ?? this.disabledGeo,
     minimumBioSignalValue: minimumBioSignalValue ?? this.minimumBioSignalValue,
     minimumBioValue: minimumBioValue ?? this.minimumBioValue,
     curiosities: curiosities ?? this.curiosities,
@@ -159,6 +167,12 @@ final class SurveyOptions {
 
   SurveyOptions withStar(StarInterest type, bool enabled) =>
       _copyWith(starTypes: {...starTypes, type: enabled});
+
+  SurveyOptions withGeo(GeoFeature feature, bool enabled) {
+    final disabled = {...disabledGeo};
+    enabled ? disabled.remove(feature) : disabled.add(feature);
+    return _copyWith(disabledGeo: disabled);
+  }
 
   SurveyOptions withMinimumBioSignalValue(int value) =>
       _copyWith(minimumBioSignalValue: value);
@@ -196,6 +210,8 @@ final class SurveyOptions {
         if (entry.value != entry.key.initiallyEnabled)
           entry.key.name: entry.value,
       if (stars.isNotEmpty) 'starTypes': stars,
+      if (disabledGeo.isNotEmpty)
+        'disabledGeo': [for (final feature in disabledGeo) feature.id],
       if (minimumBioSignalValue > 0)
         'minimumBioSignalValue': minimumBioSignalValue,
       if (minimumBioValue > 0) 'minimumBioValue': minimumBioValue,
@@ -212,6 +228,7 @@ final class SurveyOptions {
     final disabled = source['disabled'];
     final limits = source['thresholds'];
     final stars = source['starTypes'];
+    final disabledGeo = source['disabledGeo'];
     return SurveyOptions(
       interests: {
         for (final reason in BodyInterest.values)
@@ -221,6 +238,11 @@ final class SurveyOptions {
         if (stars is Map)
           for (final type in StarInterest.values)
             if (stars[type.name] case final bool enabled) type: enabled,
+      },
+      disabledGeo: {
+        if (disabledGeo is List)
+          for (final feature in GeoFeature.values)
+            if (disabledGeo.contains(feature.id)) feature,
       },
       minimumBioSignalValue: minimum(source['minimumBioSignalValue']),
       minimumBioValue: minimum(source['minimumBioValue']),

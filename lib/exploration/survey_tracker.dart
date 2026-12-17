@@ -1,6 +1,7 @@
 import 'package:edna/codex/canonn_catalogue.dart';
 import 'package:edna/exploration/bio_catalogue.dart';
 import 'package:edna/exploration/bio_prediction.dart';
+import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_options.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
@@ -198,6 +199,40 @@ class SurveyBody {
   /// Geological features logged for this body, by Codex symbol.
   final Map<String, String> geologicalFeatures;
 
+  bool get hasGeology => geo > 0 || geologicalFeatures.isNotEmpty;
+
+  /// The DSS count can be lower than the number of features found.
+  /// Remove only the features already identified on this body.
+  List<GeoFeature> possibleGeology(SystemBody? source) {
+    final volcanism = source?.volcanism;
+    final type = subType ?? source?.subType;
+    if (geo <= 0 ||
+        volcanism == null ||
+        type == null ||
+        source?.landable == false) {
+      return const [];
+    }
+    return [
+      for (final feature in GeoFeature.predict(type, volcanism))
+        if (!geologicalFeatures.containsKey(feature.entry.symbol)) feature,
+    ];
+  }
+
+  bool _matchesGeology(SurveyOptions options, SystemBody? source) {
+    if (!hasGeology || !options.includes(BodyInterest.geological)) return false;
+    // With all types enabled, a signal count alone is enough.
+    if (options.disabledGeo.isEmpty) return true;
+    if (geologicalFeatures.isNotEmpty &&
+        GeoFeature.values.any(
+          (feature) =>
+              options.includesGeo(feature) &&
+              geologicalFeatures.containsKey(feature.entry.symbol),
+        )) {
+      return true;
+    }
+    return possibleGeology(source).any(options.includesGeo);
+  }
+
   /// Other features that warrant a closer look, such as Guardian sites.
   final List<SurveySurfaceSignal> surfaceSignals;
 
@@ -266,6 +301,7 @@ class SurveyBody {
   /// a body for a first map, even if the player hasn't mapped it locally.
   bool interesting(
     SurveyOptions options, {
+    SystemBody? source,
     Iterable<int> bioSignalValues = const [],
   }) {
     if (curiosities.any((f) => options.curiosities.includes(f.kind))) {
@@ -284,6 +320,7 @@ class SurveyBody {
             options.includes(BodyInterest.biological) &&
             (options.acceptsBioValues(bioSignalValues) ||
                 unpredictedBioSignals > 0)) ||
+        _matchesGeology(options, source) ||
         (wasMapped == false && options.includes(BodyInterest.firstToMap)) ||
         (surfaceSignals.isNotEmpty &&
             options.includes(BodyInterest.surfaceSignals));
@@ -518,7 +555,9 @@ class SystemSurvey {
       );
       // The habitat predictions and the separate biology panel need the
       // planet's data even when biology is not a mapping criterion.
-      if (preview.bio == 0 && !preview.interesting(options)) continue;
+      if (preview.bio == 0 && !preview.interesting(options, source: source)) {
+        continue;
+      }
       targets[body.id] = preview.copyWith(
         scanValue:
             body.scanValue ??
@@ -563,11 +602,13 @@ class SystemSurvey {
 
   List<SurveyBody> interestingBodies(
     SurveyOptions options, {
+    SystemBody? Function(SurveyBody body)? sourceFor,
     Iterable<int>? Function(int bodyId)? bioSignalValues,
   }) => _orderedTargets(
     bodies.where(
       (b) => b.interesting(
         options,
+        source: sourceFor?.call(b),
         bioSignalValues: bioSignalValues?.call(b.id) ?? const [],
       ),
     ),

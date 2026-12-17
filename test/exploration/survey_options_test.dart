@@ -1,4 +1,5 @@
 import 'package:edna/app_settings.dart';
+import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_options.dart';
 import 'package:edna/exploration/survey_tracker.dart';
@@ -14,6 +15,51 @@ import 'package:material_ui/material_ui.dart';
 import '../mock_preferences.dart';
 
 void main() {
+  test('geology matches selected predictions and confirmed features', () {
+    const body = SurveyBody(id: 1, name: 'Test 1', geo: 1);
+    const source = SystemBody(
+      id: 1,
+      name: 'Test 1',
+      kind: BodyKind.planet,
+      subType: 'Rocky ice body',
+      volcanism: 'Minor water magma volcanism',
+    );
+    const defaults = SurveyOptions();
+    expect(defaults.includes(BodyInterest.geological), isFalse);
+    expect(GeoFeature.values.every(defaults.includesGeo), isTrue);
+    expect(body.interesting(defaults, source: source), isFalse);
+    final all = defaults.withInterest(BodyInterest.geological, true);
+    expect(body.interesting(all), isTrue);
+    expect(body.copyWith(geo: 0).interesting(all, source: source), isFalse);
+
+    final filtered = all.withGeo(GeoFeature.waterIceFumarole, false);
+    expect(body.interesting(filtered), isFalse);
+    expect(body.interesting(filtered, source: source), isFalse);
+    expect(body.copyWith(terraformable: true).interesting(filtered), isTrue);
+    final confirmed = body.copyWith(
+      geologicalFeatures: {
+        GeoFeature.ironSpout.entry.symbol: 'Lavafontäne (Eisenmagma)',
+      },
+    );
+    expect(confirmed.interesting(filtered, source: source), isTrue);
+    expect(
+      confirmed.interesting(
+        filtered.withGeo(GeoFeature.ironSpout, false),
+        source: source,
+      ),
+      isFalse,
+    );
+    expect(confirmed.copyWith(geo: 0).interesting(filtered), isTrue);
+    expect(
+      filtered.withGeo(GeoFeature.waterIceFumarole, true).toJson(),
+      all.toJson(),
+    );
+    expect(
+      SurveyOptions.fromJson(filtered.toJson()).disabledGeo,
+      filtered.disabledGeo,
+    );
+  });
+
   test('star type preferences apply to both journal and catalogue names', () {
     const defaults = SurveyOptions();
     for (final (journal, catalogue, type) in [
@@ -244,6 +290,7 @@ void main() {
   test('invalid settings leave the corresponding defaults intact', () {
     final options = SurveyOptions.fromJson({
       'water': 'true',
+      'disabledGeo': [0, null, 'invalid'],
       'ammonia': false,
       'minimumBioValue': -5,
       'minimumBioSignalValue': 5.5,
@@ -258,6 +305,7 @@ void main() {
     });
     final limits = options.curiosities;
     expect(options.includes(BodyInterest.water), isTrue);
+    expect(options.disabledGeo, isEmpty);
     expect(options.includes(BodyInterest.ammonia), isFalse);
     expect(options.minimumBioValue, 0);
     expect(options.minimumBioSignalValue, 0);
@@ -320,7 +368,7 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(
       find.descendant(of: menu, matching: find.byIcon(Icons.chevron_right)),
-      findsNWidgets(3),
+      findsNWidgets(4),
     );
   }
 
@@ -350,7 +398,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('geo tag and body details show the predicted features', (
+  testWidgets('geology filters the list but keeps all predictions visible', (
     tester,
   ) async {
     await show(
@@ -387,7 +435,32 @@ void main() {
     );
     expect(mapping, findsNothing);
     await open(tester);
-    await toggle(tester, 'First to map');
+    await browse(tester, 'Geological signals');
+    for (final feature in GeoFeature.values) {
+      expect(
+        find.descendant(of: submenu, matching: find.text(feature.entry.name)),
+        findsOneWidget,
+      );
+    }
+    await toggle(tester, 'Sulphur Dioxide Fumarole', inMenu: submenu);
+    expect(mapping, findsNothing);
+    await toggle(tester, 'Geological signals');
+    expect(mapping, findsOneWidget);
+    await toggle(tester, 'Sulphur Dioxide Gas Vent', inMenu: submenu);
+    expect(mapping, findsOneWidget);
+    await toggle(tester, 'Iron Magma Lava Spout', inMenu: submenu);
+    expect(mapping, findsNothing);
+    await toggle(tester, 'Geological signals');
+    await toggle(tester, 'Geological signals');
+    expect(mapping, findsNothing);
+    await toggle(tester, 'Iron Magma Lava Spout', inMenu: submenu);
+    expect(mapping, findsOneWidget);
+    expect(EdnaAppSettings().surveyOptions.disabledGeo, {
+      GeoFeature.sulphurFumarole,
+      GeoFeature.sulphurVent,
+    });
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     const features = [

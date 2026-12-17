@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_options.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -20,6 +21,7 @@ extension on BodyInterest {
     BodyInterest.ammonia => Icons.science_outlined,
     BodyInterest.terraformable => Icons.landscape_outlined,
     BodyInterest.biological => Icons.biotech,
+    BodyInterest.geological => Icons.landscape,
     BodyInterest.firstToMap => Icons.flag_outlined,
     BodyInterest.surfaceSignals => Icons.radar,
     BodyInterest.stars => Icons.star_outline,
@@ -31,6 +33,7 @@ extension on BodyInterest {
     BodyInterest.ammonia => tr('Ammonia world'),
     BodyInterest.terraformable => tr('Terraformable'),
     BodyInterest.biological => tr('Biological signals'),
+    BodyInterest.geological => tr('Geological signals'),
     BodyInterest.firstToMap => tr('First to map'),
     BodyInterest.surfaceSignals => tr('Noteworthy surface signals'),
     BodyInterest.stars => tr('Stars'),
@@ -62,7 +65,7 @@ extension on CuriosityKind {
   };
 }
 
-enum _Submenu { bio, stars, curiosities }
+enum _Submenu { bio, geo, stars, curiosities }
 
 /// The list follows the toolbar, including when a filter changes its height.
 class SurveyOptionsPanel extends StatefulWidget {
@@ -152,6 +155,7 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
     final title = switch (submenu) {
       null => tr('Interesting bodies'),
       _Submenu.bio => BodyInterest.biological.label,
+      _Submenu.geo => BodyInterest.geological.label,
       _Submenu.stars => BodyInterest.stars.label,
       _Submenu.curiosities => tr('Astronomical curiosities'),
     };
@@ -179,6 +183,7 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
                     child: Icon(switch (submenu) {
                       null => Icons.tune,
                       _Submenu.bio => Icons.biotech,
+                      _Submenu.geo => BodyInterest.geological.icon,
                       _Submenu.stars => BodyInterest.stars.icon,
                       _Submenu.curiosities => Icons.auto_awesome,
                     }, size: 20),
@@ -208,6 +213,19 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
                 child: switch (submenu) {
                   null => _interests(),
                   _Submenu.bio => _biological(theme),
+                  _Submenu.geo => Column(
+                    children: [
+                      for (final feature in GeoFeature.values)
+                        _row(
+                          tr(feature.entry.name),
+                          BodyInterest.geological.icon,
+                          widget.options.includesGeo(feature),
+                          (on) => widget.onChanged(
+                            widget.options.withGeo(feature, on),
+                          ),
+                        ),
+                    ],
+                  ),
                   _Submenu.stars => Column(
                     children: [
                       for (final type in StarInterest.values)
@@ -249,6 +267,7 @@ class _SurveyOptionsPanelState extends State<SurveyOptionsPanel> {
           (on) => widget.onChanged(widget.options.withInterest(reason, on)),
           submenu: switch (reason) {
             BodyInterest.biological => _Submenu.bio,
+            BodyInterest.geological => _Submenu.geo,
             BodyInterest.stars => _Submenu.stars,
             _ => null,
           },

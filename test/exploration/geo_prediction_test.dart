@@ -1,8 +1,11 @@
 import 'package:edna/codex/canonn_catalogue.dart';
 import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/status/survey_tags.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _body = SurveyBody(id: 1, name: 'Test 1');
 
@@ -14,10 +17,10 @@ SystemBody _scan(Map<String, Object> fields) => SystemBody.fromScan({
 
 void main() {
   test('geology uses class, volcanism aliases and intensity', () {
-    List<String> geo(String type, String volcanism) => predictGeoFeatures(
-      _body.copyWith(geo: 2),
-      _scan({'PlanetClass': type, 'Volcanism': volcanism}),
-    );
+    List<String> geo(String type, String volcanism) => [
+      for (final feature in GeoFeature.predict(type, volcanism))
+        feature.entry.name,
+    ];
     expect(
       geo('Metal rich body', 'metallic magma volcanism'),
       unorderedEquals(['Sulphur Dioxide Fumarole', 'Sulphur Dioxide Gas Vent']),
@@ -68,7 +71,63 @@ void main() {
         canonnCodex[1400259]!.symbol: 'Carbon Dioxide Ice Geyser',
       },
     );
-    expect(predictGeoFeatures(_body, source), isEmpty);
-    expect(predictGeoFeatures(body, source), ['Carbon Dioxide Ice Fumarole']);
+    expect(_body.possibleGeology(source), isEmpty);
+    expect(body.possibleGeology(source), [GeoFeature.carbonDioxideIceFumarole]);
+  });
+
+  testWidgets('a mapped body separates logged features from predictions', (
+    tester,
+  ) async {
+    final scan = _scan({
+      'PlanetClass': 'Icy body',
+      'Volcanism': 'carbon dioxide geysers volcanism',
+    });
+    final tracker = SurveyTracker()
+      ..apply({'event': 'SAAScanComplete', 'BodyID': 1})
+      ..apply({
+        'event': 'SAASignalsFound',
+        'BodyID': 1,
+        'Signals': [
+          {'Type': r'$SAA_SignalType_Geological;', 'Count': 2},
+        ],
+        'Genuses': [],
+      });
+    Future<void> showTag() async {
+      final body = tracker.survey.bodies.single;
+      expect(body.mapped, isTrue);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: Center(child: surveyTags(body, scan).single)),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await showTag();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(find.text('2 geo')));
+    await tester.pumpAndSettle();
+    expect(find.text('Codex logged'), findsNothing);
+    expect(find.text('Predicted from body data'), findsOneWidget);
+
+    tracker.apply({'event': 'CodexEntry', 'BodyID': 1, 'EntryID': 1400159});
+    await showTag();
+    final fumarole = find.text('Carbon Dioxide Ice Fumarole');
+    final geyser = find.text('Carbon Dioxide Ice Geyser');
+    expect(find.text('Codex logged'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    final split = tester.getCenter(find.text('Predicted from body data')).dy;
+    expect(tester.getCenter(fumarole).dy, lessThan(split));
+    expect(tester.getCenter(geyser).dy, greaterThan(split));
+
+    tracker.apply({'event': 'CodexEntry', 'BodyID': 1, 'EntryID': 1400259});
+    await showTag();
+    expect(find.text('Predicted from body data'), findsNothing);
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+    expect(fumarole, findsOneWidget);
+    expect(geyser, findsOneWidget);
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
   });
 }

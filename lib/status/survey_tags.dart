@@ -1,4 +1,3 @@
-import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -58,25 +57,42 @@ List<Widget> surveyTags(SurveyBody b, SystemBody? details) => [
   if (b.terraformable) _Tag(tr('Terraformable'), EdnaTheme.ok),
   if (b.landable == true) _Tag(tr('Landable'), EdnaTheme.orange),
   if (b.bio > 0) bioTag(b.bio),
-  if (b.geo > 0) _geoTag(b, details),
+  if (b.hasGeology) _geoTag(b, details),
   if (!b.star && b.wasMapped == false)
     _Tag(tr('First to map'), EdnaTheme.orange, icon: Icons.flag),
 ];
 
 Widget _geoTag(SurveyBody body, SystemBody? details) {
   final tag = _Tag(
-    tr('{count} geo', {'count': body.geo}),
+    body.geo > 0
+        ? tr('{count} geo', {'count': body.geo})
+        : tr('Geological signals'),
     EdnaTheme.warn,
     icon: Icons.landscape,
   );
-  final features = [
-    for (final name in predictGeoFeatures(body, details)) tr(name),
+  final confirmed = [
+    for (final name in body.geologicalFeatures.values) tr(name),
   ];
-  if (features.isEmpty) return tag;
+  final predicted = [
+    for (final feature in body.possibleGeology(details)) tr(feature.entry.name),
+  ];
+  if (confirmed.isEmpty && predicted.isEmpty) return tag;
   final title = tr('Geological signals');
-  final hint = tr('Predicted from body data');
+  final groups = [
+    if (confirmed.isNotEmpty)
+      (label: tr('Codex logged'), names: confirmed, confirmed: true),
+    if (predicted.isNotEmpty)
+      (
+        label: tr('Predicted from body data'),
+        names: predicted,
+        confirmed: false,
+      ),
+  ];
   return RawTooltip(
-    semanticsTooltip: [title, hint, ...features].join('\n'),
+    semanticsTooltip: [
+      title,
+      for (final group in groups) ...[group.label, ...group.names],
+    ].join('\n'),
     ignorePointer: true,
     positionDelegate: (p) => positionDependentBox(
       size: p.overlaySize,
@@ -97,23 +113,34 @@ Widget _geoTag(SurveyBody body, SystemBody? details) {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               EdnaHeading(title, icon: Icons.landscape),
-              const SizedBox(height: 2),
-              Text(
-                hint,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: EdnaTheme.textMediumEmphasis,
+              for (final group in groups) ...[
+                SizedBox(height: group == groups.first ? 2 : 8),
+                Text(
+                  group.label,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: EdnaTheme.textMediumEmphasis,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              for (final feature in features)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    Icon(Icons.square, color: EdnaTheme.orange, size: 5),
-                    Flexible(child: Text(feature)),
-                  ],
-                ),
+                EdnaTheme.rowGap,
+                for (final name in group.names)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        child: group.confirmed
+                            ? Icon(Icons.check, color: EdnaTheme.ok, size: 14)
+                            : Icon(
+                                Icons.square,
+                                color: EdnaTheme.orange,
+                                size: 5,
+                              ),
+                      ),
+                      Flexible(child: Text(name)),
+                    ],
+                  ),
+              ],
             ],
           ),
         ),

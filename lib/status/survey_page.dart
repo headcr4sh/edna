@@ -176,6 +176,7 @@ class _SurveyViewState extends State<SurveyView> {
     final payout = SurveyPayout.estimate(s, map);
     final interesting = s.interestingBodies(
       _options,
+      sourceFor: orbitalFor,
       bioSignalValues: (id) => payout.bioByBody[id]?.signalMaxima,
     );
     final reported = s.bodyCount ?? map?.bodyCount;

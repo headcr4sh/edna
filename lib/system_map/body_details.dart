@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
-import 'package:edna/exploration/geo_prediction.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -619,9 +618,7 @@ class _BodyCardState extends State<_BodyCard> {
     final theme = Theme.of(context);
     final b = widget.body;
     final survey = widget.survey;
-    final hasGeology =
-        survey != null &&
-        (survey.geo > 0 || survey.geologicalFeatures.isNotEmpty);
+    final hasGeology = survey != null && survey.hasGeology;
     final scan =
         survey?.scanValue ??
         estimateScanValue(b, firstDiscovered: b.wasDiscovered == false);
@@ -675,14 +672,19 @@ class _BodyCardState extends State<_BodyCard> {
             if (survey.geo > 0)
               (tr('Detected signals'), formatNumber(survey.geo)),
             if (b.volcanism case final value?) (tr('Volcanism'), tr(value)),
-            if (predictGeoFeatures(survey, b) case final features
+            if (survey.geologicalFeatures.isNotEmpty)
+              (
+                tr('Codex logged'),
+                survey.geologicalFeatures.values
+                    .map((name) => tr(name))
+                    .join('\n'),
+              ),
+            if (survey.possibleGeology(b) case final features
                 when features.isNotEmpty)
               (
                 tr('Predicted from body data'),
-                features.map((name) => tr(name)).join('\n'),
+                features.map((feature) => tr(feature.entry.name)).join('\n'),
               ),
-            if (survey.geologicalFeatures.isNotEmpty)
-              (tr('Codex logged'), survey.geologicalFeatures.values.join('\n')),
           ],
         ),
       _Facts(
