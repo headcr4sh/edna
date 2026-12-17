@@ -1,5 +1,6 @@
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/input/device_lights.dart';
+import 'package:edna/input/display_keys.dart' show DisplayKeyFunction;
 import 'package:edna/input/qmk_via.dart';
 import 'package:edna/input/razer_chroma.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
@@ -199,6 +200,50 @@ void main() {
     expect(find.text('Underglow'), findsNothing);
 
     DeviceLights.qmk = previous;
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the be quiet! page shows the display keys without a keyboard', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    mockPreferences({'app.mode': 'server', 'app.locale': 'en'});
+    final settings = EdnaAppSettings();
+    await settings.initialize();
+    await tester.binding.setSurfaceSize(const Size(1400, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: SettingsPage(),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('prefs-hardware')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hardware-tab-bequiet')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('lamp-array')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dark-mount-keys')), findsOneWidget);
+    for (var i = 0; i < 8; i++) {
+      expect(find.byKey(ValueKey('dark-mount-key-$i')), findsOneWidget);
+    }
+
+    // The first key shows the shields from now on.
+    await tester.tap(find.byKey(const ValueKey('dark-mount-key-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('dark-mount-key-0-shields')));
+    await tester.pumpAndSettle();
+    expect(settings.darkMountKeys.first, DisplayKeyFunction.shields);
+
+    // The danger preview runs, and stops.
+    await tester.tap(find.byKey(const ValueKey('lamp-array-preview-danger')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Stop the preview'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('lamp-array-preview-danger')));
+    await tester.pumpAndSettle();
+
     debugDefaultTargetPlatformOverride = null;
   });
 }

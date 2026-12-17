@@ -136,6 +136,14 @@ each light group (backlight, underglow, RGB or LED matrix) on its own
 [doc/qmk-via.md](doc/qmk-via.md)). Nothing is saved on the keyboard: it gets
 its own lighting back when E.D.N.A. lets it go.
 
+The be quiet! Dark Mount, and other devices with the HID LampArray interface,
+are lit the same way, except in danger: then a red light runs around the
+edge and the keys stay as they are. The eight display keys of the Dark
+Mount's numpad can show the state of the ship (landing gear, cargo scoop,
+...) and trigger it in the game (Preferences > Hardware > be quiet!; Linux
+only, see [doc/bequiet-dark-mount.md](doc/bequiet-dark-mount.md)). Not yet
+tried on the keyboard itself.
+
 Screenshot conversion needs write access to the game's pictures folder. For a Flatpak with a custom Steam library, grant access to just that directory using a [Flatpak filesystem override](https://docs.flatpak.org/en/latest/sandbox-permissions.html#filesystem-access). Replace `/path/to/SteamLibrary` with the library containing the Proton prefix and restart EDNA.
 
 ```sh

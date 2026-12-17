@@ -30,6 +30,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/desktop/desktop_bus.dart'
     show DesktopBus, requestBackground;
 import 'package:edna/input/device_lights.dart' show DeviceLights;
+import 'package:edna/input/dark_mount.dart' show DarkMountKeys;
 import 'package:edna/input/x52_display.dart' show X52Display, X52Mode;
 import 'package:edna/input/x52_mode.dart' show X52ModeSelector;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
@@ -393,6 +394,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     X52Display.instance.configure(enabled: false);
     DeviceLights.razer.configure(enabled: false);
     DeviceLights.qmk.configure(enabled: false);
+    DeviceLights.lampArray.configure(enabled: false);
+    DarkMountKeys.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
     X52ModeSelector.instance.configure(enabled: false);
   }
@@ -764,6 +767,10 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     X52Display.instance.configure(enabled: x52);
     DeviceLights.razer.configure(enabled: _isServer && settings.razerChroma);
     DeviceLights.qmk.configure(enabled: _isServer && settings.qmkLights);
+    DeviceLights.lampArray.configure(enabled: _isServer && settings.lampArray);
+    DarkMountKeys.instance.configure(
+      enabled: _isServer && settings.darkMountKeysOn,
+    );
     // As set up for the mode selected on the stick.
     final mode = X52ModeSelector.instance.mode ?? X52Mode.one;
     X52Mouse.instance.configure(enabled: _isServer && settings.x52Mouse(mode));

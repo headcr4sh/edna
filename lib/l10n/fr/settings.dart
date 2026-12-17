@@ -505,4 +505,39 @@ const Map<String, String> frSettings = {
       'Aucun clavier avec VIA trouvé. E.D.N.A. éclaire les claviers dont le firmware QMK a VIA activé, comme le fait l\'application VIA.',
   'E.D.N.A. may not write to the keyboard. Let the user at the computer write to it with a udev rule:':
       'E.D.N.A. n\'a pas le droit d\'écrire sur le clavier. Autorisez l\'utilisateur de l\'ordinateur avec une règle udev :',
+  'Another program, such as IO Center, has the keyboard. E.D.N.A. takes it once it is closed.':
+      'Un autre programme, comme IO Center, a le clavier. E.D.N.A. le prend dès qu\'il est fermé.',
+  'As E.D.N.A. paints them now, from the game\'s status file, whether a keyboard is there or not. Tap a key to choose.':
+      'Telles qu\'E.D.N.A. les dessine maintenant d\'après le fichier d\'état du jeu, qu\'un clavier soit branché ou non. Touchez une touche pour choisir.',
+  'Display keys of the Dark Mount': 'Touches à écran du Dark Mount',
+  'E.D.N.A. lights the be quiet! Dark Mount, and other devices with the HID LampArray interface ("Dynamic Lighting"), in the colour of the HUD and lets them breathe in the colours of hyperspace during a jump. In danger, a red light runs around the edge; the keys stay as they are. Nothing is saved on the device: when this is turned off, it lights itself again.':
+      'E.D.N.A. éclaire le be quiet! Dark Mount et les autres appareils dotés de l\'interface HID LampArray (« éclairage dynamique ») dans la couleur du HUD et les fait respirer dans les couleurs de l\'hyperespace pendant un saut. En danger, une lumière rouge court le long du bord ; les touches restent comme elles sont. Rien n\'est enregistré sur l\'appareil : quand ceci est désactivé, il s\'éclaire de nouveau lui-même.',
+  'E.D.N.A. may not write to the device. Let the user at the computer write to it with a udev rule:':
+      'E.D.N.A. ne peut pas écrire sur l\'appareil. Autorisez l\'utilisateur de l\'ordinateur avec une règle udev :',
+  '{keys} lamps for keys, {edge} around the edge':
+      '{keys} lampes pour les touches, {edge} sur le bord',
+  'Light keyboards with LampArray': 'Éclairer les claviers LampArray',
+  'Lights (HID LampArray)': 'Éclairage (HID LampArray)',
+  'Lit through LampArray.': 'Éclairé via LampArray.',
+  'No Dark Mount found.': 'Aucun Dark Mount trouvé.',
+  'No device with LampArray found.': 'Aucun appareil LampArray trouvé.',
+  'Nothing': 'Rien',
+  'press: {action}': 'appuyer : {action}',
+  'Preview danger': 'Aperçu du danger',
+  'Show the ship on the display keys':
+      'Afficher le vaisseau sur les touches à écran',
+  'Sorry: E.D.N.A. can light keyboards with LampArray on Linux only.':
+      'Désolé : E.D.N.A. ne peut éclairer les claviers LampArray que sous Linux.',
+  'Sorry: E.D.N.A. can show the ship on the display keys on Linux only.':
+      'Désolé : E.D.N.A. ne peut afficher le vaisseau sur les touches à écran que sous Linux.',
+  'Stop the preview': 'Arrêter l\'aperçu',
+  'The display keys cannot be set: {reason}':
+      'Les touches à écran ne peuvent pas être réglées : {reason}',
+  'The display keys show the ship.':
+      'Les touches à écran affichent le vaisseau.',
+  'The eight keys above the numpad show the state of the ship from the game, and pressing one triggers it in the game with your key bindings. What the keys did before is kept and set again when this is turned off; their pictures are not, IO Center sets them again. IO Center cannot have the keyboard at the same time.':
+      'Les huit touches au-dessus du pavé numérique montrent l\'état du vaisseau dans le jeu, et en appuyer une le déclenche dans le jeu avec vos assignations de touches. Ce que faisaient les touches avant est conservé et rétabli quand ceci est désactivé ; leurs images non, IO Center les remet. IO Center ne peut pas avoir le clavier en même temps.',
+  'The numpad with the display keys is not attached.':
+      'Le pavé numérique avec les touches à écran n\'est pas branché.',
+  'What the keys show': 'Ce que montrent les touches',
 };
