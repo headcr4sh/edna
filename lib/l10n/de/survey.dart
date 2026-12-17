@@ -213,8 +213,7 @@ const Map<String, String> deSurvey = {
       'EDSM listet nur {known} von {total} Körpern in diesem System.',
   'EDSM lists {known} of {total} bodies for this system.':
       'EDSM listet {known} von {total} Körpern in diesem System.',
-  'EDSM body list complete ({count} loaded)':
-      'EDSM-Körperliste vollständig ({count} geladen)',
+  'EDSM body list complete': 'EDSM-Körperliste vollständig',
   'EDSM body data incomplete ({count} loaded)':
       'EDSM-Daten unvollständig ({count} Körper geladen)',
   'EDSM bodies loaded: {count}': 'Körper aus EDSM geladen: {count}',

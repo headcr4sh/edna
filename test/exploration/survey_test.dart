@@ -1186,10 +1186,7 @@ void main() {
         expect(find.byKey(const ValueKey('survey-count')), findsNothing);
         expect(find.byIcon(Icons.campaign), findsOneWidget);
         expect(find.text('Discovery scan pending'), findsOneWidget);
-        expect(
-          find.text('EDSM body list complete (18 loaded)'),
-          findsOneWidget,
-        );
+        expect(find.text('EDSM body list complete'), findsOneWidget);
         expect(find.text('Fast rotation'), findsOneWidget);
         expect(find.byTooltip('2h 24m'), findsOneWidget);
         expect(find.byKey(const ValueKey('survey-map-1')), findsOneWidget);
@@ -1792,7 +1789,7 @@ void main() {
           bodies: listed,
         ),
       );
-      expect(find.text('EDSM body list complete (1 loaded)'), findsOneWidget);
+      expect(find.text('EDSM body list complete'), findsOneWidget);
       expect(honk, findsOneWidget);
       await show(
         tester,

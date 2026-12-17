@@ -179,15 +179,22 @@ void main() {
 
       await show(
         const JumpExploration(
-          edsm: EdsmStatus.ok,
+          edsm: EdsmStatus.stale,
           listed: 2,
           known: 2,
           historyAvailable: true,
           mappingLeft: 1,
         ),
       );
-      expect(find.text('This is your first visit.'), findsOneWidget);
-      expect(find.text('Still to map'), findsOneWidget);
+      final firstVisit = find.text('This is your first visit.');
+      for (final label in ['Cached EDSM data', 'Still to map']) {
+        expect(
+          tester.getTopLeft(firstVisit).dy,
+          greaterThanOrEqualTo(
+            tester.getBottomLeft(find.text(label)).dy + EdnaTheme.ruleSpace,
+          ),
+        );
+      }
       expect(find.text('Bio signals left'), findsNothing);
       expect(find.text('Bodies scanned'), findsNothing);
 
@@ -623,14 +630,19 @@ void main() {
       expect(find.text('Last visit'), findsNothing);
       expect(find.text('This is your first visit.'), findsNothing);
       expect(tester.getTopLeft(visited).dx, tester.getTopLeft(edsm).dx);
-      expect(
-        tester.getTopLeft(visited).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(edsm).dy),
-      );
-      expect(
-        tester.getBottomLeft(visited).dy,
-        lessThan(tester.getTopLeft(find.text('Estimated value')).dy),
-      );
+      for (final label in [
+        'Estimated value',
+        'FSS scan',
+        'Still to map',
+        'Bio signals left',
+      ]) {
+        expect(
+          tester.getTopLeft(visited).dy,
+          greaterThanOrEqualTo(
+            tester.getBottomLeft(find.text(label)).dy + EdnaTheme.ruleSpace,
+          ),
+        );
+      }
       expect(find.text('≈ ${formatCredits(1234567)}'), findsOneWidget);
       expect(find.text('Fully scanned'), findsOneWidget);
       for (final n in ['2', '3']) {

@@ -214,8 +214,7 @@ const Map<String, String> frSurvey = {
       'EDSM ne répertorie que {known} corps sur {total} dans ce système.',
   'EDSM lists {known} of {total} bodies for this system.':
       'EDSM répertorie {known} corps sur {total} dans ce système.',
-  'EDSM body list complete ({count} loaded)':
-      'Liste des corps complète sur EDSM ({count} chargés)',
+  'EDSM body list complete': 'Liste des corps complète sur EDSM',
   'EDSM body data incomplete ({count} loaded)':
       'Données EDSM incomplètes (corps chargés : {count})',
   'EDSM bodies loaded: {count}': 'Corps chargés depuis EDSM : {count}',

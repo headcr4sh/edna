@@ -678,6 +678,7 @@ class _JumpExplorationPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final cached = info.edsm == EdsmStatus.stale && info.listed > 0;
+    final hasHistory = info.historyAvailable == true;
     final total = info.total;
     final status = edsmBodyStatus(
       cached ? EdsmStatus.ok : info.edsm,
@@ -686,7 +687,7 @@ class _JumpExplorationPanel extends StatelessWidget {
       total,
       countsOnly: true,
     );
-    final summary = [
+    final facts = [
       if (status != null)
         Text(
           status,
@@ -707,16 +708,6 @@ class _JumpExplorationPanel extends StatelessWidget {
             color: EdnaTheme.textMediumEmphasis,
           ),
         ),
-      if (info.historyAvailable == true)
-        Text(switch (info.lastVisit) {
-          null => tr('This is your first visit.'),
-          final visit => tr('You last visited on {date} at {time}.', {
-            'date': formatDate(visit),
-            'time': formatClock(visit),
-          }),
-        }, style: theme.bodySmall),
-    ];
-    final facts = [
       if (info.value case final value?)
         Tooltip(
           message: tr(
@@ -728,7 +719,7 @@ class _JumpExplorationPanel extends StatelessWidget {
             color: EdnaTheme.orange,
           ),
         ),
-      if (info.historyAvailable == true) ...[
+      if (hasHistory) ...[
         if (info.fssDone)
           _JumpFact(tr('FSS scan'), tr('Fully scanned'), color: EdnaTheme.ok)
         else if (info.scanned > 0 || total != null)
@@ -764,25 +755,28 @@ class _JumpExplorationPanel extends StatelessWidget {
           ),
       ],
     ];
-    if (summary.isEmpty && facts.isEmpty) return const SizedBox.shrink();
+    if (facts.isEmpty && !hasHistory) return const SizedBox.shrink();
     return EdnaPanel(
       key: const ValueKey('frameshift-exploration'),
       title: tr('Exploration'),
       children: [
-        if (summary.isNotEmpty)
+        if (facts.isNotEmpty)
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             spacing: rowGap,
-            children: summary,
-          ),
-        if (summary.isNotEmpty && facts.isNotEmpty) EdnaTheme.blockGap,
-        if (facts.isNotEmpty)
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: rowGap,
             children: facts,
           ),
+        if (hasHistory) ...[
+          if (facts.isNotEmpty) EdnaTheme.blockGap,
+          Text(switch (info.lastVisit) {
+            null => tr('This is your first visit.'),
+            final visit => tr('You last visited on {date} at {time}.', {
+              'date': formatDate(visit),
+              'time': formatClock(visit),
+            }),
+          }, style: theme.bodySmall),
+        ],
       ],
     );
   }

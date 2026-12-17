@@ -41,7 +41,7 @@ String? edsmBodyStatus(
     return tr('EDSM body data incomplete ({count} loaded)', {'count': count});
   }
   if (total == listed) {
-    return tr('EDSM body list complete ({count} loaded)', {'count': count});
+    return tr('EDSM body list complete');
   }
   return tr('EDSM bodies loaded: {count}', {'count': count});
 }

@@ -214,8 +214,7 @@ const Map<String, String> esSurvey = {
       'EDSM solo tiene registrados {known} de {total} cuerpos en este sistema.',
   'EDSM lists {known} of {total} bodies for this system.':
       'EDSM tiene registrados {known} de {total} cuerpos en este sistema.',
-  'EDSM body list complete ({count} loaded)':
-      'Lista de cuerpos completa en EDSM ({count} cargados)',
+  'EDSM body list complete': 'Lista de cuerpos completa en EDSM',
   'EDSM body data incomplete ({count} loaded)':
       'Datos de EDSM incompletos (cuerpos cargados: {count})',
   'EDSM bodies loaded: {count}': 'Cuerpos cargados de EDSM: {count}',
