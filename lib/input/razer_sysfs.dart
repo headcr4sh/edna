@@ -52,7 +52,7 @@ class RazerSysfs implements LightBackend<RazerDevice> {
       drivers = [
         for (final entry in Directory(root).listSync())
           if (_base(entry.path).startsWith('razer')) entry,
-      ];
+      ]..sort((a, b) => a.path.compareTo(b.path));
     } on FileSystemException {
       return null;
     }
@@ -62,7 +62,9 @@ class RazerSysfs implements LightBackend<RazerDevice> {
     for (final driver in drivers) {
       final List<FileSystemEntity> entries;
       try {
-        entries = Directory(driver.path).listSync();
+        // In order: of a device's interfaces, the first is the one lit.
+        entries = Directory(driver.path).listSync()
+          ..sort((a, b) => a.path.compareTo(b.path));
       } on FileSystemException {
         continue;
       }
