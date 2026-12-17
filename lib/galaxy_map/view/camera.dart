@@ -25,6 +25,12 @@ extension GalaxyPosition on GalaxySystem {
 GalaxyPoint systemFocus(final GalaxyPoint point) =>
     (x: point.x, y: point.y - 0.5, z: point.z);
 
+GalaxyPoint interpolatePosition(GalaxyPoint a, GalaxyPoint b, double t) => (
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+  z: a.z + (b.z - a.z) * t,
+);
+
 /// edmap's perspective camera. The orbit centre is also the origin of the
 /// renderer's coordinate system, keeping the projection accurate far from Sol.
 final class OrbitCamera extends ChangeNotifier {
@@ -169,6 +175,32 @@ final class OrbitCamera extends ChangeNotifier {
       elevation: _elevation,
       distance: _distance,
     ), animate);
+  }
+
+  /// Follow a moving position without restarting a zoom or camera transition.
+  void updateFollow(GalaxyPoint target) {
+    final previous = _followedFocus;
+    if (previous == null || previous == target) return;
+    _followedFocus = target;
+    if (_transition case final move?) {
+      GalaxyCameraPose retarget(GalaxyCameraPose pose) => (
+        focus: target,
+        azimuth: pose.azimuth,
+        elevation: pose.elevation,
+        distance: pose.distance,
+      );
+      // Only a flight to the player has a distinct starting focus.
+      _transition = (
+        from: move.from.focus == previous ? retarget(move.from) : move.from,
+        to: retarget(move.to),
+        startOffset: move.startOffset,
+        endOffset: move.endOffset,
+      );
+    }
+    if (focus == previous || _transition == null) {
+      focus = target;
+      notifyListeners();
+    }
   }
 
   /// Fit a sphere inside [padding] in logical pixels. If known, [extent]
@@ -432,11 +464,7 @@ final class OrbitCamera extends ChangeNotifier {
       double lerp(double a, double b, double fraction) =>
           a + (b - a) * fraction;
       _applyPose((
-        focus: (
-          x: lerp(from.focus.x, to.focus.x, pan),
-          y: lerp(from.focus.y, to.focus.y, pan),
-          z: lerp(from.focus.z, to.focus.z, pan),
-        ),
+        focus: interpolatePosition(from.focus, to.focus, pan),
         azimuth: lerp(from.azimuth, to.azimuth, t),
         elevation: lerp(from.elevation, to.elevation, t),
         distance: distance,
@@ -547,7 +575,7 @@ final class ViewProjection {
     final right = frustum._right;
     final up = frustum._up;
     final forward = frustum._forward;
-    final near = math.max(0.025, distance * 0.0007);
+    final near = _near;
     final far = distance + 220000;
     final scale = (far + near) / (far - near);
     final horizontal = focalLength / size.aspectRatio;
@@ -590,6 +618,20 @@ final class ViewProjection {
       matrix[7] * (point.y - focus.y) +
       matrix[11] * (point.z - focus.z) +
       matrix[15];
+
+  double get _near => math.max(0.025, distance * 0.0007);
+
+  /// Clip a route segment at the near plane, even if a star is behind us.
+  (Offset, Offset)? projectSegment(GalaxyPoint a, GalaxyPoint b) {
+    final near = _near;
+    final da = depth(a), db = depth(b);
+    if (da < near && db < near) return null;
+    if (da < near) a = interpolatePosition(a, b, (near - da) / (db - da));
+    if (db < near) b = interpolatePosition(b, a, (near - db) / (da - db));
+    final from = project(a, clipViewport: false, clipDepth: false);
+    final to = project(b, clipViewport: false, clipDepth: false);
+    return from != null && to != null ? (from, to) : null;
+  }
 
   Offset? project(
     final GalaxyPoint point, {

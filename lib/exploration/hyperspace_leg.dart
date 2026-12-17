@@ -12,6 +12,7 @@ class HyperspaceLeg {
     required this.startedAt,
     required this.destination,
     this.destinationAddress,
+    this._destinationAddressKey,
     this.origin,
     this.originStarClass,
     this.distanceLy,
@@ -37,7 +38,7 @@ class HyperspaceLeg {
     final target = address == null
         ? null
         : route.stops.where((s) => s.address == address).firstOrNull;
-    final to = _positionOf(target);
+    final to = target?.galaxySystem;
     return HyperspaceLeg(
       startedAt: at,
       destination: plan.system,
@@ -90,13 +91,13 @@ class HyperspaceLeg {
         : null;
     final from = current != null && current.name == fromName
         ? current
-        : _positionOf(departure) ?? _knownPosition(fromName, galaxy);
-    final to = _positionOf(target) ?? _knownPosition(destination, galaxy);
+        : departure?.galaxySystem ?? _knownPosition(fromName, galaxy);
+    final to = target?.galaxySystem ?? _knownPosition(destination, galaxy);
     final distance = from == null || to == null ? null : from.distanceTo(to);
     final starClass =
         _knownClass(jump.starClass) ?? _knownClass(target?.starClass);
     final nextPosition =
-        _positionOf(next) ?? _knownPosition(next?.system, galaxy);
+        next?.galaxySystem ?? _knownPosition(next?.system, galaxy);
     final nextDistance = to == null || nextPosition == null
         ? null
         : to.distanceTo(nextPosition);
@@ -130,6 +131,9 @@ class HyperspaceLeg {
 
   /// Identifies the target even when it has been renamed or has a namesake.
   final int? destinationAddress;
+  final String? _destinationAddressKey;
+  String? get destinationAddressKey =>
+      _destinationAddressKey ?? destinationAddress?.toString();
 
   /// The straight-line distance between the systems, if both positions are known.
   final double? distanceLy;
@@ -171,7 +175,10 @@ class HyperspaceLeg {
     'origin': ?origin,
     'originStarClass': ?originStarClass,
     'destination': destination,
-    'destinationAddress': ?systemAddressJson(destinationAddress),
+    'destinationAddress': ?systemAddressJson(
+      destinationAddress,
+      _destinationAddressKey,
+    ),
     'distanceLy': ?distanceLy,
     'starClass': ?starClass,
     if (taxi) 'taxi': true,
@@ -194,6 +201,7 @@ class HyperspaceLeg {
     final distance = json['distanceLy'];
     final nextDistance = json['nextDistanceLy'];
     final itinerary = json['itinerary'];
+    final address = json['destinationAddress'];
     return HyperspaceLeg(
       startedAt: startedAt,
       origin: json['origin'] is String ? json['origin'] as String : null,
@@ -201,7 +209,8 @@ class HyperspaceLeg {
           ? json['originStarClass'] as String
           : null,
       destination: json['destination'] as String,
-      destinationAddress: parseSystemAddress(json['destinationAddress']),
+      destinationAddress: parseSystemAddress(address),
+      destinationAddressKey: address is String ? address : null,
       distanceLy: distance is num && distance.isFinite
           ? distance.toDouble()
           : null,
@@ -225,11 +234,6 @@ class HyperspaceLeg {
           ? json['nextScoopable'] as bool
           : null,
     );
-  }
-
-  static GalaxySystem? _positionOf(final RouteStop? stop) {
-    if (stop == null || !stop.hasPosition) return null;
-    return GalaxySystem(name: stop.system, x: stop.x!, y: stop.y!, z: stop.z!);
   }
 
   static GalaxySystem? _knownPosition(
