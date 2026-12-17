@@ -1524,6 +1524,7 @@ void main() {
   testWidgets('Nav/System opens scrollable body details over the map', (
     tester,
   ) async {
+    final arrival = {...starScan, 'WasDiscovered': false, 'WasMapped': false};
     final scan = {
       ...planetScan,
       'PlanetClass': 'High metal content body',
@@ -1540,6 +1541,7 @@ void main() {
     };
     final tracker = SurveyTracker()
       ..apply(jump)
+      ..apply(arrival)
       ..apply(scan)
       ..apply({
         'event': 'FSSBodySignals',
@@ -1559,7 +1561,7 @@ void main() {
       name: 'Colonia',
       bodyCount: 32,
       edsm: EdsmStatus.ok,
-      bodies: [SystemBody.fromScan(starScan)!, planet],
+      bodies: [SystemBody.fromScan(arrival)!, planet],
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -1657,6 +1659,9 @@ void main() {
     expect(tester.getRect(planetIcon), planetRect);
 
     await _tapBody(tester, find.byKey(const ValueKey('orbit-body-star-0')));
+    expect(find.text('Arrival star · First discovered by you'), findsOneWidget);
+    expect(find.textContaining('First to map'), findsNothing);
+    expect(find.text('Scan + efficient mapping'), findsNothing);
     expect(find.text('Absolute magnitude'), findsOneWidget);
     expect(find.text('2.45'), findsOneWidget);
     expect(find.text('BIOLOGICAL SIGNALS'), findsNothing);

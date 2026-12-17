@@ -631,8 +631,10 @@ class _BodyCardState extends State<_BodyCard> {
     final status = [
       if (b.isMainStar) tr('Arrival star'),
       if (b.wasDiscovered == false) tr('First discovered by you'),
-      if (survey?.mapped == true) tr('Mapped'),
-      if (survey?.wasMapped == false) tr('First to map'),
+      if (b.kind == BodyKind.planet) ...[
+        if (survey?.mapped == true) tr('Mapped'),
+        if (survey?.wasMapped == false) tr('First to map'),
+      ],
     ];
     return [
       if (b.subType case final type?)
