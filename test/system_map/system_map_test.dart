@@ -10,6 +10,7 @@ import 'package:edna/network/response_cache.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/system_map_page.dart';
+import 'package:edna/system_map/body_details.dart' show bodyTypeLabel;
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/body_tree.dart';
@@ -125,6 +126,22 @@ List<Rect> _orbitSegments(final WidgetTester tester, final Finder diagram) {
 }
 
 void main() {
+  test('journal and EDSM planet classes share display names', () {
+    for (final (journal, label) in [
+      ('Earthlike body', 'Earth-like world'),
+      ('Metal rich body', 'Metal-rich body'),
+      ('Rocky ice body', 'Rocky ice world'),
+      ('Rocky Ice world', 'Rocky ice world'),
+      for (final c in ['I', 'II', 'III', 'IV', 'V'])
+        ('Sudarsky class $c gas giant', 'Class $c gas giant'),
+    ]) {
+      expect(bodyTypeLabel(journal), label);
+      expect(bodyTypeLabel(label), label);
+    }
+    expect(bodyTypeLabel('Rocky body'), 'Rocky body');
+    expect(bodyTypeLabel('F (White) Star'), 'F (White) Star');
+  });
+
   test('journal scans become bodies in the units of the game', () {
     final star = SystemBody.fromScan(starScan)!;
     expect(star.kind, BodyKind.star);
@@ -1570,6 +1587,7 @@ void main() {
     expect(frame.right, BorderSide.none);
     expect(tester.getRect(planetIcon), planetRect);
     expect(find.text('Colonia 1'), findsOneWidget);
+    expect(find.text('High metal content world'), findsOneWidget);
     expect(find.text('Gravity'), findsOneWidget);
     expect(find.text('Iron'), findsOneWidget);
     expect(find.text('ATMOSPHERIC COMPOSITION'), findsOneWidget);

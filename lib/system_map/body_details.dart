@@ -14,6 +14,39 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+final _gasGiantClass = RegExp(
+  r'^(?:Sudarsky class|Class) (I{1,3}|IV|V) gas giant$',
+);
+
+/// Show the same planet class before and after a scan replaces EDSM data.
+/// Keep the journal's PlanetClass intact for classification and prediction.
+String bodyTypeLabel(String type) {
+  final gasClass = _gasGiantClass.firstMatch(type)?[1];
+  if (gasClass != null) {
+    return tr('Class {class} gas giant', {'class': gasClass});
+  }
+  return switch (type.toLowerCase()) {
+    'earthlike body' || 'earth-like world' => tr('Earth-like world'),
+    'high metal content body' ||
+    'high metal content world' => tr('High metal content world'),
+    'metal rich body' || 'metal-rich body' => tr('Metal-rich body'),
+    'rocky ice body' || 'rocky ice world' => tr('Rocky ice world'),
+    'rocky body' => tr('Rocky body'),
+    'icy body' => tr('Icy body'),
+    'water giant' => tr('Water giant'),
+    'helium gas giant' => tr('Helium gas giant'),
+    'helium rich gas giant' ||
+    'helium-rich gas giant' => tr('Helium-rich gas giant'),
+    'gas giant with ammonia based life' ||
+    'gas giant with ammonia-based life' => tr(
+      'Gas giant with ammonia-based life',
+    ),
+    'gas giant with water based life' ||
+    'gas giant with water-based life' => tr('Gas giant with water-based life'),
+    _ => tr(type),
+  };
+}
+
 typedef BodySelection = ({
   SystemBody body,
   BodyRing? ring,
@@ -605,7 +638,7 @@ class _BodyCardState extends State<_BodyCard> {
     ];
     return [
       if (b.subType case final type?)
-        Text(tr(type), style: theme.textTheme.bodyMedium),
+        Text(bodyTypeLabel(type), style: theme.textTheme.bodyMedium),
       if (status.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 5),

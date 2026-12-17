@@ -943,7 +943,7 @@ List<Widget> _interestingRows(
       (
         body: body,
         name: system.shortBodyName(body),
-        type: body.subType ?? '',
+        type: bodyTypeLabel(body.subType ?? ''),
         details: detailsFor(body),
         tags: surveyTags(body, detailsFor(body)),
         value: switch (body.star ? body.scanValue : body.valueWhenMapped) {

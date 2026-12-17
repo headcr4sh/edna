@@ -1087,6 +1087,24 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
+    testWidgets('journal planets use the same labels in rows and details', (
+      tester,
+    ) async {
+      final survey = surveyed().survey;
+      expect(
+        survey.bodies.firstWhere((b) => b.id == 1).subType,
+        'Earthlike body',
+      );
+      await show(tester, survey, size: const Size(1440, 900));
+      await tester.pumpAndSettle();
+      expect(find.text('Earthlike body'), findsNothing);
+      await tester.tap(find.text('Earth-like world'));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('Earth-like world'), findsNWidgets(2));
+      expect(find.text('Earthlike body'), findsNothing);
+    });
+
     testWidgets('scan status stays beside the progress circles', (
       tester,
     ) async {
@@ -3056,6 +3074,9 @@ void main() {
       );
       await show(tester, t.survey);
       expect(find.text('VSS-Scan unvollständig'), findsOneWidget);
+      t.apply(scan(1, '$_sys 1', planet: 'Earthlike body'));
+      await show(tester, t.survey);
+      expect(find.text('Erdähnliche Welt'), findsOneWidget);
     });
   });
 }
