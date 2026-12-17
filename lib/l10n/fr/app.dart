@@ -183,7 +183,6 @@ const Map<String, String> frApp = {
   'Not mapped': 'Non cartographié',
   'Rings and belts': 'Anneaux et ceintures',
   'Belt': 'Ceinture',
-  '{value} Moon masses': '{value} masses lunaires',
   'Width': 'Largeur',
   'Known clusters ({count})': 'Amas connus ({count})',
   'Cluster {number}': 'Amas {number}',

@@ -188,7 +188,6 @@ const Map<String, String> esApp = {
   'Not mapped': 'Sin cartografiar',
   'Rings and belts': 'Anillos y cinturones',
   'Belt': 'Cinturón',
-  '{value} Moon masses': '{value} masas lunares',
   'Width': 'Anchura',
   'Known clusters ({count})': 'Cúmulos conocidos ({count})',
   'Cluster {number}': 'Cúmulo {number}',

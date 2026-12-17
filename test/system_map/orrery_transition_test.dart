@@ -327,7 +327,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.text(belt.name), findsOneWidget);
-    expect(find.text('1.1518 Moon masses'), findsOneWidget);
+    expect(find.text('84,632,000,000,000 Mt'), findsOneWidget);
     expect(find.text('1,162,080 km'), findsOneWidget);
     expect(find.text('Cluster 1'), findsOneWidget);
     expect(find.text('3,897.4081 ls'), findsOneWidget);

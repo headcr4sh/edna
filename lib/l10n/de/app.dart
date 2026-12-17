@@ -180,7 +180,6 @@ const Map<String, String> deApp = {
   'Not mapped': 'Nicht kartiert',
   'Rings and belts': 'Ringe und Gürtel',
   'Belt': 'Gürtel',
-  '{value} Moon masses': '{value} Mondmassen',
   'Width': 'Breite',
   'Known clusters ({count})': 'Bekannte Cluster ({count})',
   'Cluster {number}': 'Cluster {number}',

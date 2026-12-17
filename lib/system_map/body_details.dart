@@ -673,7 +673,8 @@ class _BodyCardState extends State<_BodyCard> {
           facts: [
             if (survey.geo > 0)
               (tr('Detected signals'), formatNumber(survey.geo)),
-            if (b.volcanism case final value?) (tr('Volcanism'), tr(value)),
+            if (b.volcanism case final value?)
+              (tr('Volcanism'), _volcanismLabel(value)),
             if (survey.geologicalFeatures.isNotEmpty)
               (
                 tr('Codex logged'),
@@ -717,19 +718,11 @@ class _BodyCardState extends State<_BodyCard> {
   }
 }
 
-const _moonMassMt = 7.348e13;
-
 List<(String, String)> _ringFacts(BodyRing ring) => [
   if (ring.type case final type?) (tr('Type'), tr(type)),
   if (ring.mapped case final mapped?)
     (tr('Mapping status'), mapped ? tr('Mapped') : tr('Not mapped')),
-  if (ring.massMt case final mass?)
-    (
-      tr('Mass'),
-      ring.isBelt
-          ? tr('{value} Moon masses', {'value': _number(mass / _moonMassMt)})
-          : '${_number(mass)} Mt',
-    ),
+  if (ring.massMt case final mass?) (tr('Mass'), '${_number(mass)} Mt'),
   if (ring.innerRadiusKm case final radius?)
     (tr('Inner radius'), '${_number(radius)} km'),
   if (ring.outerRadiusKm case final radius?)
@@ -821,9 +814,13 @@ List<(String, String)> _physicalFacts(
     (tr('Pressure'), '${_number(value, digits: 6)} atm'),
   if (b.atmosphere case final value?)
     if (value != 'No atmosphere' || b.atmosphereComposition.isEmpty)
-      (tr('Atmosphere'), tr(value)),
+      (
+        tr('Atmosphere'),
+        value == 'No atmosphere' ? tr(value) : tr(_propertyName(value)),
+      ),
   if (showVolcanism)
-    if (b.volcanism case final value?) (tr('Volcanism'), tr(value)),
+    if (b.volcanism case final value?)
+      (tr('Volcanism'), _volcanismLabel(value)),
   if (b.terraformState case final value?) (tr('Terraforming'), tr(value)),
   if (b.landable case final value?) (tr('Landable'), _yesNo(value)),
   if (b.reserveLevel case final value?)
@@ -874,8 +871,19 @@ String _constituentLabel(final String name) => switch (name.toLowerCase()) {
   'ice' => tr('Ice'),
   'metal' => tr('Metal'),
   'rock' => tr('Rock'),
-  _ => tr(_capitalize(name)),
+  _ => tr(_propertyName(name)),
 };
+
+final _propertyWordBoundary = RegExp(r'\s+|(?<=[a-z])(?=[A-Z])');
+final _volcanismSuffix = RegExp(r' volcanism$', caseSensitive: false);
+
+String _propertyName(final String value) =>
+    value.trim().split(_propertyWordBoundary).map(_capitalize).join(' ');
+
+String _volcanismLabel(final String value) {
+  final type = _propertyName(value).replaceFirst(_volcanismSuffix, '');
+  return type == 'No' ? tr('None') : tr(type);
+}
 
 String _reserveLabel(final String value) => switch (value) {
   'Pristine' => tr('Pristine'),

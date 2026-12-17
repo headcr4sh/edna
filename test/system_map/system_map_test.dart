@@ -1611,6 +1611,7 @@ void main() {
     expect(find.text('Gravity'), findsOneWidget);
     expect(find.text('Iron'), findsOneWidget);
     expect(find.text('ATMOSPHERIC COMPOSITION'), findsOneWidget);
+    expect(find.text('Carbon Dioxide'), findsOneWidget);
     expect(find.text('Scan + efficient mapping'), findsOneWidget);
     expect(find.text('Formula by MattG'), findsNothing);
     expect(find.text('BIOLOGICAL SIGNALS'), findsOneWidget);
@@ -1623,6 +1624,7 @@ void main() {
     expect(find.text('Detected signals'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
     expect(find.text('Volcanism'), findsOneWidget);
+    expect(find.text('Major Silicate Vapour Geysers'), findsOneWidget);
     expect(find.text('Water Fumarole'), findsOneWidget);
     final firstDiscovery = estimateScanValue(planet, firstDiscovered: true)!;
     expect(find.text('≈ ${formatCredits(firstDiscovery)}'), findsOneWidget);
@@ -1698,7 +1700,16 @@ void main() {
           body: SystemMapView(
             map: SystemMap(
               name: 'Colonia',
-              bodies: [SystemBody.fromScan(planetScan)!],
+              bodies: [
+                SystemBody.fromScan({
+                  ...planetScan,
+                  'AtmosphereType': 'CarbonDioxideRich',
+                  'AtmosphereComposition': [
+                    {'Name': 'SulphurDioxide', 'Percent': 0.7},
+                    {'Name': 'CarbonDioxide', 'Percent': 99.3},
+                  ],
+                })!,
+              ],
             ),
           ),
         ),
@@ -1709,6 +1720,17 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
     expect(tester.getRect(details), const Rect.fromLTRB(0, 10, 360, 390));
     expect(find.text('Colonia 1'), findsOneWidget);
+    expect(find.text('Carbon Dioxide Rich'), findsOneWidget);
+    expect(find.text('Major Silicate Vapour Geysers'), findsOneWidget);
+    for (final (label, amount) in [
+      ('Carbon Dioxide', '99.3%'),
+      ('Sulphur Dioxide', '0.7%'),
+    ]) {
+      expect(
+        tester.getTopLeft(find.text(label)).dy,
+        tester.getTopLeft(find.text(amount)).dy,
+      );
+    }
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(details, findsNothing);

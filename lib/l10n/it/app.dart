@@ -182,7 +182,6 @@ const Map<String, String> itApp = {
   'Not mapped': 'Non mappato',
   'Rings and belts': 'Anelli e fasce',
   'Belt': 'Fascia',
-  '{value} Moon masses': '{value} masse lunari',
   'Width': 'Larghezza',
   'Known clusters ({count})': 'Ammassi noti ({count})',
   'Cluster {number}': 'Ammasso {number}',
