@@ -82,6 +82,8 @@ const _telemetryMetricsKey = 'telemetry.metrics';
 const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _displayRememberedKey = 'network.rememberedDisplay';
+const _lastPageKey = 'navigation.lastPage';
+const _contentMaximizedKey = 'navigation.contentMaximized';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
@@ -149,6 +151,8 @@ const settingsPreferenceKeys = {
   _hudSchemeKey,
   _hudRememberedKey,
   _displayRememberedKey,
+  _lastPageKey,
+  _contentMaximizedKey,
   _feedNoToastKey,
   _feedHiddenKey,
   _galaxyLayersKey,
@@ -814,6 +818,24 @@ class EdnaAppSettings with ChangeNotifier {
           ? _preferences.remove(_displayRememberedKey)
           : _preferences.setString(_displayRememberedKey, value),
     );
+  }
+
+  // Navigation belongs to this device. Save it without notifying the
+  // settings listeners, which would reconfigure unrelated services.
+  String? get lastPage =>
+      _isInitialized ? _preferences.getString(_lastPageKey) : null;
+
+  set lastPage(String page) {
+    if (!_isInitialized || page == lastPage) return;
+    unawaited(_preferences.setString(_lastPageKey, page));
+  }
+
+  bool get contentMaximized =>
+      _isInitialized && _preferences.getBool(_contentMaximizedKey) == true;
+
+  set contentMaximized(bool maximized) {
+    if (!_isInitialized || maximized == contentMaximized) return;
+    unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
   }
 
   /// Whether a server instance lets AI assistants on this computer read the

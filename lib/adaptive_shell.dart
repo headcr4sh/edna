@@ -1,7 +1,11 @@
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/hostile/hostile_alert.dart' show HostileAlert;
 import 'package:edna/feed/feed_toasts.dart';
+import 'package:edna/l10n/tr.dart' show tr;
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/widgets/hud_navigation.dart' show HudStaggerScope;
+import 'package:edna/window/fullscreen.dart' show FullscreenKey;
+import 'package:edna/window/fullscreen_button.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The width from which the navigation is shown next to the page instead of
@@ -9,15 +13,16 @@ import 'package:material_ui/material_ui.dart';
 /// narrow windows keep the drawer.
 const double permanentNavigationWidth = 900;
 
-/// A page with its navigation: a [drawer] on narrow screens, a permanent side
+/// A page with its navigation: a drawer on narrow screens, a permanent side
 /// panel on wide ones; neither without [navigation], see `ClientDisplay`.
 ///
 /// The [navigation] widget is used for both, so closing the drawer from inside
 /// of it must tolerate there being none, see `Scaffold.maybeOf`.
-class AdaptiveShell extends StatelessWidget {
+class AdaptiveShell extends StatefulWidget {
   const AdaptiveShell({
     super.key,
-    required this.appBar,
+    required this.title,
+    this.actions = const [],
     required this.body,
     this.navigation,
     this.navigationWidth = 320,
@@ -29,7 +34,8 @@ class AdaptiveShell extends StatelessWidget {
   /// a hologram, see [HoloReveal].
   final Object? pageKey;
 
-  final PreferredSizeWidget appBar;
+  final Widget title;
+  final List<Widget> actions;
   final Widget body;
   final Widget? navigation;
   final double navigationWidth;
@@ -38,8 +44,19 @@ class AdaptiveShell extends StatelessWidget {
   final Widget? bottomNavigationBar;
 
   @override
+  State<AdaptiveShell> createState() => _AdaptiveShellState();
+}
+
+class _AdaptiveShellState extends State<AdaptiveShell> {
+  bool _maximized = EdnaAppSettings().contentMaximized;
+
+  void _toggleNavigation() {
+    setState(() => _maximized = !_maximized);
+    EdnaAppSettings().contentMaximized = _maximized;
+  }
+
+  @override
   Widget build(final BuildContext context) {
-    // The news of the feed shows over every page, see `FeedToasts`.
     final size = MediaQuery.sizeOf(context);
     // Linux lays out the first frame in a hidden view of 1×1 px, before the
     // window has its size: nothing fits there, so nothing is drawn.
@@ -47,30 +64,37 @@ class AdaptiveShell extends StatelessWidget {
         size.height < kMinInteractiveDimension) {
       return const SizedBox.shrink();
     }
-    // So does the warning of hostile commanders nearby, see `HostileAlert`.
-    final body = HostileAlert(
-      child: FeedToasts(
-        child: HoloReveal(key: ValueKey(pageKey), child: this.body),
+    final navigation = widget.navigation;
+    final bottom = widget.bottomNavigationBar;
+    final canMaximize = navigation != null || bottom != null;
+    final wide = size.width >= permanentNavigationWidth;
+    final appBar = HudAppBar(
+      child: AppBar(
+        title: widget.title,
+        actions: [
+          ...widget.actions,
+          if (widget.actions.isNotEmpty &&
+              (canMaximize || FullscreenKey.toggleSupported))
+            const HudVerticalRule(),
+          if (canMaximize)
+            IconButton(
+              key: const ValueKey('maximize-content-button'),
+              icon: Icon(
+                _maximized ? Icons.close_fullscreen : Icons.open_in_full,
+              ),
+              tooltip: _maximized
+                  ? tr('Restore navigation')
+                  : tr('Maximize content'),
+              onPressed: _toggleNavigation,
+            ),
+          const FullscreenButton(),
+        ],
       ),
     );
-    final appBar = HudAppBar(child: this.appBar);
-    final navigation = this.navigation;
-    final wide = size.width >= permanentNavigationWidth;
-    if (!wide) {
-      return Scaffold(
-        appBar: appBar,
-        body: body,
-        drawer: navigation,
-        bottomNavigationBar: bottomNavigationBar,
-      );
-    }
-    return Row(
-      children: [
-        if (navigation != null)
-          SizedBox(
-            width: navigationWidth,
-            // A drawer slides over the page and has rounded edges for it; a
-            // panel which is always there is flat and sits flush.
+    final side = wide && navigation != null
+        ? SizedBox(
+            width: widget.navigationWidth,
+            // A permanent panel sits flush against the page.
             child: Theme(
               data: Theme.of(context).copyWith(
                 drawerTheme: const DrawerThemeData(
@@ -81,21 +105,54 @@ class AdaptiveShell extends StatelessWidget {
                   elevation: 0,
                 ),
               ),
-              // Always there: its entries do not slide in on every page.
               child: HudStaggerScope(enabled: false, child: navigation),
             ),
-          ),
-        // Keyed, so that the page keeps its state - and its snack bars - when
-        // the navigation comes or goes.
-        Expanded(
-          key: const ValueKey('page'),
-          child: Scaffold(
-            appBar: appBar,
-            body: body,
-            bottomNavigationBar: bottomNavigationBar,
-          ),
+          )
+        : null;
+
+    // Reveal both bars on the same timeline. The panels keep their natural
+    // thickness while the page takes up the space they vacate.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: _maximized ? 0.0 : 1.0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 280),
+      curve: Curves.easeInOutCubic,
+      child: HostileAlert(
+        child: FeedToasts(
+          child: HoloReveal(key: ValueKey(widget.pageKey), child: widget.body),
         ),
-      ],
+      ),
+      builder: (context, visible, body) => Row(
+        children: [
+          if (side != null && visible > 0)
+            ClipRect(
+              child: Align(
+                alignment: Alignment.centerRight,
+                widthFactor: visible,
+                child: side,
+              ),
+            ),
+          // Keep the page and its state mounted throughout the transition.
+          Expanded(
+            key: const ValueKey('page'),
+            child: Scaffold(
+              appBar: appBar,
+              body: body,
+              drawer: wide || _maximized ? null : navigation,
+              bottomNavigationBar: bottom != null && visible > 0
+                  ? ClipRect(
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        heightFactor: visible,
+                        child: bottom,
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

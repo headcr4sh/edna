@@ -1,3 +1,4 @@
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
@@ -287,9 +288,21 @@ Widget? subNavigationBar({
 class SectionMemory {
   final Map<NavSection, String> _last = {};
 
+  /// Resume a navigation page, never a temporary notice or a removed page.
+  String restore() {
+    final id = navPageId(EdnaAppSettings().lastPage ?? 'ship_controls');
+    final section = navSectionOf(id);
+    if (section == null) return 'ship_controls';
+    _last[section] = id;
+    return id;
+  }
+
   void remember(final String page) {
     final section = navSectionOf(page);
-    if (section != null) _last[section] = navPageId(page);
+    if (section == null) return;
+    final id = navPageId(page);
+    _last[section] = id;
+    EdnaAppSettings().lastPage = id;
   }
 
   /// The page to open for [section]: the last one there, else its first.

@@ -58,7 +58,6 @@ import 'package:edna/widgets/update_banner.dart' show UpdateBanner;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
-import 'package:edna/window/fullscreen_button.dart';
 import 'package:edna/window/window_state.dart' show desktopWindow;
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart' show ServerStatus;
@@ -156,7 +155,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     _startingPage: () => const _StartingPage(),
   };
 
-  String _currentPage = 'ship_controls';
+  late String _currentPage;
 
   /// The last page of each section of the navigation, see [SectionMemory].
   final SectionMemory _sectionMemory = SectionMemory();
@@ -842,6 +841,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     pageRequest.addListener(_onPageRequest);
     clientDisplay.addListener(_onClientDisplay);
     serverDisplay.addListener(_rememberDisplay);
+    _currentPage = navPageId(
+      clientDisplay.value.constrain(_sectionMemory.restore(), _sectionMemory),
+    );
     // A page asked for before the app was built (`edna --page`).
     _onPageRequest();
     if (FullscreenKey.supported) {
@@ -868,42 +870,38 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final child = Builder(
       builder: (context) => AdaptiveShell(
         pageKey: _effectivePage(_currentPage),
-        appBar: AppBar(
-          title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
-          actions: [
-            IconButton(
-              key: const ValueKey('info-button'),
-              icon: const Icon(Icons.info_outline),
-              tooltip: tr('Status & information'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => InfoScreen(
-                    connectionLine: EdnaAppSettings().mode == EdnaAppMode.client
-                        ? describeServerLink
-                        : null,
-                    webAddresses: EdnaAppSettings().mode == EdnaAppMode.server
-                        ? () => WebsocketServer().webAddresses
-                        : null,
-                  ),
+        title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
+        actions: [
+          IconButton(
+            key: const ValueKey('info-button'),
+            icon: const Icon(Icons.info_outline),
+            tooltip: tr('Status & information'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => InfoScreen(
+                  connectionLine: EdnaAppSettings().mode == EdnaAppMode.client
+                      ? describeServerLink
+                      : null,
+                  webAddresses: EdnaAppSettings().mode == EdnaAppMode.server
+                      ? () => WebsocketServer().webAddresses
+                      : null,
                 ),
               ),
             ),
-            IconButton(
-              key: const ValueKey('preferences-button'),
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: tr('Preferences'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) =>
-                      SettingsPage(onReset: _resetEventSource),
-                ),
+          ),
+          IconButton(
+            key: const ValueKey('preferences-button'),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: tr('Preferences'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => SettingsPage(onReset: _resetEventSource),
               ),
             ),
-            const FullscreenButton(),
-          ],
-        ),
+          ),
+        ],
         body: Column(
           children: [
             // A newer version, told once, see `ClientVersions`.

@@ -16,6 +16,8 @@ const Map<String, String> deApp = {
   'Status & information': 'Status & Informationen',
   'Fullscreen': 'Vollbild',
   'Exit fullscreen': 'Vollbild beenden',
+  'Maximize content': 'Inhalt maximieren',
+  'Restore navigation': 'Navigation einblenden',
   'Page Not Found': 'Seite nicht gefunden',
   'Ship Controls': 'Schiffssteuerung',
   'Systems & Flight Controls': 'Systeme & Flugsteuerung',

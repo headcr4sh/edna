@@ -367,15 +367,21 @@ class HudTabBar extends StatelessWidget {
                     final width = constraints.maxWidth / tabs.length;
                     return Stack(
                       children: [
-                        AnimatedPositioned(
+                        // Animate selection in tab units so the highlight
+                        // stays aligned as the side panel slides in or out.
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(end: selected.toDouble()),
                           duration: animate
                               ? const Duration(milliseconds: 280)
                               : Duration.zero,
                           curve: Curves.easeOutCubic,
-                          left: width * selected,
-                          width: width,
-                          top: 0,
-                          bottom: 0,
+                          builder: (context, index, child) => Positioned(
+                            left: width * index,
+                            width: width,
+                            top: 0,
+                            bottom: 0,
+                            child: child!,
+                          ),
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(4, 7, 4, 5),
                             child: DecoratedBox(

@@ -16,6 +16,8 @@ const Map<String, String> frApp = {
   'Status & information': 'État et informations',
   'Fullscreen': 'Plein écran',
   'Exit fullscreen': 'Quitter le plein écran',
+  'Maximize content': 'Agrandir le contenu',
+  'Restore navigation': 'Afficher la navigation',
   'Page Not Found': 'Page introuvable',
   'Ship Controls': 'Commandes du vaisseau',
   'Systems & Flight Controls': 'Systèmes et commandes de vol',

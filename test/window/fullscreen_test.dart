@@ -1,3 +1,4 @@
+import 'package:edna/adaptive_shell.dart';
 import 'package:edna/theme/hud_fx.dart' show HudFx, HudVerticalRule;
 import 'package:edna/window/fullscreen.dart';
 import 'package:edna/window/fullscreen_button.dart';
@@ -99,22 +100,22 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('a rule sets the button apart, and moves only when the HUD may', (
+  testWidgets('one rule separates settings from both view controls', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    Widget bar() => MaterialApp(
-      home: Scaffold(
-        appBar: AppBar(
-          actions: const [
-            IconButton(
-              key: ValueKey('settings'),
-              icon: Icon(Icons.settings),
-              onPressed: null,
-            ),
-            FullscreenButton(),
-          ],
-        ),
+    Widget bar() => const MaterialApp(
+      home: AdaptiveShell(
+        title: Text('Title'),
+        body: SizedBox(),
+        navigation: Drawer(),
+        actions: [
+          IconButton(
+            key: ValueKey('settings'),
+            icon: Icon(Icons.settings),
+            onPressed: null,
+          ),
+        ],
       ),
     );
     await tester.pumpWidget(bar());
@@ -122,13 +123,17 @@ void main() {
     expect(rule, findsOneWidget);
     // Between the buttons, with room on both sides.
     final settings = tester.getRect(find.byKey(const ValueKey('settings')));
-    final button = tester.getRect(
+    final maximize = tester.getRect(
+      find.byKey(const ValueKey('maximize-content-button')),
+    );
+    final fullscreen = tester.getRect(
       find.byKey(const ValueKey('fullscreen-button')),
     );
     final between = tester.getRect(rule);
     expect(between.left, greaterThanOrEqualTo(settings.right));
-    expect(button.left, greaterThanOrEqualTo(between.right));
-    expect(button.left - settings.right, greaterThanOrEqualTo(16));
+    expect(maximize.left, greaterThanOrEqualTo(between.right));
+    expect(maximize.left - settings.right, greaterThanOrEqualTo(16));
+    expect(fullscreen.left, greaterThanOrEqualTo(maximize.right));
     // Still: nothing left to settle.
     expect(tester.hasRunningAnimations, isFalse);
 

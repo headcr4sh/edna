@@ -2,7 +2,6 @@ import 'package:edna/l10n/dates.dart' show timeDisplay;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
-import 'package:edna/window/fullscreen_button.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -291,7 +290,7 @@ const _needsGame = {
 };
 
 class _WebShellState extends State<WebShell> {
-  String _selected = 'ship_controls';
+  late String _selected;
 
   /// The page the visitor was on when it stopped being viewable and which they
   /// have not left since: it is shown again when it is back, see [_check].
@@ -350,7 +349,7 @@ class _WebShellState extends State<WebShell> {
     serverDisplay.addListener(_rememberDisplay);
     // Pinned as remembered from the start, see `main`.
     _selected = navPageId(
-      clientDisplay.value.constrain(_selected, _sectionMemory),
+      clientDisplay.value.constrain(_sectionMemory.restore(), _sectionMemory),
     );
     // Follows the browser in and out of fullscreen, see `FullscreenButton`.
     FullscreenKey.install();
@@ -362,7 +361,7 @@ class _WebShellState extends State<WebShell> {
     if (page == null || !mounted) return;
     pageRequest.value = null;
     // A browser pinned by its server stays where it was pinned.
-    if (clientDisplay.value.allows(page)) setState(() => _selected = page);
+    if (clientDisplay.value.allows(page)) _select(page);
   }
 
   /// What this browser shows changed, see [ClientDisplay]: it goes there and
@@ -614,37 +613,34 @@ class _WebShellState extends State<WebShell> {
       final gone = !running && _needsGame.contains(_selected);
       return AdaptiveShell(
         pageKey: page.id,
-        appBar: AppBar(
-          title: EdnaAppBarTitle(page: page.id),
-          actions: [
-            IconButton(
-              key: const ValueKey('info-button'),
-              icon: const Icon(Icons.info_outline),
-              tooltip: tr('Status & information'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => InfoScreen(
-                    connectionLine: () =>
-                        widget.connection.message ?? tr('Connected'),
-                  ),
+        title: EdnaAppBarTitle(page: page.id),
+        actions: [
+          IconButton(
+            key: const ValueKey('info-button'),
+            icon: const Icon(Icons.info_outline),
+            tooltip: tr('Status & information'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => InfoScreen(
+                  connectionLine: () =>
+                      widget.connection.message ?? tr('Connected'),
                 ),
               ),
             ),
-            IconButton(
-              key: const ValueKey('preferences-button'),
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: tr('Preferences'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => SettingsPage(browser: widget.connection),
-                ),
+          ),
+          IconButton(
+            key: const ValueKey('preferences-button'),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: tr('Preferences'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SettingsPage(browser: widget.connection),
               ),
             ),
-            const FullscreenButton(),
-          ],
-        ),
+          ),
+        ],
         bottomNavigationBar: display.showsPages
             ? subNavigationBar(
                 currentPage: _selected,

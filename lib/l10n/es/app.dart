@@ -18,6 +18,8 @@ const Map<String, String> esApp = {
   'Status & information': 'Estado e información',
   'Fullscreen': 'Pantalla completa',
   'Exit fullscreen': 'Salir de pantalla completa',
+  'Maximize content': 'Maximizar contenido',
+  'Restore navigation': 'Mostrar navegación',
   'Page Not Found': 'Página no encontrada',
   'Ship Controls': 'Controles de la nave',
   'Systems & Flight Controls': 'Sistemas y controles de vuelo',
