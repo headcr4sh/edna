@@ -9,6 +9,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:edna/galaxy_map/spansh_star_class.dart' show spanshStarName;
 import 'package:edna/galaxy_map/system_address.dart';
 
 const double _metresPerKm = 1000;
@@ -446,7 +447,10 @@ final class SystemBody {
       parents: BodyParent.listFrom(json['Parents']),
       distanceLs: distance,
       isMainStar: isStar && distance == 0,
-      spectralClass: isStar ? '$starType${json['Subclass'] ?? ''}' : null,
+      // The spectral class of an M_RedGiant with subclass 4 is M4.
+      spectralClass: isStar
+          ? '${starType.split('_').first}${json['Subclass'] ?? ''}'
+          : null,
       luminosity: _asString(json['Luminosity']),
       ageMillionYears: _num(json['Age_MY']),
       solarMasses: _num(json['StellarMass']),
@@ -948,40 +952,9 @@ List<BodyRing> _mergeRings(
   return rings.values.toList();
 }
 
-/// The journal names a star by its spectral letters (`F`, `M`, `TTS`,
-/// `H`, `N` ...), EDSM by a description; this gives the former a description.
-/// The display name of a stellar class as reported in the journal.
+/// Use the same class descriptions as the catalogue for journal scans.
 String starClassName(final String type) => switch (type) {
-  'O' => 'O (Blue-White) Star',
-  'B' => 'B (Blue-White) Star',
-  'A' => 'A (Blue-White) Star',
-  'F' => 'F (White) Star',
-  'G' => 'G (White-Yellow) Star',
-  'K' => 'K (Yellow-Orange) Star',
-  'M' => 'M (Red dwarf) Star',
-  'L' => 'L (Brown dwarf) Star',
-  'T' => 'T (Brown dwarf) Star',
-  'Y' => 'Y (Brown dwarf) Star',
-  'TTS' => 'T Tauri Star',
-  'AeBe' => 'Herbig Ae/Be Star',
-  'W' || 'WN' || 'WNC' || 'WC' || 'WO' => 'Wolf-Rayet Star',
-  'N' => 'Neutron Star',
-  'H' => 'Black Hole',
-  'SupermassiveBlackHole' => 'Supermassive Black Hole',
-  'D' ||
-  'DA' ||
-  'DAB' ||
-  'DAO' ||
-  'DAZ' ||
-  'DAV' ||
-  'DB' ||
-  'DBZ' ||
-  'DBV' ||
-  'DO' ||
-  'DOV' ||
-  'DQ' ||
-  'DC' ||
-  'DCV' ||
-  'DX' => 'White Dwarf ($type) Star',
-  _ => type.startsWith('C') ? 'Carbon Star ($type)' : '$type Star',
+  'DAO' || 'DO' || 'DOV' || 'DX' => 'White Dwarf ($type) Star',
+  _ when type.startsWith('C') => 'Carbon Star ($type)',
+  _ => spanshStarName(type) ?? '$type Star',
 };

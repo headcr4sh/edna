@@ -3,6 +3,11 @@
 /// planet types here, so only store recognised stellar classes.
 String? spanshStarClass(final Object? mainStar) => _classes[mainStar];
 
+/// The catalogue description for a journal star class, when available.
+String? spanshStarName(final String code) => _names[code];
+
+final _names = {for (final entry in _classes.entries) entry.value: entry.key};
+
 const _classes = {
   'O (Blue-White) Star': 'O',
   'B (Blue-White) Star': 'B',

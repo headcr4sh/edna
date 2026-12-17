@@ -142,6 +142,24 @@ void main() {
     expect(bodyTypeLabel('F (White) Star'), 'F (White) Star');
   });
 
+  test('giant names and spectral classes omit journal qualifiers', () {
+    for (final (code, name) in [
+      ('M_RedGiant', 'M (Red giant) Star'),
+      ('K_OrangeGiant', 'K (Yellow-Orange giant) Star'),
+      ('M_RedSuperGiant', 'M (Red super giant) Star'),
+      ('B_BlueWhiteSuperGiant', 'B (Blue-White super giant) Star'),
+      ('A_BlueWhiteSuperGiant', 'A (Blue-White super giant) Star'),
+      ('F_WhiteSuperGiant', 'F (White super giant) Star'),
+      ('G_WhiteSuperGiant', 'G (White-Yellow super giant) Star'),
+    ]) {
+      final star = SystemBody.fromScan({...starScan, 'StarType': code})!;
+      expect(star.subType, name);
+      expect(star.spectralClass, '${code[0]}4');
+    }
+    final dwarf = SystemBody.fromScan({...starScan, 'StarType': 'DA'})!;
+    expect(dwarf.spectralClass, 'DA4');
+  });
+
   test('journal scans become bodies in the units of the game', () {
     final star = SystemBody.fromScan(starScan)!;
     expect(star.kind, BodyKind.star);

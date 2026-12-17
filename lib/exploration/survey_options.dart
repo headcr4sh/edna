@@ -85,8 +85,7 @@ enum StarInterest {
     for (final entry in _byCode.entries) starClassName(entry.key): entry.value,
   };
 
-  /// EDSM uses the same catalogue descriptions as Spansh for giants and
-  /// carbon stars. Local scans use EDNA's journal descriptions instead.
+  /// Accept journal codes, display names and catalogue aliases such as CN Star.
   static StarInterest? fromSubType(String? name) =>
       _byName[name] ?? _byCode[spanshStarClass(name) ?? name];
 }

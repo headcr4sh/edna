@@ -6,7 +6,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('Spansh main stars use journal classes and map colours', () {
-    for (final code in ['G', 'M', 'T', 'TTS', 'AeBe', 'DA', 'N', 'H']) {
+    for (final code in [
+      'G',
+      'M',
+      'T',
+      'TTS',
+      'AeBe',
+      'DA',
+      'N',
+      'H',
+      'M_RedGiant',
+      'K_OrangeGiant',
+      'WNC',
+      'MS',
+      'S',
+    ]) {
       expect(spanshStarClass(starClassName(code)), code);
     }
     expect(spanshStarClass('M (Red super giant) Star'), 'M_RedSuperGiant');
