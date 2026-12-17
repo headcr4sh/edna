@@ -1,6 +1,6 @@
 # Spansh (spansh.co.uk)
 
-E.D.N.A. asks [Spansh](https://spansh.co.uk) for the nearest services, the best nearby selling prices, where to buy what a construction site needs, the nearest scoopable star and neutron routes. Players can also download a local [star catalogue](#star-catalogue) for the Galaxy Map.
+E.D.N.A. asks [Spansh](https://spansh.co.uk) for the nearest services and colonies, the best nearby selling prices, where to buy what a construction site needs, the nearest scoopable star and neutron routes. Players can also download a local [star catalogue](#star-catalogue) for the Galaxy Map.
 
 ## Registration
 
@@ -15,7 +15,7 @@ Spansh documents the [API](https://docs.spansh.co.uk/api.openapi.json), [nightly
 | Endpoint | For | Code |
 |---|---|---|
 | `POST /api/stations/search` | nearest services, nearby selling prices, where to buy for colonisation (market `supply`, `has_large_pad` / `medium_pads`; checked live 2026-12-10) | `lib/data/direct_fetchers.dart`, `lib/galaxy_map/service_search.dart`, `lib/cargo/nearby_prices.dart` |
-| `POST /api/systems/search` | nearest scoopable star | same |
+| `POST /api/systems/search` | nearest scoopable star; nearest colonies (`is_colonised`, checked live 2026-12-17), in **Find nearest…** and in the **Colonies** layer of the Galaxy Map | same, `lib/galaxy_map/view/map_layers.dart` |
 | `POST /api/route` + `GET /api/results/{job}` | neutron route of the planner | `lib/data/direct_fetchers.dart`, `lib/status/session_storage.dart` |
 | `GET https://downloads.spansh.co.uk/systems*.json.gz` | star catalogue and updates | `lib/galaxy_map/star_catalogue.dart` |
 
@@ -39,6 +39,19 @@ clients ask their server.
   second time: it waits for the first answer (`RemoteData.get`).
 - Searches run when the player opens the search, taps or opens a
   commodity of a construction site, not in the background.
+- The **Colonies** layer asks once per opened map, for the 100 colonies
+  nearest to the commander's system, and only while the layer is on. Jumps
+  do not ask again; the layer names the system it was measured from. An
+  answer of 100 systems is about 650 KB, as Spansh sends bodies and stations
+  along. Colonies across the whole galaxy are not fetched: a search ends at
+  10,000 results, and the populated dump `galaxy_populated.json.gz` is about
+  4.8 GB (2026-12-17).
+- The local star catalogue cannot answer instead: the records of
+  `systems*.json.gz` have no population and no colonisation flag (`id64`,
+  `name`, `coords`, `mainStar`, `needsPermit`, `updateTime`). Not even
+  `galaxy_populated.json.gz` or EDSM's `systemsPopulated.json.gz` (546 MB)
+  carry `is_colonised`; it is a field of the search alone (checked
+  2026-12-17).
 
 ### Ask one thing at a time
 - The API and the static download host have separate limiters (`RateLimiter`, `lib/network/rate_limiter.dart`). Requests to each host start at least one second apart.

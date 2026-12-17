@@ -166,6 +166,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
           _section('${tr('My fleet')} · ${tr('Last known position')}'),
         if (layer == MapLayer.ruins) _section(tr('Xenology')),
         if (layer == MapLayer.giants) _section('Galactic Exploration Catalog'),
+        if (layer == MapLayer.colonies) _section(tr('Colonisation')),
         _row(layer),
       ],
     ],
@@ -177,6 +178,22 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
       tr(
         'Illustrations at GEC and GMP reference systems. Shapes, colours and sizes are estimated from descriptions and nebula types.',
       ),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  );
+
+  Widget _colonyNote() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+    child: Text(
+      widget.layers.coloniesFrom == null
+          ? tr('Colonies need your position.')
+          : tr(
+              'The {count} colonies nearest to {system}, as Spansh knows them. Systems that were populated before colonisation are not included.',
+              {
+                'count': MapLayers.colonyCount,
+                'system': widget.layers.coloniesFrom!,
+              },
+            ),
       style: Theme.of(context).textTheme.bodySmall,
     ),
   );
@@ -280,7 +297,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
           });
     }
     final matches = _matches;
-    final note = category == MapLayer.volumes;
+    final note = category == MapLayer.volumes || category == MapLayer.colonies;
     final headerCount = (note ? 1 : 0) + (search ? 1 : 0);
     final empty = matches.isEmpty && !widget.layers.needsLoad;
     return ListView.builder(
@@ -290,7 +307,11 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: matches.length + headerCount + (empty ? 1 : 0),
       itemBuilder: (context, index) {
-        if (note && index == 0) return _illustrationNote();
+        if (note && index == 0) {
+          return category == MapLayer.colonies
+              ? _colonyNote()
+              : _illustrationNote();
+        }
         if (index < headerCount) {
           return Padding(
             padding: const EdgeInsets.all(8),

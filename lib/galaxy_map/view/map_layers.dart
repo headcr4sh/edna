@@ -4,9 +4,11 @@ import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/landmarks.dart';
+import 'package:edna/galaxy_map/service_search.dart';
 import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,7 +30,8 @@ enum MapLayer {
   outposts(Icons.hub_outlined, 0xffffb398),
   stellar(Icons.light_mode_outlined, 0xffffedaa),
   planetary(Icons.public, 0xff7ddedf),
-  sights(Icons.camera_alt_outlined, 0xfffba6bf);
+  sights(Icons.camera_alt_outlined, 0xfffba6bf),
+  colonies(Icons.flag_outlined, 0xffff7a7a);
 
   const MapLayer(this.glyph, this._rgb);
   final IconData? glyph;
@@ -44,7 +47,8 @@ enum MapLayer {
 
   bool get fleet => this == ships || this == carrier;
   bool get hasPlaces => this != route && this != history && this != regions;
-  bool get community => hasPlaces && !fleet && this != volumes;
+  bool get community =>
+      hasPlaces && !fleet && this != volumes && this != colonies;
 
   String get label => switch (this) {
     route => tr('Nav Route'),
@@ -64,6 +68,7 @@ enum MapLayer {
     sights => tr('Sights and scenery'),
     stellar => tr('Stellar features'),
     planetary => tr('Planetary features'),
+    colonies => tr('Colonies'),
   };
 }
 
@@ -105,6 +110,11 @@ final class MapMarker {
 
 /// Holds resolved addresses for this map. Camera movement never queries them.
 final class MapLayers {
+  MapLayers([this._search]);
+
+  /// How many colonies around [origin] the layer shows.
+  static const colonyCount = 100;
+
   Set<MapLayer> enabled = {
     MapLayer.route,
     MapLayer.volumes,
@@ -133,10 +143,24 @@ final class MapLayers {
       listings[MapLayer.carrier]?.map((p) => p.departure).nonNulls.firstOrNull;
   bool failed = false;
 
+  /// The system the colonies are measured from: the commander's. They are
+  /// asked for once per map, so that jumping does not ask Spansh again.
+  String? origin;
+  final ServiceSearch? _search;
+  List<ServiceResult>? _colonies;
+
+  /// The system the colonies shown were measured from.
+  String? coloniesFrom;
+  bool get _needsColonies =>
+      enabled.contains(MapLayer.colonies) &&
+      _colonies == null &&
+      origin != null;
+
   bool get needsLoad =>
       (enabled.contains(MapLayer.regions) && _regions == null) ||
       (_showVolumes && _atlas == null) ||
       (_needsCatalogue && _catalogue == null) ||
+      _needsColonies ||
       (_dirty.isNotEmpty && enabled.any((l) => l.hasPlaces)) ||
       _lookupDestination;
 
@@ -168,6 +192,13 @@ final class MapLayers {
       }
     }
     if (_showVolumes) _atlas ??= await NebulaAtlas.load();
+    if (_needsColonies) {
+      final from = origin!;
+      _colonies = await (_search ?? ServiceSearch()).find(
+        ServiceQuery(ServiceKind.colony, from, size: colonyCount),
+      );
+      coloniesFrom = from;
+    }
     if (_lookupDestination) {
       final name = _destinationName!;
       _lookupDestination = false;
@@ -238,10 +269,13 @@ final class MapLayers {
       String? address, {
       int? gecId,
       DateTime? departure,
+      GalaxySystem? at,
     }) {
-      final star = departure != null && address == null
-          ? _namedDestination
-          : _stars[address];
+      final star =
+          at ??
+          (departure != null && address == null
+              ? _namedDestination
+              : _stars[address]);
       final place = (
         layer: layer,
         title: title,
@@ -320,6 +354,24 @@ final class MapLayers {
           system.name,
           system.addressKey,
           gecId: entry.gecId,
+        );
+      }
+    }
+    if (enabled.contains(MapLayer.colonies)) {
+      for (final colony in _colonies ?? const <ServiceResult>[]) {
+        final at = colony.location;
+        add(
+          MapLayer.colonies,
+          [
+            ?colony.faction,
+            if (colony.population != null)
+              tr('{count} inhabitants', {
+                'count': formatNumber(colony.population!),
+              }),
+          ].join(' · '),
+          colony.system,
+          at?.addressKey,
+          at: at,
         );
       }
     }

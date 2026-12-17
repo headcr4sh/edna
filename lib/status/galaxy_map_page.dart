@@ -206,6 +206,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           if (saved.contains(layer.name)) layer,
       };
     }
+    _layers.origin = widget.current?.name;
     _rebuildLayers(refreshFleet: true);
     _refreshOverlays(
       bookmarks: widget.bookmarks.isNotEmpty,
@@ -236,6 +237,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _refreshOverlays();
     }
     final current = widget.current;
+    if (current?.name != _layers.origin) {
+      // Colonies already shown stay measured from where they were asked.
+      _layers.origin = current?.name;
+      _refreshOverlays();
+    }
     if (_camera.following &&
         current != null &&
         current.position != oldWidget.current?.position) {

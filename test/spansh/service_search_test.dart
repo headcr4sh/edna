@@ -96,6 +96,33 @@ void main() {
     expect(results.first.star, 'G (White-Yellow) Star');
   });
 
+  test('colonies are asked for by the colonised flag of Spansh', () {
+    const query = ServiceQuery(ServiceKind.colony, 'Sol', size: 100);
+    final request = query.toRequest();
+    expect(request['filters'], {
+      'is_colonised': {'value': true},
+    });
+    expect(request['size'], 100);
+    expect(query.dataKind, DataKind.spanshSystems);
+  });
+
+  test('a recorded colony answer gives position, people and faction', () {
+    final results = const ServiceQuery(
+      ServiceKind.colony,
+      'Sol',
+    ).parse(load('systems_colonised.json'));
+    expect(results.map((r) => r.system), [
+      'Lalande 21185',
+      'UV Ceti',
+      'Yin Sector CL-Y d127',
+    ]);
+    final first = results.first;
+    expect(first.population, 48304003);
+    expect(first.faction, 'Earth Defense Fleet');
+    expect(first.location!.addressKey, '9467047519657');
+    expect(first.location!.y, 7.5625);
+  });
+
   testWidgets('the sheet lists results and sends the player to the map', (
     tester,
   ) async {

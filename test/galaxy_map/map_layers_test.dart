@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show Paragraph;
 
@@ -10,6 +11,7 @@ import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/galaxy_stars_io.dart';
 import 'package:edna/galaxy_map/landmarks.dart';
+import 'package:edna/galaxy_map/service_search.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/layer_panel.dart';
@@ -302,6 +304,45 @@ void main() {
       expect(reads, 1);
     },
   );
+
+  test('colonies come from Spansh once, measured from the commander', () async {
+    final asked = <Object?>[];
+    final layers = MapLayers(
+      ServiceSearch(
+        data: RemoteData(
+          persist: false,
+          direct: (kind, params) async {
+            asked.add(params['reference_system']);
+            return jsonDecode(
+              File(
+                'test/spansh/testdata/systems_colonised.json',
+              ).readAsStringSync(),
+            );
+          },
+        ),
+      ),
+    )..enabled = {MapLayer.colonies};
+    expect(layers.needsLoad, isFalse, reason: 'position not known yet');
+    layers.origin = 'Sol';
+    expect(layers.needsLoad, isTrue);
+    final db = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, _) async => fail('colonies need no catalogue'),
+      ),
+    );
+    await layers.load(db);
+    layers.rebuild(const []);
+    expect(layers.coloniesFrom, 'Sol');
+    final places = layers.listings[MapLayer.colonies]!;
+    expect(places.map((p) => p.system), contains('UV Ceti'));
+    final marker = layers.markers['9467047519657']!;
+    expect(marker.star.name, 'Lalande 21185');
+    expect(marker.places.single.title, contains('Earth Defense Fleet'));
+    layers.origin = 'Achenar';
+    expect(layers.needsLoad, isFalse);
+    expect(asked, ['Sol']);
+  });
 
   testWidgets('a small viewport can inspect all ships sharing one carrier', (
     tester,

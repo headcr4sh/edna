@@ -19,6 +19,7 @@ String serviceKindTitle(final ServiceKind kind) => switch (kind) {
   ServiceKind.technologyBrokerGuardian => tr('Technology broker (guardian)'),
   ServiceKind.largePad => tr('Large landing pad'),
   ServiceKind.scoopable => tr('Scoopable star'),
+  ServiceKind.colony => tr('Colony'),
 };
 
 /// Opens the "Find nearest..." sheet, measuring from [reference].
@@ -162,6 +163,9 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
   String _subtitle(final ServiceResult r) => [
     if (r.name != r.system) r.system,
     ?r.star,
+    ?r.faction,
+    if (r.population != null)
+      tr('{count} inhabitants', {'count': formatNumber(r.population!)}),
     if (r.arrivalLs != null)
       '${formatNumber(r.arrivalLs!.round())} ${tr('ls')}',
     if (r.largePad == true) tr('large pad'),
