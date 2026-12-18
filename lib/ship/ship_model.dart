@@ -93,6 +93,7 @@ class ShipLoadout {
     this.hullValue,
     this.modulesValue,
     this.hullHealth,
+    this.hullHealthEstimated = false,
     this.rebuy,
     this.maxJumpRange,
     this.unladenMass,
@@ -115,6 +116,9 @@ class ShipLoadout {
 
   /// 0 to 1.
   final double? hullHealth;
+
+  /// Based on limpet repairs since the last absolute reading.
+  final bool hullHealthEstimated;
   final int? rebuy;
 
   /// In light years.
@@ -148,6 +152,8 @@ class ShipLoadout {
     final String? name,
     final String? ident,
     final double? hullHealth,
+    final bool hullHealthEstimated = false,
+    final bool clearHullHealth = false,
     final List<ShipModule>? modules,
     final bool clearModules = false,
     final bool? fsdHealthStale,
@@ -159,7 +165,10 @@ class ShipLoadout {
     ident: ident ?? this.ident,
     hullValue: clearModules ? null : hullValue,
     modulesValue: clearModules ? null : modulesValue,
-    hullHealth: hullHealth ?? this.hullHealth,
+    hullHealth: clearHullHealth ? null : hullHealth ?? this.hullHealth,
+    hullHealthEstimated:
+        !clearHullHealth &&
+        (hullHealth == null ? this.hullHealthEstimated : hullHealthEstimated),
     rebuy: clearModules ? null : rebuy,
     maxJumpRange: clearModules ? null : maxJumpRange,
     unladenMass: clearModules ? null : unladenMass,
@@ -182,6 +191,7 @@ class ShipLoadout {
     'hullValue': ?hullValue,
     'modulesValue': ?modulesValue,
     'hullHealth': ?hullHealth,
+    if (hullHealthEstimated) 'hullHealthEstimated': true,
     'rebuy': ?rebuy,
     'maxJumpRange': ?maxJumpRange,
     'unladenMass': ?unladenMass,
@@ -209,6 +219,7 @@ class ShipLoadout {
       hullValue: i('hullValue'),
       modulesValue: i('modulesValue'),
       hullHealth: d('hullHealth'),
+      hullHealthEstimated: json['hullHealthEstimated'] == true,
       rebuy: i('rebuy'),
       maxJumpRange: d('maxJumpRange'),
       unladenMass: d('unladenMass'),

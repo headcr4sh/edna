@@ -3,6 +3,7 @@ import 'package:edna/ship/shipyard_links.dart' show Shipyard;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/ship/module_names.dart';
+import 'package:edna/ship/ship_hull.dart' show hullEstimateHint;
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,10 +63,13 @@ class LoadoutPanel extends StatelessWidget {
             _fact(tr('Ship'), shipTypeName(ship.ship)),
             if (title.isNotEmpty) _fact(tr('Name'), title),
             if (ship.hullHealth != null)
-              _fact(
-                tr('Hull'),
-                '${(ship.hullHealth! * 100).round()} %',
-                key: const ValueKey('ship-hull'),
+              Tooltip(
+                message: ship.hullHealthEstimated ? hullEstimateHint : '',
+                child: _fact(
+                  tr('Hull'),
+                  '${ship.hullHealthEstimated ? '≈ ' : ''}${(ship.hullHealth! * 100).round()} %',
+                  key: const ValueKey('ship-hull'),
+                ),
               ),
             if (ship.rebuy != null)
               _fact(tr('Rebuy'), formatCredits(ship.rebuy!)),

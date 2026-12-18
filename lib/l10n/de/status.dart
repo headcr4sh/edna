@@ -5,6 +5,8 @@ const Map<String, String> deStatus = {
   'Ship & Loadout': 'Schiff & Ausstattung',
   'NO SHIP DATA RECEIVED YET.': 'NOCH KEINE SCHIFFSDATEN EMPFANGEN.',
   'Hull': 'Rumpf',
+  'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':
+      'Schätzung anhand des letzten Rumpfzustands, der reparierten Punkte und der eingebauten Panzerung und Verstärkungen mit Daten von Coriolis.',
   'Rebuy': 'Rebuy',
   'Value': 'Wert',
   'Jump range': 'Sprungreichweite',

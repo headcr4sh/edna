@@ -5,6 +5,8 @@ const Map<String, String> esStatus = {
   'Ship & Loadout': 'Nave y configuración',
   'NO SHIP DATA RECEIVED YET.': 'AÚN NO SE HAN RECIBIDO DATOS DE LA NAVE.',
   'Hull': 'Casco',
+  'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':
+      'Estimación basada en el último estado del casco, los puntos reparados, el blindaje y los refuerzos instalados, con datos de Coriolis.',
   'Rebuy': 'Coste de reposición',
   'Value': 'Valor',
   'Jump range': 'Alcance de salto',

@@ -15,6 +15,18 @@ at run time.
   ship (`ShipLoadout.buildCode`); every client builds the link from it
   (`Shipyard.coriolis.url`: fixed prefix, only base64url letters).
 
+## Hull repairs
+
+The journal reports damage repaired by limpets in points. E.D.N.A. adds
+those points to the last known hull reading using the ship's base armour,
+bulkhead boost and hull reinforcements from the bundled Coriolis data.
+Engineering modifiers in the loadout override stock values. The result is
+an estimate until the game reports the hull again.
+For the [Lynx Highliner](https://github.com/EDCD/coriolis-data/blob/6249150e98/ships/lynx_highliner.json)
+and [Anaconda Mk II](https://github.com/EDCD/coriolis-data/blob/6249150e98/ships/anaconda2.json)
+the base armour comes from a newer Coriolis revision until the bundled
+catalogue includes them.
+
 ## coriolis-data in the Codex
 
 The stats of ships and modules and the engineering (blueprints, the engineers

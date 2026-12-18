@@ -181,6 +181,115 @@ void main() {
       expect(tracker.ship!.modules, isEmpty);
     });
 
+    test('three repair limpets restore an engineered Caspian in stages', () {
+      tracker.apply({
+        ...loadout,
+        'Ship': 'explorer_nx',
+        'HullHealth': 0.815401,
+        'Modules': [
+          {
+            'Slot': 'Armour',
+            'Item': 'explorer_nx_armour_grade1_default',
+            'Engineering': {
+              'Modifiers': [
+                {
+                  'Label': 'DefenceModifierHealthMultiplier',
+                  'Value': 137.599991,
+                  'OriginalValue': 79.999992,
+                },
+              ],
+            },
+          },
+        ],
+      });
+      expect(tracker.apply(ev('LaunchDrone', {'Type': 'Repair'})), isFalse);
+      tracker.apply(
+        ev('RepairDrone', {
+          'HullRepaired': 58.500931,
+          'CockpitRepaired': 0.345843,
+        }),
+      );
+      expect(tracker.ship!.hullHealth, closeTo(0.886768, 1e-6));
+      tracker.apply(ev('RepairDrone', {'HullRepaired': 60.000946}));
+      expect(tracker.ship!.hullHealth, closeTo(0.959965, 1e-6));
+      tracker.apply(ev('RepairDrone', {'HullRepaired': 32.817833}));
+      expect(tracker.ship!.hullHealth, 1);
+      expect(tracker.ship!.hullHealthEstimated, isTrue);
+      tracker.apply(ev('HullDamage', {'Health': 0.75}));
+      expect(tracker.ship!.hullHealth, 0.75);
+      expect(tracker.ship!.hullHealthEstimated, isFalse);
+    });
+
+    test('reinforcement points are added after the stock bulkhead boost', () {
+      tracker.apply({
+        ...loadout,
+        'Ship': 'adder',
+        'Modules': [
+          {'Slot': 'Armour', 'Item': 'adder_armour_grade3'},
+          {
+            'Slot': 'Slot01_Size1',
+            'Item': 'int_hullreinforcement_size1_class2',
+          },
+          {
+            'Slot': 'Slot02_Size1',
+            'Item': 'int_hullreinforcement_size1_class2',
+            'Engineering': {
+              'Modifiers': [
+                {'Label': 'DefenceModifierHealthAddition', 'Value': 170},
+              ],
+            },
+          },
+        ],
+      });
+      // 90 * 3.5 + 110 + 170 = 595 points.
+      tracker.apply(ev('RepairDrone', {'HullRepaired': 59.5}));
+      expect(tracker.ship!.hullHealth, closeTo(0.9, 1e-8));
+      tracker.apply(ev('Repair', {'Item': 'PowerPlant'}));
+      expect(tracker.ship!.hullHealthEstimated, isTrue);
+      tracker.apply(ev('RepairAll'));
+      expect(tracker.ship!.hullHealthEstimated, isFalse);
+      expect(tracker.ship!.hullHealth, 1);
+    });
+
+    test('a new ship uses its own hull or waits for a new reading', () {
+      for (final (ship, full) in [
+        ('mediumtransport01', 630.0),
+        ('anacondamkii', 1341.0),
+        ('unknown', null),
+      ]) {
+        tracker.apply({
+          ...loadout,
+          'Ship': ship,
+          'Modules': [
+            {'Slot': 'Armour', 'Item': '${ship}_armour_grade1'},
+          ],
+        });
+        tracker.apply(ev('RepairDrone', {'HullRepaired': 63}));
+        expect(
+          tracker.ship!.hullHealth,
+          full == null ? isNull : closeTo(0.8 + 63 / full, 1e-8),
+        );
+      }
+    });
+
+    test('only actual hull repairs invalidate an unquantifiable reading', () {
+      for (final fields in [
+        {'CockpitRepaired': 3, 'CorrosionRepaired': 1},
+        {'HullRepaired': 0},
+        {'HullRepaired': -5},
+        {'HullRepaired': '60'},
+      ]) {
+        expect(tracker.apply(ev('RepairDrone', fields)), isFalse);
+      }
+      expect(tracker.ship!.hullHealth, 0.8);
+      // This incomplete loadout has no armour entry.
+      tracker.apply(ev('RepairDrone', {'HullRepaired': 12}));
+      expect(tracker.ship!.hullHealth, isNull);
+      expect(tracker.apply(ev('RepairDrone', {'HullRepaired': 12})), isFalse);
+      tracker.apply(loadout);
+      expect(tracker.ship!.hullHealth, 0.8);
+    });
+
     test('damage and repair', () {
       tracker.apply(
         ev('HullDamage', {

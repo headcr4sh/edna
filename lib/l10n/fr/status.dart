@@ -5,6 +5,8 @@ const Map<String, String> frStatus = {
   'Ship & Loadout': 'Vaisseau et configuration',
   'NO SHIP DATA RECEIVED YET.': 'AUCUNE DONNÉE DE VAISSEAU REÇUE.',
   'Hull': 'Coque',
+  'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':
+      'Estimation basée sur le dernier état de la coque, les points réparés, le blindage et les renforts installés, avec les données de Coriolis.',
   'Rebuy': 'Rachat',
   'Value': 'Valeur',
   'Jump range': 'Portée de saut',

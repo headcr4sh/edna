@@ -477,6 +477,7 @@ void main() {
             'FuelCapacity': {'Main': 32, 'Reserve': 1},
             'CargoCapacity': 16,
             'Modules': [
+              {'Slot': 'Armour', 'Item': 'krait_mkii_armour_grade1'},
               {
                 'Slot': 'FrameShiftDrive',
                 'Item': 'int_hyperdrive_overcharge_size5_class5',
@@ -505,9 +506,13 @@ void main() {
         MaterialApp(theme: EdnaTheme.darkTheme, home: const SurveyPage()),
       );
       expect(find.byType(FrameshiftView), findsNothing);
-      source.controller.add(_start(time.add(const Duration(seconds: 1))));
+      // 3.96 points repair 1% of the Krait's 220 * 1.8 hull.
+      source.controller
+        ..add(_event('RepairDrone', time, {'HullRepaired': 3.96}))
+        ..add(_start(time.add(const Duration(seconds: 1))));
       await tester.pump();
       expect(find.byType(FrameshiftView), findsOneWidget);
+      expect(find.text('≈ 96%'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('frameshift-exploration')),
         findsNothing,
@@ -592,7 +597,7 @@ void main() {
       Finder inShip(final String label) =>
           find.descendant(of: ship, matching: find.text(label));
       expect(inShip('62.5%'), findsOneWidget);
-      expect(inShip('95%'), findsOneWidget);
+      expect(inShip('≈ 96%'), findsOneWidget);
       expect(inShip('FSD Integrity'), findsOneWidget);
       expect(inShip('91%'), findsOneWidget);
       expect(find.textContaining('since last report'), findsNothing);

@@ -1,20 +1,25 @@
-import 'package:edna/ship/shipyard_links.dart' show encodeShipBuild;
+import 'package:edna/ship/ship_hull.dart' show hullCapacity;
 import 'package:edna/ship/ship_model.dart';
+import 'package:edna/ship/shipyard_links.dart' show encodeShipBuild;
 
 /// What the journal says about the ship the commander flies.
 ///
 /// `Loadout` tells the ship and every module; `LoadGame`, `ShipyardSwap` and
 /// `SetUserShipName` change which ship it is and what it is called, until the
-/// next `Loadout` arrives. `HullDamage`, `Repair`, `RepairAll` and
+/// next `Loadout` arrives. `HullDamage`, `RepairDrone`, `Repair`, `RepairAll` and
 /// `AfmuRepairs` change health. `ModuleInfo` (with `ModulesInfo.json` as the
 /// companion) adds the power draw per module. Jet-cone and reboot events can
 /// make the last FSD health report stale.
 class ShipTracker {
   ShipLoadout? _ship;
+  double? _hullCapacity;
 
   ShipLoadout? get ship => _ship;
 
-  void clear() => _ship = null;
+  void clear() {
+    _ship = null;
+    _hullCapacity = null;
+  }
 
   /// Takes the journal event [json] into account, returns whether the ship
   /// changed. [companion] is the content of the file a `ModuleInfo` event
@@ -32,6 +37,7 @@ class ShipTracker {
         final type = _string(json['Ship']);
         if (type == null) return;
         final fuel = json['FuelCapacity'];
+        _hullCapacity = hullCapacity(type, json['Modules']);
         _ship = ShipLoadout(
           ship: type,
           shipId: _int(json['ShipID']),
@@ -61,6 +67,7 @@ class ShipTracker {
             ident: _string(json['ShipIdent']),
           );
         } else {
+          _hullCapacity = null;
           _ship = ShipLoadout(
             ship: type,
             shipId: _int(json['ShipID']),
@@ -72,6 +79,7 @@ class ShipTracker {
       case 'ShipyardSwap':
         final type = _string(json['ShipType']);
         if (type == null) return;
+        _hullCapacity = null;
         _ship = ShipLoadout(ship: type, shipId: _int(json['ShipID']));
       case 'SetUserShipName':
         if (ship == null) return;
@@ -84,6 +92,25 @@ class ShipTracker {
         final health = _double(json['Health']);
         if (health == null || json['Fighter'] == true) return;
         _ship = ship.copyWith(hullHealth: health);
+      case 'RepairDrone':
+        final points = _double(json['HullRepaired']);
+        final health = ship?.hullHealth;
+        if (ship == null ||
+            health == null ||
+            !health.isFinite ||
+            points == null ||
+            !points.isFinite ||
+            points <= 0) {
+          return;
+        }
+        final capacity = _hullCapacity;
+        // A repair invalidates the old percentage even on an unknown build.
+        _ship = capacity == null
+            ? ship.copyWith(clearHullHealth: true)
+            : ship.copyWith(
+                hullHealth: (health + points / capacity).clamp(0, 1).toDouble(),
+                hullHealthEstimated: true,
+              );
       case 'RepairAll':
         if (ship == null) return;
         _ship = ship.copyWith(

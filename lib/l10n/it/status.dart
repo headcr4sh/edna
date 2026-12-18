@@ -4,6 +4,8 @@ const Map<String, String> itStatus = {
   'Ship & Loadout': 'Nave e loadout',
   'NO SHIP DATA RECEIVED YET.': 'ANCORA NESSUN DATO SULLA NAVE RICEVUTO.',
   'Hull': 'Scafo',
+  'Estimated from the last hull reading, repaired points and fitted armour and reinforcements using Coriolis data.':
+      'Stima basata sull’ultimo stato dello scafo, sui punti riparati e sulla corazza e i rinforzi installati, con i dati di Coriolis.',
   'Rebuy': 'Rebuy',
   'Value': 'Valore',
   'Jump range': 'Raggio di salto',

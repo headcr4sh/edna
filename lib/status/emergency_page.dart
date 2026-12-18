@@ -5,6 +5,7 @@ import 'package:edna/emergency/open_link.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/ship/ship_fuel.dart';
+import 'package:edna/ship/ship_hull.dart' show hullEstimateHint;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
@@ -19,6 +20,7 @@ final class EmergencyVitals {
     this.fuelCapacity,
     this.lowFuel = false,
     this.hull,
+    this.hullEstimated = false,
   });
 
   /// From the live [status] (only while the game runs), the [hull] health of
@@ -26,12 +28,14 @@ final class EmergencyVitals {
   factory EmergencyVitals.of(
     final Status? status, {
     final double? hull,
+    final bool hullEstimated = false,
     final double? fuelCapacity,
   }) => EmergencyVitals(
     fuel: status?.fuelMain,
     fuelCapacity: fuelCapacity,
     lowFuel: status?.lowFuel ?? false,
     hull: hull,
+    hullEstimated: hullEstimated,
   );
 
   /// Tons in the main tank.
@@ -43,6 +47,10 @@ final class EmergencyVitals {
 
   /// Health of the hull, 0 to 1.
   final double? hull;
+  final bool hullEstimated;
+
+  String get _hullPercent =>
+      '${hullEstimated ? '≈ ' : ''}${(hull! * 100).round()}';
 
   double? get fuelShare => fuelTankShare(fuel, fuelCapacity);
 
@@ -74,7 +82,7 @@ final class EmergencyVitals {
             })
           : tr('Fuel low'),
     EmergencyServiceId.hullSeals when needsRepairs => tr('Hull at {hull} %', {
-      'hull': (hull! * 100).round(),
+      'hull': _hullPercent,
     }),
     _ => null,
   };
@@ -103,6 +111,7 @@ class EmergencyPage extends StatelessWidget {
             vitals: EmergencyVitals.of(
               running ? journal.status : null,
               hull: running ? session.ship?.hullHealth : null,
+              hullEstimated: session.ship?.hullHealthEstimated == true,
               fuelCapacity: cmdr?.ship?.fuelCapacity,
             ),
             commander: session.commander?.name ?? cmdr?.name,
@@ -371,12 +380,15 @@ class EmergencyView extends StatelessWidget {
           bad: vitals.needsFuel,
         ),
       if (vitals.hull != null)
-        _vital(
-          key: 'hull',
-          icon: Icons.health_and_safety_outlined,
-          label: tr('Hull {hull} %', {'hull': (vitals.hull! * 100).round()}),
-          value: vitals.hull!.clamp(0, 1).toDouble(),
-          bad: vitals.needsRepairs,
+        Tooltip(
+          message: vitals.hullEstimated ? hullEstimateHint : '',
+          child: _vital(
+            key: 'hull',
+            icon: Icons.health_and_safety_outlined,
+            label: tr('Hull {hull} %', {'hull': vitals._hullPercent}),
+            value: vitals.hull!.clamp(0, 1).toDouble(),
+            bad: vitals.needsRepairs,
+          ),
         ),
     ];
     if (details.isEmpty && chips.isEmpty) return const SizedBox.shrink();

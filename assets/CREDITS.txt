@@ -58,7 +58,7 @@
   source: a drawing of the X52 Pro made for E.D.N.A., in the orange of the HUD on transparency so that the app can recolour it; the layout of its callouts follows the idea of the X-52 Pro bindings template shared on the DCS World user files (https://files.digitalcombatsimulator.com/upload/iblock/2a9/ckxobes0oo88mz624nb430011trt1wfp/x52pro_template.jpg), nothing of it is copied
   author: the authors of E.D.N.A.
   license: MIT, as the rest of E.D.N.A. (see LICENSE)
-- filename: (generated) lib/codex/coriolis_catalogue.dart
+- filename: (generated) lib/codex/coriolis_catalogue.dart, lib/ship/ship_hull.dart (stock bulkhead boosts and base armour)
   source: https://github.com/EDCD/coriolis-data
   author: EDCD, Coriolis.io (Colin McLeod and contributors)
   license: the data is the intellectual property of Frontier Developments plc, subject to Frontier's terms (see the repository's LICENSE.md); used free of charge with credit

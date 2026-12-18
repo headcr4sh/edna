@@ -8,6 +8,7 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/ship/ship_fuel.dart';
+import 'package:edna/ship/ship_hull.dart' show hullEstimateHint;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/frameshift_route.dart';
@@ -606,14 +607,25 @@ class _JumpShipStatus extends StatelessWidget {
       return estimated ? '≈ $ly' : ly;
     }
 
+    Widget? percent(String label, double? share, {bool estimated = false}) {
+      if (share == null || !share.isFinite) return null;
+      final text = '${formatDecimal(share * 100, digits: 1)}%';
+      return estimated
+          ? Tooltip(
+              message: hullEstimateHint,
+              child: _JumpFact(label, '≈ $text'),
+            )
+          : _JumpFact(label, text);
+    }
+
     final facts = [
-      for (final (label, share) in [
-        (tr('Fuel'), tankShare),
-        (tr('Hull'), ship?.hullHealth),
-        (tr('FSD Integrity'), ship?.frameShiftDrive?.health),
-      ])
-        if (share != null && share.isFinite)
-          _JumpFact(label, '${formatDecimal(share * 100, digits: 1)}%'),
+      ?percent(tr('Fuel'), tankShare),
+      ?percent(
+        tr('Hull'),
+        ship?.hullHealth,
+        estimated: ship?.hullHealthEstimated == true,
+      ),
+      ?percent(tr('FSD Integrity'), ship?.frameShiftDrive?.health),
     ];
     return Column(
       mainAxisSize: MainAxisSize.min,
