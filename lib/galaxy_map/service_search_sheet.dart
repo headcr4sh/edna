@@ -19,6 +19,7 @@ String serviceKindTitle(final ServiceKind kind) => switch (kind) {
   ServiceKind.technologyBrokerGuardian => tr('Technology broker (guardian)'),
   ServiceKind.largePad => tr('Large landing pad'),
   ServiceKind.scoopable => tr('Scoopable star'),
+  ServiceKind.colony => tr('Colony'),
 };
 
 /// Opens the "Find nearest..." sheet, measuring from [reference].
@@ -26,6 +27,7 @@ Future<void> showServiceSearch(
   final BuildContext context, {
   required final String? reference,
   final ServiceKind initial = ServiceKind.nearest,
+  final bool colonies = false,
   final ServiceSearch? search,
 }) => showModalBottomSheet<void>(
   context: context,
@@ -33,6 +35,7 @@ Future<void> showServiceSearch(
   builder: (final context) => ServiceSearchSheet(
     reference: reference,
     initial: initial,
+    colonies: colonies,
     search: search,
   ),
 );
@@ -44,11 +47,16 @@ class ServiceSearchSheet extends StatefulWidget {
     super.key,
     required this.reference,
     this.initial = ServiceKind.nearest,
+    this.colonies = false,
     this.search,
   });
 
   final String? reference;
   final ServiceKind initial;
+
+  /// Whether [ServiceKind.colony] is offered, see
+  /// `SessionStorage.coloniesEnabled`.
+  final bool colonies;
   final ServiceSearch? search;
 
   @override
@@ -92,7 +100,11 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
               value: _kind,
               items: [
                 for (final k in ServiceKind.values)
-                  DropdownMenuItem(value: k, child: Text(serviceKindTitle(k))),
+                  if (k != ServiceKind.colony || widget.colonies)
+                    DropdownMenuItem(
+                      value: k,
+                      child: Text(serviceKindTitle(k)),
+                    ),
               ],
               onChanged: (final k) => setState(() {
                 _kind = k ?? _kind;
@@ -162,6 +174,9 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
   String _subtitle(final ServiceResult r) => [
     if (r.name != r.system) r.system,
     ?r.star,
+    ?r.faction,
+    if (r.population != null)
+      tr('{count} inhabitants', {'count': formatNumber(r.population!)}),
     if (r.arrivalLs != null)
       '${formatNumber(r.arrivalLs!.round())} ${tr('ls')}',
     if (r.largePad == true) tr('large pad'),

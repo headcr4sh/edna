@@ -1094,6 +1094,31 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
     ),
+    PreferenceGroup(
+      title: tr('Data'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.flag_outlined),
+          title: tr('Ask Spansh about colonies'),
+          description: Text(
+            tr(
+              'Offers the Colonies layer of the Galaxy Map and colonies in '
+              '"Find nearest…". E.D.N.A. sends Spansh a position and nothing '
+              'about you, for the 100 colonies nearest to you and to where '
+              'the map rests, at most every 10 seconds; answers are kept for '
+              'a day. Off until you switch it on.',
+            ),
+          ),
+          trailing: HudToggle(
+            key: const ValueKey('spansh-colonies'),
+            value: _settings.spanshColonies,
+            onChanged: (final bool enabled) => setState(() {
+              _settings.spanshColonies = enabled;
+            }),
+          ),
+        ),
+      ],
+    ),
   ];
 
   Widget _starCatalogueTile(final StarCatalogueState c) {
@@ -2158,7 +2183,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         'the backlight stays on after each text change. In '
                         'combat mode the buttons light red, and they flash red '
                         'in danger. The clock shows the same time in every '
-                        'mode.',
+                        'mode. The mode selector can also set combat mode, '
+                        'analysis mode or the FSS in the game: mode 2 only '
+                        'once the selector rests there, as it passes mode 2 '
+                        'on its way between 1 and 3.',
                       ),
                     ),
                   ),

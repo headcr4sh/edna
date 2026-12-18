@@ -319,6 +319,13 @@ const Map<String, String> frSettings = {
   'Star catalogue': 'Catalogue d’étoiles',
   'The Spansh file has changed or cannot be resumed. Start a new download.':
       'Le fichier Spansh a changé ou la reprise est impossible. Relancez le téléchargement.',
+  'Ask Spansh about colonies': 'Demander les colonies à Spansh',
+  'Offers the Colonies layer of the Galaxy Map and colonies in '
+          '"Find nearest…". E.D.N.A. sends Spansh a position and nothing '
+          'about you, for the 100 colonies nearest to you and to where '
+          'the map rests, at most every 10 seconds; answers are kept for '
+          'a day. Off until you switch it on.':
+      'Propose le calque Colonies de la carte de la galaxie et les colonies dans « Trouver le plus proche… ». E.D.N.A. envoie à Spansh une position et rien sur vous, pour les 100 colonies les plus proches de vous et de l\'endroit où la carte s\'arrête, au plus toutes les 10 secondes ; les réponses sont gardées un jour. Désactivé tant que vous ne l\'activez pas.',
   'Spansh provides system positions and main star types for the '
           'Galaxy Map. The local catalogue lets you search offline.':
       'Spansh fournit les positions des systèmes et les types des étoiles '
@@ -420,8 +427,15 @@ const Map<String, String> frSettings = {
   // The lights of the X52.
   'Lights, display and ministick': 'Éclairage, écran et mini-stick',
   'Set up on the drawing': 'Réglages sur le dessin',
-  'Each mode of the stick has its own page: E.D.N.A. follows the mode selector. Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display, whether the ministick moves the pointer and whether the pinkie switch holds Shift, for bindings with Shift in the game, and lights SHIFT on the display. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger. The clock shows the same time in every mode.':
-      'Chaque mode du stick a sa propre page : E.D.N.A. suit le sélecteur de mode. Pointez une légende pour trouver sa commande sur le dessin. Choisissez les couleurs de l’éclairage, la luminosité de l’écran, si le mini-stick déplace le pointeur et si le bouton auriculaire maintient Maj, pour les assignations avec Maj dans le jeu, et affiche SHIFT sur l’écran. La minuterie détermine combien de temps le rétroéclairage reste allumé après chaque changement de texte. En mode combat, les boutons s’allument en rouge et clignotent en rouge en cas de danger. L’horloge affiche la même heure dans tous les modes.',
+  'Each mode of the stick has its own page: E.D.N.A. follows the mode selector. Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display, whether the ministick moves the pointer and whether the pinkie switch holds Shift, for bindings with Shift in the game, and lights SHIFT on the display. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger. The clock shows the same time in every mode. The mode selector can also set combat mode, analysis mode or the FSS in the game: mode 2 only once the selector rests there, as it passes mode 2 on its way between 1 and 3.':
+      'Chaque mode du stick a sa propre page : E.D.N.A. suit le sélecteur de mode. Pointez une légende pour trouver sa commande sur le dessin. Choisissez les couleurs de l’éclairage, la luminosité de l’écran, si le mini-stick déplace le pointeur et si le bouton auriculaire maintient Maj, pour les assignations avec Maj dans le jeu, et affiche SHIFT sur l’écran. La minuterie détermine combien de temps le rétroéclairage reste allumé après chaque changement de texte. En mode combat, les boutons s’allument en rouge et clignotent en rouge en cas de danger. L’horloge affiche la même heure dans tous les modes. Le sélecteur de mode peut aussi activer dans le jeu le mode combat, le mode analyse ou le scanner de système : le mode 2 seulement quand le sélecteur s’y arrête, car il passe par le mode 2 entre 1 et 3.',
+  'Combat mode': 'Mode combat',
+  'Analysis mode': 'Mode analyse',
+  'Leave the FSS': 'Quitter le scanner de système',
+  'Mode selector': 'Sélecteur de mode',
+  'FSS scanner': 'Scanner FSS',
+  'Set when the selector rests on this mode, in the ship or SRV: E.D.N.A. presses the toggle of the game only if needed.':
+      'Activé quand le sélecteur s’arrête sur ce mode, dans le vaisseau ou le VRS : E.D.N.A. n’appuie sur la bascule du jeu que si nécessaire.',
   'Pinkie switch as Shift': 'Bouton auriculaire comme Maj',
   'Mode {n}': 'Mode {n}',
   'selected on the stick': 'sélectionné sur le stick',

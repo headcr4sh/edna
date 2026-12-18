@@ -15,6 +15,8 @@ import 'package:edna/edastro/edastro.dart'
 import 'package:edna/edcas/edcas.dart' show edcasApiHost, edcasTickFields;
 import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
+import 'package:edna/galaxy_map/service_search.dart'
+    show isColonySearch, trimSpanshSystems;
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/system_map/system_body.dart' show EdsmStatus, SystemMap;
 import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
@@ -105,6 +107,7 @@ class DirectFetchers {
     this.ravenHost = ravenColonialApiHost,
     this.edcasHost = edcasApiHost,
     final bool Function()? edcasAllowed,
+    final bool Function()? coloniesAllowed,
     this.edastroHost = edastro.edastroHost,
     final bool Function()? edastroAllowed,
     final RateLimiter? edastroLimiter,
@@ -117,6 +120,8 @@ class DirectFetchers {
        _plain = LoggingClient(client ?? http.Client()),
        _clock = clock ?? DateTime.now,
        _edcasAllowed = edcasAllowed ?? (() => EdnaAppSettings().edcasFetchData),
+       _coloniesAllowed =
+           coloniesAllowed ?? (() => EdnaAppSettings().spanshColonies),
        _edastroAllowed =
            edastroAllowed ?? (() => EdnaAppSettings().edastroFetchData),
        _edastroLimiter = edastroLimiter ?? edastro.edastroLimiter,
@@ -150,6 +155,10 @@ class DirectFetchers {
   /// Shared with the uploads, see `edastroLimiter`.
   final RateLimiter _edastroLimiter;
   late final http.Client _edastro = RateLimitedClient(_plain, _edastroLimiter);
+
+  /// Whether the player allowed asking Spansh for colonies, see
+  /// `EdnaAppSettings.spanshColonies`.
+  final bool Function() _coloniesAllowed;
 
   /// Whether the player allowed asking EDCAS, see
   /// `EdnaAppSettings.edcasFetchData`.
@@ -341,11 +350,19 @@ class DirectFetchers {
           client: _spansh,
         );
       case DataKind.spanshSystems:
-        return _postJson(
-          Uri.https(spanshHost, '/api/systems/search'),
-          params,
-          const Duration(seconds: 30),
-          client: _spansh,
+        if (isColonySearch(params) && !_coloniesAllowed()) {
+          // Not a [Refused]: that would be cached, and outlast the switch.
+          throw StateError(
+            'Spansh colonies are switched off in the preferences.',
+          );
+        }
+        return trimSpanshSystems(
+          await _postJson(
+            Uri.https(spanshHost, '/api/systems/search'),
+            params,
+            const Duration(seconds: 30),
+            client: _spansh,
+          ),
         );
       case DataKind.spanshRoute:
         return _spanshRoute(params);

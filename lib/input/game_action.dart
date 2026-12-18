@@ -31,6 +31,14 @@ enum GameAction {
   /// Enters or leaves supercruise.
   supercruise('Supercruise', 'Supercruise'),
 
+  /// Switches the cockpit between combat and analysis mode; in the SRV.
+  cockpitMode('PlayerHUDModeToggle', 'Switch cockpit mode'),
+  srvCockpitMode('PlayerHUDModeToggle_Buggy', 'Switch cockpit mode'),
+
+  /// Opens and closes the Full Spectrum System Scanner.
+  fssEnter('ExplorationFSSEnter', 'Full Spectrum System Scanner'),
+  fssQuit('ExplorationFSSQuit', 'Leave the FSS'),
+
   // The camera suite. Movement and rotation are single key presses here: a
   // short nudge of the camera each.
 

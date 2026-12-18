@@ -1,0 +1,80 @@
+{
+ "count": 10000,
+ "from": 0,
+ "size": 3,
+ "reference": {
+  "id64": 10477373803,
+  "name": "Sol",
+  "x": 0.0,
+  "y": 0.0,
+  "z": 0.0
+ },
+ "search_reference": "C8AD1C14-EA8F-11F1-BABA-81CC772D1EDF",
+ "results": [
+  {
+   "name": "Lalande 21185",
+   "id64": 9467047519657,
+   "x": 0.3125,
+   "y": 7.5625,
+   "z": -3.375,
+   "distance": 8.28732088795891,
+   "population": 48304003,
+   "is_colonised": true,
+   "is_being_colonised": true,
+   "controlling_minor_faction": "Earth Defense Fleet",
+   "primary_economy": "Military",
+   "updated_at": "2026-12-17T14:39:56Z",
+   "bodies": [
+    {
+     "name": "Lalande 21185 A",
+     "type": "Star",
+     "subtype": "M (Red dwarf) Star",
+     "is_main_star": true
+    }
+   ]
+  },
+  {
+   "name": "UV Ceti",
+   "id64": 18263140476329,
+   "x": -0.1875,
+   "y": -8.3125,
+   "z": -2.125,
+   "distance": 8.58186678409774,
+   "population": 1599264,
+   "is_colonised": true,
+   "is_being_colonised": true,
+   "controlling_minor_faction": "Earth Defense Fleet",
+   "primary_economy": "Military",
+   "updated_at": "2026-12-17T11:28:24Z",
+   "bodies": [
+    {
+     "name": "UV Ceti B",
+     "type": "Star",
+     "subtype": "M (Red dwarf) Star",
+     "is_main_star": true
+    }
+   ]
+  },
+  {
+   "name": "Yin Sector CL-Y d127",
+   "id64": 4374164146539,
+   "x": 1.0625,
+   "y": 3.875,
+   "z": -9.0,
+   "distance": 9.85619253312353,
+   "population": 438685,
+   "is_colonised": true,
+   "controlling_minor_faction": "Earth Defense Fleet",
+   "primary_economy": "Military",
+   "updated_at": "2026-12-17T03:28:16Z",
+   "bodies": [
+    {
+     "name": "Yin Sector CL-Y d127 A",
+     "type": "Star",
+     "subtype": "K (Yellow-Orange) Star",
+     "is_main_star": true
+    }
+   ]
+  }
+ ]
+}

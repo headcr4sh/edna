@@ -69,6 +69,7 @@ class CrimeView extends StatelessWidget {
                   context,
                   reference: SessionStorage().galaxyMap?.current?.name,
                   initial: ServiceKind.recordCleaner,
+                  colonies: SessionStorage().coloniesEnabled,
                 ),
               ),
             ),

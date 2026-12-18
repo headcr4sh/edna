@@ -1,6 +1,6 @@
 # Spansh (spansh.co.uk)
 
-E.D.N.A. asks [Spansh](https://spansh.co.uk) for the nearest services, the best nearby selling prices, where to buy what a construction site needs, the nearest scoopable star and neutron routes. Players can also download a local [star catalogue](#star-catalogue) for the Galaxy Map.
+E.D.N.A. asks [Spansh](https://spansh.co.uk) for the nearest services and colonies, the best nearby selling prices, where to buy what a construction site needs, the nearest scoopable star and neutron routes. Players can also download a local [star catalogue](#star-catalogue) for the Galaxy Map.
 
 ## Registration
 
@@ -15,7 +15,7 @@ Spansh documents the [API](https://docs.spansh.co.uk/api.openapi.json), [nightly
 | Endpoint | For | Code |
 |---|---|---|
 | `POST /api/stations/search` | nearest services, nearby selling prices, where to buy for colonisation (market `supply`, `has_large_pad` / `medium_pads`; checked live 2026-12-10) | `lib/data/direct_fetchers.dart`, `lib/galaxy_map/service_search.dart`, `lib/cargo/nearby_prices.dart` |
-| `POST /api/systems/search` | nearest scoopable star | same |
+| `POST /api/systems/search` | nearest scoopable star; nearest colonies (`is_colonised`, checked live 2026-12-17), in **Find nearest…** and in the **Colonies** layer of the Galaxy Map, around a system (`reference_system`) or a point (`reference_coords`) | same, `lib/galaxy_map/view/map_layers.dart` |
 | `POST /api/route` + `GET /api/results/{job}` | neutron route of the planner | `lib/data/direct_fetchers.dart`, `lib/status/session_storage.dart` |
 | `GET https://downloads.spansh.co.uk/systems*.json.gz` | star catalogue and updates | `lib/galaxy_map/star_catalogue.dart` |
 
@@ -31,14 +31,53 @@ clients ask their server.
   (`ednaUserAgent`, `lib/version.dart`), nothing about the player; the
   version never reads `undefined`.
 
+### Colonies only when the player wants them
+- **Off until the player switches it on** (Preferences > Spansh > **Ask
+  Spansh about colonies**, `EdnaAppSettings.spanshColonies`, kept on the
+  server). While it is off, no search with `is_colonised` is sent
+  (`DirectFetchers`, a `StateError`, not a cached refusal), the **Colonies**
+  layer and "Colony" in **Find nearest…** are not offered; clients learn the
+  switch from their server (the `spanshColonies` state section). The other
+  searches of Spansh need no switch.
+
 ### Ask as rarely as possible
-- Answers are cached: station searches 30 min, system searches 1 day, routes
-  6 h (`RemoteData`, `lib/data/remote_data.dart`); a stale answer is shown when
-  Spansh fails.
+- Answers are cached: station searches 30 min, system searches 1 day,
+  colonies 7 days, routes 6 h (`dataTtl`, `lib/data/remote_data.dart`).
+  Answers are kept for 30 days: when Spansh cannot be reached, refuses, asks
+  to wait or the server has no internet, the last answer is shown, on clients
+  also their own when the server does not answer (`RemoteData.get`).
+- A colony question without any answer, not even an old one, is shown with
+  the layer and not asked again for a minute; the other layers and points
+  load on (`MapLayers.load`).
 - The same question asked again while it is being answered is not sent a
   second time: it waits for the first answer (`RemoteData.get`).
 - Searches run when the player opens the search, taps or opens a
-  commodity of a construction site, not in the background.
+  commodity of a construction site, or moves the Galaxy Map with the
+  **Colonies** layer on, not in the background.
+- The **Colonies** layer asks only while it and the switch are on, for the 100 colonies
+  nearest to the commander's system and to the point where the map camera
+  comes to rest (two seconds without movement), with `reference_coords` in
+  whole light years, rounded to 10 ly so that coming back hits the cache
+  (checked live 2026-12-18). The 100 nearest reach some distance; a new
+  point within half of it asks nothing, and an answer of fewer than 100
+  covers the whole galaxy. The questions of one map go one after the other,
+  each checked against the answers before it, and the camera asks at most
+  once every 10 seconds: in the bubble, the 100 colonies nearest to Sol
+  reach only 29 ly (2026-12-18). The last 8 answers are kept and shown
+  together. Colonies across the whole galaxy are not fetched at once: a
+  search ends at 10,000 results, and the populated dump
+  `galaxy_populated.json.gz` is about 4.8 GB (2026-12-17).
+- Spansh answers a systems search with every station, faction and power of
+  each system: 100 colonies are 777 KB, of which E.D.N.A. reads 27 KB
+  (2026-12-18). The server keeps only those fields
+  (`trimSpanshSystems`, `lib/galaxy_map/service_search.dart`) before it
+  caches the answer or passes it to a client.
+- The local star catalogue cannot answer instead: the records of
+  `systems*.json.gz` have no population and no colonisation flag (`id64`,
+  `name`, `coords`, `mainStar`, `needsPermit`, `updateTime`). Not even
+  `galaxy_populated.json.gz` or EDSM's `systemsPopulated.json.gz` (546 MB)
+  carry `is_colonised`; it is a field of the search alone (checked
+  2026-12-17).
 
 ### Ask one thing at a time
 - The API and the static download host have separate limiters (`RateLimiter`, `lib/network/rate_limiter.dart`). Requests to each host start at least one second apart.

@@ -1,10 +1,13 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
+import 'dart:io' show Directory, File;
 
 import 'package:edna/data/direct_fetchers.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/edsm/edsm_api.dart';
+import 'package:edna/galaxy_map/service_search.dart';
 import 'package:edna/network/protocol.dart';
-import 'package:edna/network/response_cache.dart' show Refused, isRefusal;
+import 'package:edna/network/response_cache.dart'
+    show Refused, ResponseCache, isRefusal;
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -66,6 +69,55 @@ void main() {
       expect((await select(address)).edsm, EdsmStatus.notKnown);
     },
   );
+
+  test('colonies are kept for a week, and older ones serve when Spansh '
+      'cannot be reached', () async {
+    final colonies = const ServiceQuery.around(ServiceKind.colony, (
+      x: 0,
+      y: 0,
+      z: 0,
+    )).toRequest();
+    final scoopable = const ServiceQuery(
+      ServiceKind.scoopable,
+      'Sol',
+    ).toRequest();
+    expect(dataTtl(DataKind.spanshSystems, colonies), const Duration(days: 7));
+    expect(dataTtl(DataKind.spanshSystems, scoopable), const Duration(days: 1));
+
+    final directory = Directory.systemTemp.createTempSync('edna_remote_data');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    var now = DateTime(2026, 12, 18);
+    final cache = ResponseCache(
+      file: () => File('${directory.path}/remote_data.db'),
+      table: 'remote_data',
+      maxAge: const Duration(days: 30),
+      keepFor: const Duration(days: 30),
+      clock: () => now,
+    );
+    addTearDown(cache.close);
+    var asked = 0;
+    var online = true;
+    final data = RemoteData(
+      cache: cache,
+      direct: (kind, params) async {
+        asked++;
+        if (!online) throw Exception('spansh.co.uk answered 503');
+        return {
+          'results': [
+            {'name': 'Colony', 'distance': 1},
+          ],
+        };
+      },
+    );
+    final answer = await data.get(DataKind.spanshSystems, colonies);
+    now = now.add(const Duration(days: 6));
+    expect(await data.get(DataKind.spanshSystems, colonies), answer);
+    expect(asked, 1, reason: 'a week old is still believed');
+    now = now.add(const Duration(days: 2));
+    online = false;
+    expect(await data.get(DataKind.spanshSystems, colonies), answer);
+    expect(asked, 2, reason: 'asked, then the outdated answer was taken');
+  });
 
   test('a failed body lookup differs from an unlisted system', () async {
     final fetch = DirectFetchers(

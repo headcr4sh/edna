@@ -16,6 +16,7 @@ import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
@@ -63,6 +64,7 @@ class GalaxyMapPage extends StatelessWidget {
         bookmarks: session.bookmarks,
         fleet: session.fleetLocations,
         carrierJump: session.carrier.jump,
+        colonies: session.coloniesEnabled,
       ),
     );
   }
@@ -79,6 +81,7 @@ class GalaxyMapView extends StatefulWidget {
     this.bookmarks = const [],
     this.fleet = const [],
     this.carrierJump,
+    this.colonies = false,
     this.catalogue,
     this.now,
     this.surface = GalaxySurface.new,
@@ -91,6 +94,9 @@ class GalaxyMapView extends StatefulWidget {
   final List<Bookmark> bookmarks;
   final List<FleetLocation> fleet;
   final CarrierJumpPlan? carrierJump;
+
+  /// Whether colonies may be asked for, see `SessionStorage.coloniesEnabled`.
+  final bool colonies;
   final GalaxyStars? catalogue;
   final DateTime Function()? now;
   final Widget Function({
@@ -150,6 +156,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   bool _loadingOverlays = false;
   Timer? _overlayRefresh;
   Timer? _refineNebulae;
+  Timer? _cameraRest;
   int _selectionRequest = 0;
   bool _unavailable = false;
 
@@ -198,6 +205,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       );
       _saveView();
     }
+    _layers.lookForColonies(_camera.pose.focus);
   }
 
   void _saveView() => _storage?.writeState(context, (
@@ -223,6 +231,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           if (saved.contains(layer.name)) layer,
       };
     }
+    _layers
+      ..commander = widget.current?.position
+      ..coloniesAllowed = widget.colonies;
     _rebuildLayers(refreshFleet: true);
     _refreshOverlays(
       bookmarks: widget.bookmarks.isNotEmpty,
@@ -252,9 +263,18 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _rebuildLayers(refreshFleet: true);
       _refreshOverlays();
     }
+    if (widget.colonies != oldWidget.colonies) {
+      _layers.coloniesAllowed = widget.colonies;
+      _rebuildLayers();
+      _refreshOverlays();
+    }
+    final current = widget.current;
+    if (current?.position != _layers.commander) {
+      _layers.commander = current?.position;
+      _refreshOverlays();
+    }
     final wasFlying = _jump != null;
     _syncJump();
-    final current = widget.current;
     if (!_camera.following || current == null) return;
     if (wasFlying && _jump == null) {
       // Arrival or cancellation supersedes our estimated position immediately.
@@ -407,11 +427,28 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     });
   }
 
+  void _lookForColonies() {
+    final asked = _layers.coloniesAskedAt;
+    final wait = asked == null
+        ? Duration.zero
+        : asked.add(MapLayers.colonyInterval).difference(DateTime.now());
+    if (wait > Duration.zero) {
+      _cameraRest = Timer(wait, _lookForColonies);
+      return;
+    }
+    _cameraRest = null;
+    _layers.lookForColonies(_camera.pose.focus);
+    _refreshOverlays();
+  }
+
   void _toggleLayer(MapLayer layer) {
     setState(() {
       final enabled = _layers.enabled;
       if (!enabled.remove(layer)) enabled.add(layer);
       if (layer == MapLayer.history && !_showHistory) _setHistory(const []);
+      if (layer == MapLayer.colonies) {
+        _layers.lookForColonies(_camera.pose.focus);
+      }
       if (layer.hasPlaces || layer == MapLayer.regions) {
         _layers.failed = false;
         _rebuildLayers(refreshFleet: layer.fleet);
@@ -560,6 +597,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     unawaited(_visitSubscription.cancel());
     _overlayRefresh?.cancel();
     _refineNebulae?.cancel();
+    _cameraRest?.cancel();
     _historyExpiry?.cancel();
     _departureTick?.cancel();
     _annotationCache.dispose();
@@ -592,6 +630,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
         _refineNebulae = null;
         _redraw();
       });
+    }
+    // Ask for colonies where the camera comes to rest, not on its way.
+    if (_layers.showColonies) {
+      _cameraRest?.cancel();
+      _cameraRest = Timer(const Duration(seconds: 2), _lookForColonies);
     }
     _saveView();
     _view = null;
@@ -898,6 +941,15 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                       onPressed: remainingRoute.length < 2
                           ? null
                           : () => _fitRoute(size, remainingRoute),
+                    ),
+                    IconButton(
+                      tooltip: tr('Find nearest…'),
+                      icon: const Icon(Icons.travel_explore),
+                      onPressed: () => showServiceSearch(
+                        context,
+                        reference: (_selected ?? widget.current)?.name,
+                        colonies: widget.colonies,
+                      ),
                     ),
                     IconButton(
                       tooltip: tr('Map layers'),

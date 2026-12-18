@@ -33,6 +33,7 @@ import 'package:edna/input/device_lights.dart' show DeviceLights;
 import 'package:edna/input/dark_mount.dart' show DarkMountKeys;
 import 'package:edna/input/x52_display.dart' show X52Display, X52Mode;
 import 'package:edna/input/x52_mode.dart' show X52ModeSelector;
+import 'package:edna/input/x52_mode_actions.dart' show X52ModeActions;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/navigation.dart';
 import 'package:edna/nav_structure.dart';
@@ -395,6 +396,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     _quitting = true;
     X52Display.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
+    X52ModeActions.instance.configure(enabled: false);
     X52ModeSelector.instance.configure(enabled: false);
     await Future.wait([
       desktopWindow.flush(),
@@ -769,6 +771,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     );
     final x52 = _isServer && settings.x52Display;
     X52ModeSelector.instance.configure(enabled: x52);
+    X52ModeActions.instance.configure(enabled: x52);
     X52Display.instance.configure(enabled: x52);
     DeviceLights.razer.configure(enabled: _isServer && settings.razerChroma);
     DeviceLights.qmk.configure(enabled: _isServer && settings.qmkLights);

@@ -1,6 +1,7 @@
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/input/x52_display.dart'
     show X52Colour, X52Light, X52Mode, x52MaxBacklightTimeout, x52MaxBrightness;
+import 'package:edna/input/x52_mode_actions.dart' show X52ModeAction;
 import 'package:edna/settings/x52_lights_editor.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
@@ -43,15 +44,20 @@ void main() {
         expect(rects[i].overlaps(rects[j]), isFalse);
       }
     }
-    // Every light can be chosen; besides, only the display, the ministick
-    // and the pinkie switch have callouts: nothing else can be set.
+    // The mode selector has the empty corner above the throttle.
+    final mode = x52Callouts['mode']!;
+    expect(mode.left, lessThan(x52Card.width / 2));
+    expect(mode.top, lessThan(x52Card.height / 4));
+    // Every light can be chosen; besides, only the display, the ministick,
+    // the pinkie switch and the mode selector have callouts: nothing else
+    // can be set.
     expect(
       x52Controls.map((final c) => c.light).nonNulls.toSet(),
       X52Light.values.toSet(),
     );
     expect(
       x52Controls.where((final c) => c.light == null).map((final c) => c.id),
-      unorderedEquals(['mfd', 'ministick', 'pinkie']),
+      unorderedEquals(['mfd', 'ministick', 'pinkie', 'mode']),
     );
   });
 
@@ -177,6 +183,19 @@ void main() {
     expect(settings.x52Colours(X52Mode.one), isEmpty);
     expect(settings.x52Mouse(X52Mode.one), isFalse);
     expect(settings.x52Colours(X52Mode.three), isEmpty);
+  });
+
+  testWidgets('the mode selector sets an action per mode', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('x52-mode-3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('x52-mode-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('FSS scanner').last);
+    await tester.pumpAndSettle();
+    final settings = EdnaAppSettings();
+    expect(settings.x52ModeAction(X52Mode.three), X52ModeAction.fss);
+    expect(settings.x52ModeAction(X52Mode.one), X52ModeAction.none);
   });
 
   test('every mode starts from the one setting of earlier versions', () async {

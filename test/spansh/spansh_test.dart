@@ -25,6 +25,55 @@ DirectFetchers fetchers(
 void main() {
   tearDown(() => ExternalAccess.allowed = true);
 
+  test('colonies are asked for only while the player allows it', () async {
+    var allowed = false;
+    final seen = <http.Request>[];
+    final f = DirectFetchers(
+      client: MockClient((request) async {
+        seen.add(request);
+        return http.Response(
+          jsonEncode({
+            'count': 1,
+            'results': [
+              {
+                'name': 'Colony',
+                'distance': 1,
+                'stations': [
+                  {'name': 'Port'},
+                ],
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+      minGap: Duration.zero,
+      coloniesAllowed: () => allowed,
+    );
+    const colonies = {
+      'filters': {
+        'is_colonised': {'value': true},
+      },
+      'reference_coords': {'x': 0, 'y': 0, 'z': 0},
+    };
+    await expectLater(
+      f.fetch(DataKind.spanshSystems, colonies),
+      throwsA(isA<StateError>()),
+    );
+    expect(seen, isEmpty);
+    // Scoopable stars are no colonisation data.
+    await f.fetch(DataKind.spanshSystems, {'filters': <String, Object?>{}});
+    expect(seen, hasLength(1));
+    allowed = true;
+    final data = await f.fetch(DataKind.spanshSystems, colonies);
+    expect(seen, hasLength(2));
+    expect(data, {
+      'results': [
+        {'name': 'Colony', 'distance': 1},
+      ],
+    }, reason: 'the stations are not kept');
+  });
+
   test(
     'station search is a JSON POST to Spansh without personal data',
     () async {

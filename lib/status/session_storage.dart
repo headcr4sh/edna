@@ -518,6 +518,14 @@ class SessionStorage with ChangeNotifier {
       : _edcasOnServer;
   bool _edcasOnServer = false;
 
+  /// Whether the server asks Spansh for colonised systems, see
+  /// `EdnaAppSettings.spanshColonies`: on clients, as the server told - the
+  /// `spanshColonies` block of the game state.
+  bool get coloniesEnabled => ExternalAccess.allowed
+      ? EdnaAppSettings().spanshColonies
+      : _coloniesOnServer;
+  bool _coloniesOnServer = false;
+
   /// Whether the server asks EDAstro about the system the player is in, see
   /// `EdnaAppSettings.edastroFetchData`: on clients, as the server told - the
   /// `edastro` block of the game state.
@@ -1272,6 +1280,13 @@ class SessionStorage with ChangeNotifier {
         name: 'edcas',
         produce: () => EdnaAppSettings().edcasFetchData ? true : null,
         apply: (json) => _edcasOnServer = json == true,
+      ),
+    );
+    StateSections.instance.register(
+      StateSection(
+        name: 'spanshColonies',
+        produce: () => EdnaAppSettings().spanshColonies ? true : null,
+        apply: (json) => _coloniesOnServer = json == true,
       ),
     );
     StateSections.instance.register(

@@ -226,6 +226,10 @@ const Map<String, String> itNavigation = {
   'Technology broker (guardian)': 'Technology Broker (guardian)',
   'Large landing pad': 'Landing pad grande',
   'Scoopable star': 'Stella per lo scooping',
+  'Colony': 'Colonia',
+  '{count} inhabitants': '{count} abitanti',
+  'The {count} colonies nearest to you and to where the map rests, as Spansh knows them. Systems that were populated before colonisation are not included.':
+      'Le {count} colonie più vicine a te e al punto in cui la mappa si ferma, secondo Spansh. Non sono inclusi i sistemi popolati prima della colonizzazione.',
   'From {system}': 'Da {system}',
   'Your position is not known yet.': 'La tua posizione non è ancora nota.',
   'Spansh could not be reached: {error}': 'Spansh non è raggiungibile: {error}',

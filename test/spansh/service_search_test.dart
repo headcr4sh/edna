@@ -96,6 +96,79 @@ void main() {
     expect(results.first.star, 'G (White-Yellow) Star');
   });
 
+  test('colonies are asked for by the colonised flag of Spansh', () {
+    const query = ServiceQuery(ServiceKind.colony, 'Sol', size: 100);
+    final request = query.toRequest();
+    expect(request['filters'], {
+      'is_colonised': {'value': true},
+    });
+    expect(request['size'], 100);
+    expect(query.dataKind, DataKind.spanshSystems);
+  });
+
+  test('colonies can be asked for around a point in space', () {
+    final request = const ServiceQuery.around(ServiceKind.colony, (
+      x: 10,
+      y: -20,
+      z: 30,
+    )).toRequest();
+    expect(request['reference_coords'], {'x': 10, 'y': -20, 'z': 30});
+    expect(
+      jsonEncode(
+        const ServiceQuery.around(ServiceKind.colony, (
+          x: 10.4,
+          y: -20,
+          z: 30,
+        )).toRequest()['reference_coords'],
+      ),
+      '{"x":10,"y":-20,"z":30}',
+      reason: 'whole numbers encode alike on the web and the server',
+    );
+    expect(request.containsKey('reference_system'), isFalse);
+  });
+
+  test('the server keeps only what is read of a systems answer', () {
+    for (final (kind, file) in [
+      (ServiceKind.colony, 'systems_colonised.json'),
+      (ServiceKind.scoopable, 'systems_scoopable.json'),
+    ]) {
+      final raw = load(file);
+      final trimmed = trimSpanshSystems(raw);
+      expect(jsonEncode(trimmed).length, lessThan(jsonEncode(raw).length));
+      String show(List<ServiceResult> list) => [
+        for (final r in list)
+          [
+            r.name,
+            r.distanceLy,
+            r.star,
+            r.population,
+            r.faction,
+            r.location?.addressKey,
+            r.location?.x,
+          ].join('|'),
+      ].join('\n');
+      final query = ServiceQuery(kind, 'Sol');
+      expect(show(query.parse(trimmed)), show(query.parse(raw)));
+    }
+  });
+
+  test('a recorded colony answer gives position, people and faction', () {
+    final results = const ServiceQuery(
+      ServiceKind.colony,
+      'Sol',
+    ).parse(load('systems_colonised.json'));
+    expect(results.map((r) => r.system), [
+      'Lalande 21185',
+      'UV Ceti',
+      'Yin Sector CL-Y d127',
+    ]);
+    final first = results.first;
+    expect(first.population, 48304003);
+    expect(first.faction, 'Earth Defense Fleet');
+    expect(first.location!.addressKey, '9467047519657');
+    expect(first.location!.y, 7.5625);
+  });
+
   testWidgets('the sheet lists results and sends the player to the map', (
     tester,
   ) async {

@@ -231,6 +231,10 @@ const Map<String, String> esNavigation = {
   'Technology broker (guardian)': 'Intermediario tecnológico (guardián)',
   'Large landing pad': 'Plataforma de aterrizaje grande',
   'Scoopable star': 'Estrella recolectable',
+  'Colony': 'Colonia',
+  '{count} inhabitants': '{count} habitantes',
+  'The {count} colonies nearest to you and to where the map rests, as Spansh knows them. Systems that were populated before colonisation are not included.':
+      'Las {count} colonias más cercanas a ti y al punto donde se detiene el mapa, según Spansh. No se incluyen los sistemas poblados antes de la colonización.',
   'From {system}': 'Desde {system}',
   'Your position is not known yet.': 'Aún no se conoce tu posición.',
   'Spansh could not be reached: {error}':
