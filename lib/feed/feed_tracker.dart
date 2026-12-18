@@ -21,6 +21,7 @@ class FeedTracker {
   static const Duration repeatGap = Duration(seconds: 30);
 
   double? _fuelCapacity;
+  ({int? address, String? name})? _announcedSurvey;
   bool _inDanger = false, _interdicting = false, _lowFuel = false;
   final Set<int> _expiryWarned = {};
   final Map<int, int> _goalTiers = {};
@@ -32,6 +33,7 @@ class FeedTracker {
     _entries.clear();
     _lastOf.clear();
     _fuelCapacity = null;
+    _announcedSurvey = null;
     _inDanger = _interdicting = _lowFuel = false;
     _expiryWarned.clear();
     _goalTiers.clear();
@@ -233,12 +235,25 @@ class FeedTracker {
           'progress': ?s('Progress'),
           'rank': ?n('Rank'),
         });
+      case 'Location' || 'FSDJump' || 'CarrierJump':
+        final address = n('SystemAddress');
+        final name = s('StarSystem');
+        if ((address != null || name != null) &&
+            !_announcedHere(address, name)) {
+          _announcedSurvey = null;
+        }
+        return false;
       case 'FSSAllBodiesFound':
+        // The game can repeat this after individual scans in the same visit.
+        final address = n('SystemAddress');
+        final name = s('SystemName');
+        if (_announcedHere(address, name)) return false;
+        _announcedSurvey = (address: address, name: name);
         return add(
           'allBodiesFound',
           FeedCategory.exploration,
           FeedSeverity.success,
-          {'system': ?s('SystemName'), 'count': ?n('Count')},
+          {'system': ?name, 'count': ?n('Count')},
         );
       case 'SAAScanComplete':
         final probes = n('ProbesUsed'), target = n('EfficiencyTarget');
@@ -430,6 +445,13 @@ class FeedTracker {
       args: {...entry.args}..remove('converting'),
     );
     return true;
+  }
+
+  bool _announcedHere(int? address, String? name) {
+    final last = _announcedSurvey;
+    if (last == null) return false;
+    if (address != null && last.address != null) return address == last.address;
+    return name != null && name == last.name;
   }
 
   bool _repeats(final String kind, final DateTime at) {

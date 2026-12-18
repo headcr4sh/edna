@@ -284,6 +284,55 @@ void main() {
       );
     });
 
+    test('announce all bodies once per visit, even across a replay', () {
+      final t = FeedTracker();
+      const system = 'Qiefoi HR-C d63';
+      const address = 2176634029827;
+      const scan = {'SystemName': system, 'SystemAddress': address, 'Count': 2};
+      final complete = ev('FSSAllBodiesFound', scan);
+      expect(t.apply(complete, replayed: true), isTrue);
+      t.apply(ev('Scan', {'BodyName': '$system B'}));
+      expect(
+        t.apply(ev('FSSAllBodiesFound', scan, '2026-12-08T12:00:01Z')),
+        isFalse,
+      );
+      expect(t.apply(complete), isFalse);
+      t.apply(ev('Location', {'StarSystem': system, 'SystemAddress': address}));
+      expect(
+        t.apply(ev('FSSAllBodiesFound', scan, '2026-12-08T12:05:00Z')),
+        isFalse,
+      );
+      expect(t.entries, hasLength(1));
+
+      // No completion event in the intervening system.
+      t.apply(
+        ev('FSDJump', {'StarSystem': 'Sol', 'SystemAddress': 10477373803}),
+      );
+      t.apply(ev('FSDJump', {'StarSystem': system, 'SystemAddress': address}));
+      expect(t.apply(complete), isTrue);
+      expect(t.entries, hasLength(2));
+      t.clear();
+      expect(t.apply(complete), isTrue);
+    });
+
+    test('use the system address for completion and fall back to the name', () {
+      final t = FeedTracker();
+      const scan = {'SystemName': 'Sol', 'Count': 12};
+      expect(
+        t.apply(ev('FSSAllBodiesFound', {...scan, 'SystemAddress': 1})),
+        isTrue,
+      );
+      expect(
+        t.apply(ev('FSSAllBodiesFound', {...scan, 'SystemAddress': 2})),
+        isTrue,
+      );
+      expect(t.apply(ev('FSSAllBodiesFound', scan)), isFalse);
+      t.apply(ev('CarrierJump', {'StarSystem': 'Colonia'}));
+      t.apply(ev('CarrierJump', {'StarSystem': 'Sol'}));
+      expect(t.apply(ev('FSSAllBodiesFound', scan)), isTrue);
+      expect(t.apply(ev('FSSAllBodiesFound', scan)), isFalse);
+    });
+
     test('only live screenshots announce the body or system', () {
       final tracker = FeedTracker();
       final screenshot = ev('Screenshot', {
