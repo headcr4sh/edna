@@ -10,6 +10,7 @@ const Map<String, String> esNetwork = {
       'cuanto lo haga.',
   'The view is available again.': 'La vista vuelve a estar disponible.',
   'No connection to the server': 'Sin conexión con el servidor',
+  'DEVELOPER BUILD': 'VERSIÓN DE DESARROLLO',
   'Not answering: {services}': 'No responden: {services}',
   'See Status & information': 'Consulta Estado e información',
   'Frontier Companion API': 'Frontier Companion API',

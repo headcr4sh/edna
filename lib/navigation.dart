@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
 import 'package:edna/l10n/dates.dart';
@@ -10,6 +10,7 @@ import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
+import 'package:edna/version.dart' show ednaVersion, ednaVersionDisplay;
 import 'package:edna/widgets/elite_emblem.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:material_ui/material_ui.dart';
@@ -242,20 +243,65 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
   );
 }
 
-/// The top of the navigation: the logo between thin lines of the HUD colour.
+/// The top of the navigation: the emblem and the name on one line, and under
+/// them, across the header, room for what there is to tell.
 ///
-/// Under the name it tells a [notice], such as a lost connection to the
-/// server, with an optional [noticeDetail]. The room for it is always kept, so
-/// that nothing moves or changes size when a notice comes or goes. Without a
-/// notice it names the services which do not answer, see [ServiceHealth].
-class EdnaDrawerHeader extends StatelessWidget {
+/// For the first [greetingTime] after E.D.N.A. starts, that is its version
+/// ("DEVELOPER BUILD" for a build without one); after it a [notice], such as a
+/// lost connection to the server, with an optional [noticeDetail]. Without a
+/// notice it names the services which do not answer, see [ServiceHealth]. The
+/// room is always kept, so that nothing moves or changes size when something
+/// comes or goes.
+class EdnaDrawerHeader extends StatefulWidget {
   const EdnaDrawerHeader({super.key, this.notice, this.noticeDetail});
 
   final String? notice;
   final String? noticeDetail;
 
-  /// The height kept for the notice: two lines of its text.
-  static const double _noticeHeight = 32;
+  /// How long the version is shown after E.D.N.A. starts.
+  static const Duration greetingTime = Duration(seconds: 5);
+
+  /// Whether the version was shown for [greetingTime]: then it is not shown
+  /// again, not even by a header built anew.
+  static bool _greeted = false;
+
+  /// Shows the version again, as after a start: for tests.
+  @visibleForTesting
+  static void debugResetGreeting() => _greeted = false;
+
+  @override
+  State<EdnaDrawerHeader> createState() => _EdnaDrawerHeaderState();
+}
+
+class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
+  /// The height of the line of the emblem and the name.
+  static const double _nameHeight = 32;
+
+  /// The height of the capitals of the name in that line, measured: the
+  /// rest of the line is kept for letters going under them, which the name
+  /// has none of. The emblem is centred on them, a little larger than they
+  /// are high: its picture does not reach the edges of its box.
+  static const double _capitalHeight = 25;
+  static const double _emblemSize = 28;
+
+  Timer? _greeting;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!EdnaDrawerHeader._greeted) {
+      _greeting = Timer(EdnaDrawerHeader.greetingTime, () {
+        EdnaDrawerHeader._greeted = true;
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _greeting?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(final BuildContext context) => Container(
@@ -314,81 +360,113 @@ class EdnaDrawerHeader extends StatelessWidget {
     ),
   );
 
-  Widget _content() => Row(
+  Widget _content() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      EliteEmblem(size: 72, color: EdnaTheme.orange),
-      const SizedBox(width: 16),
-      Expanded(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+      SizedBox(
+        height: _nameHeight,
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // One line across the room beside the emblem, as large as it
-            // fits: the notice below keeps its room.
-            Flexible(
-              child: SizedBox(
-                width: double.infinity,
-                child: FittedBox(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'E.D.N.A.',
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontFamily: EdnaTheme.fontFamily,
-                      fontSize: EdnaTheme.fontDisplay,
-                      letterSpacing: 2,
-                      color: EdnaTheme.orange,
-                      shadows: HudFx.textBloom(EdnaTheme.orange),
-                    ),
+            SizedBox(
+              width: _emblemSize,
+              height: _capitalHeight,
+              child: OverflowBox(
+                maxHeight: _emblemSize,
+                child: EliteEmblem(size: _emblemSize, color: EdnaTheme.orange),
+              ),
+            ),
+            const SizedBox(width: 12),
+            // As large as it fits the line, the capitals on top of it as
+            // high as the emblem: the line height trimmed to the letters.
+            Expanded(
+              child: FittedBox(
+                alignment: Alignment.topLeft,
+                child: Text(
+                  'E.D.N.A.',
+                  maxLines: 1,
+                  textHeightBehavior: const TextHeightBehavior(
+                    applyHeightToFirstAscent: false,
+                    applyHeightToLastDescent: false,
+                  ),
+                  style: TextStyle(
+                    fontFamily: EdnaTheme.fontFamily,
+                    fontSize: EdnaTheme.fontDisplay,
+                    height: 1,
+                    letterSpacing: 2,
+                    color: EdnaTheme.orange,
+                    shadows: HudFx.textBloom(EdnaTheme.orange),
                   ),
                 ),
               ),
             ),
-            SizedBox(
-              height: _noticeHeight,
-              child: notice != null
-                  ? _notice(notice!, noticeDetail)
-                  : ListenableBuilder(
-                      listenable: ServiceHealth.instance,
-                      builder: (final context, _) {
-                        final down = ServiceHealth.instance.troubles.keys;
-                        return down.isEmpty
-                            ? const SizedBox.shrink()
-                            : _notice(
-                                tr('Not answering: {services}', {
-                                  'services': [
-                                    for (final s in down) s.label,
-                                  ].join(', '),
-                                }),
-                                tr('See Status & information'),
-                              );
-                      },
-                    ),
-            ),
           ],
         ),
       ),
+      const SizedBox(height: 8),
+      Expanded(child: _told()),
     ],
   );
 
-  Widget _notice(final String text, final String? detail) {
+  /// What there is to tell under the name, see [EdnaDrawerHeader].
+  Widget _told() {
+    if (!EdnaDrawerHeader._greeted) {
+      return _notice(
+        ednaVersion == 'undefined'
+            ? tr('DEVELOPER BUILD')
+            : tr('Version {version}', {'version': ednaVersionDisplay}),
+        null,
+        icon: Icons.info_outline,
+        color: EdnaTheme.orange,
+      );
+    }
+    if (widget.notice case final notice?) {
+      return _notice(notice, widget.noticeDetail);
+    }
+    return ListenableBuilder(
+      listenable: ServiceHealth.instance,
+      builder: (final context, _) {
+        final down = ServiceHealth.instance.troubles.keys;
+        return down.isEmpty
+            ? const SizedBox.shrink()
+            : _notice(
+                tr('Not answering: {services}', {
+                  'services': [for (final s in down) s.label].join(', '),
+                }),
+                tr('See Status & information'),
+              );
+      },
+    );
+  }
+
+  Widget _notice(
+    final String text,
+    final String? detail, {
+    final IconData icon = Icons.cloud_off,
+    final Color? color,
+  }) {
+    final tint = color ?? EdnaTheme.warn;
     final style = TextStyle(
       fontSize: EdnaTheme.fontSmall,
       height: 1.3,
-      color: EdnaTheme.warn,
+      color: tint,
     );
     return Column(
       key: const ValueKey('nav-notice'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.cloud_off, size: 13, color: EdnaTheme.warn),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon, size: 13, color: tint),
+            ),
             const SizedBox(width: 4),
             Expanded(
               child: Text(
                 text,
-                maxLines: 1,
+                maxLines: detail == null ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: style.copyWith(fontWeight: FontWeight.w600),
               ),
@@ -400,9 +478,7 @@ class EdnaDrawerHeader extends StatelessWidget {
             detail,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: style.copyWith(
-              color: EdnaTheme.warn.withValues(alpha: 0.75),
-            ),
+            style: style.copyWith(color: tint.withValues(alpha: 0.75)),
           ),
       ],
     );

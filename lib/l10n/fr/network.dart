@@ -8,6 +8,7 @@ const Map<String, String> frNetwork = {
       'sera.',
   'The view is available again.': 'La vue est de nouveau disponible.',
   'No connection to the server': 'Pas de connexion au serveur',
+  'DEVELOPER BUILD': 'VERSION DE DÉVELOPPEMENT',
   'Not answering: {services}': 'Ne répondent pas : {services}',
   'See Status & information': 'Voir État et informations',
   'Frontier Companion API': 'Frontier Companion API',

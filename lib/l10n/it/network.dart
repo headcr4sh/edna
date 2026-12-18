@@ -9,6 +9,7 @@ const Map<String, String> itNetwork = {
       'sarà.',
   'The view is available again.': 'La vista è di nuovo disponibile.',
   'No connection to the server': 'Nessuna connessione al server',
+  'DEVELOPER BUILD': 'DEVELOPER BUILD',
   'Not answering: {services}': 'Non rispondono: {services}',
   'See Status & information': 'Vedi Stato e informazioni',
   'Frontier Companion API': 'Frontier Companion API',

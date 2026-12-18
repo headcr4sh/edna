@@ -95,6 +95,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     serverLinkState.value = ServerLinkState.failed;
     await tester.pumpWidget(EdnaApp());
+    // The version is shown first, see `EdnaDrawerHeader.greetingTime`.
+    await tester.pump(EdnaDrawerHeader.greetingTime);
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     expect(find.text('No connection to the server'), findsOneWidget);
