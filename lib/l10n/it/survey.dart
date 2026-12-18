@@ -164,6 +164,11 @@ const Map<String, String> itSurvey = {
   'Water world': 'Water world',
   'Ammonia world': 'Ammonia world',
   'Interesting bodies': 'Corpi interessanti',
+  'Sort by name': 'Ordina per nome',
+  'Sort by flight route': 'Ordina per rotta di volo',
+  'Sort by flight route (approximate for large lists)':
+      'Ordina per rotta di volo (approssimativa per gli elenchi lunghi)',
+  'Sort by estimated value': 'Ordina per valore stimato',
   'Predicted from body data': 'Previsioni basate sui dati del corpo',
   'Biological signals': 'Segnali biologici',
   'Geological signals': 'Segnali geologici',

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/exploration/bio_signal_details.dart';
 import 'package:edna/exploration/honk_model.dart' show HonkPrediction;
 import 'package:edna/exploration/survey_options.dart';
+import 'package:edna/exploration/survey_route.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
@@ -22,6 +24,7 @@ import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/animated_order_column.dart';
 import 'package:edna/widgets/edna_heading.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 /// The exploration helper: what to do next in the current system - honk,
@@ -94,6 +97,40 @@ class _SurveyViewState extends State<SurveyView> {
   // The same button moves between the diagram and Orrery toolbars.
   final _optionsAnchor = GlobalKey();
   final _optionsMenu = OverlayPortalController();
+  SurveyRoute? _route;
+  List<SystemBody> _stops = const [];
+  Timer? _routeClock;
+
+  @override
+  void dispose() {
+    _routeClock?.cancel();
+    super.dispose();
+  }
+
+  void _clearRoute() {
+    _routeClock?.cancel();
+    _routeClock = null;
+    _route = null;
+    _stops = const [];
+  }
+
+  // Replan immediately after scans and filter changes, but never on each
+  // status update or animation frame. Flight planning always uses real time.
+  void _planRoute(SystemMap map, int? origin, List<SystemBody> pending) {
+    if (_route?.matches(map, origin, pending) == true) return;
+    _clearRoute();
+    if (pending.isEmpty) return;
+    final route = _route = SurveyRoute(map, origin, pending);
+    _stops = route.at(DateTime.now().toUtc());
+    if (!route.canReorder) return;
+    _routeClock = Timer.periodic(const Duration(seconds: 5), (_) {
+      final approximate = route.approximate;
+      final next = route.at(DateTime.now().toUtc());
+      if (approximate != route.approximate || !listEquals(next, _stops)) {
+        setState(() => _stops = next);
+      }
+    });
+  }
 
   void _updateOptions(SurveyOptions next) {
     setState(() => _options = next);
@@ -104,6 +141,7 @@ class _SurveyViewState extends State<SurveyView> {
   Widget build(final BuildContext context) {
     final survey = widget.survey;
     if (survey.isEmpty) {
+      _clearRoute();
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -174,11 +212,26 @@ class _SurveyViewState extends State<SurveyView> {
     final fssDone =
         s.allFound || mapComplete || (total != null && found >= total);
     final payout = SurveyPayout.estimate(s, map);
-    final interesting = s.interestingBodies(
+    var interesting = s.interestingBodies(
       _options,
       sourceFor: orbitalFor,
       bioSignalValues: (id) => payout.bioByBody[id]?.signalMaxima,
     );
+    if (_options.sort == SurveySort.route && map != null) {
+      final pending = {
+        for (final body in interesting)
+          if (!body.targetDone) ?orbitalFor(body): body,
+      };
+      _planRoute(map, s.lastMappedBodyId, pending.keys.toList());
+      final ordered = {for (final stop in _stops) ?pending[stop]};
+      // Undated targets keep their natural order ahead of completed ones.
+      interesting = [
+        ...ordered,
+        ...interesting.where((b) => !ordered.contains(b)),
+      ];
+    } else {
+      _clearRoute();
+    }
     final reported = s.bodyCount ?? map?.bodyCount;
     final edsmStatus = edsmBodyStatus(
       map?.edsm ?? EdsmStatus.unknown,
@@ -209,6 +262,7 @@ class _SurveyViewState extends State<SurveyView> {
         bodyCount: reported,
       ),
       status: widget.status,
+      flightRoute: _stops,
       surveyBodies: s.bodies,
       showSurveyProgress: true,
       extraTool: OverlayPortal.overlayChildLayoutBuilder(
@@ -258,6 +312,9 @@ class _SurveyViewState extends State<SurveyView> {
           : _Targets(
               key: const ValueKey('survey-map'),
               title: tr('Interesting bodies'),
+              sort: _options.sort,
+              onSort: (sort) => _updateOptions(_options.withSort(sort)),
+              approximateRoute: _route?.approximate == true,
               count: interesting.where((b) => b.targetDone).length,
               systemKey: systemKey,
               rows: _interestingRows(context, interesting, s, detailsFor),
@@ -811,9 +868,10 @@ class _SystemSignals extends StatelessWidget {
 }
 
 class _OverlayHeading extends StatelessWidget {
-  const _OverlayHeading(this.title, {this.trailing});
+  const _OverlayHeading(this.title, {this.actions, this.trailing});
 
   final String title;
+  final Widget? actions;
   final Widget? trailing;
 
   @override
@@ -823,17 +881,21 @@ class _OverlayHeading extends StatelessWidget {
     decoration: BoxDecoration(
       border: Border(bottom: EdnaTheme.frameSide(color: EdnaTheme.headingRule)),
     ),
-    child: Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      runSpacing: 2,
+    child: Row(
+      spacing: 8,
       children: [
-        Padding(
-          padding: EdgeInsetsDirectional.only(end: trailing == null ? 0 : 8),
-          child: FittedBox(fit: BoxFit.scaleDown, child: EdnaHeading(title)),
+        Expanded(
+          child: Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FittedBox(fit: BoxFit.scaleDown, child: EdnaHeading(title)),
+              if (actions case final buttons?)
+                FittedBox(fit: BoxFit.scaleDown, child: buttons),
+            ],
+          ),
         ),
-        if (trailing case final controls?)
-          FittedBox(fit: BoxFit.scaleDown, child: controls),
+        ?trailing,
       ],
     ),
   );
@@ -845,12 +907,18 @@ class _Targets extends StatefulWidget {
     required super.key,
     required this.title,
     this.count,
+    this.sort,
+    this.onSort,
+    this.approximateRoute = false,
     required this.systemKey,
     required this.rows,
   });
 
   final String title;
   final int? count;
+  final SurveySort? sort;
+  final ValueChanged<SurveySort>? onSort;
+  final bool approximateRoute;
   final Key systemKey;
   final List<Widget> rows;
 
@@ -881,6 +949,12 @@ class _TargetsState extends State<_Targets> {
           children: [
             _OverlayHeading(
               widget.title,
+              actions: widget.onSort == null
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: SurveySort.values.map(_sortButton).toList(),
+                    ),
               trailing: Text(
                 widget.count == null
                     ? formatNumber(rows.length)
@@ -897,6 +971,36 @@ class _TargetsState extends State<_Targets> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _sortButton(SurveySort sort) {
+    final (icon, tooltip) = switch (sort) {
+      SurveySort.name => (Icons.sort_by_alpha, tr('Sort by name')),
+      SurveySort.route => (
+        Icons.route_outlined,
+        widget.approximateRoute
+            ? tr('Sort by flight route (approximate for large lists)')
+            : tr('Sort by flight route'),
+      ),
+      SurveySort.value => (
+        Icons.payments_outlined,
+        tr('Sort by estimated value'),
+      ),
+    };
+    return IconButton(
+      tooltip: tooltip,
+      isSelected: sort == widget.sort,
+      icon: Icon(icon, color: EdnaTheme.orange),
+      selectedIcon: Icon(icon, color: Colors.white),
+      iconSize: 17,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 26, height: 24),
+      style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+      onPressed: () {
+        if (_vertical.hasClients) _vertical.jumpTo(0);
+        widget.onSort!(sort);
+      },
     );
   }
 
@@ -947,7 +1051,7 @@ List<Widget> _interestingRows(
         type: bodyTypeLabel(body.subType ?? ''),
         details: detailsFor(body),
         tags: surveyTags(body, detailsFor(body)),
-        value: switch (body.star ? body.scanValue : body.valueWhenMapped) {
+        value: switch (body.targetValue) {
           final value? => tr('≈ {credits}', {'credits': formatCredits(value)}),
           null => '',
         },

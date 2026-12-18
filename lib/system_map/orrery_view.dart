@@ -32,6 +32,7 @@ class OrreryView extends StatefulWidget {
     super.key,
     required this.map,
     this.markers = const BodyMarkers(),
+    this.flightRoute = const [],
     this.focusRequest,
     this.padding = defaultPadding,
     this.controlsPadding = EdgeInsets.zero,
@@ -49,6 +50,7 @@ class OrreryView extends StatefulWidget {
 
   final SystemMap map;
   final BodyMarkers markers;
+  final List<SystemBody> flightRoute;
 
   /// Start a flight during the morph or refocus the current Orrery.
   final OrreryFocus? focusRequest;
@@ -279,6 +281,7 @@ class _OrreryViewState extends State<OrreryView>
         _model.match(selection?.body),
         _pointer,
         markers: widget.markers,
+        flightRoute: widget.flightRoute,
         focused: _target,
         listHover: _model.match(
           BodyDetailsOverlay.hoverFromOthers(context, this),

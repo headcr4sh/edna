@@ -196,6 +196,9 @@ class SurveyBody {
   /// Stars only need a scan. Planets and moons need a surface map.
   bool get targetDone => star ? scanned : mapped;
 
+  /// The value shown in Interesting bodies.
+  int? get targetValue => star ? scanValue : valueWhenMapped;
+
   /// Whether this mapping met the probe target, if reported by the journal.
   final bool? mappingEfficient;
 
@@ -476,6 +479,7 @@ class SystemSurvey {
     this.signalsFound = 0,
     this.allFound = false,
     this.lastSurfaceBodyId,
+    this.lastMappedBodyId,
     this.bodies = const [],
     this.systemSignals = const [],
   });
@@ -502,6 +506,10 @@ class SystemSurvey {
   /// Last body mapped with the DSS or sampled on this visit. A database
   /// refresh can add discoveries, but cannot move the player's focus.
   final int? lastSurfaceBodyId;
+
+  /// Route origin after a completed DSS map on this visit. Biological
+  /// samples, signal reports and restored progress do not move it.
+  final int? lastMappedBodyId;
 
   /// In the order they were found.
   final List<SurveyBody> bodies;
@@ -593,6 +601,7 @@ class SystemSurvey {
       signalsFound: signalsFound,
       allFound: allFound,
       lastSurfaceBodyId: lastSurfaceBodyId,
+      lastMappedBodyId: lastMappedBodyId,
       bodies: targets.values.toList(),
       systemSignals: systemSignals,
     );
@@ -620,19 +629,25 @@ class SystemSurvey {
       ),
     ),
     (b) => b.targetDone,
+    byValue: options.sort == SurveySort.value,
   );
 
   List<SurveyBody> get bioTargets =>
       _orderedTargets(bodies.where((b) => b.bio > 0), (b) => b.bioDone);
 
-  /// Keep unfinished targets first, then sort each group by its displayed name.
+  /// Name order also breaks value ties and orders the completed group.
   List<SurveyBody> _orderedTargets(
     Iterable<SurveyBody> targets,
-    bool Function(SurveyBody) done,
-  ) => targets.toList()
+    bool Function(SurveyBody) done, {
+    bool byValue = false,
+  }) => targets.toList()
     ..sort((a, b) {
       final aDone = done(a);
       if (aDone != done(b)) return aDone ? 1 : -1;
+      if (!aDone && byValue) {
+        final value = (b.targetValue ?? -1).compareTo(a.targetValue ?? -1);
+        if (value != 0) return value;
+      }
       return BodyTree.compareNames(shortBodyName(a), shortBodyName(b));
     });
 
@@ -671,6 +686,7 @@ class SystemSurvey {
     if (signalsFound > 0) 'signalsFound': signalsFound,
     if (allFound) 'allFound': true,
     'lastSurfaceBodyId': ?lastSurfaceBodyId,
+    'lastMappedBodyId': ?lastMappedBodyId,
     'bodies': [for (final b in bodies) b.toJson()],
     if (systemSignals.isNotEmpty)
       'systemSignals': [for (final signal in systemSignals) signal.toJson()],
@@ -689,6 +705,7 @@ class SystemSurvey {
       signalsFound: (j['signalsFound'] as num?)?.toInt() ?? 0,
       allFound: j['allFound'] == true,
       lastSurfaceBodyId: (j['lastSurfaceBodyId'] as num?)?.toInt(),
+      lastMappedBodyId: (j['lastMappedBodyId'] as num?)?.toInt(),
       bodies: [
         if (bodies is List)
           for (final b in bodies) ?SurveyBody.tryFromJson(b),
@@ -751,6 +768,7 @@ class SurveyTracker {
     final int? nonBodyCount,
     final bool? allFound,
     final int? lastSurfaceBodyId,
+    final int? lastMappedBodyId,
   }) {
     final s = _survey;
     final total = nonBodyCount ?? s.nonBodyCount;
@@ -765,6 +783,7 @@ class SurveyTracker {
       signalsFound: total != null && total < found ? total : found,
       allFound: allFound ?? s.allFound,
       lastSurfaceBodyId: lastSurfaceBodyId ?? s.lastSurfaceBodyId,
+      lastMappedBodyId: lastMappedBodyId ?? s.lastMappedBodyId,
       bodies: List.unmodifiable(_bodies.values),
       systemSignals: List.unmodifiable(_systemSignals.destinations),
     );
@@ -1126,6 +1145,7 @@ class SurveyTracker {
           return false;
         }
         final body = _body(id, name);
+        if (body.star || isBeltCluster(name)) return false;
         final efficient = mappingEfficiency(j) ?? body.mappingEfficient;
         final scan = _scans[id];
         _bodies[id] = body.copyWith(
@@ -1139,7 +1159,10 @@ class SurveyTracker {
                   firstMapped: body.wasMapped == false,
                 ),
         );
-        _publish(lastSurfaceBodyId: restoring ? null : id);
+        _publish(
+          lastSurfaceBodyId: restoring ? null : id,
+          lastMappedBodyId: restoring ? null : id,
+        );
       case 'ScanOrganic':
         final id = _i(j['Body']);
         final genus = _s(j['Genus']);

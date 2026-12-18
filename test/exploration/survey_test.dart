@@ -960,9 +960,11 @@ void main() {
       expect(t.survey.lastSurfaceBodyId, isNull);
       t.apply(ev('SAAScanComplete', {'BodyID': 2}));
       expect(t.survey.lastSurfaceBodyId, 2);
+      expect(t.survey.lastMappedBodyId, 2);
       t
         ..apply(signals(1, 1))
         ..apply(codex(_tectonicasLime, body: 1))
+        ..apply(ev('SAAScanComplete', {'BodyID': 0, 'BodyName': _sys}))
         ..apply(
           ev('SAAScanComplete', {'BodyID': 9, 'BodyName': '$_sys 1 A Ring'}),
         );
@@ -973,6 +975,7 @@ void main() {
         ]),
       );
       expect(t.survey.lastSurfaceBodyId, 1);
+      expect(t.survey.lastMappedBodyId, 2);
       final rows = (
         bodies: const <SystemBody>[],
         progress: [signals(1, 1, []), organic(1, 'Stratum', 'Analyse')],
@@ -983,6 +986,11 @@ void main() {
         t.restore(_sys, _address, rows);
         final client = SystemSurvey.tryFromJson(t.survey.toJson());
         expect(client.lastSurfaceBodyId, 2);
+        expect(client.lastMappedBodyId, 1);
+        expect(
+          client.withMapTargets(const SystemMap(name: _sys)).lastMappedBodyId,
+          1,
+        );
         expect(
           client.withMapTargets(const SystemMap(name: _sys)).lastSurfaceBodyId,
           2,
@@ -994,6 +1002,7 @@ void main() {
       expect(t.survey.lastSurfaceBodyId, isNull);
       t.restore(_sys, _address, rows);
       expect(t.survey.lastSurfaceBodyId, isNull);
+      expect(t.survey.lastMappedBodyId, isNull);
     });
 
     test('other systems are left out; a jump starts a new survey', () {
@@ -2077,17 +2086,14 @@ void main() {
         final title = find.text('INTERESTING BODIES');
         Finder cell(String text) =>
             find.descendant(of: map, matching: find.text(text));
-        ScrollPosition horizontal(Finder panel) => tester
-            .state<ScrollableState>(
-              find.descendant(
-                of: panel,
-                matching: find.byWidgetPredicate(
-                  (w) =>
-                      w is Scrollable && w.axisDirection == AxisDirection.right,
-                ),
-              ),
-            )
-            .position;
+        Finder scrollArea(Finder panel) => find.descendant(
+          of: panel,
+          matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+          ),
+        );
+        ScrollPosition horizontal(Finder panel) =>
+            tester.state<ScrollableState>(scrollArea(panel)).position;
 
         const wide = Size(2400, 800);
         await show(tester, survey, size: wide);
@@ -2165,7 +2171,7 @@ void main() {
           await tester.sendEventToBinding(
             PointerScrollEvent(
               kind: PointerDeviceKind.mouse,
-              position: tester.getCenter(panel),
+              position: tester.getCenter(scrollArea(panel)),
               scrollDelta: const Offset(60, 0),
             ),
           );

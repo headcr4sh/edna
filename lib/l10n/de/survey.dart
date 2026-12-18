@@ -165,6 +165,11 @@ const Map<String, String> deSurvey = {
   'Water world': 'Wasserwelt',
   'Ammonia world': 'Ammoniakwelt',
   'Interesting bodies': 'Interessante Himmelskörper',
+  'Sort by name': 'Nach Namen sortieren',
+  'Sort by flight route': 'Nach Flugroute sortieren',
+  'Sort by flight route (approximate for large lists)':
+      'Nach Flugroute sortieren (Näherung bei langen Listen)',
+  'Sort by estimated value': 'Nach geschätztem Wert sortieren',
   'Predicted from body data': 'Prognose anhand der Körperdaten',
   'Biological signals': 'Biologische Signale',
   'Geological signals': 'Geologische Signale',

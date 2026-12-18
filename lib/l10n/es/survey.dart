@@ -165,6 +165,11 @@ const Map<String, String> esSurvey = {
   'Water world': 'Mundo acuático',
   'Ammonia world': 'Mundo de amoníaco',
   'Interesting bodies': 'Cuerpos interesantes',
+  'Sort by name': 'Ordenar por nombre',
+  'Sort by flight route': 'Ordenar por ruta de vuelo',
+  'Sort by flight route (approximate for large lists)':
+      'Ordenar por ruta de vuelo (aproximada para listas largas)',
+  'Sort by estimated value': 'Ordenar por valor estimado',
   'Predicted from body data': 'Predicciones según los datos del cuerpo',
   'Biological signals': 'Señales biológicas',
   'Geological signals': 'Señales geológicas',
