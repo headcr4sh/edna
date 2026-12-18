@@ -4,6 +4,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'package:edna/camera/gallery.dart' show readThumbnail;
 import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
 import 'package:edna/galaxy_map/service_search.dart' show isColonySearch;
+import 'package:edna/inara/inara_cache.dart' show inaraCacheTtl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/network/response_cache.dart'
@@ -26,6 +27,8 @@ Duration dataTtl(
   DataKind.edsmBodies => Duration.zero,
   // Commanders change rank now and then; EDSM is asked once an hour at most.
   DataKind.edsmCommander => const Duration(minutes: 60),
+  // Inara asks to be asked rarely, see `inaraCacheTtl`.
+  DataKind.inaraCommander => inaraCacheTtl,
   // Commanders move: a position is old news soon.
   DataKind.edsmCommanderPosition => const Duration(minutes: 5),
   // Its data changes daily; an hour spares it repeated questions.

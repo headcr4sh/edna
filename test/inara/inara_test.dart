@@ -16,6 +16,8 @@ import 'package:edna/inara/inara_api.dart'
         debugInaraBuiltInGenericApiKey,
         inaraApiUrl,
         inaraHttpClient;
+import 'package:edna/inara/inara_commander.dart'
+    show InaraCommander, fetchInaraCommander, inaraAvatarAt, inaraAvatarImage;
 import 'package:edna/inara/inara_cache.dart'
     show InaraCache, inaraCacheFile, inaraCacheTtl;
 import 'package:edna/player_journal/player_journal.dart'
@@ -334,6 +336,68 @@ void main() {
       debugInaraBuiltInGenericApiKey = 'built-in';
       expect(settings.inaraGenericApiKey, 'built-in');
       expect(InaraApi(apiKey: 'built-in').readOnly, isTrue);
+    });
+
+    test('a commander is looked up with the generic key, and kept', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{
+            'commanderName': 'Erimus Kamzel',
+            'avatarImageURL': 'https://inara.cz/data/users/1/1x1.jpg',
+            'inaraURL': 'https://inara.cz/elite/cmdr/1/',
+          },
+        },
+      ];
+      final settings = EdnaAppSettings()..inaraApiKey = '';
+      debugInaraBuiltInGenericApiKey = 'generic';
+      addTearDown(() => debugInaraBuiltInGenericApiKey = null);
+
+      final found = InaraCommander.fromJson(
+        await fetchInaraCommander('erimus kamzel'),
+      )!;
+      expect(found.name, 'Erimus Kamzel');
+      expect(found.avatarImage?.path, '/inara/avatars/data/users/1/1x1.jpg');
+      expect(found.avatarImage?.maxAge, const Duration(days: 7));
+      final header = sent.single['header']! as Map<String, Object?>;
+      expect(header['APIkey'], 'generic');
+      expect(header.containsKey('commanderName'), isFalse);
+      expect(
+        (sent.single['events']! as List).single,
+        containsPair('eventName', 'getCommanderProfile'),
+      );
+
+      // Kept: not asked again.
+      await fetchInaraCommander('erimus kamzel');
+      expect(sent, hasLength(1));
+      expect(settings.inaraGenericApiKey, 'generic');
+    });
+
+    test('a commander Inara does not know is none', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 204},
+      ];
+      expect(await fetchInaraCommander('Nobody'), isNull);
+    });
+
+    test('only pictures of inara.cz are kept, and in their place', () {
+      expect(inaraAvatarImage(Uri.parse('https://example.com/a.jpg')), isNull);
+      // Dots are resolved: the picture stays where pictures are kept.
+      expect(
+        inaraAvatarImage(
+          Uri.parse('https://inara.cz/data/../../etc.jpg'),
+        )?.path,
+        '/inara/avatars/etc.jpg',
+      );
+      expect(
+        inaraAvatarAt('/inara/avatars/../secret')?.path,
+        '/inara/avatars/secret',
+      );
+      expect(inaraAvatarAt('/inara/avatars/x?a=1'), isNull);
+      expect(
+        inaraAvatarAt('/inara/avatars/data/users/1/1x1.jpg')?.source,
+        Uri.parse('https://inara.cz/data/users/1/1x1.jpg'),
+      );
     });
 
     test('without a key nothing leaves the machine', () async {

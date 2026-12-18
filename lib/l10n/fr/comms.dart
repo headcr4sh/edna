@@ -15,6 +15,7 @@ const Map<String, String> frComms = {
   'Look up a commander': 'Rechercher un commandant',
   'Name of the commander': 'Nom du commandant',
   'Look up': 'Rechercher',
+  'Profile picture at Inara': 'Photo de profil sur Inara',
   'Commander details': 'Détails du commandant',
   'since {time}': 'depuis {time}',
   'You joined this wing before E.D.N.A. started reading the journal: only commanders who joined since are listed.':

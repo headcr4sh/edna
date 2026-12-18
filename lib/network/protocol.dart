@@ -744,6 +744,10 @@ enum DataKind {
   /// `name`. Servers which do not know it answer with an error.
   edsmCommanderPosition,
 
+  /// What Inara shows of a commander, param `name`: the answer is an
+  /// `InaraCommander` as JSON, or `null` if Inara knows none of that name.
+  inaraCommander,
+
   /// Places for bounty hunting at I.N.T.R.A.: the params are the request
   /// object of its API, see `IntraQuery.toJson`.
   intraSearch,

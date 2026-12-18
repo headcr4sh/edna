@@ -2,14 +2,16 @@ import 'dart:io' show HttpRequest, HttpStatus, ContentType;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:edna/emergency/emergency_services.dart';
+import 'package:edna/inara/inara_commander.dart' show inaraAvatarAt;
 import 'package:edna/network/remote_image.dart';
 import 'package:edna/network/remote_images.dart';
 import 'package:edna/news/news.dart' show galnetImageAt;
 
 /// The image the E.D.N.A. server hands out at [path]: the logo of a rescue
-/// group or a Galnet image, `null` for anything else.
+/// group, a Galnet image or the profile picture of a commander at Inara,
+/// `null` for anything else.
 RemoteImage? remoteImageAt(final String path) =>
-    emergencyLogoAt(path) ?? galnetImageAt(path);
+    emergencyLogoAt(path) ?? galnetImageAt(path) ?? inaraAvatarAt(path);
 
 /// Hands a paired client the image at the path of [request] from [cache],
 /// see [RemoteImage.path]. Clients keep it as long as its

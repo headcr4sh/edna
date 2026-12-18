@@ -22,6 +22,7 @@ import 'package:edna/system_map/system_body.dart' show EdsmStatus, SystemMap;
 import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
     if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
     show readGalaxyStars, readSystemScans;
+import 'package:edna/inara/inara_commander.dart' show fetchInaraCommander;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
@@ -250,6 +251,7 @@ class DirectFetchers {
       DataKind.ravenProject => 'Raven Colonial',
       DataKind.edcasTick => 'EDCAS',
       DataKind.edastroSystem => 'EDAstro',
+      DataKind.inaraCommander => 'Inara',
       _ => 'EDSM',
     });
     switch (kind) {
@@ -298,6 +300,8 @@ class DirectFetchers {
           }),
           const Duration(seconds: 15),
         );
+      case DataKind.inaraCommander:
+        return fetchInaraCommander('${params['name']}');
       case DataKind.edsmCommanderPosition:
         final apiKey = EdsmAccount.instance.apiKeyFor('${params['name']}');
         return _get(

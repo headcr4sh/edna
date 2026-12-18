@@ -49,10 +49,11 @@ working.
   session or when a batch is full and the last went a minute ago. What E.D.N.A.
   catches up on when it starts during a session goes the same way, batch by
   batch - `lib/inara/inara.dart`.
-- The one question E.D.N.A. asks - whose the key is (`getCommanderProfile`,
-  without a commander) - is asked only while sending is on, or when the
-  player asks in the preferences. Nothing that the journal tells (ranks,
-  location, ...) is ever fetched from Inara - `lib/inara/inara.dart`.
+- E.D.N.A. asks two things. Whose the key is (`getCommanderProfile`,
+  without a commander) - asked only while sending is on, or when the player
+  asks in the preferences - `lib/inara/inara.dart`. And the profiles of the
+  commanders who write in the chat, see below. Nothing that the journal
+  tells (ranks, location, ...) is ever fetched from Inara.
 - Every answer Inara gives to it, a refusal or "no results" included, is
   cached for eight hours, also over a restart: a start with a warm cache asks
   nothing - `inaraCacheTtl`, `lib/inara/inara_cache.dart`.
@@ -121,6 +122,27 @@ as `setCommunityGoal`) which test data would spoil.
 - Debug builds always send `isBeingDeveloped: true`; release builds leave it
   out (`InaraApi.isBeingDeveloped`, default `kDebugMode`) -
   `lib/inara/inara_api.dart`.
+
+### Profiles of other commanders, for the chat
+*API documentation.* `getCommanderProfile` with `searchName` answers what
+Inara shows of a commander: their name, their profile picture
+(`avatarImageURL`) and their page (`inaraURL`).
+
+- Who writes in the chat (Comms) is looked up once, for a small picture
+  beside their messages: with the key of the player, else with the generic
+  key of E.D.N.A. (read-only, see below) - `fetchInaraCommander`,
+  `lib/inara/inara_commander.dart`. Nobody is looked up without a key.
+- Through the same limiter as everything else (two requests a minute), and
+  at most three lookups wait at once: more would hold up the uploads of the
+  player. Those refused are asked again when they are next shown.
+- Answers are kept like every other answer, for `inaraCacheTtl` (eight
+  hours), "no such commander" too; clients ask their server
+  (`DataKind.inaraCommander`), never Inara.
+- Only the name, the picture and the page are kept. The picture is fetched
+  only from inara.cz, kept for seven days, then Inara is asked whether it
+  changed (`If-None-Match`); a kept picture is never thrown away
+  (`inaraAvatarImage`, `RemoteImages`).
+- The picture says where it is from: "Profile picture at Inara".
 
 ### Two keys: the player's to write, E.D.N.A.'s to read
 *API documentation.* Inara hands out personal keys to players and generic

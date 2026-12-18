@@ -15,6 +15,7 @@ const Map<String, String> itComms = {
   'Look up a commander': 'Cerca un commander',
   'Name of the commander': 'Nome del commander',
   'Look up': 'Cerca',
+  'Profile picture at Inara': 'Immagine del profilo su Inara',
   'Commander details': 'Dettagli del commander',
   'since {time}': 'da {time}',
   'You joined this wing before E.D.N.A. started reading the journal: only '

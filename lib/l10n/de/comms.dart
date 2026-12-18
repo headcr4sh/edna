@@ -15,6 +15,7 @@ const Map<String, String> deComms = {
   'Look up a commander': 'Commander nachschlagen',
   'Name of the commander': 'Name des Commanders',
   'Look up': 'Nachschlagen',
+  'Profile picture at Inara': 'Profilbild bei Inara',
   'Commander details': 'Commander-Details',
   'since {time}': 'seit {time}',
   'You joined this wing before E.D.N.A. started reading the journal: only commanders who joined since are listed.':

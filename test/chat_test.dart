@@ -77,9 +77,19 @@ void main() {
 
   testWidgets('the chat page filters by search', (tester) async {
     var asked = 0;
+    final inara = <String>[];
     final data = RemoteData(
       persist: false,
       direct: (kind, params) async {
+        if (kind == DataKind.inaraCommander) {
+          inara.add('${params['name']}');
+          return params['name'] == 'Erimus'
+              ? {
+                  'name': 'Erimus',
+                  'avatar': 'https://inara.cz/data/users/1/1x1.jpg',
+                }
+              : null;
+        }
         asked++;
         return {
           'ranksVerbose': {'Explore': 'Elite'},
@@ -114,6 +124,22 @@ void main() {
     expect(find.text('fly safe'), findsOneWidget);
     // Who writes in chat is not looked up at EDSM: only who the player opens.
     expect(asked, 0);
+    // At Inara, for the picture beside what they wrote: once each.
+    expect(inara, unorderedEquals(['Erimus', 'Hades']));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('chat-avatar-Erimus')),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('chat-avatar-Hades')),
+        matching: find.byType(Image),
+      ),
+      findsNothing,
+    );
     // No pre-defined filters any more: the search is the filter.
     expect(find.byType(FilterChip), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('chat-search')), 'hades');

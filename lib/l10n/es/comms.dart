@@ -16,6 +16,7 @@ const Map<String, String> esComms = {
   'Look up a commander': 'Buscar un comandante',
   'Name of the commander': 'Nombre del comandante',
   'Look up': 'Buscar',
+  'Profile picture at Inara': 'Foto de perfil en Inara',
   'Commander details': 'Detalles del comandante',
   'since {time}': 'desde {time}',
   'You joined this wing before E.D.N.A. started reading the journal: '

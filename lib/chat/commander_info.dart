@@ -1,4 +1,5 @@
 import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/inara/inara_commander.dart' show InaraCommander;
 import 'package:edna/network/protocol.dart' show DataKind;
 
 /// What EDSM publishes about a commander with a public profile: the ranks.
@@ -105,8 +106,8 @@ final class CommanderPosition {
   }
 }
 
-/// Looks commanders up at EDSM: servers ask EDSM, clients their server, and
-/// both keep the answers in SQLite for an hour, see `RemoteData`.
+/// Looks commanders up at EDSM and Inara: servers ask them, clients their
+/// server, and both keep the answers in SQLite, see `RemoteData`.
 class CommanderDirectory {
   CommanderDirectory({final RemoteData? data})
     : _data = data ?? RemoteData.instance;
@@ -133,6 +134,26 @@ class CommanderDirectory {
         await _data.get(DataKind.edsmCommanderPosition, {'name': name}),
       );
     } on Object {
+      return null;
+    }
+  }
+
+  /// What Inara shows of [name], asked once while this directory lives;
+  /// `null` if Inara knows none or cannot be asked.
+  Future<InaraCommander?> inara(final String name) =>
+      _inara[name.toLowerCase()] ??= _inaraOf(name);
+
+  final Map<String, Future<InaraCommander?>> _inara = {};
+
+  Future<InaraCommander?> _inaraOf(final String name) async {
+    try {
+      return InaraCommander.fromJson(
+        await _data.get(DataKind.inaraCommander, {'name': name}),
+      );
+    } on Object {
+      // Asked again when wanted next: Inara may only have been busy, see
+      // `fetchInaraCommander`.
+      _inara.remove(name.toLowerCase());
       return null;
     }
   }

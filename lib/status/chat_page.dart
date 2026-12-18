@@ -4,8 +4,11 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/status/hostile_page.dart' show openHostileCommanders;
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
+import 'package:edna/inara/inara_commander.dart' show InaraCommander;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show commsFilter;
+import 'package:edna/network/remote_image_provider.dart'
+    show remoteImageProvider;
 import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -186,7 +189,11 @@ class _ChatViewState extends State<ChatView> {
                   itemCount: shown.length,
                   itemBuilder: (context, i) => shown[i].isEvent
                       ? _EventLine(message: shown[i])
-                      : _Bubble(message: shown[i], open: _open),
+                      : _Bubble(
+                          message: shown[i],
+                          open: _open,
+                          directory: _directory,
+                        ),
                 ),
         ),
       ],
@@ -285,9 +292,16 @@ class _EventLine extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.open});
+  const _Bubble({
+    required this.message,
+    required this.open,
+    required this.directory,
+  });
 
   final ChatMessage message;
+
+  /// Where the profile picture of the commander who wrote comes from.
+  final CommanderDirectory directory;
 
   /// Opens the details of a commander.
   final void Function(String name) open;
@@ -310,55 +324,17 @@ class _Bubble extends StatelessWidget {
               : null,
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: Column(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _CommanderLink(
-                  name: m.commander ?? (m.own ? m.to : null),
-                  open: open,
-                  row: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        m.npc ? _kindIcon(m) : _channelIcon(m.channel),
-                        size: 14,
-                        color: m.role == 'Pirate' ? EdnaTheme.warn : null,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          m.own && m.to != null
-                              ? tr('You → CMDR {name}', {'name': m.to})
-                              : m.own
-                              ? tr(m.from)
-                              : m.npc
-                              ? m.from
-                              : tr('CMDR {name}', {'name': m.from}),
-                          style: theme.textTheme.labelLarge,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        [
-                          if (m.npc) _kindName(m) else _channelName(m.channel),
-                          time,
-                        ].join(' · '),
-                        key: ValueKey('chat-kind-${m.kind.name}'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: m.role == 'Pirate' ? EdnaTheme.warn : null,
-                        ),
-                      ),
-                    ],
+                if (m.kind == ChatKind.commander)
+                  _Avatar(
+                    key: ValueKey('chat-avatar-${m.from}'),
+                    name: m.from,
+                    directory: directory,
                   ),
-                ),
-                const SizedBox(height: 6),
-                SelectableText(
-                  m.text,
-                  style: m.npc
-                      ? const TextStyle(fontStyle: FontStyle.italic)
-                      : null,
-                ),
+                Flexible(child: _content(context, m, time)),
               ],
             ),
           ),
@@ -366,6 +342,115 @@ class _Bubble extends StatelessWidget {
       ),
     );
   }
+
+  Widget _content(
+    final BuildContext context,
+    final ChatMessage m,
+    final String time,
+  ) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _CommanderLink(
+          name: m.commander ?? (m.own ? m.to : null),
+          open: open,
+          row: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                m.npc ? _kindIcon(m) : _channelIcon(m.channel),
+                size: 14,
+                color: m.role == 'Pirate' ? EdnaTheme.warn : null,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  m.own && m.to != null
+                      ? tr('You → CMDR {name}', {'name': m.to})
+                      : m.own
+                      ? tr(m.from)
+                      : m.npc
+                      ? m.from
+                      : tr('CMDR {name}', {'name': m.from}),
+                  style: theme.textTheme.labelLarge,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                [
+                  if (m.npc) _kindName(m) else _channelName(m.channel),
+                  time,
+                ].join(' · '),
+                key: ValueKey('chat-kind-${m.kind.name}'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: m.role == 'Pirate' ? EdnaTheme.warn : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        SelectableText(
+          m.text,
+          style: m.npc ? const TextStyle(fontStyle: FontStyle.italic) : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// The profile picture of the commander [name] at Inara, small, beside what
+/// they wrote; nothing while there is none (Inara knows them not, they have
+/// none, or it is not here yet).
+class _Avatar extends StatefulWidget {
+  const _Avatar({super.key, required this.name, required this.directory});
+
+  final String name;
+  final CommanderDirectory directory;
+
+  /// Its size, a little more than the head of the bubble is high.
+  static const double size = 32;
+
+  @override
+  State<_Avatar> createState() => _AvatarState();
+}
+
+class _AvatarState extends State<_Avatar> {
+  late final Future<InaraCommander?> _commander = widget.directory.inara(
+    widget.name,
+  );
+
+  @override
+  Widget build(final BuildContext context) => FutureBuilder(
+    future: _commander,
+    builder: (final context, final found) {
+      final image = found.data?.avatarImage;
+      if (image == null) return const SizedBox.shrink();
+      final ratio = MediaQuery.devicePixelRatioOf(context);
+      return Padding(
+        padding: const EdgeInsets.only(right: 10),
+        child: Tooltip(
+          message: tr('Profile picture at Inara'),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Image(
+              image: remoteImageProvider(
+                image,
+                width: (_Avatar.size * ratio).ceil(),
+              ),
+              width: _Avatar.size,
+              height: _Avatar.size,
+              fit: BoxFit.cover,
+              // No picture to be had: no room taken.
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// The head of a message: opens the details of the commander [name] - the one
