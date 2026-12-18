@@ -17,6 +17,7 @@ import 'package:edna/input/x52_mode_actions.dart' show X52ModeAction;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
+import 'package:edna/inara/inara_api.dart' show inaraBuiltInGenericApiKey;
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/frontier/frontier_oauth.dart'
     show frontierBuiltInClientId, frontierClientIdOf;
@@ -59,6 +60,7 @@ const _debugLogMaxMegabytesKey = 'debug.logMaxMegabytes';
 const _appServerIdKey = 'app.serverId';
 const _frontierClientIdKey = 'frontier.clientId';
 const _inaraApiKey = 'inara.apiKey';
+const _inaraApplicationKey = 'inara.applicationKey';
 const _rescueKeyPrefix = 'rescue.';
 const _inaraSendDataKey = 'inara.sendData';
 const _inaraSentUntilKey = 'inara.sentUntil';
@@ -189,6 +191,9 @@ const settingsPreferencePrefixes = {
 /// system, see [Secrets].
 const settingsSecretKeys = [
   _inaraApiKey,
+  // Only read by builds without a generic Inara key of their own (a
+  // developer's), see `inaraBuiltInGenericApiKey`.
+  _inaraApplicationKey,
   _edsmApiKey,
   _mcpTokenKey,
   _telemetryHeadersKey,
@@ -412,6 +417,21 @@ class EdnaAppSettings with ChangeNotifier {
   String? get inaraApiKey => Secrets.instance[_inaraApiKey];
 
   set inaraApiKey(final String? apiKey) => _secret(_inaraApiKey, apiKey);
+
+  /// The generic key the developer entered for Inara's read-only questions,
+  /// `null` if they entered none. Only used by a build without one of its
+  /// own, see [inaraGenericApiKey].
+  String? get inaraApplicationKey => Secrets.instance[_inaraApplicationKey];
+
+  set inaraApplicationKey(final String? key) =>
+      _secret(_inaraApplicationKey, key?.trim());
+
+  /// The generic key read-only questions go to Inara with: the one built
+  /// into this build of E.D.N.A., else the one the developer entered, `null`
+  /// if there is none. Never used to write, see `InaraApi.readOnly`.
+  String? get inaraGenericApiKey =>
+      inaraBuiltInGenericApiKey ??
+      (inaraApplicationKey?.isNotEmpty == true ? inaraApplicationKey : null);
 
   /// How dates and times are shown on this device: local time unless the
   /// player chose the game's.

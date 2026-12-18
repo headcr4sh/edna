@@ -126,6 +126,15 @@ const Map<String, String> esSettings = {
       'Introduce uno en Inicio de sesión de Frontier para iniciar '
       'sesión.',
   'Frontier Client Id': 'ID de cliente de Frontier',
+  'Inara Application': "Aplicación de Inara",
+  'Application Key': "Clave de aplicación",
+  'This build of E.D.N.A. has no generic Inara key of its own. '
+          'Inara hands one out to applications for read-only '
+          'questions; it is never used to send anything.':
+      "Esta compilación de E.D.N.A. no tiene una clave genérica de Inara propia. Inara da una a las aplicaciones para consultas de solo lectura; nunca se usa para enviar nada.",
+  'Inara Application Key': "Clave de aplicación de Inara",
+  'Generic key Inara gave the application':
+      "Clave genérica que Inara dio a la aplicación",
   'Configured': 'Configurado',
   'API Key': 'Clave de API',
   'inara.cz hands out an API key on the account page there. E.D.N.A. '

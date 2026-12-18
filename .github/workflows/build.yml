@@ -75,6 +75,18 @@ jobs:
             exit 1
           fi
 
+      # The generic key of E.D.N.A. for read-only questions to Inara
+      # (--dart-define=EDNA_INARA_GENERIC_API_KEY), see inaraGenericApiKey in
+      # lib/inara/inara_api.dart. Never used to write: that takes the
+      # player's own key. A build without it asks Inara nothing of its own.
+      - name: Check the Inara generic API key
+        env:
+          INARA_GENERIC_API_KEY: ${{ secrets.INARA_GENERIC_API_KEY }}
+        run: |
+          if [ -z "$INARA_GENERIC_API_KEY" ]; then
+            echo "::warning::No INARA_GENERIC_API_KEY secret; this build asks Inara nothing without a key of the player."
+          fi
+
   # Nothing is built which does not pass the analyzer and the tests (when a
   # release exists, they are skipped, and so is everything after them). The
   # tests are self-contained (see test/flutter_test_config.dart): they need
@@ -130,11 +142,13 @@ jobs:
       - name: Build
         env:
           FRONTIER_CLIENT_ID: ${{ secrets.FRONTIER_CLIENT_ID }}
+          INARA_GENERIC_API_KEY: ${{ secrets.INARA_GENERIC_API_KEY }}
         run: >-
           flutter build linux --release
           --build-number=${{ needs.check.outputs.number }}
           --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
           --dart-define=EDNA_FRONTIER_CLIENT_ID="$FRONTIER_CLIENT_ID"
+          --dart-define=EDNA_INARA_GENERIC_API_KEY="$INARA_GENERIC_API_KEY"
 
       # A tarball keeps the executable bit of `edna`, which the zip of
       # upload-artifact (and a zip of the release) would lose.
@@ -298,11 +312,13 @@ jobs:
       - name: Build
         env:
           FRONTIER_CLIENT_ID: ${{ secrets.FRONTIER_CLIENT_ID }}
+          INARA_GENERIC_API_KEY: ${{ secrets.INARA_GENERIC_API_KEY }}
         run: >-
           flutter build windows --release
           --build-number=${{ needs.check.outputs.number }}
           --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
           --dart-define=EDNA_FRONTIER_CLIENT_ID="$FRONTIER_CLIENT_ID"
+          --dart-define=EDNA_INARA_GENERIC_API_KEY="$INARA_GENERIC_API_KEY"
 
       - name: Package the installer
         env:
@@ -421,11 +437,13 @@ jobs:
       - name: Build
         env:
           FRONTIER_CLIENT_ID: ${{ secrets.FRONTIER_CLIENT_ID }}
+          INARA_GENERIC_API_KEY: ${{ secrets.INARA_GENERIC_API_KEY }}
         run: >-
           flutter build apk --release --split-per-abi
           --build-number=${{ needs.check.outputs.number }}
           --dart-define=EDNA_COMMIT=${{ needs.check.outputs.commit }}
           --dart-define=EDNA_FRONTIER_CLIENT_ID="$FRONTIER_CLIENT_ID"
+          --dart-define=EDNA_INARA_GENERIC_API_KEY="$INARA_GENERIC_API_KEY"
 
       - name: Collect output
         run: |

@@ -121,6 +121,15 @@ const Map<String, String> itSettings = {
       'Questa build di E.D.N.A. non ha un proprio client id. '
       'Inseriscine uno in Accesso a Frontier per accedere.',
   'Frontier Client Id': 'Client id Frontier',
+  'Inara Application': "Applicazione Inara",
+  'Application Key': "Chiave dell'applicazione",
+  'This build of E.D.N.A. has no generic Inara key of its own. '
+          'Inara hands one out to applications for read-only '
+          'questions; it is never used to send anything.':
+      "Questa build di E.D.N.A. non ha una propria chiave generica di Inara. Inara ne dà una alle applicazioni per le richieste di sola lettura; non viene mai usata per inviare qualcosa.",
+  'Inara Application Key': "Chiave dell'applicazione Inara",
+  'Generic key Inara gave the application':
+      "Chiave generica che Inara ha dato all'applicazione",
   'Configured': 'Configurato',
   'API Key': 'Chiave API',
   'inara.cz hands out an API key on the account page there. E.D.N.A. asks and '

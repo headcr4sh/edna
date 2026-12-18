@@ -91,7 +91,11 @@ Frontier > Frontier Login** (register it at
 `https://localhost:7500/oauth/callback` to
 `https://localhost:7510/oauth/callback` and `edna://oauth/callback`, see
 [doc/frontier.md](doc/frontier.md)), or build it in with
-`--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`.
+`--dart-define=EDNA_FRONTIER_CLIENT_ID=<uuid>`. Likewise, it has no generic
+Inara key for read-only questions: enter one under **Preferences > Inara >
+Inara Application**, or build it in with
+`--dart-define=EDNA_INARA_GENERIC_API_KEY=<key>` (see
+[doc/inara-cz.md](doc/inara-cz.md)).
 
 ## Linux
 

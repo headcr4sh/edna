@@ -6,7 +6,9 @@ import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 
 import 'package:crypto/crypto.dart' show sha256;
 
-import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, visibleForTesting;
 import 'package:http/http.dart' show Client, Response;
 
 import 'inara_cache.dart' show InaraCache;
@@ -25,6 +27,33 @@ const String inaraAppName = 'E.D.N.A.';
 /// The version sent along with [inaraAppName]: the one of `pubspec.yaml`,
 /// see [ednaVersion] - Inara refuses applications which look out of date.
 const String inaraAppVersion = ednaVersion;
+
+/// The key Inara gave E.D.N.A. itself, for read-only questions which need no
+/// key of the player; `null` in a build without one (a developer's own),
+/// which then takes the one the developer entered in the preferences, see
+/// `EdnaAppSettings.inaraGenericApiKey`.
+///
+/// Baked in by the build pipeline from the `INARA_GENERIC_API_KEY` secret,
+/// with `--dart-define=EDNA_INARA_GENERIC_API_KEY=<key>`. It ships with the
+/// app and is kept out of the code only so that it can be swapped without a
+/// commit. It is never used to write: what is sent about a commander goes
+/// with the player's own key, see [InaraApi.readOnly].
+String? get inaraBuiltInGenericApiKey =>
+    debugInaraBuiltInGenericApiKey ??
+    (_inaraBuiltInGenericApiKey.isEmpty ? null : _inaraBuiltInGenericApiKey);
+
+const String _inaraBuiltInGenericApiKey = String.fromEnvironment(
+  'EDNA_INARA_GENERIC_API_KEY',
+);
+
+/// Stands in for [inaraBuiltInGenericApiKey] in tests, which are built
+/// without one.
+@visibleForTesting
+String? debugInaraBuiltInGenericApiKey;
+
+/// Whether the event [name] only reads: Inara's read events are the `get…`
+/// ones, every other one changes something.
+bool inaraEventReads(final String name) => name.startsWith('get');
 
 /// One event to ask Inara about or to tell it, [data] being the properties the
 /// documentation of that event names.
@@ -137,8 +166,13 @@ class InaraApi {
     this.cache,
     final Client? httpClient,
     this.isBeingDeveloped = kDebugMode,
+    final bool? readOnly,
     final RateLimiter? limiter,
-  }) : _http = LoggingClient(httpClient ?? inaraHttpClient()),
+  }) : readOnly =
+           readOnly ??
+           (apiKey.isNotEmpty &&
+               apiKey == EdnaAppSettings().inaraGenericApiKey),
+       _http = LoggingClient(httpClient ?? inaraHttpClient()),
        _limiter = limiter ?? inaraLimiter;
 
   /// What keeps all of E.D.N.A. to two requests a minute at the most and
@@ -153,6 +187,12 @@ class InaraApi {
   /// The key of the player or of this application, empty while none was
   /// configured - which is what keeps every request here.
   final String apiKey;
+
+  /// Whether only read events go out with [apiKey]: always with
+  /// the generic key of the application (`EdnaAppSettings.inaraGenericApiKey`),
+  /// which must never write. A batch with anything else
+  /// is not sent at all.
+  final bool readOnly;
 
   /// The commander the events are about, as the journal names them.
   String? commanderName;
@@ -178,6 +218,14 @@ class InaraApi {
     final bool anonymous = false,
   }) async {
     if (events.isEmpty || apiKey.isEmpty || !ExternalAccess.allowed) {
+      return const <InaraReply>[];
+    }
+    if (readOnly &&
+        !events.every((final event) => inaraEventReads(event.name))) {
+      debugPrint(
+        'E.D.N.A. Inara: a batch which writes is not sent with a read-only '
+        'key.',
+      );
       return const <InaraReply>[];
     }
     final header = _header(anonymous: anonymous);

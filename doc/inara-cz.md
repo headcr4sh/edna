@@ -122,6 +122,26 @@ as `setCommunityGoal`) which test data would spoil.
   out (`InaraApi.isBeingDeveloped`, default `kDebugMode`) -
   `lib/inara/inara_api.dart`.
 
+### Two keys: the player's to write, E.D.N.A.'s to read
+*API documentation.* Inara hands out personal keys to players and generic
+keys to applications; a generic key is for read-only questions.
+
+- The generic key of E.D.N.A. is baked into release builds from the GitHub
+  secret `INARA_GENERIC_API_KEY`
+  (`--dart-define=EDNA_INARA_GENERIC_API_KEY`, see `.github/workflows/build.yml`)
+  and is never in the code: `inaraBuiltInGenericApiKey` -
+  `lib/inara/inara_api.dart`. Only a build without it (a developer's) offers
+  **Preferences > Inara > Inara Application** to enter one, kept in the
+  credential store (`EdnaAppSettings.inaraApplicationKey`).
+- A client with that key is `readOnly`: a batch with any event but a `get…`
+  one is not sent at all (`InaraApi.send`). Everything sent about a commander
+  goes with the player's own key.
+- The generic key keeps every other rule here: the same limiter, cache and
+  pauses.
+- To be checked again against the API documentation (it could not be reached
+  on 2026-12-18): which events a generic key may ask, and that it may ship
+  inside the app.
+
 ### The player decides, and only for their own commander
 Not a rule of Inara, but what keeps E.D.N.A. from sending what it should not:
 

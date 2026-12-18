@@ -124,6 +124,15 @@ const Map<String, String> deSettings = {
       'Dieser Build von E.D.N.A. hat keine eigene Client-ID. Zum '
       'Anmelden eine unter Frontier-Anmeldung eintragen.',
   'Frontier Client Id': 'Frontier-Client-ID',
+  'Inara Application': "Inara-Anwendung",
+  'Application Key': "Anwendungsschlüssel",
+  'This build of E.D.N.A. has no generic Inara key of its own. '
+          'Inara hands one out to applications for read-only '
+          'questions; it is never used to send anything.':
+      "Dieser Build von E.D.N.A. hat keinen eigenen generischen Inara-Schlüssel. Inara gibt Anwendungen einen für Fragen, die nur lesen; damit wird nie etwas gesendet.",
+  'Inara Application Key': "Inara-Anwendungsschlüssel",
+  'Generic key Inara gave the application':
+      "Generischer Schlüssel, den Inara der Anwendung gab",
   'Configured': 'Konfiguriert',
   'API Key': 'API-Schlüssel',
   'inara.cz hands out an API key on the account page there. E.D.N.A. asks'
