@@ -15,7 +15,9 @@ import 'package:edna/input/razer_chroma.dart';
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/settings/dark_mount_preview.dart';
-import 'package:edna/settings/settings_page.dart' show SettingsPage;
+import 'package:edna/input/dark_mount.dart' show DarkMountStatus;
+import 'package:edna/settings/settings_page.dart'
+    show SettingsPage, darkMountToldByLights;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +90,30 @@ class _FakeKeyboards implements LightBackend<QmkLights> {
 }
 
 void main() {
+  test('a missing Dark Mount is told once, not by the lights and the keys', () {
+    expect(
+      darkMountToldByLights(DarkMountStatus.notFound, LightStatus.notFound),
+      isTrue,
+    );
+    expect(
+      darkMountToldByLights(DarkMountStatus.noAccess, LightStatus.noAccess),
+      isTrue,
+    );
+    // The lights tell nothing about it: the keys do.
+    expect(
+      darkMountToldByLights(DarkMountStatus.notFound, LightStatus.ready),
+      isFalse,
+    );
+    expect(
+      darkMountToldByLights(DarkMountStatus.noNumpad, LightStatus.ready),
+      isFalse,
+    );
+    expect(
+      darkMountToldByLights(DarkMountStatus.otherApp, LightStatus.notFound),
+      isFalse,
+    );
+  });
+
   // Outside of the fake time of a widget test: their timers are real ones.
   setUpAll(() {
     PlayerJournal();

@@ -1928,8 +1928,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           if (enabled && _settings.darkMountKeysOn)
             ListenableBuilder(
-              listenable: DarkMountKeys.instance,
-              builder: (context, _) => _darkMountState(),
+              listenable: Listenable.merge([DarkMountKeys.instance, lights]),
+              builder: (context, _) => _darkMountState(lights.status),
             ),
           if (enabled)
             ListenableBuilder(
@@ -2031,11 +2031,14 @@ class _SettingsPageState extends State<SettingsPage> {
     ];
   }
 
-  /// How the display keys are doing, and what to do about it.
-  Widget _darkMountState() {
+  /// How the display keys are doing, and what to do about it. The keyboard
+  /// missing, or E.D.N.A. not allowed to write to it, is told once: by the
+  /// state of its lights, [lights], if they tell it.
+  Widget _darkMountState(final LightStatus lights) {
     final keys = DarkMountKeys.instance;
     final status = keys.status;
     final (icon, colour, text) = switch (status) {
+      _ when darkMountToldByLights(status, lights) => (null, null, ''),
       DarkMountStatus.off || DarkMountStatus.unsupported => (null, null, ''),
       DarkMountStatus.waitingForBindings => (
         Icons.keyboard_outlined,
@@ -3207,3 +3210,16 @@ class _NoCredentialStore extends StatelessWidget {
           ),
   );
 }
+
+/// Whether the state [keys] of the Dark Mount's display keys is what the
+/// state of its [lights] tells already, shown above it: no keyboard, or no
+/// right to write to it. Said once is enough.
+@visibleForTesting
+bool darkMountToldByLights(
+  final DarkMountStatus keys,
+  final LightStatus lights,
+) => switch (keys) {
+  DarkMountStatus.notFound => lights == LightStatus.notFound,
+  DarkMountStatus.noAccess => lights == LightStatus.noAccess,
+  _ => false,
+};
