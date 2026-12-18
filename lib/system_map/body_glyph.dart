@@ -81,7 +81,7 @@ class BodyGlyph extends StatelessWidget {
     SystemBody body,
     double size,
   ) {
-    if (body.kind != BodyKind.planet ||
+    if (body.kind == BodyKind.barycentre ||
         body.rings.isEmpty ||
         relativeToCenter.distanceSquared > size * size / 4) {
       return null;
@@ -143,17 +143,19 @@ class BodyGlyph extends StatelessWidget {
     double radius, {
     required bool schematicRings,
   }) {
+    // At most seven pixels for the atmosphere and four for the brackets.
+    var margin = 11.0;
     if (body.kind == BodyKind.star) {
       final glow = _starGlowExtent(radius, projected: true);
-      return body.subType?.toLowerCase().contains('black hole') == true
+      margin = body.subType?.toLowerCase().contains('black hole') == true
           ? math.max(glow, radius * .15 + 1)
           : glow;
     }
-    // At most seven pixels for the atmosphere and four for the brackets.
-    const margin = 11.0;
-    return schematicRings && body.rings.isNotEmpty
-        ? math.max(margin, radius * .5)
-        : margin;
+    if (schematicRings && body.rings.any((ring) => !ring.isBelt)) {
+      final size = radius / discRadius(body.kind, 1);
+      margin = math.max(margin, size / 2 - radius);
+    }
+    return margin;
   }
 
   /// Four exact quarter arcs avoid the GPU circle primitive, which can
@@ -317,9 +319,12 @@ class _GlyphPainter extends CustomPainter {
 
     final t = (subType ?? '').toLowerCase();
     final r = BodyGlyph.discRadius(kind, size.shortestSide);
-    if (kind == BodyKind.star) {
-      final colour = _starColour(t);
-      final glow = t.contains('neutron') ? const Color(0xFF7FE7FF) : colour;
+    final starColour = kind == BodyKind.star ? _starColour(t) : null;
+    final halo = projected
+        ? r + math.min(7.0, r * .43)
+        : BodyGlyph._atmosphereRadius(size.shortestSide);
+    if (starColour != null) {
+      final glow = t.contains('neutron') ? const Color(0xFF7FE7FF) : starColour;
       // A mask blur allocates a texture for the entire transformed path,
       // even when only a sliver of an oblique star is on screen.
       final extent = BodyGlyph._starGlowExtent(r, projected: projected);
@@ -337,22 +342,7 @@ class _GlyphPainter extends CustomPainter {
             ],
           ).createShader(Rect.fromCircle(center: c, radius: outer)),
       );
-      circle(r, Paint()..color = colour);
-      if (t.contains('black hole')) {
-        circle(
-          r * 1.15,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.min(2, r / 6)
-            ..color = EdnaTheme.orange,
-        );
-      }
-      return;
-    }
-    final halo = projected
-        ? r + math.min(7.0, r * .43)
-        : BodyGlyph._atmosphereRadius(size.shortestSide);
-    if (hasAtmosphere) {
+    } else if (hasAtmosphere) {
       circle(
         halo,
         Paint()
@@ -387,33 +377,48 @@ class _GlyphPainter extends CustomPainter {
         ),
     ];
     _drawRings(canvas, c, bands, front: false);
-    final (light, dark) = _planetColours(t);
-    final disc = Rect.fromCircle(center: c, radius: r);
-    circle(
-      r,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.4, -0.4),
-          colors: [light, dark],
-        ).createShader(disc),
-    );
-    if (t.contains('gas giant')) {
-      canvas.save();
-      canvas.clipPath(BodyGlyph.discPath(c, r));
-      canvas.translate(c.dx, c.dy);
-      canvas.rotate(bandAngle);
-      final band = Paint()..color = dark.withValues(alpha: 0.45);
-      for (var i = -2; i <= 2; i++) {
-        canvas.drawRect(
-          Rect.fromLTWH(-r, i * r * 0.4 - r * 0.07, 2 * r, r * 0.14),
-          band,
+    if (starColour != null) {
+      circle(r, Paint()..color = starColour);
+      if (t.contains('black hole')) {
+        circle(
+          r * 1.15,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.min(2, r / 6)
+            ..color = EdnaTheme.orange,
         );
       }
-      canvas.restore();
+    } else {
+      final (light, dark) = _planetColours(t);
+      final disc = Rect.fromCircle(center: c, radius: r);
+      circle(
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.4, -0.4),
+            colors: [light, dark],
+          ).createShader(disc),
+      );
+      if (t.contains('gas giant')) {
+        canvas.save();
+        canvas.clipPath(BodyGlyph.discPath(c, r));
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(bandAngle);
+        final band = Paint()..color = dark.withValues(alpha: 0.45);
+        for (var i = -2; i <= 2; i++) {
+          canvas.drawRect(
+            Rect.fromLTWH(-r, i * r * 0.4 - r * 0.07, 2 * r, r * 0.14),
+            band,
+          );
+        }
+        canvas.restore();
+      }
+      shade?.call(canvas, c, r);
     }
-    shade?.call(canvas, c, r);
     _drawRings(canvas, c, bands, front: true);
-    if (landable) _drawLandingArc(canvas, c, halo + _landingGap);
+    if (landable && starColour == null) {
+      _drawLandingArc(canvas, c, halo + _landingGap);
+    }
   }
 
   void _drawLandingArc(

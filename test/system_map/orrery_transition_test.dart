@@ -400,6 +400,54 @@ void main() {
     expect(map.knownBodies, 2);
   });
 
+  testWidgets('a numbered star shows individually selectable rings', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const inner = BodyRing(name: 'Test A 1 A Ring', type: 'Metallic');
+    const outer = BodyRing(name: 'Test A 1 B Ring', type: 'Metal Rich');
+    const dwarf = SystemBody(
+      id: 1,
+      name: 'Test A 1',
+      kind: BodyKind.star,
+      subType: 'Y (Brown dwarf) Star',
+      parents: [BodyParent('Star', 0)],
+      rings: [inner, outer],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SystemBodiesPanel(
+          map: SystemMap(name: 'Test', bodies: const [_star, dwarf]),
+        ),
+      ),
+    );
+    final glyph = _glyph('star-1');
+    final a = BodyGlyph.ringColour(inner), b = BodyGlyph.ringColour(outer);
+    expect(
+      glyph,
+      paints
+        ..path(color: a)
+        ..path(color: b)
+        ..circle()
+        ..path(color: a)
+        ..path(color: b),
+    );
+    for (final (ring, fraction) in [(inner, .36), (outer, .45)]) {
+      await tester.tapAt(
+        tester.getCenter(glyph) +
+            Offset.fromDirection(
+              -math.pi / 12,
+              _screenWidth(tester, glyph) * fraction,
+            ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(tester.widget<BodyGlyph>(glyph).highlightedRing?.name, ring.name);
+      expect(find.text(ring.name), findsOneWidget);
+    }
+  });
+
   testWidgets(
     'pick rings in either view and use the map below the short card',
     (tester) async {
