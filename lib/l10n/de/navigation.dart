@@ -226,9 +226,8 @@ const Map<String, String> deNavigation = {
   'Scoopable star': 'Stern zum Auftanken',
   'Colony': 'Kolonie',
   '{count} inhabitants': '{count} Einwohner',
-  'Colonies need your position.': 'Für Kolonien wird deine Position gebraucht.',
-  'The {count} colonies nearest to {system}, as Spansh knows them. Systems that were populated before colonisation are not included.':
-      'Die {count} Kolonien, die {system} am nächsten liegen, wie Spansh sie kennt. Systeme, die schon vor der Kolonisierung bevölkert waren, fehlen.',
+  'The {count} colonies nearest to you and to where the map rests, as Spansh knows them. Systems that were populated before colonisation are not included.':
+      'Je die {count} Kolonien, die dir und dem Punkt, an dem die Karte ruht, am nächsten liegen, wie Spansh sie kennt. Systeme, die schon vor der Kolonisierung bevölkert waren, fehlen.',
   'From {system}': 'Von {system}',
   'Your position is not known yet.': 'Deine Position ist noch nicht bekannt.',
   'Spansh could not be reached: {error}': 'Spansh nicht erreichbar: {error}',

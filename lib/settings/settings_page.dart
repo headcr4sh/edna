@@ -1091,6 +1091,31 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
     ),
+    PreferenceGroup(
+      title: tr('Data'),
+      children: [
+        _SettingTile(
+          leading: const Icon(Icons.flag_outlined),
+          title: tr('Ask Spansh about colonies'),
+          description: Text(
+            tr(
+              'Offers the Colonies layer of the Galaxy Map and colonies in '
+              '"Find nearest…". E.D.N.A. sends Spansh a position and nothing '
+              'about you, for the 100 colonies nearest to you and to where '
+              'the map rests, at most every 10 seconds; answers are kept for '
+              'a day. Off until you switch it on.',
+            ),
+          ),
+          trailing: HudToggle(
+            key: const ValueKey('spansh-colonies'),
+            value: _settings.spanshColonies,
+            onChanged: (final bool enabled) => setState(() {
+              _settings.spanshColonies = enabled;
+            }),
+          ),
+        ),
+      ],
+    ),
   ];
 
   Widget _starCatalogueTile(final StarCatalogueState c) {

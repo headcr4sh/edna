@@ -106,6 +106,52 @@ void main() {
     expect(query.dataKind, DataKind.spanshSystems);
   });
 
+  test('colonies can be asked for around a point in space', () {
+    final request = const ServiceQuery.around(ServiceKind.colony, (
+      x: 10,
+      y: -20,
+      z: 30,
+    )).toRequest();
+    expect(request['reference_coords'], {'x': 10, 'y': -20, 'z': 30});
+    expect(
+      jsonEncode(
+        const ServiceQuery.around(ServiceKind.colony, (
+          x: 10.4,
+          y: -20,
+          z: 30,
+        )).toRequest()['reference_coords'],
+      ),
+      '{"x":10,"y":-20,"z":30}',
+      reason: 'whole numbers encode alike on the web and the server',
+    );
+    expect(request.containsKey('reference_system'), isFalse);
+  });
+
+  test('the server keeps only what is read of a systems answer', () {
+    for (final (kind, file) in [
+      (ServiceKind.colony, 'systems_colonised.json'),
+      (ServiceKind.scoopable, 'systems_scoopable.json'),
+    ]) {
+      final raw = load(file);
+      final trimmed = trimSpanshSystems(raw);
+      expect(jsonEncode(trimmed).length, lessThan(jsonEncode(raw).length));
+      String show(List<ServiceResult> list) => [
+        for (final r in list)
+          [
+            r.name,
+            r.distanceLy,
+            r.star,
+            r.population,
+            r.faction,
+            r.location?.addressKey,
+            r.location?.x,
+          ].join('|'),
+      ].join('\n');
+      final query = ServiceQuery(kind, 'Sol');
+      expect(show(query.parse(trimmed)), show(query.parse(raw)));
+    }
+  });
+
   test('a recorded colony answer gives position, people and faction', () {
     final results = const ServiceQuery(
       ServiceKind.colony,

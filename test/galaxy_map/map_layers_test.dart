@@ -305,14 +305,14 @@ void main() {
     },
   );
 
-  test('colonies come from Spansh once, measured from the commander', () async {
+  test('colonies come from Spansh around the commander', () async {
     final asked = <Object?>[];
     final layers = MapLayers(
       ServiceSearch(
         data: RemoteData(
           persist: false,
           direct: (kind, params) async {
-            asked.add(params['reference_system']);
+            asked.add(params['reference_coords']);
             return jsonDecode(
               File(
                 'test/spansh/testdata/systems_colonised.json',
@@ -322,8 +322,13 @@ void main() {
         ),
       ),
     )..enabled = {MapLayer.colonies};
+    layers.commander = (x: 0.04, y: -1.2, z: 3);
+    expect(layers.needsLoad, isFalse, reason: 'not allowed by the player');
+    layers
+      ..coloniesAllowed = true
+      ..commander = null;
     expect(layers.needsLoad, isFalse, reason: 'position not known yet');
-    layers.origin = 'Sol';
+    layers.commander = (x: 0.04, y: -1.2, z: 3);
     expect(layers.needsLoad, isTrue);
     final db = GalaxyStars(
       data: RemoteData(
@@ -333,15 +338,105 @@ void main() {
     );
     await layers.load(db);
     layers.rebuild(const []);
-    expect(layers.coloniesFrom, 'Sol');
     final places = layers.listings[MapLayer.colonies]!;
     expect(places.map((p) => p.system), contains('UV Ceti'));
     final marker = layers.markers['9467047519657']!;
     expect(marker.star.name, 'Lalande 21185');
     expect(marker.places.single.title, contains('Earth Defense Fleet'));
-    layers.origin = 'Achenar';
+    // Fewer than asked for: Spansh knows no other colony anywhere.
+    layers.lookForColonies((x: 20000, y: 0, z: 20000));
     expect(layers.needsLoad, isFalse);
-    expect(asked, ['Sol']);
+    expect(asked, [
+      {'x': 0, 'y': 0, 'z': 0},
+    ]);
+  });
+
+  test(
+    'colonies Spansh cannot give fail alone, and only once a minute',
+    () async {
+      var asked = 0;
+      final layers =
+          MapLayers(
+              ServiceSearch(
+                data: RemoteData(
+                  persist: false,
+                  direct: (kind, params) async {
+                    asked++;
+                    throw Exception('spansh.co.uk answered 503');
+                  },
+                ),
+              ),
+            )
+            ..enabled = {MapLayer.colonies}
+            ..coloniesAllowed = true
+            ..commander = (x: 0, y: 0, z: 0);
+      final db = GalaxyStars(
+        data: RemoteData(persist: false, direct: (_, _) async => fail('none')),
+      );
+      await layers.load(db);
+      expect(layers.failed, isFalse);
+      expect('${layers.coloniesError}', contains('503'));
+      expect(layers.needsLoad, isFalse, reason: 'not asked again at once');
+      // Elsewhere is another question.
+      layers.lookForColonies((x: 500, y: 0, z: 0));
+      expect(layers.needsLoad, isTrue);
+      await layers.load(db);
+      expect(asked, 2);
+    },
+  );
+
+  test('colonies are asked again where the map rests out of reach', () async {
+    final asked = <Map<String, Object?>>[];
+    final layers =
+        MapLayers(
+            ServiceSearch(
+              data: RemoteData(
+                persist: false,
+                direct: (kind, params) async {
+                  final at =
+                      params['reference_coords']! as Map<String, Object?>;
+                  asked.add(at);
+                  final x = (at['x']! as num).toDouble();
+                  return {
+                    'results': [
+                      for (var i = 0; i < MapLayers.colonyCount; i++)
+                        {
+                          'name': 'Colony ${x.round()}-$i',
+                          'id64': x.round() * 1000 + i,
+                          'x': x + i,
+                          'y': 0,
+                          'z': 0,
+                          'distance': i,
+                        },
+                    ],
+                  };
+                },
+              ),
+            ),
+          )
+          ..enabled = {MapLayer.colonies}
+          ..coloniesAllowed = true;
+    final db = GalaxyStars(
+      data: RemoteData(persist: false, direct: (_, _) async => fail('none')),
+    );
+    // The commander and the camera in one place: one question.
+    layers
+      ..commander = (x: 0, y: 0, z: 0)
+      ..lookForColonies((x: 3, y: 0, z: 0));
+    await layers.load(db);
+    expect(layers.coloniesAskedAt, isNotNull);
+    // The nearest 100 reach 99 ly: half of that is still known.
+    layers.lookForColonies((x: 40, y: 0, z: 0));
+    expect(layers.needsLoad, isFalse);
+    layers.lookForColonies((x: 500, y: 0, z: 0));
+    expect(layers.needsLoad, isTrue);
+    await layers.load(db);
+    layers.rebuild(const []);
+    expect(asked.map((a) => a['x']), [0, 500]);
+    expect(
+      layers.listings[MapLayer.colonies]!.map((p) => p.system),
+      containsAll(['Colony 0-0', 'Colony 500-0']),
+    );
   });
 
   testWidgets('a small viewport can inspect all ships sharing one carrier', (

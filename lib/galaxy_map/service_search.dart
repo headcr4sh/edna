@@ -84,14 +84,28 @@ class ServiceResult {
   final String? faction;
 }
 
+/// Whether [params], a request of `DataKind.spanshSystems`, asks for
+/// colonised systems, see [ServiceKind.colony].
+bool isColonySearch(final Map<String, Object?> params) =>
+    switch (params['filters']) {
+      {'is_colonised': _} => true,
+      _ => false,
+    };
+
 /// A question to Spansh, see `DataKind.spanshStations` and `spanshSystems`.
 class ServiceQuery {
-  const ServiceQuery(this.kind, this.reference, {this.size = 15});
+  const ServiceQuery(this.kind, String this.reference, {this.size = 15})
+    : at = null;
+
+  /// Measured from a point in space, in light years from Sol.
+  const ServiceQuery.around(this.kind, this.at, {this.size = 15})
+    : reference = null;
 
   final ServiceKind kind;
 
-  /// The system to measure from.
-  final String reference;
+  /// The system to measure from, or else the point [at].
+  final String? reference;
+  final ({double x, double y, double z})? at;
   final int size;
 
   DataKind get dataKind =>
@@ -157,7 +171,16 @@ class ServiceQuery {
       ],
       'size': size,
       'page': 0,
-      'reference_system': reference,
+      // Whole light years: Spansh needs no more, and the cache key is the
+      // same whether a browser or the server encodes it.
+      if (at case final at?)
+        'reference_coords': {
+          'x': at.x.round(),
+          'y': at.y.round(),
+          'z': at.z.round(),
+        }
+      else
+        'reference_system': reference,
     };
   }
 
@@ -238,6 +261,40 @@ class ServiceQuery {
             );
     });
   }
+}
+
+/// [data], an answer of Spansh's systems search, with only what
+/// [ServiceQuery.parse] reads: a system with its stations, factions and
+/// powers is some 8 KB, of which 0.3 KB are used. The server keeps and passes
+/// on this part alone.
+Object? trimSpanshSystems(final Object? data) {
+  if (data is! Map || data['results'] is! List) return data;
+  const fields = {
+    'name',
+    'id64',
+    'x',
+    'y',
+    'z',
+    'distance',
+    'population',
+    'controlling_minor_faction',
+  };
+  return {
+    'results': [
+      for (final r in data['results'] as List)
+        if (r is Map)
+          {
+            for (final e in r.entries)
+              if (fields.contains(e.key)) e.key: e.value,
+            if (r['bodies'] case final List<Object?> bodies)
+              'bodies': [
+                for (final b in bodies)
+                  if (b is Map && b['is_main_star'] == true)
+                    {'is_main_star': true, 'subtype': b['subtype']},
+              ],
+          },
+    ],
+  };
 }
 
 /// Asks Spansh, through the server on clients, see [RemoteData].

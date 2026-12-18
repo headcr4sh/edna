@@ -27,6 +27,7 @@ Future<void> showServiceSearch(
   final BuildContext context, {
   required final String? reference,
   final ServiceKind initial = ServiceKind.nearest,
+  final bool colonies = false,
   final ServiceSearch? search,
 }) => showModalBottomSheet<void>(
   context: context,
@@ -34,6 +35,7 @@ Future<void> showServiceSearch(
   builder: (final context) => ServiceSearchSheet(
     reference: reference,
     initial: initial,
+    colonies: colonies,
     search: search,
   ),
 );
@@ -45,11 +47,16 @@ class ServiceSearchSheet extends StatefulWidget {
     super.key,
     required this.reference,
     this.initial = ServiceKind.nearest,
+    this.colonies = false,
     this.search,
   });
 
   final String? reference;
   final ServiceKind initial;
+
+  /// Whether [ServiceKind.colony] is offered, see
+  /// `SessionStorage.coloniesEnabled`.
+  final bool colonies;
   final ServiceSearch? search;
 
   @override
@@ -93,7 +100,11 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
               value: _kind,
               items: [
                 for (final k in ServiceKind.values)
-                  DropdownMenuItem(value: k, child: Text(serviceKindTitle(k))),
+                  if (k != ServiceKind.colony || widget.colonies)
+                    DropdownMenuItem(
+                      value: k,
+                      child: Text(serviceKindTitle(k)),
+                    ),
               ],
               onChanged: (final k) => setState(() {
                 _kind = k ?? _kind;

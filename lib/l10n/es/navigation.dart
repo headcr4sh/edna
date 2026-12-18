@@ -233,9 +233,8 @@ const Map<String, String> esNavigation = {
   'Scoopable star': 'Estrella recolectable',
   'Colony': 'Colonia',
   '{count} inhabitants': '{count} habitantes',
-  'Colonies need your position.': 'Las colonias necesitan tu posición.',
-  'The {count} colonies nearest to {system}, as Spansh knows them. Systems that were populated before colonisation are not included.':
-      'Las {count} colonias más cercanas a {system}, según Spansh. No se incluyen los sistemas poblados antes de la colonización.',
+  'The {count} colonies nearest to you and to where the map rests, as Spansh knows them. Systems that were populated before colonisation are not included.':
+      'Las {count} colonias más cercanas a ti y al punto donde se detiene el mapa, según Spansh. No se incluyen los sistemas poblados antes de la colonización.',
   'From {system}': 'Desde {system}',
   'Your position is not known yet.': 'Aún no se conoce tu posición.',
   'Spansh could not be reached: {error}':
