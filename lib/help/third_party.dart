@@ -313,6 +313,19 @@ const List<ThirdPartyCredit> bundledAssets = [
         'https://ed-dsn.net/en/conditions-of-emergence-of-exobiological-species-on-planets-a-atmosphere-fine/',
   ),
   ThirdPartyCredit(
+    name: 'How long docking is granted',
+    author: 'Elite Dangerous Wiki contributors',
+    license: 'Community research and game data',
+    url: 'https://elite-dangerous.fandom.com/wiki/Docking',
+  ),
+  ThirdPartyCredit(
+    name: 'EDDI (where the landing pads of a station are)',
+    author: 'The EDCD organization EDDI development team',
+    license: 'Apache-2.0',
+    url: 'https://github.com/EDCD/EDDI',
+    licenseAsset: 'assets/licenses/EDDI-Apache-2.0.txt',
+  ),
+  ThirdPartyCredit(
     name: 'GeoPredictor',
     author: 'mcmuttons and contributors',
     license: 'MIT',

@@ -74,6 +74,14 @@ void main() {
     expect(x52.status, X52Status.notFound);
     expect(find.byType(X52LightsEditor), findsNothing);
 
+    // All that it does is told in one place, the stick connected or not.
+    await tester.tap(find.byKey(const ValueKey('x52-info')));
+    await tester.pumpAndSettle();
+    expect(find.text('The X52 with E.D.N.A.'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('The X52 with E.D.N.A.'), findsNothing);
+
     // Plugged in: found when looked for again, then it can be set.
     connected = true;
     await tester.pump(const Duration(seconds: 1));

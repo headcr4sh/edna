@@ -1,6 +1,8 @@
 import 'package:edna/input/x52_display.dart';
 import 'package:edna/l10n/dates.dart' show TimeDisplay;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
+import 'package:edna/exploration/hyperspace_leg.dart' show HyperspaceLeg;
+import 'package:edna/station/landing_pad.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +55,14 @@ Set<int> _lit(final List<(int, int)> sent) {
 const _red = {0x02, 0x04, 0x06, 0x08, 0x0a, 0x0c, 0x0e, 0x10, 0x12};
 final _normal = {for (final bit in _red) bit + 1, 0x01, 0x14};
 
+const LandingPadAssignment landingPadAssignment = (
+  station: 'Jameson Memorial',
+  stationType: 'Orbis',
+  pad: 13,
+  position: (clock: 9, distance: PadDistance.mid),
+  grantedAt: null,
+);
+
 void main() {
   group('protocol', () {
     test('clears the line, then writes two characters at a time', () {
@@ -71,6 +81,9 @@ void main() {
       expect(x52Text('Shinrarta Dezhra'), 'Shinrarta Dezhra', reason: 'fits');
       expect(x52Text('< Tranquil Thunder'), '< Tranquil Th...');
       expect(x52Text('Ægir Ü'), '?gir ?');
+      // The display's arrows; it has no tilde.
+      expect(x52Text('R←→G ~'), 'R←→G ?');
+      expect(_lines(x52LineCommands(2, 'R←→G'))[1], 'R\x7f\x7eG');
       expect(x52LineCommands(1, 'x' * 30).length, 1 + 8);
     });
 
@@ -230,6 +243,71 @@ void main() {
           ..configure(enabled: false)
           ..configure(enabled: true);
         expect(_lines(device.sent), ['Lave', '', ''], reason: 'only once');
+        x52.configure(enabled: false);
+      });
+    });
+
+    test('shows the jump, the docking with its countdown, the station', () {
+      fakeAsync((final async) {
+        final granted = DateTime.utc(2026, 12, 18, 12);
+        final clock = async.getClock(granted);
+        final docking = ValueNotifier<LandingPadAssignment?>(null);
+        final gear = ValueNotifier(false);
+        final jump = ValueNotifier<HyperspaceLeg?>(null);
+        final station = ValueNotifier<String?>(null);
+        final x52 = X52Display(
+          open: () => (device: device, status: X52Status.ready, detail: null),
+          system: () => system.value,
+          danger: () => false,
+          docking: () => docking.value,
+          landingGearDown: () => gear.value,
+          jumpingTo: () => jump.value,
+          dockedAt: () => station.value,
+          now: clock.now,
+          changes: Listenable.merge([system, docking, gear, jump, station]),
+          messageFor: Duration.zero,
+        )..configure(enabled: true);
+        expect(_lines(device.sent), ['Diso', '', '']);
+        final timers = async.periodicTimerCount;
+        jump.value = HyperspaceLeg(
+          destination: 'Shinrarta Dezhra',
+          startedAt: granted,
+        );
+        expect(_lines(device.sent), [
+          '>JUMPING      14',
+          'Shinrarta Dezhra',
+          '',
+        ]);
+        async.elapse(const Duration(seconds: 2));
+        expect(_line1(device.sent), '>JUMPING      12');
+        jump.value = null;
+        system.value = 'Shinrarta Dezhra';
+        docking.value = (
+          station: 'Jameson Memorial',
+          stationType: 'Orbis',
+          pad: 13,
+          position: (clock: 9, distance: PadDistance.mid),
+          grantedAt: clock.now(),
+        );
+        expect(_lines(device.sent), [
+          '!LANDING GEAR!',
+          'Pad #13   [R\x7f\x7eG]',
+          "9 o'clock mid",
+        ]);
+        async.elapse(const Duration(seconds: 1));
+        expect(_line1(device.sent), '> DOCKING    599');
+        gear.value = true;
+        async.elapse(const Duration(seconds: 1));
+        expect(_line1(device.sent), '> DOCKING    598');
+        async.elapse(const Duration(seconds: 1));
+        expect(_line1(device.sent), '> DOCKING    597');
+        docking.value = null;
+        station.value = 'Jameson Memorial';
+        expect(_lines(device.sent), ['Jameson Memorial', '', '']);
+        station.value = null;
+        expect(_lines(device.sent), ['Shinrarta Dezhra', '', '']);
+        // No countdown left running.
+        expect(async.periodicTimerCount, timers);
         x52.configure(enabled: false);
       });
     });

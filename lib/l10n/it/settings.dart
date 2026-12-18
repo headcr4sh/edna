@@ -420,8 +420,6 @@ const Map<String, String> itSettings = {
   // The lights of the X52.
   'Lights, display and ministick': 'Luci, display e ministick',
   'Set up on the drawing': 'Impostazioni sul disegno',
-  'Each mode of the stick has its own page: E.D.N.A. follows the mode selector. Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display, whether the ministick moves the pointer and whether the pinkie switch holds Shift, for bindings with Shift in the game, and lights SHIFT on the display. The timer sets how long the backlight stays on after each text change. The buttons flash red in danger. The clock shows the same time in every mode. The mode selector can also set combat mode, analysis mode or the FSS in the game: mode 2 only once the selector rests there, as it passes mode 2 on its way between 1 and 3.':
-      'Ogni modalità dello stick ha la sua pagina: E.D.N.A. segue il selettore di modalità. Punta un’etichetta per trovare il suo comando sul disegno. Scegli i colori delle luci, la luminosità del display, se il ministick muove il puntatore e se il pinkie switch tiene premuto Shift, per le assegnazioni con Shift nel gioco, e mostra SHIFT sul display. Il timer stabilisce quanto a lungo la retroilluminazione rimane accesa dopo ogni modifica del testo. I pulsanti lampeggiano di rosso in caso di pericolo. L’orologio mostra la stessa ora in ogni modalità. Il selettore di modalità può anche impostare nel gioco Combat mode, Analysis mode o l’FSS: la modalità 2 solo quando il selettore vi si ferma, perché tra 1 e 3 passa per la modalità 2.',
   'Combat mode': 'Combat mode',
   'Analysis mode': 'Analysis mode',
   'Leave the FSS': 'Esci dall’FSS',
@@ -429,6 +427,44 @@ const Map<String, String> itSettings = {
   'FSS scanner': 'FSS scanner',
   'Set when the selector rests on this mode, and again on boarding the ship or SRV and on entering supercruise, where the FSS opens. E.D.N.A. presses the toggles of the game only if needed, and leaves what you set with them in between.':
       'Impostato quando il selettore si ferma su questa modalità, e di nuovo salendo sulla nave o sull’SRV ed entrando in supercruise, dove si apre l’FSS. E.D.N.A. preme i toggle del gioco solo se serve e lascia ciò che imposti con essi nel frattempo.',
+  'E.D.N.A. drives the display, the lights and the mode selector of the X52 while you play.':
+      'E.D.N.A. gestisce il display, l’illuminazione e il selettore di modalità dell’X52 mentre giochi.',
+  'Each mode of the stick has its own page. Point at a callout to find its control on the drawing.':
+      'Ogni modalità dello stick ha la sua pagina. Punta un’etichetta per trovare il suo comando sul disegno.',
+  'Info': 'Info',
+  'The X52 with E.D.N.A.': 'L’X52 con E.D.N.A.',
+  'The display shows the first of these that applies:':
+      'Il display mostra la prima di queste che vale:',
+  '>JUMPING with the seconds left and the destination, during a hyperspace jump. The countdown assumes a jump takes 14 seconds from the start of the FSD countdown; the journal does not tell.':
+      '>JUMPING con i secondi rimasti e la destinazione, durante un salto nell’iperspazio. Il conto alla rovescia presume che un salto duri 14 secondi dall’inizio del countdown dell’FSD; il diario non lo indica.',
+  '> DOCKING and the seconds left to land, from docking granted until docked. The game gives ten minutes, as the Elite Dangerous Wiki says; the journal does not tell, so the countdown is an estimate. While the landing gear is up, !LANDING GEAR! takes turns with it.':
+      '> DOCKING e i secondi rimasti per atterrare, dall’autorizzazione all’attracco fino all’attracco. Il gioco concede dieci minuti, come dice l’Elite Dangerous Wiki; il diario non lo indica, quindi il conto alla rovescia è una stima. Finché il landing gear è retratto, !LANDING GEAR! si alterna con esso.',
+  'Below it the pad, as Pad #12 [R←→G], and where it is, as 6 o\'clock near: as seen flying in with the red lights on the left and the green ones on the right. The position comes from the table of EDDI and is known at Coriolis, Orbis, Ocellus and Dodec stations and asteroid bases.':
+      'Sotto, il pad, come Pad #12 [R←→G], e dove si trova, come 6 o\'clock near: visto entrando con le luci rosse a sinistra e quelle verdi a destra. La posizione viene dalla tabella di EDDI ed è nota per le stazioni Coriolis, Orbis, Ocellus e Dodec e per le basi asteroidali.',
+  'The greeting when the stick is connected, and the ships when you switch them.':
+      'Il saluto quando lo stick si collega, e le navi quando le cambi.',
+  'The station, while docked.': 'La stazione, mentre sei attraccato.',
+  'The star system, otherwise.': 'Altrimenti il sistema stellare.',
+  'Clock and backlight': 'Orologio e retroilluminazione',
+  'The clock and the date show the time as E.D.N.A. shows it, the game\'s or this device\'s, the same in every mode. The brightness of the display and how long it stays lit after a change are set per mode.':
+      'L’orologio e la data mostrano l’ora come la mostra E.D.N.A., quella del gioco o quella di questo dispositivo, la stessa in ogni modalità. La luminosità del display e quanto resta acceso dopo una modifica si impostano per modalità.',
+  'Each mode has its own colours for the buttons. They flash red while the game reports danger, an interdiction, overheating, or low oxygen or health on foot.':
+      'Ogni modalità ha i suoi colori per i pulsanti. Lampeggiano di rosso finché il gioco segnala pericolo, un’interdiction, surriscaldamento, o a piedi poco ossigeno o poca salute.',
+  'Each mode of the stick has its own page; the page of the mode selected on the stick opens first. Point at a callout to find its control on the drawing.':
+      'Ogni modalità dello stick ha la sua pagina; si apre prima quella della modalità scelta sullo stick. Punta un’etichetta per trovare il suo comando sul disegno.',
+  'In each mode the selector can set combat mode, analysis mode or the FSS. E.D.N.A. presses the toggles of the game only when the cockpit differs, and only in the ship or SRV, with no panel or map open and not in a jump.':
+      'In ogni modalità il selettore può impostare Combat mode, Analysis mode o l’FSS. E.D.N.A. preme i toggle del gioco solo se il cockpit è diverso, e solo nella nave o nell’SRV, senza pannelli o mappe aperti e non durante un salto.',
+  'Modes 1 and 3 are set at once. The wheel passes mode 2 between them, so mode 2 is set only once it rests there.':
+      'Le modalità 1 e 3 si impostano subito. La rotella passa per la modalità 2 tra le due, quindi la modalità 2 si imposta solo quando vi si ferma.',
+  'It is set again when you board the ship or SRV, enter or leave supercruise, jump, dock or undock. In between, what you set with the keys of the game stands.':
+      'Si reimposta quando sali sulla nave o sull’SRV, entri o esci dalla supercruise, salti, attracchi o decolli. Nel frattempo resta ciò che imposti con i tasti del gioco.',
+  'The FSS opens only in supercruise: elsewhere its mode is analysis mode, and the FSS opens on entering supercruise. The SRV has no FSS.':
+      'L’FSS si apre solo in supercruise: altrove la sua modalità è Analysis mode, e l’FSS si apre entrando in supercruise. L’SRV non ha FSS.',
+  'Ministick and pinkie switch': 'Ministick e pinkie switch',
+  'Per mode, the ministick can move the pointer, and the pinkie switch can hold Shift, for bindings with Shift in the game, and light SHIFT on the display.':
+      'Per ogni modalità, il ministick può muovere il puntatore e il pinkie switch può tenere premuto Shift, per i comandi con Shift nel gioco, e accendere SHIFT sul display.',
+  'How the stick is driven: libx52 by Nirenjan Krishnan. Where the landing pads are: EDDI. How long docking is granted: the Elite Dangerous Wiki.':
+      'Come viene gestito lo stick: libx52 di Nirenjan Krishnan. Dove sono i pad: EDDI. Per quanto tempo è autorizzato l’attracco: l’Elite Dangerous Wiki.',
   'Pinkie switch as Shift': 'Pinkie switch come Shift',
   'Mode {n}': 'Mode {n}',
   'selected on the stick': 'selezionata sullo stick',
@@ -455,8 +491,6 @@ const Map<String, String> itSettings = {
   'Sorry: E.D.N.A. can control the X52 on Linux only.':
       'Spiacenti: E.D.N.A. può controllare l\'X52 solo su Linux.',
   'Connect to Elite Dangerous': 'Collega a Elite Dangerous',
-  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons flash red on alerts, and its lights are as you choose them.':
-      'E.D.N.A. controlla l\'X52 mentre giochi: il suo display mostra il sistema stellare e i cambi di nave, il suo orologio l\'ora come la mostra E.D.N.A. (quella del gioco o quella di questo dispositivo), i suoi pulsanti lampeggiano di rosso con gli allarmi, e la sua illuminazione è quella che scegli.',
   'Hardware': 'Hardware',
   'HOTAS & Lighting': 'HOTAS e illuminazione',
   'Connect a Logitech X52 Pro or a be quiet! Dark Mount, or set up lighting for Razer devices and QMK keyboards.':

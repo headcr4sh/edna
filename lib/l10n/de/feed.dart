@@ -25,6 +25,11 @@ const Map<String, String> deFeed = {
   'Low fuel': 'Treibstoff knapp',
   'Danger': 'Gefahr',
   'Interdiction attempt': 'Abfangversuch',
+  'Docking granted at {station}, pad {pad}, {where}':
+      'Andocken an {station} genehmigt, Landeplatz {pad}, {where}',
+  "{clock} o'clock near": '{clock} Uhr nah',
+  "{clock} o'clock mid": '{clock} Uhr Mitte',
+  "{clock} o'clock far": '{clock} Uhr weit',
   'Docking granted at {station}, pad {pad}':
       'Andocken an {station} genehmigt, Landeplatz {pad}',
   'Docking granted at {station}': 'Andocken an {station} genehmigt',

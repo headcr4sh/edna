@@ -2,9 +2,12 @@ import 'dart:async' show Timer;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
+import 'package:edna/exploration/hyperspace_leg.dart' show HyperspaceLeg;
 import 'package:edna/l10n/dates.dart' show TimeDisplay, gameYearOffset;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/station/landing_pad.dart'
+    show LandingPadAssignment, dockingTimeLeft;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
@@ -16,7 +19,9 @@ import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 /// The multi-function display (MFD) and the button lights of a
 /// Saitek/Logitech X52 or X52 Pro. With the player's leave, a server instance
 /// on Linux greets the commander, then shows the current star system
-/// (see [x52Wrap]), tells of a switch of ships, lights the buttons in the
+/// (see [x52Wrap]) - or the jump in progress ([x52JumpLines]), the docking
+/// with the assigned pad and where it is ([x52DockingLines]), the station
+/// docked at -, tells of a switch of ships, lights the buttons in the
 /// colours the player chose and flashes them red while the game reports
 /// danger (see [x52Danger]). Its clock and date follow the time E.D.N.A. shows,
 /// the game's or the device's, the same in every mode (see
@@ -35,6 +40,10 @@ class X52Display extends ChangeNotifier {
     final X52Open? open,
     final String? Function()? system,
     final bool Function()? danger,
+    final LandingPadAssignment? Function()? docking,
+    final bool Function()? landingGearDown,
+    final HyperspaceLeg? Function()? jumpingTo,
+    final String? Function()? dockedAt,
     final ShipLoadout? Function()? ship,
     final Map<X52Light, X52Colour> Function()? colours,
     final int Function()? brightness,
@@ -50,6 +59,11 @@ class X52Display extends ChangeNotifier {
   }) : _open = open ?? usb.openX52,
        _system = system ?? (() => SessionStorage().currentGalaxySystem?.name),
        _danger = danger ?? (() => x52Danger(PlayerJournal().status)),
+       _docking = docking ?? _currentDocking,
+       _landingGearDown =
+           landingGearDown ?? (() => PlayerJournal().status.landingGearDown),
+       _jumpingTo = jumpingTo ?? _currentJump,
+       _dockedAt = dockedAt ?? _currentStation,
        _ship = ship ?? _currentShip,
        _colours =
            colours ?? (() => EdnaAppSettings().x52Colours(_selectedMode())),
@@ -90,6 +104,10 @@ class X52Display extends ChangeNotifier {
   final X52Open _open;
   final String? Function() _system;
   final bool Function() _danger;
+  final LandingPadAssignment? Function() _docking;
+  final bool Function() _landingGearDown;
+  final HyperspaceLeg? Function() _jumpingTo;
+  final String? Function() _dockedAt;
   final ShipLoadout? Function() _ship;
   final Map<X52Light, X52Colour> Function() _colours;
   final int Function() _brightness;
@@ -105,6 +123,26 @@ class X52Display extends ChangeNotifier {
   /// The mode selected on the stick; the first while that is not known.
   static X52Mode _selectedMode() =>
       X52ModeSelector.instance.mode ?? X52Mode.one;
+
+  /// Where the ship jumps to, while it does: not the player's carrier.
+  static HyperspaceLeg? _currentJump() {
+    final session = SessionStorage();
+    final jump = session.isLoading ? null : session.hyperspaceJump;
+    return jump?.carrier == null ? jump : null;
+  }
+
+  /// The station the ship is docked at, while it is.
+  static String? _currentStation() {
+    final session = SessionStorage();
+    if (session.isLoading || !PlayerJournal().status.docked) return null;
+    return session.docked?.stationname;
+  }
+
+  /// The pad assigned for docking, once the journal was read.
+  static LandingPadAssignment? _currentDocking() {
+    final session = SessionStorage();
+    return session.isLoading ? null : session.dockingTracker.granted;
+  }
 
   /// The ship flown, once the journal was read: the switches while it is
   /// read are history.
@@ -126,6 +164,7 @@ class X52Display extends ChangeNotifier {
 
   X52Device? _device;
   Timer? _retryTimer, _watchTimer, _messageTimer, _flashTimer, _clockTimer;
+  Timer? _tickTimer;
 
   /// The requests which last set the clock; `null` where unknown.
   List<(int, int)>? _clockBy;
@@ -253,7 +292,8 @@ class X52Display extends ChangeNotifier {
         ],
       );
     }
-    final lines = _message?.call() ?? x52Wrap(_system() ?? '');
+    final lines = _lines();
+    _tick();
     var changed = false;
     for (var line = 1; line <= 3; line++) {
       if (_write(line, lines[line - 1])) changed = true;
@@ -273,6 +313,36 @@ class X52Display extends ChangeNotifier {
     } else if (_flashTimer == null) {
       _flashTimer = Timer.periodic(flashEvery, (_) => _flash());
       _flash();
+    }
+  }
+
+  /// What the display shows, the first that applies: the jump, the
+  /// docking, a message, the station docked at, the system.
+  List<String> _lines() {
+    if (_jumpingTo() case final jump?) {
+      return x52JumpLines(jump, now: _now());
+    }
+    if (_docking() case final docking?) {
+      return x52DockingLines(
+        docking,
+        landingGearDown: _landingGearDown(),
+        now: _now(),
+      );
+    }
+    if (_message?.call() case final message?) return message;
+    if (_dockedAt() case final station?) return x52Wrap(station);
+    return x52Wrap(_system() ?? '');
+  }
+
+  /// Counts the jump or the docking down, every second while there is one.
+  void _tick() {
+    if (_jumpingTo() == null && _docking() == null) {
+      _tickTimer?.cancel();
+      _tickTimer = null;
+    } else {
+      _tickTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        _update();
+      });
     }
   }
 
@@ -381,6 +451,8 @@ class X52Display extends ChangeNotifier {
 
   void _disconnect(final X52Status status, [final String? detail]) {
     _stopFlashing();
+    _tickTimer?.cancel();
+    _tickTimer = null;
     _backlightTimer?.cancel();
     _backlightTimer = null;
     _sentBrightness = null;
@@ -404,6 +476,46 @@ class X52Display extends ChangeNotifier {
     _detail = detail;
     notifyListeners();
   }
+}
+
+/// [left] on the left of a line, [right] on its right.
+String _spread(final String left, final String right) =>
+    '$left${right.padLeft(x52LineLength - left.length)}';
+
+/// The display while the ship makes [jump]: the seconds left by [now],
+/// an estimate (see `HyperspaceLeg.timeLeft`), and the destination.
+List<String> x52JumpLines(
+  final HyperspaceLeg jump, {
+  required final DateTime now,
+}) => [
+  _spread('>JUMPING', '${jump.timeLeft(now).inSeconds}'),
+  ...x52Wrap(jump.destination).take(2),
+];
+
+/// The display while the player docks at the pad [docking]: the seconds
+/// left to land, by [now] - estimated, see `dockingTimeLeft` - and every
+/// other second a warning while the landing gear is up; the pad, with the
+/// side of the lights its position is told for (green on the right), and
+/// where it is in the station if its layout is known (see
+/// `landingPadPosition`).
+List<String> x52DockingLines(
+  final LandingPadAssignment docking, {
+  required final bool landingGearDown,
+  required final DateTime now,
+}) {
+  final left = dockingTimeLeft(docking, now)?.inSeconds;
+  final countdown = left == null ? '> DOCKING' : _spread('> DOCKING', '$left');
+  return [
+    !landingGearDown && (left == null || left.isEven)
+        ? '!LANDING GEAR!'
+        : countdown,
+    // The entrance as the pad is told: red lights left, green right.
+    _spread('Pad #${docking.pad}', '[R←→G]'),
+    switch (docking.position) {
+      (:final clock, :final distance) => "$clock o'clock ${distance.name}",
+      null => '',
+    },
+  ];
 }
 
 /// What the display calls [ship]: its ID, else its name, else its type.
@@ -481,18 +593,22 @@ const String x52UdevRule =
     'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="06a3", '
     'ATTR{idProduct}=="0762|0255|075c", TAG+="uaccess"';
 
-/// [text] as the display can show it: printable ASCII, other characters as
-/// `?`, at most [x52LineLength] of them; longer text ends in `...`.
+/// [text] as the display can show it: printable ASCII and two arrows,
+/// other characters as `?`, at most [x52LineLength] of them; longer text ends in `...`.
 String x52Text(final String text) {
   final chars = _x52Ascii(text).runes.toList();
   if (chars.length <= x52LineLength) return String.fromCharCodes(chars);
   return '${String.fromCharCodes(chars.take(x52LineLength - 3)).trimRight()}...';
 }
 
-/// [text] trimmed, as printable ASCII, other characters as `?`.
+/// [text] trimmed, in the characters the display has: printable ASCII
+/// but the tilde, which it lacks, and the arrows → and ←; other characters
+/// as `?`. Their codes on the display: see [x52LineCommands].
 String _x52Ascii(final String text) => String.fromCharCodes([
   for (final rune in text.trim().runes)
-    rune >= 0x20 && rune < 0x7f ? rune : 0x3f,
+    rune == 0x2192 || rune == 0x2190 || (rune >= 0x20 && rune < 0x7e)
+        ? rune
+        : 0x3f,
 ]);
 
 /// [text] spread over the three lines, broken between words where it can be;
@@ -550,7 +666,15 @@ List<(int, int)> x52LineCommands(final int line, final String text) {
     3 => 0xd4,
     _ => throw ArgumentError.value(line, 'line', 'not 1 to 3'),
   };
-  final codes = x52Text(text).codeUnits;
+  // The arrows are at 0x7E and 0x7F, see libx52's `x52_char_map.cfg`.
+  final codes = [
+    for (final rune in x52Text(text).runes)
+      switch (rune) {
+        0x2192 => 0x7e,
+        0x2190 => 0x7f,
+        _ => rune,
+      },
+  ];
   return [
     (index | 0x08, 0),
     for (var i = 0; i < codes.length; i += 2)

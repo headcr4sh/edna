@@ -35,6 +35,18 @@ String feedText(final FeedEntry entry) {
     'lowFuel' => tr('Low fuel'),
     'danger' => tr('Danger'),
     'interdiction' => tr('Interdiction attempt'),
+    'dockingGranted' when a['pad'] != null && a['clock'] != null => tr(
+      'Docking granted at {station}, pad {pad}, {where}',
+      {
+        'station': str('station'),
+        'pad': str('pad'),
+        'where': switch (a['distance']) {
+          'near' => tr("{clock} o'clock near", {'clock': str('clock')}),
+          'mid' => tr("{clock} o'clock mid", {'clock': str('clock')}),
+          _ => tr("{clock} o'clock far", {'clock': str('clock')}),
+        },
+      },
+    ),
     'dockingGranted' when a['pad'] != null => tr(
       'Docking granted at {station}, pad {pad}',
       {'station': str('station'), 'pad': str('pad')},

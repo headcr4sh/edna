@@ -6,6 +6,11 @@ import 'package:edna/galaxy_map/system_address.dart';
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalStartJumpEventRecord;
 
+/// How long a hyperspace jump of a ship takes, from `StartJump` - the start
+/// of the FSD countdown - to arrival. An assumption: the journal does not
+/// tell.
+const Duration hyperspaceJumpDuration = Duration(seconds: 14);
+
 /// The course of a hyperspace jump, as far as the journal and galaxy map tell.
 class HyperspaceLeg {
   const HyperspaceLeg({
@@ -119,6 +124,13 @@ class HyperspaceLeg {
 
   /// The start of the FSD countdown, as recorded by the journal.
   final DateTime startedAt;
+
+  /// The time left until a ship's jump arrives by [now], estimated with
+  /// [hyperspaceJumpDuration]; zero once overdue.
+  Duration timeLeft(final DateTime now) {
+    final left = hyperspaceJumpDuration - now.difference(startedAt);
+    return left.isNegative ? Duration.zero : left;
+  }
 
   /// The system the jump started from, if known.
   final String? origin;

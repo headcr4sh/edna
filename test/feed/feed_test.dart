@@ -123,6 +123,17 @@ void main() {
         ).$2,
         'Docking granted at Jameson Memorial, pad 12',
       );
+      // Where the pad is, at a station whose layout EDDI knows.
+      expect(
+        one(
+          ev('DockingGranted', {
+            'StationName': 'Jameson Memorial',
+            'StationType': 'Orbis',
+            'LandingPad': 13,
+          }),
+        ).$2,
+        "Docking granted at Jameson Memorial, pad 13, 9 o'clock mid",
+      );
       expect(
         one(
           ev('DockingDenied', {

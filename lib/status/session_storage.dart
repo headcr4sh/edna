@@ -85,6 +85,7 @@ import 'package:edna/galaxy_map/galaxy_model.dart'
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
+import 'package:edna/station/landing_pad.dart' show DockingTracker;
 import 'package:edna/wing/wing_model.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
@@ -1009,6 +1010,10 @@ class SessionStorage with ChangeNotifier {
   /// Only filled where the journal is read.
   final WingTracker wingTracker = WingTracker();
 
+  /// The landing pad the station assigned, until the player docked, see
+  /// [DockingTracker].
+  final DockingTracker dockingTracker = DockingTracker();
+
   /// What the journal says was written in the chat, see [ChatLog].
   final ChatLog chatLog = ChatLog();
 
@@ -1550,6 +1555,7 @@ class SessionStorage with ChangeNotifier {
     _missionCheck?.cancel();
     _missionCheck = null;
     wingTracker.clear();
+    dockingTracker.clear();
     chatLog.clear();
     _setChat(const []);
     _setWing(null);
@@ -1614,6 +1620,7 @@ class SessionStorage with ChangeNotifier {
     fileheader = null;
     loadGame = null;
     wingTracker.clear();
+    dockingTracker.clear();
     _setWing(null);
     notifyListeners();
   }
@@ -1996,6 +2003,7 @@ class SessionStorage with ChangeNotifier {
       _publish(_setWing, () => _setWing(wingTracker.wing));
       updated = true;
     }
+    if (dockingTracker.apply(event.rawJson)) updated = true;
 
     if (updated) {
       notifyListeners();
@@ -2149,6 +2157,7 @@ class SessionStorage with ChangeNotifier {
     carrierTracker.clear();
     StateSections.instance.applyAll(null);
     wingTracker.clear();
+    dockingTracker.clear();
     _setWing(null);
     chatLog.clear();
     _setChat(const []);

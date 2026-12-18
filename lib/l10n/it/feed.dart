@@ -26,6 +26,11 @@ const Map<String, String> itFeed = {
   'Low fuel': 'Carburante basso',
   'Danger': 'Pericolo',
   'Interdiction attempt': 'Tentativo di interdizione',
+  'Docking granted at {station}, pad {pad}, {where}':
+      'Attracco autorizzato a {station}, pad {pad}, {where}',
+  "{clock} o'clock near": 'ore {clock}, vicino',
+  "{clock} o'clock mid": 'ore {clock}, a metà',
+  "{clock} o'clock far": 'ore {clock}, lontano',
   'Docking granted at {station}, pad {pad}':
       'Attracco autorizzato a {station}, pad {pad}',
   'Docking granted at {station}': 'Attracco autorizzato a {station}',

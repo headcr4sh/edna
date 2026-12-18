@@ -26,6 +26,11 @@ const Map<String, String> frFeed = {
   'Low fuel': 'Carburant bas',
   'Danger': 'Danger',
   'Interdiction attempt': 'Tentative d’interception',
+  'Docking granted at {station}, pad {pad}, {where}':
+      'Amarrage autorisé à {station}, plateforme {pad}, {where}',
+  "{clock} o'clock near": '{clock} heures, proche',
+  "{clock} o'clock mid": '{clock} heures, milieu',
+  "{clock} o'clock far": '{clock} heures, loin',
   'Docking granted at {station}, pad {pad}':
       'Amarrage autorisé à {station}, plateforme {pad}',
   'Docking granted at {station}': 'Amarrage autorisé à {station}',

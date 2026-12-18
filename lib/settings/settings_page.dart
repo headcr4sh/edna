@@ -39,6 +39,7 @@ import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
 import 'package:edna/network/client_display.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
+import 'package:edna/settings/x52_info.dart' show X52InfoButton;
 import 'package:edna/settings/x52_lights_editor.dart' show X52ModePages;
 import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
@@ -2132,13 +2133,11 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingTile(
             leading: const Icon(Icons.sports_esports_outlined),
             title: tr('Connect to Elite Dangerous'),
+            titleSuffix: const X52InfoButton(),
             description: Text(
               tr(
-                'E.D.N.A. controls the X52 while you play: its display shows '
-                'the star system and changes of ship, its clock the time as '
-                'E.D.N.A. shows it (the game\'s or this device\'s), its '
-                'buttons flash red on alerts, and its lights are as you '
-                'choose them.',
+                'E.D.N.A. drives the display, the lights and the mode '
+                'selector of the X52 while you play.',
               ),
             ),
             trailing: HudToggle(
@@ -2173,19 +2172,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     title: tr('Set up on the drawing'),
                     description: Text(
                       tr(
-                        'Each mode of the stick has its own page: E.D.N.A. '
-                        'follows the mode selector. Point at a callout to find '
-                        'its control on the drawing. Choose the colours of the '
-                        'lights, the brightness of the display, whether the '
-                        'ministick moves the pointer and whether the pinkie '
-                        'switch holds Shift, for bindings with Shift in the '
-                        'game, and lights SHIFT on the display. The timer sets how long '
-                        'the backlight stays on after each text change. The '
-                        'buttons flash red in danger. The clock shows the same time in every '
-                        'mode. The mode selector can also set combat mode, '
-                        'analysis mode or the FSS in the game: mode 2 only '
-                        'once the selector rests there, as it passes mode 2 '
-                        'on its way between 1 and 3.',
+                        'Each mode of the stick has its own page. Point at a '
+                        'callout to find its control on the drawing.',
                       ),
                     ),
                   ),

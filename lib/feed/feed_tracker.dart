@@ -1,6 +1,7 @@
 import 'package:edna/chat/chat_model.dart' show cleanCommanderName;
 import 'package:edna/commander/ranks.dart' show RankKind;
 import 'package:edna/feed/feed_model.dart';
+import 'package:edna/station/landing_pad.dart' show landingPadPosition;
 import 'package:edna/missions/mission_model.dart' show Mission, MissionState;
 import 'package:edna/powerplay/faction_watch.dart' show FactionChange;
 
@@ -129,11 +130,20 @@ class FeedTracker {
         }
         return add('fuelFull', FeedCategory.ship, FeedSeverity.success);
       case 'DockingGranted':
+        final pad = n('LandingPad');
+        final where = pad == null
+            ? null
+            : landingPadPosition(s('StationType'), pad);
         return add(
           'dockingGranted',
           FeedCategory.docking,
           FeedSeverity.success,
-          {'station': ?s('StationName'), 'pad': ?n('LandingPad')},
+          {
+            'station': ?s('StationName'),
+            'pad': ?pad,
+            'clock': ?where?.clock,
+            'distance': ?where?.distance.name,
+          },
         );
       case 'DockingDenied':
         return add(

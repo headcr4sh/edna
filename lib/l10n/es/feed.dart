@@ -26,6 +26,11 @@ const Map<String, String> esFeed = {
   'Low fuel': 'Combustible bajo',
   'Danger': 'Peligro',
   'Interdiction attempt': 'Intento de interdicción',
+  'Docking granted at {station}, pad {pad}, {where}':
+      'Atraque autorizado en {station}, plataforma {pad}, {where}',
+  "{clock} o'clock near": 'a las {clock}, cerca',
+  "{clock} o'clock mid": 'a las {clock}, en medio',
+  "{clock} o'clock far": 'a las {clock}, lejos',
   'Docking granted at {station}, pad {pad}':
       'Atraque autorizado en {station}, plataforma {pad}',
   'Docking granted at {station}': 'Atraque autorizado en {station}',
