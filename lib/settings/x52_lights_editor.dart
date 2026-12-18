@@ -568,8 +568,10 @@ class _ModeAction extends StatelessWidget {
       onFocusChange: (final on) => on ? onEnter() : onExit(),
       child: Tooltip(
         message: tr(
-          'Set when the selector rests on this mode, in the ship or SRV: '
-          'E.D.N.A. presses the toggle of the game only if needed.',
+          'Set when the selector rests on this mode, and again on boarding '
+          'the ship or SRV and on entering supercruise, where the FSS '
+          'opens. E.D.N.A. presses the toggles of the game only if needed, '
+          'and leaves what you set with them in between.',
         ),
         child: DropdownButton<X52ModeAction>(
           key: const ValueKey('x52-mode-action'),

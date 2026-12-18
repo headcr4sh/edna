@@ -2137,8 +2137,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 'E.D.N.A. controls the X52 while you play: its display shows '
                 'the star system and changes of ship, its clock the time as '
                 'E.D.N.A. shows it (the game\'s or this device\'s), its '
-                'buttons light red in combat mode and flash on alerts, and '
-                'its lights are as you choose them.',
+                'buttons flash red on alerts, and its lights are as you '
+                'choose them.',
               ),
             ),
             trailing: HudToggle(
@@ -2180,9 +2180,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         'ministick moves the pointer and whether the pinkie '
                         'switch holds Shift, for bindings with Shift in the '
                         'game, and lights SHIFT on the display. The timer sets how long '
-                        'the backlight stays on after each text change. In '
-                        'combat mode the buttons light red, and they flash red '
-                        'in danger. The clock shows the same time in every '
+                        'the backlight stays on after each text change. The '
+                        'buttons flash red in danger. The clock shows the same time in every '
                         'mode. The mode selector can also set combat mode, '
                         'analysis mode or the FSS in the game: mode 2 only '
                         'once the selector rests there, as it passes mode 2 '

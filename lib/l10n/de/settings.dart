@@ -429,15 +429,15 @@ const Map<String, String> deSettings = {
   // The lights of the X52.
   'Lights, display and ministick': 'Beleuchtung, Display und Ministick',
   'Set up on the drawing': 'Auf der Zeichnung einstellen',
-  'Each mode of the stick has its own page: E.D.N.A. follows the mode selector. Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display, whether the ministick moves the pointer and whether the pinkie switch holds Shift, for bindings with Shift in the game, and lights SHIFT on the display. The timer sets how long the backlight stays on after each text change. In combat mode the buttons light red, and they flash red in danger. The clock shows the same time in every mode. The mode selector can also set combat mode, analysis mode or the FSS in the game: mode 2 only once the selector rests there, as it passes mode 2 on its way between 1 and 3.':
-      'Jeder Modus des Sticks hat eine eigene Seite: E.D.N.A. folgt dem Moduswahlschalter. Zeige auf eine Beschriftung, um ihr Bedienelement in der Zeichnung zu finden. Wähle die Farben der Beleuchtung, die Helligkeit des Displays, ob der Ministick den Mauszeiger bewegt und ob der Pinkie-Schalter die Umschalttaste hält, für Belegungen mit Umschalt im Spiel, und SHIFT im Display anzeigt. Mit dem Timer stellst du ein, wie lange die Displaybeleuchtung nach jeder Textänderung anbleibt. Im Kampfmodus leuchten die Tasten rot, bei Gefahr blinken sie rot. Die Uhr zeigt in jedem Modus dieselbe Zeit. Der Moduswahlschalter kann im Spiel auch Kampfmodus, Analysemodus oder den FSS einstellen: Modus 2 erst, wenn der Schalter dort stehen bleibt, denn auf dem Weg zwischen 1 und 3 kommt er an Modus 2 vorbei.',
+  'Each mode of the stick has its own page: E.D.N.A. follows the mode selector. Point at a callout to find its control on the drawing. Choose the colours of the lights, the brightness of the display, whether the ministick moves the pointer and whether the pinkie switch holds Shift, for bindings with Shift in the game, and lights SHIFT on the display. The timer sets how long the backlight stays on after each text change. The buttons flash red in danger. The clock shows the same time in every mode. The mode selector can also set combat mode, analysis mode or the FSS in the game: mode 2 only once the selector rests there, as it passes mode 2 on its way between 1 and 3.':
+      'Jeder Modus des Sticks hat eine eigene Seite: E.D.N.A. folgt dem Moduswahlschalter. Zeige auf eine Beschriftung, um ihr Bedienelement in der Zeichnung zu finden. Wähle die Farben der Beleuchtung, die Helligkeit des Displays, ob der Ministick den Mauszeiger bewegt und ob der Pinkie-Schalter die Umschalttaste hält, für Belegungen mit Umschalt im Spiel, und SHIFT im Display anzeigt. Mit dem Timer stellst du ein, wie lange die Displaybeleuchtung nach jeder Textänderung anbleibt. Bei Gefahr blinken die Tasten rot. Die Uhr zeigt in jedem Modus dieselbe Zeit. Der Moduswahlschalter kann im Spiel auch Kampfmodus, Analysemodus oder den FSS einstellen: Modus 2 erst, wenn der Schalter dort stehen bleibt, denn auf dem Weg zwischen 1 und 3 kommt er an Modus 2 vorbei.',
   'Combat mode': 'Kampfmodus',
   'Analysis mode': 'Analysemodus',
   'Leave the FSS': 'FSS verlassen',
   'Mode selector': 'Moduswahlschalter',
   'FSS scanner': 'FSS-Scanner',
-  'Set when the selector rests on this mode, in the ship or SRV: E.D.N.A. presses the toggle of the game only if needed.':
-      'Wird eingestellt, wenn der Wahlschalter auf diesem Modus stehen bleibt, im Schiff oder SRV: E.D.N.A. drückt den Umschalter des Spiels nur, wenn nötig.',
+  'Set when the selector rests on this mode, and again on boarding the ship or SRV and on entering supercruise, where the FSS opens. E.D.N.A. presses the toggles of the game only if needed, and leaves what you set with them in between.':
+      'Wird eingestellt, wenn der Wahlschalter auf diesem Modus stehen bleibt, und erneut beim Einsteigen ins Schiff oder SRV und beim Eintritt in den Supercruise, wo sich der FSS öffnet. E.D.N.A. drückt die Umschalter des Spiels nur, wenn nötig, und lässt, was du dazwischen damit einstellst.',
   'Pinkie switch as Shift': 'Pinkie-Schalter als Umschalttaste',
   'Mode {n}': 'Modus {n}',
   'selected on the stick': 'am Stick gewählt',
@@ -464,8 +464,8 @@ const Map<String, String> deSettings = {
   'Sorry: E.D.N.A. can control the X52 on Linux only.':
       'Leider kann E.D.N.A. den X52 nur unter Linux steuern.',
   'Connect to Elite Dangerous': 'Mit Elite Dangerous verbinden',
-  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons light red in combat mode and flash on alerts, and its lights are as you choose them.':
-      'E.D.N.A. steuert den X52, während du spielst: Sein Display zeigt das Sternsystem und Schiffswechsel, seine Uhr die Zeit, wie E.D.N.A. sie anzeigt (die des Spiels oder die dieses Geräts), seine Tasten leuchten im Kampfmodus rot und blinken bei Alarmen, und seine Beleuchtung ist so, wie du sie wählst.',
+  'E.D.N.A. controls the X52 while you play: its display shows the star system and changes of ship, its clock the time as E.D.N.A. shows it (the game\'s or this device\'s), its buttons flash red on alerts, and its lights are as you choose them.':
+      'E.D.N.A. steuert den X52, während du spielst: Sein Display zeigt das Sternsystem und Schiffswechsel, seine Uhr die Zeit, wie E.D.N.A. sie anzeigt (die des Spiels oder die dieses Geräts), seine Tasten blinken bei Alarmen rot, und seine Beleuchtung ist so, wie du sie wählst.',
   'Hardware': 'Hardware',
   'HOTAS & Lighting': 'HOTAS & Beleuchtung',
   'Connect a Logitech X52 Pro or a be quiet! Dark Mount, or set up lighting for Razer devices and QMK keyboards.':

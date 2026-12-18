@@ -170,7 +170,6 @@ void main() {
     late _FakeX52 device;
     late ValueNotifier<String?> system;
     late ValueNotifier<bool> danger;
-    late ValueNotifier<X52Lights> hud;
     late ValueNotifier<int> timeout;
     late ValueNotifier<int> brightness;
     late List<X52Status> opens;
@@ -191,10 +190,9 @@ void main() {
       },
       system: () => system.value,
       danger: () => danger.value,
-      lights: () => hud.value,
       brightness: () => brightness.value,
       backlightTimeout: () => timeout.value,
-      changes: Listenable.merge([system, danger, hud, brightness, timeout]),
+      changes: Listenable.merge([system, danger, brightness, timeout]),
       retry: const Duration(milliseconds: 10),
       messageFor: Duration.zero,
     );
@@ -203,7 +201,6 @@ void main() {
       device = _FakeX52();
       system = ValueNotifier('Diso');
       danger = ValueNotifier(false);
-      hud = ValueNotifier(X52Lights.normal);
       timeout = ValueNotifier(0);
       brightness = ValueNotifier(x52MaxBrightness);
       opens = [];
@@ -215,7 +212,6 @@ void main() {
           open: () => (device: device, status: X52Status.ready, detail: null),
           system: () => system.value,
           danger: () => false,
-          lights: () => X52Lights.normal,
           backlightTimeout: () => 3,
           changes: system,
         )..configure(enabled: true);
@@ -249,7 +245,6 @@ void main() {
           open: () => (device: device, status: X52Status.ready, detail: null),
           system: () => system.value,
           danger: () => false,
-          lights: () => X52Lights.normal,
           ship: () => ship,
           changes: system,
           messageFor: const Duration(seconds: 3),
@@ -317,7 +312,6 @@ void main() {
           open: () => (device: device, status: X52Status.ready, detail: null),
           system: () => system.value,
           danger: () => false,
-          lights: () => X52Lights.normal,
           timeDisplay: () => time.value,
           now: () => now,
           changes: time,
@@ -351,7 +345,6 @@ void main() {
           open: () => (device: device, status: X52Status.ready, detail: null),
           system: () => system.value,
           danger: () => false,
-          lights: () => X52Lights.normal,
           shift: () => shift.value,
           shiftKey: keys.add,
           changes: shift,
@@ -373,22 +366,18 @@ void main() {
       });
     });
 
-    test('lights the buttons for the HUD mode, flashes over it', () {
+    test('lights the buttons in their colours, flashes over them', () {
       fakeAsync((final async) {
         final x52 = display()..configure(enabled: true);
-        hud.value = X52Lights.red;
-        expect(_lit(device.sent), {..._red, 0x01, 0x14});
+        expect(_lit(device.sent), _normal);
         danger.value = true;
-        expect(_lit(device.sent), isEmpty, reason: 'red, so dark first');
-        async.elapse(const Duration(milliseconds: 500));
         expect(_lit(device.sent), {..._red, 0x01, 0x14});
+        async.elapse(const Duration(milliseconds: 500));
+        expect(_lit(device.sent), isEmpty, reason: 'red, then dark');
         danger.value = false;
-        expect(_lit(device.sent), {..._red, 0x01, 0x14}, reason: 'combat');
-        hud.value = X52Lights.normal;
-        expect(_lit(device.sent), _normal, reason: 'analysis');
-        hud.value = X52Lights.red;
+        expect(_lit(device.sent), _normal, reason: 'the danger is over');
         x52.configure(enabled: false);
-        expect(_lit(device.sent), {..._red, 0x01, 0x14}, reason: 'let go');
+        expect(_lit(device.sent), _normal, reason: 'let go');
       });
     });
 
@@ -399,7 +388,6 @@ void main() {
         open: () => (device: device, status: X52Status.ready, detail: null),
         system: () => system.value,
         danger: () => false,
-        lights: () => X52Lights.normal,
         colours: () => colours.value,
         brightness: () => brightness.value,
         changes: Listenable.merge([colours, brightness]),
@@ -464,7 +452,6 @@ void main() {
         system.value = 'Lyncis Sector KM-W c1-10';
         async.elapse(const Duration(seconds: 2));
         system.value = '  Lyncis Sector   KM-W c1-10 ';
-        hud.value = X52Lights.red;
         danger.value = true;
         async.elapse(const Duration(milliseconds: 999));
         expect(backlight(), [64]);

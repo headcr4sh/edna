@@ -4,7 +4,7 @@ import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/l10n/dates.dart' show TimeDisplay, gameYearOffset;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/player_journal/status.dart' show PlayerLocation, Status;
+import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaVersion;
@@ -16,9 +16,9 @@ import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 /// The multi-function display (MFD) and the button lights of a
 /// Saitek/Logitech X52 or X52 Pro. With the player's leave, a server instance
 /// on Linux greets the commander, then shows the current star system
-/// (see [x52Wrap]), tells of a switch of ships, lights the buttons for the HUD mode
-/// (see [x52HudLights]) and flashes them red while the game reports danger
-/// (see [x52Danger]). Its clock and date follow the time E.D.N.A. shows,
+/// (see [x52Wrap]), tells of a switch of ships, lights the buttons in the
+/// colours the player chose and flashes them red while the game reports
+/// danger (see [x52Danger]). Its clock and date follow the time E.D.N.A. shows,
 /// the game's or the device's, the same in every mode (see
 /// [x52ClockCommands]); lights and display follow the mode selected on the
 /// stick, see [X52ModeSelector].
@@ -35,7 +35,6 @@ class X52Display extends ChangeNotifier {
     final X52Open? open,
     final String? Function()? system,
     final bool Function()? danger,
-    final X52Lights Function()? lights,
     final ShipLoadout? Function()? ship,
     final Map<X52Light, X52Colour> Function()? colours,
     final int Function()? brightness,
@@ -51,7 +50,6 @@ class X52Display extends ChangeNotifier {
   }) : _open = open ?? usb.openX52,
        _system = system ?? (() => SessionStorage().currentGalaxySystem?.name),
        _danger = danger ?? (() => x52Danger(PlayerJournal().status)),
-       _lights = lights ?? (() => x52HudLights(PlayerJournal().status)),
        _ship = ship ?? _currentShip,
        _colours =
            colours ?? (() => EdnaAppSettings().x52Colours(_selectedMode())),
@@ -92,7 +90,6 @@ class X52Display extends ChangeNotifier {
   final X52Open _open;
   final String? Function() _system;
   final bool Function() _danger;
-  final X52Lights Function() _lights;
   final ShipLoadout? Function() _ship;
   final Map<X52Light, X52Colour> Function() _colours;
   final int Function() _brightness;
@@ -272,7 +269,7 @@ class X52Display extends ChangeNotifier {
     if (_device == null) return;
     if (!_danger()) {
       _stopFlashing();
-      _light(_lights());
+      _light(X52Lights.normal);
     } else if (_flashTimer == null) {
       _flashTimer = Timer.periodic(flashEvery, (_) => _flash());
       _flash();
@@ -412,16 +409,6 @@ class X52Display extends ChangeNotifier {
 /// What the display calls [ship]: its ID, else its name, else its type.
 String x52ShipName(final ShipLoadout ship) =>
     ship.ident ?? ship.name ?? shipTypeName(ship.ship);
-
-/// How the buttons are lit for [status]: red in a ship with the HUD in
-/// combat mode, as after power-on otherwise. The stick has no blue for the
-/// analysis mode; its lights are red and green.
-X52Lights x52HudLights(final Status status) =>
-    status.online &&
-        status.location == PlayerLocation.ship &&
-        status.hudInCombatMode
-    ? X52Lights.red
-    : X52Lights.normal;
 
 /// Whether [status] tells of danger worth flashing the buttons for: the
 /// game's own danger flag, an interdiction, overheating, or low oxygen or
@@ -577,7 +564,8 @@ enum X52Lights {
   /// the player chose others.
   normal,
 
-  /// The buttons red; fire and throttle in their colours.
+  /// The buttons red, flashing in danger; fire and throttle in their
+  /// colours.
   red,
 
   /// All dark.

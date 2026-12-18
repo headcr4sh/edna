@@ -53,7 +53,6 @@ void main() {
           : (device: null, status: X52Status.notFound, detail: null),
       system: () => null,
       danger: () => false,
-      lights: () => X52Lights.normal,
       changes: ValueNotifier(0),
       retry: const Duration(seconds: 1),
       messageFor: Duration.zero,
