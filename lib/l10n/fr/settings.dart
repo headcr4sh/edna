@@ -122,6 +122,15 @@ const Map<String, String> frSettings = {
       'Cette version d’E.D.N.A. n’a pas d’ID client à elle. '
       'Saisissez-en un sous Connexion Frontier pour vous connecter.',
   'Frontier Client Id': 'ID client Frontier',
+  'Inara Application': "Application Inara",
+  'Application Key': "Clé d’application",
+  'This build of E.D.N.A. has no generic Inara key of its own. '
+          'Inara hands one out to applications for read-only '
+          'questions; it is never used to send anything.':
+      "Cette version d’E.D.N.A. n’a pas de clé Inara générique à elle. Inara en remet une aux applications pour les requêtes en lecture seule ; elle ne sert jamais à envoyer quoi que ce soit.",
+  'Inara Application Key': "Clé d’application Inara",
+  'Generic key Inara gave the application':
+      "Clé générique donnée par Inara à l’application",
   'Configured': 'Configuré',
   'API Key': 'Clé API',
   'inara.cz hands out an API key on the account page there. E.D.N.A. asks'

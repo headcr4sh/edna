@@ -10,7 +10,12 @@ import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart' show CommanderMatch;
 import 'package:edna/inara/inara.dart' show Inara, inaraEventOf;
 import 'package:edna/inara/inara_api.dart'
-    show InaraApi, InaraEvent, inaraApiUrl, inaraHttpClient;
+    show
+        InaraApi,
+        InaraEvent,
+        debugInaraBuiltInGenericApiKey,
+        inaraApiUrl,
+        inaraHttpClient;
 import 'package:edna/inara/inara_cache.dart'
     show InaraCache, inaraCacheFile, inaraCacheTtl;
 import 'package:edna/player_journal/player_journal.dart'
@@ -293,6 +298,42 @@ void main() {
           ),
       ]);
       expect(sent, hasLength(1));
+    });
+
+    test('a read-only key asks, but never writes', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{'eventStatus': 200},
+      ];
+      final api = InaraApi(apiKey: 'generic', readOnly: true);
+
+      expect(
+        await api.send(<InaraEvent>[
+          InaraEvent('getCommanderProfile', {}),
+          InaraEvent('addCommanderTravelFSDJump', {}),
+        ]),
+        isEmpty,
+      );
+      expect(sent, isEmpty);
+
+      await api.send(<InaraEvent>[InaraEvent('getCommanderProfile', {})]);
+      expect(sent, hasLength(1));
+    });
+
+    test('a developer build takes the generic key entered, '
+        'a release build its own', () async {
+      final settings = EdnaAppSettings()..inaraApplicationKey = ' entered ';
+      addTearDown(() {
+        debugInaraBuiltInGenericApiKey = null;
+        settings.inaraApplicationKey = null;
+      });
+
+      expect(settings.inaraGenericApiKey, 'entered');
+      expect(InaraApi(apiKey: 'entered').readOnly, isTrue);
+      expect(InaraApi(apiKey: settings.inaraApiKey!).readOnly, isFalse);
+
+      debugInaraBuiltInGenericApiKey = 'built-in';
+      expect(settings.inaraGenericApiKey, 'built-in');
+      expect(InaraApi(apiKey: 'built-in').readOnly, isTrue);
     });
 
     test('without a key nothing leaves the machine', () async {

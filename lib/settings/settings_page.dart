@@ -56,6 +56,7 @@ import 'package:edna/settings/dark_mount_lights_editor.dart';
 import 'package:edna/settings/dark_mount_preview.dart';
 import 'package:edna/settings/preference_widgets.dart';
 import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
+import 'package:edna/inara/inara_api.dart' show inaraBuiltInGenericApiKey;
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 import 'package:edna/theme/hud_colors.dart'
@@ -987,6 +988,37 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ],
     ),
+    // A build of the pipeline has a generic key of its own and nothing to
+    // set up; a developer's build may be given one.
+    if (inaraBuiltInGenericApiKey == null)
+      PreferenceGroup(
+        title: tr('Inara Application'),
+        children: [
+          _SettingTile(
+            key: const ValueKey('inara-application-key'),
+            leading: const Icon(Icons.developer_mode_outlined),
+            title: tr('Application Key'),
+            value: _settings.inaraApplicationKey?.isNotEmpty == true
+                ? tr('Configured')
+                : tr('Not configured'),
+            description: Text(
+              tr(
+                'This build of E.D.N.A. has no generic Inara key of its own. '
+                'Inara hands one out to applications for read-only '
+                'questions; it is never used to send anything.',
+              ),
+            ),
+            onTap: () => _showTextDialog(
+              title: tr('Inara Application Key'),
+              hint: tr('Generic key Inara gave the application'),
+              value: _settings.inaraApplicationKey,
+              obscure: true,
+              save: (final String value) =>
+                  _settings.inaraApplicationKey = value,
+            ),
+          ),
+        ],
+      ),
   ];
 
   List<Widget> _edsmPanels() => [
