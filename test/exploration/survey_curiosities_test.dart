@@ -386,6 +386,75 @@ void main() {
     );
   });
 
+  test('Qiefoi KI-F b16-2 A 7 has a binary and a single moon in its gap', () {
+    final planet = _scan(37, {
+      'Rings': [
+        {'Name': 'A 7 A Ring', 'InnerRad': 100900000, 'OuterRad': 195290000},
+        {'Name': 'A 7 B Ring', 'InnerRad': 1153500000, 'OuterRad': 4557800000},
+      ],
+    });
+    final centre = _scan(39, {
+      'event': 'ScanBaryCentre',
+      'SemiMajorAxis': 382974982.261658,
+      'Eccentricity': 0.000014,
+    });
+    SystemBody moon(int id, double axis, double radius, double e) => _scan(id, {
+      'Parents': [
+        if (id == 40 || id == 41) {'Null': 39},
+        {'Planet': 37},
+        {'Star': 1},
+        {'Null': 0},
+      ],
+      'SemiMajorAxis': axis,
+      'Eccentricity': e,
+      'Radius': radius,
+    });
+    final bodies = [
+      moon(40, 2299073.517323, 997024.125, 0.157746),
+      moon(41, 2626645.386219, 954027.3125, 0.157746),
+      moon(42, 659611999.988556, 901552.625, 0.000607),
+      moon(44, 7224099099.636078, 3346238, 0),
+      planet,
+    ];
+    List<SurveyCuriosity> gaps(List<SystemBody> scans) =>
+        _find(scans).where((f) => f.kind == CuriosityKind.ringGap).toList();
+    expect(gaps(bodies).single.body.id, 42);
+    final found = gaps([...bodies, centre]);
+    expect(found.map((f) => f.body.id), [40, 41, 42]);
+    expect(found.every((f) => f.other == planet), isTrue);
+    expect(found[0].value, closeTo(184020.853, 0.001));
+    expect(found[1].value, closeTo(183684.605, 0.001));
+    expect(found[2].value, closeTo(463020.063, 0.001));
+  });
+
+  test('a binary moon must clear both rings even at its furthest offset', () {
+    final planet = _scan(1, {
+      'Rings': [
+        {'Name': 'A Ring', 'InnerRad': 5000000, 'OuterRad': 8000000},
+        {'Name': 'B Ring', 'InnerRad': 16000000, 'OuterRad': 20000000},
+      ],
+    });
+    final centre = _scan(2, {
+      'event': 'ScanBaryCentre',
+      'SemiMajorAxis': 12000000,
+      'Eccentricity': 0.125,
+    });
+    SystemBody moon(double e) => _scan(3, {
+      'Parents': [
+        {'Null': 2},
+        {'Planet': 1},
+      ],
+      'SemiMajorAxis': 1500000,
+      'Eccentricity': e,
+      'Radius': 500000,
+    });
+    expect(
+      _find([planet, centre, moon(0.2)]).single.value,
+      closeTo(200, 0.001),
+    );
+    expect(_find([planet, centre, moon(0.4)]), isEmpty);
+  });
+
   test('ringed worlds, nested moons and extreme landing conditions', () {
     const ring = {
       'Name': 'System 1 A Ring',

@@ -185,15 +185,20 @@ void main() {
       );
     });
 
-    void jumpTo(final String system) {
-      session.jumpLog.apply(
+    void jumpTo(
+      final String system, {
+      final int? population,
+      final String event = 'FSDJump',
+    }) {
+      final changed = session.jumpLog.apply(
         ev({
-          'event': 'FSDJump',
+          'event': event,
           'StarSystem': system,
           'StarPos': [0.0, 0.0, 0.0],
+          'Population': ?population,
         }),
       );
-      session.jumpLogChanges.value++;
+      if (changed) session.jumpLogChanges.value++;
     }
 
     void cargoEvent(
@@ -202,6 +207,10 @@ void main() {
     }) {
       session.cargoTracker.apply(json, companion: companion);
       session.cargoChanges.value++;
+    }
+
+    void setInventory(final List<Map<String, Object>> items) {
+      cargoEvent({'event': 'Cargo', 'Vessel': 'Ship', 'Inventory': items});
     }
 
     test('prices the hold at the markets of the system', () async {
@@ -262,22 +271,73 @@ void main() {
       final s = service(edsm())..start(session);
       addTearDown(s.stop);
       jumpTo('Lave');
-      cargoEvent({
-        'event': 'Cargo',
-        'Vessel': 'Ship',
-        'Inventory': [inventory.last],
-      });
+      setInventory([inventory.last]);
       await pumpEventQueue();
       expect(edsmRequests, isEmpty);
       expect(session.cargo!.prices, CargoPrices.none);
     });
+
+    test(
+      'limpets and mission cargo alone do not trigger price lookups',
+      () async {
+        final s = service(edsm())..start(session);
+        addTearDown(s.stop);
+        setInventory([inventory[1]]);
+        jumpTo('Lave', population: 1000);
+        expect(session.cargo!.items.single.symbol, 'drones');
+        expect(session.cargo!.prices, CargoPrices.none);
+        setInventory([inventory[1], inventory.last]);
+        expect(session.cargo!.prices, CargoPrices.none);
+        expect(edsmRequests, isEmpty);
+
+        setInventory(inventory);
+        await until(() => session.cargo!.prices != CargoPrices.loading);
+        expect(session.cargo!.offers['gold']!.first.sellPrice, 9500);
+      },
+    );
+
+    test(
+      'skips markets only when the system is known to be unpopulated',
+      () async {
+        final s = service(edsm())..start(session);
+        addTearDown(s.stop);
+        setInventory(inventory);
+        jumpTo('Qiefua NZ-M d8-35', population: 0);
+        expect(session.cargo!.prices, CargoPrices.none);
+        setInventory([inventory.first]);
+        expect(session.cargo!.items.single.symbol, 'gold');
+        expect(session.cargo!.prices, CargoPrices.none);
+        expect(edsmRequests, isEmpty);
+
+        jumpTo('Lave');
+        await until(() => session.cargo!.prices != CargoPrices.loading);
+        expect(session.cargo!.prices, CargoPrices.known);
+        expect(edsmRequests, hasLength(3));
+      },
+    );
+
+    test(
+      'a population update can enable markets without another jump',
+      () async {
+        final s = service(edsm())..start(session);
+        addTearDown(s.stop);
+        jumpTo('Lave', event: 'CarrierJump', population: 0);
+        jumpTo('Lave', event: 'Location');
+        setInventory(inventory);
+        expect(session.cargo!.prices, CargoPrices.none);
+        jumpTo('Lave', event: 'Location', population: 1000);
+        expect(session.jumpLog.jumps, hasLength(1));
+        await until(() => session.cargo!.prices != CargoPrices.loading);
+        expect(session.cargo!.prices, CargoPrices.known);
+      },
+    );
 
     test('says so when EDSM cannot be reached', () async {
       final s = service(MockClient((_) async => http.Response('', 503)))
         ..start(session);
       addTearDown(s.stop);
       jumpTo('Lave');
-      cargoEvent({'event': 'Cargo', 'Vessel': 'Ship', 'Inventory': inventory});
+      setInventory(inventory);
       await until(() => session.cargo!.prices != CargoPrices.loading);
       expect(session.cargo!.prices, CargoPrices.unavailable);
     });

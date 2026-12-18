@@ -110,8 +110,10 @@ List<SurveyCuriosity> _analyse(
   final results = <SurveyCuriosity>[];
   final real = bodies.where((b) => b.countsForDiscovery);
   final byId = {
-    for (final b in real)
-      if (b.id != null) (b.kind, b.id!): b,
+    for (final b in bodies)
+      if (b.id != null &&
+          (b.kind == BodyKind.barycentre || b.countsForDiscovery))
+        (b.kind, b.id!): b,
   };
   final siblings = <(BodyKind, int), List<SystemBody>>{};
   for (final body in real) {
@@ -122,7 +124,7 @@ List<SurveyCuriosity> _analyse(
     final key = (kind, parent.id);
     final host = byId[key];
     if (host == body) continue;
-    if (host != null) _satellite(body, host, results, options);
+    if (host != null) _satellite(body, host, byId, results, options);
     // At a barycentre a period is essential to distinguish the binary
     // components from independently orbiting planets.
     if (kind == BodyKind.barycentre &&
@@ -300,26 +302,38 @@ void _binary(
 void _satellite(
   SystemBody body,
   SystemBody host,
+  Map<(BodyKind, int), SystemBody> byId,
   List<SurveyCuriosity> results,
   CuriosityOptions options,
 ) {
-  final orbit = _ellipse(body);
-  if (orbit == null) return;
-  final nearest = orbit.axis * (1 - orbit.e);
-  _approach(body, host, nearest, results, options);
-  final radius = body.radiusKm;
-  if (host.rings.isEmpty ||
-      host.kind != BodyKind.planet ||
-      radius == null ||
-      !radius.isFinite ||
-      radius <= 0) {
-    return;
+  final local = _ellipse(body);
+  if (local == null) return;
+  if (host.kind != BodyKind.barycentre) {
+    _approach(body, host, local.axis * (1 - local.e), results, options);
   }
+  final radius = body.radiusKm;
+  if (radius == null || !radius.isFinite || radius <= 0) return;
+
+  // ScanBaryCentre supplies the orbit, but the moon's Scan supplies the
+  // parent chain. Allow for the largest offset at each intermediate orbit.
+  var orbit = local;
+  var extent = radius;
+  for (var i = 1; host.kind == BodyKind.barycentre; i++) {
+    if (i >= body.parents.length) return;
+    final parent = body.parents[i];
+    final next = byId[(parent.kind, parent.id)];
+    final parentOrbit = _ellipse(host);
+    if (next == null || next == body || parentOrbit == null) return;
+    extent += orbit.axis * (1 + orbit.e);
+    orbit = parentOrbit;
+    host = next;
+  }
+  if (host.kind != BodyKind.planet || host.rings.isEmpty) return;
 
   // Require clearance over the entire radial sweep, including the moon
   // itself. A radial overlap alone says nothing about crossing the ring plane.
-  final inner = nearest - radius;
-  final outer = orbit.axis * (1 + orbit.e) + radius;
+  final inner = orbit.axis * (1 - orbit.e) - extent;
+  final outer = orbit.axis * (1 + orbit.e) + extent;
   var inside = double.infinity;
   var outside = double.infinity;
   for (final ring in host.rings) {

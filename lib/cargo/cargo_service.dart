@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:edna/cargo/cargo_model.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi, EdsmStation;
 import 'package:edna/status/session_storage.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
 
 /// Keeps `SessionStorage.cargo` current on the instance which reads the
 /// journal: what is in the hold (see `CargoTracker`) and what it fetches at
@@ -55,15 +54,22 @@ class CargoService {
     if (session == null) return;
     final tracker = session.cargoTracker;
     final system = session.jumpLog.current?.name;
-    final forSale = tracker.items.any((i) => i.forSale);
-    if (system != _pricedSystem) {
+    final unpopulated = session.jumpLog.currentPopulation == 0;
+    // Keep limpets in the hold, but don't ask EDSM for buyers for them.
+    final needsPrices = tracker.items.any(
+      (i) => i.forSale && i.symbol != 'drones',
+    );
+    if (system != _pricedSystem ||
+        unpopulated ||
+        (!needsPrices && _prices == CargoPrices.loading)) {
       _markets = const [];
       _prices = CargoPrices.none;
       _pricedSystem = null;
     }
-    // Not for every system the start replays of the journal passes.
+    // Wait for replay to finish before looking up the current system.
     if (system != null &&
-        forSale &&
+        !unpopulated &&
+        needsPrices &&
         _pricedSystem == null &&
         !session.isLoading) {
       _pricedSystem = system;
@@ -158,10 +164,6 @@ class CargoService {
       markets.add((station, commodities));
     }
     if (_pricedSystem != system || _session == null) return;
-    debugPrint(
-      'E.D.N.A. cargo: $system: ${markets.length} of '
-      '${stations.length} markets known',
-    );
     _markets = markets;
     _prices = answered || stations.isEmpty
         ? CargoPrices.known
