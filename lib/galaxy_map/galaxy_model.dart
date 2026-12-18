@@ -126,6 +126,7 @@ final class Jump {
 /// (`StarPos`) of the system.
 class JumpLog {
   final List<Jump> _jumps = [];
+  int? _currentPopulation;
 
   /// The jumps of the journal read so far, oldest first.
   List<Jump> get jumps => List.unmodifiable(_jumps);
@@ -133,8 +134,10 @@ class JumpLog {
   /// The system the player is in, `null` while unknown.
   GalaxySystem? get current => _jumps.isEmpty ? null : _jumps.last.system;
 
-  /// Takes [event] into account; returns whether it was a jump (or the place
-  /// the player logged in at).
+  /// The population reported on arrival, or `null` if the journal omitted it.
+  int? get currentPopulation => _currentPopulation;
+
+  /// Returns whether the current system or its reported population changed.
   bool apply(final PlayerJournalEventRecord event) {
     if (event.event != 'FSDJump' &&
         event.event != 'CarrierJump' &&
@@ -143,20 +146,29 @@ class JumpLog {
     }
     final system = systemOf(event.rawJson);
     if (system == null) return false;
-    // A `Location` of the system the player is in anyway adds nothing.
+    final population = event.rawJson['Population'];
+    // A repeated Location can update the population without adding a jump.
     if (_jumps.isNotEmpty) {
       final last = _jumps.last.system;
       if (last.address != null && system.address != null
           ? last.address == system.address
           : last.name == system.name) {
-        return false;
+        if (population is! int || population == _currentPopulation) {
+          return false;
+        }
+        _currentPopulation = population;
+        return true;
       }
     }
+    _currentPopulation = population is int ? population : null;
     _jumps.add(Jump(system, event.timestamp));
     return true;
   }
 
-  void clear() => _jumps.clear();
+  void clear() {
+    _jumps.clear();
+    _currentPopulation = null;
+  }
 
   /// Target events tell the destination's star class before the arrival.
   static bool reportsTarget(final Map<String, dynamic> json) =>
