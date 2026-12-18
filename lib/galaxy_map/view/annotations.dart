@@ -24,7 +24,9 @@ const _markerDiameter = 2 * _markerRadius + _markerStroke;
 const _arrowPitch = _markerDiameter / 2;
 const _flownRouteColor = Color(0xbb529ba6);
 const _remainingRouteColor = Color(0xfaffac54);
-const _fleetCarrierJumpRange = 500.0;
+// Visits have no jump distance. Allow for neutron-boosted Caspian jumps
+// beyond 600 ly before treating a gap as missing travel history.
+const _maxHistoryLegLy = 650.0;
 const _gridTextScale = 0.75;
 const _systemTextScale = 1.125;
 
@@ -473,7 +475,7 @@ class GalaxyAnnotations extends CustomPainter {
       if (from != null &&
           star != null &&
           jump?.connects(from.position, star.position) != true &&
-          from.distanceTo(star) <= _fleetCarrierJumpRange &&
+          from.distanceTo(star) <= _maxHistoryLegLy &&
           !routeEdges.contains((from.addressKey, star.addressKey))) {
         _connection(canvas, from.position, star.position, paint);
       }

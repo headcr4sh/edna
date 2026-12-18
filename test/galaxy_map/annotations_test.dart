@@ -455,13 +455,13 @@ void main() {
     }
   });
 
-  testWidgets('history connects up to 500 ly and the route owns shared edges', (
+  testWidgets('history connects up to 650 ly and the route owns shared edges', (
     tester,
   ) async {
     const stars = [
       GalaxySystem(name: 'A', address: 1, x: 0, y: 0, z: 0),
-      GalaxySystem(name: 'B', address: 2, x: 500, y: 0, z: 0),
-      GalaxySystem(name: 'C', address: 3, x: 1001, y: 0, z: 0),
+      GalaxySystem(name: 'B', address: 2, x: 650, y: 0, z: 0),
+      GalaxySystem(name: 'C', address: 3, x: 1301, y: 0, z: 0),
       GalaxySystem(name: 'D', address: 4, x: 1020, y: 0, z: 0),
       GalaxySystem(name: 'E', address: 5, x: 1140, y: 0, z: 0),
     ];
@@ -471,7 +471,7 @@ void main() {
         RouteStop(system: 'D', address: 4, x: 1020, y: 0, z: 0),
       ],
     );
-    final camera = OrbitCamera(focus: (x: 500, y: 0, z: 0))..zoom(100, size);
+    final camera = OrbitCamera(focus: (x: 650, y: 0, z: 0))..zoom(100, size);
     addTearDown(camera.dispose);
     final view = camera.view(size);
     final overlay = annotations(
