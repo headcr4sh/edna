@@ -10,6 +10,7 @@ import 'package:edna/input/x52_display.dart'
         x52MaxBacklightTimeout,
         x52MaxBrightness;
 import 'package:edna/input/x52_mode.dart' show X52ModeSelector;
+import 'package:edna/input/x52_mode_actions.dart' show X52ModeAction;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
@@ -26,14 +27,28 @@ const Size _pictureSize = Size(928, 1075);
 /// [x52Picture], in its pixels; on the [stick], else on the throttle. The
 /// colour of its [light], if it has one; else the backlight of the display
 /// (`mfd`), the ministick as a mouse (`ministick`) or the pinkie switch as
-/// Shift (`pinkie`).
+/// Shift (`pinkie`), or what the mode selector sets in the game (`mode`).
+/// The callouts of the throttle are on the left, those of the stick on the
+/// right, unless [onLeft] says otherwise.
 class X52Control {
-  const X52Control(this.id, this.at, {required this.stick, this.light});
+  const X52Control(
+    this.id,
+    this.at, {
+    required this.stick,
+    this.light,
+    this.onLeft,
+  });
 
   final String id;
   final Offset at;
   final bool stick;
   final X52Light? light;
+
+  /// Whether its callout is on the left, if not as its device says.
+  final bool? onLeft;
+
+  /// Whether its callout is on the left of the drawing.
+  bool get left => onLeft ?? !stick;
 
   /// The display has a second slider and its label.
   double get _height => id == 'mfd' ? 118 : 66;
@@ -53,12 +68,15 @@ class X52Control {
     'ministick' => tr('Ministick as mouse'),
     'pinkie' => tr('Pinkie switch as Shift'),
     'mfd' => tr('Display'),
+    'mode' => tr('Mode selector'),
     _ => id,
   };
 }
 
 const List<X52Control> x52Controls = [
-  // The stick.
+  // The stick. The wheel of the mode selector is on the right of its head;
+  // its callout has the free room on the left, above the throttle.
+  X52Control('mode', Offset(732, 68), stick: true, onLeft: true),
   X52Control('fire', Offset(675, 100), stick: true, light: X52Light.fire),
   X52Control('a', Offset(714, 95), stick: true, light: X52Light.a),
   X52Control('pov2', Offset(647, 122), stick: true, light: X52Light.pov2),
@@ -132,11 +150,10 @@ Map<String, Rect> _layout(
   };
 }
 
-/// The callouts, by the id of their control: those of the throttle on the
-/// left, those of the stick on the right.
+/// The callouts, by the id of their control, see [X52Control.left].
 final Map<String, Rect> _callouts = {
-  ..._layout(x52Controls.where((final c) => !c.stick).toList(), left: true),
-  ..._layout(x52Controls.where((final c) => c.stick).toList(), left: false),
+  ..._layout(x52Controls.where((final c) => c.left).toList(), left: true),
+  ..._layout(x52Controls.where((final c) => !c.left).toList(), left: false),
 };
 
 /// For tests: the callouts on the card, by the id of their control.
@@ -333,6 +350,8 @@ class _Callout extends StatelessWidget {
                 _MouseMode(mode: mode, onEnter: onEnter, onExit: onExit)
               else if (control.id == 'pinkie')
                 _PinkieShift(mode: mode, onEnter: onEnter, onExit: onExit)
+              else if (control.id == 'mode')
+                _ModeAction(mode: mode, onEnter: onEnter, onExit: onExit)
               else if (light != null)
                 Row(
                   children: [
@@ -530,6 +549,55 @@ class _PinkieShift extends StatelessWidget {
   );
 }
 
+/// What turning the mode selector to [mode] sets in the game, see
+/// `X52ModeActions`.
+class _ModeAction extends StatelessWidget {
+  const _ModeAction({
+    required this.mode,
+    required this.onEnter,
+    required this.onExit,
+  });
+
+  final X52Mode mode;
+  final VoidCallback onEnter, onExit;
+
+  @override
+  Widget build(final BuildContext context) => SizedBox(
+    height: 32,
+    child: Focus(
+      onFocusChange: (final on) => on ? onEnter() : onExit(),
+      child: Tooltip(
+        message: tr(
+          'Set when the selector rests on this mode, in the ship or SRV: '
+          'E.D.N.A. presses the toggle of the game only if needed.',
+        ),
+        child: DropdownButton<X52ModeAction>(
+          key: const ValueKey('x52-mode-action'),
+          underline: const SizedBox.shrink(),
+          isDense: true,
+          isExpanded: true,
+          value: EdnaAppSettings().x52ModeAction(mode),
+          onTap: onEnter,
+          onChanged: (final action) => action == null
+              ? null
+              : EdnaAppSettings().setX52ModeAction(mode, action),
+          items: [
+            for (final action in X52ModeAction.values)
+              DropdownMenuItem(
+                value: action,
+                child: Text(
+                  action.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// A button in the colour of a light, struck through if dark; ringed, with
 /// room between ring and colour, if [selected].
 class _Swatch extends StatelessWidget {
@@ -644,9 +712,9 @@ class _LinesPainter extends CustomPainter {
       final lit = control.id == selected;
       final box = _callouts[control.id]!;
       final target = _onCard(control);
-      final start = control.stick ? box.centerLeft : box.centerRight;
+      final start = control.left ? box.centerRight : box.centerLeft;
       // Out of the callout level first, then on to the control.
-      final knee = start + Offset(control.stick ? -14 : 14, 0);
+      final knee = start + Offset(control.left ? 14 : -14, 0);
       final path = Path()
         ..moveTo(start.dx, start.dy)
         ..lineTo(knee.dx, knee.dy)

@@ -2183,7 +2183,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         'the backlight stays on after each text change. In '
                         'combat mode the buttons light red, and they flash red '
                         'in danger. The clock shows the same time in every '
-                        'mode.',
+                        'mode. The mode selector can also set combat mode, '
+                        'analysis mode or the FSS in the game: mode 2 only '
+                        'once the selector rests there, as it passes mode 2 '
+                        'on its way between 1 and 3.',
                       ),
                     ),
                   ),

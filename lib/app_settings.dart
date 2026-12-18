@@ -13,6 +13,7 @@ import 'package:edna/input/dark_mount_layout.dart';
 import 'package:edna/input/display_keys.dart' show DisplayKeyFunction;
 import 'package:edna/input/x52_display.dart'
     show X52Colour, X52Light, X52Mode, x52MaxBacklightTimeout, x52MaxBrightness;
+import 'package:edna/input/x52_mode_actions.dart' show X52ModeAction;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
@@ -36,6 +37,7 @@ const _inputX52BrightnessKey = 'input.x52Brightness';
 const _inputX52BacklightTimeoutKey = 'input.x52BacklightTimeout';
 const _inputX52MouseKey = 'input.x52Mouse';
 const _inputX52PinkieShiftKey = 'input.x52PinkieShift';
+const _inputX52ModeActionKey = 'input.x52ModeAction';
 const _razerChromaKey = 'hardware.razerChroma';
 const _razerChromaOffKey = 'hardware.razerChromaOff';
 const _qmkLightsKey = 'hardware.qmkLights';
@@ -121,6 +123,7 @@ const settingsPreferenceKeys = {
   _inputX52BacklightTimeoutKey,
   _inputX52MouseKey,
   _inputX52PinkieShiftKey,
+  _inputX52ModeActionKey,
   _convertScreenshotsKey,
   _screenshotFormatKey,
   _screenshotJpegQualityKey,
@@ -179,6 +182,7 @@ const settingsPreferencePrefixes = {
   '$_inputX52BacklightTimeoutKey.',
   '$_inputX52MouseKey.',
   '$_inputX52PinkieShiftKey.',
+  '$_inputX52ModeActionKey.',
 };
 
 /// The settings which are secrets: kept in the credential store of the
@@ -1213,6 +1217,26 @@ class EdnaAppSettings with ChangeNotifier {
     if (!_isInitialized || enabled == x52PinkieShift(mode)) return;
     _save([
       _preferences.setBool(_x52Key(_inputX52PinkieShiftKey, mode), enabled),
+    ]);
+  }
+
+  /// What turning the mode selector of the X52 to [mode] sets in the game,
+  /// see `X52ModeActions`. Nothing until the player chooses.
+  X52ModeAction x52ModeAction(final X52Mode mode) =>
+      (_isInitialized
+          ? X52ModeAction.values.asNameMap()[_preferences.getString(
+              _x52Key(_inputX52ModeActionKey, mode),
+            )]
+          : null) ??
+      X52ModeAction.none;
+
+  void setX52ModeAction(final X52Mode mode, final X52ModeAction action) {
+    if (!_isInitialized || action == x52ModeAction(mode)) return;
+    final key = _x52Key(_inputX52ModeActionKey, mode);
+    _save([
+      action == X52ModeAction.none
+          ? _preferences.remove(key)
+          : _preferences.setString(key, action.name),
     ]);
   }
 
