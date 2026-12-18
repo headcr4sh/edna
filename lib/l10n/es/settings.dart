@@ -466,8 +466,8 @@ const Map<String, String> esSettings = {
       'E.D.N.A. controla el X52 mientras juegas: su pantalla muestra el sistema estelar y los cambios de nave, su reloj la hora tal como la muestra E.D.N.A. (la del juego o la de este dispositivo), sus botones se iluminan en rojo en modo combate y parpadean con las alertas, y su iluminación es la que elijas.',
   'Hardware': 'Hardware',
   'HOTAS & Lighting': 'HOTAS e iluminación',
-  'Devices on this computer which E.D.N.A. uses besides the screen: a Logitech X52 Pro, the lights of Razer devices and of QMK keyboards.':
-      'Dispositivos de este ordenador que E.D.N.A. usa además de la pantalla: un Logitech X52 Pro, la iluminación de los dispositivos Razer y de los teclados QMK.',
+  'Connect a Logitech X52 Pro or a be quiet! Dark Mount, or set up lighting for Razer devices and QMK keyboards.':
+      'Conecta un Logitech X52 Pro o un be quiet! Dark Mount, o configura la iluminación de dispositivos Razer y teclados QMK.',
   'Light Razer devices': 'Iluminar dispositivos Razer',
   'E.D.N.A. lights your Razer devices in the colour of the HUD, flashes them red in danger, as the X52, and lets them breathe in the colours of hyperspace during a jump. Devices without breathing stay in the first of these colours. Their own lighting cannot be read: when this is turned off, they keep the colour of the HUD.':
       'E.D.N.A. ilumina tus dispositivos Razer del color del HUD, los hace parpadear en rojo ante el peligro, como el X52, y los hace respirar en los colores del hiperespacio durante un salto. Los dispositivos sin efecto de respiración se quedan en el primero de esos colores. Su propia iluminación no se puede leer: al desactivar esto, conservan el color del HUD.',
@@ -520,4 +520,50 @@ const Map<String, String> esSettings = {
       'No se encontró ningún teclado con VIA. E.D.N.A. ilumina los teclados cuyo firmware QMK tiene VIA activado, como hace la aplicación VIA.',
   'E.D.N.A. may not write to the keyboard. Let the user at the computer write to it with a udev rule:':
       'E.D.N.A. no puede escribir en el teclado. Permíteselo al usuario del ordenador con una regla de udev:',
+  'Another program, such as IO Center, has the keyboard. E.D.N.A. takes it once it is closed.':
+      'Otro programa, como IO Center, tiene el teclado. E.D.N.A. lo toma en cuanto se cierre.',
+  'Keyboard': 'Teclado',
+  'Click a display key above the numpad to assign a game action. Icons and key assignments stay on the keyboard when you turn this off or close E.D.N.A.':
+      'Haz clic en una tecla con pantalla sobre el teclado numérico para asignarle una acción del juego. El teclado conserva los iconos y las asignaciones al desactivar esta opción o cerrar E.D.N.A.',
+  'Waiting for the Elite Dangerous key bindings.':
+      'Esperando las asignaciones de teclas de Elite Dangerous.',
+  'In Elite Dangerous under Options → Controls, assign a key with or without Shift, Ctrl, Alt or Win.':
+      'En Elite Dangerous, en Opciones → Controles, asigna una tecla con o sin Mayús, Ctrl, Alt o Windows.',
+  'Physical keyboard layout': 'Distribución física del teclado',
+  'US ANSI': 'US ANSI',
+  'DE ISO': 'DE ISO',
+  'UK ISO': 'UK ISO',
+  'FR ISO': 'FR ISO',
+  '{keys} keys · {edge} edge LEDs': '{keys} teclas · {edge} LED del borde',
+  'No Dark Mount found.': 'No se encontró ningún Dark Mount.',
+  'Nothing': 'Nada',
+  'Target next system in route': 'Seleccionar el siguiente sistema de la ruta',
+  'Full Spectrum System Scanner': 'Escáner de sistema de espectro completo',
+  'Toggle orbit lines': 'Alternar líneas orbitales',
+  'Switch cockpit mode': 'Cambiar modo de cabina',
+  'Target highest threat': 'Seleccionar la mayor amenaza',
+  'Preview jump': 'Probar salto',
+  'Preview danger': 'Probar alerta de peligro',
+  'Stop the preview': 'Detener la vista previa',
+  'Display keys · Retrying automatically ({reason})':
+      'Teclas con pantalla · Reintento automático ({reason})',
+  'The display keys are ready.': 'Las teclas con pantalla están listas.',
+  'The numpad with the display keys is not attached.':
+      'El teclado numérico con las teclas con pantalla no está conectado.',
+  'Key assignments': 'Asignación de teclas',
+  'E.D.N.A. supports the Dark Mount on Linux only.':
+      'E.D.N.A. solo admite el Dark Mount en Linux.',
+  'The edge LEDs pulse blue during hyperspace jumps and red in danger. The keys keep their colours. Your colours return after effects and stay on when E.D.N.A. closes. Close IO Center before connecting.':
+      'Los LED del borde pulsan en azul durante los saltos al hiperespacio y en rojo en caso de peligro. Las teclas conservan sus colores. Tus colores se recuperan tras los efectos y se mantienen al cerrar E.D.N.A. Cierra IO Center antes de conectar.',
+  'Colour editing is paused during the preview.':
+      'La edición de colores se pausa durante la vista previa.',
+  'Choose a colour, then click an LED to apply it.':
+      'Elige un color y haz clic en un LED para aplicarlo.',
+  'Reset LED colours': 'Restablecer colores de los LED',
+  'Add colour': 'Añadir color',
+  'Remove selected colour from palette':
+      'Quitar el color seleccionado de la paleta',
+  'be quiet! Dark Mount': 'be quiet! Dark Mount',
+  '#RRGGBB': '#RRGGBB',
+  'LED {id} · {colour}': 'LED {id} · {colour}',
 };

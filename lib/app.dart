@@ -30,6 +30,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/desktop/desktop_bus.dart'
     show DesktopBus, requestBackground;
 import 'package:edna/input/device_lights.dart' show DeviceLights;
+import 'package:edna/input/dark_mount.dart' show DarkMountKeys;
 import 'package:edna/input/x52_display.dart' show X52Display, X52Mode;
 import 'package:edna/input/x52_mode.dart' show X52ModeSelector;
 import 'package:edna/input/x52_mouse.dart' show X52Mouse;
@@ -57,7 +58,6 @@ import 'package:edna/widgets/update_banner.dart' show UpdateBanner;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
-import 'package:edna/window/fullscreen_button.dart';
 import 'package:edna/window/window_state.dart' show desktopWindow;
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart' show ServerStatus;
@@ -155,7 +155,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     _startingPage: () => const _StartingPage(),
   };
 
-  String _currentPage = 'ship_controls';
+  late String _currentPage;
 
   /// The last page of each section of the navigation, see [SectionMemory].
   final SectionMemory _sectionMemory = SectionMemory();
@@ -362,8 +362,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         await desktopWindow.flush();
         await _keepRunningInBackground();
       case 'quitting':
-        _releaseDevices();
-        await desktopWindow.flush();
+        await _prepareExit();
       default:
         throw MissingPluginException(call.method);
     }
@@ -382,26 +381,34 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       ),
     );
     if (_background == false) {
-      _releaseDevices();
+      await _prepareExit();
       await FullscreenKey.channel.invokeMethod<void>('quit');
     }
   }
 
-  /// Clear the X52 text and release the ministick without changing the
-  /// button lights. The runner also calls this for `edna --quit` and signals.
-  void _releaseDevices() {
+  bool _quitting = false;
+
+  /// The runner also calls this for `edna --quit` and signals. Wait for
+  /// hardware handoffs alongside the window state save before replying.
+  Future<void> _prepareExit() async {
+    // Disconnecting the X52 can notify the mode listener synchronously.
+    _quitting = true;
     X52Display.instance.configure(enabled: false);
-    DeviceLights.razer.configure(enabled: false);
-    DeviceLights.qmk.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
     X52ModeSelector.instance.configure(enabled: false);
+    await Future.wait([
+      desktopWindow.flush(),
+      DeviceLights.lampArray.close(),
+      DarkMountKeys.instance.close(),
+      DeviceLights.qmk.close(),
+      DeviceLights.razer.close(),
+    ]);
   }
 
   /// The window was closed.
   @override
   Future<AppExitResponse> didRequestAppExit() async {
-    _releaseDevices();
-    await desktopWindow.flush();
+    await _prepareExit();
     return AppExitResponse.exit;
   }
 
@@ -752,6 +759,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// do the display of the X52 and its ministick as a mouse, the stick next
   /// to the game, the lights of Razer devices and keyboards, and telemetry.
   void _configureMcp() {
+    if (_quitting) return;
     final settings = EdnaAppSettings();
     unawaited(
       McpServer.instance.configure(
@@ -764,6 +772,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     X52Display.instance.configure(enabled: x52);
     DeviceLights.razer.configure(enabled: _isServer && settings.razerChroma);
     DeviceLights.qmk.configure(enabled: _isServer && settings.qmkLights);
+    final darkMount = _isServer && settings.darkMount;
+    DeviceLights.lampArray.configure(enabled: darkMount);
+    DarkMountKeys.instance.configure(
+      enabled: darkMount && settings.darkMountKeysOn,
+      bindings: EdnaActions().localBindings,
+      lights: darkMount ? DeviceLights.lampArray : null,
+    );
     // As set up for the mode selected on the stick.
     final mode = X52ModeSelector.instance.mode ?? X52Mode.one;
     X52Mouse.instance.configure(enabled: _isServer && settings.x52Mouse(mode));
@@ -826,6 +841,9 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     pageRequest.addListener(_onPageRequest);
     clientDisplay.addListener(_onClientDisplay);
     serverDisplay.addListener(_rememberDisplay);
+    _currentPage = navPageId(
+      clientDisplay.value.constrain(_sectionMemory.restore(), _sectionMemory),
+    );
     // A page asked for before the app was built (`edna --page`).
     _onPageRequest();
     if (FullscreenKey.supported) {
@@ -852,42 +870,38 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final child = Builder(
       builder: (context) => AdaptiveShell(
         pageKey: _effectivePage(_currentPage),
-        appBar: AppBar(
-          title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
-          actions: [
-            IconButton(
-              key: const ValueKey('info-button'),
-              icon: const Icon(Icons.info_outline),
-              tooltip: tr('Status & information'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => InfoScreen(
-                    connectionLine: EdnaAppSettings().mode == EdnaAppMode.client
-                        ? describeServerLink
-                        : null,
-                    webAddresses: EdnaAppSettings().mode == EdnaAppMode.server
-                        ? () => WebsocketServer().webAddresses
-                        : null,
-                  ),
+        title: EdnaAppBarTitle(page: _effectivePage(_currentPage)),
+        actions: [
+          IconButton(
+            key: const ValueKey('info-button'),
+            icon: const Icon(Icons.info_outline),
+            tooltip: tr('Status & information'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => InfoScreen(
+                  connectionLine: EdnaAppSettings().mode == EdnaAppMode.client
+                      ? describeServerLink
+                      : null,
+                  webAddresses: EdnaAppSettings().mode == EdnaAppMode.server
+                      ? () => WebsocketServer().webAddresses
+                      : null,
                 ),
               ),
             ),
-            IconButton(
-              key: const ValueKey('preferences-button'),
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: tr('Preferences'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) =>
-                      SettingsPage(onReset: _resetEventSource),
-                ),
+          ),
+          IconButton(
+            key: const ValueKey('preferences-button'),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: tr('Preferences'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => SettingsPage(onReset: _resetEventSource),
               ),
             ),
-            const FullscreenButton(),
-          ],
-        ),
+          ),
+        ],
         body: Column(
           children: [
             // A newer version, told once, see `ClientVersions`.

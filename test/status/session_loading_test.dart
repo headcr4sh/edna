@@ -113,7 +113,10 @@ void main() {
           ..add(
             _event('ChangeCrewRole', {'Role': 'Idle', 'Telepresence': true}),
           )
-          ..add(_event('StartJump', {...away, 'JumpType': 'Hyperspace'}))
+          ..add(_event('StartJump', {...away, 'JumpType': 'Hyperspace'}));
+        async.flushMicrotasks();
+        expect(session.hyperspaceJump, isNull);
+        source.controller
           ..add(_event('SupercruiseEntry', away))
           ..add(_event('FSDJump', away))
           ..add(_event('CarrierJump', away))

@@ -7,6 +7,7 @@ import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
 import 'package:edna/debug/app_log.dart' as app;
+import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
@@ -34,8 +35,10 @@ import 'package:edna/galaxy_map/view/surface_native.dart'
 import 'package:edna/l10n/dates.dart' show formatCountdown;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show galaxyMapFocus;
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -50,6 +53,12 @@ class GalaxyMapPage extends StatelessWidget {
       builder: (final context, _) => GalaxyMapView(
         key: const PageStorageKey('galaxy-view'),
         current: session.currentGalaxySystem,
+        jump:
+            session.isGameRunning &&
+                !session.isLoading &&
+                !PlayerJournal().status.telepresenceMulticrew
+            ? session.hyperspaceJump
+            : null,
         commander: session.cmdr?.fid,
         route: session.navRoute,
         bookmarks: session.bookmarks,
@@ -66,6 +75,7 @@ class GalaxyMapView extends StatefulWidget {
   const GalaxyMapView({
     super.key,
     this.current,
+    this.jump,
     this.commander,
     this.route = const NavRoute(),
     this.bookmarks = const [],
@@ -78,6 +88,7 @@ class GalaxyMapView extends StatefulWidget {
   });
 
   final GalaxySystem? current;
+  final HyperspaceLeg? jump;
   final String? commander;
   final NavRoute route;
   final List<Bookmark> bookmarks;
@@ -101,7 +112,7 @@ class GalaxyMapView extends StatefulWidget {
 enum _MapPanel { layers, selection, options }
 
 class _GalaxyMapViewState extends State<GalaxyMapView>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final _catalogue = widget.catalogue ?? GalaxyStars();
   OrbitCamera? _orbit;
   OrbitCamera get _camera => _orbit!;
@@ -128,6 +139,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   FlightHistoryFilter _historyFilter = EdnaAppSettings().galaxyHistoryFilter;
   Timer? _historyExpiry;
   Timer? _departureTick;
+  (DateTime, String, String?, GalaxyPoint)? _jumpKey;
+  GalaxyJump? _jump;
+  Ticker? _jumpTicker;
   DateTime get _now => widget.now?.call() ?? DateTime.now();
   Set<String> get _bookmarkAddresses => {
     for (final bookmark in widget.bookmarks) bookmark.systemAddress,
@@ -174,7 +188,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _selected = selected;
       if (following) {
         _camera.centerOn(
-          current == null ? pose.focus : systemFocus(current.position),
+          current == null
+              ? pose.focus
+              : systemFocus(_jump?.position ?? current.position),
           animate: false,
           follow: true,
         );
@@ -201,6 +217,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   @override
   void initState() {
     super.initState();
+    _syncJump();
     galaxyMapFocus.addListener(_focusRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusRequest());
     _cellSubscription = _catalogue.changes.listen(_onCellsChanged);
@@ -256,10 +273,87 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _layers.commander = current?.position;
       _refreshOverlays();
     }
-    if (_camera.following &&
-        current != null &&
-        current.position != oldWidget.current?.position) {
+    final wasFlying = _jump != null;
+    _syncJump();
+    if (!_camera.following || current == null) return;
+    if (wasFlying && _jump == null) {
+      // Arrival or cancellation supersedes our estimated position immediately.
+      _camera.updateFollow(systemFocus(current.position));
+    } else if (current.position != oldWidget.current?.position) {
       _follow(current);
+    }
+  }
+
+  void _stopJump() {
+    _jumpTicker?.dispose();
+    _jumpTicker = null;
+    _jump?.dispose();
+    _jump = null;
+    _jumpKey = null;
+  }
+
+  void _syncJump() {
+    final leg = widget.jump;
+    final origin = widget.current;
+    if (leg == null || leg.carrier != null || origin == null) {
+      _stopJump();
+      return;
+    }
+    // Clients can receive the same leg in successive state snapshots.
+    final address = leg.destinationAddressKey;
+    final key = (leg.startedAt, leg.destination, address, origin.position);
+    final changed = _jumpKey != key;
+    if (changed) {
+      _stopJump();
+      _jumpKey = key;
+    }
+    if (_jump != null) return;
+
+    void start(GalaxySystem target) {
+      final elapsed = _now.difference(leg.startedAt);
+      final jump = _jump = GalaxyJump(origin, target, elapsed);
+      _jumpTicker = createTicker((sinceStart) {
+        jump.value = elapsed + sinceStart;
+        if (_camera.following) _camera.updateFollow(systemFocus(jump.position));
+      })..start();
+    }
+
+    // NavRoute may also arrive after StartJump. Prefer it to a pending lookup.
+    final target =
+        leg.itinerary.firstOrNull?.galaxySystem ??
+        widget.route.stops
+            .where(
+              (s) =>
+                  s.hasPosition &&
+                  (address != null && s.addressKey != null
+                      ? s.addressKey == address
+                      : s.system == leg.destination),
+            )
+            .firstOrNull
+            ?.galaxySystem;
+    if (target != null) {
+      start(target);
+    } else if (changed) {
+      // A direct jump does not require a plotted route.
+      final lookup = address == null
+          ? _catalogue.byName(leg.destination, unique: true)
+          : _catalogue.byAddress(address);
+      unawaited(
+        lookup.then(
+          (star) {
+            if (mounted && _jumpKey == key && _jump == null && star != null) {
+              setState(() => start(star));
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            app.log(
+              'Galaxy jump destination unavailable',
+              error: error,
+              stackTrace: stack,
+            );
+          },
+        ),
+      );
     }
   }
 
@@ -497,6 +591,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
 
   @override
   void dispose() {
+    _stopJump();
     galaxyMapFocus.removeListener(_focusRequest);
     unawaited(_cellSubscription.cancel());
     unawaited(_visitSubscription.cancel());
@@ -714,7 +809,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   }
 
   void _follow(final GalaxySystem current) => _camera.centerOn(
-    systemFocus(current.position),
+    systemFocus(_jump?.position ?? current.position),
     animate: !MediaQuery.disableAnimationsOf(context),
     follow: true,
   );
@@ -989,6 +1084,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           stars: _stars,
           selected: _selected,
           current: widget.current,
+          jump: _jump,
           pointer: _pointer,
           route: route,
           bookmarks: _bookmarkAnchors,
@@ -1029,14 +1125,25 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                     RepaintBoundary(
                       child: widget.surface(frame: frame, onError: _error),
                     ),
+                    if (_jump case final jump?)
+                      IgnorePointer(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            painter: GalaxyJumpLine(view, jump),
+                          ),
+                        ),
+                      ),
                     GalaxyPositionMarker(
                       key: const ValueKey('galaxy-selection-marker'),
                       center: annotations.selectionMarker,
                     ),
-                    GalaxyPositionMarker(
-                      key: const ValueKey('galaxy-player-marker'),
-                      center: annotations.playerMarker,
-                      color: galaxyPlayerColor,
+                    ListenableBuilder(
+                      listenable: _jump ?? const AlwaysStoppedAnimation(0),
+                      builder: (context, _) => GalaxyPositionMarker(
+                        key: const ValueKey('galaxy-player-marker'),
+                        center: annotations.playerMarker,
+                        color: galaxyPlayerColor,
+                      ),
                     ),
                     RepaintBoundary(child: CustomPaint(painter: annotations)),
                   ],

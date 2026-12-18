@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui show Gradient;
 
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
@@ -17,6 +18,10 @@ import 'package:flutter/widgets.dart';
 
 const _selectionColor = Color(0xffffac54);
 const galaxyPlayerColor = Color(0xff4aa9ff);
+const _markerRadius = 9.0;
+const _markerStroke = 2.0;
+const _markerDiameter = 2 * _markerRadius + _markerStroke;
+const _arrowPitch = _markerDiameter / 2;
 const _flownRouteColor = Color(0xbb529ba6);
 const _remainingRouteColor = Color(0xfaffac54);
 const _fleetCarrierJumpRange = 500.0;
@@ -144,6 +149,7 @@ class GalaxyAnnotations extends CustomPainter {
     required this.stars,
     required this.selected,
     this.current,
+    this.jump,
     required this.pointer,
     this.route = const NavRoute(),
     this.bookmarks = const [],
@@ -162,6 +168,7 @@ class GalaxyAnnotations extends CustomPainter {
   final List<GalaxySystem> stars;
   final GalaxySystem? selected;
   final GalaxySystem? current;
+  final GalaxyJump? jump;
   final Offset? pointer;
   final NavRoute route;
   final List<GalaxySystem> bookmarks;
@@ -177,6 +184,7 @@ class GalaxyAnnotations extends CustomPainter {
       ? null
       : _projectMarker(current);
   late final _selectionPoint = _projectMarker(selected);
+  late final _jumpTarget = _projectMarker(jump?.destination);
   late final _bookmarkPoints = [
     for (final star in bookmarks) ?_projectMarker(star),
   ];
@@ -237,7 +245,15 @@ class GalaxyAnnotations extends CustomPainter {
     );
   }
 
-  Offset? get playerMarker => _playerPoint?.screen;
+  Offset? get playerMarker {
+    final flight = jump;
+    if (flight == null || flight.progress == 0) return _playerPoint?.screen;
+    if (flight.progress == 1 && _sameSystem(selected, flight.destination)) {
+      return null;
+    }
+    return view.project(flight.position, clipDepth: false);
+  }
+
   Offset? get selectionMarker => _selectionPoint?.screen;
 
   _Point? _projectMarker(final GalaxySystem? star) {
@@ -252,22 +268,18 @@ class GalaxyAnnotations extends CustomPainter {
       if (position == null) continue;
       final screen = view.project(position, clipDepth: false);
       if (screen == null) continue;
-      final star = GalaxySystem(
-        name: stop.system,
-        address: stop.address,
-        addressKey: stop.addressKey,
-        x: position.x,
-        y: position.y,
-        z: position.z,
-        starClass: stop.starClass,
-      );
-      yield (index: index, point: (star: star, screen: screen));
+      yield (index: index, point: (star: stop.galaxySystem!, screen: screen));
     }
   }
 
   Iterable<_Point> _project() sync* {
     final markerAddresses = <String>{};
-    for (final point in [..._bookmarkPoints, _selectionPoint, _playerPoint]) {
+    for (final point in [
+      ..._bookmarkPoints,
+      _selectionPoint,
+      _playerPoint,
+      _jumpTarget,
+    ]) {
       if (point == null) continue;
       final address = point.star.addressKey;
       if (address != null && !markerAddresses.add(address)) continue;
@@ -356,11 +368,23 @@ class GalaxyAnnotations extends CustomPainter {
     }
     final dot = Paint();
     for (final (:index, :point) in _routePoints) {
-      if (_sameSystem(point.star, current)) continue;
+      if (_sameSystem(point.star, current) ||
+          _sameSystem(point.star, jump?.destination)) {
+        continue;
+      }
       dot.color = index < route.position
           ? _flownRouteColor
           : _remainingRouteColor;
       canvas.drawCircle(point.screen, 3.5, dot);
+    }
+    if (jump != null) {
+      dot.color = galaxyPlayerColor;
+      if (_playerPoint case final origin?) {
+        canvas.drawCircle(origin.screen, 2.5, dot);
+      }
+      if (_jumpTarget case final target?) {
+        canvas.drawCircle(target.screen, 3.5, dot);
+      }
     }
     final core = Paint()
       ..isAntiAlias = false
@@ -448,6 +472,7 @@ class GalaxyAnnotations extends CustomPainter {
       previous = star;
       if (from != null &&
           star != null &&
+          jump?.connects(from.position, star.position) != true &&
           from.distanceTo(star) <= _fleetCarrierJumpRange &&
           !routeEdges.contains((from.addressKey, star.addressKey))) {
         _connection(canvas, from.position, star.position, paint);
@@ -469,7 +494,7 @@ class GalaxyAnnotations extends CustomPainter {
     for (var i = 1; i < stops.length; i++) {
       final a = stops[i - 1].position;
       final b = stops[i].position;
-      if (a == null || b == null) continue;
+      if (a == null || b == null || jump?.connects(a, b) == true) continue;
       paint.color = i <= route.position
           ? _flownRouteColor
           : _remainingRouteColor;
@@ -483,23 +508,7 @@ class GalaxyAnnotations extends CustomPainter {
     GalaxyPoint b,
     final Paint paint,
   ) {
-    final near = math.max(0.025, view.distance * 0.0007);
-    GalaxyPoint clip(
-      final GalaxyPoint a,
-      final GalaxyPoint b,
-      final double t,
-    ) => (
-      x: a.x + (b.x - a.x) * t,
-      y: a.y + (b.y - a.y) * t,
-      z: a.z + (b.z - a.z) * t,
-    );
-    final da = view.depth(a), db = view.depth(b);
-    if (da < near && db < near) return;
-    if (da < near) a = clip(a, b, (near - da) / (db - da));
-    if (db < near) b = clip(b, a, (near - db) / (da - db));
-    final from = view.project(a, clipViewport: false, clipDepth: false);
-    final to = view.project(b, clipViewport: false, clipDepth: false);
-    if (from != null && to != null) {
+    if (view.projectSegment(a, b) case (final from, final to)) {
       canvas.drawLine(from, to, paint);
     }
   }
@@ -888,8 +897,113 @@ class GalaxyAnnotations extends CustomPainter {
       regions != old.regions ||
       !listEquals(controlBounds, old.controlBounds) ||
       current != old.current ||
+      jump != old.jump ||
       selected != old.selected ||
       hovered != old.hovered;
+}
+
+/// Visual estimate only. The journal remains authoritative for the current
+/// system and for the end of the jump, even if travel takes longer than usual.
+final class GalaxyJump extends ValueNotifier<Duration> {
+  GalaxyJump(this.origin, this.destination, super.value);
+
+  final GalaxySystem origin;
+  final GalaxySystem destination;
+  static const _countdown = Duration(seconds: 5);
+  static const _total = Duration(milliseconds: 18500);
+  static final _flightSeconds =
+      (_total - _countdown).inMicroseconds / Duration.microsecondsPerSecond;
+
+  double get _secondsFromTakeoff =>
+      (value - _countdown).inMicroseconds / Duration.microsecondsPerSecond;
+
+  double get progress => (_secondsFromTakeoff / _flightSeconds).clamp(0.0, 1.0);
+
+  GalaxyPoint get position =>
+      interpolatePosition(origin.position, destination.position, progress);
+
+  bool connects(GalaxyPoint a, GalaxyPoint b) =>
+      a == origin.position && b == destination.position ||
+      b == origin.position && a == destination.position;
+}
+
+/// Keep the moving arrows separate from the expensive labels and static paths.
+class GalaxyJumpLine extends CustomPainter {
+  GalaxyJumpLine(this.view, this.jump) : super(repaint: jump);
+
+  final ViewProjection view;
+  final GalaxyJump jump;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ends = view.projectSegment(
+      jump.origin.position,
+      jump.destination.position,
+    );
+    if (ends == null) return;
+    final (start, end) = ends;
+    final delta = end - start;
+    final length = delta.distance;
+    const side = .75 * _arrowPitch;
+    if (length < side || !length.isFinite) return;
+    final direction = delta / length;
+    final normal = Offset(-direction.dy, direction.dx) * (side / 2);
+
+    // The arrows move only with the ship, so they stay put while it waits
+    // at either end of the route and when the camera follows it.
+    final marker = view.project(
+      jump.position,
+      clipViewport: false,
+      clipDepth: false,
+    );
+    double along(Offset p) =>
+        (p.dx - start.dx) * direction.dx + (p.dy - start.dy) * direction.dy;
+    final anchor = marker == null
+        ? (view.depth(jump.origin.position) > 0 ? length : 0.0)
+        : along(marker).clamp(0.0, length);
+
+    // Project the viewport onto the route. An endpoint clipped by the near
+    // plane can lie millions of pixels off screen.
+    final middle = along(size.center(Offset.zero));
+    final extent = size.longestSide;
+    final first = math.max(0.0, middle - extent - side);
+    final last = math.min(length - side, middle + extent + side);
+    final arrows = Path();
+    for (
+      var d = first + (anchor - first) % _arrowPitch;
+      d <= last;
+      d += _arrowPitch
+    ) {
+      final base = start + direction * d;
+      final tip = base + direction * side;
+      arrows
+        ..moveTo(base.dx + normal.dx, base.dy + normal.dy)
+        ..lineTo(tip.dx, tip.dy)
+        ..lineTo(base.dx - normal.dx, base.dy - normal.dy)
+        ..close();
+    }
+    // Pulse once a second during countdown and while awaiting FSDJump.
+    // Both transitions meet the steady flight at full brightness.
+    final seconds = jump._secondsFromTakeoff;
+    final pulseSeconds =
+        seconds - seconds.clamp(0.0, GalaxyJump._flightSeconds);
+    final opacity = .7 + .3 * math.cos(2 * math.pi * pulseSeconds);
+    final fill = Paint()..color = galaxyPlayerColor.withValues(alpha: opacity);
+    if (marker != null && (Offset.zero & size).contains(marker)) {
+      // Keep the pulsing ring legible against the arrows.
+      fill.shader = ui.Gradient.radial(
+        marker,
+        _markerDiameter,
+        const [Color(0x004aa9ff), galaxyPlayerColor],
+        const [.5, .85],
+      );
+    }
+    canvas.drawPath(arrows, fill);
+  }
+
+  @override
+  bool shouldRepaint(GalaxyJumpLine old) =>
+      view != old.view || jump != old.jump;
 }
 
 /// A separate layer keeps the pulse from repainting the map between frames.
@@ -991,12 +1105,12 @@ class _MarkerPainter extends CustomPainter {
       ..color = color
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5)
       ..strokeWidth = 4;
-    canvas.drawCircle(center, 9, paint);
+    canvas.drawCircle(center, _markerRadius, paint);
     paint
       ..color = color
       ..maskFilter = null
-      ..strokeWidth = 2;
-    canvas.drawCircle(center, 9, paint);
+      ..strokeWidth = _markerStroke;
+    canvas.drawCircle(center, _markerRadius, paint);
   }
 
   @override

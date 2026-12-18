@@ -8,11 +8,15 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:flutter/foundation.dart';
 
+import 'hidraw.dart' show Hidraw;
+import 'lamp_array.dart' show BackgroundLampArray, LampArray, LampArrayDevice;
 import 'qmk_via.dart' show QmkLights, QmkVia;
 import 'razer_chroma.dart' show RazerDevice;
 import 'razer_chroma_sdk.dart' show RazerChromaSdk;
 import 'razer_sysfs.dart' show RazerSysfs;
 import 'x52_display.dart' show x52Danger;
+
+enum LightPreview { danger, jump }
 
 /// The lit devices of this computer in the colours of E.D.N.A.: the HUD
 /// colour, flashing red in danger as the X52 does (see [x52Danger]), and
@@ -21,13 +25,15 @@ import 'x52_display.dart' show x52Danger;
 /// [razer] lights Razer devices: on Linux through the files of the OpenRazer
 /// kernel driver, see [RazerSysfs]; on Windows through the Chroma SDK of
 /// Razer Synapse, see [RazerChromaSdk]. [qmk] lights the light groups of
-/// keyboards with QMK and VIA, see [QmkVia]. Where the devices cannot breathe
-/// by themselves, E.D.N.A. lets them, a few times a second.
+/// keyboards with QMK and VIA, see [QmkVia]. [lampArray] lights devices
+/// on the Dark Mount of be quiet! through [LampArray]. Both effects
+/// pulse on the edge LEDs only, leaving the keys in their own colours.
 class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   DeviceLights({
     required this._backend,
     final Set<String> Function()? off,
     this.supported = true,
+    this._lampColours,
     final int Function()? accent,
     final bool Function()? danger,
     final bool Function()? jumping,
@@ -75,6 +81,19 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   @visibleForTesting
   static set qmk(final DeviceLights<QmkLights> lights) => _qmk = lights;
 
+  /// The Dark Mount's lights, through its HID LampArray interface.
+  static DeviceLights<LampArrayDevice> get lampArray => _lampArray;
+  static DeviceLights<LampArrayDevice> _lampArray = DeviceLights(
+    backend: BackgroundLampArray(),
+    lampColours: () => EdnaAppSettings().darkMountColours,
+    supported: Hidraw.supported,
+  );
+
+  /// Tests may set another.
+  @visibleForTesting
+  static set lampArray(final DeviceLights<LampArrayDevice> lights) =>
+      _lampArray = lights;
+
   /// Whether this is Linux, or Windows if [windows].
   static bool _desktop({required final bool windows}) =>
       !kIsWeb &&
@@ -95,6 +114,7 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   static const dangerColour = 0xFFFF0000;
 
   final LightBackend<D> _backend;
+  final Map<int, int> Function()? _lampColours;
   final int Function() _accent;
   final bool Function() _danger;
   final bool Function() _jumping;
@@ -112,13 +132,35 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   /// takes.
   final Duration breathFrame, breathEvery;
 
+  Timer? _edgeTimer;
+  _EdgePulse? _pulse;
+
   bool _enabled = false;
+  LightPreview? _preview;
+  final _previewFrame = ValueNotifier<DeviceLight?>(null);
+
+  /// Preview frames are separate from device and connection notifications.
+  /// Only the edge LEDs need to repaint while an effect is running.
+  ValueListenable<DeviceLight?> get previewFrame => _previewFrame;
+  bool get previewing => _previewFrame.value != null;
+
+  /// Preview one effect at a time. Real danger always takes priority.
+  void preview(LightPreview? effect) {
+    if (!_enabled || !supported || _preview == effect) return;
+    _preview = effect;
+    // The timer also finishes the transition when the preview tab closes.
+    if (effect == null && _edgeTimer != null) return;
+    _update();
+  }
+
+  bool get _inDanger => _preview == LightPreview.danger || _danger();
+
   Timer? _rescanTimer, _flashTimer, _breathTimer;
   bool _flashOn = false;
   int _breathFrames = 0;
 
-  /// What the backend was last let go with; the next scan waits for it.
-  Future<void> _closed = Future.value();
+  /// Finish the previous handoff before starting another scan.
+  Future<void>? _closing;
   bool _scanning = false;
 
   /// Whether the last scan failed, see [LightBackend.devices].
@@ -144,8 +186,8 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   String? _detail;
 
   /// Lights the devices if [enabled]. Otherwise lets them go: Synapse and
-  /// VIA keyboards get their own lighting back; OpenRazer's keep the HUD
-  /// colour, as their own lighting cannot be read back.
+  /// VIA keyboards get their own lighting back. OpenRazer and Dark Mount
+  /// keep the configured idle lighting.
   void configure({required final bool enabled}) {
     if (enabled == _enabled) return;
     _enabled = enabled;
@@ -156,20 +198,37 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
       _rescanTimer = Timer.periodic(rescan, (_) => unawaited(_scan()));
       unawaited(_scan());
     } else {
+      _preview = null;
       _changes.removeListener(_update);
       _rescanTimer?.cancel();
       _rescanTimer = null;
       _stopFlashing();
       _stopBreathing();
-      if (!_backend.restoresOnClose) _light(_calm());
-      final written = _writing ?? Future<void>.value();
-      _closed = written.then((_) async {
-        _shown.clear();
-        _devices = const [];
-        await _backend.close();
-      });
+      _edgeTimer?.cancel();
+      _edgeTimer = null;
+      _closing ??= _release().whenComplete(() => _closing = null);
       _set(LightStatus.off);
     }
+  }
+
+  Future<void> _release() async {
+    // Finish an active edge effect before handing the keyboard back.
+    while (_pulse != null && _devices.isNotEmpty) {
+      await Future<void>.delayed(_EdgePulse.frame);
+      _stepEdge(null);
+    }
+    _pulse = null;
+    if (!_backend.restoresOnClose) _light(_frame());
+    await _writing;
+    _shown.clear();
+    _devices = const [];
+    await _backend.close();
+  }
+
+  /// Wait for any pending frame and the handoff to the device on exit.
+  Future<void> close() {
+    configure(enabled: false);
+    return _closing ?? Future.value();
   }
 
   /// Looks for the devices, and lights new ones.
@@ -177,7 +236,8 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
     if (_scanning) return;
     _scanning = true;
     try {
-      await _closed;
+      await _closing;
+      if (!_enabled) return;
       final List<D>? found;
       try {
         found = await _backend.devices();
@@ -192,13 +252,19 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
         _forget();
         return _set(LightStatus.noDriver);
       }
+      // Lamp positions can change when a keyboard reconnects on a new node.
+      Object identity(D d) => d is LampArrayDevice ? d : d.id;
       if (!listEquals(
-        [for (final d in found) d.id],
-        [for (final d in _devices) d.id],
+        found.map(identity).toList(),
+        _devices.map(identity).toList(),
       )) {
-        final ids = {for (final d in found) d.id};
+        final previous = _devices.map(identity).toSet();
+        final unchanged = {
+          for (final d in found)
+            if (previous.contains(identity(d))) d.id,
+        };
         _devices = found;
-        _shown.removeWhere((final id, _) => !ids.contains(id));
+        _shown.removeWhere((final id, _) => !unchanged.contains(id));
         notifyListeners();
       }
       if (found.isEmpty) return _set(LightStatus.notFound);
@@ -224,21 +290,53 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
     _shown.clear();
   }
 
-  /// The light when nothing is going on: the HUD colour.
-  DeviceLight _calm() => DeviceLight.static(_accent());
+  /// The saved lighting with the current edge effect, if any.
+  DeviceLight _frame() => DeviceLight.static(
+    _accent(),
+    lamps: _lampColours?.call(),
+    edge: _pulse?.light,
+  );
+
+  LightPreview? get _effect => _inDanger
+      ? LightPreview.danger
+      : _preview == LightPreview.jump || _jumping()
+      ? LightPreview.jump
+      : null;
+
+  void _stepEdge(LightPreview? target) {
+    // Coalesce intermediate frames at the device's update rate. Only
+    // hold at black until it has actually been sent before changing hue.
+    if (_busy && _pulse!.isBlack) return;
+    if (_pulse!.step(target)) {
+      _edgeTimer?.cancel();
+      _edgeTimer = null;
+      _pulse = null;
+    }
+    _light(_frame());
+  }
 
   void _update() {
-    if (!_enabled) return;
-    if (_danger()) {
+    if (!_enabled || _closing != null) return;
+    if (_lampColours != null) {
+      if (_pulse == null && _effect != null) {
+        _pulse = _EdgePulse();
+        _edgeTimer = Timer.periodic(
+          _EdgePulse.frame,
+          (_) => _stepEdge(_effect),
+        );
+      }
+      return _light(_frame());
+    }
+    if (_inDanger) {
       _stopBreathing();
       if (_flashTimer != null) return;
       _flashTimer = Timer.periodic(flashEvery, (_) => _flash());
       return _flash();
     }
     _stopFlashing();
-    if (!_jumping()) {
+    if (_preview != LightPreview.jump && !_jumping()) {
       _stopBreathing();
-      return _light(_calm());
+      return _light(_frame());
     }
     final (first, second) = jumpColours;
     if (_backend.breathes) return _light(DeviceLight.breath(first, second));
@@ -273,10 +371,9 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
     _breathFrames = 0;
   }
 
-  /// Turns the devices red, or dark; stops when the danger is over, as the
-  /// game may have stopped writing its status.
+  /// Stop flashing when the game stops reporting danger.
   void _flash() {
-    if (!_danger()) return _update();
+    if (!_inDanger) return _update();
     _flashOn = !_flashOn;
     _light(DeviceLight.static(_flashOn ? dangerColour : 0xFF000000));
   }
@@ -290,6 +387,12 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   /// Lights the devices which are not turned off, each once; the latest
   /// [light] wins over those not yet written.
   void _light(final DeviceLight light) {
+    final wasPreviewing = previewing;
+    if (_preview != null || wasPreviewing) {
+      final returning = light.edge != null && _effect == null;
+      _previewFrame.value = _preview != null || returning ? light : null;
+      if (previewing != wasPreviewing) notifyListeners();
+    }
     _wanted = light;
     if (!_busy) _writing = _write();
   }
@@ -309,6 +412,8 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
             }
           }
         }
+        // A new effect can start while a device is being released.
+        if (!identical(_wanted, light)) continue;
         final todo = [
           for (final device in _devices)
             if (!off.contains(device.id) && _shown[device.id] != light) device,
@@ -390,27 +495,87 @@ class LightException implements Exception {
   String toString() => 'LightException: ${status.name} ${detail ?? ''}';
 }
 
-/// How devices are lit: in one colour, or breathing between [colour]
-/// and [second] - or in and out of [colour] alone.
+/// Each edge LED fades its own saved colour when `colour` is null.
+typedef EdgeLight = ({int? colour, double strength});
+
+/// The source changes only at black. A new effect can take over at any
+/// point in a pulse, or while the previous colours are fading back in.
+class _EdgePulse {
+  static const frame = Duration(milliseconds: 20);
+  LightPreview? _source;
+  int _level = 100;
+  bool _rising = false;
+  bool get isBlack => _level == 0;
+
+  EdgeLight get light => (
+    colour: switch (_source) {
+      null => null,
+      LightPreview.danger => 0xff0000,
+      LightPreview.jump => 0x0000ff,
+    },
+    strength: (1 - math.cos(math.pi * _level / 100)) / 2,
+  );
+
+  /// A full fade takes 200 ms and a pulse one second. Return true
+  /// once the original colours have been fully restored.
+  bool step(LightPreview? target) {
+    if (_source != target) {
+      _level = math.max(0, _level - 10);
+    } else if (_source == null) {
+      _level = math.min(100, _level + 10);
+    } else {
+      _level = (_level + (_rising ? 4 : -4)).clamp(0, 100);
+    }
+    if (_level == 0) {
+      _source = target;
+      _rising = true;
+    } else if (_level == 100) {
+      _rising = false;
+    }
+    return _source == null && _level == 100;
+  }
+}
+
+/// One lighting frame. Only LampArray supports individual lamp colours
+/// and a separate effect on the edge.
 @immutable
 class DeviceLight {
-  const DeviceLight.static(this.colour) : second = null, breathes = false;
-  const DeviceLight.breath(this.colour, [this.second]) : breathes = true;
+  const DeviceLight.static(this.colour, {this.lamps, this.edge})
+    : second = null,
+      breathes = false;
+  const DeviceLight.breath(this.colour, [this.second])
+    : breathes = true,
+      lamps = null,
+      edge = null;
 
   /// As ARGB; the alpha is ignored.
   final int colour;
   final int? second;
   final bool breathes;
+  final EdgeLight? edge;
+  final Map<int, int>? lamps;
+
+  /// The same RGB value for a HID update and the on-screen preview.
+  int lampColour(int id, {required bool isEdge}) {
+    final saved = lamps?[id] ?? colour;
+    final effect = edge;
+    if (!isEdge || effect == null) return saved & 0xffffff;
+    final rgb = effect.colour ?? saved;
+    int channel(int shift) => ((rgb >> shift & 255) * effect.strength).round();
+    return channel(16) << 16 | channel(8) << 8 | channel(0);
+  }
 
   @override
   bool operator ==(final Object other) =>
       other is DeviceLight &&
       other.colour == colour &&
       other.second == second &&
-      other.breathes == breathes;
+      other.breathes == breathes &&
+      other.lamps == lamps &&
+      other.edge == edge;
 
   @override
-  int get hashCode => Object.hash(colour, second, breathes);
+  int get hashCode => Object.hash(colour, second, breathes, edge, lamps);
 }
 
 /// How the devices are doing.

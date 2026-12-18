@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/system_address.dart';
 
 /// One system of a plotted route.
@@ -30,6 +31,18 @@ final class RouteStop {
 
   ({double x, double y, double z})? get position =>
       hasPosition ? (x: x!, y: y!, z: z!) : null;
+
+  GalaxySystem? get galaxySystem => hasPosition
+      ? GalaxySystem(
+          name: system,
+          address: address,
+          addressKey: _addressKey,
+          x: x!,
+          y: y!,
+          z: z!,
+          starClass: starClass,
+        )
+      : null;
 
   /// Whether fuel can be scooped at the main star: classes K, G, B, F, O, A
   /// and M, giants and supergiants of them included ("KGBFOAM").

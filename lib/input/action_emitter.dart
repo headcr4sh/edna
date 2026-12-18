@@ -128,16 +128,11 @@ final class LocalActionEmitter implements ActionEmitter {
   /// The names of the devices whose inputs E.D.N.A. can press, without braces.
   static const _emittableDevices = <String>{'keyboard', 'mouse'};
 
-  static final _deviceBraces = RegExp('[{}]');
-
-  /// Whether [binding] is on a device whose input can be pressed: a keyboard or
-  /// a mouse, but neither the throttle quadrant of a HOTAS nor the gamepad of a
-  /// headset.
-  ///
-  /// Device names are compared without the braces Elite Dangerous puts around
-  /// some of them, as in `{NoDevice}`.
-  static bool _isEmittable(final InputBinding binding) => _emittableDevices
-      .contains(binding.device.replaceAll(_deviceBraces, '').toLowerCase());
+  /// The emitter sends one key or button. Dropping a modifier would
+  /// trigger a different action in the game.
+  static bool _isEmittable(final InputBinding binding) =>
+      binding.modifiers.isEmpty &&
+      _emittableDevices.contains(binding.deviceName);
 
   @override
   bool get isReady => unavailableReason == null;
@@ -168,18 +163,11 @@ final class LocalActionEmitter implements ActionEmitter {
   }
 
   @override
-  InputBinding? bindingOf(final GameAction action) {
-    final control = bindings.action(action.bindingName);
-    if (control == null) {
-      return null;
-    }
-    for (final binding in control.bindings) {
-      if (_isEmittable(binding)) {
-        return binding;
-      }
-    }
-    return null;
-  }
+  InputBinding? bindingOf(GameAction action) => bindings
+      .action(action.bindingName)
+      ?.bindings
+      .where(_isEmittable)
+      .firstOrNull;
 
   @override
   bool isActionAvailable(final GameAction action) => bindingOf(action) != null;
@@ -239,7 +227,11 @@ final class LocalActionEmitter implements ActionEmitter {
     final binding = control.bindings.first;
     return tr(
       '{action} is bound to "{key}" on {device}, which E.D.N.A. cannot press.',
-      {'action': action.label, 'key': binding.key, 'device': binding.device},
+      {
+        'action': action.label,
+        'key': binding.modifiers.isEmpty ? binding.key : binding.label,
+        'device': binding.device,
+      },
     );
   }
 

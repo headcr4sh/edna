@@ -1,3 +1,4 @@
+import 'package:edna/exploration/bio_catalogue.dart';
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -38,11 +39,31 @@ class _Tag extends StatelessWidget {
   );
 }
 
-Widget bioTag(int count) => _Tag(
-  tr('{count} bio', {'count': count}),
-  EdnaTheme.ok,
-  icon: Icons.biotech,
-);
+Widget bioTag(SurveyBody body) {
+  final candidates = body.possibleSpecies;
+  final predictedGenera = {for (final c in candidates) c.genus};
+  final confirmed = <String>[];
+  final unknown = <String>[];
+  for (final signal in body.genuses) {
+    if (signal.speciesName case final name?) {
+      confirmed.add(name);
+    } else if (!predictedGenera.contains(bioSymbol(signal.id))) {
+      unknown.add('${signal.name} · ${tr('Unknown species')}');
+    }
+  }
+  return _signalTag(
+    _Tag(
+      tr('{count} bio', {'count': body.bio}),
+      EdnaTheme.ok,
+      icon: Icons.biotech,
+    ),
+    title: tr('Biological signals'),
+    confirmedLabel: tr('Detected signals'),
+    confirmed: confirmed,
+    unknown: unknown,
+    predicted: [for (final candidate in candidates) candidate.name],
+  );
+}
 
 List<Widget> surveyTags(SurveyBody b, SystemBody? details) => [
   for (final signal in b.surfaceSignals)
@@ -51,12 +72,10 @@ List<Widget> surveyTags(SurveyBody b, SystemBody? details) => [
       EdnaTheme.warn,
       icon: Icons.radar,
     ),
-  if (details?.knownToEdsm == true && !b.scanned && !b.mapped)
-    _Tag(tr('EDSM'), EdnaTheme.info),
   for (final finding in b.curiosities) _curiosityTag(finding),
   if (b.terraformable) _Tag(tr('Terraformable'), EdnaTheme.ok),
   if (b.landable == true) _Tag(tr('Landable'), EdnaTheme.orange),
-  if (b.bio > 0) bioTag(b.bio),
+  if (b.bio > 0) bioTag(b),
   if (b.hasGeology) _geoTag(b, details),
   if (!b.star && b.wasMapped == false)
     _Tag(tr('First to map'), EdnaTheme.orange, icon: Icons.flag),
@@ -70,40 +89,66 @@ Widget _geoTag(SurveyBody body, SystemBody? details) {
     EdnaTheme.warn,
     icon: Icons.landscape,
   );
-  final confirmed = [
-    for (final name in body.geologicalFeatures.values) tr(name),
-  ];
-  final predicted = [
-    for (final feature in body.possibleGeology(details)) tr(feature.entry.name),
-  ];
-  if (confirmed.isEmpty && predicted.isEmpty) return tag;
-  final title = tr('Geological signals');
+  return _signalTag(
+    tag,
+    title: tr('Geological signals'),
+    confirmedLabel: tr('Codex logged'),
+    confirmed: [for (final name in body.geologicalFeatures.values) tr(name)],
+    predicted: [
+      for (final feature in body.possibleGeology(details))
+        tr(feature.entry.name),
+    ],
+  );
+}
+
+Widget _signalTag(
+  _Tag tag, {
+  required String title,
+  required String confirmedLabel,
+  required List<String> confirmed,
+  List<String> unknown = const [],
+  required List<String> predicted,
+}) {
+  if (confirmed.isEmpty && unknown.isEmpty && predicted.isEmpty) return tag;
   final groups = [
-    if (confirmed.isNotEmpty)
-      (label: tr('Codex logged'), names: confirmed, confirmed: true),
+    if (confirmed.isNotEmpty || unknown.isNotEmpty)
+      (
+        label: confirmedLabel,
+        rows: [
+          for (final name in confirmed)
+            (name, Icon(Icons.check, color: EdnaTheme.ok, size: 14)),
+          for (final name in unknown)
+            (name, Icon(Icons.question_mark, color: EdnaTheme.warn, size: 14)),
+        ],
+      ),
     if (predicted.isNotEmpty)
       (
         label: tr('Predicted from body data'),
-        names: predicted,
-        confirmed: false,
+        rows: [
+          for (final name in predicted)
+            (name, Icon(Icons.square, color: EdnaTheme.orange, size: 5)),
+        ],
       ),
   ];
   return RawTooltip(
     semanticsTooltip: [
       title,
-      for (final group in groups) ...[group.label, ...group.names],
+      for (final group in groups) ...[
+        group.label,
+        for (final (name, _) in group.rows) name,
+      ],
     ].join('\n'),
     ignorePointer: true,
     positionDelegate: (p) => positionDependentBox(
       size: p.overlaySize,
       childSize: p.tooltipSize,
       target: p.target,
-      verticalOffset: p.targetSize.height / 2 + 6,
+      verticalOffset: p.targetSize.height / 2,
+      margin: 0,
       preferBelow: false,
     ),
-    tooltipBuilder: (context, animation) => FadeTransition(
-      opacity: animation,
-      child: Material(
+    tooltipBuilder: (context, animation) {
+      final panel = Material(
         color: EdnaTheme.panelBg,
         shape: EdnaTheme.panelShape(color: EdnaTheme.orange, holo: false),
         child: Padding(
@@ -112,7 +157,7 @@ Widget _geoTag(SurveyBody body, SystemBody? details) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              EdnaHeading(title, icon: Icons.landscape),
+              EdnaHeading(title, icon: tag.icon),
               for (final group in groups) ...[
                 SizedBox(height: group == groups.first ? 2 : 8),
                 Text(
@@ -122,21 +167,12 @@ Widget _geoTag(SurveyBody body, SystemBody? details) {
                   ),
                 ),
                 EdnaTheme.rowGap,
-                for (final name in group.names)
+                for (final (name, icon) in group.rows)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 6,
                     children: [
-                      SizedBox(
-                        width: 14,
-                        child: group.confirmed
-                            ? Icon(Icons.check, color: EdnaTheme.ok, size: 14)
-                            : Icon(
-                                Icons.square,
-                                color: EdnaTheme.orange,
-                                size: 5,
-                              ),
-                      ),
+                      SizedBox(width: 14, child: icon),
                       Flexible(child: Text(name)),
                     ],
                   ),
@@ -144,8 +180,16 @@ Widget _geoTag(SurveyBody body, SystemBody? details) {
             ],
           ),
         ),
-      ),
-    ),
+      );
+      // Before mapping, the list of habitat matches can exceed the viewport.
+      return FadeTransition(
+        opacity: animation,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: FittedBox(fit: BoxFit.scaleDown, child: panel),
+        ),
+      );
+    },
     child: tag,
   );
 }

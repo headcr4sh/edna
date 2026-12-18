@@ -1,11 +1,15 @@
 import 'package:edna/app.dart' show EdnaApp;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/nav_structure.dart' show NavSection;
-import 'package:edna/navigation.dart' show EdnaDrawerHeader;
+import 'package:edna/navigation.dart' show EdnaDrawerHeader, pageRequest;
 import 'package:edna/network/client_display.dart';
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverLinkState;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/preferences.dart' show forgetPreferences;
+import 'package:edna/web_client/web_app.dart' show WebShell;
+import 'package:edna/web_client/web_connection.dart' show WebClientConnection;
+import 'package:edna/widgets/hud_navigation.dart' show HudTabBar;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../mock_preferences.dart';
@@ -13,6 +17,71 @@ import '../mock_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => PlayerJournal());
+
+  testWidgets('a restart restores the selected activity even while offline', (
+    tester,
+  ) async {
+    mockPreferences({'app.mode': 'client', 'app.locale': 'en'});
+    await EdnaAppSettings().initialize();
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final settings = EdnaAppSettings();
+    await tester.pumpWidget(EdnaApp());
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const ValueKey('nav-section-activities')));
+    await tester.pump();
+    expect(settings.lastPage, 'survey');
+    await tester.tap(find.byKey(const ValueKey('nav-mining')));
+    await tester.pump();
+    expect(settings.lastPage, 'mining');
+    await tester.tap(find.byKey(const ValueKey('maximize-content-button')));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    forgetPreferences();
+    await settings.initialize();
+    await tester.pumpWidget(EdnaApp());
+    expect(find.byKey(const ValueKey('sub-navigation')), findsNothing);
+    await tester.tap(find.byIcon(Icons.close_fullscreen));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('nav-mining')), findsOneWidget);
+    expect(tester.widget<HudTabBar>(find.byType(HudTabBar)).selected, 1);
+    await tester.pumpWidget(const SizedBox());
+
+    // An explicit --page wins over the page saved on the previous run.
+    pageRequest.value = 'route';
+    await tester.pumpWidget(EdnaApp());
+    expect(find.byKey(const ValueKey('nav-route')), findsOneWidget);
+    expect(settings.lastPage, 'route');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('browser page requests are remembered locally and respect pins', (
+    tester,
+  ) async {
+    mockPreferences();
+    final settings = await EdnaAppSettings().initialize();
+    settings.lastPage = 'survey';
+    final connection = WebClientConnection(
+      origin: Uri.parse('https://localhost'),
+    );
+    addTearDown(connection.dispose);
+    final browser = MaterialApp(home: WebShell(connection: connection));
+    await tester.pumpWidget(browser);
+    expect(find.byKey(const ValueKey('nav-survey')), findsOneWidget);
+    pageRequest.value = 'galaxy_map';
+    await tester.pump();
+    expect(settings.lastPage, 'galaxy_map');
+    await tester.pumpWidget(const SizedBox());
+    clientDisplay.value = const ClientDisplay(page: 'missions');
+    await tester.pumpWidget(browser);
+    expect(find.byKey(const ValueKey('maximize-content-button')), findsNothing);
+    expect(find.byKey(const ValueKey('nav-galaxy_map')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    clientDisplay.value = ClientDisplay.standard;
+  });
 
   testWidgets('a client without connection keeps the navigation and says why', (
     tester,

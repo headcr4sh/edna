@@ -1186,22 +1186,13 @@ void main() {
         expect(find.byKey(const ValueKey('survey-count')), findsNothing);
         expect(find.byIcon(Icons.campaign), findsOneWidget);
         expect(find.text('Discovery scan pending'), findsOneWidget);
-        expect(
-          find.text('EDSM body list complete (18 loaded)'),
-          findsOneWidget,
-        );
+        expect(find.text('EDSM body list complete'), findsOneWidget);
         expect(find.text('Fast rotation'), findsOneWidget);
         expect(find.byTooltip('2h 24m'), findsOneWidget);
         expect(find.byKey(const ValueKey('survey-map-1')), findsOneWidget);
         expect(find.byKey(const ValueKey('survey-map-2')), findsOneWidget);
         expect(find.text('123 ls'), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('survey-map-1')),
-            matching: find.text('EDSM'),
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('EDSM'), findsNothing);
         expect(find.text('First to map'), findsNothing);
         expect(find.byKey(const ValueKey('survey-bio')), findsNothing);
         expect(find.text('All bodies found'), findsNothing);
@@ -1466,10 +1457,6 @@ void main() {
             findsOneWidget,
           );
         }
-        expect(
-          find.descendant(of: panel, matching: find.text('EDSM')),
-          findsOneWidget,
-        );
         final details = find.byKey(const ValueKey('orbit-body-details'));
         for (final name in ['1', '1 a']) {
           final target = find
@@ -1792,7 +1779,7 @@ void main() {
           bodies: listed,
         ),
       );
-      expect(find.text('EDSM body list complete (1 loaded)'), findsOneWidget);
+      expect(find.text('EDSM body list complete'), findsOneWidget);
       expect(honk, findsOneWidget);
       await show(
         tester,
@@ -2946,6 +2933,70 @@ void main() {
           findsOneWidget,
         );
       }
+    });
+
+    testWidgets('both bio tags replace predictions as scans identify species', (
+      tester,
+    ) async {
+      final t = surveyed()..apply(oxygenWorld());
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      Future<void> hover(String row) async {
+        await show(tester, t.survey, size: const Size(1440, 900));
+        await tester.pumpAndSettle();
+        final tag = find.descendant(
+          of: find.byKey(ValueKey('survey-$row-2')),
+          matching: find.text('2 bio'),
+        );
+        await mouse.moveTo(tester.getCenter(tag));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(find.text('BIOLOGICAL SIGNALS'), findsOneWidget);
+      }
+
+      await hover('map');
+      expect(find.text('Detected signals'), findsNothing);
+      expect(find.text('Predicted from body data'), findsOneWidget);
+      expect(find.text('Stratum Tectonicas'), findsOneWidget);
+      expect(find.text('Bacterium Volu'), findsOneWidget);
+
+      t.apply(
+        signals(2, 2, [
+          {
+            'Genus': r'$Codex_Ent_Electricae_Genus_Name;',
+            'Genus_Localised': 'Electricae',
+          },
+          {
+            'Genus': r'$Codex_Ent_Bacterial_Genus_Name;',
+            'Genus_Localised': 'Bacterium',
+          },
+        ]),
+      );
+      await hover('bio');
+      expect(find.text('Stratum Tectonicas'), findsNothing);
+      expect(find.text('Electricae · Unknown species'), findsOneWidget);
+      expect(find.byIcon(Icons.question_mark), findsOneWidget);
+      expect(find.text('Bacterium Volu'), findsOneWidget);
+
+      t.apply(
+        codex(r'$Codex_Ent_Electricae_01_Technetium_Name;', entry: 2360101),
+      );
+      await hover('bio');
+      expect(find.textContaining('Unknown species'), findsNothing);
+      expect(find.text('Detected signals'), findsOneWidget);
+      expect(find.text('Electricae Pluma - Magenta'), findsNWidgets(2));
+      expect(find.text('Bacterium Volu'), findsOneWidget);
+
+      t.apply({
+        ...organic(2, 'Bacterial', 'Log'),
+        'Variant': r'$Codex_Ent_Bacterial_09_Technetium_Name;',
+      });
+      await hover('map');
+      expect(find.text('Predicted from body data'), findsNothing);
+      expect(find.text('Bacterium Volu - Lime'), findsNWidgets(2));
+      expect(find.text('Electricae Pluma - Magenta'), findsNWidgets(2));
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('missing species belong to the genus revealed by the DSS', (

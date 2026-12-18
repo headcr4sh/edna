@@ -1,6 +1,5 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
-  'EDSM': 'EDSM',
   'Exploration options': 'Erkundungsoptionen',
   'Options for {category}': 'Optionen für {category}',
   'Back to exploration options': 'Zurück zu den Erkundungsoptionen',
@@ -87,7 +86,7 @@ const Map<String, String> deSurvey = {
   'Installation': 'Installation',
   'Squadron Carrier': 'Geschwaderträger',
   'Ship condition': 'Schiffszustand',
-  'FSD integrity': 'FSD-Integrität',
+  'FSD Integrity': 'FSD-Integrität',
   'Laden': 'Voll beladen',
   'Unladen': 'Unbeladen',
   'Maximum': 'Maximum',
@@ -97,8 +96,9 @@ const Map<String, String> deSurvey = {
   'Estimated value': 'Geschätzter Wert',
   'Estimated scan and efficient mapping payouts for the bodies listed by EDSM, using community formulae. Excludes biological data.':
       'Geschätzter Erlös für Scans und effiziente Kartierung der bei EDSM gelisteten Körper nach den Formeln der Community. Biologische Daten sind ausgenommen.',
-  'Last visit': 'Letzter Besuch',
-  'No visit recorded': 'Kein Besuch erfasst',
+  'This is your first visit.': 'Dies ist dein erster Besuch.',
+  'You last visited on {date} at {time}.':
+      'Zuletzt warst du am {date} um {time} hier.',
   'FSS scan': 'FSS-Scan',
   'Fully scanned': 'Vollständig gescannt',
   'Still to map': 'Noch zu kartieren',
@@ -106,10 +106,6 @@ const Map<String, String> deSurvey = {
   'Known targets only. Each biological signal needs both a Codex entry and a completed analysis.':
       'Nur bekannte Ziele. Für jedes biologische Signal sind ein Codex-Eintrag und eine abgeschlossene Analyse erforderlich.',
   'Cached EDSM data': 'EDSM-Daten aus dem Cache',
-  'Last reported FSD integrity': 'Zuletzt gemeldete FSD-Integrität',
-  '1 supercharge since last report': '1 Aufladung seit letzter Meldung',
-  '{count} supercharges since last report':
-      '{count} Aufladungen seit letzter Meldung',
   'Guardian signals': 'Wächtersignale',
   'Thargoid signals': 'Thargoidensignale',
   'Human signals': 'Menschliche Signale',
@@ -216,8 +212,7 @@ const Map<String, String> deSurvey = {
       'EDSM listet nur {known} von {total} Körpern in diesem System.',
   'EDSM lists {known} of {total} bodies for this system.':
       'EDSM listet {known} von {total} Körpern in diesem System.',
-  'EDSM body list complete ({count} loaded)':
-      'EDSM-Körperliste vollständig ({count} geladen)',
+  'EDSM body list complete': 'EDSM-Körperliste vollständig',
   'EDSM body data incomplete ({count} loaded)':
       'EDSM-Daten unvollständig ({count} Körper geladen)',
   'EDSM bodies loaded: {count}': 'Körper aus EDSM geladen: {count}',

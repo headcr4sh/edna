@@ -34,6 +34,7 @@ the gaps known.
 | OpenTelemetry (the player's own endpoint, opt-in) | [opentelemetry.md](opentelemetry.md) |
 | Razer Chroma (OpenRazer on Linux, Synapse's Chroma SDK on Windows; local, opt-in) | [razer-chroma.md](razer-chroma.md) |
 | QMK keyboards (VIA over hidraw on Linux; local, opt-in) | [qmk-via.md](qmk-via.md) |
+| be quiet! Dark Mount (LampArray and QLink over hidraw on Linux; local, opt-in) | [bequiet-dark-mount.md](bequiet-dark-mount.md) |
 
 Only the instance in server mode talks to them (`ExternalAccess`); clients ask
 their server. Uploads queued before the mode of the instance is known wait

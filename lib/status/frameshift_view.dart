@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/jump_exploration.dart';
@@ -601,74 +600,69 @@ class _JumpShipStatus extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final theme = Theme.of(context).textTheme;
     final ranges = estimateJumpRanges(ship, fuel: fuel, cargo: cargo);
     String distance(double value, {bool estimated = true}) {
       final ly = tr('{distance} ly', {'distance': formatDecimal(value)});
       return estimated ? '≈ $ly' : ly;
     }
 
-    final health = ship?.frameShiftDrive?.health;
-    final boosts = ship?.fsdSuperchargesSinceReport ?? 0;
-    final stale = health != null && ship?.fsdHealthStale == true;
     final facts = [
       for (final (label, share) in [
         (tr('Fuel'), tankShare),
         (tr('Hull'), ship?.hullHealth),
-        (
-          stale ? tr('Last reported FSD integrity') : tr('FSD integrity'),
-          health,
-        ),
+        (tr('FSD Integrity'), ship?.frameShiftDrive?.health),
       ])
         if (share != null && share.isFinite)
           _JumpFact(label, '${formatDecimal(share * 100, digits: 1)}%'),
     ];
-    if (facts.isEmpty && boosts == 0 && ranges.maximum == null) {
-      return const SizedBox.shrink();
-    }
-    return EdnaPanel(
-      key: const ValueKey('frameshift-ship'),
-      title: tr('Ship condition'),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (facts.isNotEmpty)
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: rowGap,
-            children: facts,
+          EdnaPanel(
+            key: const ValueKey('frameshift-ship'),
+            title: tr('Ship condition'),
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: rowGap,
+                children: facts,
+              ),
+            ],
           ),
-        if (boosts > 0) ...[
-          if (facts.isNotEmpty) const SizedBox(height: 6),
-          Text(
-            boosts == 1
-                ? tr('1 supercharge since last report')
-                : tr('{count} supercharges since last report', {
-                    'count': formatNumber(boosts),
-                  }),
-            style: theme.labelSmall?.copyWith(color: EdnaTheme.orange),
+        if (ranges.maximum case final maximum?)
+          EdnaPanel(
+            key: const ValueKey('frameshift-range'),
+            title: tr('Jump range'),
+            children: [
+              Tooltip(
+                message: tr(
+                  'The game reports the maximum. Other ranges are estimated from ship mass, main tank fuel and cargo, without temporary boosts. Laden and unladen assume a full tank.',
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: rowGap,
+                  children: [
+                    if (ranges.laden case final laden?)
+                      _JumpFact(tr('Laden'), distance(laden)),
+                    if (ranges.unladen case final unladen?)
+                      _JumpFact(tr('Unladen'), distance(unladen)),
+                    _JumpFact(
+                      tr('Maximum'),
+                      distance(maximum, estimated: false),
+                    ),
+                    if (ranges.current case final current?)
+                      _JumpFact(
+                        tr('Current'),
+                        distance(current),
+                        highlight: true,
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-        if (ranges.maximum case final maximum?) ...[
-          if (facts.isNotEmpty || boosts > 0) SizedBox(height: rowGap + 2),
-          Tooltip(
-            message: tr(
-              'The game reports the maximum. Other ranges are estimated from ship mass, main tank fuel and cargo, without temporary boosts. Laden and unladen assume a full tank.',
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: rowGap,
-              children: [
-                EdnaHeading(tr('Jump range'), level: HeadingLevel.sub),
-                if (ranges.laden case final laden?)
-                  _JumpFact(tr('Laden'), distance(laden)),
-                if (ranges.unladen case final unladen?)
-                  _JumpFact(tr('Unladen'), distance(unladen)),
-                _JumpFact(tr('Maximum'), distance(maximum, estimated: false)),
-                if (ranges.current case final current?)
-                  _JumpFact(tr('Current'), distance(current), highlight: true),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -684,6 +678,7 @@ class _JumpExplorationPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final cached = info.edsm == EdsmStatus.stale && info.listed > 0;
+    final hasHistory = info.historyAvailable == true;
     final total = info.total;
     final status = edsmBodyStatus(
       cached ? EdsmStatus.ok : info.edsm,
@@ -692,7 +687,7 @@ class _JumpExplorationPanel extends StatelessWidget {
       total,
       countsOnly: true,
     );
-    final edsm = [
+    final facts = [
       if (status != null)
         Text(
           status,
@@ -724,15 +719,7 @@ class _JumpExplorationPanel extends StatelessWidget {
             color: EdnaTheme.orange,
           ),
         ),
-    ];
-    final history = [
-      if (info.historyAvailable == true) ...[
-        _JumpFact(
-          tr('Last visit'),
-          info.lastVisit == null
-              ? tr('No visit recorded')
-              : formatDateTime(info.lastVisit!),
-        ),
+      if (hasHistory) ...[
         if (info.fssDone)
           _JumpFact(tr('FSS scan'), tr('Fully scanned'), color: EdnaTheme.ok)
         else if (info.scanned > 0 || total != null)
@@ -768,25 +755,28 @@ class _JumpExplorationPanel extends StatelessWidget {
           ),
       ],
     ];
-    if (edsm.isEmpty && history.isEmpty) return const SizedBox.shrink();
+    if (facts.isEmpty && !hasHistory) return const SizedBox.shrink();
     return EdnaPanel(
       key: const ValueKey('frameshift-exploration'),
       title: tr('Exploration'),
       children: [
-        if (edsm.isNotEmpty)
+        if (facts.isNotEmpty)
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             spacing: rowGap,
-            children: edsm,
+            children: facts,
           ),
-        if (edsm.isNotEmpty && history.isNotEmpty) EdnaTheme.blockGap,
-        if (history.isNotEmpty)
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: rowGap,
-            children: history,
-          ),
+        if (hasHistory) ...[
+          if (facts.isNotEmpty) EdnaTheme.blockGap,
+          Text(switch (info.lastVisit) {
+            null => tr('This is your first visit.'),
+            final visit => tr('You last visited on {date} at {time}.', {
+              'date': formatDate(visit),
+              'time': formatClock(visit),
+            }),
+          }, style: theme.bodySmall),
+        ],
       ],
     );
   }

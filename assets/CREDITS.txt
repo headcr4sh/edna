@@ -226,6 +226,30 @@
   source: VIA (https://caniusevia.com, https://github.com/the-via/app): the configurator whose protocol E.D.N.A. speaks, and the names it gives the light groups (Backlight, Underglow, RGB Matrix, LED Matrix)
   author: The VIA team
   license: GPL-3.0; E.D.N.A. uses no code of VIA
+- filename: (no file) lib/input/lamp_array.dart, lib/input/hid_descriptor.dart (the lights of devices with LampArray, Preferences > Hardware > be quiet!, see doc/bequiet-dark-mount.md)
+  source: HID Usage Tables 1.7 (https://www.usb.org/sites/default/files/hut1_7.pdf), page 0x59 Lighting and Illumination, and Microsoft's documentation of Dynamic Lighting devices (https://learn.microsoft.com/windows-hardware/design/component-guidelines/dynamic-lighting-devices): the LampArray reports, their usages, lamp purposes and autonomous mode
+  author: USB Implementers Forum; Microsoft Corporation
+  license: E.D.N.A. uses the published specification only, no code
+- filename: (no file) lib/input/dark_mount.dart (the display keys of the Dark Mount, Preferences > Hardware > be quiet!, see doc/bequiet-dark-mount.md)
+  source: OnyxIO (https://github.com/Moepchi/OnyxIO), its PROTOCOL.md: the USB IDs and vendor interface of the Dark Mount, the frames of QLink, opening a session, the numbers of the display keys, their pictures (120 by 120 pixels, JPEG, turned a quarter), and their bindings
+  author: Moepchi
+  license: MIT; E.D.N.A. uses what the documentation says, no code of OnyxIO
+- filename: (no file) lib/input/dark_mount.dart, lib/input/dark_mount_layout.dart (Preferences > Hardware > be quiet!)
+  source: Dark Mount Setup (https://github.com/headcr4sh/edna/blob/main/doc/bequiet-dark-mount.md) for the lamp ID mapping, user-supplied colour layout, versioned JPEG comment, CRC32 comparison with two short reads, 1024-byte image blocks and display key programming
+  author: Dark Mount Setup contributors
+  license: E.D.N.A. implements the protocol independently and includes no code from Dark Mount Setup
+- filename: (no file) lib/input/display_keys.dart (Cargo scoop icon on the Dark Mount)
+  source: The cargo canister in Elite (1984), documented in Elite on the 6502 (https://elite.bbcelite.com/compare/main/variable/ship_canister.html)
+  author: David Braben and Ian Bell, documentation by Mark Moxon
+  license: Original vector drawing by E.D.N.A. inspired by the game. No game assets or code included
+- filename: (no file) lib/input/dark_mount.dart (Preferences > Hardware > be quiet!)
+  source: darkmount-linux-oss (https://github.com/RJCogburn/darkmount-linux-oss): QLink frame format, CRC-16/MODBUS, Keyboard.GetLayout and the session's keep-alive at half its timeout
+  author: RJCogburn
+  license: MIT; E.D.N.A. uses what the documentation says, no code of darkmount-linux-oss
+- filename: (no file) lib/input/lamp_array.dart, lib/input/dark_mount_layout.dart (Preferences > Hardware > be quiet!)
+  source: OverMount (https://github.com/kosherplay-betatester/overmount/blob/main/docs/QLINK_KEYBOARD.md) for the Dark Mount LampArray mapping, Keyboard.GetLayout identifiers and keyboard binding format
+  author: kosherplay-betatester
+  license: MIT; E.D.N.A. uses what the documentation says, no code of OverMount
 - filename: (no file) lib/telemetry/telemetry.dart (Preferences > Telemetry, see doc/opentelemetry.md)
   source: OpenTelemetry (https://opentelemetry.io): the OpenTelemetry Protocol (OTLP, https://github.com/open-telemetry/opentelemetry-proto), its environment variables and its semantic conventions
   author: The OpenTelemetry Authors, a project of the Cloud Native Computing Foundation

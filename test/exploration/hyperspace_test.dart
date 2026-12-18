@@ -162,13 +162,14 @@ void main() {
       );
       expect(find.text('EDSM bodies loaded: 2'), findsOneWidget);
       for (final label in [
-        'Ship condition',
+        'SHIP CONDITION',
+        'JUMP RANGE',
         'Departure',
         'Jump distance',
         'Arrival star',
         'Fuel scoop',
         'Estimated value',
-        'Last visit',
+        'This is your first visit.',
         'FSS scan',
         'Still to map',
         'Bio signals left',
@@ -178,15 +179,22 @@ void main() {
 
       await show(
         const JumpExploration(
-          edsm: EdsmStatus.ok,
+          edsm: EdsmStatus.stale,
           listed: 2,
           known: 2,
           historyAvailable: true,
           mappingLeft: 1,
         ),
       );
-      expect(find.text('No visit recorded'), findsOneWidget);
-      expect(find.text('Still to map'), findsOneWidget);
+      final firstVisit = find.text('This is your first visit.');
+      for (final label in ['Cached EDSM data', 'Still to map']) {
+        expect(
+          tester.getTopLeft(firstVisit).dy,
+          greaterThanOrEqualTo(
+            tester.getBottomLeft(find.text(label)).dy + EdnaTheme.ruleSpace,
+          ),
+        );
+      }
       expect(find.text('Bio signals left'), findsNothing);
       expect(find.text('Bodies scanned'), findsNothing);
 
@@ -209,7 +217,7 @@ void main() {
       expect(find.text('Fully scanned'), findsNothing);
       await show(const JumpExploration(edsm: EdsmStatus.notKnown));
       expect(find.text('This system is not listed in EDSM.'), findsOneWidget);
-      expect(find.text('No visit recorded'), findsNothing);
+      expect(find.text('This is your first visit.'), findsNothing);
     },
   );
 
@@ -370,7 +378,8 @@ void main() {
       expect(find.textContaining('Test carrier · ABC-123'), findsOneWidget);
       expect(find.text('Sol'), findsOneWidget);
       expect(find.text('Alpha Test'), findsOneWidget);
-      expect(find.text('Ship condition'), findsNothing);
+      expect(find.text('SHIP CONDITION'), findsNothing);
+      expect(find.text('JUMP RANGE'), findsNothing);
       expect(find.text('Assumed jump distance'), findsOneWidget);
       expect(find.text('Refill the Tritium depot on arrival'), findsOneWidget);
       expect(find.text('Current ship'), findsOneWidget);
@@ -584,34 +593,57 @@ void main() {
           find.descendant(of: ship, matching: find.text(label));
       expect(inShip('62.5%'), findsOneWidget);
       expect(inShip('95%'), findsOneWidget);
-      expect(inShip('Last reported FSD integrity'), findsOneWidget);
+      expect(inShip('FSD Integrity'), findsOneWidget);
       expect(inShip('91%'), findsOneWidget);
-      expect(inShip('JUMP RANGE'), findsOneWidget);
+      expect(find.textContaining('since last report'), findsNothing);
+      final range = find.byKey(const ValueKey('frameshift-range'));
+      Finder inRange(final String label) =>
+          find.descendant(of: range, matching: find.text(label));
+      expect(inRange('JUMP RANGE'), findsOneWidget);
+      expect(
+        tester.getTopLeft(range).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(ship).dy),
+      );
       for (final label in ['Laden', 'Unladen', 'Maximum']) {
         expect(
-          tester.getTopLeft(inShip(label)).dy,
-          lessThan(tester.getTopLeft(inShip('Current')).dy),
+          tester.getTopLeft(inRange(label)).dy,
+          lessThan(tester.getTopLeft(inRange('Current')).dy),
         );
       }
-      expect(inShip('≈ 26.55 ly'), findsOneWidget);
-      expect(inShip('≈ 28.39 ly'), findsOneWidget);
-      expect(inShip('32 ly'), findsOneWidget);
-      expect(inShip('≈ 29.4 ly'), findsOneWidget);
+      expect(inRange('≈ 26.55 ly'), findsOneWidget);
+      expect(inRange('≈ 28.39 ly'), findsOneWidget);
+      expect(inRange('32 ly'), findsOneWidget);
+      expect(inRange('≈ 29.4 ly'), findsOneWidget);
       expect(
-        tester.widget<Text>(inShip('≈ 29.4 ly')).style!.fontWeight,
+        tester.widget<Text>(inRange('≈ 29.4 ly')).style!.fontWeight,
         FontWeight.w800,
       );
       final panel = find.byKey(const ValueKey('frameshift-exploration'));
       expect(
         tester.getTopLeft(panel).dy,
-        greaterThan(tester.getTopLeft(ship).dy),
+        greaterThanOrEqualTo(tester.getBottomLeft(range).dy),
       );
-      expect(
-        find.text('EDSM only lists 8 of 10 bodies for this system.'),
-        findsOneWidget,
+      final edsm = find.text('EDSM only lists 8 of 10 bodies for this system.');
+      final visited = find.text(
+        'You last visited on ${formatDate(visit)} at ${formatClock(visit)}.',
       );
+      expect(find.text('Last visit'), findsNothing);
+      expect(find.text('This is your first visit.'), findsNothing);
+      expect(tester.getTopLeft(visited).dx, tester.getTopLeft(edsm).dx);
+      for (final label in [
+        'Estimated value',
+        'FSS scan',
+        'Still to map',
+        'Bio signals left',
+      ]) {
+        expect(
+          tester.getTopLeft(visited).dy,
+          greaterThanOrEqualTo(
+            tester.getBottomLeft(find.text(label)).dy + EdnaTheme.ruleSpace,
+          ),
+        );
+      }
       expect(find.text('≈ ${formatCredits(1234567)}'), findsOneWidget);
-      expect(find.text(formatDateTime(visit)), findsOneWidget);
       expect(find.text('Fully scanned'), findsOneWidget);
       for (final n in ['2', '3']) {
         expect(
@@ -619,10 +651,9 @@ void main() {
           findsOneWidget,
         );
       }
-      expect(inShip('1 supercharge since last report'), findsOneWidget);
       mirror(sections, fuel: 10);
       await tester.pump();
-      expect(inShip('≈ 30.77 ly'), findsOneWidget);
+      expect(inRange('≈ 30.77 ly'), findsOneWidget);
       expect(find.text('Alpha Test'), findsNWidgets(2));
       expect(find.text('5 ly'), findsOneWidget);
       expect(find.text(forecast), findsOneWidget);
@@ -741,12 +772,13 @@ void main() {
       matching: find.textContaining('more jumps'),
     );
     expect(tester.getTopLeft(rail).dx, greaterThan(400));
-    final shipPanel = find.byKey(const ValueKey('frameshift-ship'));
+    expect(find.byKey(const ValueKey('frameshift-ship')), findsNothing);
+    final rangePanel = find.byKey(const ValueKey('frameshift-range'));
     expect(find.text('Maximum'), findsOneWidget);
     expect(find.text('Current'), findsNothing);
     expect(find.text('Unknown'), findsNothing);
     expect(
-      tester.getRect(shipPanel).right,
+      tester.getRect(rangePanel).right,
       lessThan(tester.getRect(rail).left),
     );
     final arrivalHeading = tester.getRect(find.text('Arrival'));
@@ -805,7 +837,7 @@ void main() {
     tester.view.physicalSize = const Size(420, 690);
     await tester.pump();
     expect(
-      tester.getRect(shipPanel).bottom,
+      tester.getRect(rangePanel).bottom,
       lessThanOrEqualTo(tester.getRect(rail).top),
     );
     expect(tester.takeException(), isNull);

@@ -189,8 +189,8 @@ class _BioSignal extends StatelessWidget {
     final samples = tr('{count}/3 samples', {'count': g.samples});
     final small = Theme.of(context).textTheme.bodySmall;
     final payout = _payoutText;
-    final unknown =
-        g.symbol == null && g.identifiedName == null && candidates.isEmpty;
+    final speciesName = g.speciesName;
+    final unknown = speciesName == null && candidates.isEmpty;
     const speciesIndent = EdgeInsets.only(left: 8);
     return Padding(
       padding: const EdgeInsets.only(top: 3),
@@ -202,7 +202,7 @@ class _BioSignal extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(g.identifiedName ?? g.species?.name ?? g.name),
+                Text(speciesName ?? g.name),
                 if (unknown)
                   Padding(
                     padding: speciesIndent,

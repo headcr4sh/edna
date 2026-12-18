@@ -1,6 +1,5 @@
 /// The French texts of the exploration helper (survey page).
 const Map<String, String> frSurvey = {
-  'EDSM': 'EDSM',
   'Exploration options': 'Options d’exploration',
   'Options for {category}': 'Options pour {category}',
   'Back to exploration options': 'Retour aux options d’exploration',
@@ -85,7 +84,7 @@ const Map<String, String> frSurvey = {
   'Installation': 'Installation',
   'Squadron Carrier': 'Porte-vaisseaux d’escadron',
   'Ship condition': 'État du vaisseau',
-  'FSD integrity': 'Intégrité du FSD',
+  'FSD Integrity': 'Intégrité du FSD',
   'Laden': 'En charge',
   'Unladen': 'À vide',
   'Maximum': 'Maximale',
@@ -95,8 +94,9 @@ const Map<String, String> frSurvey = {
   'Estimated value': 'Valeur estimée',
   'Estimated scan and efficient mapping payouts for the bodies listed by EDSM, using community formulae. Excludes biological data.':
       'Gains estimés pour le scan et la cartographie efficace des corps répertoriés par EDSM, selon les formules de la communauté. Les données biologiques sont exclues.',
-  'Last visit': 'Dernière visite',
-  'No visit recorded': 'Aucune visite enregistrée',
+  'This is your first visit.': 'C’est votre première visite.',
+  'You last visited on {date} at {time}.':
+      'Votre dernière visite remonte au {date} à {time}.',
   'FSS scan': 'Scan FSS',
   'Fully scanned': 'Scan complet',
   'Still to map': 'Reste à cartographier',
@@ -104,10 +104,6 @@ const Map<String, String> frSurvey = {
   'Known targets only. Each biological signal needs both a Codex entry and a completed analysis.':
       'Seules les cibles connues sont prises en compte. Chaque signal biologique nécessite une entrée dans le Codex et une analyse complète.',
   'Cached EDSM data': 'Données EDSM en cache',
-  'Last reported FSD integrity': 'Dernier relevé d’intégrité du FSD',
-  '1 supercharge since last report': '1 surcharge depuis le dernier relevé',
-  '{count} supercharges since last report':
-      '{count} surcharges depuis le dernier relevé',
   'Guardian signals': 'Signaux gardiens',
   'Thargoid signals': 'Signaux thargoïdes',
   'Human signals': 'Signaux humains',
@@ -217,8 +213,7 @@ const Map<String, String> frSurvey = {
       'EDSM ne répertorie que {known} corps sur {total} dans ce système.',
   'EDSM lists {known} of {total} bodies for this system.':
       'EDSM répertorie {known} corps sur {total} dans ce système.',
-  'EDSM body list complete ({count} loaded)':
-      'Liste des corps complète sur EDSM ({count} chargés)',
+  'EDSM body list complete': 'Liste des corps complète sur EDSM',
   'EDSM body data incomplete ({count} loaded)':
       'Données EDSM incomplètes (corps chargés : {count})',
   'EDSM bodies loaded: {count}': 'Corps chargés depuis EDSM : {count}',

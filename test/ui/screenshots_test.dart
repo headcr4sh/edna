@@ -276,21 +276,19 @@ Widget _app(final String page) {
         EdnaTheme.backdrop(child ?? const SizedBox.shrink()),
     home: AdaptiveShell(
       pageKey: page,
-      appBar: AppBar(
-        title: EdnaAppBarTitle(page: page),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.info_outline),
-            tooltip: tr('Status & information'),
-            onPressed: () {},
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: tr('Preferences'),
-            onPressed: () {},
-          ),
-        ],
-      ),
+      title: EdnaAppBarTitle(page: page),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.info_outline),
+          tooltip: tr('Status & information'),
+          onPressed: () {},
+        ),
+        IconButton(
+          icon: const Icon(Icons.settings_outlined),
+          tooltip: tr('Preferences'),
+          onPressed: () {},
+        ),
+      ],
       body: _pages[page]!(),
       bottomNavigationBar: subNavigationBar(
         currentPage: page,

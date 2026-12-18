@@ -595,24 +595,10 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     if (binding != null) {
       return tr('Triggers {action} in Elite Dangerous, bound to {key}.', {
         'action': action.label,
-        'key': _keyLabel(binding.key),
+        'key': binding.label,
       });
     }
     return _actions.unavailableReason ??
         tr('Triggers {action} in Elite Dangerous.', {'action': action.label});
-  }
-
-  /// Turns a key name of a key bindings file into something readable:
-  /// `Key_LeftBracket` becomes `Left Bracket`.
-  static String _keyLabel(final String key) {
-    final name = key.startsWith('Key_') ? key.substring('Key_'.length) : key;
-    final words = name.split(RegExp('(?<=[a-z0-9])(?=[A-Z])|_'));
-    return words
-        .map(
-          (word) => word.isEmpty
-              ? word
-              : word[0].toUpperCase() + word.substring(1).toLowerCase(),
-        )
-        .join(' ');
   }
 }

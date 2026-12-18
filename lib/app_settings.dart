@@ -8,6 +8,9 @@ import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
 import 'package:edna/exploration/survey_options.dart' show SurveyOptions;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
+import 'package:edna/input/dark_mount_colours.dart';
+import 'package:edna/input/dark_mount_layout.dart';
+import 'package:edna/input/display_keys.dart' show DisplayKeyFunction;
 import 'package:edna/input/x52_display.dart'
     show X52Colour, X52Light, X52Mode, x52MaxBacklightTimeout, x52MaxBrightness;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
@@ -37,6 +40,12 @@ const _razerChromaKey = 'hardware.razerChroma';
 const _razerChromaOffKey = 'hardware.razerChromaOff';
 const _qmkLightsKey = 'hardware.qmkLights';
 const _qmkLightsOffKey = 'hardware.qmkLightsOff';
+const _darkMountKey = 'hardware.darkMount';
+const _darkMountLayoutKey = 'hardware.darkMountLayout';
+const _darkMountColoursKey = 'hardware.darkMountColours';
+const _darkMountPaletteKey = 'hardware.darkMountPalette';
+const _darkMountKeysOnKey = 'hardware.darkMountKeysOn';
+const _darkMountKeysKey = 'hardware.darkMountKeys';
 const _convertScreenshotsKey = 'camera.convertScreenshots';
 const _screenshotFormatKey = 'camera.screenshotFormat';
 const _screenshotJpegQualityKey = 'camera.screenshotJpegQuality';
@@ -74,6 +83,8 @@ const _telemetryMetricsKey = 'telemetry.metrics';
 const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _displayRememberedKey = 'network.rememberedDisplay';
+const _lastPageKey = 'navigation.lastPage';
+const _contentMaximizedKey = 'navigation.contentMaximized';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
@@ -98,6 +109,13 @@ const settingsPreferenceKeys = {
   _razerChromaOffKey,
   _qmkLightsKey,
   _qmkLightsOffKey,
+  _darkMountKey,
+  _darkMountLayoutKey,
+  _darkMountColoursKey,
+  _darkMountPaletteKey,
+  _darkMountKeysOnKey,
+  _darkMountKeysKey,
+  'hardware.darkMountBindings', // Preserve backups saved by older versions.
   _inputX52ColoursKey,
   _inputX52BrightnessKey,
   _inputX52BacklightTimeoutKey,
@@ -135,6 +153,8 @@ const settingsPreferenceKeys = {
   _hudSchemeKey,
   _hudRememberedKey,
   _displayRememberedKey,
+  _lastPageKey,
+  _contentMaximizedKey,
   _feedNoToastKey,
   _feedHiddenKey,
   _galaxyLayersKey,
@@ -182,6 +202,7 @@ class EdnaAppSettings with ChangeNotifier {
     _preferences = await preferences();
     await Secrets.instance.load(settingsSecretKeys);
     _isInitialized = true;
+    _darkMountColours = null;
     notifyListeners();
     return this;
   }
@@ -801,6 +822,24 @@ class EdnaAppSettings with ChangeNotifier {
     );
   }
 
+  // Navigation belongs to this device. Save it without notifying the
+  // settings listeners, which would reconfigure unrelated services.
+  String? get lastPage =>
+      _isInitialized ? _preferences.getString(_lastPageKey) : null;
+
+  set lastPage(String page) {
+    if (!_isInitialized || page == lastPage) return;
+    unawaited(_preferences.setString(_lastPageKey, page));
+  }
+
+  bool get contentMaximized =>
+      _isInitialized && _preferences.getBool(_contentMaximizedKey) == true;
+
+  set contentMaximized(bool maximized) {
+    if (!_isInitialized || maximized == contentMaximized) return;
+    unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
+  }
+
   /// Whether a server instance lets AI assistants on this computer read the
   /// game, see `McpServer`. Off until the player turns it on.
   bool get mcpEnabled =>
@@ -1213,6 +1252,132 @@ class EdnaAppSettings with ChangeNotifier {
 
   set qmkLightsOff(final Set<String> groups) =>
       _saveList(_qmkLightsOffKey, groups);
+
+  /// Master switch for the Dark Mount.
+  bool get darkMount =>
+      _isInitialized && (_preferences.getBool(_darkMountKey) ?? false);
+
+  set darkMount(bool enabled) {
+    if (!_isInitialized || darkMount == enabled) return;
+    _save([_preferences.setBool(_darkMountKey, enabled)]);
+  }
+
+  /// Used only when Keyboard.GetLayout is unavailable.
+  DarkMountLayout get darkMountLayout {
+    final saved = _isInitialized
+        ? _preferences.getString(_darkMountLayoutKey)
+        : null;
+    return DarkMountLayout.values.asNameMap()[saved] ?? DarkMountLayout.us;
+  }
+
+  set darkMountLayout(DarkMountLayout layout) {
+    if (!_isInitialized || darkMountLayout == layout) return;
+    _save([_preferences.setString(_darkMountLayoutKey, layout.name)]);
+  }
+
+  /// The eight display keys require a separate opt-in.
+  bool get darkMountKeysOn =>
+      _isInitialized && (_preferences.getBool(_darkMountKeysOnKey) ?? false);
+
+  set darkMountKeysOn(final bool enabled) {
+    if (!_isInitialized || enabled == darkMountKeysOn) return;
+    _save([_preferences.setBool(_darkMountKeysOnKey, enabled)]);
+  }
+
+  // Reuse the immutable map across status updates and animation frames.
+  Map<int, int>? _darkMountColours;
+
+  Map<int, int> get darkMountColours {
+    if (!_isInitialized) return darkMountDefaultColours;
+    return _darkMountColours ??= Map.unmodifiable({
+      ...darkMountDefaultColours,
+      if (_readJson(_darkMountColoursKey)
+          case final Map<String, Object?> overrides)
+        for (final entry in overrides.entries)
+          if (int.tryParse(entry.key) case final int id
+              when id >= 0 && id < 4096)
+            if (entry.value case final int rgb when rgb >= 0 && rgb <= 0xffffff)
+              id: rgb,
+    });
+  }
+
+  void setDarkMountColour(int id, int rgb) {
+    if (!_isInitialized ||
+        id < 0 ||
+        id >= 4096 ||
+        rgb < 0 ||
+        rgb > 0xffffff ||
+        darkMountColours[id] == rgb) {
+      return;
+    }
+    final colours = _darkMountColours = Map.unmodifiable({
+      ...darkMountColours,
+      id: rgb,
+    });
+    _save([
+      _preferences.setString(
+        _darkMountColoursKey,
+        jsonEncode({
+          for (final entry in colours.entries)
+            if (entry.value != darkMountDefaultColours[entry.key])
+              '${entry.key}': entry.value,
+        }),
+      ),
+    ]);
+  }
+
+  void resetDarkMountColours() {
+    if (!_isInitialized) return;
+    _darkMountColours = darkMountDefaultColours;
+    _save([_preferences.remove(_darkMountColoursKey)]);
+  }
+
+  List<int> get darkMountPalette {
+    if (_readJson(_darkMountPaletteKey) case final List<Object?> stored) {
+      return stored
+          .whereType<int>()
+          .where((rgb) => rgb >= 0 && rgb <= 0xffffff)
+          .toSet()
+          .toList();
+    }
+    return darkMountDefaultPalette;
+  }
+
+  set darkMountPalette(List<int> colours) {
+    if (!_isInitialized) return;
+    _save([_preferences.setString(_darkMountPaletteKey, jsonEncode(colours))]);
+  }
+
+  /// What each display key of the Dark Mount shows, left to right, top row
+  /// first.
+  List<DisplayKeyFunction> get darkMountKeys {
+    final names = _isInitialized
+        ? _preferences.getStringList(_darkMountKeysKey)
+        : null;
+    const defaults = DisplayKeyFunction.defaults;
+    return [
+      for (var i = 0; i < defaults.length; i++)
+        names != null && i < names.length
+            ? DisplayKeyFunction.byName(names[i]) ?? DisplayKeyFunction.none
+            : defaults[i],
+    ];
+  }
+
+  void setDarkMountKey(final int key, final DisplayKeyFunction function) {
+    final keys = darkMountKeys;
+    if (!_isInitialized ||
+        key < 0 ||
+        key >= keys.length ||
+        keys[key] == function) {
+      return;
+    }
+    keys[key] = function;
+    _save([
+      _preferences.setStringList(_darkMountKeysKey, [
+        for (final f in keys) f.name,
+      ]),
+    ]);
+  }
 
   void setX52Mouse(final X52Mode mode, final bool enabled) {
     if (!_isInitialized || enabled == x52Mouse(mode)) return;

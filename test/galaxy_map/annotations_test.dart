@@ -52,6 +52,86 @@ void main() {
     );
   }
 
+  testWidgets(
+    'jump arrows pulse in place while waiting and move only with the ship',
+    (_) async {
+      final camera = OrbitCamera(
+        pose: (focus: a.position, azimuth: 0, elevation: 0, distance: 24),
+      );
+      addTearDown(camera.dispose);
+      var view = camera.view(size);
+      const target = GalaxySystem(name: 'Target', x: 36, y: 0, z: 48);
+      final jump = GalaxyJump(a, target, Duration.zero);
+      addTearDown(jump.dispose);
+      List<Rect> arrows({double? opacity}) {
+        final canvas = TestRecordingCanvas();
+        GalaxyJumpLine(view, jump).paint(canvas, size);
+        final draw = canvas.invocations
+            .singleWhere((call) => call.invocation.memberName == #drawPath)
+            .invocation;
+        final path = draw.positionalArguments.first as Path;
+        final paint = draw.positionalArguments.last as Paint;
+        expect(paint.style, PaintingStyle.fill);
+        if (opacity != null) expect(paint.color.a, closeTo(opacity, .005));
+        final bounds = [
+          for (final triangle in path.computeMetrics())
+            triangle.extractPath(0, triangle.length).getBounds(),
+        ];
+        // A triangle pointing right is wide at the left and narrow at the tip.
+        final corner = bounds.first.topLeft;
+        expect(path.contains(corner + const Offset(1, 1)), isTrue);
+        expect(path.contains(corner + const Offset(6.5, 1)), isFalse);
+        return bounds;
+      }
+
+      final initial = arrows(opacity: 1);
+      jump.value = const Duration(milliseconds: 500);
+      expect(arrows(opacity: .4), initial);
+      jump.value = const Duration(seconds: 1);
+      expect(arrows(opacity: 1), initial);
+      jump.value = const Duration(milliseconds: 4750);
+      expect(arrows(opacity: .7), initial);
+      jump.value = const Duration(seconds: 5);
+      expect(arrows(opacity: 1), initial);
+      expect(initial.first.size, const Size(7.5, 7.5));
+      expect(initial[1].left - initial[0].right, 2.5);
+
+      // The changing depth makes a fraction of the screen segment inaccurate.
+      for (final ms in [5050, 5500, 9000, 11000]) {
+        jump.value = Duration(milliseconds: ms);
+        final moved =
+            view.project(jump.position)!.dx - view.project(a.position)!.dx;
+        expect(
+          arrows(opacity: 1).first.left - initial.first.left,
+          closeTo(moved % 10, .001),
+        );
+      }
+
+      // Track an arrow near the centre as the origin passes behind the camera.
+      camera.centerOn(systemFocus(jump.position), animate: false, follow: true);
+      view = camera.view(size);
+      Rect nearShip() =>
+          arrows().firstWhere((r) => r.left > size.width / 2 + 15);
+      final tracked = nearShip();
+      expect(view.depth(a.position), isPositive);
+      for (final ms in [11500, 12750, 16500]) {
+        jump.value = Duration(milliseconds: ms);
+        camera.updateFollow(systemFocus(jump.position));
+        view = camera.view(size);
+        expect(nearShip().left, closeTo(tracked.left, .001));
+      }
+      expect(view.depth(a.position), isNegative);
+      jump.value = const Duration(milliseconds: 18500);
+      final arrived = arrows(opacity: 1);
+      jump.value = const Duration(seconds: 19);
+      expect(arrows(opacity: .4), arrived);
+      jump.value = const Duration(milliseconds: 19500);
+      expect(arrows(opacity: 1), arrived);
+      jump.value = const Duration(seconds: 20);
+      expect(arrows(opacity: .4), arrived);
+    },
+  );
+
   test('grid extent scales the radius without stretching the grid', () {
     final camera = OrbitCamera();
     addTearDown(camera.dispose);

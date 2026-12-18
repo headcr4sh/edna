@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:edna/input/action_emitter.dart';
+import 'package:edna/input/display_keys.dart';
 import 'package:edna/input/game_action.dart';
 import 'package:edna/input/input_bindings.dart';
 
@@ -157,6 +158,84 @@ void main() {
       await emitter.emit(GameAction.nightVision);
 
       expect(presses.keys, ['Key_N']);
+    });
+
+    test('never emits the base key of a combination', () async {
+      final presses = _KeyPressRecorder();
+      final bindings = await _bindings('''
+        <Supercruise>
+          <Primary Device="SaitekX52Pro" Key="Joy_8">
+            <Modifier Device="Mouse" Key="Mouse_1" />
+          </Primary>
+          <Secondary Device="Keyboard" Key="Key_J">
+            <Modifier Device="Keyboard" Key="Key_LeftShift" />
+          </Secondary>
+        </Supercruise>
+      ''');
+      addTearDown(bindings.dispose);
+      final emitter = LocalActionEmitter(bindings, pressKey: presses.press);
+      expect(emitter.bindingOf(GameAction.supercruise), isNull);
+      expect(DisplayKeyFunction.supercruise.assignment(bindings.preset), (
+        shortcut: (modifiers: 2, usage: 13),
+        label: 'Left Shift + J',
+      ));
+      await expectLater(
+        emitter.emit(GameAction.supercruise),
+        throwsA(isA<ActionException>()),
+      );
+      expect(presses.keys, isEmpty);
+
+      // Changing only the modifier must invalidate the cached preset.
+      final file = bindings.file;
+      file.writeAsStringSync(
+        file.readAsStringSync().replaceFirst(
+          '<Modifier Device="Keyboard" Key="Key_LeftShift" />',
+          '',
+        ),
+      );
+      await bindings.reload();
+      expect(DisplayKeyFunction.supercruise.assignment(bindings.preset), (
+        shortcut: (modifiers: 0, usage: 13),
+        label: 'J',
+      ));
+      await emitter.emit(GameAction.supercruise);
+      expect(presses.keys, ['Key_J']);
+    });
+
+    test('display keys pick the first usable keyboard binding only', () async {
+      final presses = _KeyPressRecorder();
+      final bindings = await _bindings('''
+        <LandingGearToggle>
+          <Primary Device="Mouse" Key="Mouse_2" />
+          <Secondary Device="{Keyboard}" Key="Key_G" />
+        </LandingGearToggle>
+        <NightVisionToggle>
+          <Primary Device="Keyboard" Key="Key_J">
+            <Modifier Device="Keyboard" Key="Key_LeftShift" />
+          </Primary>
+          <Secondary Device="Keyboard" Key="Key_N" />
+        </NightVisionToggle>
+        <ToggleFlightAssist>
+          <Primary Device="Mouse" Key="Mouse_1" />
+          <Secondary Device="Keyboard" Key="Key_Unsupported" />
+        </ToggleFlightAssist>
+      ''');
+      addTearDown(bindings.dispose);
+      final emitter = LocalActionEmitter(bindings, pressKey: presses.press);
+      expect(DisplayKeyFunction.landingGear.assignment(bindings.preset), (
+        shortcut: (modifiers: 0, usage: 10),
+        label: 'G',
+      ));
+      expect(DisplayKeyFunction.nightVision.assignment(bindings.preset), (
+        shortcut: (modifiers: 2, usage: 13),
+        label: 'Left Shift + J',
+      ));
+      expect(
+        DisplayKeyFunction.flightAssist.assignment(bindings.preset).shortcut,
+        isNull,
+      );
+      await emitter.emit(GameAction.landingGear);
+      expect(presses.keys, ['Mouse_2']);
     });
 
     test('knows which actions can be triggered', () async {

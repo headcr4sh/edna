@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:convert' show jsonEncode;
 import 'dart:io' show Directory, File;
 import 'dart:ui' show PointerDeviceKind;
@@ -5,6 +6,8 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
+import 'package:edna/exploration/hyperspace_leg.dart';
+import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
@@ -58,6 +61,7 @@ void main() {
   });
   _appBarInfo();
   _nearby();
+  _hyperspace();
   testWidgets('System Map follows the Galaxy selection until it is cleared', (
     tester,
   ) async {
@@ -1125,6 +1129,252 @@ void main() {
       [left],
       [right],
     ]);
+  });
+}
+
+void _hyperspace() {
+  const origin = GalaxySystem(name: 'Sol', address: 1, x: 0, y: 0, z: 0);
+  const destination = GalaxySystem(
+    name: 'Target',
+    address: 2,
+    x: 8,
+    y: 2,
+    z: 4,
+  );
+  const route = NavRoute(
+    stops: [
+      RouteStop(system: 'Sol', address: 1, x: 0, y: 0, z: 0),
+      RouteStop(system: 'Target', address: 2, x: 8, y: 2, z: 4),
+      RouteStop(system: 'Next', address: 3, x: 12, y: 3, z: 7),
+    ],
+  );
+  final start = DateTime.utc(2026, 12, 17, 12);
+
+  Future<void> show(
+    WidgetTester tester,
+    GalaxyStars catalogue, {
+    HyperspaceLeg? jump,
+    GalaxySystem current = origin,
+    NavRoute plotted = const NavRoute(),
+    Duration elapsed = Duration.zero,
+  }) => tester.pumpWidget(
+    MaterialApp(
+      home: GalaxyMapView(
+        current: current,
+        jump: jump,
+        route: plotted,
+        now: () => start.add(elapsed),
+        catalogue: catalogue,
+        surface: ({required frame, required onError}) =>
+            const SizedBox.expand(),
+      ),
+    ),
+  );
+  Finder line() => find.byWidgetPredicate(
+    (w) => w is CustomPaint && w.painter is GalaxyJumpLine,
+  );
+  OrbitCamera camera(WidgetTester tester) =>
+      tester.widget<GalaxyNavigation>(find.byType(GalaxyNavigation)).camera;
+
+  testWidgets('a hyperspace jump counts down, flies and awaits FSDJump', (
+    tester,
+  ) async {
+    final catalogue = GalaxyStars(
+      data: RemoteData(persist: false, direct: (_, _) async => {'rows': []}),
+    );
+    final tracker = HyperspaceTracker();
+    void event(String name, int seconds) {
+      tracker.apply(
+        PlayerJournalEventRecord.fromJson({
+          'event': name,
+          'timestamp': start.add(Duration(seconds: seconds)).toIso8601String(),
+          'StarSystem': 'Target',
+          'SystemAddress': 2,
+          'StarClass': 'K',
+          if (name == 'StartJump') 'JumpType': 'Hyperspace',
+          if (name == 'FSDJump') 'StarPos': [8, 2, 4],
+        }),
+        (jump) =>
+            HyperspaceLeg.fromJournal(jump, current: origin, route: route),
+      );
+    }
+
+    await show(tester, catalogue, plotted: route);
+    final pose = camera(tester).pose;
+    final before = _annotations(tester).playerMarker;
+    event('StartJump', 0);
+    await show(tester, catalogue, plotted: route, jump: tracker.jump);
+    await tester.pump();
+    expect(line(), findsOneWidget);
+    final flight = _annotations(tester).jump!;
+    await tester.pump(const Duration(seconds: 5));
+    expect(flight.position, origin.position);
+    expect(_annotations(tester).playerMarker, before);
+    // A client state refresh and a cleared route must not restart the jump.
+    await show(
+      tester,
+      catalogue,
+      jump: HyperspaceLeg.tryFromJson(tracker.jump!.toJson()),
+    );
+    await tester.pump(const Duration(milliseconds: 6750));
+    expect(flight.position, (x: 4.0, y: 1.0, z: 2.0));
+    final annotations = _annotations(tester);
+    final marker = tester.widget<GalaxyPositionMarker>(
+      find.byKey(const ValueKey('galaxy-player-marker')),
+    );
+    expect(marker.center, annotations.view.project(flight.position));
+    expect(annotations.current, origin);
+    expect(camera(tester).pose, pose);
+    expect(
+      annotations
+          .systemAt(annotations.view.project(destination.position)!)
+          ?.address,
+      2,
+    );
+
+    await tester.tap(find.byTooltip('Current Position'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final orbit = camera(tester);
+    expect(orbit.focus, systemFocus(flight.position));
+    orbit.rotate(.2, .1);
+    orbit.zoom(2, annotations.view.size, animate: true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(orbit.focus, systemFocus(flight.position));
+    expect(orbit.distance, pose.distance * 2);
+    await tester.pump(const Duration(seconds: 5));
+    expect(flight.progress, lessThan(1));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(flight.position, destination.position);
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(flight.value, const Duration(seconds: 20));
+    expect(flight.position, destination.position);
+    expect(orbit.focus, systemFocus(destination.position));
+    expect(line(), findsOneWidget);
+    event('FSDJump', 20);
+    await show(tester, catalogue, current: destination, jump: tracker.jump);
+    expect(line(), findsNothing);
+    expect(orbit.following, isTrue);
+    expect(orbit.centering, isFalse);
+    expect(_annotations(tester).current, destination);
+  });
+
+  testWidgets(
+    'direct jump resolves once, joins mid-flight and respects manual pan',
+    (tester) async {
+      const address = '19919648686512641';
+      final leg = HyperspaceLeg.tryFromJson({
+        'startedAt': start.toIso8601String(),
+        'destination': 'Target',
+        'destinationAddress': address,
+      })!;
+      var reads = 0;
+      final catalogue = GalaxyStars(
+        data: RemoteData(
+          persist: false,
+          direct: (_, params) async {
+            if (!params.containsKey('addresses')) return {'rows': []};
+            reads++;
+            expect(params['addresses'], [address]);
+            return [
+              [address, 'Target', 8, 2, 4, 'K'],
+            ];
+          },
+        ),
+      );
+      await show(
+        tester,
+        catalogue,
+        jump: leg,
+        elapsed: const Duration(milliseconds: 11750),
+      );
+      await tester.pump();
+      expect(_annotations(tester).jump!.progress, .5);
+      await tester.tap(find.byTooltip('Current Position'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final orbit = camera(tester);
+      expect(orbit.following, isTrue);
+      orbit.move(1, 0, 0);
+      final moved = orbit.pose;
+      await show(tester, catalogue, jump: leg);
+      await tester.pump(const Duration(seconds: 1));
+      expect(orbit.pose, moved);
+      expect(reads, 1);
+      await show(tester, catalogue, current: destination);
+      expect(line(), findsNothing);
+      expect(orbit.pose, moved);
+    },
+  );
+
+  testWidgets('cancelled jump ignores a late catalogue response', (
+    tester,
+  ) async {
+    final result = Completer<List<Object?>>();
+    final catalogue = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async {
+          if (params.containsKey('addresses')) return result.future;
+          return {'rows': []};
+        },
+      ),
+    );
+    final leg = HyperspaceLeg(
+      startedAt: start,
+      destination: 'Target',
+      destinationAddress: 2,
+    );
+    await show(tester, catalogue, jump: leg);
+    await show(tester, catalogue);
+    result.complete([
+      [2, 'Target', 8, 2, 4, 'K'],
+    ]);
+    await tester.pump();
+    expect(line(), findsNothing);
+    expect(_annotations(tester).jump, isNull);
+  });
+
+  testWidgets('late route data joins the countdown and early arrival wins', (
+    tester,
+  ) async {
+    final catalogue = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async {
+          if (params.containsKey('addresses')) return [];
+          return {'rows': []};
+        },
+      ),
+    );
+    final leg = HyperspaceLeg(
+      startedAt: start,
+      destination: 'Target',
+      destinationAddress: 2,
+    );
+    await show(tester, catalogue, jump: leg);
+    await tester.pump();
+    expect(line(), findsNothing);
+    await tester.tap(find.byTooltip('Current Position'));
+    await tester.pump();
+    await show(
+      tester,
+      catalogue,
+      jump: leg,
+      plotted: route,
+      elapsed: const Duration(seconds: 4),
+    );
+    await tester.pump();
+    expect(line(), findsOneWidget);
+    final orbit = camera(tester);
+    await tester.pump(const Duration(seconds: 3));
+    expect(orbit.focus, systemFocus(_annotations(tester).jump!.position));
+    expect(orbit.focus, isNot(systemFocus(origin.position)));
+    await show(tester, catalogue, current: destination);
+    expect(line(), findsNothing);
+    expect(orbit.focus, systemFocus(destination.position));
+    expect(orbit.centering, isFalse);
   });
 }
 

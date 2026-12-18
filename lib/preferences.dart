@@ -52,6 +52,13 @@ Future<Preferences> _open() async {
                 cacheOptions: const SharedPreferencesWithCacheOptions(),
               ),
             ));
+  // Only carry over consent when both previous controls were enabled.
+  if (preferences.getBool('hardware.darkMount') == null &&
+      preferences.getBool('hardware.darkMountKeysOn') == true &&
+      preferences.getBool('hardware.lampArray') == true &&
+      (preferences.getStringList('hardware.lampArrayOff') ?? []).isEmpty) {
+    await preferences.setBool('hardware.darkMount', true);
+  }
   for (final key in preferences.keys.toList()) {
     if (!isPreferenceKey(key)) await preferences.remove(key);
   }

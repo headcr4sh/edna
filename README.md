@@ -136,6 +136,19 @@ each light group (backlight, underglow, RGB or LED matrix) on its own
 [doc/qmk-via.md](doc/qmk-via.md)). Nothing is saved on the keyboard: it gets
 its own lighting back when E.D.N.A. lets it go.
 
+The edges of the be quiet! Dark Mount and its numpad pulse blue in
+hyperspace and red in danger. The keys keep their colours.
+Assign colours to individual key and edge LEDs on the
+keyboard diagram. Your layout returns after effects and remains on the
+keyboard when E.D.N.A. closes.
+On Linux, enable **Key assignments** in **Preferences > Hardware > be quiet!**
+to assign game actions to the eight display keys above the numpad in the
+diagram. Assign a key in the game's controls, optionally combined with
+Shift, Ctrl, Alt or Win. The keyboard sends the shortcut directly and
+keeps the assignment after E.D.N.A. closes.
+See the [Dark Mount guide](doc/bequiet-dark-mount.md).
+Tested with simulated devices.
+
 Screenshot conversion needs write access to the game's pictures folder. For a Flatpak with a custom Steam library, grant access to just that directory using a [Flatpak filesystem override](https://docs.flatpak.org/en/latest/sandbox-permissions.html#filesystem-access). Replace `/path/to/SteamLibrary` with the library containing the Proton prefix and restart EDNA.
 
 ```sh

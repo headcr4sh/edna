@@ -1,7 +1,7 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'package:edna/debug/app_log.dart' as app;
 import 'dart:io' show File, FileSystemEvent, FileSystemException;
-import 'package:material_ui/material_ui.dart' show ChangeNotifier;
+import 'package:flutter/foundation.dart' show ChangeNotifier, listEquals;
 import 'package:path/path.dart' as path;
 import 'package:xml/xml.dart'
     show XmlElement, XmlException, XmlStringExtension, XmlDocument;
@@ -38,9 +38,13 @@ int _mapHash<K extends Object, V extends Object>(final Map<K, V> map) =>
 /// button, ...) an [InputAction] can be bound to.
 class InputBinding {
   /// The binding of a control which is not bound to anything.
-  const InputBinding.unbound() : device = noInputDevice, key = '';
+  const InputBinding.unbound() : this();
 
-  const InputBinding({this.device = noInputDevice, this.key = ''});
+  const InputBinding({
+    this.device = noInputDevice,
+    this.key = '',
+    this.modifiers = const [],
+  });
 
   /// Creates a binding from an XML element which carries the `Device` and
   /// `Key` attributes (`<Primary Device="Keyboard" Key="Key_A" />`).
@@ -54,6 +58,11 @@ class InputBinding {
     return InputBinding(
       device: element.getAttribute('Device') ?? noInputDevice,
       key: element.getAttribute('Key') ?? '',
+      modifiers: List.unmodifiable(
+        element.childElements
+            .where((child) => child.localName == 'Modifier')
+            .map(InputBinding.fromXmlElement),
+      ),
     );
   }
 
@@ -65,15 +74,44 @@ class InputBinding {
   /// `Mouse_1` or `Joy_Pov0_Down`. Empty for unbound controls.
   final String key;
 
+  /// Inputs which must be held while pressing [key]. These can be on
+  /// different devices, for example a mouse button and a joystick.
+  final List<InputBinding> modifiers;
+
+  /// Elite Dangerous sometimes encloses device names in braces.
+  String get deviceName => device.replaceAll(_deviceBraces, '').toLowerCase();
+  static final _deviceBraces = RegExp('[{}]');
+
+  bool get isKeyboard => deviceName == 'keyboard';
+
+  /// The in-game key name, with any modifiers, for controls and menus.
+  String get label {
+    final name = key.startsWith('Key_') ? key.substring(4) : key;
+    final words = name.split(RegExp('(?<=[a-z0-9])(?=[A-Z])|_'));
+    return [
+      for (final modifier in modifiers) modifier.label,
+      words
+          .map(
+            (word) => word.isEmpty
+                ? word
+                : word[0].toUpperCase() + word.substring(1).toLowerCase(),
+          )
+          .join(' '),
+    ].join(' + ');
+  }
+
   /// `true` if this binding points to an actual device input.
   bool get isBound => device != noInputDevice && key.isNotEmpty;
 
   @override
   bool operator ==(final Object other) =>
-      other is InputBinding && other.device == device && other.key == key;
+      other is InputBinding &&
+      other.device == device &&
+      other.key == key &&
+      listEquals(other.modifiers, modifiers);
 
   @override
-  int get hashCode => Object.hash(device, key);
+  int get hashCode => Object.hash(device, key, Object.hashAll(modifiers));
 
   @override
   String toString() => isBound ? '$device:$key' : 'unbound';
