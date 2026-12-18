@@ -3,6 +3,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/camera/gallery.dart' show readThumbnail;
 import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
+import 'package:edna/galaxy_map/service_search.dart' show isColonySearch;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/network/response_cache.dart'
@@ -13,8 +14,11 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 typedef DataFetcher =
     Future<Object?> Function(DataKind kind, Map<String, Object?> params);
 
-/// How long an answer of [kind] is believed.
-Duration dataTtl(final DataKind kind) => switch (kind) {
+/// How long an answer of [kind] for [params] is believed.
+Duration dataTtl(
+  final DataKind kind, [
+  final Map<String, Object?> params = const {},
+]) => switch (kind) {
   DataKind.galnet => const Duration(minutes: 15),
   DataKind.edsmSearch => const Duration(days: 1),
   DataKind.edsmSystem => const Duration(days: 7),
@@ -28,6 +32,9 @@ Duration dataTtl(final DataKind kind) => switch (kind) {
   DataKind.intraSearch => const Duration(hours: 1),
   // Markets and services change slowly; stations come and go with the BGS.
   DataKind.spanshStations => const Duration(minutes: 30),
+  // Colonies are founded over days and weeks, and the map asks for them
+  // wherever it rests: a new one may be missing for a week.
+  DataKind.spanshSystems when isColonySearch(params) => const Duration(days: 7),
   DataKind.spanshSystems => const Duration(days: 1),
   // The same plot is rarely wanted twice; do not keep it for long.
   DataKind.spanshRoute => const Duration(hours: 6),
@@ -130,7 +137,7 @@ class RemoteData {
     final DataKind kind,
     final Map<String, Object?> params,
   ) async {
-    final ttl = dataTtl(kind);
+    final ttl = dataTtl(kind, params);
     if (ttl == Duration.zero) return _fetch(kind, params);
     final fresh = await _read(key, ttl);
     if (fresh != null) {

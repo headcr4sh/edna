@@ -161,13 +161,16 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
     shrinkWrap: true,
     padding: const EdgeInsets.symmetric(vertical: 4),
     children: [
-      for (final layer in MapLayer.values) ...[
-        if (layer == MapLayer.carrier)
-          _section('${tr('My fleet')} · ${tr('Last known position')}'),
-        if (layer == MapLayer.ruins) _section(tr('Xenology')),
-        if (layer == MapLayer.giants) _section('Galactic Exploration Catalog'),
-        _row(layer),
-      ],
+      for (final layer in MapLayer.values)
+        if (layer != MapLayer.colonies || widget.layers.coloniesAllowed) ...[
+          if (layer == MapLayer.carrier)
+            _section('${tr('My fleet')} · ${tr('Last known position')}'),
+          if (layer == MapLayer.ruins) _section(tr('Xenology')),
+          if (layer == MapLayer.giants)
+            _section('Galactic Exploration Catalog'),
+          if (layer == MapLayer.colonies) _section(tr('Colonisation')),
+          _row(layer),
+        ],
     ],
   );
 
@@ -177,6 +180,21 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
       tr(
         'Illustrations at GEC and GMP reference systems. Shapes, colours and sizes are estimated from descriptions and nebula types.',
       ),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  );
+
+  Widget _colonyNote() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+    child: Text(
+      [
+        tr(
+          'The {count} colonies nearest to you and to where the map rests, as Spansh knows them. Systems that were populated before colonisation are not included.',
+          {'count': MapLayers.colonyCount},
+        ),
+        if (widget.layers.coloniesError case final error?)
+          tr('Spansh could not be reached: {error}', {'error': '$error'}),
+      ].join('\n\n'),
       style: Theme.of(context).textTheme.bodySmall,
     ),
   );
@@ -280,7 +298,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
           });
     }
     final matches = _matches;
-    final note = category == MapLayer.volumes;
+    final note = category == MapLayer.volumes || category == MapLayer.colonies;
     final headerCount = (note ? 1 : 0) + (search ? 1 : 0);
     final empty = matches.isEmpty && !widget.layers.needsLoad;
     return ListView.builder(
@@ -290,7 +308,11 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: matches.length + headerCount + (empty ? 1 : 0),
       itemBuilder: (context, index) {
-        if (note && index == 0) return _illustrationNote();
+        if (note && index == 0) {
+          return category == MapLayer.colonies
+              ? _colonyNote()
+              : _illustrationNote();
+        }
         if (index < headerCount) {
           return Padding(
             padding: const EdgeInsets.all(8),

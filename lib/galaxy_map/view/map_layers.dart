@@ -1,12 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/landmarks.dart';
+import 'package:edna/galaxy_map/service_search.dart';
+import 'package:edna/galaxy_map/view/camera.dart' show GalaxyPoint;
 import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
+import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,7 +33,8 @@ enum MapLayer {
   outposts(Icons.hub_outlined, 0xffffb398),
   stellar(Icons.light_mode_outlined, 0xffffedaa),
   planetary(Icons.public, 0xff7ddedf),
-  sights(Icons.camera_alt_outlined, 0xfffba6bf);
+  sights(Icons.camera_alt_outlined, 0xfffba6bf),
+  colonies(Icons.flag_outlined, 0xffff7a7a);
 
   const MapLayer(this.glyph, this._rgb);
   final IconData? glyph;
@@ -44,7 +50,8 @@ enum MapLayer {
 
   bool get fleet => this == ships || this == carrier;
   bool get hasPlaces => this != route && this != history && this != regions;
-  bool get community => hasPlaces && !fleet && this != volumes;
+  bool get community =>
+      hasPlaces && !fleet && this != volumes && this != colonies;
 
   String get label => switch (this) {
     route => tr('Nav Route'),
@@ -64,6 +71,7 @@ enum MapLayer {
     sights => tr('Sights and scenery'),
     stellar => tr('Stellar features'),
     planetary => tr('Planetary features'),
+    colonies => tr('Colonies'),
   };
 }
 
@@ -105,6 +113,11 @@ final class MapMarker {
 
 /// Holds resolved addresses for this map. Camera movement never queries them.
 final class MapLayers {
+  MapLayers([this._search]);
+
+  /// How many colonies one question to Spansh asks for.
+  static const colonyCount = 100;
+
   Set<MapLayer> enabled = {
     MapLayer.route,
     MapLayer.volumes,
@@ -133,10 +146,76 @@ final class MapLayers {
       listings[MapLayer.carrier]?.map((p) => p.departure).nonNulls.firstOrNull;
   bool failed = false;
 
+  /// Where the colonies are wanted: around the commander and where the
+  /// camera rests. See [lookForColonies].
+  GalaxyPoint? commander;
+
+  /// Whether the player lets the server ask Spansh for colonies, see
+  /// `EdnaAppSettings.spanshColonies`. Without, the layer is not offered.
+  bool coloniesAllowed = false;
+  bool get showColonies =>
+      coloniesAllowed && enabled.contains(MapLayer.colonies);
+  GalaxyPoint? _looking;
+  final ServiceSearch? _search;
+
+  /// The answers of Spansh, the latest last. Each knows every colony within
+  /// [radius] of [at], so points well inside need no new question.
+  final List<({GalaxyPoint at, double radius, List<ServiceResult> colonies})>
+  _colonyAnswers = [];
+
+  /// How many answers are kept, the oldest are forgotten.
+  static const colonyAnswers = 8;
+
+  /// When Spansh was last asked for colonies, see [colonyInterval].
+  DateTime? coloniesAskedAt;
+
+  /// The camera asks no more often than this: in the bubble, the 100 nearest
+  /// colonies reach only some 30 ly.
+  static const colonyInterval = Duration(seconds: 10);
+
+  /// Look for colonies around [at], where the camera came to rest.
+  void lookForColonies(final GalaxyPoint at) => _looking = at;
+
+  /// Why the last question for colonies found no answer, neither from
+  /// Spansh nor from the cache; `null` once one was answered.
+  Object? coloniesError;
+
+  /// The points asked about in vain, and when: not asked again for
+  /// [colonyRetry], so that the other points and layers still load.
+  final Map<GalaxyPoint, DateTime> _colonyMisses = {};
+  static const colonyRetry = Duration(minutes: 1);
+
+  /// Rounded, so that coming back finds the cached answer.
+  static GalaxyPoint _grid(final GalaxyPoint p) => (
+    x: (p.x / 10).round() * 10.0,
+    y: (p.y / 10).round() * 10.0,
+    z: (p.z / 10).round() * 10.0,
+  );
+
+  Iterable<GalaxyPoint> get _uncoveredColonies sync* {
+    if (!showColonies) return;
+    final now = DateTime.now();
+    _colonyMisses.removeWhere((_, at) => now.difference(at) >= colonyRetry);
+    for (final point in [?commander, ?_looking]) {
+      final at = _grid(point);
+      if (_colonyMisses.containsKey(at)) continue;
+      // Within half the radius, at least the nearest half is known.
+      if (!_colonyAnswers.any((a) => _distance(a.at, at) <= a.radius / 2)) {
+        yield at;
+      }
+    }
+  }
+
+  static double _distance(final GalaxyPoint a, final GalaxyPoint b) {
+    final (dx, dy, dz) = (a.x - b.x, a.y - b.y, a.z - b.z);
+    return math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
   bool get needsLoad =>
       (enabled.contains(MapLayer.regions) && _regions == null) ||
       (_showVolumes && _atlas == null) ||
       (_needsCatalogue && _catalogue == null) ||
+      _uncoveredColonies.isNotEmpty ||
       (_dirty.isNotEmpty && enabled.any((l) => l.hasPlaces)) ||
       _lookupDestination;
 
@@ -211,6 +290,37 @@ final class MapLayers {
         track(entry.reference);
       }
     }
+    // Last, so that Spansh failing leaves the other layers loaded.
+    // One at a time: an answer for the commander may cover the camera too.
+    // A failure is shown with the layer, not as a failure of all layers.
+    for (
+      var at = _uncoveredColonies.firstOrNull;
+      at != null;
+      at = _uncoveredColonies.firstOrNull
+    ) {
+      coloniesAskedAt = DateTime.now();
+      final List<ServiceResult> colonies;
+      try {
+        // An outdated answer is taken when Spansh cannot be reached, see
+        // `RemoteData.get`; this fails only when there is none either.
+        colonies = await (_search ?? ServiceSearch()).find(
+          ServiceQuery.around(ServiceKind.colony, at, size: colonyCount),
+        );
+      } on Object catch (error) {
+        _colonyMisses[at] = DateTime.now();
+        coloniesError = error;
+        continue;
+      }
+      coloniesError = null;
+      _colonyAnswers.add((
+        at: at,
+        radius: colonies.length < colonyCount
+            ? double.infinity
+            : colonies.last.distanceLy,
+        colonies: colonies,
+      ));
+      if (_colonyAnswers.length > colonyAnswers) _colonyAnswers.removeAt(0);
+    }
   }
 
   /// Rebuild only on changes to the enabled layers, fleet or data.
@@ -238,10 +348,13 @@ final class MapLayers {
       String? address, {
       int? gecId,
       DateTime? departure,
+      GalaxySystem? at,
     }) {
-      final star = departure != null && address == null
-          ? _namedDestination
-          : _stars[address];
+      final star =
+          at ??
+          (departure != null && address == null
+              ? _namedDestination
+              : _stars[address]);
       final place = (
         layer: layer,
         title: title,
@@ -320,6 +433,28 @@ final class MapLayers {
           system.name,
           system.addressKey,
           gecId: entry.gecId,
+        );
+      }
+    }
+    if (showColonies) {
+      final colonies = {
+        for (final answer in _colonyAnswers)
+          for (final colony in answer.colonies) colony.system: colony,
+      };
+      for (final colony in colonies.values) {
+        final at = colony.location;
+        add(
+          MapLayer.colonies,
+          [
+            ?colony.faction,
+            if (colony.population != null)
+              tr('{count} inhabitants', {
+                'count': formatNumber(colony.population!),
+              }),
+          ].join(' · '),
+          colony.system,
+          at?.addressKey,
+          at: at,
         );
       }
     }

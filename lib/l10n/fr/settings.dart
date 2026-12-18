@@ -319,6 +319,13 @@ const Map<String, String> frSettings = {
   'Star catalogue': 'Catalogue d’étoiles',
   'The Spansh file has changed or cannot be resumed. Start a new download.':
       'Le fichier Spansh a changé ou la reprise est impossible. Relancez le téléchargement.',
+  'Ask Spansh about colonies': 'Demander les colonies à Spansh',
+  'Offers the Colonies layer of the Galaxy Map and colonies in '
+          '"Find nearest…". E.D.N.A. sends Spansh a position and nothing '
+          'about you, for the 100 colonies nearest to you and to where '
+          'the map rests, at most every 10 seconds; answers are kept for '
+          'a day. Off until you switch it on.':
+      'Propose le calque Colonies de la carte de la galaxie et les colonies dans « Trouver le plus proche… ». E.D.N.A. envoie à Spansh une position et rien sur vous, pour les 100 colonies les plus proches de vous et de l\'endroit où la carte s\'arrête, au plus toutes les 10 secondes ; les réponses sont gardées un jour. Désactivé tant que vous ne l\'activez pas.',
   'Spansh provides system positions and main star types for the '
           'Galaxy Map. The local catalogue lets you search offline.':
       'Spansh fournit les positions des systèmes et les types des étoiles '

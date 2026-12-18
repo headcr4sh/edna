@@ -71,6 +71,7 @@ const _eddnSendDataSinceKey = 'eddn.sendDataSince';
 const _eddnQueueKey = 'eddn.queue';
 const _mcpEnabledKey = 'mcp.enabled';
 const _edcasFetchDataKey = 'edcas.fetchData';
+const _spanshColoniesKey = 'spansh.colonies';
 const _edastroFetchDataKey = 'edastro.fetchData';
 const _edastroSendDataKey = 'edastro.sendData';
 const _edastroSentUntilKey = 'edastro.sentUntil';
@@ -141,6 +142,7 @@ const settingsPreferenceKeys = {
   _eddnQueueKey,
   _mcpEnabledKey,
   _edcasFetchDataKey,
+  _spanshColoniesKey,
   _edastroFetchDataKey,
   _edastroSendDataKey,
   _edastroSentUntilKey,
@@ -862,6 +864,18 @@ class EdnaAppSettings with ChangeNotifier {
   void renewMcpToken() {
     if (!_isInitialized) return;
     _secret(_mcpTokenKey, generateWebToken());
+  }
+
+  /// Whether a server instance may ask Spansh for colonised systems, see
+  /// `doc/spansh.md`. Off until the player turns it on: the Colonies layer
+  /// of the Galaxy Map asks again wherever the map comes to rest.
+  bool get spanshColonies => _isInitialized
+      ? _preferences.getBool(_spanshColoniesKey) ?? false
+      : false;
+
+  set spanshColonies(final bool enabled) {
+    if (!_isInitialized) return;
+    _save([_preferences.setBool(_spanshColoniesKey, enabled)]);
   }
 
   /// Whether a server instance may ask EDCAS about the systems the player

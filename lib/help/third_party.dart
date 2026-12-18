@@ -393,8 +393,9 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API, nightly dumps and outfitting data',
     url: 'https://www.edsm.net',
   ),
-  // Route plotting (neutron, galaxy), the nearest services and the best
-  // prices nearby, see DataKind.spanshRoute, spanshStations, spanshSystems.
+  // Route plotting (neutron, galaxy), the nearest services, colonies and the
+  // best prices nearby, see DataKind.spanshRoute, spanshStations,
+  // spanshSystems.
   ThirdPartyCredit(
     name: 'Spansh',
     author: 'spansh.co.uk',
