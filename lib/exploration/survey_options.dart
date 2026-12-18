@@ -3,6 +3,8 @@ import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/galaxy_map/spansh_star_class.dart';
 import 'package:edna/system_map/system_body.dart' show starClassName;
 
+enum SurveySort { name, route, value }
+
 /// Independent reasons to include a body in Interesting bodies.
 enum BodyInterest {
   earthLike,
@@ -110,6 +112,7 @@ extension CuriosityThreshold on CuriosityKind {
 /// Local display preferences. Only deviations from the defaults are saved.
 final class SurveyOptions {
   const SurveyOptions({
+    this.sort = SurveySort.name,
     this.interests = const {},
     this.starTypes = const {},
     this.disabledGeo = const {},
@@ -118,6 +121,7 @@ final class SurveyOptions {
     this.curiosities = const CuriosityOptions(),
   });
 
+  final SurveySort sort;
   final Map<BodyInterest, bool> interests;
   final Map<StarInterest, bool> starTypes;
   final Set<GeoFeature> disabledGeo;
@@ -147,6 +151,7 @@ final class SurveyOptions {
   }
 
   SurveyOptions _copyWith({
+    SurveySort? sort,
     Map<BodyInterest, bool>? interests,
     Map<StarInterest, bool>? starTypes,
     Set<GeoFeature>? disabledGeo,
@@ -154,6 +159,7 @@ final class SurveyOptions {
     int? minimumBioValue,
     CuriosityOptions? curiosities,
   }) => SurveyOptions(
+    sort: sort ?? this.sort,
     interests: interests ?? this.interests,
     starTypes: starTypes ?? this.starTypes,
     disabledGeo: disabledGeo ?? this.disabledGeo,
@@ -161,6 +167,8 @@ final class SurveyOptions {
     minimumBioValue: minimumBioValue ?? this.minimumBioValue,
     curiosities: curiosities ?? this.curiosities,
   );
+
+  SurveyOptions withSort(SurveySort value) => _copyWith(sort: value);
 
   SurveyOptions withInterest(BodyInterest reason, bool enabled) =>
       _copyWith(interests: {...interests, reason: enabled});
@@ -206,6 +214,7 @@ final class SurveyOptions {
           entry.key.name: entry.value,
     };
     return {
+      if (sort != SurveySort.name) 'sort': sort.name,
       for (final entry in interests.entries)
         if (entry.value != entry.key.initiallyEnabled)
           entry.key.name: entry.value,
@@ -230,6 +239,7 @@ final class SurveyOptions {
     final stars = source['starTypes'];
     final disabledGeo = source['disabledGeo'];
     return SurveyOptions(
+      sort: SurveySort.values.asNameMap()[source['sort']] ?? SurveySort.name,
       interests: {
         for (final reason in BodyInterest.values)
           if (source[reason.name] case final bool enabled) reason: enabled,

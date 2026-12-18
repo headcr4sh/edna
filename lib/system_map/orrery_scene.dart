@@ -82,6 +82,7 @@ final class OrreryScene extends CustomPainter {
     this.selected,
     Offset? pointer, {
     this.markers = const BodyMarkers(),
+    this.flightRoute = const [],
     this.focused,
     this.listHover,
     this.selectedRing,
@@ -191,6 +192,7 @@ final class OrreryScene extends CustomPainter {
 
   final ViewProjection view;
   final BodyMarkers markers;
+  final List<SystemBody> flightRoute;
   double get _focalPixels => view.size.height * view.focalLength / 2;
   final String system;
   final Map<SystemBody, DiagramBody> diagram;
@@ -298,6 +300,7 @@ final class OrreryScene extends CustomPainter {
     for (final entry in _paths.entries) {
       if (_active(entry.key)) _drawPath(canvas, entry.key, entry.value.path);
     }
+    if (flightRoute.length > 1 && orbitOpacity > 0) _drawRoute(canvas);
     for (final rings in _ringsOnly) {
       final filter = diagram[rings.node.body]?.dimmed == true
           ? dimBodyColors
@@ -325,6 +328,33 @@ final class OrreryScene extends CustomPainter {
       canvas.restore();
     }
     canvas.restore();
+  }
+
+  // Use the current projection, including the simulation clock and any
+  // moving camera anchor. Never join stops across missing positions.
+  void _drawRoute(Canvas canvas) {
+    final points = {for (final e in positions.entries) e.key.body: e.value};
+    final pen = Paint()
+      ..color = const Color(0xFFFFB61F).withValues(alpha: .92 * orbitOpacity)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2;
+    for (var i = 1; i < flightRoute.length; i++) {
+      final a = points[flightRoute[i - 1]], b = points[flightRoute[i]];
+      if (a == null || b == null) continue;
+      final segment = view.projectSegment(a, b);
+      if (segment == null) continue;
+      final (from, to) = segment;
+      canvas.drawLine(from, to, pen);
+      final delta = to - from;
+      if (delta.distance < 30) continue;
+      final direction = delta / delta.distance;
+      final side = Offset(-direction.dy, direction.dx) * 4;
+      final middle = (from + to) / 2;
+      final tip = middle + direction * 4;
+      final back = middle - direction * 3;
+      canvas.drawLine(back + side, tip, pen);
+      canvas.drawLine(back - side, tip, pen);
+    }
   }
 
   void _drawPath(Canvas canvas, OrreryNode node, Path path) {

@@ -165,6 +165,11 @@ const Map<String, String> frSurvey = {
   'Water world': 'Monde aquatique',
   'Ammonia world': 'Monde d’ammoniac',
   'Interesting bodies': 'Corps intéressants',
+  'Sort by name': 'Trier par nom',
+  'Sort by flight route': 'Trier par itinéraire de vol',
+  'Sort by flight route (approximate for large lists)':
+      'Trier par itinéraire de vol (approximatif pour les longues listes)',
+  'Sort by estimated value': 'Trier par valeur estimée',
   'Predicted from body data': 'Prédictions d’après les données du corps',
   'Biological signals': 'Signaux biologiques',
   'Geological signals': 'Signaux géologiques',

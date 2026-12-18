@@ -34,6 +34,7 @@ class SystemOrbits extends StatefulWidget {
     required this.system,
     required this.bodies,
     this.markers = const BodyMarkers(),
+    this.flightRoute = const [],
     this.address,
     this.bodyCount,
     this.orrery = false,
@@ -65,6 +66,7 @@ class SystemOrbits extends StatefulWidget {
   /// The bodies and barycentres used to build the orbital hierarchy.
   final Iterable<SystemBody> bodies;
   final BodyMarkers markers;
+  final List<SystemBody> flightRoute;
 
   /// Confirmed system body count, if reported by the discovery scanner or EDSM.
   final int? bodyCount;
@@ -317,6 +319,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
             return OrreryView(
               map: map,
               markers: widget.markers,
+              flightRoute: widget.flightRoute,
               focusRequest: widget.focusRequest,
               padding: widget.padding,
               controlsPadding: widget.controlsPadding,
