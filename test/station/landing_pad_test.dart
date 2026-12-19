@@ -71,6 +71,26 @@ void main() {
       expect(tracker.apply(_ev('Docked')), isFalse);
     });
 
+    test('tracks the docking computer only while a pad is assigned', () {
+      final tracker = DockingTracker();
+      final computer = _ev('Music', {'MusicTrack': 'DockingComputer'});
+      expect(tracker.apply(computer), isFalse);
+
+      tracker.apply(_ev('DockingGranted', {'LandingPad': 2}));
+      expect(tracker.autodocking, isFalse);
+      expect(tracker.apply(computer), isTrue);
+      expect(tracker.autodocking, isTrue);
+      expect(tracker.apply(computer), isFalse);
+      expect(tracker.apply(_ev('Music', {'MusicTrack': 'GalaxyMap'})), isFalse);
+      expect(tracker.autodocking, isTrue);
+      expect(tracker.apply(_ev('Music', {'MusicTrack': 'NoTrack'})), isTrue);
+      expect(tracker.autodocking, isFalse);
+
+      tracker.apply(computer);
+      expect(tracker.apply(_ev('DockingCancelled')), isTrue);
+      expect(tracker.autodocking, isFalse);
+    });
+
     test('forgets the pad when the docking ends otherwise', () {
       for (final end in [
         'DockingCancelled',
@@ -140,17 +160,17 @@ void main() {
 
     test('counts the ten minutes down, right aligned', () {
       expect(at(Duration.zero, gear: true), [
-        '> DOCKING    600',
+        '> DOCKING  10:00',
         'Pad #28   [R←→G]',
         "1 o'clock mid",
       ]);
       expect(
         at(const Duration(seconds: 591), gear: true)[0],
-        '> DOCKING      9',
+        '> DOCKING  00:09',
       );
       expect(
         at(const Duration(minutes: 12), gear: true)[0],
-        '> DOCKING      0',
+        '> DOCKING  00:00',
       );
     });
 
@@ -158,7 +178,7 @@ void main() {
       expect(at(Duration.zero, gear: false)[0], '!LANDING GEAR!');
       expect(
         at(const Duration(seconds: 1), gear: false)[0],
-        '> DOCKING    599',
+        '> DOCKING  09:59',
       );
       expect(at(const Duration(seconds: 2), gear: false)[0], '!LANDING GEAR!');
     });
@@ -176,7 +196,7 @@ void main() {
           landingGearDown: true,
           now: granted,
         ),
-        ['> DOCKING', 'Pad #3    [R←→G]', ''],
+        ['> DOCKING', 'Pad #3', ''],
       );
     });
 
@@ -200,24 +220,24 @@ void main() {
     });
   });
 
-  test('x52JumpLines counts 14 seconds down', () {
+  test('x52JumpLines shows countdown, flight ETA and destination', () {
     final start = DateTime.utc(2026, 12, 18, 12);
     final jump = HyperspaceLeg(
       destination: 'Lyncis Sector KM-W c1-10',
       startedAt: start,
     );
     expect(x52JumpLines(jump, now: start), [
-      '>JUMPING      14',
+      'Jump in 5s',
       'Lyncis Sector',
       'KM-W c1-10',
     ]);
     expect(
       x52JumpLines(jump, now: start.add(const Duration(seconds: 5)))[0],
-      '>JUMPING       9',
+      'Jumping: ETA 13s',
     );
     expect(
       x52JumpLines(jump, now: start.add(const Duration(seconds: 30)))[0],
-      '>JUMPING       0',
+      'Jumping',
     );
   });
 }

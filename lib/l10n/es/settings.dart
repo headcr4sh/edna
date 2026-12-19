@@ -458,12 +458,12 @@ const Map<String, String> esSettings = {
   'The X52 with E.D.N.A.': 'El X52 con E.D.N.A.',
   'The display shows the first of these that applies:':
       'La pantalla muestra lo primero de esto que se cumpla:',
-  '>JUMPING with the seconds left and the destination, during a hyperspace jump. The countdown assumes a jump takes 14 seconds from the start of the FSD countdown; the journal does not tell.':
-      '>JUMPING con los segundos que quedan y el destino, durante un salto hiperespacial. La cuenta atrás supone que un salto dura 14 segundos desde el inicio de la cuenta atrás del FSD; el diario no lo indica.',
-  '> DOCKING and the seconds left to land, from docking granted until docked. The game gives ten minutes, as the Elite Dangerous Wiki says; the journal does not tell, so the countdown is an estimate. While the landing gear is up, !LANDING GEAR! takes turns with it.':
-      '> DOCKING y los segundos que quedan para aterrizar, desde que se autoriza el atraque hasta atracar. El juego da diez minutos, según la Elite Dangerous Wiki; el diario no lo indica, así que la cuenta atrás es una estimación. Mientras el tren de aterrizaje esté recogido, !LANDING GEAR! se alterna con ella.',
-  'Below it the pad, as Pad #12 [R←→G], and where it is, as 6 o\'clock near: as seen flying in with the red lights on the left and the green ones on the right. The position comes from the table of EDDI and is known at Coriolis, Orbis, Ocellus and Dodec stations and asteroid bases.':
-      'Debajo, la plataforma, como Pad #12 [R←→G], y dónde está, como 6 o\'clock near: visto al entrar con las luces rojas a la izquierda y las verdes a la derecha. La posición procede de la tabla de EDDI y se conoce en estaciones Coriolis, Orbis, Ocellus y Dodec y en bases de asteroides.',
+  'Jump in 5s during the FSD countdown, then Jumping: ETA 13s with the estimated flight time remaining. The destination is shown below.':
+      'Jump in 5s aparece durante la cuenta atrás del FSD y, después, Jumping: ETA 13s indica el tiempo de vuelo restante estimado. El destino se muestra debajo.',
+  '> DOCKING or > AUTODOCK with the estimated landing time remaining in MM:SS. During manual docking, !LANDING GEAR! alternates with the countdown while the gear is up.':
+      '> DOCKING o > AUTODOCK con el tiempo estimado restante para aterrizar en formato MM:SS. En el atraque manual, !LANDING GEAR! se alterna con la cuenta atrás mientras el tren esté recogido.',
+  'The pad number is always shown. Where the entrance layout is known, [R←→G] means red lights on the left and green on the right when flying in. The next line shows the pad’s clock position and depth, such as 6 o\'clock near, using the EDDI pad table.':
+      'Siempre se muestra el número de la plataforma. Si se conoce la disposición de la entrada, [R←→G] indica luces rojas a la izquierda y verdes a la derecha al entrar. La línea siguiente indica la posición horaria y la profundidad de la plataforma según la tabla de EDDI.',
   'The greeting when the stick is connected, and the ships when you switch them.':
       'El saludo al conectar el stick, y las naves cuando las cambias.',
   'The station, while docked.': 'La estación, mientras estás atracado.',

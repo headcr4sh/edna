@@ -113,6 +113,10 @@ class DockingTracker {
   LandingPadAssignment? get granted => _granted;
   LandingPadAssignment? _granted;
 
+  /// Whether the journal reports the docking computer during this approach.
+  bool get autodocking => _autodocking;
+  bool _autodocking = false;
+
   /// The events after which no pad is assigned any more.
   static const _ends = {
     'Docked',
@@ -128,8 +132,7 @@ class DockingTracker {
     'Shutdown',
   };
 
-  /// Takes the journal event [json] into account; whether [granted]
-  /// changed.
+  /// Applies a journal event and reports a change to the pad or autopilot.
   bool apply(final Map<String, dynamic> json) {
     final event = json['event'];
     if (event == 'DockingGranted') {
@@ -138,6 +141,7 @@ class DockingTracker {
       final type = json['StationType'] is String
           ? json['StationType'] as String
           : null;
+      _autodocking = false;
       _granted = (
         station: json['StationName'] is String
             ? json['StationName'] as String
@@ -149,10 +153,27 @@ class DockingTracker {
       );
       return true;
     }
-    if (_granted == null || !_ends.contains(event)) return false;
-    _granted = null;
-    return true;
+    if (_granted == null) return false;
+    if (_ends.contains(event)) {
+      clear();
+      return true;
+    }
+    if (event == 'Music' && json['MusicTrack'] is String) {
+      final autodocking = switch (json['MusicTrack']) {
+        'DockingComputer' => true,
+        // These menus can change the music while the computer is still flying.
+        'GalaxyMap' || 'SystemMap' || 'FleetCarrier_Managment' => _autodocking,
+        _ => false,
+      };
+      if (autodocking == _autodocking) return false;
+      _autodocking = autodocking;
+      return true;
+    }
+    return false;
   }
 
-  void clear() => _granted = null;
+  void clear() {
+    _granted = null;
+    _autodocking = false;
+  }
 }

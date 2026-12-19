@@ -2,8 +2,10 @@ import 'dart:async' show Timer;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
-import 'package:edna/exploration/hyperspace_leg.dart' show HyperspaceLeg;
-import 'package:edna/l10n/dates.dart' show TimeDisplay, gameYearOffset;
+import 'package:edna/exploration/hyperspace_leg.dart'
+    show HyperspaceLeg, hyperspaceCountdownDuration, hyperspaceJumpDuration;
+import 'package:edna/l10n/dates.dart'
+    show TimeDisplay, formatCountdown, gameYearOffset;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/station/landing_pad.dart'
@@ -41,6 +43,7 @@ class X52Display extends ChangeNotifier {
     final String? Function()? system,
     final bool Function()? danger,
     final LandingPadAssignment? Function()? docking,
+    final bool Function()? autodocking,
     final bool Function()? landingGearDown,
     final HyperspaceLeg? Function()? jumpingTo,
     final String? Function()? dockedAt,
@@ -60,6 +63,8 @@ class X52Display extends ChangeNotifier {
        _system = system ?? (() => SessionStorage().currentGalaxySystem?.name),
        _danger = danger ?? (() => x52Danger(PlayerJournal().status)),
        _docking = docking ?? _currentDocking,
+       _autodocking =
+           autodocking ?? (() => SessionStorage().dockingTracker.autodocking),
        _landingGearDown =
            landingGearDown ?? (() => PlayerJournal().status.landingGearDown),
        _jumpingTo = jumpingTo ?? _currentJump,
@@ -105,6 +110,7 @@ class X52Display extends ChangeNotifier {
   final String? Function() _system;
   final bool Function() _danger;
   final LandingPadAssignment? Function() _docking;
+  final bool Function() _autodocking;
   final bool Function() _landingGearDown;
   final HyperspaceLeg? Function() _jumpingTo;
   final String? Function() _dockedAt;
@@ -326,6 +332,7 @@ class X52Display extends ChangeNotifier {
       return x52DockingLines(
         docking,
         landingGearDown: _landingGearDown(),
+        autodocking: _autodocking(),
         now: _now(),
       );
     }
@@ -482,36 +489,50 @@ class X52Display extends ChangeNotifier {
 String _spread(final String left, final String right) =>
     '$left${right.padLeft(x52LineLength - left.length)}';
 
-/// The display while the ship makes [jump]: the seconds left by [now],
-/// an estimate (see `HyperspaceLeg.timeLeft`), and the destination.
+/// The FSD countdown, then the estimated flight time, with the destination.
 List<String> x52JumpLines(
   final HyperspaceLeg jump, {
   required final DateTime now,
-}) => [
-  _spread('>JUMPING', '${jump.timeLeft(now).inSeconds}'),
-  ...x52Wrap(jump.destination).take(2),
-];
+}) {
+  final elapsed = now.difference(jump.startedAt).inSeconds;
+  final secondsElapsed = elapsed < 0 ? 0 : elapsed;
+  final countdown = hyperspaceCountdownDuration.inSeconds;
+  final arrival = hyperspaceJumpDuration.inSeconds;
+  final status = switch (secondsElapsed) {
+    _ when secondsElapsed < countdown =>
+      'Jump in ${countdown - secondsElapsed}s',
+    _ when secondsElapsed < arrival =>
+      'Jumping: ETA ${arrival - secondsElapsed}s',
+    _ => 'Jumping',
+  };
+  return [status, ...x52Wrap(jump.destination).take(2)];
+}
 
 /// The display while the player docks at the pad [docking]: the seconds
 /// left to land, by [now] - estimated, see `dockingTimeLeft` - and every
-/// other second a warning while the landing gear is up; the pad, with the
-/// side of the lights its position is told for (green on the right), and
-/// where it is in the station if its layout is known (see
-/// `landingPadPosition`).
+/// other second a warning while the landing gear is up during manual docking;
+/// the pad with the entrance lights (green on the right), and its position
+/// when the station layout is known (see `landingPadPosition`).
 List<String> x52DockingLines(
   final LandingPadAssignment docking, {
   required final bool landingGearDown,
+  final bool autodocking = false,
   required final DateTime now,
 }) {
-  final left = dockingTimeLeft(docking, now)?.inSeconds;
-  final countdown = left == null ? '> DOCKING' : _spread('> DOCKING', '$left');
+  final left = dockingTimeLeft(docking, now);
+  final label = autodocking ? '> AUTODOCK' : '> DOCKING';
+  final countdown = left == null
+      ? label
+      : _spread(label, formatCountdown(left));
+  final pad = 'Pad #${docking.pad}';
+  final position = docking.position;
   return [
-    !landingGearDown && (left == null || left.isEven)
+    !autodocking && !landingGearDown && (left == null || left.inSeconds.isEven)
         ? '!LANDING GEAR!'
         : countdown,
     // The entrance as the pad is told: red lights left, green right.
-    _spread('Pad #${docking.pad}', '[R←→G]'),
-    switch (docking.position) {
+    position == null ? pad : _spread(pad, '[R←→G]'),
+    switch (position) {
       (:final clock, :final distance) => "$clock o'clock ${distance.name}",
       null => '',
     },

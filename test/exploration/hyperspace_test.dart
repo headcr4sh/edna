@@ -958,13 +958,13 @@ void main() {
     expect(tracker.jump, isNull);
   });
 
-  test('a jump is estimated to arrive 14 seconds after StartJump', () {
+  test('a jump is estimated to arrive 18 seconds after StartJump', () {
     final start = DateTime.utc(2026, 12, 18, 12);
     final leg = HyperspaceLeg(startedAt: start, destination: 'Sol');
     expect(leg.timeLeft(start), hyperspaceJumpDuration);
     expect(
       leg.timeLeft(start.add(const Duration(seconds: 10))),
-      const Duration(seconds: 4),
+      const Duration(seconds: 8),
     );
     expect(leg.timeLeft(start.add(const Duration(minutes: 1))), Duration.zero);
   });

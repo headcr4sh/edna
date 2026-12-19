@@ -77,24 +77,21 @@ class X52InfoDialog extends StatelessWidget {
               [tr('The display shows the first of these that applies:')],
               bullets: [
                 tr(
-                  '>JUMPING with the seconds left and the destination, during '
-                  'a hyperspace jump. The countdown assumes a jump takes 14 '
-                  'seconds from the start of the FSD countdown; the journal '
-                  'does not tell.',
+                  'Jump in 5s during the FSD countdown, then Jumping: ETA 13s '
+                  'with the estimated flight time remaining. The destination '
+                  'is shown below.',
                 ),
                 tr(
-                  '> DOCKING and the seconds left to land, from docking '
-                  'granted until docked. The game gives ten minutes, as the '
-                  'Elite Dangerous Wiki says; the journal does not tell, so '
-                  'the countdown is an estimate. While the landing gear is '
-                  'up, !LANDING GEAR! takes turns with it.',
+                  '> DOCKING or > AUTODOCK with the estimated landing time '
+                  'remaining in MM:SS. During manual docking, !LANDING GEAR! '
+                  'alternates with the countdown while the gear is up.',
                 ),
                 tr(
-                  'Below it the pad, as Pad #12 [R←→G], and where it is, as '
-                  '6 o\'clock near: as seen flying in with the red lights on '
-                  'the left and the green ones on the right. The position '
-                  'comes from the table of EDDI and is known at Coriolis, '
-                  'Orbis, Ocellus and Dodec stations and asteroid bases.',
+                  'The pad number is always shown. Where the entrance layout '
+                  'is known, [R←→G] means red lights on the left and green on '
+                  'the right when flying in. The next line shows the pad’s '
+                  "clock position and depth, such as 6 o'clock near, using "
+                  'the EDDI pad table.',
                 ),
                 tr(
                   'The greeting when the stick is connected, and the ships '

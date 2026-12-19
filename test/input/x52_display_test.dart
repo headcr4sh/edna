@@ -253,6 +253,7 @@ void main() {
         final clock = async.getClock(granted);
         final docking = ValueNotifier<LandingPadAssignment?>(null);
         final gear = ValueNotifier(false);
+        final autodocking = ValueNotifier(false);
         final jump = ValueNotifier<HyperspaceLeg?>(null);
         final station = ValueNotifier<String?>(null);
         final x52 = X52Display(
@@ -260,11 +261,19 @@ void main() {
           system: () => system.value,
           danger: () => false,
           docking: () => docking.value,
+          autodocking: () => autodocking.value,
           landingGearDown: () => gear.value,
           jumpingTo: () => jump.value,
           dockedAt: () => station.value,
           now: clock.now,
-          changes: Listenable.merge([system, docking, gear, jump, station]),
+          changes: Listenable.merge([
+            system,
+            docking,
+            autodocking,
+            gear,
+            jump,
+            station,
+          ]),
           messageFor: Duration.zero,
         )..configure(enabled: true);
         expect(_lines(device.sent), ['Diso', '', '']);
@@ -273,13 +282,15 @@ void main() {
           destination: 'Shinrarta Dezhra',
           startedAt: granted,
         );
-        expect(_lines(device.sent), [
-          '>JUMPING      14',
-          'Shinrarta Dezhra',
-          '',
-        ]);
-        async.elapse(const Duration(seconds: 2));
-        expect(_line1(device.sent), '>JUMPING      12');
+        expect(_lines(device.sent), ['Jump in 5s', 'Shinrarta Dezhra', '']);
+        async.elapse(const Duration(seconds: 4));
+        expect(_line1(device.sent), 'Jump in 1s');
+        async.elapse(const Duration(seconds: 1));
+        expect(_line1(device.sent), 'Jumping: ETA 13s');
+        async.elapse(const Duration(seconds: 12));
+        expect(_line1(device.sent), 'Jumping: ETA 1s');
+        async.elapse(const Duration(seconds: 1));
+        expect(_line1(device.sent), 'Jumping');
         jump.value = null;
         system.value = 'Shinrarta Dezhra';
         docking.value = (
@@ -295,12 +306,17 @@ void main() {
           "9 o'clock mid",
         ]);
         async.elapse(const Duration(seconds: 1));
-        expect(_line1(device.sent), '> DOCKING    599');
+        expect(_line1(device.sent), '> DOCKING  09:59');
         gear.value = true;
         async.elapse(const Duration(seconds: 1));
-        expect(_line1(device.sent), '> DOCKING    598');
+        expect(_line1(device.sent), '> DOCKING  09:58');
         async.elapse(const Duration(seconds: 1));
-        expect(_line1(device.sent), '> DOCKING    597');
+        expect(_line1(device.sent), '> DOCKING  09:57');
+        gear.value = false;
+        autodocking.value = true;
+        expect(_line1(device.sent), '> AUTODOCK 09:57');
+        async.elapse(const Duration(seconds: 1));
+        expect(_line1(device.sent), '> AUTODOCK 09:56');
         docking.value = null;
         station.value = 'Jameson Memorial';
         expect(_lines(device.sent), ['Jameson Memorial', '', '']);
