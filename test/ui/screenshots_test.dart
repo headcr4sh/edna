@@ -10,6 +10,8 @@ import 'dart:typed_data' show ByteData;
 import 'package:edna/adaptive_shell.dart' show AdaptiveShell;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/cargo/cargo_service.dart' show CargoService;
+import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
+import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi, EdsmBodies, EdsmStation;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/galaxy_service.dart' show GalaxyService;
@@ -74,7 +76,16 @@ const List<_Device> _devices = [
 final Map<String, Widget Function()> _pages = {
   'missions': () => const MissionsPage(),
   'cargo': () => const CargoPage(),
-  'comms': () => const ChatPage(),
+  // EDSM and Inara are not asked about the commanders who wrote: the page
+  // as it is when they know none of them.
+  'comms': () => ChatPage(
+    directory: CommanderDirectory(
+      data: RemoteData(
+        persist: false,
+        direct: (_, _) async => throw StateError('offline'),
+      ),
+    ),
+  ),
   'survey': () => const SurveyPage(),
   'galaxy_map': () => const GalaxyMapPage(),
   // The logos come from the groups' websites, which the test does not ask:
