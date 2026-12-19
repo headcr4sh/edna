@@ -123,6 +123,13 @@ class GameOverlay {
     const bool changed = game != game_ || x != x_ || y != y_ ||
         bounds.width != width_ || bounds.height != height_ ||
         fullscreen != fullscreen_;
+    // Remap with the new fullscreen hint. Some window managers only apply
+    // this hint to transient windows when they are mapped.
+    if (fullscreen != fullscreen_ && gtk_widget_get_mapped(widget)) {
+      gtk_widget_hide(widget);
+      gdk_x11_display_error_trap_pop_ignored(gdk);
+      return;
+    }
     if (game != game_) {
       gtk_widget_hide(widget);
       XSetTransientForHint(display, GDK_WINDOW_XID(native), game);
@@ -141,7 +148,6 @@ class GameOverlay {
         }
       } else {
         gtk_window_unfullscreen(window_);
-        gtk_window_move(window_, x / scale, y / scale);
         gtk_window_resize(window_, bounds.width / scale, bounds.height / scale);
       }
       x_ = x;
@@ -150,6 +156,13 @@ class GameOverlay {
       height_ = bounds.height;
       fullscreen_ = fullscreen;
     }
+    if (!fullscreen && (changed || move_after_map_)) {
+      const int scale = gtk_widget_get_scale_factor(widget);
+      gtk_window_move(window_, x / scale, y / scale);
+    }
+    // The window manager may constrain the position using the old size
+    // before applying a resize during mapping.
+    move_after_map_ = !fullscreen && !gtk_widget_get_mapped(widget);
     gtk_widget_show(widget);
     // GTK resets the input shape when mapping and changing window geometry.
     // Restore it after those requests have reached the X server.
@@ -162,6 +175,7 @@ class GameOverlay {
   Window game_ = None;
   int x_ = 0, y_ = 0, width_ = 0, height_ = 0;
   bool fullscreen_ = false;
+  bool move_after_map_ = false;
   guint timer_ = 0;
 };
 
