@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "game_overlay.h"
 #include "run_loop.h"
 #include "win32_window.h"
 
@@ -36,6 +37,7 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<GameOverlay> game_overlay_;
 
   // "edna/window": toggleFullscreen (F11 in the app).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
@@ -45,7 +47,9 @@ class FlutterWindow : public Win32Window {
       window_state_channel_;
   void RestoreWindow(const flutter::EncodableMap& state);
   void NotifyWindowState();
+  void ShowStartupWindow();
   bool window_restored_ = false;
+  bool startup_without_focus_ = false;
 
   // Switches fullscreen on or off; returns whether it is now on.
   bool ToggleFullscreen();

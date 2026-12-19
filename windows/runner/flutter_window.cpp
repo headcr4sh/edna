@@ -130,6 +130,12 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  startup_without_focus_ = GameOverlay::GameHasFocus();
+  if (startup_without_focus_) {
+    SetWindowLongPtr(GetHandle(), GWL_EXSTYLE,
+                     GetWindowLongPtr(GetHandle(), GWL_EXSTYLE) | WS_EX_NOACTIVATE);
+  }
+
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -153,6 +159,18 @@ bool FlutterWindow::OnCreate() {
         if (call.method_name() == "toggleFullscreen") {
           result->Success(flutter::EncodableValue(ToggleFullscreen()));
           NotifyWindowState();
+        } else if (call.method_name() == "setGameOverlay") {
+          if (game_overlay_) {
+            KillTimer(GetHandle(), GameOverlay::kTimerId);
+            game_overlay_.reset();
+          }
+          const auto* caption = std::get_if<std::string>(call.arguments());
+          if (caption) {
+            game_overlay_ = std::make_unique<GameOverlay>(*caption);
+            game_overlay_->Update();
+            SetTimer(GetHandle(), GameOverlay::kTimerId, 250, nullptr);
+          }
+          result->Success();
         } else if (call.method_name() == "dragFile" ||
                    call.method_name() == "revealFile") {
           const auto* path = std::get_if<std::string>(call.arguments());
@@ -193,10 +211,11 @@ bool FlutterWindow::OnCreate() {
         NotifyWindowState();
       });
   run_loop_->RegisterFlutterInstance(flutter_controller_->engine());
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  SetChildContent(flutter_controller_->view()->GetNativeWindow(),
+                  !startup_without_focus_);
   // Still show the startup screen if Dart could not restore the window.
   flutter_controller_->engine()->SetNextFrameCallback([this]() {
-    if (!window_restored_) ShowWindow(GetHandle(), SW_SHOW);
+    if (!window_restored_) ShowStartupWindow();
   });
   return true;
 }
@@ -222,13 +241,30 @@ void FlutterWindow::RestoreWindow(const flutter::EncodableMap& state) {
         y <= INT_MAX - height) {
       r = {x, y, x + width, y + height};
     }
-    placement.showCmd =
-        get("maximized", false) ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
+    placement.showCmd = get("maximized", false)
+                            ? SW_SHOWMAXIMIZED
+                            : (startup_without_focus_ ? SW_SHOWNOACTIVATE
+                                                      : SW_SHOWNORMAL);
     SetWindowPlacement(hwnd, &placement);
   }
-  if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_SHOW);
   if (get("fullscreen", false) != fullscreen_) ToggleFullscreen();
+  ShowStartupWindow();
   window_restored_ = true;
+}
+
+void FlutterWindow::ShowStartupWindow() {
+  HWND hwnd = GetHandle();
+  if (!IsWindowVisible(hwnd)) {
+    ShowWindow(hwnd, startup_without_focus_ ? SW_SHOWNOACTIVATE : SW_SHOW);
+  }
+  if (startup_without_focus_) {
+    SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetWindowLongPtr(hwnd, GWL_EXSTYLE,
+                     GetWindowLongPtr(hwnd, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
+    if (GetForegroundWindow() == hwnd) GameOverlay::FocusGame();
+    startup_without_focus_ = false;
+  }
 }
 
 void FlutterWindow::NotifyWindowState() {
@@ -267,7 +303,9 @@ bool FlutterWindow::ToggleFullscreen() {
     SetWindowLongPtr(hwnd, GWL_STYLE, saved_style_ & ~WS_OVERLAPPEDWINDOW);
     const RECT& r = monitor.rcMonitor;
     SetWindowPos(hwnd, HWND_TOP, r.left, r.top, r.right - r.left,
-                 r.bottom - r.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+                 r.bottom - r.top,
+                 SWP_NOOWNERZORDER | SWP_FRAMECHANGED |
+                     (startup_without_focus_ ? SWP_NOACTIVATE : 0));
   } else {
     SetWindowLongPtr(hwnd, GWL_STYLE, saved_style_);
     SetWindowPlacement(hwnd, &saved_placement_);
@@ -280,6 +318,10 @@ bool FlutterWindow::ToggleFullscreen() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (game_overlay_) {
+    KillTimer(GetHandle(), GameOverlay::kTimerId);
+    game_overlay_.reset();
+  }
   window_state_channel_ = nullptr;
   window_channel_ = nullptr;
   if (flutter_controller_) {
@@ -294,6 +336,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_TIMER && wparam == GameOverlay::kTimerId && game_overlay_) {
+    game_overlay_->Update();
+    return 0;
+  }
   // Give Flutter, including plugins, an opporutunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

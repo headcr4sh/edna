@@ -27,6 +27,12 @@ const Map<String, String> esSettings = {
       'E.D.N.A. necesita saber de qué jugador lee el diario y puede pedir a '
       'Frontier información sobre la galaxia.',
   'Log in with Frontier': 'Iniciar sesión con Frontier',
+  'Overlay': 'Superposición',
+  'In-game HUD': 'HUD del juego',
+  'Shows a test overlay on the Elite Dangerous window.':
+      'Muestra una superposición de prueba sobre la ventana de Elite Dangerous.',
+  'Enable overlay': 'Activar superposición',
+  'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Conversión de capturas de pantalla',
   'E.D.N.A. names converted screenshots using the capture date, time and '
           'body or system name. It skips files that already exist.':

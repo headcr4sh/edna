@@ -63,6 +63,7 @@ import 'package:edna/theme/hud_colors.dart'
     show HudColorMatrix, HudColors, HudScheme;
 import 'package:edna/widgets/hud_row.dart';
 import 'package:edna/widgets/hud_toggle.dart';
+import 'package:edna/window/game_overlay.dart';
 
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 
@@ -198,6 +199,28 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             build: _devicePanels,
           ),
+          if (GameOverlay.supported)
+            PreferenceCategory(
+              id: 'overlay',
+              icon: Icons.crop_free,
+              title: tr('Overlay'),
+              subtitle: tr('In-game HUD'),
+              explanation: tr(
+                'Shows a test overlay on the Elite Dangerous window.',
+              ),
+              build: () => [
+                _SettingTile(
+                  title: tr('Enable overlay'),
+                  trailing: HudToggle(
+                    key: const ValueKey('game-overlay-enabled'),
+                    semanticLabel: tr('Enable overlay'),
+                    value: _settings.gameOverlay,
+                    onChanged: (value) =>
+                        setState(() => _settings.gameOverlay = value),
+                  ),
+                ),
+              ],
+            ),
           // Devices next to the game: only the server runs there.
           if (server)
             PreferenceCategory(

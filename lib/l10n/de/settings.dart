@@ -26,6 +26,12 @@ const Map<String, String> deSettings = {
       'E.D.N.A. muss wissen, von welchem Spieler es das Journal liest, '
       'und kann Frontier nach Informationen über die Galaxie fragen.',
   'Log in with Frontier': 'Mit Frontier anmelden',
+  'Overlay': 'Overlay',
+  'In-game HUD': 'HUD im Spiel',
+  'Shows a test overlay on the Elite Dangerous window.':
+      'Zeigt ein Test-Overlay über dem Elite-Dangerous-Fenster.',
+  'Enable overlay': 'Overlay aktivieren',
+  'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Screenshot-Konvertierung',
   'E.D.N.A. names converted screenshots using the capture date, time and '
           'body or system name. It skips files that already exist.':

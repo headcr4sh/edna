@@ -32,6 +32,7 @@ const _appModeKey = 'app.mode';
 const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appHudEffectsKey = 'app.hudEffects';
 const _appHudAmbientKey = 'app.hudAmbient';
+const _gameOverlayKey = 'window.gameOverlay';
 const _inputX52DisplayKey = 'input.x52Display';
 const _inputX52ColoursKey = 'input.x52Colours';
 const _inputX52BrightnessKey = 'input.x52Brightness';
@@ -108,6 +109,7 @@ const settingsPreferenceKeys = {
   _appJournalDirOverrideKey,
   _appHudEffectsKey,
   _appHudAmbientKey,
+  _gameOverlayKey,
   _inputX52DisplayKey,
   _razerChromaKey,
   _razerChromaOffKey,
@@ -532,6 +534,15 @@ class EdnaAppSettings with ChangeNotifier {
             return false;
           },
         );
+  }
+
+  /// Whether this desktop shows the test HUD over Elite Dangerous.
+  bool get gameOverlay =>
+      _isInitialized && (_preferences.getBool(_gameOverlayKey) ?? false);
+
+  set gameOverlay(final bool enabled) {
+    if (!_isInitialized || enabled == gameOverlay) return;
+    _save([_preferences.setBool(_gameOverlayKey, enabled)]);
   }
 
   /// Convert screenshots as the game reports them in the live journal.

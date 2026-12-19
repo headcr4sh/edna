@@ -9,6 +9,7 @@
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
+#include "game_overlay.h"
 #include "window_state.h"
 
 struct _MyApplication {
@@ -16,6 +17,7 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   // Whether the application is held to keep running without a window.
   gboolean held;
+  GameOverlay* game_overlay;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -131,6 +133,14 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
       response = FL_METHOD_RESPONSE(fl_method_error_response_new(
           "file", "Could not access screenshot", nullptr));
     }
+  } else if (g_strcmp0(method, "setGameOverlay") == 0) {
+    auto* self = MY_APPLICATION(gtk_window_get_application(window));
+    FlValue* args = fl_method_call_get_args(call);
+    g_clear_pointer(&self->game_overlay, game_overlay_stop);
+    if (fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
+      self->game_overlay = game_overlay_start(fl_value_get_string(args));
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (g_strcmp0(method, "quit") == 0) {
     // The desktop does not let E.D.N.A. run in the background.
     g_application_quit(g_application_get_default());
@@ -274,7 +284,16 @@ static gchar* page_argument(gchar** argv) {
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
-  gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  auto* window = GTK_WINDOW(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  if (gtk_widget_get_visible(GTK_WIDGET(window))) return;
+  if (!gtk_window_get_focus_on_map(window) || game_overlay_has_focus()) {
+    gtk_window_set_focus_on_map(window, FALSE);
+    g_timeout_add(140, [](gpointer) -> gboolean {
+      game_overlay_restore_focus();
+      return G_SOURCE_REMOVE;
+    }, nullptr);
+  }
+  gtk_widget_show(GTK_WIDGET(window));
 }
 
 // Implements GApplication::activate.
@@ -292,6 +311,7 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
+  if (game_overlay_has_focus()) gtk_window_set_focus_on_map(window, FALSE);
   g_signal_connect(window, "drag-data-get", G_CALLBACK(drag_data_get_cb),
                    nullptr);
   // Before the Flutter view: it handles "delete-event" too (as an exit
@@ -425,10 +445,7 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
-
+  g_clear_pointer(&MY_APPLICATION(application)->game_overlay, game_overlay_stop);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 

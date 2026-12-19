@@ -26,6 +26,12 @@ const Map<String, String> itSettings = {
       'E.D.N.A. deve sapere di quale giocatore sta leggendo il journal e può '
       'chiedere a Frontier informazioni sulla galassia.',
   'Log in with Frontier': 'Accedi con Frontier',
+  'Overlay': 'Overlay',
+  'In-game HUD': 'HUD di gioco',
+  'Shows a test overlay on the Elite Dangerous window.':
+      'Mostra un overlay di prova sulla finestra di Elite Dangerous.',
+  'Enable overlay': 'Attiva overlay',
+  'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Conversione delle schermate',
   'E.D.N.A. names converted screenshots using the capture date, time and '
           'body or system name. It skips files that already exist.':

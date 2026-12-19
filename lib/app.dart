@@ -59,6 +59,7 @@ import 'package:edna/widgets/update_banner.dart' show UpdateBanner;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
+import 'package:edna/window/game_overlay.dart' show GameOverlay;
 import 'package:edna/window/window_state.dart' show desktopWindow;
 import 'app_settings.dart';
 import 'ed_server_status/ed_server_status.dart' show ServerStatus;
@@ -797,6 +798,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   void _onSettingsChanged() {
     if (!mounted) return;
     final settings = EdnaAppSettings();
+    _gameOverlay.configure(enabled: settings.gameOverlay);
     _configureMcp();
     // Only a server chooses the colours; clients take its.
     if (_isServer) HudColors().scheme = settings.hudScheme;
@@ -820,6 +822,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     }
   }
 
+  final _gameOverlay = GameOverlay();
+
   @override
   void initState() {
     super.initState();
@@ -832,6 +836,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     // Startup already loaded the settings. Draw the actual page on the
     // first frame so it is ready when the startup overlay fades away.
     EdnaAppSettings().addListener(_onSettingsChanged);
+    _gameOverlay.configure(enabled: EdnaAppSettings().gameOverlay);
     X52ModeSelector.instance.addListener(_onSettingsChanged);
     // Which pages are shown depends on where the player is and whether the game
     // runs at all, see `_effectivePage`.
