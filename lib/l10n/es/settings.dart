@@ -32,6 +32,13 @@ const Map<String, String> esSettings = {
   'Shows a test overlay on the Elite Dangerous window.':
       'Muestra una superposición de prueba sobre la ventana de Elite Dangerous.',
   'Enable overlay': 'Activar superposición',
+  'Cockpit': 'Cabina',
+  'Internal panel': 'Panel interno',
+  'Navigation panel': 'Panel de navegación',
+  'Comms panel': 'Panel de comunicaciones',
+  'Role panel': 'Panel de rol',
+  'Station services': 'Servicios de la estación',
+  'Detailed Surface Scanner': 'Escáner de superficie detallado',
   'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Conversión de capturas de pantalla',
   'E.D.N.A. names converted screenshots using the capture date, time and '

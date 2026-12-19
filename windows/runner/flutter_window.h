@@ -18,7 +18,7 @@ class FlutterWindow : public Win32Window {
   // Creates a new FlutterWindow driven by the |run_loop|, hosting a
   // Flutter view running |project|.
   explicit FlutterWindow(RunLoop* run_loop,
-                         const flutter::DartProject& project);
+                         const flutter::DartProject& project, bool overlay);
   virtual ~FlutterWindow();
 
  protected:
@@ -37,6 +37,7 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  const bool overlay_;
   std::unique_ptr<GameOverlay> game_overlay_;
 
   // "edna/window": toggleFullscreen (F11 in the app).

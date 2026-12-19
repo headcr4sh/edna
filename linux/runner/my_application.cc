@@ -133,14 +133,6 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
       response = FL_METHOD_RESPONSE(fl_method_error_response_new(
           "file", "Could not access screenshot", nullptr));
     }
-  } else if (g_strcmp0(method, "setGameOverlay") == 0) {
-    auto* self = MY_APPLICATION(gtk_window_get_application(window));
-    FlValue* args = fl_method_call_get_args(call);
-    g_clear_pointer(&self->game_overlay, game_overlay_stop);
-    if (fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
-      self->game_overlay = game_overlay_start(fl_value_get_string(args));
-    }
-    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (g_strcmp0(method, "quit") == 0) {
     // The desktop does not let E.D.N.A. run in the background.
     g_application_quit(g_application_get_default());
@@ -296,9 +288,51 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(GTK_WIDGET(window));
 }
 
+static void activate_overlay(MyApplication* self) {
+  auto* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(self)));
+  auto* widget = GTK_WIDGET(window);
+  gtk_window_set_title(window, "E.D.N.A. Overlay");
+  gtk_window_set_decorated(window, FALSE);
+  gtk_window_set_accept_focus(window, FALSE);
+  gtk_window_set_focus_on_map(window, FALSE);
+  gtk_window_set_skip_taskbar_hint(window, TRUE);
+  gtk_window_set_skip_pager_hint(window, TRUE);
+  gtk_window_set_default_size(window, 420, 160);
+  gtk_widget_set_app_paintable(widget, TRUE);
+  auto* visual = gdk_screen_get_rgba_visual(gtk_window_get_screen(window));
+  if (!visual) {
+    g_application_quit(G_APPLICATION(self));
+    return;
+  }
+  gtk_widget_set_visual(widget, visual);
+
+  g_autoptr(FlDartProject) project = fl_dart_project_new();
+  fl_dart_project_set_enable_flutter_gpu(project, TRUE);
+  fl_dart_project_set_dart_entrypoint_arguments(project,
+                                               self->dart_entrypoint_arguments);
+  auto* view = fl_view_new(project);
+  const GdkRGBA clear{0, 0, 0, 0};
+  fl_view_set_background_color(view, &clear);
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+  gtk_widget_show(GTK_WIDGET(view));
+  gtk_widget_realize(widget);
+  g_signal_connect(view, "first-frame", G_CALLBACK(+[](FlView*, gpointer data) {
+    auto* app = MY_APPLICATION(data);
+    if (!app->game_overlay) {
+      auto* window = gtk_application_get_windows(GTK_APPLICATION(app));
+      app->game_overlay = game_overlay_start(GTK_WINDOW(window->data));
+    }
+  }), self);
+  gtk_widget_realize(GTK_WIDGET(view));
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  if (g_strv_contains(self->dart_entrypoint_arguments, "--game-overlay")) {
+    activate_overlay(self);
+    return;
+  }
   // Started again (`edna` in a terminal, the launcher, the Flatpak): the
   // second process hands its activation over D-Bus to this one and exits,
   // so raise the window instead of opening another one.
@@ -467,12 +501,13 @@ static void my_application_class_init(MyApplicationClass* klass) {
 
 static void my_application_init(MyApplication* self) {}
 
-MyApplication* my_application_new() {
+MyApplication* my_application_new(bool overlay) {
   // Set the program name to the application ID, which helps various systems
   // like GTK and desktop environments map this running application to its
   // corresponding .desktop file. This ensures better integration by allowing
   // the application to be recognized beyond its binary name.
-  g_set_prgname(APPLICATION_ID);
+  const char* id = overlay ? APPLICATION_ID ".Overlay" : APPLICATION_ID;
+  g_set_prgname(id);
 
   // One instance per session: a release build owns APPLICATION_ID on the
   // session bus (a Flatpak may own its own ID without asking), and starting
@@ -483,7 +518,8 @@ MyApplication* my_application_new() {
 #else
   GApplicationFlags flags = G_APPLICATION_NON_UNIQUE;
 #endif
+  if (overlay) flags = G_APPLICATION_NON_UNIQUE;
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
+                                     "application-id", id, "flags",
                                      flags, nullptr));
 }

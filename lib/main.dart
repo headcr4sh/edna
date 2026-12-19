@@ -16,6 +16,8 @@ import 'package:edna/network/response_cache.dart'
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
+import 'package:edna/window/game_overlay.dart'
+    show gameOverlayArgument, runGameOverlay;
 import 'package:edna/window/window_state.dart' show desktopWindow;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
@@ -40,6 +42,10 @@ import './startup_screen.dart' show EdnaStartingApp, StartupProgress;
 
 Future<void> main(final List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb && args.contains(gameOverlayArgument)) {
+    runGameOverlay();
+    return;
+  }
   // Everything said while starting, as text, from the first line on: a start
   // which fails before the app shows anything can be looked into.
   final startupLog = StartupLog.begin(args);

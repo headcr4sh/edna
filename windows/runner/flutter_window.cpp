@@ -120,8 +120,8 @@ static bool CopyPngToClipboard(HWND window, const std::vector<uint8_t>& png) {
 }
 
 FlutterWindow::FlutterWindow(RunLoop* run_loop,
-                             const flutter::DartProject& project)
-    : run_loop_(run_loop), project_(project) {}
+                             const flutter::DartProject& project, bool overlay)
+    : run_loop_(run_loop), project_(project), overlay_(overlay) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -130,6 +130,14 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  if (overlay_) {
+    HWND host = GetHandle();
+    SetWindowLongPtr(host, GWL_STYLE, WS_POPUP);
+    SetWindowLongPtr(host, GWL_EXSTYLE, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW);
+    SetWindowPos(host, nullptr, GetSystemMetrics(SM_XVIRTUALSCREEN) - 452,
+                 GetSystemMetrics(SM_YVIRTUALSCREEN) - 192, 420, 160,
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  }
   startup_without_focus_ = GameOverlay::GameHasFocus();
   if (startup_without_focus_) {
     SetWindowLongPtr(GetHandle(), GWL_EXSTYLE,
@@ -146,6 +154,35 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
+  if (overlay_) {
+    window_channel_ =
+        std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+            flutter_controller_->engine()->messenger(), "edna/game-overlay",
+            &flutter::StandardMethodCodec::GetInstance());
+    game_overlay_ = std::make_unique<GameOverlay>(GetHandle());
+    window_channel_->SetMethodCallHandler(
+        [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+               std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+          if (call.method_name() != "present") {
+            result->NotImplemented();
+            return;
+          }
+          const auto* frame = std::get_if<flutter::EncodableList>(call.arguments());
+          if (frame && frame->size() == 3) {
+            const auto* width = std::get_if<int32_t>(&(*frame)[0]);
+            const auto* height = std::get_if<int32_t>(&(*frame)[1]);
+            const auto* rgba = std::get_if<std::vector<uint8_t>>(&(*frame)[2]);
+            if (width && height && rgba) game_overlay_->Present(*width, *height, *rgba);
+          }
+          result->Success();
+        });
+    run_loop_->RegisterFlutterInstance(flutter_controller_->engine());
+    SetChildContent(flutter_controller_->view()->GetNativeWindow(), false);
+    game_overlay_->Update();
+    ShowWindow(GetHandle(), SW_SHOWNOACTIVATE);
+    SetTimer(GetHandle(), GameOverlay::kTimerId, 125, nullptr);
+    return true;
+  }
   RegisterPlugins(flutter_controller_->engine());
 
   window_channel_ =
@@ -159,18 +196,6 @@ bool FlutterWindow::OnCreate() {
         if (call.method_name() == "toggleFullscreen") {
           result->Success(flutter::EncodableValue(ToggleFullscreen()));
           NotifyWindowState();
-        } else if (call.method_name() == "setGameOverlay") {
-          if (game_overlay_) {
-            KillTimer(GetHandle(), GameOverlay::kTimerId);
-            game_overlay_.reset();
-          }
-          const auto* caption = std::get_if<std::string>(call.arguments());
-          if (caption) {
-            game_overlay_ = std::make_unique<GameOverlay>(*caption);
-            game_overlay_->Update();
-            SetTimer(GetHandle(), GameOverlay::kTimerId, 250, nullptr);
-          }
-          result->Success();
         } else if (call.method_name() == "dragFile" ||
                    call.method_name() == "revealFile") {
           const auto* path = std::get_if<std::string>(call.arguments());

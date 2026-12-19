@@ -395,6 +395,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   Future<void> _prepareExit() async {
     // Disconnecting the X52 can notify the mode listener synchronously.
     _quitting = true;
+    _gameOverlay.dispose();
     X52Display.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
     X52ModeActions.instance.configure(enabled: false);
@@ -721,6 +722,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   void _onLocationChanged() {
     if (mounted) {
       _checkAvailability();
+      _configureGameOverlay();
       setState(() {});
     }
   }
@@ -750,6 +752,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     PlayerJournal().removeListener(_onLocationChanged);
     _sessionStorage.removeListener(_onLocationChanged);
     serverLinkState.removeListener(_onLocationChanged);
+    _gameOverlay.dispose();
     FullscreenKey.uninstall();
     super.dispose();
   }
@@ -798,7 +801,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   void _onSettingsChanged() {
     if (!mounted) return;
     final settings = EdnaAppSettings();
-    _gameOverlay.configure(enabled: settings.gameOverlay);
     _configureMcp();
     // Only a server chooses the colours; clients take its.
     if (_isServer) HudColors().scheme = settings.hudScheme;
@@ -811,6 +813,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       _locale = settings.locale ?? deviceLocale();
       TrLocale.language = _locale.languageCode;
     });
+    _configureGameOverlay();
     // Times are formatted in the build of every page: all of them again.
     if (timesChanged) {
       void rebuild(final Element e) {
@@ -824,6 +827,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   final _gameOverlay = GameOverlay();
 
+  void _configureGameOverlay() => _gameOverlay.configure(
+    enabled: !_quitting && EdnaAppSettings().gameOverlay,
+    focus: PlayerJournal().status.guiFocus,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -836,7 +844,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     // Startup already loaded the settings. Draw the actual page on the
     // first frame so it is ready when the startup overlay fades away.
     EdnaAppSettings().addListener(_onSettingsChanged);
-    _gameOverlay.configure(enabled: EdnaAppSettings().gameOverlay);
+    _configureGameOverlay();
     X52ModeSelector.instance.addListener(_onSettingsChanged);
     // Which pages are shown depends on where the player is and whether the game
     // runs at all, see `_effectivePage`.

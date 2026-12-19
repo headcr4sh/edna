@@ -31,6 +31,13 @@ const Map<String, String> deSettings = {
   'Shows a test overlay on the Elite Dangerous window.':
       'Zeigt ein Test-Overlay über dem Elite-Dangerous-Fenster.',
   'Enable overlay': 'Overlay aktivieren',
+  'Cockpit': 'Cockpit',
+  'Internal panel': 'Rechtes Panel',
+  'Navigation panel': 'Navigationspanel',
+  'Comms panel': 'Kommunikationspanel',
+  'Role panel': 'Rollenpanel',
+  'Station services': 'Stationsdienste',
+  'Detailed Surface Scanner': 'Detaillierter Oberflächenscanner',
   'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Screenshot-Konvertierung',
   'E.D.N.A. names converted screenshots using the capture date, time and '

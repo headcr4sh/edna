@@ -1,6 +1,5 @@
 #include "game_overlay.h"
 
-#include <algorithm>
 #include <cwchar>
 
 namespace {
@@ -8,106 +7,26 @@ namespace {
 constexpr wchar_t kGameTitle[] = L"Elite - Dangerous (CLIENT)";
 constexpr wchar_t kOverlayClass[] = L"EDNA.GameOverlay";
 
-void DrawHud(HWND window, HDC dc, const RECT& bounds) {
-  const auto orange = RGB(255, 119, 0);
-  const auto brush = CreateSolidBrush(orange);
-  const LONG length_x = std::min<LONG>(21, bounds.right);
-  const LONG length_y = std::min<LONG>(21, bounds.bottom);
-  for (const LONG y : {0L, std::max(0L, bounds.bottom - 2)}) {
-    const RECT left{0, y, length_x, y + 2};
-    const RECT right{bounds.right - length_x, y, bounds.right, y + 2};
-    FillRect(dc, &left, brush);
-    FillRect(dc, &right, brush);
-  }
-  for (const LONG x : {0L, std::max(0L, bounds.right - 2)}) {
-    const RECT top{x, 0, x + 2, length_y};
-    const RECT bottom{x, bounds.bottom - length_y, x + 2, bounds.bottom};
-    FillRect(dc, &top, brush);
-    FillRect(dc, &bottom, brush);
-  }
-  DeleteObject(brush);
-
-  if (bounds.right < 100) return;
-  const LONG width = std::min<LONG>(350, bounds.right - 48);
-  const LONG left = (bounds.right - width) / 2;
-  const LONG right = left + width;
-  const LONG bottom = std::min<LONG>(34, bounds.bottom);
-  const LONG chamfer = std::min<LONG>(10, bottom);
-  const POINT panel[] = {{left, 0},
-                         {right, 0},
-                         {right, bottom - chamfer},
-                         {right - chamfer, bottom},
-                         {left + chamfer, bottom},
-                         {left, bottom - chamfer}};
-  const auto panel_brush = CreateSolidBrush(RGB(42, 18, 5));
-  const auto pen = CreatePen(PS_SOLID, 1, orange);
-  const auto old_brush = SelectObject(dc, panel_brush);
-  const auto old_pen = SelectObject(dc, pen);
-  Polygon(dc, panel, ARRAYSIZE(panel));
-  SelectObject(dc, old_brush);
-  SelectObject(dc, old_pen);
-  DeleteObject(panel_brush);
-  DeleteObject(pen);
-
-  wchar_t caption[128];
-  const int count = GetWindowTextW(window, caption, ARRAYSIZE(caption));
-  const auto font =
-      CreateFontW(-13, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                  FIXED_PITCH | FF_MODERN, L"Consolas");
-  const auto old_font = SelectObject(dc, font);
-  SetBkMode(dc, TRANSPARENT);
-  SetTextColor(dc, orange);
-  RECT text{left + 10, 0, right - 10, bottom};
-  DrawTextW(dc, caption, count, &text,
-            DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
-  SelectObject(dc, old_font);
-  DeleteObject(font);
-}
-
-LRESULT CALLBACK PaintOverlay(HWND window, UINT message, WPARAM wparam,
-                              LPARAM lparam) {
-  switch (message) {
-    case WM_MOUSEACTIVATE:
-      return MA_NOACTIVATE;
-    case WM_ERASEBKGND:
-      return 1;
-    case WM_PAINT: {
-      PAINTSTRUCT paint;
-      const HDC dc = BeginPaint(window, &paint);
-      RECT bounds;
-      GetClientRect(window, &bounds);
-      FillRect(dc, &paint.rcPaint,
-               static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-      DrawHud(window, dc, bounds);
-      EndPaint(window, &paint);
-      return 0;
-    }
-  }
+LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam,
+                            LPARAM lparam) {
+  if (message == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
   return DefWindowProcW(window, message, wparam, lparam);
 }
 
-HWND CreateOverlay(HWND owner, const std::wstring& caption) {
+HWND CreateOverlay(HWND owner) {
   const HINSTANCE instance = GetModuleHandleW(nullptr);
   WNDCLASSW definition{};
-  definition.style = CS_HREDRAW | CS_VREDRAW;
-  definition.lpfnWndProc = PaintOverlay;
+  definition.lpfnWndProc = WindowProc;
   definition.hInstance = instance;
   definition.lpszClassName = kOverlayClass;
   if (!RegisterClassW(&definition) &&
       GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
     return nullptr;
   }
-  HWND window = CreateWindowExW(
+  return CreateWindowExW(
       WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-      kOverlayClass, caption.c_str(), WS_POPUP, 0, 0, 0, 0, owner, nullptr,
+      kOverlayClass, L"E.D.N.A. Overlay", WS_POPUP, 0, 0, 0, 0, owner, nullptr,
       instance, nullptr);
-  if (window &&
-      !SetLayeredWindowAttributes(window, RGB(0, 0, 0), 0, LWA_COLORKEY)) {
-    DestroyWindow(window);
-    return nullptr;
-  }
-  return window;
 }
 
 HWND FindEliteWindow() {
@@ -121,15 +40,8 @@ HWND FindEliteWindow() {
 
 }  // namespace
 
-GameOverlay::GameOverlay(const std::string& caption) {
-  const int length = MultiByteToWideChar(
-      CP_UTF8, 0, caption.data(), static_cast<int>(caption.size()), nullptr, 0);
-  caption_.resize(length);
-  if (length > 0) {
-    MultiByteToWideChar(CP_UTF8, 0, caption.data(),
-                        static_cast<int>(caption.size()), &caption_[0], length);
-  }
-}
+GameOverlay::GameOverlay(HWND flutter_host)
+    : flutter_host_(flutter_host), surface_(CreateCompatibleDC(nullptr)) {}
 
 bool GameOverlay::GameHasFocus() {
   const HWND game = FindEliteWindow();
@@ -143,15 +55,27 @@ void GameOverlay::FocusGame() {
 
 GameOverlay::~GameOverlay() {
   if (overlay_ && IsWindow(overlay_)) DestroyWindow(overlay_);
+  ReleaseBitmap();
+  if (surface_) DeleteDC(surface_);
+}
+
+void GameOverlay::ReleaseBitmap() {
+  if (!bitmap_) return;
+  SelectObject(surface_, original_bitmap_);
+  DeleteObject(bitmap_);
+  bitmap_ = nullptr;
+  pixels_ = nullptr;
+  has_frame_ = false;
 }
 
 void GameOverlay::Update() {
-  HWND game = FindEliteWindow();
+  const HWND game = FindEliteWindow();
   const bool valid_overlay = overlay_ && IsWindow(overlay_);
-  if (game != game_ || !valid_overlay) {
+  const bool target_changed = game != game_ || !valid_overlay;
+  if (target_changed) {
     if (valid_overlay) DestroyWindow(overlay_);
     game_ = game;
-    overlay_ = game ? CreateOverlay(game, caption_) : nullptr;
+    overlay_ = game ? CreateOverlay(game) : nullptr;
   }
   if (!overlay_) return;
 
@@ -160,15 +84,77 @@ void GameOverlay::Update() {
   if (!IsWindowVisible(game) || IsIconic(game) ||
       !GetClientRect(game, &bounds) || !ClientToScreen(game, &origin) ||
       bounds.right <= 0 || bounds.bottom <= 0) {
-    if (IsWindowVisible(overlay_)) ShowWindow(overlay_, SW_HIDE);
+    ShowWindow(overlay_, SW_HIDE);
     return;
   }
+
+  const int width = bounds.right;
+  const int height = bounds.bottom;
   OffsetRect(&bounds, origin.x, origin.y);
-  if (!IsWindowVisible(overlay_) || !EqualRect(&bounds_, &bounds)) {
-    if (SetWindowPos(overlay_, nullptr, bounds.left, bounds.top,
-                     bounds.right - bounds.left, bounds.bottom - bounds.top,
-                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW)) {
-      bounds_ = bounds;
-    }
+  if (!target_changed && EqualRect(&bounds_, &bounds) &&
+      IsWindowVisible(overlay_)) return;
+  bounds_ = bounds;
+
+  // Flutter lays out a normal view of the same size, with a window kept
+  // outside the desktop so only the click-through presenter is visible.
+  RECT host;
+  GetClientRect(flutter_host_, &host);
+  if (host.right != width || host.bottom != height) {
+    ShowWindow(overlay_, SW_HIDE);
+    const int left = GetSystemMetrics(SM_XVIRTUALSCREEN) - width - 32;
+    const int top = GetSystemMetrics(SM_YVIRTUALSCREEN) - height - 32;
+    SetWindowPos(flutter_host_, nullptr, left, top, width, height,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+  ShowFrame();
+}
+
+void GameOverlay::Present(int width, int height,
+                          const std::vector<uint8_t>& rgba) {
+  if (!surface_ || width <= 0 || height <= 0 ||
+      rgba.size() % 4 != 0 ||
+      rgba.size() / 4 != static_cast<size_t>(width) * height) return;
+  if (!bitmap_ || width != width_ || height != height_) {
+    ReleaseBitmap();
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void* pixels = nullptr;
+    bitmap_ = CreateDIBSection(surface_, &info, DIB_RGB_COLORS, &pixels,
+                               nullptr, 0);
+    if (!bitmap_) return;
+    original_bitmap_ = SelectObject(surface_, bitmap_);
+    pixels_ = static_cast<uint8_t*>(pixels);
+    width_ = width;
+    height_ = height;
+  }
+
+  // UpdateLayeredWindow expects premultiplied BGRA, Flutter supplies RGBA.
+  for (size_t i = 0; i < rgba.size(); i += 4) {
+    pixels_[i] = rgba[i + 2];
+    pixels_[i + 1] = rgba[i + 1];
+    pixels_[i + 2] = rgba[i];
+    pixels_[i + 3] = rgba[i + 3];
+  }
+  has_frame_ = true;
+  ShowFrame();
+}
+
+void GameOverlay::ShowFrame() {
+  if (!has_frame_ || !overlay_ || !IsWindowVisible(game_) || IsIconic(game_) ||
+      width_ != bounds_.right - bounds_.left ||
+      height_ != bounds_.bottom - bounds_.top) return;
+  POINT position{bounds_.left, bounds_.top};
+  POINT source{};
+  SIZE size{width_, height_};
+  BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+  if (UpdateLayeredWindow(overlay_, nullptr, &position, &size, surface_,
+                          &source, 0, &blend, ULW_ALPHA) &&
+      !IsWindowVisible(overlay_)) {
+    ShowWindow(overlay_, SW_SHOWNOACTIVATE);
   }
 }
