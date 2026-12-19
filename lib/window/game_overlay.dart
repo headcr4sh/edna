@@ -29,9 +29,13 @@ class GameOverlay {
           defaultTargetPlatform == TargetPlatform.windows);
 
   bool _enabled = false;
-  bool _starting = false;
-  Process? _process;
+  int _revision = 0;
+  ({Process process, int revision})? _worker;
+  Future<void> _transition = Future.value();
   String? _state;
+
+  Process? get _activeProcess =>
+      _worker?.revision == _revision ? _worker?.process : null;
 
   void configure({
     required final bool enabled,
@@ -39,15 +43,22 @@ class GameOverlay {
     final GalaxySystem? current,
   }) {
     if (!supported) return;
-    if (!enabled) {
-      _enabled = false;
-      final process = _process;
-      _process = null;
-      process?.stdin.close().ignore();
-      return;
+    if (enabled != _enabled) {
+      _enabled = enabled;
+      final revision = ++_revision;
+      // Let the old window disappear before a new helper attaches to Elite.
+      // A quick off/on/off may already have superseded a queued start.
+      unawaited(
+        _transition = _transition.then((_) async {
+          if (!enabled) {
+            await _stop();
+          } else if (revision == _revision) {
+            await _start(revision);
+          }
+        }),
+      );
     }
-    final wasEnabled = _enabled;
-    _enabled = true;
+    if (!enabled) return;
     final state = jsonEncode([
       focus.name,
       tr('E.D.N.A v{version} - OVERLAY TEST', {'version': ednaVersion}),
@@ -56,17 +67,16 @@ class GameOverlay {
     ]);
     if (state != _state) {
       _state = state;
-      _process?.stdin.writeln(state);
+      _activeProcess?.stdin.writeln(state);
     }
-    if (!wasEnabled && !_starting) unawaited(_start());
   }
 
-  Future<void> _start() async {
-    _starting = true;
+  Future<void> _start(final int revision) async {
     try {
       final process = await Process.start(Platform.resolvedExecutable, [
         gameOverlayArgument,
       ], environment: Platform.isLinux ? {'GDK_BACKEND': 'x11'} : null);
+      _worker = (process: process, revision: revision);
       unawaited(
         process.stdout
             .transform(utf8.decoder)
@@ -78,23 +88,31 @@ class GameOverlay {
             .transform(systemEncoding.decoder)
             .forEach((line) => debugPrint(line.trimRight())),
       );
-      unawaited(process.stdin.done.then<void>((_) {}, onError: (Object _) {}));
-      if (!_enabled) {
-        process.stdin.close().ignore();
-        return;
-      }
-      _process = process;
-      process.stdin.writeln(_state);
+      process.stdin.done.ignore();
       unawaited(
         process.exitCode.then((_) {
-          if (identical(_process, process)) _process = null;
+          if (identical(_worker?.process, process)) _worker = null;
         }),
       );
+      if (revision == _revision) process.stdin.writeln(_state);
     } on ProcessException catch (error) {
       debugPrint('Starting game overlay: $error');
-    } finally {
-      _starting = false;
     }
+  }
+
+  Future<void> _stop() async {
+    final process = _worker?.process;
+    if (process == null) return;
+    process.stdin.close().ignore();
+    await process.exitCode.timeout(
+      const Duration(seconds: 1),
+      onTimeout: () {
+        // A hung helper can otherwise leave a stale click-through window over
+        // the new one. The pipe normally shuts the helper down on its own.
+        process.kill(ProcessSignal.sigkill);
+        return process.exitCode;
+      },
+    );
   }
 
   // The helper requests only visible catalogue cells. The main instance uses
@@ -103,7 +121,8 @@ class GameOverlay {
     final Process process,
     final String line,
   ) async {
-    if (!line.startsWith(_cataloguePrefix) || !identical(process, _process)) {
+    if (!line.startsWith(_cataloguePrefix) ||
+        !identical(process, _activeProcess)) {
       return;
     }
     final request = jsonDecode(line.substring(_cataloguePrefix.length));
@@ -118,7 +137,7 @@ class GameOverlay {
       } on Object catch (error) {
         debugPrint('Reading overlay galaxy cells: $error');
       }
-      if (identical(process, _process)) {
+      if (identical(process, _activeProcess)) {
         process.stdin.writeln(jsonEncode({'id': id, 'catalogue': data}));
       }
     }

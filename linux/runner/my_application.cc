@@ -316,14 +316,10 @@ static void activate_overlay(MyApplication* self) {
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
   gtk_widget_show(GTK_WIDGET(view));
   gtk_widget_realize(widget);
-  g_signal_connect(view, "first-frame", G_CALLBACK(+[](FlView*, gpointer data) {
-    auto* app = MY_APPLICATION(data);
-    if (!app->game_overlay) {
-      auto* window = gtk_application_get_windows(GTK_APPLICATION(app));
-      app->game_overlay = game_overlay_start(GTK_WINDOW(window->data));
-    }
-  }), self);
   gtk_widget_realize(GTK_WIDGET(view));
+  // Establish the game's geometry and transient parent independently of
+  // Flutter's first frame. A hidden view may not deliver that frame promptly.
+  self->game_overlay = game_overlay_start(window);
 }
 
 // Implements GApplication::activate.
