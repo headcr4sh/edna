@@ -830,6 +830,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   void _configureGameOverlay() => _gameOverlay.configure(
     enabled: !_quitting && EdnaAppSettings().gameOverlay,
     focus: PlayerJournal().status.guiFocus,
+    current: _sessionStorage.currentGalaxySystem,
   );
 
   @override

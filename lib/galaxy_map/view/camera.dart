@@ -31,6 +31,9 @@ GalaxyPoint interpolatePosition(GalaxyPoint a, GalaxyPoint b, double t) => (
   z: a.z + (b.z - a.z) * t,
 );
 
+/// Angular speed of the map's keyboard rotation in radians per second.
+const galaxyKeyboardTurnRate = 1.0;
+
 /// edmap's perspective camera. The orbit centre is also the origin of the
 /// renderer's coordinate system, keeping the projection accurate far from Sol.
 final class OrbitCamera extends ChangeNotifier {

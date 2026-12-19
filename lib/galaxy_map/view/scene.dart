@@ -32,6 +32,7 @@ final class GalaxyFrame {
     required this.dpr,
     required this.seconds,
     required this.systems,
+    this.background = true,
     this.overview,
     this.nebulaAtlas,
     this.nebulae = const {},
@@ -44,6 +45,7 @@ final class GalaxyFrame {
   final double dpr;
   final double seconds;
   final List<Float32List> systems;
+  final bool background;
   final GalaxyOverview? overview;
   final NebulaAtlas? nebulaAtlas;
   final Map<String, Nebula> nebulae;
@@ -95,7 +97,7 @@ final class GalaxyFrame {
       height * view.focalLength / 2,
     ];
     final uniforms = Float32List.fromList(frame);
-    submit(GalaxyLayer.background, quad, 4, uniforms);
+    if (background) submit(GalaxyLayer.background, quad, 4, uniforms);
     final distant = overview;
     if (distant != null && overviewOpacity > 0) {
       uniforms[24] = 1;

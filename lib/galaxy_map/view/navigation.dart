@@ -155,7 +155,10 @@ class _GalaxyNavigationState extends State<GalaxyNavigation>
     if (right != 0 || forward != 0 || up != 0) {
       _camera.move(right * speed, forward * speed, up * speed);
     }
-    if (yaw != 0 || pitch != 0) _camera.rotate(yaw * seconds, pitch * seconds);
+    if (yaw != 0 || pitch != 0) {
+      final angle = seconds * galaxyKeyboardTurnRate;
+      _camera.rotate(yaw * angle, pitch * angle);
+    }
     if (zoom != 0) _camera.zoom(math.exp(zoom * seconds * 1.65), _size);
   }
 

@@ -4,9 +4,16 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
+import 'package:edna/galaxy_map/galaxy_stars.dart' show GalaxyStars;
+import 'package:edna/galaxy_map/view/annotations.dart' show galaxyPlayerColor;
 import 'package:edna/l10n/tr.dart' show tr;
+import 'package:edna/network/protocol.dart' show DataKind, Protocol;
 import 'package:edna/player_journal/status.dart' show GuiFocus;
+import 'package:edna/status/galaxy_map_page.dart' show GalaxyMapView;
 import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/widgets/cobra_wireframe.dart' show CobraWireframe;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
@@ -26,7 +33,11 @@ class GameOverlay {
   Process? _process;
   String? _state;
 
-  void configure({required final bool enabled, required final GuiFocus focus}) {
+  void configure({
+    required final bool enabled,
+    required final GuiFocus focus,
+    final GalaxySystem? current,
+  }) {
     if (!supported) return;
     if (!enabled) {
       _enabled = false;
@@ -41,6 +52,7 @@ class GameOverlay {
       focus.name,
       tr('E.D.N.A v{version} - OVERLAY TEST', {'version': ednaVersion}),
       _focusLabel(focus),
+      if (focus == GuiFocus.rolePanel) current?.toJson(),
     ]);
     if (state != _state) {
       _state = state;
@@ -55,7 +67,12 @@ class GameOverlay {
       final process = await Process.start(Platform.resolvedExecutable, [
         gameOverlayArgument,
       ], environment: Platform.isLinux ? {'GDK_BACKEND': 'x11'} : null);
-      unawaited(process.stdout.drain<void>());
+      unawaited(
+        process.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .forEach((line) => unawaited(_answerCatalogue(process, line))),
+      );
       unawaited(
         process.stderr
             .transform(systemEncoding.decoder)
@@ -80,6 +97,33 @@ class GameOverlay {
     }
   }
 
+  // The helper requests only visible catalogue cells. The main instance uses
+  // its existing local database or paired server for the reads.
+  Future<void> _answerCatalogue(
+    final Process process,
+    final String line,
+  ) async {
+    if (!line.startsWith(_cataloguePrefix) || !identical(process, _process)) {
+      return;
+    }
+    final request = jsonDecode(line.substring(_cataloguePrefix.length));
+    if (request case [final int id, final List<Object?> cells]
+        when cells.length <= Protocol.galaxyCellBatchSize &&
+            cells.every((cell) => cell is int)) {
+      Object? data;
+      try {
+        data = await RemoteData.instance.get(DataKind.galaxyStars, {
+          'cells': cells,
+        });
+      } on Object catch (error) {
+        debugPrint('Reading overlay galaxy cells: $error');
+      }
+      if (identical(process, _process)) {
+        process.stdin.writeln(jsonEncode({'id': id, 'catalogue': data}));
+      }
+    }
+  }
+
   void dispose() => configure(enabled: false, focus: GuiFocus.noFocus);
 }
 
@@ -98,14 +142,50 @@ String _focusLabel(final GuiFocus focus) => switch (focus) {
   GuiFocus.codex => tr('Codex'),
 };
 
+const _cataloguePrefix = 'overlay-galaxy-cells ';
+typedef _OverlayState = ({
+  String focus,
+  String caption,
+  String label,
+  GalaxySystem? current,
+});
+
 /// The helper owns only a window. The parent supplies the current HUD state
 /// over its stdin pipe and closing the pipe ends the helper.
 void runGameOverlay() {
-  final state = ValueNotifier<(String, String, String)?>(null);
+  final state = ValueNotifier<_OverlayState?>(null);
+  var requestId = 0;
+  final pending = <int, Completer<Object?>>{};
+  final catalogue = GalaxyStars(
+    data: RemoteData(persist: false)
+      ..remote = (kind, query) async {
+        final id = requestId++;
+        final answer = pending[id] = Completer<Object?>();
+        stdout.writeln('$_cataloguePrefix${jsonEncode([id, query['cells']])}');
+        return answer.future;
+      },
+  );
   stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
-    final [String focus, String caption, String label] =
-        jsonDecode(line) as List<dynamic>;
-    state.value = (focus, caption, label);
+    switch (jsonDecode(line)) {
+      case {'id': final int id, 'catalogue': final Object data}:
+        pending.remove(id)?.complete(data);
+      case {'id': final int id, 'catalogue': null}:
+        pending
+            .remove(id)
+            ?.completeError(StateError('Galaxy catalogue unavailable'));
+      case [
+        final String focus,
+        final String caption,
+        final String label,
+        ...final rest,
+      ]:
+        state.value = (
+          focus: focus,
+          caption: caption,
+          label: label,
+          current: GalaxySystem.tryFromJson(rest.firstOrNull),
+        );
+    }
   }, onDone: () => exit(0));
   runApp(
     MaterialApp(
@@ -118,11 +198,7 @@ void runGameOverlay() {
             valueListenable: state,
             builder: (context, value, _) => value == null
                 ? const SizedBox.expand()
-                : _OverlayHud(
-                    focus: value.$1,
-                    caption: value.$2,
-                    label: value.$3,
-                  ),
+                : _OverlayHud(state: value, catalogue: catalogue),
           ),
         ),
       ),
@@ -131,38 +207,118 @@ void runGameOverlay() {
 }
 
 class _OverlayHud extends StatelessWidget {
-  const _OverlayHud({
-    required this.focus,
-    required this.caption,
-    required this.label,
-  });
+  const _OverlayHud({required this.state, required this.catalogue});
 
-  final String focus;
-  final String caption;
-  final String label;
+  final _OverlayState state;
+  final GalaxyStars catalogue;
 
   @override
-  Widget build(final BuildContext context) => Stack(
-    children: [
-      const Positioned.fill(child: CustomPaint(painter: _OverlayCorners())),
-      Align(
-        alignment: Alignment.topCenter,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            child: _FocusView(
-              key: ValueKey(focus),
-              caption: caption,
-              label: label,
+  Widget build(final BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final side = constraints.maxWidth / 5;
+      final top = (constraints.maxHeight - side) / 2;
+      final role = state.focus == GuiFocus.rolePanel.name;
+      return Stack(
+        children: [
+          const Positioned.fill(child: CustomPaint(painter: _OverlayCorners())),
+          Align(
+            alignment: Alignment.topCenter,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: _OverlaySwitch(
+                child: _FocusView(
+                  key: ValueKey(state.focus),
+                  caption: state.caption,
+                  label: state.label,
+                ),
+              ),
             ),
           ),
+          Positioned(
+            top: top,
+            left: 0,
+            width: side,
+            height: side,
+            child: _OverlaySwitch(
+              child: role
+                  ? const _RolePanel(atLeft: true, child: CobraWireframe())
+                  : null,
+            ),
+          ),
+          Positioned(
+            top: top,
+            right: 0,
+            width: side,
+            height: side,
+            child: _OverlaySwitch(
+              child: role
+                  ? _RolePanel(
+                      atLeft: false,
+                      child: GalaxyMapView(
+                        hud: true,
+                        current: state.current,
+                        catalogue: catalogue,
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _OverlaySwitch extends StatelessWidget {
+  const _OverlaySwitch({required this.child});
+  final Widget? child;
+
+  @override
+  Widget build(final BuildContext context) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 220),
+    switchInCurve: Curves.easeOut,
+    switchOutCurve: Curves.easeIn,
+    child: child,
+  );
+}
+
+class _RolePanel extends StatelessWidget {
+  const _RolePanel({required this.atLeft, required this.child});
+  final bool atLeft;
+  final Widget child;
+  static const _edge = BorderSide(color: galaxyPlayerColor, width: 2);
+
+  @override
+  Widget build(final BuildContext context) {
+    // The X11 Flutter host multiplies premultiplied alpha once more. Send the
+    // square root here to get 75% in the composited Role Panel background.
+    final alpha = Platform.isLinux ? math.sqrt(.75) : .75;
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xff080d12).withValues(alpha: alpha),
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(
+            top: _edge,
+            bottom: _edge,
+            left: atLeft ? BorderSide.none : _edge,
+            right: atLeft ? _edge : BorderSide.none,
+          ),
+        ),
+        child: Theme(
+          data: theme.copyWith(
+            colorScheme: theme.colorScheme.copyWith(
+              primary: const Color(0xffff9700),
+            ),
+          ),
+          child: SizedBox.expand(child: child),
         ),
       ),
-    ],
-  );
+    );
+  }
 }
 
 class _FocusView extends StatelessWidget {

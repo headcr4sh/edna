@@ -83,6 +83,7 @@ class GalaxyMapView extends StatefulWidget {
     this.carrierJump,
     this.colonies = false,
     this.catalogue,
+    this.hud = false,
     this.now,
     this.surface = GalaxySurface.new,
   });
@@ -98,6 +99,9 @@ class GalaxyMapView extends StatefulWidget {
   /// Whether colonies may be asked for, see `SessionStorage.coloniesEnabled`.
   final bool colonies;
   final GalaxyStars? catalogue;
+
+  /// A passive HUD view that follows the selected current system and turns like the E key.
+  final bool hud;
   final DateTime Function()? now;
   final Widget Function({
     required GalaxyFrame frame,
@@ -124,7 +128,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   final _annotationCache = GalaxyAnnotationCache();
   final _clock = Stopwatch()..start();
   late final StreamSubscription<Set<int>> _cellSubscription;
-  late final StreamSubscription<void> _visitSubscription;
+  StreamSubscription<void>? _visitSubscription;
   ViewProjection? _view;
   GalaxyGrid? _grid;
   GalaxyFrame? _frame;
@@ -142,6 +146,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   (DateTime, String, String?, GalaxyPoint)? _jumpKey;
   GalaxyJump? _jump;
   Ticker? _jumpTicker;
+  Ticker? _hudOrbit;
+  double _hudOrbitSeconds = 0;
+  double _nextHudRetry = 0;
   DateTime get _now => widget.now?.call() ?? DateTime.now();
   Set<String> get _bookmarkAddresses => {
     for (final bookmark in widget.bookmarks) bookmark.systemAddress,
@@ -205,7 +212,20 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       );
       _saveView();
     }
-    _layers.lookForColonies(_camera.pose.focus);
+    if (widget.hud) {
+      _selectHudCurrent();
+      _hudOrbit = createTicker((elapsed) {
+        final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+        _camera.rotate(
+          (_hudOrbitSeconds - seconds) * galaxyKeyboardTurnRate / 4,
+          0,
+        );
+        _hudOrbitSeconds = seconds;
+        _cameraChanged();
+      })..start();
+    } else {
+      _layers.lookForColonies(_camera.pose.focus);
+    }
   }
 
   void _saveView() => _storage?.writeState(context, (
@@ -217,10 +237,15 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   @override
   void initState() {
     super.initState();
+    _cellSubscription = _catalogue.changes.listen(_onCellsChanged);
+    if (widget.hud) {
+      _layers.enabled = {};
+      unawaited(_loadOverview());
+      return;
+    }
     _syncJump();
     galaxyMapFocus.addListener(_focusRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusRequest());
-    _cellSubscription = _catalogue.changes.listen(_onCellsChanged);
     _visitSubscription = _catalogue.visits.listen((_) {
       _refreshOverlays(history: true);
     });
@@ -245,6 +270,16 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   @override
   void didUpdateWidget(final GalaxyMapView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.hud) {
+      if (widget.current?.position != oldWidget.current?.position ||
+          widget.current?.addressKey != oldWidget.current?.addressKey ||
+          widget.current?.name != oldWidget.current?.name) {
+        _selectHudCurrent();
+        _view = null;
+        _frame = null;
+      }
+      return;
+    }
     if (widget.bookmarks != oldWidget.bookmarks) {
       final addresses = _bookmarkAddresses;
       _bookmarkAnchors = _bookmarkAnchors
@@ -281,6 +316,17 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _camera.updateFollow(systemFocus(current.position));
     } else if (current.position != oldWidget.current?.position) {
       _follow(current);
+    }
+  }
+
+  void _selectHudCurrent() {
+    _selected = widget.current;
+    if (_selected case final current?) {
+      _camera.centerOn(
+        systemFocus(current.position),
+        animate: false,
+        follow: true,
+      );
     }
   }
 
@@ -591,10 +637,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
 
   @override
   void dispose() {
+    _hudOrbit?.dispose();
     _stopJump();
     galaxyMapFocus.removeListener(_focusRequest);
     unawaited(_cellSubscription.cancel());
-    unawaited(_visitSubscription.cancel());
+    unawaited(_visitSubscription?.cancel());
     _overlayRefresh?.cancel();
     _refineNebulae?.cancel();
     _cameraRest?.cancel();
@@ -661,6 +708,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _wanted = ids;
       _refreshPending = true;
     }
+    if (widget.hud && _readFailed && _seconds < _nextHudRetry) return;
     if (!_loading && (_refreshPending || _readFailed)) unawaited(_loadCells());
   }
 
@@ -729,6 +777,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     } catch (error, stack) {
       app.log('Galaxy cells unavailable', error: error, stackTrace: stack);
       _readFailed = true;
+      _nextHudRetry = _seconds + 1;
     } finally {
       _loading = false;
       if (mounted && _refreshPending) unawaited(_loadCells());
@@ -1041,6 +1090,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           dpr: dpr,
           seconds: _seconds,
           systems: _points,
+          background: !widget.hud,
           overview: _overview,
           regionBoundaries: regions?.vertices,
           moving: _refineNebulae != null,
@@ -1093,15 +1143,46 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           carrierCountdown: marker?.isDestination == true ? countdown : null,
           nebulae: _layers.nebulae,
           regions: regions,
-          controlBounds: [
-            if (!hideSearch) Rect.fromLTWH(searchLeft, 12, searchWidth, 48),
-            Rect.fromLTWH(size.width - 60, 72, 48, 8 * 48 + 8),
-            if (panelOpen)
-              Rect.fromLTWH(panelLeft, 12, panelWidth, size.height - 24)
-            else if (marker != null)
-              Rect.fromLTWH(12, 72, size.width < 420 ? 76 : 200, 48),
+          controlBounds: widget.hud
+              ? const []
+              : [
+                  if (!hideSearch)
+                    Rect.fromLTWH(searchLeft, 12, searchWidth, 48),
+                  Rect.fromLTWH(size.width - 60, 72, 48, 8 * 48 + 8),
+                  if (panelOpen)
+                    Rect.fromLTWH(panelLeft, 12, panelWidth, size.height - 24)
+                  else if (marker != null)
+                    Rect.fromLTWH(12, 72, size.width < 420 ? 76 : 200, 48),
+                ],
+        );
+        final map = Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(
+              child: widget.surface(frame: frame, onError: _error),
+            ),
+            if (_jump case final jump?)
+              IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: GalaxyJumpLine(view, jump)),
+                ),
+              ),
+            GalaxyPositionMarker(
+              key: const ValueKey('galaxy-selection-marker'),
+              center: annotations.selectionMarker,
+            ),
+            ListenableBuilder(
+              listenable: _jump ?? const AlwaysStoppedAnimation(0),
+              builder: (context, _) => GalaxyPositionMarker(
+                key: const ValueKey('galaxy-player-marker'),
+                center: annotations.playerMarker,
+                color: galaxyPlayerColor,
+              ),
+            ),
+            RepaintBoundary(child: CustomPaint(painter: annotations)),
           ],
         );
+        if (widget.hud) return ClipRect(child: map);
         final controlsColor = Theme.of(
           context,
         ).colorScheme.surface.withValues(alpha: 0.94);
@@ -1119,35 +1200,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                 onSelect: (point, center, nearest) =>
                     _tap(annotations, point, center, nearest),
                 overStar: annotations.hovered != null,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    RepaintBoundary(
-                      child: widget.surface(frame: frame, onError: _error),
-                    ),
-                    if (_jump case final jump?)
-                      IgnorePointer(
-                        child: RepaintBoundary(
-                          child: CustomPaint(
-                            painter: GalaxyJumpLine(view, jump),
-                          ),
-                        ),
-                      ),
-                    GalaxyPositionMarker(
-                      key: const ValueKey('galaxy-selection-marker'),
-                      center: annotations.selectionMarker,
-                    ),
-                    ListenableBuilder(
-                      listenable: _jump ?? const AlwaysStoppedAnimation(0),
-                      builder: (context, _) => GalaxyPositionMarker(
-                        key: const ValueKey('galaxy-player-marker'),
-                        center: annotations.playerMarker,
-                        color: galaxyPlayerColor,
-                      ),
-                    ),
-                    RepaintBoundary(child: CustomPaint(painter: annotations)),
-                  ],
-                ),
+                child: map,
               ),
               Positioned(
                 left: searchLeft,
