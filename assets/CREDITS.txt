@@ -214,11 +214,11 @@
   source: https://elite-dangerous.fandom.com/wiki/Elite_Dangerous_Wiki
   author: The contributors of the Elite Dangerous Wiki, Fandom
   license: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/); not fetched or redistributed by E.D.N.A.
-- filename: lib/station/landing_pad.dart (dockingWindow: the ten minutes to land after docking is granted, counted down on the X52's display)
+- filename: lib/station/landing_pad.dart (dockingWindow: the ten minutes to land after docking is granted, used by the X52 display and cockpit overlay)
   source: https://elite-dangerous.fandom.com/wiki/Docking
   author: Elite Dangerous Wiki contributors
   license: game fact, used with credit in an independent implementation
-- filename: lib/station/landing_pad.dart (where the assigned landing pad is in a station, in the feed and on the X52's display, see doc/eddi.md)
+- filename: lib/station/landing_pad.dart (landing pad positions in the feed, on the X52 display and in the cockpit overlay, see doc/eddi.md)
   source: https://github.com/EDCD/EDDI, the "Landing pad report" script of SpeechResponder/eddi.json (commit 1b927c6, 2026-12-17)
   author: the EDCD organization EDDI development team
   license: Apache-2.0 (see licenses/EDDI-Apache-2.0.txt)

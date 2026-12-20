@@ -313,6 +313,17 @@ static void activate_overlay(MyApplication* self) {
   auto* view = fl_view_new(project);
   const GdkRGBA clear{0, 0, 0, 0};
   fl_view_set_background_color(view, &clear);
+  // Keep the view mapped so Flutter receives the game dimensions. Defer GTK's
+  // draw until Flutter presents a frame, since drawing would block on OpenGL.
+  const gulong draw_handler = g_signal_connect(
+      view, "draw",
+      G_CALLBACK(+[](GtkWidget*, cairo_t*, gpointer) -> gboolean { return TRUE; }),
+      nullptr);
+  g_signal_connect(view, "first-frame",
+                   G_CALLBACK(+[](FlView* view, gpointer data) {
+                     g_signal_handler_disconnect(view, GPOINTER_TO_SIZE(data));
+                   }),
+                   GSIZE_TO_POINTER(draw_handler));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
   gtk_widget_show(GTK_WIDGET(view));
   gtk_widget_realize(widget);

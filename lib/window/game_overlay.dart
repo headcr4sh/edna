@@ -12,9 +12,12 @@ import 'package:edna/galaxy_map/nav_route_service.dart' show NavRouteService;
 import 'package:edna/l10n/tr.dart' show tr, TrLocale;
 import 'package:edna/network/protocol.dart' show DataKind, Protocol;
 import 'package:edna/player_journal/status.dart' show GuiFocus;
+import 'package:edna/station/landing_pad.dart'
+    show LandingPadAssignment, dockingWindow, starportLandingPadPositions;
 import 'package:edna/status/galaxy_map_page.dart'
     show GalaxyMapHud, GalaxyMapView;
 import 'package:edna/widgets/cobra_wireframe.dart' show CobraWireframe;
+import 'package:edna/window/docking_overlay_panel.dart';
 import 'package:edna/window/overlay_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -47,6 +50,7 @@ class GameOverlay {
     final GalaxySystem? current,
     final HyperspaceLeg? jump,
     final bool inHyperspace = false,
+    final LandingPadAssignment? docking,
   }) {
     if (!supported) return;
     if (enabled != _enabled) {
@@ -78,7 +82,14 @@ class GameOverlay {
       debug,
       TrLocale.language,
       if (cockpit || (debug && focus == GuiFocus.rolePanel)) current?.toJson(),
-      if (cockpit && flying) jump.toJson(),
+      if (cockpit) ...[
+        flying ? jump.toJson() : null,
+        if (docking != null)
+          [
+            docking.pad,
+            docking.grantedAt?.add(dockingWindow).millisecondsSinceEpoch,
+          ],
+      ],
     ]);
     if (state != _state) {
       _state = state;
@@ -203,6 +214,7 @@ typedef _OverlayState = ({
   String language,
   GalaxySystem? current,
   HyperspaceLeg? jump,
+  ({int pad, DateTime? deadline})? docking,
 });
 
 /// The helper owns only a window. The parent supplies the current HUD state
@@ -242,6 +254,20 @@ void runGameOverlay() {
           language: language,
           current: GalaxySystem.tryFromJson(rest.firstOrNull),
           jump: HyperspaceLeg.tryFromJson(rest.length > 1 ? rest[1] : null),
+          docking: switch (rest) {
+            [_, _, [final int pad, final int? deadline]]
+                when pad >= 1 && pad <= starportLandingPadPositions.length =>
+              (
+                pad: pad,
+                deadline: deadline == null
+                    ? null
+                    : DateTime.fromMillisecondsSinceEpoch(
+                        deadline,
+                        isUtc: true,
+                      ),
+              ),
+            _ => null,
+          },
         );
     }
   }, onDone: () => exit(0));
@@ -282,31 +308,36 @@ class _OverlayHud extends StatelessWidget {
       final showPanels =
           state.debug && state.focus == GuiFocus.rolePanel && side >= 56;
       final jumpWidth = math.min(constraints.maxWidth / 4, panelHeight * 8 / 5);
-      final jump = state.jump;
+      final cockpit = state.focus == GuiFocus.noFocus;
+      final flightPanel = switch ((state.jump, state.docking)) {
+        (final jump?, _) when cockpit => Padding(
+          key: const ValueKey('hyperspace-overlay-map'),
+          padding: const EdgeInsets.only(top: gap),
+          child: SizedBox(
+            width: jumpWidth,
+            height: jumpWidth * 5 / 8,
+            child: OverlayPanel(
+              child: GalaxyMapView(
+                hud: GalaxyMapHud.hyperspace,
+                current: state.current,
+                jump: jump,
+                catalogue: catalogue,
+              ),
+            ),
+          ),
+        ),
+        (_, (:final pad, :final deadline)) when cockpit => Padding(
+          key: const ValueKey('docking-overlay'),
+          padding: const EdgeInsets.only(top: 10),
+          child: DockingOverlayPanel(pad: pad, deadline: deadline),
+        ),
+        _ => null,
+      };
       return Stack(
         children: [
           Align(
             alignment: Alignment.topCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(top: gap),
-              child: _OverlaySwitch(
-                child: jump == null
-                    ? null
-                    : SizedBox(
-                        key: const ValueKey('hyperspace-overlay-map'),
-                        width: jumpWidth,
-                        height: jumpWidth * 5 / 8,
-                        child: OverlayPanel(
-                          child: GalaxyMapView(
-                            hud: GalaxyMapHud.hyperspace,
-                            current: state.current,
-                            jump: jump,
-                            catalogue: catalogue,
-                          ),
-                        ),
-                      ),
-              ),
-            ),
+            child: _OverlaySwitch(child: flightPanel),
           ),
           Positioned(
             top: top,
@@ -479,5 +510,20 @@ class _OverlayPresentationState extends State<_OverlayPresentation> {
   @override
   Widget build(final BuildContext context) => Platform.isWindows
       ? RepaintBoundary(key: _boundary, child: widget.child)
-      : widget.child;
+      : CustomPaint(painter: const _OverlayClear(), child: widget.child);
+}
+
+class _OverlayClear extends CustomPainter {
+  const _OverlayClear();
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    // GTK needs a sized backing store even when the HUD has nothing to show.
+    // The embedder skips transparent paint. Clear the surface explicitly;
+    // the blend mode ignores the source color.
+    canvas.drawColor(Colors.black, BlendMode.clear);
+  }
+
+  @override
+  bool shouldRepaint(final _OverlayClear oldDelegate) => false;
 }

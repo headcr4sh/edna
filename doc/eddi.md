@@ -24,6 +24,12 @@ number is shown.
   timed out, supercruise, a jump; see `DockingTracker`): `Pad #12` with
   `[R←→G]`, the side of the lights the clock is told for, and the
   position below it.
+- The cockpit overlay draws the docking cylinder with twelve sectors and
+  three rows of square fields. It uses the relative pad sizes in the supplied
+  diagram and pulses the assigned pad in orange. Large and small pads sharing
+  a field retain their size ratio within the available space. In the diagram,
+  pads 7 and 22 are in the middle ring. EDDI's spoken guidance places both in
+  the far band.
 
 ## Licence and credit
 
@@ -35,5 +41,5 @@ uses no other code of EDDI and talks to no EDDI service.
 
 ## Changing anything here
 
-Should EDDI change its table, compare it with `_pads` and update the
-commit named above, in `assets/CREDITS.txt` too.
+Should EDDI change its table, compare it with `starportLandingPadPositions`
+and update the commit named above and in `assets/CREDITS.txt`.

@@ -31,6 +31,8 @@ const Map<String, String> deSettings = {
   'Shows a HUD over the Elite Dangerous window.':
       'Zeigt ein HUD über dem Elite-Dangerous-Fenster.',
   'Enable overlay': 'Overlay aktivieren',
+  'Estimated time left is {time}, assuming 10 minutes from docking clearance.':
+      'Die geschätzte Restzeit beträgt {time}, ausgehend von zehn Minuten ab Landeerlaubnis.',
   'Experimental': 'Experimentell',
   'Windows testing is pending. Linux testing is limited.':
       'Tests unter Windows stehen noch aus. Unter Linux wurde das Overlay '

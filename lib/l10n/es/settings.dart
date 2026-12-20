@@ -32,6 +32,8 @@ const Map<String, String> esSettings = {
   'Shows a HUD over the Elite Dangerous window.':
       'Muestra un HUD sobre la ventana de Elite Dangerous.',
   'Enable overlay': 'Activar superposición',
+  'Estimated time left is {time}, assuming 10 minutes from docking clearance.':
+      'Quedan aproximadamente {time}, contando diez minutos desde la autorización de atraque.',
   'Experimental': 'Experimental',
   'Windows testing is pending. Linux testing is limited.':
       'Aún no se ha probado en Windows. Las pruebas en Linux han sido limitadas.',

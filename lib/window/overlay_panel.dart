@@ -12,6 +12,11 @@ abstract final class OverlayStyle {
   static const muted = Color(0xff9aaeb0);
   static const glassOpacity = .75;
 
+  /// Paint alpha for glass, accounting for the X11 host's alpha multiplication.
+  static double get glassAlpha => defaultTargetPlatform == TargetPlatform.linux
+      ? math.sqrt(glassOpacity)
+      : glassOpacity;
+
   static const title = TextStyle(
     fontFamily: EdnaTheme.fontFamily,
     fontFamilyFallback: EdnaTheme.fontFallback,
@@ -111,11 +116,7 @@ class _HelmetGlass extends CustomPainter {
       ..quadraticBezierTo(centre, bottom - bow, left, bottom)
       ..close();
 
-    // The X11 Flutter host multiplies premultiplied alpha once more.
-    const opacity = OverlayStyle.glassOpacity;
-    final alpha = defaultTargetPlatform == TargetPlatform.linux
-        ? math.sqrt(opacity)
-        : opacity;
+    final alpha = OverlayStyle.glassAlpha;
     final bounds = Offset.zero & size;
     final paint = Paint()
       ..shader = LinearGradient(

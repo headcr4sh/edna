@@ -21,7 +21,7 @@ const Set<String> landingPadStationTypes = {
 /// Pads 1 to 45, from the "Landing pad report" script of EDDI
 /// (https://github.com/EDCD/EDDI, `SpeechResponder/eddi.json`, Apache
 /// License 2.0, see `assets/licenses/EDDI-Apache-2.0.txt`).
-const List<LandingPadPosition> _pads = [
+const List<LandingPadPosition> starportLandingPadPositions = [
   (clock: 6, distance: PadDistance.near),
   (clock: 6, distance: PadDistance.near),
   (clock: 6, distance: PadDistance.far),
@@ -74,8 +74,11 @@ const List<LandingPadPosition> _pads = [
 LandingPadPosition? landingPadPosition(
   final String? stationType,
   final int pad,
-) => landingPadStationTypes.contains(stationType) && pad >= 1 && pad <= 45
-    ? _pads[pad - 1]
+) =>
+    landingPadStationTypes.contains(stationType) &&
+        pad >= 1 &&
+        pad <= starportLandingPadPositions.length
+    ? starportLandingPadPositions[pad - 1]
     : null;
 
 /// How long the player has to land once docking is granted: ten minutes,
