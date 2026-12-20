@@ -57,22 +57,31 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
+    final depot = _site();
+    Future<void> showDepot(
+      final ConstructionDepot site, {
+      final Map<String, int> hold = const {},
+    }) => tester.pumpWidget(
       _host(
         ColonisationView(
-          state: ColonisationState(depots: [_site()]),
-          hold: const {'steel': 400},
-          capacity: 720,
+          state: ColonisationState(depots: [site]),
+          hold: hold,
+          capacity: 800,
         ),
       ),
     );
+
+    await showDepot(depot);
+    expect(find.textContaining('6 more trips'), findsOneWidget);
+
+    await showDepot(depot, hold: const {'steel': 400});
     expect(tester.takeException(), isNull);
     expect(
       find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST'),
       findsOneWidget,
     );
     expect(find.text('25.0 %'), findsOneWidget);
-    // 4,000 + 100 t missing, 400 t aboard: (4,100 - 400) / 720 -> 6 trips.
+    // Buying 400 t of steel leaves the depot's 4,100 t of demand intact.
     final summary = tester.widget<Text>(
       find.byKey(const ValueKey('colonisation-summary-7')),
     );
@@ -114,6 +123,17 @@ void main() {
             .dx,
       ),
     );
+
+    await showDepot(
+      depot.copyWith(
+        resources: [
+          depot.resources.first.withProvided(2400),
+          ...depot.resources.skip(1),
+        ],
+      ),
+    );
+    expect(find.textContaining('3,700 t still needed'), findsOneWidget);
+    expect(find.textContaining('5 more trips'), findsOneWidget);
   });
 
   testWidgets('what is on the carrier counts, and what is left to buy', (

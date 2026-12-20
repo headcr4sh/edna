@@ -333,7 +333,7 @@ class ColonisationView extends StatelessWidget {
     final all = d.required;
     final cap = capacity;
     final trips = cap != null && cap > 0 && d.remaining > 0
-        ? ((d.remaining - inHold) / cap).ceil()
+        ? (d.remaining / cap).ceil()
         : null;
     final status = d.failed
         ? tr('Failed')
