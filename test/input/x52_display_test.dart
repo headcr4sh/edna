@@ -77,9 +77,9 @@ void main() {
     });
 
     test('keeps printable ASCII, 16 characters at most', () {
-      expect(x52Text('Lyncis Sector KM-W c1-10'), 'Lyncis Sector...');
+      expect(x52Text('Lyncis Sector KM-W c1-10'), 'Lyncis Sector K→');
       expect(x52Text('Shinrarta Dezhra'), 'Shinrarta Dezhra', reason: 'fits');
-      expect(x52Text('< Tranquil Thunder'), '< Tranquil Th...');
+      expect(x52Text('< Tranquil Thunder'), '< Tranquil Thun→');
       expect(x52Text('Ægir Ü'), '?gir ?');
       // The display's arrows; it has no tilde.
       expect(x52Text('R←→G ~'), 'R←→G ?');
@@ -107,7 +107,7 @@ void main() {
       expect(x52Wrap('Blaa Hypai AA-A h0 and a name far too long for it'), [
         'Blaa Hypai AA-A',
         'h0 and a name',
-        'far too long...',
+        'far too long for it',
       ]);
       expect(x52Wrap('Supercalifragilisticexpialidocious'), [
         'Supercalifragili',
@@ -350,9 +350,11 @@ void main() {
         system.value = 'Diso ';
         expect(_lines(device.sent), [
           'SWITCHING SHIP',
-          '< Tranquil Th...',
+          '< Tranquil Thun\x7e',
           'Python',
         ]);
+        async.elapse(const Duration(milliseconds: 500));
+        expect(_lines(device.sent)[1], '\x7fTranquil Thund\x7e');
         // The ID first, then the name.
         ship = const ShipLoadout(
           ship: 'python',
@@ -362,7 +364,8 @@ void main() {
         );
         system.value = 'Diso';
         expect(_lines(device.sent)[2], 'ED-09');
-        async.elapse(const Duration(seconds: 3));
+        expect(_lines(device.sent)[1], '\x7fTranquil Thund\x7e');
+        async.elapse(const Duration(milliseconds: 2500));
         expect(_lines(device.sent), ['Diso', '', '']);
         // A new journal read (another commander): no switch.
         ship = null;
@@ -563,6 +566,46 @@ void main() {
         x52.configure(enabled: false);
       });
     });
+
+    test(
+      'scrolls long line text twice a second without waking the backlight',
+      () {
+        fakeAsync((async) {
+          timeout.value = 3;
+          system.value = 'Planetary Construction Site: Ian Bell Institute';
+          final x52 = display()..configure(enabled: true);
+          String lastLine() => _lines(device.sent).last;
+
+          expect(_lines(device.sent), [
+            'Planetary',
+            'Construction',
+            'Site: Ian Bell \x7e',
+          ]);
+          async.elapse(const Duration(milliseconds: 499));
+          expect(lastLine(), 'Site: Ian Bell \x7e');
+          async.elapse(const Duration(milliseconds: 1));
+          expect(lastLine(), '\x7fte: Ian Bell I\x7e');
+          danger.value = true;
+          async.elapse(const Duration(milliseconds: 3500));
+          expect(lastLine(), '\x7f Bell Institute');
+          expect(backlight(), [x52MaxBrightness, 0]);
+          async.elapse(const Duration(milliseconds: 500));
+          expect(lastLine(), '\x7fn Bell Institu\x7e');
+          async.elapse(const Duration(milliseconds: 3500));
+          expect(lastLine(), 'Site: Ian Bell \x7e');
+
+          system.value = 'Planetary Construction Site: Ian Bell Engineering';
+          expect(backlight().last, x52MaxBrightness);
+          async.elapse(const Duration(seconds: 5));
+          expect(lastLine(), '\x7fell Engineering');
+          system.value = 'Sol';
+          async.elapse(const Duration(seconds: 2));
+          expect(_lines(device.sent), ['Sol', '', '']);
+          x52.configure(enabled: false);
+          expect(async.pendingTimers, isEmpty);
+        });
+      },
+    );
 
     test('zero keeps the MFD on and cancels a running timeout', () {
       fakeAsync((async) {

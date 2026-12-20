@@ -199,6 +199,8 @@ class X52Display extends ChangeNotifier {
 
   /// The lines as last written, `null` where unknown.
   final List<String?> _shown = [null, null, null];
+  final List<String?> _lineText = [null, null, null];
+  final List<Timer?> _scrollTimers = [null, null, null];
 
   X52Status _status = X52Status.off;
   X52Status get status => _status;
@@ -302,9 +304,9 @@ class X52Display extends ChangeNotifier {
     _tick();
     var changed = false;
     for (var line = 1; line <= 3; line++) {
-      if (_write(line, lines[line - 1])) changed = true;
+      if (_updateLine(line, lines[line - 1])) changed = true;
+      if (_device == null) return;
     }
-    if (_device == null) return;
     _updateBacklight(textChanged: changed);
     if (_device == null) return;
     _setClock();
@@ -373,9 +375,29 @@ class X52Display extends ChangeNotifier {
     _litBy = commands;
   }
 
+  /// Updates a line's source text and starts scrolling it if needed.
+  bool _updateLine(final int line, final String text) {
+    final index = line - 1;
+    final value = _x52Ascii(text);
+    if (_lineText[index] == value) return false;
+    _lineText[index] = value;
+    _scrollTimers[index]?.cancel();
+    _scrollTimers[index] = null;
+    final changed = _write(line, value);
+    if (value.length > x52LineLength && _device != null) {
+      // Scrolling only changes which part of the same text is visible.
+      _scrollTimers[index] = Timer.periodic(
+        const Duration(milliseconds: 500),
+        (timer) => _write(line, value, scrollStep: timer.tick),
+      );
+      return true;
+    }
+    return changed;
+  }
+
   /// Whether this actually changed a line on the display.
-  bool _write(final int line, final String text) {
-    final shown = x52Text(text);
+  bool _write(final int line, final String text, {final int scrollStep = 0}) {
+    final shown = x52Text(text, scrollStep: scrollStep);
     if (_shown[line - 1] == shown || !_send(x52LineCommands(line, shown))) {
       return false;
     }
@@ -460,6 +482,11 @@ class X52Display extends ChangeNotifier {
     _stopFlashing();
     _tickTimer?.cancel();
     _tickTimer = null;
+    for (final timer in _scrollTimers) {
+      timer?.cancel();
+    }
+    _scrollTimers.fillRange(0, 3, null);
+    _lineText.fillRange(0, 3, null);
     _backlightTimer?.cancel();
     _backlightTimer = null;
     _sentBrightness = null;
@@ -505,7 +532,7 @@ List<String> x52JumpLines(
       'Jumping: ETA ${arrival - secondsElapsed}s',
     _ => 'Jumping',
   };
-  return [status, ...x52Wrap(jump.destination).take(2)];
+  return [status, ...x52Wrap(jump.destination, lineCount: 2)];
 }
 
 /// The display while the player docks at the pad [docking]: the seconds
@@ -614,12 +641,20 @@ const String x52UdevRule =
     'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="06a3", '
     'ATTR{idProduct}=="0762|0255|075c", TAG+="uaccess"';
 
-/// [text] as the display can show it: printable ASCII and two arrows,
-/// other characters as `?`, at most [x52LineLength] of them; longer text ends in `...`.
-String x52Text(final String text) {
-  final chars = _x52Ascii(text).runes.toList();
-  if (chars.length <= x52LineLength) return String.fromCharCodes(chars);
-  return '${String.fromCharCodes(chars.take(x52LineLength - 3)).trimRight()}...';
+/// A frame of [text] on one line. Each [scrollStep] moves one character
+/// along a long line, reversing at either end. Arrows mark hidden text.
+String x52Text(final String text, {final int scrollStep = 0}) {
+  final value = _x52Ascii(text);
+  if (value.length <= x52LineLength) return value;
+  final lastOffset = value.length - x52LineLength;
+  final cycle = 2 * lastOffset;
+  final step = scrollStep % cycle;
+  final offset = step <= lastOffset ? step : cycle - step;
+  final left = offset == 0 ? '' : '←';
+  final right = offset == lastOffset ? '' : '→';
+  final start = offset + left.length;
+  final end = offset + x52LineLength - right.length;
+  return '$left${value.substring(start, end)}$right';
 }
 
 /// [text] trimmed, in the characters the display has: printable ASCII
@@ -632,28 +667,22 @@ String _x52Ascii(final String text) => String.fromCharCodes([
         : 0x3f,
 ]);
 
-/// [text] spread over the three lines, broken between words where it can be;
-/// text longer than the display ends in `...`.
-List<String> x52Wrap(final String text) {
+/// [text] spread over [lineCount] lines, broken between words where possible.
+/// The last line keeps the remaining text for scrolling.
+List<String> x52Wrap(final String text, {final int lineCount = 3}) {
+  RangeError.checkValueInInterval(lineCount, 1, 3, 'lineCount');
   final lines = <String>[];
-  var line = '';
-  for (var word in _x52Ascii(text).split(RegExp(r'\s+'))) {
-    if (line.isNotEmpty && line.length + 1 + word.length <= x52LineLength) {
-      line += ' $word';
-      continue;
+  var remaining = _x52Ascii(text).replaceAll(RegExp(' +'), ' ');
+  while (lines.length < lineCount - 1) {
+    var end = remaining.length;
+    if (end > x52LineLength) {
+      final space = remaining.lastIndexOf(' ', x52LineLength);
+      end = space > 0 ? space : x52LineLength;
     }
-    if (line.isNotEmpty) lines.add(line);
-    while (word.length > x52LineLength) {
-      lines.add(word.substring(0, x52LineLength));
-      word = word.substring(x52LineLength);
-    }
-    line = word;
+    lines.add(remaining.substring(0, end));
+    remaining = remaining.substring(end).trimLeft();
   }
-  lines.add(line);
-  while (lines.length < 3) {
-    lines.add('');
-  }
-  return [lines[0], lines[1], x52Text(lines.skip(2).join(' '))];
+  return [...lines, remaining];
 }
 
 /// The vendor requests (index, value) which set the first clock of the
