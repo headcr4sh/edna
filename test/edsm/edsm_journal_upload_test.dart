@@ -33,6 +33,9 @@ void main() {
 
   /// What EDSM got in `api-journal-v1`: one list of events per request.
   final posted = <List<Map<String, dynamic>>>[];
+
+  /// `fromGameVersion` of every batch in [posted].
+  final versions = <String?>[];
   var keyOfAccount = 'right';
   var reachable = true;
   var discardAsked = 0;
@@ -63,6 +66,7 @@ void main() {
           e as Map<String, dynamic>,
       ];
       posted.add(events);
+      versions.add(body['fromGameVersion']);
       final answer =
           journalAnswer?.call(events) ??
           http.Response('{"msgnum":100,"msg":"OK"}', 200);
@@ -77,6 +81,7 @@ void main() {
 
   setUp(() async {
     posted.clear();
+    versions.clear();
     keyOfAccount = 'right';
     reachable = true;
     discardAsked = 0;
@@ -199,6 +204,29 @@ void main() {
     },
   );
 
+  test('every batch names the game its events are of', () async {
+    settings.edsmSendData = true;
+    await until(() => settings.edsmSendData);
+    upload
+      ..onEvent(ev('Fileheader', {'gameversion': '4.2.0.0', 'build': 'a'}))
+      ..onEvent(ev('Commander', {'Name': 'Telemund Ac'}))
+      ..onEvent(ev('Scan', {'BodyName': 'B'}))
+      ..onEvent(
+        ev('Fileheader', {
+          'gameversion': '4.2.1.0',
+          'build': 'b',
+        }, '2030-01-01T11:00:00Z'),
+      )
+      ..onEvent(
+        ev('Commander', {'Name': 'Telemund Ac'}, '2030-01-01T11:00:00Z'),
+      )
+      ..onEvent(ev('Scan', {'BodyName': 'C'}, '2030-01-01T11:00:00Z'));
+    await upload.flush();
+    await upload.flush();
+    expect(versions, ['4.2.0.0', '4.2.1.0']);
+    expect(posted.map((b) => b.length), [3, 3]);
+  });
+
   test('a beta of the game is not sent', () async {
     settings.edsmSendData = true;
     await until(() => settings.edsmSendData);
@@ -206,6 +234,23 @@ void main() {
       ..onEvent(ev('Fileheader', {'gameversion': '4.2.0.0 Beta'}))
       ..onEvent(ev('Scan', {'BodyName': 'B'}));
     expect(upload.queue, isEmpty);
+  });
+
+  test('nothing of an Operation or of CQC, nor its system', () async {
+    settings.edsmSendData = true;
+    await until(() => settings.edsmSendData);
+    for (final mode in ['Operation', 'ProvingGrounds']) {
+      upload
+        ..onEvent(ev('GameModeChange', {'GameMode': mode}))
+        ..onEvent(ev('FSDJump', {'StarSystem': 'X', 'SystemAddress': 1}))
+        ..onEvent(ev('Scan', {'BodyName': 'B'}));
+    }
+    expect(upload.queue, isEmpty);
+    upload
+      ..onEvent(ev('GameModeChange', {'GameMode': 'MainGame'}))
+      ..onEvent(ev('Scan', {'BodyName': 'B'}));
+    expect(upload.queue.map((e) => e['event']), ['GameModeChange', 'Scan']);
+    expect(upload.queue.last['_systemName'], isNull);
   });
 
   test('kept when EDSM is away, dropped when the key is not theirs', () async {
@@ -350,6 +395,8 @@ void main() {
       await upload.flush();
       expect(upload.queue, isEmpty);
       expect(posted, hasLength(EdsmJournalUpload.maxUnclearAnswers));
+      // EDSM may not want E.D.N.A. at all: the pause is not lifted.
+      expect(upload.status.result, EdsmUploadResult.failed);
     });
 
     test(

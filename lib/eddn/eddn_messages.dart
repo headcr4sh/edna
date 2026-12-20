@@ -123,7 +123,18 @@ class EddnMessageBuilder {
     return major != null && major < 4;
   }
 
+  /// The mode of the game as `GameModeChange` (game 4.5) told it: `MainGame`,
+  /// `Operation` or `ProvingGrounds` (CQC); `null` before it did, as in older
+  /// journals.
+  String? gameMode;
+
+  /// Whether the player is in an instance of its own - an Operation or CQC,
+  /// or a mode E.D.N.A. does not know: what happens there is not the
+  /// galaxy, nothing of it goes to EDDN (as in EDDI).
+  bool get isIsolated => gameMode != null && gameMode != 'MainGame';
+
   void clear() {
+    gameMode = null;
     _system = _address = _position = null;
     _known.clear();
     _route = const {};
@@ -212,6 +223,15 @@ class EddnMessageBuilder {
         commander = _str(json['Commander']) ?? commander;
         _horizons = json['Horizons'] is bool ? json['Horizons'] as bool : null;
         _odyssey = json['Odyssey'] is bool ? json['Odyssey'] as bool : null;
+        // A new session of the game starts in the galaxy.
+        gameMode = null;
+      case 'GameModeChange':
+        final mode = _str(json['GameMode']);
+        if (mode == gameMode) break;
+        gameMode = mode;
+        // Where the player was in one mode says nothing of the other.
+        _system = _address = _position = null;
+        _signals.clear();
       case 'Commander':
         commander = _str(json['Name']) ?? commander;
       case 'Location' || 'FSDJump' || 'CarrierJump':

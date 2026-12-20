@@ -1,4 +1,4 @@
-import 'dart:async' show StreamSubscription, Timer, unawaited;
+import 'dart:async' show StreamSubscription, TimeoutException, Timer, unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -6,6 +6,7 @@ import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'package:edna/edastro/edastro.dart' show edastroHost, edastroLimiter;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/rate_limiter.dart';
+import 'package:edna/player_journal/journal_game.dart' show JournalGame;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 import 'package:edna/version.dart' show ednaUserAgent, ednaVersion;
@@ -81,11 +82,13 @@ const Map<String, List<String>> edastroEventFields = {
 /// * Only the events of [edastroEventFields] EDAstro asks for at the moment
 ///   (`/api/accepting`, asked once an hour at most), with only those fields.
 /// * Nothing of before the opt-in, nothing sent twice when the journal is
-///   replayed (`EdnaAppSettings.edastroSentUntil`), nothing of a beta or of
-///   the legacy game.
+///   replayed (`EdnaAppSettings.edastroSentUntil`), nothing of a beta, of
+///   the legacy game, or of an Operation or CQC (game 4.5).
 /// * Batches of at most [batchSize], one a minute at most, through
 ///   `edastroLimiter`. What EDAstro refuses is dropped; what could not be
-///   sent waits for the next try.
+///   sent waits for the next try - after an hour if the address is wrong or
+///   closed to E.D.N.A. (403, 404, a redirect), and later and later while
+///   EDAstro fails or does not answer.
 /// * Debug builds send to EDAstro's test address, `/api/journal.test`.
 ///
 /// Runs where the journal is read only. See `doc/edastro.md`.
@@ -110,6 +113,10 @@ class EdastroUpload with ChangeNotifier {
   /// At most this many events wait; the oldest go first.
   static const int maxQueued = 500;
 
+  /// How long EDAstro is left alone after an answer which says that the
+  /// address is wrong or closed to E.D.N.A. (403, 404, a redirect, ...).
+  static const Duration blockedPause = Duration(hours: 1);
+
   /// How long the list of the events EDAstro asks for is believed.
   static const Duration acceptingTtl = Duration(hours: 1);
 
@@ -127,7 +134,7 @@ class EdastroUpload with ChangeNotifier {
   bool _sending = false;
   final List<Map<String, Object?>> _queue = [];
 
-  String? _gameVersion;
+  final JournalGame _game = JournalGame();
   bool? _odyssey;
 
   Set<String>? _accepting;
@@ -157,28 +164,18 @@ class EdastroUpload with ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _queue.clear();
-    _gameVersion = _odyssey = null;
-  }
-
-  bool get _isBetaOrLegacy {
-    final v = _gameVersion;
-    if (v == null) return false;
-    final major = int.tryParse(v.split('.').first);
-    return v.toLowerCase().contains('beta') || (major != null && major < 4);
+    _odyssey = null;
+    _game.clear();
   }
 
   /// Takes one event of the journal; public for tests.
   void onEvent(final PlayerJournalEventRecord record) {
     final json = record.rawJson;
     final name = json['event'];
-    if (name == 'Fileheader' || name == 'LoadGame') {
-      _gameVersion = json['gameversion'] as String? ?? _gameVersion;
-      if (json['Odyssey'] is bool) _odyssey = json['Odyssey'] as bool;
-    }
+    _game.track(json);
+    if (json['Odyssey'] is bool) _odyssey = json['Odyssey'] as bool;
     final fields = edastroEventFields[name];
-    if (fields == null || !_settings.edastroSendData || _isBetaOrLegacy) {
-      return;
-    }
+    if (fields == null || !_settings.edastroSendData || !_game.isLive) return;
     final until = _settings.edastroSentUntil;
     if (until != null && !record.timestamp.isAfter(until)) return;
     _queue.add({
@@ -225,6 +222,8 @@ class EdastroUpload with ChangeNotifier {
         error = null;
       }
     } on Object catch (e) {
+      // No answer in time: EDAstro may be busy - not asked again soon.
+      if (e is TimeoutException) _limiter.failed();
       error = '$e';
       debugPrint('E.D.N.A. EDAstro: upload failed: $e');
     } finally {
@@ -291,6 +290,15 @@ class EdastroUpload with ChangeNotifier {
     if (status >= 500 || status == 429) {
       if (status != 503 && status != 429) _limiter.failed();
       error = 'EDAstro answered $status';
+      return _Outcome.retry;
+    }
+    // A redirect, or the address gone or closed to E.D.N.A.: nothing to do
+    // with the events. They wait, and EDAstro is left alone for an hour.
+    if (status != 200 &&
+        const {301, 302, 307, 308, 401, 403, 404, 410}.contains(status)) {
+      _limiter.failed(retryAfter: blockedPause);
+      error = 'EDAstro answered $status';
+      debugPrint('E.D.N.A. $error, not asked again for an hour');
       return _Outcome.retry;
     }
     final body = _json(response.body);

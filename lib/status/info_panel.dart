@@ -4,6 +4,7 @@ import 'package:edna/help/books.dart' show BooksView;
 import 'package:edna/help/feedback.dart' show EdnaFeedback;
 import 'package:edna/help/links.dart' show LinksView;
 import 'package:edna/widgets/edna_heading.dart';
+import 'package:edna/widgets/edna_logo.dart';
 import 'package:edna/widgets/hud_navigation.dart' show HudTab, HudTabBar;
 import 'package:edna/help/mission.dart' show EdnaMission;
 import 'package:edna/help/third_party.dart' show LicensesView;
@@ -219,6 +220,30 @@ class InfoPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                _InfoCard(
+                  icon: Icons.info_outline,
+                  title: 'E.D.N.A.',
+                  leading: EdnaLogo(size: 128, color: EdnaTheme.orange),
+                  rows: [
+                    (tr('Version'), ednaVersionDisplay),
+                    (tr('Mode'), _modeName(mode)),
+                    if (connectionLine != null)
+                      (tr('Server'), connectionLine!())
+                    else if (mode == EdnaAppMode.client &&
+                        serverLinkState.value != null)
+                      (tr('Server'), describeServerLink()),
+                    if (_formatLine(session.gameVersion.value) case final line?)
+                      (tr('Journal format'), line),
+                    if (mode == EdnaAppMode.client)
+                      (tr('Journal'), tr('Read by the server'))
+                    else
+                      (
+                        tr('Journal'),
+                        PlayerJournal.localJournalPath()?.path ??
+                            tr('Not found'),
+                      ),
+                  ],
+                ),
                 EdnaMission(onShowLinks: onShowLinks),
                 const EdnaFeedback(),
                 _InfoCard(
@@ -336,29 +361,6 @@ class InfoPage extends StatelessWidget {
                 if (webAddresses?.call() case final addresses?
                     when addresses.isNotEmpty)
                   _WebAppCard(addresses),
-                _InfoCard(
-                  icon: Icons.info_outline,
-                  title: 'E.D.N.A.',
-                  rows: [
-                    (tr('Version'), ednaVersionDisplay),
-                    (tr('Mode'), _modeName(mode)),
-                    if (connectionLine != null)
-                      (tr('Server'), connectionLine!())
-                    else if (mode == EdnaAppMode.client &&
-                        serverLinkState.value != null)
-                      (tr('Server'), describeServerLink()),
-                    if (_formatLine(session.gameVersion.value) case final line?)
-                      (tr('Journal format'), line),
-                    if (mode == EdnaAppMode.client)
-                      (tr('Journal'), tr('Read by the server'))
-                    else
-                      (
-                        tr('Journal'),
-                        PlayerJournal.localJournalPath()?.path ??
-                            tr('Not found'),
-                      ),
-                  ],
-                ),
               ],
             ),
           ),
@@ -404,10 +406,14 @@ class _InfoCard extends StatelessWidget {
     this.badge,
     this.rows = const [],
     this.footnote,
+    this.leading,
   });
 
   final IconData icon;
   final String title;
+
+  /// Shown left of the rest, such as a logo.
+  final Widget? leading;
   final Widget? badge;
   final List<(String, String)> rows;
   final String? footnote;
@@ -419,50 +425,71 @@ class _InfoCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [Expanded(child: EdnaHeading(title, icon: icon))],
-            ),
-            if (badge != null) ...[const SizedBox(height: 12), badge!],
-            if (rows.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              for (final (label, value) in rows)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 104,
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+        child: leading == null
+            ? _details(theme)
+            : LayoutBuilder(
+                // Beside the details where there is room for both, else
+                // above them.
+                builder: (final context, final box) => box.maxWidth >= 480
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          leading!,
+                          const SizedBox(width: 16),
+                          Expanded(child: _details(theme)),
+                        ],
+                      )
+                    : Column(
+                        children: [
+                          leading!,
+                          const SizedBox(height: 12),
+                          _details(theme),
+                        ],
                       ),
-                      Expanded(child: SelectableText(value)),
-                    ],
-                  ),
-                ),
-            ],
-            if (footnote != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                footnote!,
-                style: TextStyle(
-                  fontSize: EdnaTheme.fontSmall,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
               ),
-            ],
-          ],
-        ),
       ),
     );
   }
+
+  Widget _details(final ThemeData theme) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [Expanded(child: EdnaHeading(title, icon: icon))],
+      ),
+      if (badge != null) ...[const SizedBox(height: 12), badge!],
+      if (rows.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        for (final (label, value) in rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 104,
+                  child: Text(
+                    label,
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ),
+                Expanded(child: SelectableText(value)),
+              ],
+            ),
+          ),
+      ],
+      if (footnote != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          footnote!,
+          style: TextStyle(
+            fontSize: EdnaTheme.fontSmall,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ],
+  );
 }
 
 /// Where browsers open the web app of this server, with a QR code of the

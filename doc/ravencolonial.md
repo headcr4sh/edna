@@ -81,6 +81,10 @@ travel with the journal snapshot.
   It waits out explicit throttling. Delivery POSTs whose outcome is
   uncertain after transport and server errors are not retried. Pending
   updates are held in memory and discarded if sync is turned off.
+- Live galaxy only: nothing of a beta, of the legacy game (before 4.0), of an
+  Operation or of CQC (`GameModeChange`, game 4.5); the docked site is
+  forgotten when the mode changes (`JournalGame`,
+  `lib/player_journal/journal_game.dart`).
 
 ## Known gaps
 

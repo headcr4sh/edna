@@ -84,6 +84,9 @@ whenever they test their EDDN code.
   profile builds, builds without a version, and builds made with
   `--dart-define=EDNA_EDDN_TEST=true`.
 - Messages of a beta or of the legacy game are not sent at all.
+- Nor those of an Operation or of CQC (`GameModeChange` of game 4.5 to
+  `Operation` or `ProvingGrounds`): instances of their own, not the galaxy.
+  The location is forgotten when the mode changes. EDDI does the same.
 
 ### Follow the schemas
 *Developers.md, schema READMEs.* Every message MUST validate against the

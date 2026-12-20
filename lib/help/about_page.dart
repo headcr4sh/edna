@@ -2,6 +2,7 @@ import 'package:edna/help/mission.dart' show EdnaMission;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/version.dart' show ednaVersionDisplay;
+import 'package:edna/widgets/edna_logo.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AboutPage extends StatefulWidget {
@@ -19,25 +20,7 @@ class AboutPageState extends State<AboutPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16.0, 32.0, 16.0, 16.0),
         children: [
-          Container(
-            width: 96.0,
-            height: 96.0,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: const [
-                BoxShadow(color: Colors.black87, blurRadius: 2.0),
-              ],
-              border: EdnaTheme.frame(
-                color: EdnaTheme.orange,
-                width: EdnaTheme.strongLine,
-              ),
-              image: const DecorationImage(
-                image: AssetImage("assets/icons/ed_logo_clean.png"),
-                fit: BoxFit.scaleDown,
-              ),
-            ),
-          ),
+          Center(child: EdnaLogo(size: 128, color: EdnaTheme.orange)),
           const SizedBox(height: 16.0),
           Text(
             tr('Elite Dangerous Navigation Assistant'),

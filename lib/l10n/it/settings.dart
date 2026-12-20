@@ -222,8 +222,8 @@ const Map<String, String> itSettings = {
   'Adds glow to the HUD and animates the backdrop and page transitions.':
       "Fa brillare l'HUD e anima lo sfondo e le transizioni tra le pagine.",
   "Scan lines and running light": "Linee di scansione e luce in movimento",
-  "Scan lines over the backdrop and light running along the rules and round the emblem. Only with HUD Effects on.":
-      "Linee di scansione sullo sfondo e luce che scorre lungo le linee e attorno all'emblema. Solo con gli effetti HUD.",
+  "Scan lines over the backdrop, light running along the rules and the planets of the logo moving. Only with HUD Effects on.":
+      "Linee di scansione sullo sfondo, luce che scorre lungo le linee e pianeti del logo in movimento. Solo con gli effetti HUD.",
   'Player Journal is Online': 'Il Player Journal è online',
   'Player Journal is Offline': 'Il Player Journal è offline',
   'Save': 'Salva',

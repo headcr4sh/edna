@@ -76,14 +76,6 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://fonts.google.com/specimen/Share+Tech+Mono',
     licenseAsset: 'assets/fonts/ShareTechMono-OFL.txt',
   ),
-  ThirdPartyCredit(
-    name: 'Elite Dangerous logo (clean vector)',
-    author: 'Univero, Elite Dangerous Wiki',
-    license: 'CC BY-SA 3.0',
-    licenseUrl: _ccBySa3,
-    url:
-        'https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png',
-  ),
   // The icons of ICARUS Terminal (lib/theme/icarus_icons.dart), imported by
   // tool/update_icarus_icons.dart; part of them are based on the icons of
   // the game, see doc/icarus.md.

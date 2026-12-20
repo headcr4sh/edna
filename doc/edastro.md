@@ -74,9 +74,14 @@ switches "Send data to EDAstro (trial)" on (`EdnaAppSettings.edastroSendData`).
 - Header `{"appName": "E.D.N.A.", "appVersion": ..., "odyssey": ...}` as
   EDDiscovery sends it; batches of at most 50 events, one a minute at most.
 - Nothing of before the opt-in, nothing twice when the journal is replayed
-  (`edastroSentUntil`), nothing of a beta or the legacy game.
+  (`edastroSentUntil`), nothing of a beta or the legacy game, nor of an
+  Operation or of CQC (`GameModeChange`, game 4.5), as with EDDN.
 - An answer `{"status": 200}` (taken) or `401` (none wanted) counts as sent;
-  other refusals are dropped; 429 and 5xx keep the batch for the next try.
+  other refusals are dropped; 429 and 5xx keep the batch for the next try,
+  `edastroLimiter` pausing longer and longer (also after a timeout). A
+  redirect, 401, 403, 404 or 410 says that the address is wrong or closed to
+  E.D.N.A.: the batch is kept and EDAstro left alone for an hour
+  (`EdastroUpload.blockedPause`).
 - Debug builds send to `/api/journal.test`.
 
 ### Known gaps

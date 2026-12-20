@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Regenerates every platform launcher icon from assets/app_icon.svg.
-# Requires: ImageMagick with the librsvg delegate, and the JetBrains Mono
-# font (the SVG contains live <text>, not outlined paths).
+# Regenerates every platform launcher icon from assets/app_icon.svg, and the
+# ones of 32 pixels or less from assets/app_icon_small.svg, drawn simpler.
+# Requires: ImageMagick with the librsvg delegate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SVG=assets/app_icon.svg
-
 # render SIZE OUTFILE
 render() {
+  local svg=assets/app_icon.svg
+  if (( $1 <= 32 )); then svg=assets/app_icon_small.svg; fi
   mkdir -p "$(dirname "$2")"
-  magick -background none "$SVG" -resize "$1x$1" "$2"
+  magick -background none "$svg" -resize "$1x$1" "$2"
 }
 
 # --- Android (legacy PNG launcher icons) ---
@@ -65,10 +65,11 @@ cp web/icons/Icon-192.png web/icons/Icon-maskable-192.png
 cp web/icons/Icon-512.png web/icons/Icon-maskable-512.png
 
 # --- Windows ---
-render 256 /tmp/edna_icon_256.png
-magick /tmp/edna_icon_256.png -define icon:auto-resize=16,32,64,256 \
+ICO=$(mktemp -d)
+for s in 16 32 64 256; do render "$s" "$ICO/$s.png"; done
+magick "$ICO"/16.png "$ICO"/32.png "$ICO"/64.png "$ICO"/256.png \
   windows/runner/resources/app_icon.ico
-rm -f /tmp/edna_icon_256.png
+rm -r "$ICO"
 
 # Linux has no icon slot in the Flutter runner; the window manager picks the
 # icon from WM_CLASS, so there is nothing to generate here.

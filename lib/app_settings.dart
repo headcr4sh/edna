@@ -415,8 +415,8 @@ class EdnaAppSettings with ChangeNotifier {
   }
 
   /// Whether, with [hudEffects], the scan lines and the light running along
-  /// the rules and round the emblem are shown too. On until the player says
-  /// otherwise.
+  /// the rules and the moving planets of the logo are shown too. On until the
+  /// player says otherwise.
   bool get hudAmbient =>
       _isInitialized ? _preferences.getBool(_appHudAmbientKey) ?? true : true;
 
@@ -589,7 +589,7 @@ class EdnaAppSettings with ChangeNotifier {
   /// Whether the player lets E.D.N.A. hand their journal events to Inara, off
   /// until they say otherwise.
   ///
-  /// What is handed over is what `inaraEventOf` picks out of the journal, and
+  /// What is handed over is what `InaraJournal` picks out of the journal, and
   /// only by the instance which reads that journal, see `Inara`.
   ///
   /// Never on without an Inara API key: nothing goes to Inara without one,

@@ -4,17 +4,24 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 
 import '../app_settings.dart' show EdnaAppSettings;
 import '../commander_match.dart';
+import '../player_journal/journal_game.dart' show JournalGame;
 import '../player_journal/player_journal.dart'
     show
+        PlayerJournalCarrierJumpEventRecord,
         PlayerJournalCommanderEventRecord,
         PlayerJournalDockedEventRecord,
         PlayerJournalEventRecord,
         PlayerJournalEventRecordSource,
         PlayerJournalFSDJumpEventRecord,
+        JournalFields,
+        PlayerJournalFileheaderEventRecord,
         PlayerJournalLocationEventRecord,
+        PlayerJournalProgressEventRecord,
+        PlayerJournalPromotionEventRecord,
         PlayerJournalRankEventRecord,
         PlayerJournalShutdownEventRecord,
-        PlayerJournalStatisticsEventRecord;
+        PlayerJournalStatisticsEventRecord,
+        PlayerJournalSupercruiseEntryEventRecord;
 import 'inara_api.dart' show InaraApi, InaraEvent, inaraLimiter;
 import 'inara_cache.dart' show InaraCache;
 
@@ -29,61 +36,209 @@ const Duration inaraUploadInterval = Duration(minutes: 1);
 /// [inaraUploadInterval] - what keeps a long session of jumps from building up.
 const int inaraBatchSize = 50;
 
-/// What [record] becomes at Inara, `null` for the events E.D.N.A. does not
-/// send it.
+/// Turns the journal into Inara's events, one journal event after the
+/// other: some need what came before (the ranks for their progress, the
+/// station the player is known to be at).
 ///
 /// Only what E.D.N.A. reads out of the journal anyway is handed over: where the
 /// commander is, where they jumped to, where they docked, how far they got and
-/// what they achieved.
-InaraEvent? inaraEventOf(final PlayerJournalEventRecord record) =>
+/// what they achieved - and only of the live galaxy: nothing of a beta, of the
+/// legacy game (Inara takes live data only since Update 14), of an Operation
+/// or of CQC. The events and their fields follow EDMarketConnector's Inara
+/// plugin (`plugins/inara.py`).
+final class InaraJournal {
+  final JournalGame _game = JournalGame();
+
+  /// The pilot ranks, as `Rank` and `Promotion` told them, by Inara's name.
+  final Map<String, int> _ranks = {};
+
+  /// The station Inara was last told the player is docked at: docking there
+  /// again - the `Docked` after a docked `Location` or a `CarrierJump`, or
+  /// after undocking without leaving - is no new visit.
+  int? _dockedAt;
+
+  /// The player's own ship: its type as the journal names it, in lower case
+  /// (`anaconda`), and its id; `null` until `Loadout` told them.
+  String? _shipType;
+  int? _shipId;
+
+  /// Whether the player travels in a taxi (Apex shuttle), and whether that is
+  /// a dropship (Vertical frontline); `null` when not known.
+  bool? _taxi;
+  bool? _dropship;
+
+  /// What [record] becomes at Inara, `null` for what is not sent.
+  InaraEvent? eventOf(final PlayerJournalEventRecord record) {
+    final json = record.rawJson;
+    if (_game.track(json)) _dockedAt = null;
+    _trackCraft(record.fields, json['event']);
+    final event = _translate(record);
+    return _game.isLive ? event : null;
+  }
+
+  /// Keeps the ship and the taxi of the player up to date.
+  void _trackCraft(final JournalFields f, final Object? event) {
+    switch (event) {
+      case 'Fileheader':
+        _shipType = _shipId = _taxi = _dropship = null;
+      case 'Loadout':
+        final ship = f.string('Ship')?.toLowerCase();
+        // Not the fighter or the SRV the player sits in.
+        if (ship == null ||
+            ship.contains('fighter') ||
+            ship.contains('buggy')) {
+          break;
+        }
+        _shipType = ship;
+        _shipId = f.integer('ShipID');
+      case 'ShipyardSwap':
+        _shipType = f.string('ShipType')?.toLowerCase();
+        _shipId = f.integer('ShipID');
+      case 'ShipyardNew':
+        _shipType = f.string('ShipType')?.toLowerCase();
+        _shipId = f.integer('NewShipID');
+      case 'Embark' || 'Location' || 'FSDJump' || 'CarrierJump':
+        _taxi = f.boolean('Taxi');
+        if (_taxi != true && event != 'Embark') _dropship = null;
+      case 'BookDropship':
+        _dropship = true;
+      case 'CancelDropship':
+        _taxi = _dropship = false;
+      case 'CancelTaxi':
+        _taxi = false;
+      case 'Disembark' || 'DropshipDeploy':
+        _taxi = _dropship = false;
+    }
+  }
+
+  /// What a journey went in - [taxi] is what its event says: the taxi, or
+  /// else the player's own ship as far as known.
+  Map<String, Object?> _craft(final bool? taxi) => (taxi ?? _taxi) == true
+      ? _dropship == true
+            ? const {'isTaxiDropship': true}
+            : const {'isTaxiShuttle': true}
+      : {'shipType': ?_shipType, 'shipGameID': ?_shipId};
+
+  InaraEvent? _translate(final PlayerJournalEventRecord record) {
     switch (record) {
-      final PlayerJournalRankEventRecord rank => InaraEvent(
-        'setCommanderRankPilot',
-        <Map<String, Object?>>[
-          for (final entry in <String, int>{
+      case PlayerJournalFileheaderEventRecord():
+        _ranks.clear();
+        _dockedAt = null;
+      case final PlayerJournalRankEventRecord rank:
+        _ranks
+          ..clear()
+          ..addAll({
             'combat': rank.combat,
             'trade': rank.trade,
             'explore': rank.explore,
+            'soldier': ?rank.soldier,
+            'exobiologist': ?rank.exobiologist,
             'empire': rank.empire,
             'federation': rank.federation,
             'cqc': rank.cqc,
-          }.entries)
-            <String, Object?>{'rankName': entry.key, 'rankValue': entry.value},
-        ],
-        timestamp: rank.timestamp,
-      ),
-      final PlayerJournalFSDJumpEventRecord jump when jump.starsystem != null =>
-        InaraEvent('addCommanderTravelFSDJump', <String, Object?>{
+          });
+      // The game writes `Progress` right after `Rank`: both go as one.
+      case final PlayerJournalProgressEventRecord progress
+          when _ranks.isNotEmpty:
+        final percent = <String, int?>{
+          'combat': progress.combat,
+          'trade': progress.trade,
+          'explore': progress.explore,
+          'soldier': progress.soldier,
+          'exobiologist': progress.exobiologist,
+          'empire': progress.empire,
+          'federation': progress.federation,
+          'cqc': progress.cqc,
+        };
+        return InaraEvent('setCommanderRankPilot', <Map<String, Object?>>[
+          for (final MapEntry(:key, :value) in _ranks.entries)
+            <String, Object?>{
+              'rankName': key,
+              'rankValue': value,
+              if (percent[key] case final p?) 'rankProgress': p / 100,
+            },
+        ], timestamp: progress.timestamp);
+      case final PlayerJournalPromotionEventRecord promotion:
+        final (rank, value) = promotion.promoted ?? (null, 0);
+        if (rank == null) break;
+        _ranks[rank.toLowerCase()] = value;
+        return InaraEvent('setCommanderRankPilot', <Map<String, Object?>>[
+          <String, Object?>{
+            'rankName': rank.toLowerCase(),
+            'rankValue': value,
+            'rankProgress': 0,
+          },
+        ], timestamp: promotion.timestamp);
+      case final PlayerJournalFSDJumpEventRecord jump:
+        _dockedAt = null;
+        if (_isFake(jump.starsystem)) break;
+        return InaraEvent('addCommanderTravelFSDJump', <String, Object?>{
           'starsystemName': jump.starsystem,
-          if (jump.starpos != null) 'starsystemCoords': jump.starpos,
-          if (jump.jumpdist != null) 'jumpDistance': jump.jumpdist,
-        }, timestamp: jump.timestamp),
-      final PlayerJournalDockedEventRecord docked
-          when docked.starsystem != null && docked.stationname != null =>
-        InaraEvent('addCommanderTravelDock', <String, Object?>{
+          'starsystemCoords': ?jump.starpos,
+          'jumpDistance': ?jump.jumpdist,
+          ..._craft(jump.fields.boolean('Taxi')),
+        }, timestamp: jump.timestamp);
+      case PlayerJournalSupercruiseEntryEventRecord():
+        _dockedAt = null;
+      case final PlayerJournalDockedEventRecord docked:
+        final market = docked.marketid;
+        if (market != null && market == _dockedAt) break;
+        _dockedAt = market;
+        if (_isFake(docked.starsystem) || docked.stationname == null) break;
+        return InaraEvent('addCommanderTravelDock', <String, Object?>{
           'starsystemName': docked.starsystem,
           'stationName': docked.stationname,
-          if (docked.marketid != null) 'marketID': docked.marketid,
-        }, timestamp: docked.timestamp),
-      final PlayerJournalLocationEventRecord location
-          when location.starsystem != null =>
-        InaraEvent('setCommanderTravelLocation', <String, Object?>{
+          'marketID': ?market,
+          ..._craft(docked.fields.boolean('Taxi')),
+        }, timestamp: docked.timestamp);
+      case final PlayerJournalCarrierJumpEventRecord jump:
+        _dockedAt = jump.docked == true ? jump.marketid : null;
+        if (_isFake(jump.starsystem) || jump.stationname == null) break;
+        return InaraEvent('addCommanderTravelCarrierJump', <String, Object?>{
+          'starsystemName': jump.starsystem,
+          'stationName': jump.stationname,
+          'marketID': ?jump.marketid,
+          'starsystemCoords': ?jump.starpos,
+          // Inara knows no taxi on a carrier jump, only the ship.
+          if (jump.taxi != true) ..._craft(null),
+        }, timestamp: jump.timestamp);
+      case final PlayerJournalLocationEventRecord location:
+        final docked = location.docked == true;
+        _dockedAt = docked ? location.marketid : null;
+        if (_isFake(location.starsystem)) break;
+        final json = location.rawJson;
+        final latitude = json['Latitude'];
+        final longitude = json['Longitude'];
+        final landed = latitude is num && longitude is num;
+        // The body only on its surface: in space `Body` may be a station.
+        final onBody = landed || (docked && location.bodytype == 'Planet');
+        return InaraEvent('setCommanderTravelLocation', <String, Object?>{
           'starsystemName': location.starsystem,
-          if (location.docked == true && location.stationname != null)
-            'stationName': location.stationname,
-          if (location.starpos != null) 'starsystemCoords': location.starpos,
-          if (location.body != null) 'starsystemBodyName': location.body,
-        }, timestamp: location.timestamp),
+          'starsystemCoords': ?location.starpos,
+          if (docked) 'stationName': ?location.stationname,
+          if (docked) 'marketID': ?location.marketid,
+          if (onBody) 'starsystemBodyName': ?location.body,
+          if (landed) 'starsystemBodyCoords': <num>[latitude, longitude],
+        }, timestamp: location.timestamp);
       // Inara takes the statistics exactly as the journal writes them, which is
       // what `rawJson` holds. They replace whatever Inara has, so the whole
       // block is sent, never parts of it.
-      final PlayerJournalStatisticsEventRecord statistics => InaraEvent(
-        'setCommanderGameStatistics',
-        _statisticsOf(statistics),
-        timestamp: statistics.timestamp,
-      ),
-      _ => null,
-    };
+      case final PlayerJournalStatisticsEventRecord statistics:
+        return InaraEvent(
+          'setCommanderGameStatistics',
+          _statisticsOf(statistics),
+          timestamp: statistics.timestamp,
+        );
+    }
+    return null;
+  }
+
+  /// No system, or one that is none: the systems EDMarketConnector keeps
+  /// from Inara (`FAKE`).
+  static bool _isFake(final String? system) =>
+      system == null ||
+      const {'CQC', 'Training', 'Destination'}.contains(system);
+}
 
 /// The statistics of [statistics] as Inara takes them: what the journal wrote,
 /// without the fields which say which event it was.
@@ -127,6 +282,9 @@ class Inara with ChangeNotifier {
 
   /// What was collected from the journal but not sent yet.
   final List<InaraEvent> _pending = <InaraEvent>[];
+
+  /// What the journal becomes at Inara; follows every event, sent or not.
+  InaraJournal _journal = InaraJournal();
 
   StreamSubscription<PlayerJournalEventRecord>? _subscription;
   Timer? _timer;
@@ -206,6 +364,7 @@ class Inara with ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _pending.clear();
+    _journal = InaraJournal();
     _lastSent = null;
     _commanderName = null;
     _commanderFrontierId = null;
@@ -344,6 +503,7 @@ class Inara with ChangeNotifier {
         );
       }
     }
+    final event = _journal.eventOf(record);
     if (!uploadsEnabled) {
       return;
     }
@@ -354,7 +514,6 @@ class Inara with ChangeNotifier {
     if (sentUntil != null && !record.timestamp.isAfter(sentUntil)) {
       return;
     }
-    final event = inaraEventOf(record);
     if (event != null) {
       _pending.add(event);
     }
@@ -398,6 +557,15 @@ class Inara with ChangeNotifier {
       _setMatch(CommanderMatch.notConfigured);
       return;
     }
+    // Inara is given a rest after a failure: the events wait for its end,
+    // instead of being taken - and lost - batch by batch meanwhile.
+    if (inaraLimiter.blockedUntil case final until?) {
+      _timer ??= Timer(
+        until.difference(DateTime.now()) + const Duration(seconds: 1),
+        () => unawaited(_flush()),
+      );
+      return;
+    }
     // Events go to the account of the key: only if that is the commander of
     // the journal, or Inara would mix two commanders up.
     if (_commanderName == null) {
@@ -439,11 +607,24 @@ class Inara with ChangeNotifier {
   }
 
   /// The client of the key configured here, built again when that key changed.
-  Future<InaraApi?> _apiFromSettings() async {
+  /// Asked again while it is built, the same build answers: a second one
+  /// would read the cache before the first cleared it, and the first would
+  /// lift a pause which began in between.
+  Future<InaraApi?> _apiFromSettings() {
     final apiKey = EdnaAppSettings().inaraApiKey ?? '';
-    if (_api != null && _apiKey == apiKey) {
-      return _api;
-    }
+    if (_api != null && _apiKey == apiKey) return Future.value(_api);
+    final building = _building;
+    if (building != null && building.key == apiKey) return building.api;
+    final api = _buildApi(apiKey);
+    _building = (key: apiKey, api: api);
+    return api.whenComplete(() {
+      if (identical(_building?.api, api)) _building = null;
+    });
+  }
+
+  ({String key, Future<InaraApi?> api})? _building;
+
+  Future<InaraApi?> _buildApi(final String apiKey) async {
     final previousKey = _apiKey;
     _api?.close();
     _api = null;

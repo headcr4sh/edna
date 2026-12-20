@@ -106,7 +106,9 @@ the event refused, 5xx taken and kept by EDSM for later.
   `msgnum` 3xx or 4xx for all of it, an answer that is no JSON or has no
   `msgnum`, an HTTP 4xx but 400, 408, 413 and 429 - is believed after
   `maxUnclearAnswers` (5) in a row: the batch is dropped instead of holding
-  up all after it. EDSM not reached, or failing (HTTP 5xx), is waited for.
+  up all after it, but the pause is not lifted: the next batch waits for it,
+  so a key or an address EDSM no longer takes is not asked every few
+  minutes. EDSM not reached, or failing (HTTP 5xx), is waited for.
 - What was sent is taken out of the queue by itself, not by its place: the
   queue may be emptied (switched off) or lose its oldest while EDSM is
   asked.
@@ -118,7 +120,9 @@ the event refused, 5xx taken and kept by EDSM for later.
 
 - `fromSoftware=E.D.N.A.`, `fromSoftwareVersion` = the version of
   `pubspec.yaml` (`ednaServiceVersion`: `0.0.0-unknown` for a build without
-  one); game version and build from `Fileheader`/`LoadGame`.
+  one); game version and build from `Fileheader`/`LoadGame`, kept with each
+  event: a batch holds the events of one game only, so a queue kept over a
+  restart or a game update goes out under the game that wrote it.
 - Every request carries `User-Agent: E.D.N.A./<version>`, nothing about the
   player.
 
@@ -147,7 +151,9 @@ should not:
   commander was kept are dropped too.
 - A batch EDSM refuses - `msgnum` 2xx, or HTTP 400 and 413 - is dropped, not
   sent again (`EdsmJournalUpload._post`).
-- Nothing of a beta or of the legacy game (before 4.0), as with EDDN.
+- Nothing of a beta or of the legacy game (before 4.0), nor of an Operation
+  or of CQC (`GameModeChange`, game 4.5), as with EDDN; the system and
+  station are forgotten when the mode changes.
 - Batches of at most 50 events of one commander, at most one at a time: 30 s
   apart, 10 s while full batches wait (`batchGap`) - also for what E.D.N.A.
   catches up on when it starts during a session.

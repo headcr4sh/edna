@@ -5,11 +5,6 @@
   source: the authors' own avatars on Inara (https://inara.cz), uploaded there by the authors; converted to WebP by E.D.N.A.
   author: Benjamin P. Jung and Klaus Reimer; portraits of their commanders in Elite Dangerous
   license: used with the authors' permission; imagery of Elite Dangerous is the intellectual property of Frontier Developments plc, used under Frontier's media usage rules for non-commercial purposes
-- filename: icons/**/ed_logo_clean.png
-  source: https://elite-dangerous.fandom.com/wiki/Elite_logo?file=Elite_Dangerous_Logo_Clean_Vector_Big.png
-  author: "Univero" (https://elite-dangerous.fandom.com/wiki/User:Univero)
-  licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
-  changes: drawn in the colour of the HUD, its parts lit one by one in the navigation
 - filename: fonts/Aldrich-Regular.ttf (headings, tabs and buttons, in place of the game's Euro Caps; see doc/fonts.md)
   source: https://github.com/google/fonts/tree/main/ofl/aldrich (upstream https://github.com/librefonts/aldrich)
   author: Matthew Desmond, MADType
@@ -102,6 +97,10 @@
   source: https://github.com/canonn-science/EDMC-Canonn/releases/tag/7.7.0
   author: Canonn Interstellar Research Group
   license: community research, independent implementation using local scan data
+- filename: lib/inara/inara.dart (which journal events become which Inara events, and when; live data only), lib/player_journal/journal_game.dart
+  source: EDMarketConnector, plugins/inara.py (https://github.com/EDCD/EDMarketConnector/blob/main/plugins/inara.py), read on 2026-12-19
+  author: EDCD, the Elite Dangerous Community Developers, and the contributors of EDMarketConnector
+  license: GPL-2.0; nothing of its code is copied, E.D.N.A. implements the same rules independently
 - filename: lib/carrier/carrier_transit.dart (Fleet Carrier fuel and range estimates)
   source: https://newp.io/fc-calculator
   author: New Pilots Initiative (NEWP)

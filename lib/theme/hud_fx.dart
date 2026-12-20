@@ -19,8 +19,8 @@ abstract final class HudFx {
   static bool still = false;
 
   /// Whether, with [enabled], the scan lines over the backdrop and the light
-  /// running along the rules and round the emblem are shown too: some
-  /// players want the HUD lit, but not these.
+  /// running along the rules and the moving planets of the logo are shown
+  /// too: some players want the HUD lit, but not these.
   static final ValueNotifier<bool> ambient = ValueNotifier<bool>(true);
 
   /// Tells when [enabled] or [ambient] change.
@@ -34,8 +34,8 @@ abstract final class HudFx {
   /// Whether the scan lines are drawn: [enabled] and [ambient].
   static bool get scanLines => enabled.value && ambient.value;
 
-  /// Whether light runs along the rules and round the emblem in [context]:
-  /// [animate] and [ambient].
+  /// Whether light runs along the rules and the planets of the logo move in
+  /// [context]: [animate] and [ambient].
   static bool animateAmbient(final BuildContext context) =>
       ambient.value && animate(context);
 
