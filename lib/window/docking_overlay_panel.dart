@@ -21,11 +21,16 @@ class DockingOverlayPanel extends StatefulWidget {
 }
 
 class _DockingOverlayPanelState extends State<DockingOverlayPanel>
-    with SingleTickerProviderStateMixin {
-  late final _pulse = AnimationController(
+    with TickerProviderStateMixin {
+  late final _padPulse = AnimationController(
     vsync: this,
     value: 1,
     duration: const Duration(milliseconds: 850),
+  );
+  late final _redPulse = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: 500),
   );
   Timer? _countdownTick;
 
@@ -60,16 +65,19 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pulse.value = 1;
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat(reverse: true);
+      _padPulse.value = 1;
+      _redPulse.value = 1;
+    } else {
+      if (!_padPulse.isAnimating) _padPulse.repeat(reverse: true);
+      if (!_redPulse.isAnimating) _redPulse.repeat(reverse: true);
     }
   }
 
   @override
   void dispose() {
     _countdownTick?.cancel();
-    _pulse.dispose();
+    _redPulse.dispose();
+    _padPulse.dispose();
     super.dispose();
   }
 
@@ -104,7 +112,10 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
                     child: CustomPaint(painter: _DockingDiagram(pad)),
                   ),
                   RepaintBoundary(
-                    child: CustomPaint(painter: _AssignedPad(pad, _pulse)),
+                    child: CustomPaint(painter: _AssignedPad(pad, _padPulse)),
+                  ),
+                  RepaintBoundary(
+                    child: CustomPaint(painter: _DockingLights(_redPulse)),
                   ),
                   Center(
                     child: Column(
@@ -161,8 +172,8 @@ const _cameraDistance = 2.0;
 const _entranceRadius = 111.0;
 const _lightOffset = _entranceRadius + 6;
 const _lightWidth = 5.0;
-const _lightBlur = 4.0;
-const _lightGlowSpread = 2.5;
+const _lightBlur = 4.2;
+const _lightGlowSpread = 2.6;
 const _lipDepth = -.055;
 final _focalLength = _entranceRadius * _cameraDistance / _radius;
 final _diagramSize = Size(
@@ -338,32 +349,47 @@ class _DockingDiagram extends CustomPainter {
       canvas.drawPath(entry.value, padFill);
       canvas.drawPath(entry.value, padBorder);
     }
-
-    for (final (sign, color) in [
-      (-1, const Color(0xffff5048)),
-      (1, const Color(0xff56df79)),
-    ]) {
-      final light = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: _centre.translate(_lightOffset * sign, 0),
-          width: _lightWidth,
-          height: 19,
-        ),
-        const Radius.circular(1.7),
-      );
-      canvas.drawRRect(
-        light.inflate(_lightGlowSpread),
-        Paint()
-          ..color = color.withValues(alpha: .95)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _lightBlur),
-      );
-      canvas.drawRRect(light, Paint()..color = color);
-    }
   }
 
   @override
   bool shouldRepaint(final _DockingDiagram oldDelegate) =>
       oldDelegate.pad != pad;
+}
+
+class _DockingLights extends CustomPainter {
+  _DockingLights(this.redPulse) : super(repaint: redPulse);
+
+  final Animation<double> redPulse;
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    for (final (sign, color, strength) in [
+      (-1, const Color(0xffff5048), Curves.easeInOut.transform(redPulse.value)),
+      (1, const Color(0xff56df79), 1.0),
+    ]) {
+      if (strength == 0) continue;
+      final glow = Paint()
+        ..color = color.withValues(alpha: strength * .95)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _lightBlur);
+      final lens = Paint()..color = color.withValues(alpha: strength);
+      for (final heightOffset in [-6.5, 6.5]) {
+        final light = RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: _centre.translate(_lightOffset * sign, heightOffset),
+            width: _lightWidth,
+            height: 7,
+          ),
+          const Radius.circular(1.7),
+        );
+        canvas.drawRRect(light.inflate(_lightGlowSpread), glow);
+        canvas.drawRRect(light, lens);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(final _DockingLights oldDelegate) =>
+      oldDelegate.redPulse != redPulse;
 }
 
 class _AssignedPad extends CustomPainter {
@@ -389,10 +415,10 @@ class _AssignedPad extends CustomPainter {
     canvas.drawPath(
       shape,
       Paint()
-        ..color = OverlayStyle.amber.withValues(alpha: .35 + strength * .6)
+        ..color = OverlayStyle.amber.withValues(alpha: .5 + strength * .5)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5 + strength * 2
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.4 + strength * 2.2),
+        ..strokeWidth = 5 + strength * 3.5
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 + strength * 2.7),
     );
     canvas.drawPath(shape, Paint()..color = fill);
     canvas.drawPath(
