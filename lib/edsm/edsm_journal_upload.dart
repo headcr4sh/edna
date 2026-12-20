@@ -6,6 +6,7 @@ import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/commander_match.dart' show CommanderMatch, sameCommander;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/response_cache.dart' show isRefusal;
+import 'package:edna/player_journal/journal_game.dart' show JournalGame;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 import 'package:edna/version.dart' show ednaServiceVersion, ednaUserAgent;
@@ -85,7 +86,7 @@ final ValueNotifier<EdsmUploadStatus?> serverEdsmUploadStatus =
 /// (`api-journal-v1`), if they opted in (`EdnaAppSettings.edsmSendData`).
 ///
 /// * Only events from after the opt-in, none of a beta or of the legacy game
-///   (before 4.0), and none EDSM got - or refused - before: the journal is
+///   (before 4.0), none of an Operation or of CQC (game 4.5), and none EDSM got - or refused - before: the journal is
 ///   replayed from the start of the session whenever E.D.N.A. starts, what
 ///   is not newer than [sentUntil] (or than what waited when it started) is
 ///   not taken again.
@@ -151,7 +152,7 @@ class EdsmJournalUpload with ChangeNotifier {
     }
     _unclearAnswers = 0;
     debugPrint('E.D.N.A. EDSM: $what again: $count events dropped');
-    return const _Taken(0);
+    return const _Taken(0, settled: false);
   }
 
   final http.Client Function() _client;
@@ -169,7 +170,10 @@ class EdsmJournalUpload with ChangeNotifier {
   bool _sending = false;
   Duration _backoff = Duration.zero;
 
-  final List<({String commander, Map<String, dynamic> event})> _queue = [];
+  /// The events waiting, each with its commander and the game that wrote it
+  /// (`fromGameVersion`, `fromGameBuild`; `null` if saved before E.D.N.A.
+  /// kept it: then the current one).
+  final List<_Queued> _queue = [];
 
   /// The newest event EDSM got or refused: none up to it is sent again, not
   /// even after a restart. Kept with the queue.
@@ -194,7 +198,7 @@ class EdsmJournalUpload with ChangeNotifier {
   int? _marketId;
   String? _stationName;
   int? _shipId;
-  String? _gameVersion;
+  final JournalGame _game = JournalGame();
   String? _gameBuild;
   String? _commander;
 
@@ -244,7 +248,8 @@ class EdsmJournalUpload with ChangeNotifier {
     _queue.clear();
     _systemAddress = _systemName = _systemCoordinates = null;
     _marketId = _stationName = _shipId = null;
-    _gameVersion = _gameBuild = _commander = null;
+    _gameBuild = _commander = null;
+    _game.clear();
     _sentUntil = _skipUntil = null;
   }
 
@@ -266,7 +271,7 @@ class EdsmJournalUpload with ChangeNotifier {
     if (since != null && record.timestamp.isBefore(since)) return;
     final skip = _skipUntil;
     if (skip != null && !record.timestamp.isAfter(skip)) return;
-    if (_isBeta || _isLegacy) return;
+    if (!_game.isLive) return;
     final commander = _commander ?? _account.commander;
     // Whose it is cannot be told: it cannot be sent with anybody's key.
     if (commander == null) return;
@@ -277,6 +282,8 @@ class EdsmJournalUpload with ChangeNotifier {
     if (mismatch) return;
     _queue.add((
       commander: commander,
+      version: _game.version,
+      build: _gameBuild,
       event: {
         ...json,
         '_systemAddress': ?_systemAddress,
@@ -310,28 +317,23 @@ class EdsmJournalUpload with ChangeNotifier {
     }
   }
 
-  bool get _isBeta => _gameVersion?.toLowerCase().contains('beta') ?? false;
-
-  /// The legacy game (Horizons 3.8, before 4.0), as EDDN tells it.
-  bool get _isLegacy {
-    final major = int.tryParse(_gameVersion?.split('.').first ?? '');
-    return major != null && major < 4;
-  }
-
   /// Keeps the state EDSM wants with every event up to date.
   void _track(final Map<String, dynamic> json) {
     int? integer(final String key) =>
         json[key] is num ? (json[key] as num).toInt() : null;
     String? string(final String key) =>
         json[key] is String ? json[key] as String : null;
+    if (_game.track(json)) {
+      // Where the player was in one mode says nothing of the other.
+      _systemAddress = _systemName = _systemCoordinates = null;
+      _marketId = _stationName = null;
+    }
     switch (json['event']) {
       case 'Fileheader':
-        _gameVersion = string('gameversion');
         _gameBuild = string('build');
         // A new session: its commander is told next.
         _commander = null;
       case 'LoadGame':
-        _gameVersion = string('gameversion') ?? _gameVersion;
         _gameBuild = string('build') ?? _gameBuild;
         _shipId = integer('ShipID') ?? _shipId;
         _commander = string('Commander') ?? _commander;
@@ -413,10 +415,16 @@ class EdsmJournalUpload with ChangeNotifier {
         _retryLater();
         return;
       }
+      // Emptied while the discard list was asked for: switched off.
+      if (_queue.isEmpty) return;
+      // A batch is of one commander and one game: EDSM is told which.
+      final first = _queue.first;
       var take = 0;
       while (take < _queue.length &&
           take < batchSize &&
-          _queue[take].commander == commander) {
+          _queue[take].commander == commander &&
+          _queue[take].version == first.version &&
+          _queue[take].build == first.build) {
         take++;
       }
       final batch = [for (final e in _queue.sublist(0, take)) e.event];
@@ -428,7 +436,13 @@ class EdsmJournalUpload with ChangeNotifier {
           if (!discard.contains(e['event'])) e,
       ];
       if (wanted.isNotEmpty) {
-        final answer = await _post(commander, key, wanted);
+        final answer = await _post(
+          commander,
+          key,
+          wanted,
+          version: first.version ?? _game.version,
+          build: first.build ?? _gameBuild,
+        );
         _lastSent = DateTime.now();
         switch (answer) {
           case null:
@@ -440,11 +454,22 @@ class EdsmJournalUpload with ChangeNotifier {
             _drop(commander);
             _scheduleNext();
             return;
-          case _Taken(:final count):
-            _unclearAnswers = 0;
+          case _Taken(:final count, :final settled):
             _sent += count;
-            _backoff = Duration.zero;
-            _setResult(EdsmUploadResult.ok);
+            if (settled) {
+              _unclearAnswers = 0;
+              _backoff = Duration.zero;
+              _setResult(EdsmUploadResult.ok);
+            } else {
+              // Dropped after the same unclear answer again and again: EDSM
+              // may not want E.D.N.A. at all now. The pause goes on growing,
+              // the next batch waits for it.
+              _markSent(batch);
+              _queue.removeWhere((final e) => sent.contains(e.event));
+              _persist();
+              _retryLater();
+              return;
+            }
         }
       }
       _queue.removeWhere((final e) => sent.contains(e.event));
@@ -555,8 +580,10 @@ class EdsmJournalUpload with ChangeNotifier {
   Future<_Answer?> _post(
     final String commander,
     final String key,
-    final List<Map<String, dynamic>> events,
-  ) async {
+    final List<Map<String, dynamic>> events, {
+    final String? version,
+    final String? build,
+  }) async {
     final client = _client();
     try {
       final response = await client
@@ -568,8 +595,8 @@ class EdsmJournalUpload with ChangeNotifier {
               'apiKey': key,
               'fromSoftware': 'E.D.N.A.',
               'fromSoftwareVersion': ednaServiceVersion,
-              'fromGameVersion': _gameVersion ?? '',
-              'fromGameBuild': _gameBuild ?? '',
+              'fromGameVersion': version ?? '',
+              'fromGameBuild': build ?? '',
               'message': jsonEncode(events),
             },
           )
@@ -650,7 +677,12 @@ class EdsmJournalUpload with ChangeNotifier {
     if (_sentUntil case final until?) _settings.edsmSentUntil = until;
     _settings.edsmJournalQueue = [
       for (final e in _queue)
-        jsonEncode({'commander': e.commander, 'event': e.event}),
+        jsonEncode({
+          'commander': e.commander,
+          'version': ?e.version,
+          'build': ?e.build,
+          'event': e.event,
+        }),
     ];
   }
 
@@ -664,7 +696,14 @@ class EdsmJournalUpload with ChangeNotifier {
       final commander = d['commander'];
       final event = d['event'];
       if (commander is String && event is Map<String, dynamic>) {
-        _queue.add((commander: commander, event: event));
+        final version = d['version'];
+        final build = d['build'];
+        _queue.add((
+          commander: commander,
+          version: version is String ? version : null,
+          build: build is String ? build : null,
+          event: event,
+        ));
       }
     }
     _skipUntil = _sentUntil;
@@ -693,6 +732,13 @@ class EdsmJournalUpload with ChangeNotifier {
   }
 }
 
+typedef _Queued = ({
+  String commander,
+  String? version,
+  String? build,
+  Map<String, dynamic> event,
+});
+
 /// What EDSM made of a batch, see `EdsmJournalUpload._post`.
 sealed class _Answer {
   const _Answer();
@@ -703,8 +749,11 @@ final class _NotYours extends _Answer {
   const _NotYours();
 }
 
-/// EDSM took [count] of the events, refused the others.
+/// EDSM took [count] of the events, refused the others - or, not
+/// [settled], gave the same unclear answer too often: the batch is dropped,
+/// but the pause before the next one is kept.
 final class _Taken extends _Answer {
-  const _Taken(this.count);
+  const _Taken(this.count, {this.settled = true});
   final int count;
+  final bool settled;
 }

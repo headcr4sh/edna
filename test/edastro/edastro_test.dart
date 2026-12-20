@@ -180,9 +180,12 @@ void main() {
     late List<http.Request> posted;
     var accepting = ['ScanOrganic', 'Docked', 'Unknown'];
     var status = 200;
+    var httpStatus = 200;
+    late RateLimiter limiter;
 
     setUp(() async {
       posted = [];
+      httpStatus = 200;
       accepting = ['ScanOrganic', 'Docked', 'Unknown'];
       status = 200;
       mockPreferences(<String, Object>{});
@@ -197,11 +200,11 @@ void main() {
         posted.add(request);
         return http.Response(
           jsonEncode({'status': status, 'message': 'ok'}),
-          200,
+          httpStatus,
         );
       }),
       settings: settings,
-      limiter: RateLimiter('EDAstro'),
+      limiter: limiter = RateLimiter('EDAstro'),
       test: true,
     );
 
@@ -278,6 +281,41 @@ void main() {
       u.onEvent(ev('Fileheader', {'gameversion': '4.2.0.0 Beta'}));
       u.onEvent(ev('ScanOrganic', {'Species': 'x'}));
       expect(u.queue, isEmpty);
+      u.stop();
+    });
+
+    test('nothing of an Operation or of CQC', () async {
+      await enable();
+      final u = upload();
+      for (final mode in ['Operation', 'ProvingGrounds']) {
+        u
+          ..onEvent(ev('GameModeChange', {'GameMode': mode}))
+          ..onEvent(ev('ScanOrganic', {'Species': 'x'}));
+      }
+      expect(u.queue, isEmpty);
+      u
+        ..onEvent(ev('GameModeChange', {'GameMode': 'MainGame'}))
+        ..onEvent(ev('ScanOrganic', {'Species': 'x'}));
+      expect(u.queue, hasLength(1));
+      u.stop();
+    });
+
+    test('closed to E.D.N.A.: kept, and EDAstro left alone', () async {
+      await enable();
+      final u = upload();
+      u.onEvent(ev('ScanOrganic', {'Species': 'x'}));
+      httpStatus = 403;
+      await u.flush();
+      expect(u.queue, hasLength(1));
+      expect(
+        limiter.blockedUntil?.isAfter(
+          DateTime.now().add(const Duration(minutes: 59)),
+        ),
+        isTrue,
+      );
+      // Not asked again before the hour is over.
+      await u.flush();
+      expect(posted, hasLength(1));
       u.stop();
     });
 

@@ -90,14 +90,43 @@ reasonable timeouts and retry rates; no retries every second.
   comes: the key check, which names no commander, and an upload waiting
   at the same time never take each other's commander - `InaraApi.send`.
 - Events Inara did not take are dropped, not sent again - `Inara._flush`.
+- While Inara is given a rest, the collected events wait for its end; no
+  batch is taken (and lost) meanwhile - `Inara._sendBatch`.
 
 ### Events are not the journal one to one; nothing twice
 *Developer guide.* The API events do not mirror the journal; journal events
 have to be turned into what Inara asks for. Send at sensible moments, e.g.
 session start and end, `Docked`, `FSDJump`.
 
-- Only rank, statistics, location, jumps and dockings are sent, turned into
-  Inara's events by `inaraEventOf` - `lib/inara/inara.dart`.
+- Only ranks, statistics, location, jumps, carrier jumps and dockings are
+  sent, turned into Inara's events by `InaraJournal` - `lib/inara/inara.dart`
+  - as EDMarketConnector does (`plugins/inara.py`, checked 2026-12-19), and
+  checked against the API documentation on 2026-12-20 (inara.cz was down;
+  the Wayback Machine copy of 2026-03-08):
+  - the ranks with their progress, when `Progress` follows `Rank`; a
+    `Promotion` with progress 0;
+  - a `Docked` only for a new visit: not the one after a docked `Location`
+    or a `CarrierJump`, nor after undocking without leaving the station;
+  - the body of `Location` only when landed or docked on a planet (in space
+    `Body` can be a station), with `marketID` when docked.
+  - jumps, carrier jumps and dockings with the ship of the player
+    (`shipType`, the journal's name in lower case, and `shipGameID`, from
+    `Loadout` - not of a fighter or SRV - `ShipyardSwap` and `ShipyardNew`),
+    left out while not known; in a taxi never the ship, but `isTaxiShuttle`,
+    or `isTaxiDropship` after `BookDropship` (not on a carrier jump: Inara
+    takes no taxi there).
+
+### Live data only
+*EDMarketConnector, after Inara's announcement for Update 14 (2022-11-29).*
+Inara takes data of the live galaxy only.
+
+- Nothing of a beta, of the legacy game (before 4.0), of an Operation or of
+  CQC (`GameModeChange`, game 4.5), nor of the systems EDMarketConnector keeps
+  from Inara (`CQC`, `Training`, `Destination`) - `JournalGame`,
+  `lib/player_journal/journal_game.dart`, also used by the EDSM and EDAstro
+  uploads.
+- Travel on another pilot's ship (multicrew telepresence) is left out of the
+  journal before it reaches the upload (`JournalTelepresence`).
 - The journal is replayed from the start of the session whenever E.D.N.A.
   starts. Nothing at or before the newest event Inara already took - or from
   before the player switched sending on - is sent again

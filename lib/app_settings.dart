@@ -589,7 +589,7 @@ class EdnaAppSettings with ChangeNotifier {
   /// Whether the player lets E.D.N.A. hand their journal events to Inara, off
   /// until they say otherwise.
   ///
-  /// What is handed over is what `inaraEventOf` picks out of the journal, and
+  /// What is handed over is what `InaraJournal` picks out of the journal, and
   /// only by the instance which reads that journal, see `Inara`.
   ///
   /// Never on without an Inara API key: nothing goes to Inara without one,

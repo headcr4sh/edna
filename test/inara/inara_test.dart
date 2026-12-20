@@ -8,14 +8,15 @@ import 'package:http/testing.dart' show MockClient;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart' show CommanderMatch;
-import 'package:edna/inara/inara.dart' show Inara, inaraEventOf;
+import 'package:edna/inara/inara.dart' show Inara, InaraJournal;
 import 'package:edna/inara/inara_api.dart'
     show
         InaraApi,
         InaraEvent,
         debugInaraBuiltInGenericApiKey,
         inaraApiUrl,
-        inaraHttpClient;
+        inaraHttpClient,
+        inaraLimiter;
 import 'package:edna/inara/inara_commander.dart'
     show InaraCommander, fetchInaraCommander, inaraAvatarAt, inaraAvatarImage;
 import 'package:edna/inara/inara_cache.dart'
@@ -412,17 +413,34 @@ void main() {
   });
 
   group('what the journal becomes', () {
-    test('a jump, a docking and the ranks are handed over', () {
-      expect(
-        inaraEventOf(
+    Map<String, Object?>? of(
+      final InaraJournal journal,
+      final String event, [
+      final Map<String, Object?> fields = const {},
+    ]) => journal
+        .eventOf(
           PlayerJournalEventRecord.fromJson(<String, Object?>{
-            'event': 'FSDJump',
+            'event': event,
             'timestamp': '2026-01-01T10:00:00Z',
-            'StarSystem': 'Deciat',
-            'StarPos': <num>[12.5, -30.0, 44.0],
-            'JumpDist': 12.5,
+            ...fields,
           }),
-        )?.toJson(),
+        )
+        ?.toJson();
+
+    const docked = <String, Object?>{
+      'StarSystem': 'Sol',
+      'StationName': 'Abraham Lincoln',
+      'MarketID': 128016640,
+    };
+
+    test('a jump, the ranks and the statistics are handed over', () {
+      final j = InaraJournal();
+      expect(
+        of(j, 'FSDJump', {
+          'StarSystem': 'Deciat',
+          'StarPos': <num>[12.5, -30.0, 44.0],
+          'JumpDist': 12.5,
+        }),
         <String, Object?>{
           'eventName': 'addCommanderTravelFSDJump',
           'eventTimestamp': '2026-01-01T10:00:00Z',
@@ -434,67 +452,218 @@ void main() {
         },
       );
 
+      // The ranks go with their progress, which the game writes next.
       expect(
-        inaraEventOf(
-          PlayerJournalEventRecord.fromJson(<String, Object?>{
-            'event': 'Docked',
-            'timestamp': '2026-01-01T10:05:00Z',
-            'StationName': 'Hutton Orbital',
-            'StarSystem': 'Sol',
-            'MarketID': 128666762,
-          }),
-        )?.toJson()['eventName'],
-        'addCommanderTravelDock',
+        of(j, 'Rank', {
+          'Combat': 8,
+          'Trade': 4,
+          'Explore': 5,
+          'Soldier': 0,
+          'Exobiologist': 2,
+          'Empire': 2,
+          'Federation': 3,
+          'CQC': 1,
+        }),
+        isNull,
       );
-
-      expect(
-        inaraEventOf(
-          PlayerJournalEventRecord.fromJson(<String, Object?>{
-            'event': 'Rank',
-            'timestamp': '2026-01-01T10:06:00Z',
-            'Combat': 8,
-            'Trade': 4,
-            'Explore': 5,
-            'Empire': 2,
-            'Federation': 3,
-            'CQC': 1,
-          }),
-        )?.toJson()['eventData'],
-        <Object?>[
-          <String, Object?>{'rankName': 'combat', 'rankValue': 8},
-          <String, Object?>{'rankName': 'trade', 'rankValue': 4},
-          <String, Object?>{'rankName': 'explore', 'rankValue': 5},
-          <String, Object?>{'rankName': 'empire', 'rankValue': 2},
-          <String, Object?>{'rankName': 'federation', 'rankValue': 3},
-          <String, Object?>{'rankName': 'cqc', 'rankValue': 1},
-        ],
-      );
+      final ranks = of(j, 'Progress', {
+        'Combat': 0,
+        'Trade': 50,
+        'Explore': 25,
+        'Soldier': 0,
+        'Exobiologist': 10,
+        'Empire': 100,
+        'Federation': 5,
+        'CQC': 0,
+      });
+      expect(ranks?['eventName'], 'setCommanderRankPilot');
+      expect((ranks?['eventData']! as List).take(3), <Object?>[
+        <String, Object?>{
+          'rankName': 'combat',
+          'rankValue': 8,
+          'rankProgress': 0,
+        },
+        <String, Object?>{
+          'rankName': 'trade',
+          'rankValue': 4,
+          'rankProgress': 0.5,
+        },
+        <String, Object?>{
+          'rankName': 'explore',
+          'rankValue': 5,
+          'rankProgress': 0.25,
+        },
+      ]);
+      expect((ranks?['eventData']! as List), hasLength(8));
+      expect(of(j, 'Promotion', {'Trade': 5})?['eventData'], <Object?>[
+        <String, Object?>{
+          'rankName': 'trade',
+          'rankValue': 5,
+          'rankProgress': 0,
+        },
+      ]);
 
       // The statistics go over as the journal writes them, without the fields
       // which say which event it was.
-      final statistics = inaraEventOf(
-        PlayerJournalEventRecord.fromJson(<String, Object?>{
-          'event': 'Statistics',
-          'timestamp': '2026-01-01T10:07:00Z',
-          'Bank_Account': <String, Object?>{'Current': 100, 'Loans': 0},
-        }),
-      );
-      expect(statistics?.toJson()['eventName'], 'setCommanderGameStatistics');
-      expect(statistics?.toJson()['eventData'], <String, Object?>{
+      final statistics = of(j, 'Statistics', {
+        'Bank_Account': <String, Object?>{'Current': 100, 'Loans': 0},
+      });
+      expect(statistics?['eventName'], 'setCommanderGameStatistics');
+      expect(statistics?['eventData'], <String, Object?>{
         'Bank_Account': <String, Object?>{'Current': 100, 'Loans': 0},
       });
 
       // What Inara has no event for stays at home.
+      expect(of(j, 'LoadGame', {'Ship': 'Hauler'}), isNull);
+    });
+
+    test('a docking is sent once per visit', () {
+      final j = InaraJournal();
+      expect(of(j, 'Docked', docked), <String, Object?>{
+        'eventName': 'addCommanderTravelDock',
+        'eventTimestamp': '2026-01-01T10:00:00Z',
+        'eventData': <String, Object?>{
+          'starsystemName': 'Sol',
+          'stationName': 'Abraham Lincoln',
+          'marketID': 128016640,
+        },
+      });
+      // Undocked and docked again without leaving: the same visit.
+      of(j, 'Undocked', {'MarketID': 128016640});
+      expect(of(j, 'Docked', docked), isNull);
+      of(j, 'SupercruiseEntry', {'StarSystem': 'Sol'});
+      expect(of(j, 'Docked', docked), isNotNull);
+
+      // The game starts docked: `Location` tells it, its `Docked` is the same.
+      final location = of(j, 'Location', {
+        ...docked,
+        'Docked': true,
+        'StarPos': <num>[0, 0, 0],
+        'Body': 'Abraham Lincoln',
+        'BodyType': 'Station',
+      });
+      expect(location?['eventData'], <String, Object?>{
+        'starsystemName': 'Sol',
+        'starsystemCoords': <num>[0, 0, 0],
+        'stationName': 'Abraham Lincoln',
+        'marketID': 128016640,
+      });
+      expect(of(j, 'Docked', docked), isNull);
+
+      // A carrier jump moves the player and the carrier they are docked at.
       expect(
-        inaraEventOf(
-          PlayerJournalEventRecord.fromJson(<String, Object?>{
-            'event': 'LoadGame',
-            'timestamp': '2026-01-01T10:08:00Z',
-            'Ship': 'Hauler',
-          }),
-        ),
+        of(j, 'CarrierJump', {
+          'Docked': true,
+          'StarSystem': 'Deciat',
+          'StationName': 'X9Z-B0B',
+          'MarketID': 3700000000,
+          'StarPos': <num>[12.5, -30.0, 44.0],
+        })?['eventData'],
+        <String, Object?>{
+          'starsystemName': 'Deciat',
+          'stationName': 'X9Z-B0B',
+          'marketID': 3700000000,
+          'starsystemCoords': <num>[12.5, -30.0, 44.0],
+        },
+      );
+      expect(
+        of(j, 'Docked', {
+          'StarSystem': 'Deciat',
+          'StationName': 'X9Z-B0B',
+          'MarketID': 3700000000,
+        }),
         isNull,
       );
+    });
+
+    test('the ship, or the taxi, goes with the journey', () {
+      final j = InaraJournal();
+      const jump = <String, Object?>{'StarSystem': 'Deciat'};
+      // Not known yet: left out.
+      expect(of(j, 'FSDJump', jump)?['eventData'], <String, Object?>{
+        'starsystemName': 'Deciat',
+      });
+      of(j, 'Loadout', {'Ship': 'Anaconda', 'ShipID': 7});
+      // The fighter the player launches is not their ship.
+      of(j, 'Loadout', {'Ship': 'independent_fighter', 'ShipID': 99});
+      expect(of(j, 'FSDJump', jump)?['eventData'], <String, Object?>{
+        'starsystemName': 'Deciat',
+        'shipType': 'anaconda',
+        'shipGameID': 7,
+      });
+      of(j, 'ShipyardSwap', {'ShipType': 'python', 'ShipID': 3});
+      expect(
+        of(j, 'Docked', docked)?['eventData'],
+        containsPair('shipGameID', 3),
+      );
+
+      // A taxi: never the ship of the player.
+      of(j, 'Disembark', {'SRV': false, 'Taxi': false});
+      of(j, 'Embark', {'Taxi': true});
+      final taxi = of(j, 'FSDJump', {...jump, 'Taxi': true})?['eventData'];
+      expect(taxi, containsPair('isTaxiShuttle', true));
+      expect(taxi, isNot(contains('shipType')));
+      // Inara takes no taxi on a carrier jump, and the ship is not there.
+      final carrier = of(j, 'CarrierJump', {
+        ...jump,
+        'Taxi': true,
+        'StationName': 'X9Z-B0B',
+      })?['eventData'];
+      expect(carrier, isNot(contains('isTaxiShuttle')));
+      expect(carrier, isNot(contains('shipType')));
+      of(j, 'Disembark', {'Taxi': true});
+      of(j, 'BookDropship', {'Cost': 0});
+      of(j, 'Embark', {'Taxi': true});
+      expect(
+        of(j, 'FSDJump', {...jump, 'Taxi': true})?['eventData'],
+        containsPair('isTaxiDropship', true),
+      );
+      of(j, 'DropshipDeploy', {'StarSystem': 'Deciat'});
+      of(j, 'Embark', {'Taxi': false});
+      expect(
+        of(j, 'FSDJump', jump)?['eventData'],
+        containsPair('shipType', 'python'),
+      );
+    });
+
+    test('a body is named only on its surface', () {
+      final j = InaraJournal();
+      expect(
+        of(j, 'Location', {
+          'StarSystem': 'Sol',
+          'Docked': false,
+          'Body': 'Earth',
+          'BodyType': 'Planet',
+          'Latitude': 51.5,
+          'Longitude': -0.1,
+        })?['eventData'],
+        <String, Object?>{
+          'starsystemName': 'Sol',
+          'starsystemBodyName': 'Earth',
+          'starsystemBodyCoords': <num>[51.5, -0.1],
+        },
+      );
+    });
+
+    test('only the live galaxy', () {
+      const jump = <String, Object?>{'StarSystem': 'Deciat'};
+      final j = InaraJournal();
+      of(j, 'Fileheader', {'gameversion': '4.2.0.0 Beta'});
+      expect(of(j, 'FSDJump', jump), isNull);
+      of(j, 'Fileheader', {'gameversion': '3.8.0.407'});
+      expect(of(j, 'FSDJump', jump), isNull);
+      of(j, 'Fileheader', {'gameversion': '4.5.0.0'});
+      expect(of(j, 'FSDJump', jump), isNotNull);
+      for (final mode in ['Operation', 'ProvingGrounds']) {
+        of(j, 'GameModeChange', {'GameMode': mode});
+        expect(of(j, 'FSDJump', jump), isNull);
+        expect(of(j, 'Docked', docked), isNull);
+      }
+      of(j, 'GameModeChange', {'GameMode': 'MainGame'});
+      expect(of(j, 'FSDJump', jump), isNotNull);
+      // The docking in the Operation was no visit of the galaxy.
+      expect(of(j, 'Docked', docked), isNotNull);
+      expect(of(j, 'Location', {'StarSystem': 'Training'}), isNull);
     });
   });
 
@@ -537,6 +706,57 @@ void main() {
       await until(() => uploaded().length >= 2);
       await settle();
       expect(uploaded(), ['Deciat', 'Shinrarta Dezhra']);
+    });
+
+    test('while Inara is given a rest, the events wait for it', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+        },
+      ];
+      EdnaAppSettings()
+        ..inaraSendData = true
+        ..inaraSentUntil = DateTime.utc(2026, 1, 1, 9);
+      // No gap left over from the tests before.
+      inaraLimiter.reset();
+      addTearDown(inaraLimiter.reset);
+      bool jumped() => sent.any(
+        (b) => (b['events']! as List).any(
+          (e) => (e as Map)['eventName'] == 'addCommanderTravelFSDJump',
+        ),
+      );
+      final journal = _FakeJournal();
+      Inara().listenTo(journal);
+      // The key is checked first (a new key lifts any pause), then Inara
+      // fails and is given an hour.
+      journal.emit(_commander);
+      // The cache of Inara's answers is a database: slow on a busy machine.
+      // The match must be this test's: `Inara` keeps the last one.
+      bool checked() =>
+          Inara().commanderMatch == CommanderMatch.match &&
+          sent.any(
+            (b) => (b['events']! as List).any(
+              (e) => (e as Map)['eventName'] == 'getCommanderProfile',
+            ),
+          );
+      for (var i = 0; i < 100 && !checked(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(Inara().commanderMatch, CommanderMatch.match);
+      inaraLimiter.blockUntil(DateTime.now().add(const Duration(hours: 1)));
+      journal
+        ..emit(_jump)
+        ..emit(_shutdown);
+      await settle();
+      expect(jumped(), isFalse);
+
+      // The rest is over: what waited goes now, nothing of it was lost.
+      inaraLimiter.reset();
+      journal.emit({..._shutdown, 'timestamp': '2026-01-01T10:11:00Z'});
+      await until(jumped);
+      expect(jumped(), isTrue);
+      journal.dispose();
     });
 
     // E.D.N.A. starts during a long session: what Inara did not get yet is

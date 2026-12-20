@@ -220,6 +220,33 @@ void main() {
     expect(requests, isEmpty);
   });
 
+  test('nothing of an Operation or of CQC', () async {
+    for (final mode in ['Operation', 'ProvingGrounds']) {
+      journal.event('GameModeChange', {'GameMode': mode});
+      journal.event('Docked', {
+        'MarketID': 42,
+        'StarSystem': 'Sol',
+        'SystemAddress': 10477373803,
+      });
+      journal.depot(provided: 6);
+      journal.delivery(second: 4);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      expect(requests, isEmpty, reason: mode);
+    }
+    // Back in the galaxy: the station has to be told again.
+    journal.event('GameModeChange', {'GameMode': 'MainGame'});
+    journal.depot(provided: 7);
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    expect(requests, isEmpty);
+    journal.event('Docked', {
+      'MarketID': 42,
+      'StarSystem': 'Sol',
+      'SystemAddress': 10477373803,
+    });
+    journal.depot(provided: 7);
+    await _until(() => requests.any((req) => req.method == 'PATCH'));
+  });
+
   test(
     'a different account cannot see the site or receive deliveries',
     () async {

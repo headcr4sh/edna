@@ -248,7 +248,7 @@ class EddnUpload with ChangeNotifier {
     final since = _settings.eddnSendDataSince;
     if (since != null && record.timestamp.isBefore(since)) return;
     if (DateTime.now().difference(record.timestamp) > maxAge) return;
-    if (_builder.isBeta || _builder.isLegacy) return;
+    if (_builder.isBeta || _builder.isLegacy || _builder.isIsolated) return;
     final version = _builder.gameVersion;
     // A game newer than E.D.N.A. was checked against may write fields it
     // does not know to remove - personal ones among them. No data is better

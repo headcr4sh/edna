@@ -481,6 +481,22 @@ void main() {
     expect(inSol().isBeta || inSol().isLegacy, isFalse);
   });
 
+  // Game 4.5: Operations and CQC are instances of their own.
+  test('an Operation is isolated and forgets the location', () {
+    final b = inSol();
+    expect(b.isIsolated, isFalse);
+    b.apply(e('GameModeChange', {'GameMode': 'Operation'}));
+    expect(b.isIsolated, isTrue);
+    // The docking cannot be completed with Sol any more.
+    expect(b.apply(e('Docked', {'StationName': 'X', 'MarketID': 1})), isEmpty);
+    b.apply(e('GameModeChange', {'GameMode': 'MainGame'}));
+    expect(b.isIsolated, isFalse);
+    b.apply(e('GameModeChange', {'GameMode': 'ProvingGrounds'}));
+    expect(b.isIsolated, isTrue);
+    b.apply(e('LoadGame', {'Commander': 'Jameson'}));
+    expect(b.isIsolated, isFalse);
+  });
+
   group('EddnUpload', () {
     late EdnaAppSettings settings;
     final posted = <Map<String, dynamic>>[];
@@ -580,6 +596,30 @@ void main() {
       play(u, replayed: true);
       expect(u.queue, isEmpty);
       play(u);
+      expect(u.queue, hasLength(1));
+      u.stop();
+    });
+
+    test('nothing of an Operation or of CQC', () async {
+      await enable();
+      final u = upload();
+      play(u);
+      expect(u.queue, hasLength(1));
+      for (final mode in ['Operation', 'ProvingGrounds']) {
+        u
+          ..onEvent(
+            PlayerJournalEventRecord.fromJson({
+              ...e('GameModeChange', {'GameMode': mode}),
+              'timestamp': now(),
+            }),
+          )
+          ..onEvent(
+            PlayerJournalEventRecord.fromJson({
+              ...e('FSDJump', {...sol}),
+              'timestamp': now(),
+            }),
+          );
+      }
       expect(u.queue, hasLength(1));
       u.stop();
     });

@@ -13,6 +13,7 @@ import 'package:edna/network/rate_limiter.dart';
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/player_journal/event_record/player_journal_event_record.dart'
     show PlayerJournalEventRecord;
+import 'package:edna/player_journal/journal_game.dart' show JournalGame;
 import 'package:edna/player_journal/player_journal_event_record_source.dart';
 import 'package:edna/player_journal/telepresence.dart';
 import 'package:edna/version.dart' show ednaUserAgent;
@@ -55,7 +56,11 @@ final class RavenColonialSync extends ChangeNotifier {
   String? _commander;
   String? _key;
   bool _enabled = false;
-  bool _live = false;
+  final _game = JournalGame();
+
+  /// The live galaxy of game 4.0 or later, as the journal told: not a beta,
+  /// the legacy game, an Operation or CQC.
+  bool get _live => _game.version != null && _game.isLive;
   ({String key, String? commander, DateTime until})? _verified;
 
   RavenSyncResult result = RavenSyncResult.idle;
@@ -99,7 +104,7 @@ final class RavenColonialSync extends ChangeNotifier {
     _commander = null;
     _system = null;
     _docked = null;
-    _live = false;
+    _game.clear();
     _crew.active = false;
     _verified = null;
     _projects.clear();
@@ -133,14 +138,13 @@ final class RavenColonialSync extends ChangeNotifier {
       _docked = null;
       return;
     }
+    if (_game.track(json)) {
+      // Where the player was in one mode says nothing of the other.
+      _system = null;
+      _docked = null;
+    }
     switch (record.event) {
       case 'Fileheader' || 'LoadGame':
-        final version = record.string('gameversion')?.toLowerCase();
-        if (record.event == 'Fileheader' || version != null) {
-          _live =
-              (int.tryParse(version?.split('.').first ?? '') ?? 0) >= 4 &&
-              !version!.contains('beta');
-        }
         if (record.event == 'Fileheader' && json['part'] != 1) return;
         _system = null;
         _docked = null;

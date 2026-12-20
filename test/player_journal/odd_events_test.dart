@@ -6,7 +6,7 @@ import 'package:edna/edsm/edsm_account.dart';
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/frontier/capi.dart';
 import 'package:edna/frontier/capi_service.dart';
-import 'package:edna/inara/inara.dart' show inaraEventOf;
+import 'package:edna/inara/inara.dart' show InaraJournal;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:edna/player_journal/player_journal.dart';
@@ -136,10 +136,11 @@ void main() {
         session: session,
         api: CompanionApi(client: client, token: () async => null),
       );
+      final inara = InaraJournal();
       final failures = <String>[];
       for (final record in _oddRecords()) {
         for (final (name, take) in [
-          ('Inara', () => inaraEventOf(record)),
+          ('Inara', () => inara.eventOf(record)),
           ('EDSM', () => upload.onEvent(record)),
           ('CAPI', () => capi.onEvent(record)),
         ]) {
