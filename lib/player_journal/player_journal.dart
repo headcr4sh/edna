@@ -77,7 +77,6 @@ class PlayerJournal with ChangeNotifier {
     final known = _linuxJournal;
     if (known != null && known.home == home) return known.path;
     final found = findSteamJournal(home)?.path;
-    if (found != null) logger.i('Journal of the Steam installation: $found');
     final result =
         found ?? journalInLibrary(path.join(home, '.local', 'share', 'Steam'));
     _linuxJournal = (home: home, path: result);
@@ -180,7 +179,6 @@ class PlayerJournal with ChangeNotifier {
     if (dir == null) {
       return false;
     }
-    logger.i('Status of the ship from: ${path.join(dir, 'Status.json')}');
     _statusDir = dir;
     _status = JsonFile(
       file: File(path.join(dir, 'Status.json')),
