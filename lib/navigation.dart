@@ -11,7 +11,6 @@ import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/version.dart' show ednaVersion, ednaVersionDisplay;
-import 'package:edna/widgets/elite_emblem.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:material_ui/material_ui.dart';
 
@@ -251,8 +250,9 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
   );
 }
 
-/// The top of the navigation: the emblem and the name on one line, and under
-/// them, across the header, room for what there is to tell.
+/// The top of the navigation: the name on one line, and under it, across the
+/// header, room for what there is to tell. The logo is on the status page,
+/// where it has the room to be seen.
 ///
 /// For the first [greetingTime] after E.D.N.A. starts, that is its version
 /// ("DEVELOPER BUILD" for a build without one); after it a [notice], such as a
@@ -282,15 +282,8 @@ class EdnaDrawerHeader extends StatefulWidget {
 }
 
 class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
-  /// The height of the line of the emblem and the name.
+  /// The height of the line of the name.
   static const double _nameHeight = 32;
-
-  /// The height of the capitals of the name in that line, measured: the
-  /// rest of the line is kept for letters going under them, which the name
-  /// has none of. The emblem is centred on them, a little larger than they
-  /// are high: its picture does not reach the edges of its box.
-  static const double _capitalHeight = 25;
-  static const double _emblemSize = 28;
 
   Timer? _greeting;
 
@@ -337,7 +330,7 @@ class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
     child: Stack(
       clipBehavior: Clip.none,
       children: [
-        // The upper left, where the emblem and the name are, shaded: dark in
+        // The upper left, where the name is, shaded: dark in
         // the corner, fading out towards the right and the bottom with no
         // edge, so that they stand out of the lit header. Over the whole
         // header, its padding too.
@@ -376,17 +369,8 @@ class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: _emblemSize,
-              height: _capitalHeight,
-              child: OverflowBox(
-                maxHeight: _emblemSize,
-                child: EliteEmblem(size: _emblemSize, color: EdnaTheme.orange),
-              ),
-            ),
-            const SizedBox(width: 12),
-            // As large as it fits the line, the capitals on top of it as
-            // high as the emblem: the line height trimmed to the letters.
+            // As large as it fits the line: the line height trimmed to the
+            // letters.
             Expanded(
               child: FittedBox(
                 alignment: Alignment.topLeft,

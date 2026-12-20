@@ -49,7 +49,7 @@ sed "s|</component>|  <releases>\n    <release version=\"$VERSION\" date=\"$(dat
   "$PKG/$APP_ID.metainfo.xml" > "$WORK/$APP_ID.metainfo.xml"
 install -Dm644 "$WORK/$APP_ID.metainfo.xml" "$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
 # The icons rendered from assets/app_icon.svg for macOS (see
-# tool/generate_app_icons.sh); the SVG itself needs a font to render.
+# tool/generate_app_icons.sh).
 ICON_SIZES=(16 32 64 128 256 512)
 for s in "${ICON_SIZES[@]}"; do
   install -Dm644 "macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_$s.png" \

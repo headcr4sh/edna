@@ -228,8 +228,8 @@ const Map<String, String> deSettings = {
       'Lässt das HUD leuchten und animiert den Hintergrund und die '
       'Seitenübergänge.',
   'Scan lines and running light': 'Scanlinien und Lauflicht',
-  'Scan lines over the backdrop and light running along the rules and round the emblem. Only with HUD Effects on.':
-      'Scanlinien über dem Hintergrund und Licht, das an den Linien entlang und um das Emblem läuft. Nur mit HUD-Effekten.',
+  'Scan lines over the backdrop, light running along the rules and the planets of the logo moving. Only with HUD Effects on.':
+      'Scanlinien über dem Hintergrund, Licht, das an den Linien entlang läuft, und die kreisenden Planeten des Logos. Nur mit HUD-Effekten.',
   'Player Journal is Online': 'Spieler-Journal ist online',
   'Player Journal is Offline': 'Spieler-Journal ist offline',
   'Save': 'Speichern',

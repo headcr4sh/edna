@@ -636,8 +636,8 @@ class _SettingsPageState extends State<SettingsPage> {
             title: tr('Scan lines and running light'),
             description: Text(
               tr(
-                'Scan lines over the backdrop and light running along the '
-                'rules and round the emblem. Only with HUD Effects on.',
+                'Scan lines over the backdrop, light running along the rules '
+                'and the planets of the logo moving. Only with HUD Effects on.',
               ),
             ),
             trailing: HudToggle(

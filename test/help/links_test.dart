@@ -31,6 +31,11 @@ void main() {
     expect(find.byKey(const ValueKey('edna-mission')), findsOneWidget);
     expect(find.textContaining('EDMarketConnector'), findsOneWidget);
 
+    // Below the card of E.D.N.A. and its logo.
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('edna-mission-links')),
+    );
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('edna-mission-links')));
     await tester.pumpAndSettle();
     expect(

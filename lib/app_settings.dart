@@ -415,8 +415,8 @@ class EdnaAppSettings with ChangeNotifier {
   }
 
   /// Whether, with [hudEffects], the scan lines and the light running along
-  /// the rules and round the emblem are shown too. On until the player says
-  /// otherwise.
+  /// the rules and the moving planets of the logo are shown too. On until the
+  /// player says otherwise.
   bool get hudAmbient =>
       _isInitialized ? _preferences.getBool(_appHudAmbientKey) ?? true : true;
 

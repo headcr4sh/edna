@@ -223,8 +223,8 @@ const Map<String, String> frSettings = {
       'Fait briller le HUD et anime l’arrière-plan et les transitions '
       'entre les pages.',
   'Scan lines and running light': 'Lignes de balayage et lumière mobile',
-  'Scan lines over the backdrop and light running along the rules and round the emblem. Only with HUD Effects on.':
-      'Lignes de balayage sur l’arrière-plan et lumière qui parcourt les filets et l’emblème. Seulement avec les effets du HUD.',
+  'Scan lines over the backdrop, light running along the rules and the planets of the logo moving. Only with HUD Effects on.':
+      'Lignes de balayage sur l’arrière-plan, lumière qui parcourt les filets et planètes du logo en mouvement. Seulement avec les effets du HUD.',
   'Player Journal is Online': 'Le journal du joueur est en ligne',
   'Player Journal is Offline': 'Le journal du joueur est hors ligne',
   'Save': 'Enregistrer',
