@@ -1,7 +1,8 @@
 import 'dart:async' show Timer, unawaited;
 
 import 'package:edna/debug/app_log.dart' as app;
-import 'package:edna/galaxy_map/visited_systems.dart' show JournalByteProgress;
+import 'package:edna/galaxy_map/visited_systems.dart'
+    show GalaxySchemaTooNew, JournalByteProgress;
 import 'package:edna/l10n/numbers.dart' show formatDecimal, formatNumber;
 import 'package:edna/l10n/tr.dart' show tr;
 import 'package:edna/theme/edna_theme.dart';
@@ -366,7 +367,14 @@ class _StartupScreen extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       SelectableText(
-        '${progress.error}',
+        switch (progress.error) {
+          GalaxySchemaTooNew(:final found, :final supported) => tr(
+            'The galaxy database uses schema version {found}. This version of '
+            'E.D.N.A. supports up to {supported}. Start a newer version of E.D.N.A.',
+            {'found': found, 'supported': supported},
+          ),
+          final error => '$error',
+        },
         textAlign: TextAlign.center,
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),

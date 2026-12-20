@@ -79,6 +79,10 @@ const Map<String, String> deDebug = {
       'Die Identität dieses Geräts wird gelesen',
   'Loading the preferences': 'Die Einstellungen werden geladen',
   'Opening the log': 'Das Protokoll wird geöffnet',
+  'Checking the galaxy database': 'Die Galaxiedatenbank wird geprüft',
+  'The galaxy database uses schema version {found}. This version of '
+          'E.D.N.A. supports up to {supported}. Start a newer version of E.D.N.A.':
+      'Die Galaxiedatenbank verwendet Schemaversion {found}. Diese E.D.N.A.-Version unterstützt bis zu {supported}. Starte eine neuere Version von E.D.N.A.',
   'Checking whether this version may run':
       'Es wird geprüft, ob diese Version laufen darf',
   'Preparing the pages': 'Die Seiten werden vorbereitet',

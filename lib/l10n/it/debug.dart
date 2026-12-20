@@ -93,6 +93,10 @@ const Map<String, String> itDebug = {
       'Lettura dell\'identità di questo dispositivo',
   'Loading the preferences': 'Caricamento delle preferenze',
   'Opening the log': 'Apertura del registro',
+  'Checking the galaxy database': 'Verifica del database della galassia',
+  'The galaxy database uses schema version {found}. This version of '
+          'E.D.N.A. supports up to {supported}. Start a newer version of E.D.N.A.':
+      'Il database della galassia usa la versione dello schema {found}. Questa versione di E.D.N.A. supporta fino alla versione {supported}. Avvia una versione più recente di E.D.N.A.',
   'Checking whether this version may run':
       'Verifica che questa versione possa essere eseguita',
   'Preparing the pages': 'Preparazione delle pagine',

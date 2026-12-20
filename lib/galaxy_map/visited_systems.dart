@@ -37,12 +37,25 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show
         Database,
         OpenDatabaseOptions,
+        SqfliteDatabaseExecutorExt,
         databaseFactoryFfi,
         databaseFactoryFfiNoIsolate,
         sqfliteFfiInit;
 
 /// Where the file of [VisitedSystems] is looked for; variable for tests.
 File Function() visitedSystemsFile = () => ednaDataFile('galaxy.db');
+
+/// The database was last opened by a newer version of E.D.N.A.
+final class GalaxySchemaTooNew implements Exception {
+  const GalaxySchemaTooNew(this.found, this.supported);
+
+  final int found;
+  final int supported;
+
+  @override
+  String toString() =>
+      'Galaxy database schema $found exceeds supported version $supported';
+}
 
 /// How far [VisitedSystems.importJournals] got among the remaining files.
 typedef JournalImport = ({int done, int files});
@@ -106,6 +119,8 @@ class VisitedSystems {
       cellChanges = GalaxyCellChanges();
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
+
+  static const _schemaVersion = 9;
 
   final File Function() _file;
   final bool _startup;
@@ -174,6 +189,20 @@ class VisitedSystems {
     final db = await _database();
     if (db == null) throw StateError('Galaxy database could not be opened');
     return db.path;
+  }
+
+  /// Checks the existing database before startup can write any settings.
+  static Future<void> checkSchemaAtStartup() async {
+    final file = visitedSystemsFile();
+    if (!await file.exists()) return;
+    final reader = sqlite3.open(file.path, mode: OpenMode.readOnly);
+    try {
+      final version =
+          reader.select('PRAGMA user_version').single['user_version'] as int;
+      _verifySchema(version);
+    } finally {
+      reader.close();
+    }
   }
 
   /// Runs before the live writer opens. Keep file I/O, parsing and SQLite
@@ -1187,6 +1216,12 @@ class VisitedSystems {
   Future<Database?> _database() async =>
       _db ?? await (_opening ??= _open().whenComplete(() => _opening = null));
 
+  static void _verifySchema(final int found) {
+    if (found > _schemaVersion) {
+      throw GalaxySchemaTooNew(found, _schemaVersion);
+    }
+  }
+
   Future<Database?> _open() async {
     try {
       sqfliteFfiInit();
@@ -1199,8 +1234,9 @@ class VisitedSystems {
       return _db = await factory.openDatabase(
         file.path,
         options: OpenDatabaseOptions(
-          version: 9,
+          version: _schemaVersion,
           onConfigure: (db) async {
+            _verifySchema(await db.getVersion());
             await db.execute('PRAGMA busy_timeout = 10000');
             await db.rawQuery('PRAGMA journal_mode = WAL');
             // Bulk imports touch scattered pages in the cell index.
@@ -1208,6 +1244,8 @@ class VisitedSystems {
             await db.execute('PRAGMA foreign_keys = ON');
           },
           onCreate: (db, _) => _create(db),
+          // sqflite otherwise writes the lower version, even without a migration.
+          onDowngrade: (_, from, _) async => _verifySchema(from),
           onUpgrade: (db, from, _) async {
             if (from < 5) {
               await _rebuild(db);
@@ -1260,6 +1298,8 @@ class VisitedSystems {
           },
         ),
       );
+    } on GalaxySchemaTooNew {
+      rethrow;
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: the store cannot be opened: $error');
       return null;

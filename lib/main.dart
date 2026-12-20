@@ -1,7 +1,7 @@
 import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 
-import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/app_mode.dart' show EdnaAppMode, currentPlatformIsDesktop;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/debug/log_capture.dart'
@@ -51,12 +51,18 @@ Future<void> main(final List<String> args) async {
   final startupLog = StartupLog.begin(args);
   // From the start: everything said and every error, see the debug page.
   installLogCapture();
-  await desktopWindow.restore();
-  // Something on screen right away, and what went wrong if a step fails: not
-  // a white window.
   final progress = StartupProgress(logPath: startupLog?.file.path);
-  runApp(EdnaStartingApp(progress: progress));
   try {
+    // Restoring the window opens the preferences. Check compatibility before
+    // that, before touching the keyring, and before starting any services.
+    if (currentPlatformIsDesktop()) {
+      await progress.run(
+        tr('Checking the galaxy database'),
+        VisitedSystems.checkSchemaAtStartup,
+      );
+    }
+    await desktopWindow.restore();
+    runApp(EdnaStartingApp(progress: progress));
     final app = await _start(args, progress);
     runApp(EdnaStartingApp(progress: progress, app: app));
     WidgetsBinding.instance.addPostFrameCallback(
@@ -64,6 +70,7 @@ Future<void> main(final List<String> args) async {
     );
   } on Object catch (error, stack) {
     progress.fail(error, stack);
+    runApp(EdnaStartingApp(progress: progress));
   }
 }
 

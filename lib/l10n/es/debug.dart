@@ -98,6 +98,10 @@ const Map<String, String> esDebug = {
       'Leyendo la identidad de este dispositivo',
   'Loading the preferences': 'Cargando las preferencias',
   'Opening the log': 'Abriendo el registro',
+  'Checking the galaxy database': 'Comprobando la base de datos de la galaxia',
+  'The galaxy database uses schema version {found}. This version of '
+          'E.D.N.A. supports up to {supported}. Start a newer version of E.D.N.A.':
+      'La base de datos de la galaxia usa la versión de esquema {found}. Esta versión de E.D.N.A. admite hasta la versión {supported}. Inicia una versión más reciente de E.D.N.A.',
   'Checking whether this version may run':
       'Comprobando si esta versión puede ejecutarse',
   'Preparing the pages': 'Preparando las páginas',

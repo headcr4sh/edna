@@ -91,6 +91,11 @@ const Map<String, String> frDebug = {
       'Lecture de l\'identité de cet appareil',
   'Loading the preferences': 'Chargement des préférences',
   'Opening the log': 'Ouverture du journal',
+  'Checking the galaxy database':
+      'Vérification de la base de données de la galaxie',
+  'The galaxy database uses schema version {found}. This version of '
+          'E.D.N.A. supports up to {supported}. Start a newer version of E.D.N.A.':
+      'La base de données de la galaxie utilise la version de schéma {found}. Cette version d’E.D.N.A. prend en charge les versions jusqu’à {supported}. Lancez une version plus récente d’E.D.N.A.',
   'Checking whether this version may run':
       'Vérification que cette version peut fonctionner',
   'Preparing the pages': 'Préparation des pages',

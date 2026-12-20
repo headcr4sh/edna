@@ -1,13 +1,9 @@
 import 'dart:convert' show JsonEncoder, jsonDecode;
 import 'dart:io' show File, Platform;
 
-import 'package:edna/app_settings.dart'
-    show settingsPreferenceKeys, settingsPreferencePrefixes;
+import 'package:edna/app_settings.dart' show settingsSecretKeys;
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/host_environment.dart' show HostEnvironment;
-import 'package:edna/network/trust.dart' show trustPreferenceKeys;
-import 'package:edna/web_client/web_connection.dart' show webPreferenceKeys;
-import 'package:edna/window/window_state.dart' show DesktopWindow;
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart'
@@ -34,11 +30,19 @@ abstract interface class Preferences {
 ///
 /// On desktops (Linux, macOS, Windows) a file of E.D.N.A.'s own, see
 /// [preferencesFile]; on mobile devices and in the browser the store of the
-/// platform (`shared_preferences`). Opened, they are rid of every key no part of
-/// E.D.N.A. uses any longer, see [isPreferenceKey].
+/// platform (`shared_preferences`). Unknown preferences are preserved so
+/// switching versions does not erase settings.
 Future<Preferences> preferences() => _preferences ??= _open();
 
 Future<Preferences>? _preferences;
+
+/// Keys older builds could have kept in plain text before using the keyring.
+const _secretPreferenceKeys = {
+  ...settingsSecretKeys,
+  'network.identity',
+  'frontier.session',
+  'frontier.clientSecret',
+};
 
 Future<Preferences> _open() async {
   final preferences =
@@ -59,8 +63,12 @@ Future<Preferences> _open() async {
       (preferences.getStringList('hardware.lampArrayOff') ?? []).isEmpty) {
     await preferences.setBool('hardware.darkMount', true);
   }
+  const legacyPrefix = 'flutter.';
   for (final key in preferences.keys.toList()) {
-    if (!isPreferenceKey(key)) await preferences.remove(key);
+    final oldKey = key.startsWith(legacyPrefix)
+        ? key.substring(legacyPrefix.length)
+        : key;
+    if (_secretPreferenceKeys.contains(oldKey)) await preferences.remove(key);
   }
   return preferences;
 }
@@ -95,18 +103,6 @@ File preferencesFile({final bool windows = false}) {
       : path.join(HostEnvironment.variable('HOME') ?? '', '.config');
   return File(path.join(base, 'edna', 'preferences.json'));
 }
-
-/// Whether some part of E.D.N.A. keeps a preference under [key] - in any
-/// build: keys only a developer's build reads count as well.
-///
-/// Every owner of preferences lists its keys; a key of a setting E.D.N.A.
-/// dropped, or one of the plugin's old interface (`flutter.`), is none.
-bool isPreferenceKey(final String key) =>
-    key == DesktopWindow.preferenceKey ||
-    settingsPreferenceKeys.contains(key) ||
-    trustPreferenceKeys.contains(key) ||
-    webPreferenceKeys.contains(key) ||
-    settingsPreferencePrefixes.any(key.startsWith);
 
 /// Stands in for the store [preferences] opens: for tests.
 @visibleForTesting

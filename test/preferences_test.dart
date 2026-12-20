@@ -1,7 +1,6 @@
 import 'dart:io' show Directory, File;
 
-import 'package:edna/app_settings.dart'
-    show EdnaAppSettings, settingsSecretKeys;
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/exploration/survey_curiosities.dart';
 import 'package:edna/exploration/survey_options.dart';
 import 'package:edna/galaxy_map/view/map_options.dart';
@@ -11,7 +10,6 @@ import 'package:edna/preferences.dart'
         FilePreferences,
         debugPreferences,
         forgetPreferences,
-        isPreferenceKey,
         preferences,
         preferencesFile;
 import 'package:path/path.dart' as path;
@@ -21,37 +19,42 @@ import 'package:flutter_test/flutter_test.dart';
 import 'mock_preferences.dart';
 
 void main() {
-  test('keys no part of E.D.N.A. uses are removed at the start', () async {
-    mockPreferences({
-      'app.mode': 'client',
-      'network.pairedServers': '[]',
-      'rescue.fuelRats.nickname': 'Jameson',
-      // Of the old interface of the plugin, and of settings dropped since.
-      'flutter.app.mode': 'server',
-      'app.expertMode': true,
-      // Secrets never belong here.
-      'edsm.apiKey': 'plain',
-    });
+  test(
+    'opening preferences preserves unknown settings but removes secrets',
+    () async {
+      mockPreferences({
+        'app.mode': 'client',
+        'network.pairedServers': '[]',
+        'rescue.fuelRats.nickname': 'Jameson',
+        'flutter.app.mode': 'server',
+        'hardware.newerDevice': true,
+        'edsm.apiKey': 'plain',
+        'flutter.frontier.session': 'plain',
+      });
 
-    final prefs = await preferences();
+      final prefs = await preferences();
+      await prefs.setString('app.mode', 'server');
 
-    expect(prefs.keys, {
-      'app.mode',
-      'network.pairedServers',
-      'rescue.fuelRats.nickname',
-    });
-  });
+      expect(prefs.keys, {
+        'app.mode',
+        'network.pairedServers',
+        'rescue.fuelRats.nickname',
+        'flutter.app.mode',
+        'hardware.newerDevice',
+      });
+      expect(prefs.getBool('hardware.newerDevice'), isTrue);
+    },
+  );
 
   test('a release build keeps what only developer builds read', () async {
     mockPreferences({
       'frontier.clientId': '0e3c1f5a-7d2b-4c8e-9a61-2f4b8d7c6e10',
-      // No longer configurable.
       'frontier.redirectUri': 'https://edna.example:7500/oauth/callback',
     });
 
     final prefs = await preferences();
 
-    expect(prefs.keys, {'frontier.clientId'});
+    expect(prefs.keys, {'frontier.clientId', 'frontier.redirectUri'});
   });
 
   test('everything shares one store', () async {
@@ -65,32 +68,6 @@ void main() {
     mockPreferences({'galaxy.mapOptions': '{'});
     final settings = await EdnaAppSettings().initialize();
     expect(settings.galaxyMapOptions.isDefault, isTrue);
-  });
-
-  // A key missing from the lists would lose its setting at every start.
-  test('every key the code keeps preferences under is listed', () {
-    const secrets = {'network.identity'};
-    final declared = <String>[
-      for (final file in [
-        'lib/app_settings.dart',
-        'lib/network/trust.dart',
-        'lib/web_client/web_connection.dart',
-      ])
-        for (final m in RegExp(
-          r"^const _\w+ = '([^']+)';",
-          multiLine: true,
-        ).allMatches(File(file).readAsStringSync()))
-          m[1]!,
-    ];
-    expect(declared, isNotEmpty);
-    final unlisted = [
-      for (final key in declared)
-        if (!secrets.contains(key) &&
-            !settingsSecretKeys.contains(key) &&
-            !isPreferenceKey(key.endsWith('.') ? '${key}x' : key))
-          key,
-    ];
-    expect(unlisted, isEmpty);
   });
 
   group('desktops', () {

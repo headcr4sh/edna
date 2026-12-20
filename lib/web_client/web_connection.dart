@@ -38,9 +38,6 @@ enum WebLinkState {
 const _tokenKey = 'web.token';
 const _nameKey = 'web.name';
 
-/// Every key the web client keeps in the preferences, see `preferences`.
-const webPreferenceKeys = {_tokenKey, _nameKey};
-
 /// Opens the WebSocket to [uri]; replaceable for tests, because only a browser
 /// sets the `Origin` header by itself.
 typedef WebSocketConnector = WebSocketChannel Function(Uri uri);

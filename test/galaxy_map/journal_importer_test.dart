@@ -236,6 +236,44 @@ void main() {
   });
 
   group('migrations', () {
+    test('a newer galaxy database stops startup before any writes', () async {
+      final original = visitedSystemsFile;
+      addTearDown(() => visitedSystemsFile = original);
+      visitedSystemsFile = () => visited.databaseFile;
+      log(
+        first,
+      ).writeAsStringSync(_commander('10:00:00Z') + _jump('10:01:00Z'));
+      await visited.openPath();
+      await visited.close();
+      final db = await raw();
+      final supported = await db.getVersion();
+      final found = supported + 1;
+      try {
+        await db.rawQuery('PRAGMA journal_mode = DELETE');
+        await db.setVersion(found);
+      } finally {
+        await db.close();
+      }
+
+      final before = await visited.databaseFile.readAsBytes();
+      final incompatible = isA<GalaxySchemaTooNew>()
+          .having((error) => error.found, 'found', found)
+          .having((error) => error.supported, 'supported', supported);
+      await expectLater(
+        VisitedSystems.checkSchemaAtStartup(),
+        throwsA(incompatible),
+      );
+      await expectLater(
+        VisitedSystems.importAtStartup(
+          journal,
+          onBytes: (_) => fail('The journal must not be imported'),
+        ),
+        throwsA(incompatible),
+      );
+      await expectLater(visited.openPath(), throwsA(incompatible));
+      expect(await visited.databaseFile.readAsBytes(), orderedEquals(before));
+    });
+
     test(
       'v8 upgrades to the complete carrier schema and replays its journals',
       () async {

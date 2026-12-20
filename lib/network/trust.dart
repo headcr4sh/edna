@@ -13,14 +13,6 @@ const _pairedClientsKey = 'network.pairedClients';
 const _pairedServersKey = 'network.pairedServers';
 const _deviceNameKey = 'network.deviceName';
 
-/// Every key [EdnaTrust] keeps in the preferences, see `preferences`; its
-/// identity is a secret.
-const trustPreferenceKeys = {
-  _pairedClientsKey,
-  _pairedServersKey,
-  _deviceNameKey,
-};
-
 /// Another E.D.N.A. instance this instance was paired with.
 final class PairedPeer {
   const PairedPeer({
