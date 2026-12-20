@@ -248,14 +248,15 @@ void main() {
       expect(anaconda.value, 150000000);
     });
 
-    test('reads the carrier and its hex name', () {
+    test('reads Frontier carrier inventory and skips owner settings', () {
       final c = CapiCarrier.fromCapi(carrier)!;
-      expect(c.callsign, 'K7Q-1HT');
-      expect(c.name, 'ED NA');
+      expect(
+        c.toJson().keys,
+        isNot(contains(anyOf('callsign', 'name', 'reserved', 'dockingAccess'))),
+      );
       expect(c.system, 'Sol');
       expect(c.fuel, 800);
       expect(c.balance, 5000000000);
-      expect(c.reserved, 1000);
       expect(c.freeSpace, 20000);
       expect(c.marketId, 3700000001);
       // Summed by symbol, mission cargo left out.
@@ -298,15 +299,14 @@ void main() {
       ),
     );
 
-    test('fills the session; no carrier is known as none', () async {
+    test('fills the session without a background carrier request', () async {
       await service({'/profile': profile}).refreshAll();
       final state = session.capi!;
       expect(state.status, CapiStatus.ok);
       expect(state.commander, 'Jameson');
       expect(state.ships, hasLength(2));
       expect(state.carrier, isNull);
-      expect(state.noCarrier, isTrue);
-      expect(CapiState.tryFromJson(state.toJson())!.noCarrier, isTrue);
+      expect(state.noCarrier, isFalse);
     });
 
     test(
@@ -454,20 +454,7 @@ void main() {
       expect(find.byKey(const ValueKey('fleet-ships')), findsNothing);
     });
 
-    testWidgets('says no carrier only when CAPI said so', (tester) async {
-      Future<void> show(final CapiState state) => tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: FleetView(state: state)),
-        ),
-      );
-      await show(const CapiState(status: CapiStatus.ok, noCarrier: true));
-      expect(find.text('You do not own a fleet carrier.'), findsOneWidget);
-      await show(const CapiState(status: CapiStatus.unavailable));
-      expect(find.text('You do not own a fleet carrier.'), findsNothing);
-      expect(find.textContaining('cannot be determined'), findsOneWidget);
-    });
-
-    testWidgets('shows ships, carrier and goals', (tester) async {
+    testWidgets('shows ships and goals', (tester) async {
       String? shown;
       await tester.pumpWidget(
         MaterialApp(
@@ -484,7 +471,6 @@ void main() {
         ),
       );
       expect(find.byKey(const ValueKey('ship-1')), findsOneWidget);
-      expect(find.textContaining('K7Q-1HT'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('ship-1')));
       expect(shown, 'Shinrarta Dezhra');
     });

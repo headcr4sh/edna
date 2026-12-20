@@ -6,6 +6,8 @@ import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'package:crypto/crypto.dart' show sha256;
 import 'dart:ui' show Locale;
 
+import 'package:edna/carrier/carrier_data_stub.dart'
+    if (dart.library.io) 'package:edna/carrier/carrier_data_io.dart';
 import 'package:edna/colonisation/raven_colonial.dart'
     show ravenColonialApiHost, ravenProjectFields;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -241,13 +243,17 @@ class DirectFetchers {
     ExternalAccess.require(switch (kind) {
       DataKind.galnet => 'Galnet',
       DataKind.frontierNews => 'Frontier news',
+      DataKind.carrierRefresh => 'Frontier Companion API',
       DataKind.intraSearch => 'I.N.T.R.A.',
       DataKind.spanshStations ||
       DataKind.spanshSystems ||
       DataKind.spanshRoute => 'Spansh',
       DataKind.screenshot || DataKind.deleteScreenshot => 'photos',
       DataKind.logs => 'the log',
-      DataKind.galaxyStars || DataKind.systemScans => 'the galaxy database',
+      DataKind.galaxyStars ||
+      DataKind.systemScans ||
+      DataKind.carrierHistory => 'the galaxy database',
+      DataKind.carrierRefreshStatus => 'the Carrier refresh status',
       DataKind.ravenProject => 'Raven Colonial',
       DataKind.edcasTick => 'EDCAS',
       DataKind.edastroSystem => 'EDAstro',
@@ -399,6 +405,12 @@ class DirectFetchers {
           throw ArgumentError('Invalid system scan request');
         }
         return readSystemScans(name, address);
+      case DataKind.carrierRefresh:
+        return refreshCarrier();
+      case DataKind.carrierRefreshStatus:
+        return carrierRefreshStatus();
+      case DataKind.carrierHistory:
+        return readCarrierHistory(params);
     }
   }
 

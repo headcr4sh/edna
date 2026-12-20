@@ -1,5 +1,15 @@
+import 'package:edna/carrier/carrier_orders.dart';
+import 'package:edna/carrier/carrier_history.dart';
 import 'package:edna/carrier/carrier_tracker.dart';
+import 'package:edna/carrier/fleet_carrier_snapshot.dart';
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/navigation.dart' show appBarText;
+import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/status/carrier_page.dart';
+import 'package:edna/status/carrier_history_page.dart';
+import 'package:edna/status/carrier_refresh.dart';
+import 'package:edna/status/session_storage.dart';
+import 'package:edna/widgets/stacked_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,6 +19,534 @@ Map<String, dynamic> ev(
 ]) => {'timestamp': '2026-12-08T10:00:00Z', 'event': name, ...?more};
 
 void main() {
+  testWidgets(
+    'Carrier history keeps filters and page jumps outside the scroll area',
+    (tester) async {
+      final remote = RemoteData.instance;
+      final previous = remote.remote;
+      addTearDown(() => remote.remote = previous);
+      final date = DateTime.utc(2026, 12, 19, 20);
+      final requests = <Map<String, Object?>>[];
+      remote.remote = (kind, params) async {
+        expect(kind, DataKind.carrierHistory);
+        requests.add(params);
+        final page = params['page'] as int;
+        return {
+          'events': [
+            for (var index = 0; index < (page == 1 ? 50 : 1); index++)
+              CarrierHistoryEvent(
+                date,
+                CarrierHistoryKind.jump,
+                subject: page == 1 ? 'System $index' : 'System on page $page',
+              ).toJson(),
+          ],
+          'page': page,
+          'pages': 100,
+          'through': 321,
+        };
+      };
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: CarrierHistoryPage(market: 42, revision: 1)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final filter = find.text('Start date');
+      final position = tester.getCenter(filter);
+      final lastPage = find.byKey(const ValueKey('carrier-history-page-100'));
+      final footerPosition = tester.getCenter(lastPage);
+      expect(find.byType(TextButton), findsNWidgets(10));
+      expect(find.text('…'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('carrier-history-page-5')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('carrier-history-page-96')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('carrier-history-page-6')),
+        findsNothing,
+      );
+      await tester.drag(find.byType(ListView), const Offset(0, -350));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(filter), position);
+      expect(tester.getCenter(lastPage), footerPosition);
+      await tester.tap(lastPage);
+      await tester.pumpAndSettle();
+      expect(find.text('System on page 100'), findsOneWidget);
+      expect(requests.last, {'market': 42, 'page': 100, 'through': 321});
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is IconButton && widget.tooltip == 'Next page',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byTooltip('Previous page'));
+      await tester.pumpAndSettle();
+      expect(find.text('System on page 99'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Carrier refresh shows the host cooldown without requesting Frontier',
+    (tester) async {
+      final remote = RemoteData.instance;
+      final previous = remote.remote;
+      addTearDown(() => remote.remote = previous);
+      var refreshes = 0;
+      remote.remote = (kind, _) async {
+        if (kind == DataKind.carrierRefresh) refreshes++;
+        return {'available': true, 'remainingMs': 12000};
+      };
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: CarrierRefresh())),
+      );
+      await tester.pump();
+      final button = find.byKey(const ValueKey('carrier-refresh'));
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      expect(find.text('12s remaining'), findsOneWidget);
+      expect(refreshes, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('wrapped carrier capacity and reserved purchases use signed space', () {
+    final tracker = CarrierTracker()
+      ..apply(
+        ev('CarrierStats', {
+          'CarrierID': 1,
+          'SpaceUsage': {
+            'Cargo': 16926,
+            'CargoSpaceReserved': 3006,
+            'FreeSpace': 4294965994,
+          },
+        }),
+      );
+    expect(tracker.state.spaceFree, -1302);
+    tracker.apply(
+      ev('MarketSell', {'MarketID': 1, 'Type': 'Steel', 'Count': 500}),
+    );
+    expect(tracker.cargoTons, 17426);
+    expect(tracker.state.spaceReserved, 2506);
+    expect(tracker.state.spaceFree, -1302);
+    tracker.apply(
+      ev('MarketBuy', {'MarketID': 1, 'Type': 'Steel', 'Count': 1390}),
+    );
+    expect(tracker.cargoTons, 16036);
+    expect(tracker.state.spaceReserved, 2506);
+    expect(tracker.state.spaceFree, 88);
+  });
+
+  test('carrier order edits use the previous outstanding quantity', () {
+    final tracker = CarrierTracker()
+      ..apply(
+        ev('CarrierStats', {
+          'CarrierID': 1,
+          'SpaceUsage': {
+            'Cargo': 0,
+            'CargoSpaceReserved': 20,
+            'FreeSpace': 2000,
+          },
+        }),
+      );
+    tracker.observeMarket(
+      CarrierOrderChange.fromCompanion(CarrierMarket.commodity, [
+        {'Name': r'$steel_name;', 'Demand': 20},
+      ])!,
+    );
+    void setOrder(CarrierTracker owner, Map<String, Object?> change) {
+      owner.apply(
+        ev('CarrierTradeOrder', {
+          'CarrierID': 1,
+          'Commodity': 'steel',
+          ...change,
+        }),
+      );
+    }
+
+    setOrder(tracker, {'PurchaseOrder': 50});
+    expect(tracker.state.spaceReserved, 50);
+    expect(tracker.state.spaceFree, 1970);
+    tracker.apply(
+      ev('MarketSell', {'MarketID': 1, 'Type': 'Steel', 'Count': 40}),
+    );
+    final restored = CarrierTracker.fromJournalState(tracker.toJournalState());
+    expect(restored.state.spaceReserved, 10);
+    expect(restored.state.spaceFree, 1970);
+    setOrder(restored, {'CancelTrade': true});
+    expect(restored.state.spaceReserved, 0);
+    expect(restored.state.spaceFree, 1980);
+    setOrder(restored, {'PurchaseOrder': 9});
+    expect(restored.state.spaceReserved, 9);
+    expect(restored.state.spaceFree, 1971);
+    setOrder(restored, {'SaleOrder': 40});
+    expect(restored.state.spaceReserved, 0);
+    expect(restored.state.spaceFree, 1980);
+  });
+
+  test('missing order quantities wait for an absolute capacity reading', () {
+    final tracker = CarrierTracker()
+      ..apply(
+        ev('CarrierStats', {
+          'CarrierID': 1,
+          'SpaceUsage': {'CargoSpaceReserved': 20, 'FreeSpace': 2000},
+        }),
+      );
+    tracker.apply(
+      ev('CarrierTradeOrder', {
+        'CarrierID': 1,
+        'Commodity': 'steel',
+        'PurchaseOrder': 50,
+      }),
+    );
+    expect(tracker.state.spaceReserved, 20);
+    expect(tracker.state.spaceFree, 2000);
+    tracker.apply(
+      ev('CarrierStats', {
+        'CarrierID': 1,
+        'SpaceUsage': {'CargoSpaceReserved': 50, 'FreeSpace': 1970},
+      }),
+    );
+    tracker.apply(
+      ev('CarrierTradeOrder', {
+        'CarrierID': 1,
+        'Commodity': 'steel',
+        'CancelTrade': true,
+      }),
+    );
+    expect(tracker.state.spaceReserved, 0);
+    expect(tracker.state.spaceFree, 2020);
+  });
+
+  test(
+    'services and the last installed stock pack release their occupied space',
+    () {
+      const first = {'PackTheme': 'Faulcon DeLacy - Basic', 'PackTier': 1};
+      const second = {'PackTheme': 'Lakon Spaceways - Explorer', 'PackTier': 1};
+      final tracker = CarrierTracker()
+        ..apply(
+          ev('CarrierStats', {
+            'CarrierID': 1,
+            'SpaceUsage': {
+              'Crew': 150,
+              'FreeSpace': 2000,
+              'ShipPacks': 300,
+              'ModulePacks': 100,
+            },
+            'Crew': [
+              {'CrewRole': 'Bartender', 'Activated': true},
+            ],
+            'ShipPacks': [first],
+          }),
+        );
+      void service(String op) => tracker.apply(
+        ev('CarrierCrewServices', {
+          'CarrierID': 1,
+          'CrewRole': 'Bartender',
+          'Operation': op,
+        }),
+      );
+      service('Pause');
+      expect(tracker.state.spaceFree, 2000);
+      service('Deactivate');
+      service('Deactivate');
+      expect(tracker.state.spaceServices, 0);
+      expect(tracker.state.spaceFree, 2150);
+      service('Activate');
+      expect(tracker.state.spaceServices, 150);
+      expect(tracker.state.spaceFree, 2000);
+      tracker.apply(
+        ev('CarrierShipPack', {
+          'CarrierID': 1,
+          'Operation': 'BuyPack',
+          ...second,
+        }),
+      );
+      final restored = CarrierTracker.fromJournalState(
+        tracker.toJournalState(),
+      );
+      restored.apply(
+        ev('CarrierShipPack', {
+          'CarrierID': 1,
+          'Operation': 'SellPack',
+          ...first,
+        }),
+      );
+      expect(restored.state.spacePacks, 400);
+      restored.apply(
+        ev('CarrierShipPack', {
+          'CarrierID': 1,
+          'Operation': 'SellPack',
+          ...second,
+        }),
+      );
+      expect(restored.state.spacePacks, 100);
+      expect(restored.state.spaceFree, 2300);
+    },
+  );
+
+  testWidgets('Carrier pages react to committed space and inventory changes', (
+    tester,
+  ) async {
+    final session = SessionStorage();
+    addTearDown(() => session.setFleetCarrier(null));
+    const carrier = CarrierState(
+      id: 1,
+      name: 'Nostromo',
+      spaceTotal: 25000,
+      spacePacks: 300,
+      spaceReserved: 1,
+      spaceServices: 6370,
+      spaceFree: 697,
+    );
+    void publish(int space, int stock) => session.setFleetCarrier(
+      FleetCarrierSnapshot(
+        carrier: carrier.copyWith(spaceFree: space),
+        cargo: {'steel': stock},
+        cargoTotal: stock,
+        modulePackSpace: 100,
+        shipPackSpace: 200,
+        cargoHasBaseline: true,
+      ),
+    );
+
+    publish(697, 3);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: CarrierPage())),
+    );
+    expect(find.text('Free space'), findsNothing);
+    expect(find.text('Cargo capacity'), findsNothing);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: CarrierPage(tab: CarrierTab.cargo)),
+      ),
+    );
+    final capacity = find.byKey(const ValueKey('carrier-capacity'));
+    final cargo = find.byKey(const ValueKey('carrier-cargo'));
+    expect(
+      tester.getTopLeft(capacity).dy,
+      lessThan(tester.getTopLeft(cargo).dy),
+    );
+    Finder inCapacity(String text) =>
+        find.descendant(of: capacity, matching: find.text(text));
+    expect(inCapacity('Units'), findsNothing);
+    final columnRight = tester.getTopRight(inCapacity('25,000')).dx;
+    for (final amount in ['25,000', '6,370', '100', '200', '1', '3', '697']) {
+      final value = inCapacity(amount);
+      expect(tester.widget<Text>(value).textAlign, TextAlign.end);
+      expect(tester.getTopRight(value).dx, columnRight);
+    }
+    var previousY = tester.getTopLeft(inCapacity('CAPACITY')).dy;
+    for (final label in [
+      'Installed Services',
+      'Modules',
+      'Ships',
+      'Buy orders',
+      'Cargo',
+      'Free space',
+    ]) {
+      final y = tester.getTopLeft(inCapacity(label)).dy;
+      expect(y, greaterThan(previousY));
+      previousY = y;
+    }
+    final bar = tester.widget<StackedBar>(
+      find.byKey(const ValueKey('carrier-capacity-bar')),
+    );
+    expect(bar.parts.map((part) => (part.$1 * 25000).round()), [
+      6370,
+      100,
+      200,
+      1,
+      3,
+      697,
+    ]);
+    expect(
+      find.descendant(of: cargo, matching: find.text('CARGO')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cargo, matching: find.text('Total')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cargo, matching: find.text('Free space')),
+      findsNothing,
+    );
+
+    final stockRow = find.byKey(const ValueKey('carrier-stock-steel'));
+    expect(
+      find.descendant(of: stockRow, matching: find.text('3')),
+      findsOneWidget,
+    );
+    publish(691, 9);
+    await tester.pump();
+    expect(
+      find.descendant(of: stockRow, matching: find.text('9')),
+      findsOneWidget,
+    );
+    expect(inCapacity('691'), findsOneWidget);
+    expect(inCapacity('9'), findsOneWidget);
+    final warning = find.byKey(const ValueKey('carrier-cargo-mismatch'));
+    expect(warning, findsNothing);
+
+    void publishMismatch(int stock, int reported) => session.setFleetCarrier(
+      FleetCarrierSnapshot(
+        carrier: carrier,
+        cargo: {'steel': stock},
+        cargoTotal: reported,
+      ),
+    );
+    publishMismatch(9, 12);
+    await tester.pump();
+    expect(inCapacity('Modules/Ships'), findsOneWidget);
+    expect(inCapacity('Modules'), findsNothing);
+    expect(inCapacity('Ships'), findsNothing);
+    expect(
+      find.text('Recorded stock adds up to 9. The journal reports 12.'),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: warning, matching: find.text('Reload')),
+      findsOneWidget,
+    );
+
+    publishMismatch(-1, -1);
+    await tester.pump();
+    expect(
+      find.text('Some commodities have negative quantities.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('The journal reports'), findsNothing);
+    expect(
+      find.descendant(of: warning, matching: find.text('Reload')),
+      findsOneWidget,
+    );
+    session.setFleetCarrier(
+      FleetCarrierSnapshot(
+        carrier: carrier.copyWith(spacePacks: 0, spaceFree: 18629),
+        cargoTotal: 0,
+      ),
+    );
+    await tester.pump();
+    expect(inCapacity('25%'), findsOneWidget);
+    expect(inCapacity('75%'), findsOneWidget);
+    expect(
+      find.descendant(of: cargo, matching: find.text('None')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Empty capacity rows depend on installed carrier services', (
+    tester,
+  ) async {
+    const empty = CarrierState(
+      id: 1,
+      spaceTotal: 25000,
+      spacePacks: 0,
+      spaceReserved: 0,
+    );
+
+    for (final (role, expected) in const [
+      ('', ''),
+      ('Outfitting', 'Modules'),
+      ('Shipyard', 'Ships'),
+      ('Commodities', 'Buy orders'),
+      ('BlackMarket', 'Buy orders'),
+    ]) {
+      final carrier = empty.copyWith(
+        services: [
+          if (role.isNotEmpty)
+            CarrierService(role: role, activated: true, enabled: false),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CarrierView(
+              carrier: carrier,
+              tab: CarrierTab.cargo,
+              snapshot: FleetCarrierSnapshot(carrier: carrier, cargoTotal: 0),
+            ),
+          ),
+        ),
+      );
+      for (final label in ['Modules', 'Ships', 'Buy orders']) {
+        expect(
+          find.text(label),
+          label == expected ? findsOneWidget : findsNothing,
+        );
+      }
+      expect(find.text('Modules/Ships'), findsNothing);
+      expect(find.text('Cargo'), findsOneWidget);
+    }
+  });
+
+  test('Carrier page titles include the active section', () {
+    final session = SessionStorage();
+    addTearDown(() => session.setFleetCarrier(null));
+    session.setFleetCarrier(
+      const FleetCarrierSnapshot(
+        carrier: CarrierState(id: 1, name: 'Nostromo', callsign: 'XZJ-4XZ'),
+      ),
+    );
+    for (final (page, section) in [
+      ('carrier', 'Overview'),
+      ('carrier_cargo', 'Cargo'),
+      ('carrier_market', 'Market'),
+      ('carrier_bartender', 'Bartender'),
+      ('carrier_finance', 'Finance'),
+      ('carrier_history', 'History'),
+    ]) {
+      expect(appBarText(page), 'Nostromo  ·  XZJ-4XZ  ·  $section');
+    }
+  });
+
+  test('Journal service tariffs survive partial updates and serialization', () {
+    final tracker = CarrierTracker()
+      ..apply(
+        ev('CarrierStats', {
+          'CarrierID': 1,
+          'Finance': {'TaxRate': 25},
+        }),
+      );
+    expect(tracker.state.serviceTariffs, {
+      'pioneersupplies': 25,
+      'shipyard': 25,
+      'rearm': 25,
+      'outfitting': 25,
+      'refuel': 25,
+      'repair': 25,
+    });
+    tracker.apply(
+      ev('CarrierFinance', {
+        'CarrierID': 1,
+        'TaxRate_refuel': 0,
+        'TaxRate_repair': 15,
+      }),
+    );
+    final stored = tracker.state.toJson();
+    expect(stored.containsKey('tax'), isFalse);
+    final carrier = CarrierState.tryFromJson(stored);
+    expect(carrier?.serviceTariffs, {
+      'pioneersupplies': 25,
+      'shipyard': 25,
+      'rearm': 25,
+      'outfitting': 25,
+      'refuel': 0,
+      'repair': 15,
+    });
+    tracker.apply(ev('CarrierFinance', {'CarrierID': 1, 'TaxRate': 10}));
+    expect(tracker.state.serviceTariffs.values, everyElement(10));
+  });
+
   test('stats, finance, fuel and docking are folded', () {
     final t = CarrierTracker();
     expect(t.state.isKnown, isFalse);
@@ -269,7 +807,7 @@ void main() {
     });
   });
 
-  testWidgets('view shows the countdown and services', (tester) async {
+  testWidgets('overview shows the countdown', (tester) async {
     final t = CarrierTracker();
     t.apply(
       ev('CarrierStats', {
@@ -299,13 +837,119 @@ void main() {
     );
     expect(find.byKey(const ValueKey('carrier-jump')), findsOneWidget);
     expect(find.textContaining('05:00'), findsOneWidget);
-    expect(find.byKey(const ValueKey('service-Refuel')), findsOneWidget);
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: CarrierView(carrier: CarrierState())),
       ),
     );
     expect(find.textContaining('No fleet carrier'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Carrier market and bartender show their own buy and sell orders',
+    (tester) async {
+      const carrier = CarrierState(id: 1, name: 'Nostromo');
+      const snapshot = FleetCarrierSnapshot(
+        carrier: carrier,
+        cargoHasBaseline: true,
+        orders: {
+          CarrierMarket.commodity: [
+            CarrierOrder(symbol: 'steel', buy: true, quantity: 7),
+            CarrierOrder(symbol: 'tritium', buy: false, quantity: 8),
+          ],
+        },
+        details: {
+          'carrierLocker': {
+            'assets': [
+              {'locName': 'Microelectrode', 'quantity': 2},
+            ],
+          },
+        },
+      );
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Future<void> show(CarrierTab tab) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: CarrierView(carrier: carrier, snapshot: snapshot, tab: tab),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      await show(CarrierTab.market);
+      expect(find.text('BUY ORDERS'), findsOneWidget);
+      expect(find.text('SELL ORDERS'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
+      expect(find.text('8'), findsOneWidget);
+      expect(find.text('Microelectrode'), findsNothing);
+      await show(CarrierTab.bartender);
+      expect(find.text('None'), findsNWidgets(2));
+      expect(find.text('7'), findsNothing);
+      await tester.tap(find.text('Assets'));
+      await tester.pumpAndSettle();
+      expect(find.text('Microelectrode'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Black market buy orders stay visible with the service closed', (
+    tester,
+  ) async {
+    final tracker = CarrierTracker()
+      ..apply(ev('CarrierStats', {'CarrierID': 1, 'Name': 'Nostromo'}));
+    const orders = {
+      CarrierMarket.blackMarket: [
+        CarrierOrder(symbol: 'medbstarlube', buy: true, quantity: 1),
+        CarrierOrder(symbol: 'steel', buy: false, quantity: 2),
+      ],
+    };
+    void setService(String operation) => tracker.apply(
+      ev('CarrierCrewServices', {
+        'CarrierID': 1,
+        'CrewRole': 'BlackMarket',
+        'Operation': operation,
+      }),
+    );
+    Future<void> check(bool sellsShown) async {
+      final carrier = tracker.state;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CarrierView(
+              carrier: carrier,
+              tab: CarrierTab.market,
+              snapshot: FleetCarrierSnapshot(carrier: carrier, orders: orders),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('2'), sellsShown ? findsOneWidget : findsNothing);
+      expect(
+        find.textContaining('· Black market'),
+        findsNWidgets(sellsShown ? 2 : 1),
+      );
+    }
+
+    await check(false);
+    setService('Activate');
+    tracker.apply(ev('CarrierStats', {'CarrierID': 1, 'FuelLevel': 500}));
+    await check(true);
+    setService('Pause');
+    await check(false);
+    setService('Resume');
+    await check(true);
+    setService('Deactivate');
+    await check(false);
+    setService('Activate');
+    await check(true);
   });
 
   test('cargo moves at a carrier count on top of what CAPI told', () {

@@ -810,6 +810,15 @@ enum DataKind {
 
   /// Stored body measurements and progress of the active commander.
   systemScans,
+
+  /// Refresh the active commander's Carrier from Frontier on explicit request.
+  carrierRefresh,
+
+  /// The server's rate limit and availability, with no Frontier request.
+  carrierRefreshStatus,
+
+  /// A filtered page of the active commander's carrier journal history.
+  carrierHistory,
 }
 
 /// A client asking its server for data of [kind], answered by the

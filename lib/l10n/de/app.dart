@@ -29,8 +29,7 @@ const Map<String, String> deApp = {
   'Galaxy Map': 'Galaxiekarte',
   'Cargo': 'Fracht',
   'Hold': 'Frachtraum',
-  '{used} t': '{used} t',
-  '{used} of {capacity} t': '{used} von {capacity} t',
+  '{used} of {capacity}': '{used} von {capacity}',
   'Worth {credits} in {system}': '{credits} wert in {system}',
   'Asking EDSM for the markets of {system}…':
       'Frage EDSM nach den Märkten von {system}…',
@@ -41,7 +40,7 @@ const Map<String, String> deApp = {
   '{count} stolen': '{count} gestohlen',
   'Delivered for the mission, not sold.':
       'Wird für die Mission abgeliefert, nicht verkauft.',
-  '{price}/t at {station}': '{price}/t bei {station}',
+  '{price} each at {station}': 'jeweils {price} bei {station}',
   'No market of the system buys it.': 'Kein Markt im System kauft das an.',
   'demand {count}': 'Nachfrage {count}',
   'live': 'aktuell',

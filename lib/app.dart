@@ -138,6 +138,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'gallery': () => const GalleryPage(),
     'bookmarks': () => const BookmarksPage(),
     'carrier': () => const CarrierPage(),
+    'carrier_cargo': () => const CarrierPage(tab: CarrierTab.cargo),
+    'carrier_market': () => const CarrierPage(tab: CarrierTab.market),
+    'carrier_bartender': () => const CarrierPage(tab: CarrierTab.bartender),
+    'carrier_finance': () => const CarrierPage(tab: CarrierTab.finance),
+    'carrier_history': () => const CarrierPage(tab: CarrierTab.history),
     'station': () => const StationPage(),
     'comms': () => const ChatPage(),
     'feed': () => const FeedPage(),
@@ -212,6 +217,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'gallery',
     'bookmarks',
     'carrier',
+    'carrier_cargo',
+    'carrier_market',
+    'carrier_bartender',
+    'carrier_finance',
+    'carrier_history',
     'station',
     'comms',
     'feed',
@@ -687,8 +697,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         EddnUpload.instance.listenTo(_eventRecordSource);
         // And to EDAstro, if they switched that on.
         EdastroUpload.instance.listenTo(_eventRecordSource);
-        // And with the Frontier login, what the Companion API knows.
-        CapiService.instance.listenTo(_eventRecordSource);
         // The colours of the HUD of the game are the colours of the app, and of
         // its clients.
         HudColors()
@@ -704,6 +712,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       _configureMcp();
       if (!followsServer) {
         _sessionStorage.listenTo(_eventRecordSource);
+        if (_isServer) CapiService.instance.listenTo(_eventRecordSource);
       }
       _rawLogKey = UniqueKey();
     });
@@ -944,6 +953,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
             ? null
             : EdnaSectionNavigation(
                 currentPage: _currentPage,
+                hasCarrier: _sessionStorage.carrier.isKnown,
                 showClientControls: _followsServer,
                 location: _location,
                 // Nothing of what the server tells can be shown without

@@ -141,14 +141,24 @@ void main() {
   );
 
   test(
-    'v5 upgrades to v8 with journal progress and offline EDSM lookups intact',
+    'v5 upgrades to v9 with journal progress and offline EDSM lookups intact',
     () async {
       const centre = GalaxySystem(address: 1, name: 'Sol', x: 0, y: 0, z: 0);
       await db.insertExternalSystems([centre]);
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 8);
+      expect(seed.userVersion, 9);
+      for (final table in [
+        'fleet_carrier_order',
+        'fleet_carrier_observation',
+        'fleet_carrier_move',
+        'fleet_carrier_history',
+        'fleet_carrier_frontier',
+        'fleet_carrier',
+      ]) {
+        seed.execute('DROP TABLE $table');
+      }
       seed.execute('ALTER TABLE journal_read DROP COLUMN telepresence');
       seed.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
       seed.execute('DROP TABLE res');
@@ -174,7 +184,7 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 8);
+      expect(reader.userVersion, 9);
       expect(reader.select('SELECT * FROM res'), isEmpty);
       final cursor = reader.select('SELECT * FROM journal_read').single;
       expect(cursor['offset'], 456);

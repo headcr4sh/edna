@@ -25,6 +25,16 @@ String appBarText(final String page, {String? selectedSystem}) {
   final cmdr = session.commander?.name;
   final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
   final parts = switch (page) {
+    'carrier' ||
+    'carrier_cargo' ||
+    'carrier_market' ||
+    'carrier_bartender' ||
+    'carrier_finance' ||
+    'carrier_history' => [
+      ?session.carrier.name,
+      ?session.carrier.callsign,
+      if (page == 'carrier') tr('Overview') else ?pageTitle(page),
+    ],
     'ship_controls' ||
     'ship_status' ||
     'srv' ||
@@ -36,7 +46,6 @@ String appBarText(final String page, {String? selectedSystem}) {
     'crime' ||
     'emergency' => [if (cmdr != null) 'CMDR $cmdr', ?system],
     'fleet' => [
-      if (session.capi?.carrier case final c?) c.callsign,
       if ((session.capi?.ships.length ?? 0) > 0)
         tr('{n} ships', {'n': '${session.capi!.ships.length}'}),
     ],
@@ -103,13 +112,18 @@ String? pageTitle(final String page) => switch (page) {
   'gallery' => tr('Gallery'),
   'bookmarks' => tr('Bookmarks'),
   'carrier' => tr('Fleet Carrier'),
+  'carrier_cargo' => tr('Cargo'),
+  'carrier_market' => tr('Market'),
+  'carrier_bartender' => tr('Bartender'),
+  'carrier_finance' => tr('Finance'),
+  'carrier_history' => tr('History'),
   'station' => tr('Station'),
   'wing' => tr('Wing'),
   'pilot_information' => tr('Pilot Information'),
   'comms' => tr('Comms'),
   'feed' => tr('Feed'),
   'crime' => tr('Vouchers & Legal'),
-  'fleet' => tr('Fleet & Carrier'),
+  'fleet' => tr('Fleet'),
   'galnet_news' => tr('Galnet News'),
   'frontier_news' => tr('News from Frontier'),
   'local_news' => tr('Local News'),

@@ -55,6 +55,9 @@ Duration dataTtl(
   // Live queries against the server's own data. Never copy them into the
   // persistent response cache, which can outlive a change of server.
   DataKind.deleteScreenshot ||
+  DataKind.carrierRefresh ||
+  DataKind.carrierRefreshStatus ||
+  DataKind.carrierHistory ||
   DataKind.logs ||
   DataKind.galaxyStars ||
   DataKind.systemScans => Duration.zero,
@@ -123,7 +126,11 @@ class RemoteData {
   Future<Object?> get(final DataKind kind, final Map<String, Object?> params) {
     // A previous request may belong to another active commander or have
     // started before a new scan was committed.
-    if (kind == DataKind.systemScans || kind == DataKind.deleteScreenshot) {
+    if (kind == DataKind.systemScans ||
+        kind == DataKind.deleteScreenshot ||
+        kind == DataKind.carrierRefresh ||
+        kind == DataKind.carrierRefreshStatus ||
+        kind == DataKind.carrierHistory) {
       return _fetch(kind, params);
     }
     final within = scope?.call(kind, params);

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:edna/cargo/cargo_model.dart' show CargoTracker;
 import 'package:edna/carrier/carrier_tracker.dart';
+import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 
 /// Snapshot at departure. Ship cargo and carrier cargo are separate reserves.
@@ -20,22 +21,33 @@ final class CarrierTransit {
   factory CarrierTransit.atDeparture(
     CarrierTracker tracker,
     CargoTracker cargo,
-    CapiCarrier? api,
-  ) {
+    CapiCarrier? api, {
+    FleetCarrierSnapshot? inventory,
+  }) {
     final carrier = tracker.state;
     final id = carrier.id;
-    final total = carrier.spaceTotal;
-    final free = carrier.spaceFree;
+    final stored = inventory != null && id != null && inventory.carrier.id == id
+        ? inventory
+        : null;
+    final total = carrier.spaceTotal ?? stored?.carrier.spaceTotal;
+    final free = carrier.spaceFree ?? stored?.carrier.spaceFree;
     final limit = carrier.jumpRangeMax;
     final known = api?.marketId == id && id != null ? api : null;
-    final name = carrier.name ?? known?.name;
-    final callsign = carrier.callsign ?? known?.callsign;
+    final name = carrier.name ?? stored?.carrier.name;
+    final callsign = carrier.callsign ?? stored?.carrier.callsign;
     final minimum = tracker.knownTritium;
-    final hold = _tritium(carrier, tracker.cargoTons, known);
+    final hold = stored == null
+        ? _tritium(carrier, tracker.cargoTons, known)
+        : stored.cargoHasBaseline &&
+              !stored.cargoDisagrees &&
+              (tracker.cargoTons == null ||
+                  tracker.cargoTons == stored.listedCargo)
+        ? stored.cargo['tritium'] ?? 0
+        : null;
     final confirmed = hold != null && hold >= minimum;
     return CarrierTransit(
       label: [?name, ?callsign].join(' · '),
-      depot: tracker.departureFuel,
+      depot: tracker.departureFuel ?? stored?.carrier.tritium,
       hold: confirmed
           ? hold
           : minimum > 0

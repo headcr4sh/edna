@@ -1,5 +1,6 @@
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 
+import 'package:edna/carrier/fleet_carrier_service.dart';
 import 'package:edna/commander_match.dart' show sameCommander;
 import 'package:edna/frontier/capi.dart';
 import 'package:edna/frontier/capi_model.dart';
@@ -9,13 +10,13 @@ import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 
-/// Keeps what the Frontier Companion API knows - the fleet, the fleet
-/// carrier, the community goals - in `SessionStorage.capi`, and hands the
+/// Keeps what the Frontier Companion API knows about ships and community
+/// goals in `SessionStorage.capi`, and hands the
 /// market of the station the player docked at to the cargo page.
 ///
 /// It asks when the player logs in at Frontier, when the game starts, and
 /// when the journal says that something CAPI knows changed: a docking (the
-/// market, and where the ships are), a change of ships, carrier events,
+/// market, and where the ships are), a change of ships,
 /// community goal events. Every half hour it asks again. Frontier wants CAPI
 /// asked rarely: no endpoint is asked anew within [CompanionApi.minGap].
 ///
@@ -38,6 +39,7 @@ class CapiService {
   Timer? _periodic;
   final Map<CapiEndpoint, Timer> _pending = {};
   FrontierAuthStatus? _auth;
+  Future<FleetCarrierRefresh>? _carrierRequest;
 
   /// The market the player docked at, as the journal says.
   int? _dockedMarket;
@@ -81,11 +83,67 @@ class CapiService {
     }
   }
 
-  /// Asks every endpoint, from the cache where it is fresh enough.
+  /// Refreshes the endpoints that are polled periodically.
   Future<void> refreshAll() async {
     await refresh(CapiEndpoint.profile);
-    await refresh(CapiEndpoint.fleetCarrier);
     await refresh(CapiEndpoint.communityGoals);
+  }
+
+  bool _isCarrierAccount(String fid) {
+    final commander = _session.cmdr;
+    final journalName = commander?.name;
+    final frontierName = _state.commander;
+    return _auth == FrontierAuthStatus.loggedIn &&
+        !_session.isLoading &&
+        commander?.fid == fid &&
+        journalName != null &&
+        frontierName != null &&
+        sameCommander(journalName, frontierName);
+  }
+
+  /// Local availability and the time left before Frontier can be contacted.
+  Map<String, Object?> carrierRefreshStatus() {
+    final fid = _session.cmdr?.fid;
+    final now = DateTime.now();
+    final last = _api.askedAt(CapiEndpoint.fleetCarrier)?.add(_api.minGap);
+    final blocked = _api.backoff.blockedUntil;
+    final deadline = blocked != null && (last == null || blocked.isAfter(last))
+        ? blocked
+        : last;
+    return {
+      'available':
+          fid != null && _session.carrier.isKnown && _isCarrierAccount(fid),
+      'busy': _carrierRequest != null,
+      'remainingMs': deadline != null && deadline.isAfter(now)
+          ? deadline.difference(now).inMilliseconds
+          : 0,
+    };
+  }
+
+  /// Refreshes the carrier at the request of a player in the Carrier view.
+  Future<FleetCarrierRefresh> refreshFleetCarrier() {
+    final fid = _session.cmdr?.fid;
+    if (fid == null || !_session.carrier.isKnown || !_isCarrierAccount(fid)) {
+      return Future.value(FleetCarrierRefresh.unavailable);
+    }
+    final host = _api.host;
+    final account = FrontierAuth().state.user;
+    return _carrierRequest ??= FleetCarrierService.instance
+        .refresh(
+          _session,
+          fid,
+          _api,
+          stillActive: () =>
+              _api.host == host &&
+              FrontierAuth().state.user == account &&
+              _isCarrierAccount(fid),
+        )
+        .onError((Object error, StackTrace stack) {
+          return FleetCarrierRefresh.unavailable;
+        })
+        .whenComplete(() {
+          _carrierRequest = null;
+        });
   }
 
   /// Takes one event of the journal; public for tests.
@@ -121,7 +179,6 @@ class CapiService {
         _dockedMarket = null;
       case 'LoadGame' when live:
         _soon(CapiEndpoint.profile);
-        _soon(CapiEndpoint.fleetCarrier);
         _soon(CapiEndpoint.communityGoals);
       case 'ShipyardSwap' ||
               'ShipyardBuy' ||
@@ -132,18 +189,6 @@ class CapiService {
               'SetUserShipName'
           when live:
         _soon(CapiEndpoint.profile);
-      case 'CarrierJump' ||
-              'CarrierStats' ||
-              'CarrierFinance' ||
-              'CarrierDepositFuel' ||
-              'CarrierBankTransfer' ||
-              'CarrierDockingPermission' ||
-              'CarrierNameChange' ||
-              'CarrierBuy' ||
-              'CarrierDecommission' ||
-              'CarrierCancelDecommission'
-          when live:
-        _soon(CapiEndpoint.fleetCarrier);
       case 'CommunityGoal' ||
               'CommunityGoalJoin' ||
               'CommunityGoalReward' ||

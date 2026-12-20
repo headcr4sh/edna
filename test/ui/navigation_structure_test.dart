@@ -96,6 +96,32 @@ void main() {
     expect(find.text('Photo & Free Camera'), findsNothing);
   });
 
+  testWidgets('Carrier keeps its menu position while disabled', (tester) async {
+    NavSection? chosen;
+    Widget host(bool known) => MaterialApp(
+      home: Scaffold(
+        body: EdnaSectionNavigation(
+          currentPage: 'gallery',
+          location: PlayerLocation.ship,
+          header: const SizedBox(),
+          hasCarrier: known,
+          onSection: (section) => chosen = section,
+        ),
+      ),
+    );
+    final carrier = find.byKey(const ValueKey('nav-section-carrier'));
+    await tester.pumpWidget(host(false));
+    await tester.pumpAndSettle();
+    final position = tester.getCenter(carrier);
+    await tester.tap(carrier);
+    expect(chosen, isNull);
+    await tester.pumpWidget(host(true));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(carrier), position);
+    await tester.tap(carrier);
+    expect(chosen, NavSection.carrier);
+  });
+
   testWidgets('a server has no ship controls, but SRV and suit pages', (
     tester,
   ) async {

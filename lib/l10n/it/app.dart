@@ -29,8 +29,7 @@ const Map<String, String> itApp = {
   'Galaxy Map': 'Galaxy Map',
   'Cargo': 'Carico',
   'Hold': 'Stiva',
-  '{used} t': '{used} t',
-  '{used} of {capacity} t': '{used} di {capacity} t',
+  '{used} of {capacity}': '{used} di {capacity}',
   'Worth {credits} in {system}': 'Vale {credits} in {system}',
   'Asking EDSM for the markets of {system}…':
       'Chiedo a EDSM i mercati di {system}…',
@@ -41,7 +40,7 @@ const Map<String, String> itApp = {
   '{count} stolen': '{count} rubati',
   'Delivered for the mission, not sold.':
       'Da consegnare per la missione, non da vendere.',
-  '{price}/t at {station}': '{price}/t presso {station}',
+  '{price} each at {station}': '{price} ciascuno presso {station}',
   'No market of the system buys it.': 'Nessun mercato del sistema lo acquista.',
   'demand {count}': 'domanda {count}',
   'live': 'live',

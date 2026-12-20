@@ -85,8 +85,8 @@ class LoadoutPanel extends StatelessWidget {
               ),
             if (ship.fuelMain != null)
               _fact(tr('Fuel capacity'), '${ship.fuelMain} t'),
-            if (ship.cargoCapacity != null)
-              _fact(tr('Cargo capacity'), '${ship.cargoCapacity} t'),
+            if (ship.cargoCapacity case final int space)
+              _fact(tr('Cargo capacity'), formatNumber(space)),
             // The whole build, with every figure of it, at the ship builders
             // of the community: opened in the browser, see `Shipyard`.
             if (ship.buildCode != null)

@@ -89,44 +89,28 @@ final class CapiShip {
 /// The fleet carrier of the commander (CAPI `/fleetcarrier`).
 final class CapiCarrier {
   const CapiCarrier({
-    required this.callsign,
-    this.name,
+    required this.marketId,
     this.system,
     this.fuel,
     this.balance,
-    this.reserved,
     this.freeSpace,
-    this.dockingAccess,
-    this.notoriousAccess = false,
-    this.state,
-    this.marketId,
     this.cargo = const {},
     this.cargoAt,
   });
 
-  final String callsign;
-  final String? name;
   final String? system;
 
   /// Tritium in the depot, in tons.
   final int? fuel;
 
-  /// Credits in the bank of the carrier, and how many of them are reserved.
+  /// Credits in the bank of the carrier, which also change through trade.
   final int? balance;
-  final int? reserved;
 
   /// Free space in the hold, in tons.
   final int? freeSpace;
 
-  /// `all`, `squadronfriends`, `friends`, `squadron` or `none`.
-  final String? dockingAccess;
-  final bool notoriousAccess;
-
-  /// E.g. `normalOperation`, `pendingDecommission`.
-  final String? state;
-
   /// The market id of the carrier: its `MarketID` in the journal.
-  final int? marketId;
+  final int marketId;
 
   /// Tons in the hold by commodity symbol (see `commoditySymbol`), mission
   /// cargo left out.
@@ -136,36 +120,24 @@ final class CapiCarrier {
   final DateTime? cargoAt;
 
   Map<String, Object?> toJson() => {
-    'callsign': callsign,
-    'name': ?name,
     'system': ?system,
     'fuel': ?fuel,
     'balance': ?balance,
-    'reserved': ?reserved,
     'freeSpace': ?freeSpace,
-    'dockingAccess': ?dockingAccess,
-    if (notoriousAccess) 'notoriousAccess': true,
-    'state': ?state,
-    'marketId': ?marketId,
+    'marketId': marketId,
     if (cargo.isNotEmpty) 'cargo': cargo,
     'cargoAt': ?cargoAt?.toUtc().toIso8601String(),
   };
 
   static CapiCarrier? tryFromJson(final Object? json) {
-    if (json is! Map || json['callsign'] is! String) return null;
+    if (json is! Map || json['marketId'] is! int) return null;
     int? i(final String k) => json[k] is int ? json[k] as int : null;
     return CapiCarrier(
-      callsign: json['callsign'] as String,
-      name: _str(json['name']),
       system: _str(json['system']),
       fuel: i('fuel'),
       balance: i('balance'),
-      reserved: i('reserved'),
       freeSpace: i('freeSpace'),
-      dockingAccess: _str(json['dockingAccess']),
-      notoriousAccess: json['notoriousAccess'] == true,
-      state: _str(json['state']),
-      marketId: i('marketId'),
+      marketId: json['marketId'] as int,
       cargo: {
         if (json['cargo'] is Map)
           for (final e in (json['cargo'] as Map).entries)
@@ -180,12 +152,11 @@ final class CapiCarrier {
   /// carrier.
   static CapiCarrier? fromCapi(final Object? json, {final DateTime? at}) {
     if (json is! Map) return null;
-    final names = json['name'];
-    final callsign = names is Map ? _str(names['callsign']) : null;
-    if (callsign == null) return null;
+    final market = json['market'];
+    final id = market is Map ? _int(market['id']) : null;
+    if (id == null) return null;
     final finance = json['finance'];
     final capacity = json['capacity'];
-    final market = json['market'];
     final cargo = <String, int>{};
     if (json['cargo'] is List) {
       for (final c in json['cargo'] as List) {
@@ -198,33 +169,16 @@ final class CapiCarrier {
       }
     }
     return CapiCarrier(
-      callsign: callsign,
-      name: names is Map ? _vanityName(names['vanityName']) : null,
+      marketId: id,
       system: _str(json['currentStarSystem']),
       fuel: _int(json['fuel']),
       balance:
           _int(json['balance']) ??
           (finance is Map ? _int(finance['bankBalance']) : null),
-      reserved: finance is Map ? _int(finance['bankReservedBalance']) : null,
       freeSpace: capacity is Map ? _int(capacity['freeSpace']) : null,
-      dockingAccess: _str(json['dockingAccess']),
-      notoriousAccess: json['notoriousAccess'] == true,
-      state: _str(json['state']),
-      marketId: market is Map ? _int(market['id']) : null,
       cargo: cargo,
       cargoAt: json['cargo'] is List ? at : null,
     );
-  }
-
-  /// CAPI sends the name of a carrier as hex of its ASCII bytes.
-  static String? _vanityName(final Object? hex) {
-    if (hex is! String || hex.isEmpty) return null;
-    if (!RegExp(r'^([0-9A-Fa-f]{2})+$').hasMatch(hex)) return hex;
-    final codes = [
-      for (var i = 0; i < hex.length; i += 2)
-        int.parse(hex.substring(i, i + 2), radix: 16),
-    ];
-    return String.fromCharCodes(codes).trim();
   }
 }
 

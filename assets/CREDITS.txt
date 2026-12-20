@@ -106,6 +106,10 @@
   source: https://newp.io/fc-calculator
   author: New Pilots Initiative (NEWP)
   license: community formula, independent implementation, see doc/frontier.md
+- filename: lib/carrier/carrier_tracker.dart (Fleet Carrier service capacities)
+  source: Elite Dangerous Player Journal, https://hosting.zaonce.net/community/journal/v37/Journal_Manual_v37.pdf
+  author: Frontier Developments plc
+  license: game facts derived from observed CarrierStats readings
 - filename: lib/camera/screenshot_converter.dart (screenshot conversion using the Dart Image Library)
   source: https://pub.dev/packages/image
   author: Brendan Duncan

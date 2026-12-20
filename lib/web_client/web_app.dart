@@ -505,6 +505,36 @@ class _WebShellState extends State<WebShell> {
         Icons.directions_boat_outlined,
         () => const CarrierPage(),
       ),
+      'carrier_cargo' => _Page(
+        id,
+        tr('Cargo'),
+        Icons.inventory_2_outlined,
+        () => const CarrierPage(tab: CarrierTab.cargo),
+      ),
+      'carrier_market' => _Page(
+        id,
+        tr('Market'),
+        Icons.storefront_outlined,
+        () => const CarrierPage(tab: CarrierTab.market),
+      ),
+      'carrier_bartender' => _Page(
+        id,
+        tr('Bartender'),
+        Icons.local_bar_outlined,
+        () => const CarrierPage(tab: CarrierTab.bartender),
+      ),
+      'carrier_finance' => _Page(
+        id,
+        tr('Finance'),
+        Icons.account_balance_wallet_outlined,
+        () => const CarrierPage(tab: CarrierTab.finance),
+      ),
+      'carrier_history' => _Page(
+        id,
+        tr('History'),
+        Icons.route,
+        () => const CarrierPage(tab: CarrierTab.history),
+      ),
       'missions' => _Page(
         id,
         tr('Missions'),
@@ -654,6 +684,7 @@ class _WebShellState extends State<WebShell> {
             ? null
             : EdnaSectionNavigation(
                 currentPage: _selected,
+                hasCarrier: SessionStorage().carrier.isKnown,
                 location: location,
                 header: connected
                     ? const EdnaDrawerHeader()

@@ -190,6 +190,8 @@ class WebsocketServer {
   /// instance does not log anyone in.
   AuthCallback? onAuthCallback;
 
+  /// Asks the journal host to refresh its active commander's Carrier.
+
   /// The web client delivered to browsers, `null` if this installation has
   /// none, see [WebClientAssets.locate].
   WebClientAssets? webClient;

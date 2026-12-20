@@ -29,8 +29,7 @@ const Map<String, String> frApp = {
   'Galaxy Map': 'Carte de la galaxie',
   'Cargo': 'Cargaison',
   'Hold': 'Soute',
-  '{used} t': '{used} t',
-  '{used} of {capacity} t': '{used} sur {capacity} t',
+  '{used} of {capacity}': '{used} sur {capacity}',
   'Worth {credits} in {system}': 'Vaut {credits} dans {system}',
   'Asking EDSM for the markets of {system}…':
       'Interrogation d’EDSM sur les marchés de {system}…',
@@ -40,7 +39,7 @@ const Map<String, String> frApp = {
   'mission': 'mission',
   '{count} stolen': '{count} volés',
   'Delivered for the mission, not sold.': 'Livré pour la mission, pas vendu.',
-  '{price}/t at {station}': '{price}/t à {station}',
+  '{price} each at {station}': '{price} pièce à {station}',
   'No market of the system buys it.': 'Aucun marché du système ne l’achète.',
   'demand {count}': 'demande {count}',
   'live': 'en direct',

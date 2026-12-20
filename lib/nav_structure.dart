@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 enum NavSection {
   cmdr,
   vehicle,
+  carrier,
   activities,
   nav,
   comms,
@@ -60,9 +61,16 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('survey', IcarusIcons.scan, 'Explore'),
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
-    NavItem('carrier', IcarusIcons.fleetCarrier, 'Carrier'),
     NavItem('earnings', IcarusIcons.credits, 'Earnings'),
     NavItem('colonisation', IcarusIcons.settlement, 'Colonies'),
+  ],
+  NavSection.carrier: [
+    NavItem('carrier', IcarusIcons.fleetCarrier, 'Overview'),
+    NavItem('carrier_cargo', IcarusIcons.cargo, 'Cargo'),
+    NavItem('carrier_market', Icons.storefront_outlined, 'Market'),
+    NavItem('carrier_bartender', Icons.local_bar_outlined, 'Bartender'),
+    NavItem('carrier_finance', IcarusIcons.credits, 'Finance'),
+    NavItem('carrier_history', Icons.history, 'History'),
   ],
   NavSection.nav: [
     NavItem('galaxy_map', Icons.blur_circular, 'Galaxy'),
@@ -93,16 +101,21 @@ const Map<NavSection, List<NavItem>> navItems = {
 /// vehicle section.
 NavSection? navSectionOf(final String page) {
   if (page == 'srv' || page == 'on_foot') return NavSection.vehicle;
+  final id = navPageId(page);
   for (final entry in navItems.entries) {
-    if (entry.value.any((final i) => i.page == page)) return entry.key;
+    if (entry.value.any((final i) => i.page == id)) return entry.key;
   }
   return null;
 }
 
 /// The id the navigation uses for [page]: SRV and on foot are shown on the
 /// page of the ship controls.
-String navPageId(final String page) =>
-    page == 'srv' || page == 'on_foot' ? 'ship_controls' : page;
+String navPageId(final String page) => switch (page) {
+  'srv' || 'on_foot' => 'ship_controls',
+  'carrier_services' => 'carrier',
+  'carrier_jumps' => 'carrier_history',
+  _ => page,
+};
 
 /// Whether [item] controls the game, which only clients do: the camera suite
 /// and, in a ship, the ship controls. The pages of an SRV and of being on foot
@@ -145,6 +158,7 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
     switch (s) {
       NavSection.cmdr => tr('CMDR'),
       NavSection.vehicle => vehicleSectionTitle(location),
+      NavSection.carrier => tr('Carrier'),
       NavSection.activities => tr('Activities'),
       NavSection.nav => tr('Nav'),
       NavSection.comms => tr('Comms'),
@@ -162,7 +176,8 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
         PlayerLocation.srv => tr('Surface Vehicle'),
         _ => tr('Systems & Flight Controls'),
       },
-      NavSection.activities => tr('Mining, Hunting & Carrier'),
+      NavSection.carrier => tr('Cargo, Market & History'),
+      NavSection.activities => tr('Exploration, Mining & Hunting'),
       NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
       NavSection.camera => tr('Photo & Free Camera'),
@@ -175,6 +190,7 @@ IconData sectionIcon(final NavSection s, final PlayerLocation location) =>
     switch (s) {
       NavSection.cmdr => Icons.person_outline,
       NavSection.vehicle => vehicleSectionIcon(location),
+      NavSection.carrier => IcarusIcons.fleetCarrier,
       NavSection.activities => Icons.work_outline,
       NavSection.nav => Icons.explore_outlined,
       NavSection.comms => Icons.forum_outlined,
@@ -194,6 +210,7 @@ class EdnaSectionNavigation extends StatelessWidget {
     required this.onSection,
     required this.header,
     this.showClientControls = true,
+    this.hasCarrier = false,
   });
 
   final String currentPage;
@@ -206,6 +223,7 @@ class EdnaSectionNavigation extends StatelessWidget {
   /// Whether this instance offers the controls of the game, see
   /// [isClientControl].
   final bool showClientControls;
+  final bool hasCarrier;
 
   @override
   Widget build(final BuildContext context) {
@@ -217,7 +235,9 @@ class EdnaSectionNavigation extends StatelessWidget {
           HudNavTile(
             key: ValueKey('nav-section-${section.name}'),
             index: i,
-            selected: section == current,
+            selected:
+                section == current &&
+                (hasCarrier || section != NavSection.carrier),
             // Help in distress stands out, in the colour of danger.
             alert: section == NavSection.emergency,
             icon: sectionIcon(section, location),
@@ -231,10 +251,12 @@ class EdnaSectionNavigation extends StatelessWidget {
                       tr('Status, Cargo & Materials'),
                     _ => sectionSubtitle(section, location),
                   },
-            onTap: () {
-              onSection(section);
-              Scaffold.maybeOf(context)?.closeDrawer();
-            },
+            onTap: !hasCarrier && section == NavSection.carrier
+                ? null
+                : () {
+                    onSection(section);
+                    Scaffold.maybeOf(context)?.closeDrawer();
+                  },
           ),
       ],
     );

@@ -32,7 +32,6 @@ Map<String, dynamic> _transfer(int tons, {String type = 'tritium'}) => {
 
 CapiCarrier _manifest(int fuel, {int id = 34, int other = 48}) => CapiCarrier(
   marketId: id,
-  callsign: 'ABC-123',
   fuel: 913,
   cargo: {'tritium': fuel, 'gold': other},
   cargoAt: DateTime.utc(2026, 12, 14, 13, 15, 56),

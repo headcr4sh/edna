@@ -4,6 +4,7 @@ import 'dart:convert' show jsonEncode;
 import 'dart:io' show FileSystemException;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
+import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/protocol.dart'
@@ -91,6 +92,12 @@ import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/system_body.dart' show SystemMap;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/system_map/system_tracker.dart';
+
+typedef CarrierViewState = ({
+  CarrierState carrier,
+  FleetCarrierSnapshot? snapshot,
+  bool loading,
+});
 
 /// The state of the current game session, as the user interface shows it.
 ///
@@ -207,7 +214,10 @@ class SessionStorage with ChangeNotifier {
   void _setCmdr(final Commander? value) {
     final json = value == null ? null : jsonEncode(value.toJson());
     if (json == _cmdrJson) return;
-    if (cmdr?.fid != value?.fid) fleetLocations = const [];
+    if (cmdr?.fid != value?.fid) {
+      fleetLocations = const [];
+      _applyFleetCarrier(null);
+    }
     _cmdrJson = json;
     cmdr = value;
   }
@@ -614,6 +624,37 @@ class SessionStorage with ChangeNotifier {
   /// `carrier` block of the game state.
   CarrierState carrier = const CarrierState();
   String? _carrierJson;
+  FleetCarrierSnapshot? fleetCarrier;
+
+  final _carrierView = ValueNotifier<CarrierViewState>((
+    carrier: const CarrierState(),
+    snapshot: null,
+    loading: true,
+  ));
+
+  /// Publishes carrier details and inventory together after a session change.
+  ValueListenable<CarrierViewState> get carrierView => _carrierView;
+
+  void setFleetCarrier(final FleetCarrierSnapshot? value) {
+    if (_applyFleetCarrier(value?.toJson())) notifyListeners();
+  }
+
+  bool _applyFleetCarrier(final Object? json) {
+    final encoded = json == null ? null : jsonEncode(json);
+    if (_fleetCarrierJson == encoded && (json != null || !carrier.isKnown)) {
+      return false;
+    }
+    _fleetCarrierJson = encoded;
+    fleetCarrier = FleetCarrierSnapshot.tryFromJson(json);
+    _setCarrier(
+      fleetCarrier?.carrier ??
+          CarrierState.tryFromJson(json) ??
+          const CarrierState(),
+    );
+    return true;
+  }
+
+  String? _fleetCarrierJson;
 
   void _setCarrier(final CarrierState value) {
     final json = jsonEncode(value.toJson());
@@ -1313,9 +1354,10 @@ class SessionStorage with ChangeNotifier {
     StateSections.instance.register(
       StateSection(
         name: 'carrier',
-        produce: () => carrier.isKnown ? carrier.toJson() : null,
-        apply: (json) =>
-            _setCarrier(CarrierState.tryFromJson(json) ?? const CarrierState()),
+        produce: () =>
+            fleetCarrier?.toJson() ??
+            (carrier.isKnown ? carrier.toJson() : null),
+        apply: _applyFleetCarrier,
       ),
     );
     StateSections.instance.register(
@@ -1521,6 +1563,7 @@ class SessionStorage with ChangeNotifier {
     plannedTracker.clear();
     _setPlanned(const PlannedRoute());
     carrierTracker.clear();
+    _applyFleetCarrier(null);
     _setCarrier(const CarrierState());
     // The bookmarks are not in the journal: they are read from their file.
     unawaited(loadBookmarks());
@@ -1790,7 +1833,8 @@ class SessionStorage with ChangeNotifier {
         (JumpLog.reportsTarget(event.rawJson) ||
             event.event == 'Commander' ||
             storedScanEvents.contains(event.event) ||
-            FleetManifest.events.contains(event.event))) {
+            FleetManifest.events.contains(event.event) ||
+            CarrierTracker.events.contains(event.event))) {
       galaxyJournalChanges.value++;
     }
     if (cargoTracker.apply(event.rawJson, companion: event.companion) &&
@@ -1821,7 +1865,8 @@ class SessionStorage with ChangeNotifier {
       _publish(_setCmdr, () => _setCmdr(commanderTracker.commander));
       updated = true;
     }
-    if (carrierTracker.apply(event.rawJson)) {
+    if (carrierTracker.apply(event.rawJson) &&
+        _journalSource is! LocalPlayerJournalEventRecordSource) {
       _publish(_setCarrier, () => _setCarrier(carrierTracker.state));
       updated = true;
     }
@@ -1834,7 +1879,8 @@ class SessionStorage with ChangeNotifier {
           CarrierTransit.atDeparture(
             carrierTracker,
             cargoTracker,
-            capi?.carrier,
+            null,
+            inventory: fleetCarrier,
           ),
           route: navRouteTracker.route,
           current: currentGalaxySystem,
@@ -2067,6 +2113,11 @@ class SessionStorage with ChangeNotifier {
   @override
   void notifyListeners() {
     if (_isLoading && _anyEvent) return;
+    _carrierView.value = (
+      carrier: carrier,
+      snapshot: fleetCarrier,
+      loading: _isLoading && !carrier.isKnown,
+    );
     super.notifyListeners();
   }
 
@@ -2176,6 +2227,7 @@ class SessionStorage with ChangeNotifier {
 
   @override
   void dispose() {
+    _carrierView.dispose();
     _missionCheck?.cancel();
     _settleTimer?.cancel();
     _processCheck?.cancel();

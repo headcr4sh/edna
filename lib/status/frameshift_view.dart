@@ -485,10 +485,10 @@ class _CarrierFuelPanel extends StatelessWidget {
       if (carrier.hold case final hold?)
         _JumpFact(
           tr('Carrier cargo'),
-          carrier.minimumHold ? '≥ ${tons(hold)}' : tons(hold),
+          carrier.minimumHold ? '≥ ${formatNumber(hold)}' : formatNumber(hold),
         ),
       if (carrier.ship case final ship?)
-        _JumpFact(tr('Current ship'), tons(ship)),
+        _JumpFact(tr('Current ship'), formatNumber(ship)),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
     return EdnaPanel(

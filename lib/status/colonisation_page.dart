@@ -7,7 +7,7 @@ import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
-import 'package:edna/frontier/capi_model.dart' show CapiStatus, shipTypeName;
+import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -15,6 +15,7 @@ import 'package:edna/station/station_services.dart' show MarketItem;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
+import 'package:edna/widgets/stacked_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Colonisation: the commander's claim and the construction sites they
@@ -34,21 +35,22 @@ class ColonisationPage extends StatelessWidget {
         builder: (final context, _) {
           final cargo = session.cargo;
           final ship = session.ship?.ship;
-          final fc = session.capi?.carrier;
-          final fcAt = fc?.cargoAt;
-          final fcMarket = fc?.marketId;
+          final fc = session.fleetCarrier;
           return ColonisationView(
             state: session.colonisation,
             hold: {
               for (final i in cargo?.items ?? const <CargoItem>[])
                 if (i.forSale) i.symbol: i.count,
             },
-            carrier: fc == null || fcAt == null || fcMarket == null
+            carrier: fc == null
                 ? null
-                : session.carrier.cargoOf(fcMarket, fc.cargo, fcAt),
+                : {
+                    for (final entry in fc.cargo.entries)
+                      if (entry.value > 0) entry.key: entry.value,
+                  },
             carrierUncounted:
-                session.carrier.isKnown && (fcAt == null || fcMarket == null),
-            capiStatus: session.capi?.status ?? CapiStatus.notLoggedIn,
+                session.carrier.isKnown &&
+                (fc == null || (!fc.cargoHasBaseline && fc.cargo.isEmpty)),
             capacity: cargo?.capacity,
             pad: ship == null ? null : shipSpecOf(shipTypeName(ship))?.size,
             here: cargo?.system,
@@ -73,7 +75,6 @@ class ColonisationView extends StatelessWidget {
     this.hold = const {},
     this.carrier,
     this.carrierUncounted = false,
-    this.capiStatus = CapiStatus.notLoggedIn,
     this.capacity,
     this.pad,
     this.here,
@@ -103,12 +104,8 @@ class ColonisationView extends StatelessWidget {
   /// told, and what the journal saw moved since. `null` if not known.
   final Map<String, int>? carrier;
 
-  /// The player has a carrier, but what it holds is not known: CAPI did
-  /// not tell.
+  /// The player has a carrier, but an inventory to count is unavailable.
   final bool carrierUncounted;
-
-  /// How far CAPI could be asked: says why [carrierUncounted].
-  final CapiStatus capiStatus;
 
   /// The cargo capacity of the ship.
   final int? capacity;
@@ -153,20 +150,7 @@ class ColonisationView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Text(
-              switch (capiStatus) {
-                CapiStatus.notLoggedIn => tr(
-                  'Log in at Frontier (settings) to count what your fleet '
-                  'carrier holds as well.',
-                ),
-                CapiStatus.unavailable => tr(
-                  'What your fleet carrier holds is not counted: the '
-                  'Frontier Companion API does not answer.',
-                ),
-                CapiStatus.loading || CapiStatus.ok => tr(
-                  'What your fleet carrier holds is not counted: Frontier '
-                  'did not tell it.',
-                ),
-              },
+              tr('Open Carrier › Cargo to check your carrier inventory.'),
               key: const ValueKey('colonisation-carrier-uncounted'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -296,7 +280,7 @@ class ColonisationView extends StatelessWidget {
                   width: 150,
                   child: Text(
                     '${formatCredits(m.buyPrice)} · '
-                    '${tr('{stock} t', {'stock': formatNumber(m.stock)})}',
+                    '${formatNumber(m.stock)}',
                     textAlign: TextAlign.end,
                     style: TextStyle(
                       color: m.stock < _toBuy(r) ? EdnaTheme.warn : null,
@@ -376,7 +360,7 @@ class ColonisationView extends StatelessWidget {
       children: [
         if (d.system != null) Text(d.system!, style: text.bodySmall),
         const SizedBox(height: 6),
-        _StackedBar(
+        StackedBar(
           key: ValueKey('colonisation-bar-${d.marketId}'),
           height: 6,
           parts: [
@@ -393,12 +377,12 @@ class ColonisationView extends StatelessWidget {
             [
               tr('{tons} t still needed', {'tons': formatNumber(d.remaining)}),
               if (inHold > 0)
-                tr('{tons} t of it in the hold', {
-                  'tons': formatNumber(inHold),
+                tr('{count} of it in the hold', {
+                  'count': formatNumber(inHold),
                 }),
               if (onCarrier > 0)
-                tr('{tons} t on the carrier', {
-                  'tons': formatNumber(onCarrier),
+                tr('{count} on the carrier', {
+                  'count': formatNumber(onCarrier),
                 }),
               if (inHold > 0 || onCarrier > 0)
                 tr('{tons} t to buy', {'tons': formatNumber(toBuy)}),
@@ -468,7 +452,7 @@ class ColonisationView extends StatelessWidget {
                 Icon(Icons.inventory_2_outlined, size: 14, color: EdnaTheme.ok),
                 const SizedBox(width: 4),
                 Text(
-                  tr('{tons} t aboard', {'tons': formatNumber(have)}),
+                  tr('{count} aboard', {'count': formatNumber(have)}),
                   key: ValueKey('colonisation-aboard-${r.symbol}'),
                   style: TextStyle(color: EdnaTheme.ok),
                 ),
@@ -482,7 +466,7 @@ class ColonisationView extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  tr('{tons} t on the carrier', {'tons': formatNumber(stored)}),
+                  tr('{count} on the carrier', {'count': formatNumber(stored)}),
                   key: ValueKey('colonisation-carrier-${r.symbol}'),
                   style: TextStyle(color: EdnaTheme.info),
                 ),
@@ -498,7 +482,7 @@ class ColonisationView extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          _StackedBar(
+          StackedBar(
             height: 3,
             parts: [
               (
@@ -569,41 +553,6 @@ class ColonisationView extends StatelessWidget {
   }
 
   static String _when(final DateTime at) => formatDateTime(at);
-}
-
-/// A bar of [parts] side by side, each a share of the whole and a colour:
-/// what was delivered, what is in the hold, what is on the carrier.
-class _StackedBar extends StatelessWidget {
-  const _StackedBar({super.key, required this.parts, required this.height});
-
-  final List<(double, Color)> parts;
-  final double height;
-
-  @override
-  Widget build(final BuildContext context) {
-    var end = 0.0;
-    final ends = [
-      for (final (share, color) in parts)
-        (end = (end + (share > 0 ? share : 0)).clamp(0.0, 1.0), color),
-    ];
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(color: EdnaTheme.panelBorder.withValues(alpha: 0.3)),
-          // The longest first: each part shows where the next ends.
-          for (final (end, color) in ends.reversed)
-            if (end > 0)
-              FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: end,
-                child: ColoredBox(color: color),
-              ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Asks once, when the tile is opened, and lists the answer.

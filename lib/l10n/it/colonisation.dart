@@ -22,31 +22,19 @@ const Map<String, String> itColonisation = {
       'bisogno.',
   'the construction site': 'il cantiere',
   '{need} t needed': '{need} t necessarie',
-  '{stock} t': '{stock} t',
   'Construction site': 'Cantiere',
   '{tons} t still needed': 'ancora {tons} t necessarie',
-  '{tons} t of it in the hold': 'di cui {tons} t nella stiva',
+  '{count} of it in the hold': 'di cui {count} nella stiva',
   '1 more trip': 'ancora 1 viaggio',
   '{n} more trips': 'ancora {n} viaggi',
   'You delivered {tons} t': 'Hai consegnato {tons} t',
   'As of {time}': 'Aggiornato a {time}',
   '{done} of {all} commodities delivered in full':
       '{done} di {all} merci consegnate per intero',
-  '{tons} t aboard': '{tons} t a bordo',
-  '{tons} t on the carrier': '{tons} t sul Fleet Carrier',
+  '{count} aboard': '{count} a bordo',
+  '{count} on the carrier': '{count} sul Fleet Carrier',
   '{tons} t to buy': '{tons} t da comprare',
   'nothing to buy': 'niente da comprare',
-  'Log in at Frontier (settings) to count what your fleet carrier holds as '
-          'well.':
-      'Accedi a Frontier (impostazioni) per contare anche ciò che contiene il '
-      'tuo Fleet Carrier.',
-  'What your fleet carrier holds is not counted: the Frontier Companion API '
-          'does not answer.':
-      'Ciò che contiene il tuo Fleet Carrier non viene contato: la Frontier '
-      'Companion API non risponde.',
-  'What your fleet carrier holds is not counted: Frontier did not tell it.':
-      'Ciò che contiene il tuo Fleet Carrier non viene contato: Frontier non '
-      "l'ha comunicato.",
   '{left} t missing of {all} t': 'mancano {left} t su {all} t',
   'Pays {credits} per ton': 'Paga {credits} per tonnellata',
   'Remove this site': 'Rimuovi questo cantiere',

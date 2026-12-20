@@ -21,31 +21,19 @@ const Map<String, String> esColonisation = {
       'Lo que este mercado vende de lo que {site} aún necesita.',
   'the construction site': 'la obra',
   '{need} t needed': '{need} t necesarias',
-  '{stock} t': '{stock} t',
   'Construction site': 'Obra',
   '{tons} t still needed': 'Aún faltan {tons} t',
-  '{tons} t of it in the hold': '{tons} t de ello en la bodega',
+  '{count} of it in the hold': '{count} de ello en la bodega',
   '1 more trip': '1 viaje más',
   '{n} more trips': '{n} viajes más',
   'You delivered {tons} t': 'Has entregado {tons} t',
   'As of {time}': 'A las {time}',
   '{done} of {all} commodities delivered in full':
       '{done} de {all} mercancías entregadas por completo',
-  '{tons} t aboard': '{tons} t a bordo',
-  '{tons} t on the carrier': '{tons} t en el portanaves',
+  '{count} aboard': '{count} a bordo',
+  '{count} on the carrier': '{count} en el portanaves',
   '{tons} t to buy': '{tons} t por comprar',
   'nothing to buy': 'nada que comprar',
-  'Log in at Frontier (settings) to count what your fleet carrier '
-          'holds as well.':
-      'Inicia sesión en Frontier (ajustes) para contar también lo que lleva '
-      'tu portanaves.',
-  'What your fleet carrier holds is not counted: the Frontier '
-          'Companion API does not answer.':
-      'No se cuenta lo que lleva tu portanaves: la Frontier Companion API no '
-      'responde.',
-  'What your fleet carrier holds is not counted: Frontier did not '
-          'tell it.':
-      'No se cuenta lo que lleva tu portanaves: Frontier no lo ha indicado.',
   '{left} t missing of {all} t': 'Faltan {left} t de {all} t',
   'Pays {credits} per ton': 'Paga {credits} por tonelada',
   'Remove this site': 'Quitar esta obra',

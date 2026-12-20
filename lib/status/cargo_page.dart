@@ -65,10 +65,10 @@ class CargoView extends StatelessWidget {
           children: [
             Text(
               capacity == null
-                  ? tr('{used} t', {'used': hold.used})
-                  : tr('{used} of {capacity} t', {
-                      'used': hold.used,
-                      'capacity': capacity,
+                  ? formatNumber(hold.used)
+                  : tr('{used} of {capacity}', {
+                      'used': formatNumber(hold.used),
+                      'capacity': formatNumber(capacity),
                     }),
               key: const ValueKey('cargo-used'),
               style: EdnaTheme.numbers(
@@ -149,7 +149,7 @@ class _ItemTile extends StatelessWidget {
     final subtitle = !item.forSale
         ? tr('Delivered for the mission, not sold.')
         : best != null
-        ? tr('{price}/t at {station}', {
+        ? tr('{price} each at {station}', {
             'price': formatCredits(best.sellPrice),
             'station': best.station,
           })
@@ -163,7 +163,7 @@ class _ItemTile extends StatelessWidget {
       enabled: offers.length > 1,
       showTrailingIcon: offers.length > 1,
       title: Text(
-        '${item.count} t  ${item.name}'
+        '${formatNumber(item.count)}  ${item.name}'
         '${badges.isEmpty ? '' : '  (${badges.join(', ')})'}',
       ),
       subtitle: subtitle == null ? null : Text(subtitle, style: text.bodySmall),
@@ -175,7 +175,7 @@ class _ItemTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Text(
               [
-                '${formatCredits(o.sellPrice)}/t',
+                formatCredits(o.sellPrice),
                 o.station,
                 if (o.distanceLs != null) '${o.distanceLs!.round()} ls',
                 if (o.demand != null) tr('demand {count}', {'count': o.demand}),

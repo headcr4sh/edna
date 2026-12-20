@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'dart:io' show Directory, File;
 
+import 'package:edna/carrier/fleet_carrier_service.dart';
 import 'package:edna/edsm/edsm_api.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
@@ -200,6 +201,8 @@ class GalaxyService {
     }
     final fid = session.cmdr?.fid;
     if (fid != null && directory != null) {
+      await FleetCarrierService.instance.publish(session, fid, store: _visited);
+      if (_session != session || session.cmdr?.fid != fid) return;
       final locations = await _visited.fleetLocations(fid);
       if (_session != session || session.cmdr?.fid != fid) return;
       session.setFleetLocations(locations);

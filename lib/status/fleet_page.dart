@@ -11,7 +11,7 @@ import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the Frontier Companion API knows and the journal does not: all the
-/// ships of the player and where they are, the fleet carrier, the community
+/// ships of the player and where they are, and the community
 /// goals. See `CapiService`.
 class FleetPage extends StatelessWidget {
   const FleetPage({super.key});
@@ -62,8 +62,7 @@ class FleetView extends StatelessWidget {
             key: const ValueKey('capi-login'),
             text: tr(
               'Log in at Frontier in the settings of the E.D.N.A. instance '
-              'which reads the journal to see all your ships, your fleet '
-              'carrier and the community goals.',
+              'which reads the journal to see your ships and the community goals.',
             ),
           ),
         if (s.status == CapiStatus.unavailable)
@@ -77,7 +76,6 @@ class FleetView extends StatelessWidget {
         if (!fleet.isEmpty) _Stored(fleet: fleet, onShowSystem: onShowSystem),
         if (s.status != CapiStatus.notLoggedIn) ...[
           _Ships(state: s, onShowSystem: onShowSystem),
-          _Carrier(state: s, onShowSystem: onShowSystem),
           _Goals(goals: s.goals),
         ],
       ],
@@ -151,79 +149,6 @@ class _Ships extends StatelessWidget {
                 ? null
                 : () => onShowSystem!(ship.system!),
           ),
-      ],
-    );
-  }
-}
-
-class _Carrier extends StatelessWidget {
-  const _Carrier({required this.state, this.onShowSystem});
-
-  final CapiState state;
-  final void Function(String system)? onShowSystem;
-
-  @override
-  Widget build(final BuildContext context) {
-    final c = state.carrier;
-    if (c == null) {
-      return EdnaPanel(
-        key: const ValueKey('fleet-carrier'),
-        title: tr('Fleet carrier'),
-        children: [
-          Text(
-            state.noCarrier
-                ? tr('You do not own a fleet carrier.')
-                : state.status == CapiStatus.unavailable
-                ? tr(
-                    'Whether you own a fleet carrier cannot be determined: '
-                    'the Frontier Companion API does not answer.',
-                  )
-                : tr('Whether you own a fleet carrier is not known yet.'),
-            style: TextStyle(color: EdnaTheme.label),
-          ),
-        ],
-      );
-    }
-    Widget line(final String label, final String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(label, style: TextStyle(color: EdnaTheme.label)),
-          ),
-          Text(value),
-        ],
-      ),
-    );
-    return EdnaPanel(
-      key: const ValueKey('fleet-carrier'),
-      title: [?c.name, c.callsign].join(' · '),
-      trailing: c.system == null || onShowSystem == null
-          ? null
-          : IconButton(
-              tooltip: tr('Show on galaxy map'),
-              icon: const Icon(Icons.travel_explore),
-              onPressed: () => onShowSystem!(c.system!),
-            ),
-      children: [
-        if (c.system != null) line(tr('System'), c.system!),
-        if (c.fuel != null) line(tr('Tritium'), '${formatNumber(c.fuel!)} t'),
-        if (c.balance != null) line(tr('Balance'), formatCredits(c.balance!)),
-        if (c.reserved != null)
-          line(tr('Reserved'), formatCredits(c.reserved!)),
-        if (c.freeSpace != null)
-          line(tr('Free space'), '${formatNumber(c.freeSpace!)} t'),
-        if (c.dockingAccess != null)
-          line(tr('Docking access'), switch (c.dockingAccess) {
-            'all' => tr('Everyone'),
-            'none' => tr('Nobody'),
-            'friends' => tr('Friends'),
-            'squadron' => tr('Squadron'),
-            'squadronfriends' => tr('Squadron & friends'),
-            final other => other!,
-          }),
-        if (c.state != null && c.state != 'normalOperation')
-          line(tr('State'), c.state!),
       ],
     );
   }

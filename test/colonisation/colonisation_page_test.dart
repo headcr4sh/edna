@@ -1,4 +1,3 @@
-import 'package:edna/frontier/capi_model.dart' show CapiStatus;
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
@@ -70,7 +69,7 @@ void main() {
       find.byKey(const ValueKey('colonisation-summary-7')),
     );
     expect(summary.data, contains('4,100 t still needed'));
-    expect(summary.data, contains('400 t of it in the hold'));
+    expect(summary.data, contains('400 of it in the hold'));
     expect(summary.data, contains('6 more trips'));
     expect(
       find.byKey(const ValueKey('colonisation-need-steel')),
@@ -112,9 +111,9 @@ void main() {
     final summary = tester.widget<Text>(
       find.byKey(const ValueKey('colonisation-summary-7')),
     );
-    expect(summary.data, contains('400 t of it in the hold'));
+    expect(summary.data, contains('400 of it in the hold'));
     // 1,600 t steel + 100 t water.
-    expect(summary.data, contains('1,700 t on the carrier'));
+    expect(summary.data, contains('1,700 on the carrier'));
     // 4,100 - 400 - 1,700.
     expect(summary.data, contains('2,000 t to buy'));
     expect(
@@ -154,23 +153,7 @@ void main() {
       find.byKey(const ValueKey('colonisation-carrier-uncounted')),
       findsOneWidget,
     );
-    expect(find.textContaining('Log in at Frontier'), findsOneWidget);
-  });
-
-  testWidgets('a carrier hold not counted while CAPI is down says so', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _host(
-        ColonisationView(
-          state: ColonisationState(depots: [_site()]),
-          carrierUncounted: true,
-          capiStatus: CapiStatus.unavailable,
-        ),
-      ),
-    );
-    expect(find.textContaining('Log in at Frontier'), findsNothing);
-    expect(find.textContaining('does not answer'), findsOneWidget);
+    expect(find.textContaining('Carrier › Cargo'), findsOneWidget);
   });
 
   testWidgets('the docked market tells what to buy for the site', (
@@ -251,7 +234,7 @@ void main() {
     expect(q.minSupply, 720);
     expect((q.toRequest()['filters'] as Map)['has_large_pad'], isNotNull);
     expect(find.byKey(const ValueKey('nearby-Galileo')), findsOneWidget);
-    expect(find.textContaining('480,356 t'), findsOneWidget);
+    expect(find.textContaining('480,356  ·  Galileo'), findsOneWidget);
     expect(find.textContaining('506 ls'), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-copy-Galileo')), findsOneWidget);
   });

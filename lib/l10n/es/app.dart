@@ -31,8 +31,7 @@ const Map<String, String> esApp = {
   'Galaxy Map': 'Mapa de la galaxia',
   'Cargo': 'Carga',
   'Hold': 'Bodega',
-  '{used} t': '{used} t',
-  '{used} of {capacity} t': '{used} de {capacity} t',
+  '{used} of {capacity}': '{used} de {capacity}',
   'Worth {credits} in {system}': 'Vale {credits} en {system}',
   'Asking EDSM for the markets of {system}…':
       'Consultando a EDSM los mercados de {system}…',
@@ -43,7 +42,7 @@ const Map<String, String> esApp = {
   '{count} stolen': '{count} robadas',
   'Delivered for the mission, not sold.':
       'Se entrega para la misión, no se vende.',
-  '{price}/t at {station}': '{price}/t en {station}',
+  '{price} each at {station}': '{price} cada uno en {station}',
   'No market of the system buys it.': 'Ningún mercado del sistema lo compra.',
   'demand {count}': 'demanda {count}',
   'live': 'en directo',

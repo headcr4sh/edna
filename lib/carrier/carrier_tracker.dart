@@ -1,4 +1,21 @@
 import 'package:edna/cargo/cargo_model.dart' show commoditySymbol;
+import 'package:edna/carrier/carrier_orders.dart';
+
+// Storage differences observed in CarrierStats.SpaceUsage.Crew after
+// installing or uninstalling these services on a personal fleet carrier.
+const _serviceSpace = {
+  'bartender': 150,
+  'blackmarket': 250,
+  'exploration': 120,
+  'outfitting': 1750,
+  'pioneersupplies': 200,
+  'rearm': 250,
+  'refuel': 500,
+  'repair': 180,
+  'shipyard': 3000,
+  'vistagenomics': 120,
+  'voucherredemption': 100,
+};
 
 /// A crew service of the carrier.
 class CarrierService {
@@ -100,7 +117,8 @@ class CarrierCargoMove {
     required this.marketId,
     required this.symbol,
     required this.tons,
-  });
+    int? spaceTons,
+  }) : spaceTons = spaceTons ?? tons;
 
   final DateTime at;
 
@@ -111,11 +129,15 @@ class CarrierCargoMove {
   final String symbol;
   final int tons;
 
+  /// Change in occupied capacity, including space already reserved by orders.
+  final int spaceTons;
+
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'market': marketId,
     'symbol': symbol,
     'tons': tons,
+    if (spaceTons != tons) 'spaceTons': spaceTons,
   };
 
   static CarrierCargoMove? tryFromJson(final Object? json) {
@@ -132,6 +154,7 @@ class CarrierCargoMove {
       marketId: market,
       symbol: symbol,
       tons: tons,
+      spaceTons: json['spaceTons'] is int ? json['spaceTons'] as int : null,
     );
   }
 }
@@ -151,9 +174,12 @@ class CarrierState {
     this.balance,
     this.reserve,
     this.available,
-    this.taxRate,
+    this.serviceTariffs = const {},
     this.spaceTotal,
     this.spaceFree,
+    this.spacePacks,
+    this.spaceReserved,
+    this.spaceServices,
     this.services = const [],
     this.decommission,
     this.pendingDecommission = false,
@@ -179,10 +205,20 @@ class CarrierState {
   final int? balance;
   final int? reserve;
   final int? available;
-  final int? taxRate;
+  final Map<String, int> serviceTariffs;
   final int? spaceTotal;
   final int? spaceFree;
+  final int? spacePacks;
+  final int? spaceReserved;
+  final int? spaceServices;
   final List<CarrierService> services;
+
+  bool get blackMarketOpen => services.any(
+    (service) =>
+        service.role.toLowerCase() == 'blackmarket' &&
+        service.activated &&
+        service.enabled != false,
+  );
 
   /// When the carrier is scrapped, if it is being decommissioned.
   final DateTime? decommission;
@@ -246,9 +282,12 @@ class CarrierState {
     final int? balance,
     final int? reserve,
     final int? available,
-    final int? taxRate,
+    final Map<String, int>? serviceTariffs,
     final int? spaceTotal,
     final int? spaceFree,
+    final int? spacePacks,
+    final int? spaceReserved,
+    final int? spaceServices,
     final List<CarrierService>? services,
     final DateTime? decommission,
     final bool? pendingDecommission,
@@ -270,9 +309,12 @@ class CarrierState {
     balance: balance ?? this.balance,
     reserve: reserve ?? this.reserve,
     available: available ?? this.available,
-    taxRate: taxRate ?? this.taxRate,
+    serviceTariffs: serviceTariffs ?? this.serviceTariffs,
     spaceTotal: spaceTotal ?? this.spaceTotal,
     spaceFree: spaceFree ?? this.spaceFree,
+    spacePacks: spacePacks ?? this.spacePacks,
+    spaceReserved: spaceReserved ?? this.spaceReserved,
+    spaceServices: spaceServices ?? this.spaceServices,
     services: services ?? this.services,
     decommission: clearDecommission ? null : decommission ?? this.decommission,
     pendingDecommission: pendingDecommission ?? this.pendingDecommission,
@@ -294,9 +336,12 @@ class CarrierState {
     'balance': ?balance,
     'reserve': ?reserve,
     'available': ?available,
-    'tax': ?taxRate,
+    if (serviceTariffs.isNotEmpty) 'serviceTariffs': serviceTariffs,
     'space': ?spaceTotal,
     'free': ?spaceFree,
+    'spacePacks': ?spacePacks,
+    'spaceReserved': ?spaceReserved,
+    'spaceServices': ?spaceServices,
     if (services.isNotEmpty) 'services': [for (final s in services) s.toJson()],
     if (decommission != null)
       'decommission': decommission!.toUtc().toIso8601String(),
@@ -326,9 +371,16 @@ class CarrierState {
       balance: i('balance'),
       reserve: i('reserve'),
       available: i('available'),
-      taxRate: i('tax'),
+      serviceTariffs: {
+        if (json['serviceTariffs'] case final Map<Object?, Object?> tariffs)
+          for (final MapEntry(:key, :value) in tariffs.entries)
+            if (key is String && key.isNotEmpty && value is int) key: value,
+      },
       spaceTotal: i('space'),
-      spaceFree: i('free'),
+      spaceFree: i('free')?.toSigned(32),
+      spacePacks: i('spacePacks'),
+      spaceReserved: i('spaceReserved'),
+      spaceServices: i('spaceServices'),
       services: [
         if (json['services'] is List)
           for (final x in json['services'] as List)
@@ -349,8 +401,88 @@ class CarrierState {
 
 /// Folds the carrier events of the journal into a [CarrierState].
 class CarrierTracker {
+  CarrierTracker() : _keepRecentMoves = true;
+
+  CarrierTracker.fromJournalState(final Map<String, Object?> json)
+    : _keepRecentMoves = false,
+      _state = CarrierState.tryFromJson(json['state']) ?? const CarrierState(),
+      _dockedCarrier = _int(json['docked']),
+      _cargoTons = _int(json['cargoTons']),
+      _statsAt = _time(json['statsAt']),
+      _knownFuel = _int(json['knownFuel']) {
+    final orders = json['purchaseQuantities'];
+    if (orders is Map<Object?, Object?>) {
+      for (final MapEntry(:key, :value) in orders.entries) {
+        if (key is String && value is int && value >= 0) {
+          _purchaseQuantities[key] = value;
+        }
+      }
+    }
+    _reservationUncertain = json['reservationUncertain'] == true;
+    _marketObserved = json['marketObserved'] == true;
+    _shipPacks.load(json['shipPacks']);
+    _modulePacks.load(json['modulePacks']);
+  }
+
+  static const events = {
+    'Commander',
+    'LoadGame',
+    'Docked',
+    'Location',
+    'Undocked',
+    'FSDJump',
+    'SupercruiseEntry',
+    'Died',
+    'CargoTransfer',
+    'MarketBuy',
+    'MarketSell',
+    'CarrierBuy',
+    'CarrierStats',
+    'CarrierFinance',
+    'CarrierBankTransfer',
+    'CarrierDepositFuel',
+    'CarrierDockingPermission',
+    'CarrierNameChange',
+    'CarrierNameChanged',
+    'CarrierCrewServices',
+    'CarrierModulePack',
+    'CarrierShipPack',
+    'CarrierJumpRequest',
+    'CarrierJumpCancelled',
+    'CarrierLocation',
+    'CarrierJump',
+    'CarrierDecommission',
+    'CarrierCancelDecommission',
+    'CarrierTradeOrder',
+    'Market',
+    'FCMaterials',
+    'BuyMicroResources',
+    'BuyMicroResource',
+    'SellMicroResources',
+  };
+
   CarrierState _state = const CarrierState();
   CarrierState get state => _state;
+  final bool _keepRecentMoves;
+  int? get currentFuel => _knownFuel;
+
+  Map<String, Object?> toJournalState() => {
+    'state': _state.toJson()..remove('cargoMoves'),
+    'docked': ?_dockedCarrier,
+    'cargoTons': ?_cargoTons,
+    'statsAt': ?_statsAt?.toIso8601String(),
+    'knownFuel': ?_knownFuel,
+    if (_purchaseQuantities.isNotEmpty)
+      'purchaseQuantities': _purchaseQuantities,
+    if (_reservationUncertain) 'reservationUncertain': true,
+    if (_marketObserved) 'marketObserved': true,
+    'shipPacks': ?_shipPacks.toJson(),
+    'modulePacks': ?_modulePacks.toJson(),
+  };
+
+  /// The movements emitted by the most recent event, including several entries
+  /// in one cargo transfer. The journal writer stores them without the UI cap.
+  final List<CarrierCargoMove> lastMoves = [];
 
   /// The market id of the fleet carrier the player is docked at.
   int? _dockedCarrier;
@@ -369,6 +501,80 @@ class CarrierTracker {
   int? get cargoTons => _cargoTons;
   int? _cargoTons;
   DateTime? _statsAt;
+  final _purchaseQuantities = <String, int>{};
+  bool _reservationUncertain = false;
+  bool _marketObserved = false;
+  final _shipPacks = _CarrierPackSpace();
+  final _modulePacks = _CarrierPackSpace();
+
+  int? get modulePackSpace => _modulePacks._space;
+  int? get shipPackSpace => _shipPacks._space;
+
+  int get _knownReserved =>
+      _purchaseQuantities.values.fold(0, (sum, n) => sum + n);
+
+  String _orderKey(CarrierMarket board, String symbol) =>
+      '${board.name}:$symbol';
+
+  /// Demand from the matching Market.json at the owner's carrier.
+  void observeMarket(CarrierOrderChange change) {
+    if (change.board != CarrierMarket.commodity ||
+        change.kind != CarrierOrderChangeKind.snapshot) {
+      return;
+    }
+    final observed = {
+      for (final order in change.orders)
+        if (order.buy) _orderKey(change.board, order.symbol): order.quantity,
+    };
+    final prefix = '${change.board.name}:';
+    final changedDemand = _purchaseQuantities.entries.any(
+      (entry) =>
+          entry.key.startsWith(prefix) &&
+          entry.value != (observed[entry.key] ?? 0),
+    );
+    _purchaseQuantities.removeWhere((key, _) => key.startsWith(prefix));
+    _purchaseQuantities.addAll(observed);
+    _marketObserved = true;
+    if (_knownReserved == _state.spaceReserved) {
+      _reservationUncertain = false;
+    } else if (changedDemand) {
+      _reservationUncertain = true;
+    }
+  }
+
+  void _setTradeOrder(CarrierOrderChange change) {
+    final key = _orderKey(change.board, change.symbol!);
+    final reserved = _state.spaceReserved;
+    final knowAbsent =
+        _knownReserved == reserved ||
+        (_marketObserved && change.board == CarrierMarket.commodity);
+    final previous = _purchaseQuantities[key] ?? (knowAbsent ? 0 : null);
+    final order = change.orders.firstOrNull;
+    final quantity = order?.buy == true ? order!.quantity : 0;
+    _purchaseQuantities[key] = quantity;
+    if (reserved == null || _reservationUncertain) return;
+    if (previous == null || previous > reserved) {
+      // Some orders predate the available journal, or visitors filled them.
+      // Keep the last reading until the game gives a new baseline.
+      _reservationUncertain = true;
+      return;
+    }
+    final delta = quantity - previous;
+    final free = _state.spaceFree;
+    _state = _state.copyWith(
+      spaceReserved: reserved + delta,
+      spaceFree: free == null ? null : free - delta,
+    );
+  }
+
+  void _clearCapacityTracking() {
+    _purchaseQuantities.clear();
+    _reservationUncertain = false;
+    _marketObserved = false;
+    _shipPacks.load(null);
+    _modulePacks.load(null);
+  }
+
   // The journal lists transfers by commodity but only the total hold in
   // CarrierStats. Start at zero and discard the bound on unobserved changes.
   int _knownTritium = 0;
@@ -383,6 +589,7 @@ class CarrierTracker {
     _cargoTons = null;
     _knownTritium = 0;
     _statsAt = null;
+    _clearCapacityTracking();
   }
 
   static int? _int(final Object? v) => v is num ? v.toInt() : null;
@@ -390,9 +597,36 @@ class CarrierTracker {
   static DateTime? _time(final Object? v) =>
       v is String ? DateTime.tryParse(v) : null;
 
+  Map<String, int>? _serviceTariffs(Object? finance) {
+    if (finance is! Map) return null;
+    const prefix = 'TaxRate_';
+    final legacy = _int(finance['TaxRate']);
+    final tariffs = {
+      if (legacy != null)
+        for (final service in {
+          'pioneersupplies',
+          'shipyard',
+          'rearm',
+          'outfitting',
+          'refuel',
+          'repair',
+          ..._state.serviceTariffs.keys,
+        })
+          service: legacy,
+      for (final MapEntry(:key, :value) in finance.entries)
+        if (key is String &&
+            key.startsWith(prefix) &&
+            key.length > prefix.length &&
+            value is int)
+          key.substring(prefix.length).toLowerCase(): value,
+    };
+    return tariffs.isEmpty ? null : {..._state.serviceTariffs, ...tariffs};
+  }
+
   /// Takes the journal event [json] into account, returns whether the carrier
   /// changed.
   bool apply(final Map<String, dynamic> json) {
+    lastMoves.clear();
     _rideStarted = null;
     _departureFuel = null;
     final before = _state.toJson().toString();
@@ -446,20 +680,59 @@ class CarrierTracker {
           };
           _move(at, _dockedCarrier, t['Type'], _int(t['Count']), sign);
         }
-      case 'MarketSell' when _int(json['MarketID']) == _dockedCarrier:
-        _move(at, _dockedCarrier, json['Type'], _int(json['Count']), 1);
-      case 'MarketBuy' when _int(json['MarketID']) == _dockedCarrier:
-        _move(at, _dockedCarrier, json['Type'], _int(json['Count']), -1);
+      case 'MarketSell' || 'MarketBuy':
+        final market = _int(json['MarketID']);
+        if (market != _state.id && market != _dockedCarrier) break;
+        final fillsPurchaseOrder = json['event'] == 'MarketSell';
+        _move(
+          at,
+          market,
+          json['Type'],
+          _int(json['Count']),
+          fillsPurchaseOrder ? 1 : -1,
+          fillsPurchaseOrder: fillsPurchaseOrder,
+          blackMarket: json['BlackMarket'] == true,
+        );
+      case 'CarrierBuy' when personal && id != null:
+        _state = CarrierState(
+          id: id,
+          callsign: _s(json['Callsign']),
+          system: _s(json['Location']),
+        );
+        _knownFuel = _cargoTons = null;
+        _knownTritium = 0;
+        _statsAt = null;
+        _clearCapacityTracking();
+      case 'CarrierTradeOrder' when own && id != null:
+        _state = _state.copyWith(id: id);
+        if (CarrierOrderChange.fromEvent(json, id)
+            case final CarrierOrderChange change) {
+          _setTradeOrder(change);
+        }
       case 'CarrierStats' when personal:
         final fin = json['Finance'];
         final space = json['SpaceUsage'];
+        int? capacity(String field) => space is Map ? _int(space[field]) : null;
         if (_state.id != null && id != null && id != _state.id) {
           _state = CarrierState(cargoMoves: _state.cargoMoves);
           _knownFuel = null;
           _knownTritium = 0;
           _statsAt = null;
+          _clearCapacityTracking();
         }
-        final reported = space is Map ? _int(space['Cargo']) : null;
+        final reported = capacity('Cargo');
+        final ships = capacity('ShipPacks');
+        final modules = capacity('ModulePacks');
+        _shipPacks.readStats(json['ShipPacks'], ships);
+        _modulePacks.readStats(json['ModulePacks'], modules);
+        final reserved = capacity('CargoSpaceReserved');
+        if (reserved != null) {
+          if (_knownReserved > reserved) {
+            _purchaseQuantities.clear();
+            _marketObserved = false;
+          }
+          _reservationUncertain = false;
+        }
         if (_statsAt == null && id != null) {
           // A commander can unload the ship before opening carrier management
           // for the first time in this session.
@@ -489,45 +762,51 @@ class CarrierTracker {
           balance: fin is Map ? _int(fin['CarrierBalance']) : null,
           reserve: fin is Map ? _int(fin['ReserveBalance']) : null,
           available: fin is Map ? _int(fin['AvailableBalance']) : null,
-          taxRate: fin is Map ? _int(fin['TaxRate']) : null,
-          spaceTotal: space is Map ? _int(space['TotalCapacity']) : null,
-          spaceFree: space is Map ? _int(space['FreeSpace']) : null,
-          services: [
-            if (json['Crew'] is List)
-              for (final c in json['Crew'] as List)
-                if (c is Map && _s(c['CrewRole']) != null)
-                  CarrierService(
-                    role: c['CrewRole'] as String,
-                    activated: c['Activated'] == true,
-                    enabled: c['Enabled'] as bool?,
-                    crewName: _s(c['CrewName']),
-                  ),
-          ],
+          serviceTariffs: _serviceTariffs(fin),
+          spaceTotal: capacity('TotalCapacity'),
+          // Overcommitted carriers can report a negative FreeSpace as uint32.
+          spaceFree: capacity('FreeSpace')?.toSigned(32),
+          spacePacks: ships != null && modules != null ? ships + modules : null,
+          spaceReserved: reserved,
+          spaceServices: capacity('Crew'),
+          services: json['Crew'] is List
+              ? [
+                  for (final c in json['Crew'] as List)
+                    if (c is Map && _s(c['CrewRole']) != null)
+                      CarrierService(
+                        role: c['CrewRole'] as String,
+                        activated: c['Activated'] == true,
+                        enabled: c['Enabled'] as bool?,
+                        crewName: _s(c['CrewName']),
+                      ),
+                ]
+              : null,
         );
-      case 'CarrierFinance':
+      case 'CarrierFinance' when own:
         _state = _state.copyWith(
+          id: id,
           balance: _int(json['CarrierBalance']),
           reserve: _int(json['ReserveBalance']),
           available: _int(json['AvailableBalance']),
-          taxRate: _int(json['TaxRate']),
+          serviceTariffs: _serviceTariffs(json),
         );
-      case 'CarrierBankTransfer':
+      case 'CarrierBankTransfer' when own:
         _state = _state.copyWith(balance: _int(json['CarrierBalance']));
       case 'CarrierDepositFuel'
           when personal && (id == null || id == _state.id):
         _knownFuel = _int(json['Total']) ?? _knownFuel;
         _state = _state.copyWith(tritium: _knownFuel);
-      case 'CarrierDockingPermission':
+      case 'CarrierDockingPermission' when own:
         _state = _state.copyWith(
           dockingAccess: _s(json['DockingAccess']),
           allowNotorious: json['AllowNotorious'] as bool?,
         );
-      case 'CarrierNameChange':
+      case 'CarrierNameChange' || 'CarrierNameChanged' when own:
         _state = _state.copyWith(
           name: _s(json['Name']),
           callsign: _s(json['Callsign']),
         );
-      case 'CarrierCrewServices':
+      case 'CarrierCrewServices' when own:
         final role = _s(json['CrewRole']);
         if (role == null) break;
         final op = '${json['Operation']}'.toLowerCase();
@@ -567,7 +846,36 @@ class CarrierTracker {
         } else {
           list.add(next);
         }
-        _state = _state.copyWith(services: list);
+        final occupancy = _serviceSpace[role.toLowerCase()];
+        final installed = _state.spaceServices;
+        final free = _state.spaceFree;
+        final delta = occupancy == null || old.activated == next.activated
+            ? 0
+            : next.activated
+            ? occupancy
+            : -occupancy;
+        if (delta != 0 && (installed == null || installed + delta >= 0)) {
+          _state = _state.copyWith(
+            spaceServices: installed == null ? null : installed + delta,
+            spaceFree: free == null ? null : free - delta,
+          );
+        }
+        _state = _state.copyWith(id: id, services: list);
+      case 'CarrierShipPack' || 'CarrierModulePack'
+          when own && id != null && id == _state.id:
+        final packs = json['event'] == 'CarrierShipPack'
+            ? _shipPacks
+            : _modulePacks;
+        final released = packs.apply(json);
+        if (released == 0) break;
+        final occupied = _state.spacePacks;
+        final free = _state.spaceFree;
+        if (occupied != null && occupied >= released) {
+          _state = _state.copyWith(
+            spacePacks: occupied - released,
+            spaceFree: free == null ? null : free + released,
+          );
+        }
       case 'CarrierJumpRequest' when own:
         final plan = CarrierJumpPlan.fromRequest(json);
         _state = _state.copyWith(id: id, jump: plan, clearJump: plan == null);
@@ -580,6 +888,7 @@ class CarrierTracker {
             ? (carrier: id, address: address, body: body)
             : null;
         if (id != _state.id) break;
+        _state = _state.copyWith(system: _s(json['StarSystem']));
         final plan = _state.jump;
         if (plan == null || at == null || !plan._matches(json)) break;
         // The game also emits CarrierLocation on login and for remote
@@ -612,9 +921,10 @@ class CarrierTracker {
           clearJump: true,
           jumpedAt: at,
         );
-      case 'CarrierDecommission':
+      case 'CarrierDecommission' when own:
         final scrap = json['ScrapTime'];
         _state = _state.copyWith(
+          id: id,
           pendingDecommission: true,
           decommission: scrap is num
               ? DateTime.fromMillisecondsSinceEpoch(
@@ -623,8 +933,9 @@ class CarrierTracker {
                 )
               : null,
         );
-      case 'CarrierCancelDecommission':
+      case 'CarrierCancelDecommission' when own:
         _state = _state.copyWith(
+          id: id,
           pendingDecommission: false,
           clearDecommission: true,
         );
@@ -637,8 +948,10 @@ class CarrierTracker {
     final int? carrier,
     final Object? type,
     final int? count,
-    final int sign,
-  ) {
+    final int sign, {
+    bool fillsPurchaseOrder = false,
+    bool blackMarket = false,
+  }) {
     if (at == null || carrier == null || type is! String) return;
     if (count == null || count <= 0 || sign == 0) return;
     final tons = sign * count;
@@ -646,6 +959,16 @@ class CarrierTracker {
     final adjust =
         carrier == _state.id && _statsAt != null && !at.isBefore(_statsAt!);
     final symbol = commoditySymbol(type);
+    if (fillsPurchaseOrder && carrier == _state.id) {
+      final board = blackMarket
+          ? CarrierMarket.blackMarket
+          : CarrierMarket.commodity;
+      final key = _orderKey(board, symbol);
+      if (_purchaseQuantities[key] case final int remaining
+          when remaining > 0) {
+        _purchaseQuantities[key] = (remaining - count).clamp(0, remaining);
+      }
+    }
     if (adjust && _cargoTons != null) {
       _cargoTons = _cargoTons! + tons;
       if (symbol == 'tritium') {
@@ -653,15 +976,89 @@ class CarrierTracker {
       }
       if (_knownTritium > _cargoTons!) _knownTritium = 0;
     }
-    final moves = [
-      ..._state.cargoMoves,
-      CarrierCargoMove(at: at, marketId: carrier, symbol: symbol, tons: tons),
-    ];
+    final move = CarrierCargoMove(
+      at: at,
+      marketId: carrier,
+      symbol: symbol,
+      tons: tons,
+      // Filling a buy order turns reserved space into cargo at the same rate.
+      spaceTons: fillsPurchaseOrder ? 0 : tons,
+    );
+    lastMoves.add(move);
+    final reserved = _state.spaceReserved;
+    final spaceReserved =
+        adjust &&
+            fillsPurchaseOrder &&
+            !_reservationUncertain &&
+            reserved != null &&
+            reserved > 0
+        ? (reserved - tons).clamp(0, reserved)
+        : null;
+    if (!_keepRecentMoves) {
+      if (adjust && (free != null || spaceReserved != null)) {
+        _state = _state.copyWith(
+          spaceFree: free == null ? null : free - move.spaceTons,
+          spaceReserved: spaceReserved,
+        );
+      }
+      return;
+    }
+    final moves = [..._state.cargoMoves, move];
     _state = _state.copyWith(
-      spaceFree: adjust && free != null ? free - tons : null,
+      spaceFree: adjust && free != null ? free - move.spaceTons : null,
+      spaceReserved: spaceReserved,
       cargoMoves: moves.length > CarrierState.maxCargoMoves
           ? moves.sublist(moves.length - CarrierState.maxCargoMoves)
           : moves,
     );
+  }
+}
+
+/// Tracks which packs are installed and the last observed occupied space.
+/// Removing the last pack clears that space even if visitors bought stock.
+final class _CarrierPackSpace {
+  int? _space;
+  Set<String>? _packs;
+
+  void load(Object? data) {
+    _space = data is Map ? CarrierTracker._int(data['space']) : null;
+    final packs = data is Map ? data['packs'] : null;
+    _packs = packs is List ? packs.whereType<String>().toSet() : null;
+  }
+
+  Map<String, Object?>? toJson() => _space == null && _packs == null
+      ? null
+      : {
+          'space': ?_space,
+          if (_packs case final packs?) 'packs': packs.toList(),
+        };
+
+  static String? _key(Object? raw) => switch (raw) {
+    {'PackTheme': final String theme, 'PackTier': final int tier} =>
+      '$tier:$theme',
+    _ => null,
+  };
+
+  void readStats(Object? raw, int? space) {
+    if (space != null) _space = space;
+    if (raw is List) {
+      final packs = {for (final item in raw) ?_key(item)};
+      _packs = packs.length == raw.length ? packs : null;
+    }
+  }
+
+  int apply(Map<String, dynamic> event) {
+    final packs = _packs;
+    final key = _key(event);
+    if (packs == null || key == null) return 0;
+    final operation = '${event['Operation']}'.toLowerCase();
+    if (operation == 'buypack' || operation == 'restockpack') {
+      packs.add(key);
+    } else if (operation == 'sellpack' && packs.remove(key) && packs.isEmpty) {
+      final released = _space ?? 0;
+      _space = 0;
+      return released;
+    }
+    return 0;
   }
 }

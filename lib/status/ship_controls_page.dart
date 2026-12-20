@@ -265,7 +265,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
           TelemetryRow(
             icon: Icons.inventory_2_outlined,
             label: tr('Cargo'),
-            value: '${formatNumber(status.cargoTons!.round())} t',
+            value: formatNumber(status.cargoTons!.round()),
           ),
         if (status.destination?.name != null) DestinationLine(status),
         ...positionRows(status),

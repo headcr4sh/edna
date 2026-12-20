@@ -1,6 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "history": [
+    {
+      "version": 2,
+      "date": "2026-12-20",
+      "reason": "Build Fleet Carrier settings, capacity, cargo, orders and history from the journal"
+    },
     {
       "version": 1,
       "date": "2026-12-17",

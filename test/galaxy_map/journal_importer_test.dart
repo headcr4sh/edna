@@ -230,12 +230,73 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 1 of the importer', () async {
+  test('the app is version 2 of the importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 1);
+    expect(await loadJournalImporterVersion(), 2);
   });
 
   group('migrations', () {
+    test(
+      'v8 upgrades to the complete carrier schema and replays its journals',
+      () async {
+        final file = log(first)
+          ..writeAsStringSync(
+            _commander('10:00:00Z') +
+                _line(
+                  '10:01:00Z',
+                  'CarrierStats',
+                  ',"CarrierID":42,"SpaceUsage":{"ShipPacks":0,"ModulePacks":5}',
+                ),
+          );
+        final cursor = {
+          'id': 1,
+          'file': first,
+          'offset': file.lengthSync(),
+          'commander_id': 7,
+          'importer_version': 1,
+        };
+        const carrierSchema =
+            "SELECT type, name, sql FROM sqlite_schema WHERE name GLOB 'fleet_carrier*' ORDER BY name";
+        await visited.resSightings();
+        await visited.close();
+        final old = await raw();
+        final created = await old.rawQuery(carrierSchema);
+        try {
+          for (final table in created.where((row) => row['type'] == 'table')) {
+            await old.execute('DROP TABLE ${table['name']}');
+          }
+          await old.execute('INSERT INTO commander (id, fid) VALUES (7, ?)', [
+            'F1',
+          ]);
+          await old.insert('journal_read', cursor);
+          await old.execute('PRAGMA user_version = 8');
+        } finally {
+          await old.close();
+        }
+
+        await visited.resSightings();
+        await visited.close();
+        final upgraded = await raw();
+        try {
+          expect(await upgraded.rawQuery('PRAGMA user_version'), [
+            {'user_version': 9},
+          ]);
+          expect(await upgraded.rawQuery(carrierSchema), created);
+          expect(
+            await upgraded.query('journal_read', columns: cursor.keys.toList()),
+            [cursor],
+          );
+        } finally {
+          await upgraded.close();
+        }
+
+        visited.importerVersion = 2;
+        await visited.importJournals(journal);
+        expect((await visited.fleetCarrier('F1'))?.modulePackSpace, 5);
+        expect(await readBy(), 2);
+      },
+    );
+
     test('a new galaxy.db looks like one upgraded from version 7', () async {
       Future<Map<String, Set<String>>> columns(final Database db) async => {
         for (final t in await db.rawQuery(
@@ -253,8 +314,18 @@ void main() {
       await visited.close();
       final fresh = await raw();
       final created = await columns(fresh);
-      // Back to version 7: what version 8 adds, gone again.
-      await fresh.execute('DROP TABLE res');
+      // Reproduce the version 7 schema.
+      for (final table in [
+        'res',
+        'fleet_carrier_order',
+        'fleet_carrier_observation',
+        'fleet_carrier_move',
+        'fleet_carrier_history',
+        'fleet_carrier_frontier',
+        'fleet_carrier',
+      ]) {
+        await fresh.execute('DROP TABLE $table');
+      }
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
       await fresh.execute(
         'ALTER TABLE journal_read DROP COLUMN importer_version',
@@ -273,7 +344,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          8,
+          9,
         );
       } finally {
         await upgraded.close();

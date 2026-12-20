@@ -119,22 +119,25 @@ class CompanionApi {
   Future<CapiAnswer> get(
     final CapiEndpoint endpoint, {
     final Duration? maxAge,
+    final bool networkOnly = false,
   }) {
     final url = _url(endpoint);
-    return _inFlight[url] ??= _get(endpoint, url, maxAge).whenComplete(() {
-      _inFlight.remove(url);
-    });
+    return _inFlight[url] ??= _get(endpoint, url, maxAge, networkOnly)
+        .whenComplete(() {
+          _inFlight.remove(url);
+        });
   }
 
   Future<CapiAnswer> _get(
     final CapiEndpoint endpoint,
     final String url,
     final Duration? maxAge,
+    final bool networkOnly,
   ) async {
     if (!ExternalAccess.allowed) {
       return (outcome: CapiOutcome.unavailable, json: null, at: null);
     }
-    if (endpoint.cached) {
+    if (endpoint.cached && !networkOnly) {
       final cached = await _store.readEntry(
         url,
         maxAge: maxAge ?? endpoint.maxAge,
@@ -147,7 +150,7 @@ class CompanionApi {
     // asked again, Frontier would say the same.
     final refused = await _store.refusal(
       url,
-      maxAge: maxAge ?? endpoint.maxAge,
+      maxAge: networkOnly ? Duration.zero : maxAge ?? endpoint.maxAge,
     );
     if (refused != null) {
       return (outcome: _refusalOutcome(refused), json: null, at: null);
@@ -157,6 +160,9 @@ class CompanionApi {
     }
     final last = _askedAt[url];
     if (last != null && DateTime.now().difference(last) < minGap) {
+      if (networkOnly) {
+        return (outcome: CapiOutcome.unavailable, json: null, at: null);
+      }
       const any = Duration(days: 36500);
       final kept = endpoint.cached
           ? await _store.readEntry(url, maxAge: any)
@@ -201,7 +207,7 @@ class CompanionApi {
         } on FormatException {
           return (outcome: CapiOutcome.unavailable, json: null, at: null);
         }
-        if (endpoint.cached && json is Map<String, Object?>) {
+        if (endpoint.cached && !networkOnly && json is Map<String, Object?>) {
           await _store.write(url, json);
         }
         return (outcome: CapiOutcome.ok, json: json, at: DateTime.now());

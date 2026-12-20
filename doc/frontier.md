@@ -85,7 +85,7 @@ file.
 | Endpoint | For | Code |
 |---|---|---|
 | `auth.frontierstore.net` `/auth`, `/token`, `/me` | login, refresh, who is logged in | `lib/frontier/frontier_oauth.dart`, `lib/frontier/frontier_auth.dart` |
-| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier` (15 min), `/communitygoals` (30 min), `/market` | profile, carrier, goals - cached for the time given; the market of the station docked at, not cached | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart` |
+| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier`, `/communitygoals` (30 min), `/market` | profile and goals cached for their given times, the market of the docked station, and the optional Carrier baseline in `galaxy.db` | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart`, `lib/carrier/fleet_carrier_service.dart` |
 | `ed-server-status.orerve.net` | server status | `lib/ed_server_status/ed_server_status.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/galnet_article` | Galnet news (cached 15 min) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 | `hosting.zaonce.net/elite-dangerous/galnet/<image>.png` | the image of a Galnet article (`field_galnet_image`): fetched when first shown, then kept for good | `lib/network/remote_images.dart`, `lib/news/news.dart` |
@@ -114,13 +114,13 @@ challenge `S256`) and no client secret; scopes `auth capi`.
 *Community notes.* The CAPI is slow and limited; ask an endpoint only when
 something changed (e.g. the market after docking) and not more than needed.
 
-- Every answer but the market's is cached (`FrontierCache`), "nothing
-  there" (204, 404) and "no game account" (422) as well, for the age of the
-  endpoint; no endpoint is asked at Frontier again within a minute
-  (`CompanionApi.minGap`: within it the cache answers, however old), and
-  one asked again while a request to it is under way waits for its answer; the market - only of use while docked there - is
-  asked 5 s after a live docking, and not cached; everything else every 30 minutes (`CapiService`, the only periodic
-  refresh); nothing while the journal is replayed.
+- Profile and community goals use `FrontierCache`, including responses confirming they are absent. They are refreshed periodically every 30 minutes. The market is requested five seconds after live docking. Requests to an endpoint are spaced at least a minute apart (`CompanionApi.minGap`). Requests already in flight are shared.
+- An explicit refresh in Carrier requests the signed-in commander's `/fleetcarrier` snapshot from Frontier. EDNA retains cargo, orders, fuel and other observed values alongside the journal in `galaxy.db`. The journal supplies carrier identity, docking permissions, reserves, crew and service tariffs.
+- The refresh status and cooldown are read from the server locally. Showing or counting down the cooldown does not contact Frontier.
+- The journal records commodity orders and cancellations from `CarrierTradeOrder` and fills from the commander's trades. Opening the carrier market or Bartender gives a new order observation through the matching `Market.json` or `FCMaterials.json`. The latter lists offers. The complete carrier locker is available from the manual Frontier refresh.
+- Black market orders stay recorded while the service is inactive. Carrier Market shows them when the journal reports the service is active.
+- Carrier Cargo starts with `CarrierStats` and applies the player's cargo movements, service installation changes and changes to purchase orders with a known outstanding quantity. Service sizes are verified against the journal's `SpaceUsage.Crew` readings. The space in a filled order becomes used cargo space. When the last ship or module pack of its type is removed, EDNA can release the last reported space for that type. Pack purchases and restocks are reflected by the next `CarrierStats` reading.
+- Carrier History reads journal events in pages. Service tariffs come from the individual rates in `CarrierStats` and `CarrierFinance`. A tariff change appears in History with the rate reported by the journal. The journal's scheduled scrap time clears an expired carrier and its local data when the player has not cancelled decommissioning.
 - The host is the one of the game the journal reports (`capiHostFor`, from
   `gameversion` of `Fileheader` and `LoadGame`): Legacy (before 4.0) and beta
   players are asked for at their own host.
@@ -129,7 +129,7 @@ something changed (e.g. the market after docking) and not more than needed.
 
 Explore recognises a ride on the commander's Fleet Carrier locally. A live `CarrierLocation` must match both the carrier and destination of a pending `CarrierJumpRequest` within 15 seconds of its scheduled departure. The last docking must still be on that carrier, including when walking on its concourse. For an on-foot login with no station information, EDNA infers boarding if the system address and parent star ID match the carrier's reported orbit. `CarrierJump` ends the display on arrival. The server clears a missing arrival after three minutes.
 
-The depot comes from `CarrierStats` and `CarrierDepositFuel`. The current ship's personal inventory comes from `Cargo` and the matching `Cargo.json`. The journal gives total carrier cargo and individual transfers and trades. These provide a lower bound (≥) for Tritium in the hold, which is discarded when a subsequent cargo total disagrees. A cached CAPI manifest for that same carrier can fill the gap when the journal movements reconcile it with the latest total and agree on the amount of Tritium. The jump triggers no CAPI requests and works without a Frontier login.
+The depot comes from `CarrierStats`, `CarrierDepositFuel`, or the last accepted Frontier baseline. Personal ship inventory comes from `Cargo` and the matching `Cargo.json`. The primary Journal importer preserves signed Carrier transfers and own trades. The Carrier page flags a negative inventory entry or a difference from the journal's independently reported total. Carrier, Colonisation and the jump view read the same stored inventory. The jump may use an independently observed Tritium minimum when the inventory is incomplete. It works offline and never triggers a CAPI request.
 
 Fuel estimates follow the [New Pilots Initiative calculator](https://newp.io/fc-calculator). Each jump costs an estimated `5 + ceil(distance in ly × (25000 + occupied capacity + depot tons) / 200000)` tons. The distance comes from matching the destination address in the route or local galaxy database. With no coordinates the display labels an assumed jump up to the carrier's limit and available depot fuel.
 

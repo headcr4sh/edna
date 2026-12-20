@@ -21,32 +21,19 @@ const Map<String, String> deColonisation = {
       'Was dieser Markt von dem verkauft, was {site} noch braucht.',
   'the construction site': 'die Baustelle',
   '{need} t needed': '{need} t benötigt',
-  '{stock} t': '{stock} t',
   'Construction site': 'Baustelle',
   '{tons} t still needed': 'noch {tons} t benötigt',
-  '{tons} t of it in the hold': 'davon {tons} t im Frachtraum',
+  '{count} of it in the hold': 'davon {count} im Frachtraum',
   '1 more trip': 'noch 1 Fahrt',
   '{n} more trips': 'noch {n} Fahrten',
   'You delivered {tons} t': 'Du hast {tons} t geliefert',
   'As of {time}': 'Stand {time}',
   '{done} of {all} commodities delivered in full':
       '{done} von {all} Waren vollständig geliefert',
-  '{tons} t aboard': '{tons} t an Bord',
-  '{tons} t on the carrier': '{tons} t auf dem Flottenträger',
+  '{count} aboard': '{count} an Bord',
+  '{count} on the carrier': '{count} auf dem Flottenträger',
   '{tons} t to buy': 'noch {tons} t zu kaufen',
   'nothing to buy': 'nichts mehr zu kaufen',
-  'Log in at Frontier (settings) to count what your fleet carrier holds as '
-          'well.':
-      'Melde dich (in den Einstellungen) bei Frontier an, um auch zu zählen, '
-      'was dein Flottenträger geladen hat.',
-  'What your fleet carrier holds is not counted: the '
-          'Frontier Companion API does not answer.':
-      'Was dein Flottenträger geladen hat, wird nicht mitgezählt: Die '
-      'Frontier Companion API antwortet nicht.',
-  'What your fleet carrier holds is not counted: Frontier '
-          'did not tell it.':
-      'Was dein Flottenträger geladen hat, wird nicht mitgezählt: Frontier '
-      'hat es nicht mitgeteilt.',
   '{left} t missing of {all} t': '{left} t fehlen von {all} t',
   'Pays {credits} per ton': 'Zahlt {credits} pro Tonne',
   'Remove this site': 'Diese Baustelle entfernen',

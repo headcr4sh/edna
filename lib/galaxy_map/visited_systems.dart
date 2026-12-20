@@ -4,6 +4,11 @@ import 'dart:isolate' show Isolate, ReceivePort, SendPort;
 import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder, Uint32List;
 
+import 'package:edna/carrier/carrier_orders.dart';
+import 'package:edna/carrier/carrier_tracker.dart' show CarrierTracker;
+import 'package:edna/carrier/fleet_carrier_snapshot.dart';
+import 'package:edna/carrier/fleet_carrier_store.dart';
+import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/catalogue_gzip.dart' show GzipPoint;
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
@@ -17,6 +22,9 @@ import 'package:edna/mining/res_sightings.dart'
     show ResSighting, ResSightingTracker;
 import 'package:edna/mining/res_store.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
+import 'package:edna/player_journal/companion_file.dart';
+import 'package:edna/player_journal/companion_files.dart';
+import 'package:edna/player_journal/event_record/player_journal_event_record.dart';
 import 'package:edna/player_journal/journal_log_file.dart';
 import 'package:edna/player_journal/telepresence.dart';
 import 'package:edna/system_map/body_store.dart';
@@ -309,6 +317,7 @@ class VisitedSystems {
     }
 
     var resKept = false;
+    final companions = CompanionFiles(directory);
     try {
       final stored = (await db.rawQuery(
         'SELECT j.*, c.fid '
@@ -355,6 +364,14 @@ class VisitedSystems {
           ? [active]
           : await journalLogFiles(playerJournalPath: directory);
       final fleets = await _loadFleets(db, journals, cursor, offset);
+      var resetCarrier = row == null;
+      final carriers = resetCarrier
+          ? <String, FleetCarrierJournal>{}
+          : await FleetCarrierStore.load(db);
+      final marketReads = _CarrierMarketReads(
+        companions,
+        resetCarrier ? await FleetCarrierStore.observations(db) : {},
+      );
       final files = journals
           .skipWhile((file) => cursor != null && file.compareTo(cursor) < 0)
           .toList();
@@ -410,6 +427,8 @@ class VisitedSystems {
         final read = await _readJournal(
           file.file,
           fleets: fleets,
+          carriers: carriers,
+          marketReads: marketReads,
           from: from,
           knownEnd: end,
           onBytes: pending ? report : null,
@@ -427,6 +446,7 @@ class VisitedSystems {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
           final (count, cells, scans) = await writeFile((txn) async {
+            if (resetCarrier) FleetCarrierStore.resetJournal(txn);
             final commanders = <String, int>{};
             for (final entry in read.commanders.entries) {
               final rows = await txn.query(
@@ -474,6 +494,9 @@ class VisitedSystems {
                 [commanders[fid], jsonEncode(fleets[fid]!.toJson())],
               );
             }
+            for (final fid in read.carriers) {
+              FleetCarrierStore.write(txn, commanders[fid]!, carriers[fid]!);
+            }
             final current = commanders[read.fid];
             txn.execute(
               'INSERT OR REPLACE INTO journal_read '
@@ -497,6 +520,10 @@ class VisitedSystems {
             final count = results.fold<int>(0, (sum, count) => sum + count);
             return (count, changedCells, changedScans);
           });
+          resetCarrier = false;
+          for (final fid in read.carriers) {
+            carriers[fid]!.clearWritten();
+          }
           added += count;
           cellChanges.publish(cells);
           cellChanges.publishScans(scans);
@@ -521,16 +548,91 @@ class VisitedSystems {
             'WHERE id = 1',
             [DateTime.now().millisecondsSinceEpoch],
           );
+          await FleetCarrierStore.purgeDecommissioned(txn);
           await txn.flush();
         });
       }
     } on Object catch (error) {
       debugPrint('E.D.N.A. galaxy: the journal cannot be imported: $error');
     } finally {
+      companions.dispose();
       startup?.close();
     }
     if (resKept) resChanges.value++;
     return added;
+  }
+
+  Future<FleetCarrierSnapshot?> fleetCarrier(final String fid) async {
+    FleetCarrierSnapshot? state;
+    await _queued(() async {
+      final db = await _database();
+      if (db != null) {
+        state = await FleetCarrierStore.read(db, fid);
+        final expiry = state?.carrier.decommission;
+        if (expiry != null && !expiry.isAfter(DateTime.now())) {
+          await db.transaction((transaction) async {
+            final txn = JournalWriter.live(transaction);
+            await FleetCarrierStore.purgeDecommissioned(txn, fid: fid);
+            await txn.flush();
+          });
+          state = null;
+        }
+      }
+      return 0;
+    });
+    return state;
+  }
+
+  Future<Map<String, Object?>?> carrierHistory(
+    String fid,
+    int market,
+    Map<String, Object?> filter,
+  ) async {
+    Map<String, Object?>? page;
+    await _queued(() async {
+      final db = await _database();
+      if (db != null) {
+        page = await FleetCarrierStore.readHistory(db, fid, market, filter);
+      }
+      return 0;
+    });
+    return page;
+  }
+
+  Future<(int, int?, int?, int?)?> fleetCarrierRevision(
+    final String fid,
+  ) async {
+    final db = await _database();
+    return db == null ? null : FleetCarrierStore.revision(db, fid);
+  }
+
+  /// The online refresh shares the journal writer queue, so no projection is
+  /// based on a snapshot which changed mid-import.
+  Future<bool> storeFrontierCarrier(
+    final String fid,
+    final (int, int?, int?, int?) expected,
+    final CapiCarrier carrier,
+    final Map<String, Object?> details,
+    final DateTime at,
+  ) async {
+    var changed = false;
+    await _queued(() async {
+      final db = await _database();
+      if (db != null) {
+        changed = await db.transaction(
+          (txn) => FleetCarrierStore.replaceFrontier(
+            txn,
+            fid,
+            expected,
+            carrier,
+            details,
+            at,
+          ),
+        );
+      }
+      return 0;
+    });
+    return changed;
   }
 
   static Future<Set<int>> _storeScans(
@@ -1097,7 +1199,7 @@ class VisitedSystems {
       return _db = await factory.openDatabase(
         file.path,
         options: OpenDatabaseOptions(
-          version: 8,
+          version: 9,
           onConfigure: (db) async {
             await db.execute('PRAGMA busy_timeout = 10000');
             await db.rawQuery('PRAGMA journal_mode = WAL');
@@ -1134,6 +1236,7 @@ class VisitedSystems {
                 'ALTER TABLE journal_read ADD COLUMN full_read_at INTEGER',
               );
             }
+            if (from < 9) await FleetCarrierStore.create(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1175,6 +1278,12 @@ class VisitedSystems {
       'spansh_catalogue',
       'spansh_resume',
       'galaxy_fleet',
+      'fleet_carrier_order',
+      'fleet_carrier_observation',
+      'fleet_carrier_move',
+      'fleet_carrier_history',
+      'fleet_carrier_frontier',
+      'fleet_carrier',
       'res',
       'commander_organism',
       'body_organism',
@@ -1235,6 +1344,7 @@ class VisitedSystems {
     await BodyStore.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
+    await FleetCarrierStore.create(db);
     await _createSpanshTables(db);
   }
 
@@ -1369,6 +1479,7 @@ final _journalLine = RegExp(
   '${_eventPattern({
     ..._fleetEvents,
     ..._arrivals,
+    ...CarrierTracker.events,
     ...storedScanEvents,
     'StartJump',
     'FSDTarget',
@@ -1376,6 +1487,55 @@ final _journalLine = RegExp(
   }).pattern}'
   r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
 );
+
+final class _CarrierMarketReads {
+  _CarrierMarketReads(this.files, this.observations);
+
+  final CompanionFiles files;
+  final Map<CarrierObservation, CarrierOrderChange> observations;
+  final _latest = <CompanionFile, Map<String, dynamic>?>{};
+
+  Future<void> read(
+    FleetCarrierJournal journal,
+    Map<String, dynamic> event,
+    int market,
+  ) async {
+    final timestamp = DateTime.tryParse('${event['timestamp']}')?.toUtc();
+    if (timestamp == null) return;
+    final bartender = event['event'] == 'FCMaterials';
+    final board = bartender ? CarrierMarket.bartender : CarrierMarket.commodity;
+    final key = (market, board, timestamp);
+    var change =
+        observations[key] ??
+        CarrierOrderChange.fromCompanion(board, event['Items']);
+    if (change == null) {
+      final file = bartender ? CompanionFile.fcMaterials : CompanionFile.market;
+      if (!_latest.containsKey(file)) _latest[file] = await files.read(file);
+      var json = _latest[file];
+      bool matches(Map<String, dynamic>? value) =>
+          value?['MarketID'] == market &&
+          DateTime.tryParse('${value?['timestamp']}')?.toUtc() == timestamp &&
+          value?['Items'] is List;
+      if (!matches(json) &&
+          DateTime.now().toUtc().difference(timestamp) < files.liveWindow) {
+        final record = PlayerJournalEventRecord.fromJson(event);
+        await files.attach(record);
+        json = record.companion;
+        if (matches(json)) _latest[file] = json;
+      }
+      if (matches(json)) {
+        change = CarrierOrderChange.fromCompanion(board, json!['Items']);
+      }
+    }
+    if (change == null) return;
+    if (!observations.containsKey(key)) {
+      observations[key] = change;
+      journal.observations.add((market, timestamp, change));
+    }
+    journal.orders.add((market, timestamp, change));
+    journal.tracker.observeMarket(change);
+  }
+}
 
 /// Processes only complete lines after [from]. The commander carries over
 /// to the next part of the same session until the journal identifies another.
@@ -1386,6 +1546,7 @@ Future<
     List<_Visit> visits,
     List<_Scan> scans,
     Set<String> fleets,
+    Set<String> carriers,
     int end,
     String? fid,
     int? scanAddress,
@@ -1400,6 +1561,8 @@ _readJournal(
   required String? fid,
   required bool telepresence,
   required Map<String, FleetManifest> fleets,
+  Map<String, FleetCarrierJournal>? carriers,
+  _CarrierMarketReads? marketReads,
   bool fleetOnly = false,
   int? scanAddress,
   ResKind? resDrop,
@@ -1415,12 +1578,14 @@ _readJournal(
   final visits = <_Visit>[];
   final scans = <_Scan>[];
   final updated = <String>{};
+  final carrierUpdates = <String>{};
   final relevant = fleetOnly ? _fleetLine : _journalLine;
   try {
     final last = knownEnd ?? await file.length();
     final limit = until == null ? last : math.min(last, until);
     var end = from;
     if (limit > from) {
+      Future<void>? pendingMarket;
       void readLine(String line) {
         final Object? json;
         try {
@@ -1465,6 +1630,22 @@ _readJournal(
           updated.add(commander);
         }
         if (fleetOnly) return;
+        if (carriers != null &&
+            commander != null &&
+            CarrierTracker.events.contains(event)) {
+          final carrier = carriers.putIfAbsent(
+            commander,
+            FleetCarrierJournal.new,
+          );
+          carrier.apply(json);
+          carrierUpdates.add(commander);
+          final market = carrier.tracker.state.id;
+          if ((event == 'Market' || event == 'FCMaterials') &&
+              market != null &&
+              json['MarketID'] == market) {
+            pendingMarket = marketReads?.read(carrier, json, market);
+          }
+        }
         // Older scans omitted SystemAddress. Only a confirmed arrival can
         // supply it. Neither a jump target nor a remote scan moves the ship.
         if (_arrivals.contains(event)) {
@@ -1552,10 +1733,19 @@ _readJournal(
             final cr = line.indexOf('\r');
             if (cr >= 0 && cr < line.length - 1) {
               for (final record in LineSplitter.split(line)) {
-                if (relevant.hasMatch(record)) readLine(record);
+                if (!relevant.hasMatch(record)) continue;
+                readLine(record);
+                if (pendingMarket case final Future<void> read) {
+                  pendingMarket = null;
+                  await read;
+                }
               }
             } else {
               readLine(line);
+              if (pendingMarket case final Future<void> read) {
+                pendingMarket = null;
+                await read;
+              }
             }
           }
         }
@@ -1570,6 +1760,7 @@ _readJournal(
       visits: visits,
       scans: scans,
       fleets: updated,
+      carriers: carrierUpdates,
       end: end,
       fid: fid,
       scanAddress: scanAddress,

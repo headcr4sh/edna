@@ -53,9 +53,9 @@ class NearbyMarketsList extends StatelessWidget {
                     Expanded(
                       child: Text(
                         [
-                          '${formatCredits(m.price)}/t',
+                          formatCredits(m.price),
                           if (buying && m.supply != null)
-                            tr('{stock} t', {'stock': formatNumber(m.supply!)}),
+                            formatNumber(m.supply!),
                           m.station,
                           m.system,
                           tr('{ly} ly', {'ly': m.distanceLy.round()}),

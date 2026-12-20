@@ -83,7 +83,7 @@ class HudNavTile extends StatefulWidget {
   final String title;
   final String? subtitle;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   /// Drawn in the colour of danger, e.g. the emergency services.
   final bool alert;
@@ -119,12 +119,22 @@ class _HudNavTileState extends State<HudNavTile> {
   @override
   Widget build(final BuildContext context) {
     final accent = widget.alert ? EdnaTheme.danger : EdnaTheme.orange;
+    final enabled = widget.onTap != null;
     final selected = widget.selected;
-    final lit = (_hover || (_focused && FocusVisible.shown.value)) && !selected;
-    final fg = selected ? Colors.black : accent;
+    final lit =
+        enabled &&
+        (_hover || (_focused && FocusVisible.shown.value)) &&
+        !selected;
+    final fg = selected
+        ? Colors.black
+        : enabled
+        ? accent
+        : Theme.of(context).disabledColor;
     final sub = selected
         ? Colors.black.withValues(alpha: 0.7)
-        : EdnaTheme.label;
+        : enabled
+        ? EdnaTheme.label
+        : fg;
     const duration = Duration(milliseconds: 160);
     return HudStaggerIn(
       index: widget.index,
@@ -132,6 +142,7 @@ class _HudNavTileState extends State<HudNavTile> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
         child: Semantics(
           selected: selected,
+          enabled: enabled,
           button: true,
           child: InkWell(
             onTap: widget.onTap,
