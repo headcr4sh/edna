@@ -5,15 +5,17 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:edna/data/remote_data.dart' show RemoteData;
+import 'package:edna/exploration/hyperspace_leg.dart' show HyperspaceLeg;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/galaxy_map/galaxy_stars.dart' show GalaxyStars;
-import 'package:edna/galaxy_map/view/annotations.dart' show galaxyPlayerColor;
-import 'package:edna/l10n/tr.dart' show tr;
+import 'package:edna/galaxy_map/nav_route_service.dart' show NavRouteService;
+import 'package:edna/l10n/tr.dart' show tr, TrLocale;
 import 'package:edna/network/protocol.dart' show DataKind, Protocol;
 import 'package:edna/player_journal/status.dart' show GuiFocus;
-import 'package:edna/status/galaxy_map_page.dart' show GalaxyMapView;
-import 'package:edna/version.dart' show ednaVersion;
+import 'package:edna/status/galaxy_map_page.dart'
+    show GalaxyMapHud, GalaxyMapView;
 import 'package:edna/widgets/cobra_wireframe.dart' show CobraWireframe;
+import 'package:edna/window/overlay_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
@@ -33,6 +35,7 @@ class GameOverlay {
   ({Process process, int revision})? _worker;
   Future<void> _transition = Future.value();
   String? _state;
+  DateTime? _observedJumpStart;
 
   Process? get _activeProcess =>
       _worker?.revision == _revision ? _worker?.process : null;
@@ -40,7 +43,10 @@ class GameOverlay {
   void configure({
     required final bool enabled,
     required final GuiFocus focus,
+    final bool debug = false,
     final GalaxySystem? current,
+    final HyperspaceLeg? jump,
+    final bool inHyperspace = false,
   }) {
     if (!supported) return;
     if (enabled != _enabled) {
@@ -58,12 +64,21 @@ class GameOverlay {
         }),
       );
     }
+    if (!enabled || jump == null) {
+      _observedJumpStart = null;
+    } else if (inHyperspace) {
+      _observedJumpStart = jump.startedAt;
+    }
     if (!enabled) return;
+    final cockpit = focus == GuiFocus.noFocus;
+    // The FSD flag can disappear before the journal reports the arrival.
+    final flying = jump != null && jump.startedAt == _observedJumpStart;
     final state = jsonEncode([
       focus.name,
-      tr('E.D.N.A v{version} - OVERLAY TEST', {'version': ednaVersion}),
-      _focusLabel(focus),
-      if (focus == GuiFocus.rolePanel) current?.toJson(),
+      debug,
+      TrLocale.language,
+      if (cockpit || (debug && focus == GuiFocus.rolePanel)) current?.toJson(),
+      if (cockpit && flying) jump.toJson(),
     ]);
     if (state != _state) {
       _state = state;
@@ -89,12 +104,26 @@ class GameOverlay {
             .forEach((line) => debugPrint(line.trimRight())),
       );
       process.stdin.done.ignore();
+      final routes = NavRouteService.instance.route;
+      void sendRoute() {
+        if (identical(process, _activeProcess)) {
+          process.stdin.writeln(
+            jsonEncode({'navRoute': routes.value.toJson()}),
+          );
+        }
+      }
+
       unawaited(
         process.exitCode.then((_) {
+          routes.removeListener(sendRoute);
           if (identical(_worker?.process, process)) _worker = null;
         }),
       );
-      if (revision == _revision) process.stdin.writeln(_state);
+      if (revision == _revision) {
+        routes.addListener(sendRoute);
+        sendRoute();
+        process.stdin.writeln(_state);
+      }
     } on ProcessException catch (error) {
       debugPrint('Starting game overlay: $error');
     }
@@ -115,8 +144,8 @@ class GameOverlay {
     );
   }
 
-  // The helper requests only visible catalogue cells. The main instance uses
-  // its existing local database or paired server for the reads.
+  // The helper can read visible cells or resolve the destination of a jump.
+  // The main instance uses its existing local database or paired server.
   Future<void> _answerCatalogue(
     final Process process,
     final String line,
@@ -126,16 +155,22 @@ class GameOverlay {
       return;
     }
     final request = jsonDecode(line.substring(_cataloguePrefix.length));
-    if (request case [final int id, final List<Object?> cells]
-        when cells.length <= Protocol.galaxyCellBatchSize &&
-            cells.every((cell) => cell is int)) {
+    if (request case [final int id, final Map<String, Object?> query]) {
+      final valid = switch (query) {
+        {'cells': final List<Object?> cells} when query.length == 1 =>
+          cells.length <= Protocol.galaxyCellBatchSize &&
+              cells.every((cell) => cell is int),
+        {'addresses': [String _]} when query.length == 1 => true,
+        {'name': String _, 'unique': true} when query.length == 2 => true,
+        _ => false,
+      };
       Object? data;
-      try {
-        data = await RemoteData.instance.get(DataKind.galaxyStars, {
-          'cells': cells,
-        });
-      } on Object catch (error) {
-        debugPrint('Reading overlay galaxy cells: $error');
+      if (valid) {
+        try {
+          data = await RemoteData.instance.get(DataKind.galaxyStars, query);
+        } on Object catch (error) {
+          debugPrint('Reading overlay galaxy catalogue: $error');
+        }
       }
       if (identical(process, _activeProcess)) {
         process.stdin.writeln(jsonEncode({'id': id, 'catalogue': data}));
@@ -161,12 +196,13 @@ String _focusLabel(final GuiFocus focus) => switch (focus) {
   GuiFocus.codex => tr('Codex'),
 };
 
-const _cataloguePrefix = 'overlay-galaxy-cells ';
+const _cataloguePrefix = 'overlay-galaxy ';
 typedef _OverlayState = ({
-  String focus,
-  String caption,
-  String label,
+  GuiFocus focus,
+  bool debug,
+  String language,
   GalaxySystem? current,
+  HyperspaceLeg? jump,
 });
 
 /// The helper owns only a window. The parent supplies the current HUD state
@@ -177,15 +213,17 @@ void runGameOverlay() {
   final pending = <int, Completer<Object?>>{};
   final catalogue = GalaxyStars(
     data: RemoteData(persist: false)
-      ..remote = (kind, query) async {
+      ..remote = (_, query) async {
         final id = requestId++;
         final answer = pending[id] = Completer<Object?>();
-        stdout.writeln('$_cataloguePrefix${jsonEncode([id, query['cells']])}');
+        stdout.writeln('$_cataloguePrefix${jsonEncode([id, query])}');
         return answer.future;
       },
   );
   stdin.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
     switch (jsonDecode(line)) {
+      case {'navRoute': final Object? snapshot}:
+        NavRouteService.instance.applySnapshot(snapshot);
       case {'id': final int id, 'catalogue': final Object data}:
         pending.remove(id)?.complete(data);
       case {'id': final int id, 'catalogue': null}:
@@ -194,15 +232,16 @@ void runGameOverlay() {
             ?.completeError(StateError('Galaxy catalogue unavailable'));
       case [
         final String focus,
-        final String caption,
-        final String label,
+        final bool debug,
+        final String language,
         ...final rest,
       ]:
         state.value = (
-          focus: focus,
-          caption: caption,
-          label: label,
+          focus: GuiFocus.values.byName(focus),
+          debug: debug,
+          language: language,
           current: GalaxySystem.tryFromJson(rest.firstOrNull),
+          jump: HyperspaceLeg.tryFromJson(rest.length > 1 ? rest[1] : null),
         );
     }
   }, onDone: () => exit(0));
@@ -215,9 +254,11 @@ void runGameOverlay() {
         child: _OverlayPresentation(
           child: ValueListenableBuilder(
             valueListenable: state,
-            builder: (context, value, _) => value == null
-                ? const SizedBox.expand()
-                : _OverlayHud(state: value, catalogue: catalogue),
+            builder: (context, value, _) {
+              if (value == null) return const SizedBox.expand();
+              TrLocale.language = value.language;
+              return _OverlayHud(state: value, catalogue: catalogue);
+            },
           ),
         ),
       ),
@@ -234,47 +275,64 @@ class _OverlayHud extends StatelessWidget {
   @override
   Widget build(final BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final side = constraints.maxWidth / 5;
+      const gap = 2.0;
+      final panelHeight = math.max(0.0, constraints.maxHeight - 2 * gap);
+      final side = math.min(constraints.maxWidth / 5, panelHeight);
       final top = (constraints.maxHeight - side) / 2;
-      final role = state.focus == GuiFocus.rolePanel.name;
+      final showPanels =
+          state.debug && state.focus == GuiFocus.rolePanel && side >= 56;
+      final jumpWidth = math.min(constraints.maxWidth / 4, panelHeight * 8 / 5);
+      final jump = state.jump;
       return Stack(
         children: [
-          const Positioned.fill(child: CustomPaint(painter: _OverlayCorners())),
           Align(
             alignment: Alignment.topCenter,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
+              padding: const EdgeInsets.only(top: gap),
               child: _OverlaySwitch(
-                child: _FocusView(
-                  key: ValueKey(state.focus),
-                  caption: state.caption,
-                  label: state.label,
-                ),
+                child: jump == null
+                    ? null
+                    : SizedBox(
+                        key: const ValueKey('hyperspace-overlay-map'),
+                        width: jumpWidth,
+                        height: jumpWidth * 5 / 8,
+                        child: OverlayPanel(
+                          child: GalaxyMapView(
+                            hud: GalaxyMapHud.hyperspace,
+                            current: state.current,
+                            jump: jump,
+                            catalogue: catalogue,
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),
           Positioned(
             top: top,
-            left: 0,
+            left: gap,
             width: side,
             height: side,
             child: _OverlaySwitch(
-              child: role
-                  ? const _RolePanel(atLeft: true, child: CobraWireframe())
+              child: showPanels
+                  ? OverlayPanel(
+                      title: tr('Cobra Test'),
+                      child: const SizedBox.expand(child: CobraWireframe()),
+                    )
                   : null,
             ),
           ),
           Positioned(
             top: top,
-            right: 0,
+            right: gap,
             width: side,
             height: side,
             child: _OverlaySwitch(
-              child: role
-                  ? _RolePanel(
-                      atLeft: false,
+              child: showPanels
+                  ? OverlayPanel(
+                      title: tr('Navigation'),
                       child: GalaxyMapView(
-                        hud: true,
+                        hud: GalaxyMapHud.orbit,
                         current: state.current,
                         catalogue: catalogue,
                       ),
@@ -282,6 +340,26 @@ class _OverlayHud extends StatelessWidget {
                   : null,
             ),
           ),
+          if (state.debug) ...[
+            const Positioned.fill(
+              child: CustomPaint(painter: _OverlayCorners()),
+            ),
+            Positioned(
+              left: 32,
+              right: 32,
+              bottom: 12,
+              child: Text(
+                tr('GUI Focus: {focus}', {'focus': _focusLabel(state.focus)}),
+                style: OverlayStyle.body.copyWith(
+                  color: OverlayStyle.cyan,
+                  shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
+                ),
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ],
       );
     },
@@ -301,94 +379,13 @@ class _OverlaySwitch extends StatelessWidget {
   );
 }
 
-class _RolePanel extends StatelessWidget {
-  const _RolePanel({required this.atLeft, required this.child});
-  final bool atLeft;
-  final Widget child;
-  static const _edge = BorderSide(color: galaxyPlayerColor, width: 2);
-
-  @override
-  Widget build(final BuildContext context) {
-    // The X11 Flutter host multiplies premultiplied alpha once more. Send the
-    // square root here to get 75% in the composited Role Panel background.
-    final alpha = Platform.isLinux ? math.sqrt(.75) : .75;
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xff080d12).withValues(alpha: alpha),
-      ),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border(
-            top: _edge,
-            bottom: _edge,
-            left: atLeft ? BorderSide.none : _edge,
-            right: atLeft ? _edge : BorderSide.none,
-          ),
-        ),
-        child: Theme(
-          data: theme.copyWith(
-            colorScheme: theme.colorScheme.copyWith(
-              primary: const Color(0xffff9700),
-            ),
-          ),
-          child: SizedBox.expand(child: child),
-        ),
-      ),
-    );
-  }
-}
-
-class _FocusView extends StatelessWidget {
-  const _FocusView({
-    required super.key,
-    required this.caption,
-    required this.label,
-  });
-
-  final String caption;
-  final String label;
-
-  @override
-  Widget build(final BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: Color(0xff291505),
-      border: Border(
-        left: BorderSide(color: Color(0xffd96900)),
-        bottom: BorderSide(color: Color(0xffd96900)),
-        right: BorderSide(color: Color(0xffd96900)),
-      ),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            caption,
-            style: const TextStyle(
-              color: Color(0xffff9700),
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.1,
-            ),
-          ),
-          Text(
-            label,
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class _OverlayCorners extends CustomPainter {
   const _OverlayCorners();
 
   @override
   void paint(final Canvas canvas, final Size size) {
+    const lineWidth = 2.0;
+    const inset = lineWidth + 1;
     final length = math.min(21.0, size.shortestSide / 2);
     final fill = Paint()..color = const Color(0xffff7700);
     for (final (x, y, dx, dy) in [
@@ -397,15 +394,17 @@ class _OverlayCorners extends CustomPainter {
       (0.0, size.height, 1, -1),
       (size.width, size.height, -1, -1),
     ]) {
-      final origin = Offset(x, y);
-      canvas.drawRect(
-        Rect.fromPoints(origin, Offset(x + dx * length, y + dy * 2)),
-        fill,
-      );
-      canvas.drawRect(
-        Rect.fromPoints(origin, Offset(x + dx * 2, y + dy * length)),
-        fill,
-      );
+      for (final (offset, arm) in [(0.0, length), (inset, length * .75)]) {
+        final origin = Offset(x + dx * offset, y + dy * offset);
+        canvas.drawRect(
+          Rect.fromPoints(origin, origin + Offset(dx * arm, dy * lineWidth)),
+          fill,
+        );
+        canvas.drawRect(
+          Rect.fromPoints(origin, origin + Offset(dx * lineWidth, dy * arm)),
+          fill,
+        );
+      }
     }
   }
 

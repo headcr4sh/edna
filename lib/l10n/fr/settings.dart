@@ -27,17 +27,22 @@ const Map<String, String> frSettings = {
   'Log in with Frontier': 'Se connecter avec Frontier',
   'Overlay': 'Superposition',
   'In-game HUD': 'HUD en jeu',
-  'Shows a test overlay on the Elite Dangerous window.':
-      'Affiche une superposition de test sur la fenêtre d’Elite Dangerous.',
+  'Shows a HUD over the Elite Dangerous window.':
+      'Affiche un HUD sur la fenêtre d’Elite Dangerous.',
   'Enable overlay': 'Activer la superposition',
+  'Experimental': 'Expérimental',
+  'Windows testing is pending. Linux testing is limited.':
+      'Les tests sous Windows restent à faire. Les tests sous Linux sont limités.',
+  'GUI Focus: {focus}': 'Focus de l’interface : {focus}',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Panneau interne',
   'Navigation panel': 'Panneau de navigation',
+  'Navigation': 'Navigation',
+  'Cobra Test': 'Test du Cobra',
   'Comms panel': 'Panneau de communications',
   'Role panel': 'Panneau de rôle',
   'Station services': 'Services de la station',
   'Detailed Surface Scanner': 'Scanner de surface détaillé',
-  'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Conversion des captures d’écran',
   'E.D.N.A. names converted screenshots using the capture date, time and '
           'body or system name. It skips files that already exist.':

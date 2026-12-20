@@ -33,6 +33,7 @@ const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appHudEffectsKey = 'app.hudEffects';
 const _appHudAmbientKey = 'app.hudAmbient';
 const _gameOverlayKey = 'window.gameOverlay';
+const _gameOverlayDebugKey = 'window.gameOverlayDebug';
 const _inputX52DisplayKey = 'input.x52Display';
 const _inputX52ColoursKey = 'input.x52Colours';
 const _inputX52BrightnessKey = 'input.x52Brightness';
@@ -462,13 +463,22 @@ class EdnaAppSettings with ChangeNotifier {
         );
   }
 
-  /// Whether this desktop shows the test HUD over Elite Dangerous.
+  /// Whether this desktop shows the HUD over Elite Dangerous.
   bool get gameOverlay =>
       _isInitialized && (_preferences.getBool(_gameOverlayKey) ?? false);
 
   set gameOverlay(final bool enabled) {
     if (!_isInitialized || enabled == gameOverlay) return;
     _save([_preferences.setBool(_gameOverlayKey, enabled)]);
+  }
+
+  /// Whether the overlay shows debug guides and test panels on this desktop.
+  bool get gameOverlayDebug =>
+      _isInitialized && (_preferences.getBool(_gameOverlayDebugKey) ?? false);
+
+  set gameOverlayDebug(final bool enabled) {
+    if (!_isInitialized || enabled == gameOverlayDebug) return;
+    _save([_preferences.setBool(_gameOverlayDebugKey, enabled)]);
   }
 
   /// Convert screenshots as the game reports them in the live journal.

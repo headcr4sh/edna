@@ -28,17 +28,22 @@ const Map<String, String> itSettings = {
   'Log in with Frontier': 'Accedi con Frontier',
   'Overlay': 'Overlay',
   'In-game HUD': 'HUD di gioco',
-  'Shows a test overlay on the Elite Dangerous window.':
-      'Mostra un overlay di prova sulla finestra di Elite Dangerous.',
+  'Shows a HUD over the Elite Dangerous window.':
+      'Mostra un HUD sopra la finestra di Elite Dangerous.',
   'Enable overlay': 'Attiva overlay',
+  'Experimental': 'Sperimentale',
+  'Windows testing is pending. Linux testing is limited.':
+      'Le prove su Windows sono ancora da fare. Le prove su Linux sono state limitate.',
+  'GUI Focus: {focus}': 'Focus dell’interfaccia: {focus}',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Internal panel',
   'Navigation panel': 'Navigation panel',
+  'Navigation': 'Navigation',
+  'Cobra Test': 'Test della Cobra',
   'Comms panel': 'Comms panel',
   'Role panel': 'Role panel',
   'Station services': 'Station services',
   'Detailed Surface Scanner': 'Detailed Surface Scanner',
-  'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Conversione delle schermate',
   'E.D.N.A. names converted screenshots using the capture date, time and '
           'body or system name. It skips files that already exist.':

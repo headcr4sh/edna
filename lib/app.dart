@@ -842,11 +842,23 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   final _gameOverlay = GameOverlay();
 
-  void _configureGameOverlay() => _gameOverlay.configure(
-    enabled: !_quitting && EdnaAppSettings().gameOverlay,
-    focus: PlayerJournal().status.guiFocus,
-    current: _sessionStorage.currentGalaxySystem,
-  );
+  void _configureGameOverlay() {
+    final settings = EdnaAppSettings();
+    final status = PlayerJournal().status;
+    final jump = _sessionStorage.hyperspaceJump;
+    final showFlight =
+        _sessionStorage.isGameRunning &&
+        !_sessionStorage.isLoading &&
+        !status.telepresenceMulticrew;
+    _gameOverlay.configure(
+      enabled: !_quitting && settings.gameOverlay,
+      debug: settings.gameOverlayDebug,
+      focus: status.guiFocus,
+      current: _sessionStorage.currentGalaxySystem,
+      jump: showFlight && jump?.carrier == null ? jump : null,
+      inHyperspace: status.inHyperspace,
+    );
+  }
 
   @override
   void initState() {

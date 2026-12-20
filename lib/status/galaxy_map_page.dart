@@ -12,10 +12,12 @@ import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/flight_history.dart';
+import 'package:edna/galaxy_map/galactic_centre.dart' show galacticCentre;
 import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/galaxy_map/nav_route_service.dart';
 import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
@@ -60,7 +62,6 @@ class GalaxyMapPage extends StatelessWidget {
             ? session.hyperspaceJump
             : null,
         commander: session.cmdr?.fid,
-        route: session.navRoute,
         bookmarks: session.bookmarks,
         fleet: session.fleetLocations,
         carrierJump: session.carrier.jump,
@@ -70,6 +71,9 @@ class GalaxyMapPage extends StatelessWidget {
   }
 }
 
+/// Camera behaviour for passive galaxy maps in the game overlay.
+enum GalaxyMapHud { orbit, hyperspace }
+
 /// The journal supplies the initial viewpoint and the live route.
 class GalaxyMapView extends StatefulWidget {
   const GalaxyMapView({
@@ -77,13 +81,12 @@ class GalaxyMapView extends StatefulWidget {
     this.current,
     this.jump,
     this.commander,
-    this.route = const NavRoute(),
     this.bookmarks = const [],
     this.fleet = const [],
     this.carrierJump,
     this.colonies = false,
     this.catalogue,
-    this.hud = false,
+    this.hud,
     this.now,
     this.surface = GalaxySurface.new,
   });
@@ -91,7 +94,6 @@ class GalaxyMapView extends StatefulWidget {
   final GalaxySystem? current;
   final HyperspaceLeg? jump;
   final String? commander;
-  final NavRoute route;
   final List<Bookmark> bookmarks;
   final List<FleetLocation> fleet;
   final CarrierJumpPlan? carrierJump;
@@ -100,8 +102,8 @@ class GalaxyMapView extends StatefulWidget {
   final bool colonies;
   final GalaxyStars? catalogue;
 
-  /// A passive HUD view that follows the selected current system and turns like the E key.
-  final bool hud;
+  /// A passive HUD view without the interactive map controls.
+  final GalaxyMapHud? hud;
   final DateTime Function()? now;
   final Widget Function({
     required GalaxyFrame frame,
@@ -117,6 +119,7 @@ enum _MapPanel { layers, selection, options }
 
 class _GalaxyMapViewState extends State<GalaxyMapView>
     with TickerProviderStateMixin {
+  final _route = NavRouteService.instance.route;
   late final _catalogue = widget.catalogue ?? GalaxyStars();
   OrbitCamera? _orbit;
   OrbitCamera get _camera => _orbit!;
@@ -146,9 +149,13 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   (DateTime, String, String?, GalaxyPoint)? _jumpKey;
   GalaxyJump? _jump;
   Ticker? _jumpTicker;
+  NavRoute? _jumpRoute;
+  NavRoute get _displayedRoute => _jumpRoute ?? _route.value;
+  bool _hyperspaceCameraInitialized = false;
   Ticker? _hudOrbit;
   double _hudOrbitSeconds = 0;
   double _nextHudRetry = 0;
+  bool get _isHud => widget.hud != null;
   DateTime get _now => widget.now?.call() ?? DateTime.now();
   Set<String> get _bookmarkAddresses => {
     for (final bookmark in widget.bookmarks) bookmark.systemAddress,
@@ -212,17 +219,25 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       );
       _saveView();
     }
-    if (widget.hud) {
-      _selectHudCurrent();
-      _hudOrbit = createTicker((elapsed) {
-        final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-        _camera.rotate(
-          (_hudOrbitSeconds - seconds) * galaxyKeyboardTurnRate / 4,
-          0,
-        );
-        _hudOrbitSeconds = seconds;
-        _cameraChanged();
-      })..start();
+    if (_isHud) {
+      _selected = current;
+      _camera.centerOn(
+        current == null ? _camera.focus : systemFocus(current.position),
+        animate: false,
+        follow: true,
+      );
+      if (widget.hud == GalaxyMapHud.orbit) {
+        _hudOrbit = createTicker((elapsed) {
+          final seconds =
+              elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+          _camera.rotate(
+            (_hudOrbitSeconds - seconds) * galaxyKeyboardTurnRate / 4,
+            0,
+          );
+          _hudOrbitSeconds = seconds;
+          _cameraChanged();
+        })..start();
+      }
     } else {
       _layers.lookForColonies(_camera.pose.focus);
     }
@@ -237,13 +252,14 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   @override
   void initState() {
     super.initState();
+    _route.addListener(_onRouteChanged);
     _cellSubscription = _catalogue.changes.listen(_onCellsChanged);
-    if (widget.hud) {
-      _layers.enabled = {};
+    _syncJump();
+    if (_isHud) {
+      _layers.enabled = {MapLayer.route};
       unawaited(_loadOverview());
       return;
     }
-    _syncJump();
     galaxyMapFocus.addListener(_focusRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusRequest());
     _visitSubscription = _catalogue.visits.listen((_) {
@@ -270,13 +286,13 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   @override
   void didUpdateWidget(final GalaxyMapView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.hud) {
-      if (widget.current?.position != oldWidget.current?.position ||
-          widget.current?.addressKey != oldWidget.current?.addressKey ||
-          widget.current?.name != oldWidget.current?.name) {
-        _selectHudCurrent();
-        _view = null;
-        _frame = null;
+    if (_isHud) {
+      final current = _selected = widget.current;
+      _syncJump();
+      if (current != null) {
+        final focus = _camera.focus;
+        _camera.updateFollow(systemFocus(_jump?.position ?? current.position));
+        if (_camera.focus != focus) _view = null;
       }
       return;
     }
@@ -319,24 +335,18 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     }
   }
 
-  void _selectHudCurrent() {
-    _selected = widget.current;
-    if (_selected case final current?) {
-      _camera.centerOn(
-        systemFocus(current.position),
-        animate: false,
-        follow: true,
-      );
-    }
-  }
-
   void _stopJump() {
     _jumpTicker?.dispose();
     _jumpTicker = null;
     _jump?.dispose();
     _jump = null;
     _jumpKey = null;
+    _jumpRoute = null;
   }
+
+  void _onRouteChanged() => setState(() {
+    if (widget.jump != null) _syncJump();
+  });
 
   void _syncJump() {
     final leg = widget.jump;
@@ -353,6 +363,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _stopJump();
       _jumpKey = key;
     }
+    _rememberJumpRoute(leg, origin);
     if (_jump != null) return;
 
     void start(GalaxySystem target) {
@@ -360,14 +371,18 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       final jump = _jump = GalaxyJump(origin, target, elapsed);
       _jumpTicker = createTicker((sinceStart) {
         jump.value = elapsed + sinceStart;
-        if (_camera.following) _camera.updateFollow(systemFocus(jump.position));
+        final focus = _camera.focus;
+        _camera.updateFollow(systemFocus(jump.position));
+        if (widget.hud == GalaxyMapHud.hyperspace && _camera.focus != focus) {
+          _cameraChanged();
+        }
       })..start();
     }
 
     // NavRoute may also arrive after StartJump. Prefer it to a pending lookup.
     final target =
         leg.itinerary.firstOrNull?.galaxySystem ??
-        widget.route.stops
+        _route.value.stops
             .where(
               (s) =>
                   s.hasPosition &&
@@ -399,6 +414,33 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
             );
           },
         ),
+      );
+    }
+  }
+
+  void _rememberJumpRoute(final HyperspaceLeg leg, final GalaxySystem origin) {
+    if (_jumpRoute != null) return;
+
+    // NavRouteClear can arrive while the final plotted jump is still flying.
+    // Keep the route lines until the active leg ends.
+    final liveRoute = _route.value;
+    if (!liveRoute.isEmpty &&
+        _remainingRoute(liveRoute).any((point) => point != origin.position)) {
+      _jumpRoute = liveRoute;
+    } else if (leg.itinerary.any((stop) => stop.hasPosition)) {
+      // The map can open after the game has already cleared the route.
+      _jumpRoute = NavRoute(
+        stops: [
+          RouteStop(
+            system: origin.name,
+            address: origin.address,
+            x: origin.x,
+            y: origin.y,
+            z: origin.z,
+            starClass: origin.starClass,
+          ),
+          ...leg.itinerary,
+        ],
       );
     }
   }
@@ -637,6 +679,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
 
   @override
   void dispose() {
+    _route.removeListener(_onRouteChanged);
     _hudOrbit?.dispose();
     _stopJump();
     galaxyMapFocus.removeListener(_focusRequest);
@@ -708,7 +751,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _wanted = ids;
       _refreshPending = true;
     }
-    if (widget.hud && _readFailed && _seconds < _nextHudRetry) return;
+    if (_isHud && _readFailed && _seconds < _nextHudRetry) return;
     if (!_loading && (_refreshPending || _readFailed)) unawaited(_loadCells());
   }
 
@@ -904,21 +947,40 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     _select(star, center: center);
   }
 
-  void _fitRoute(final Size size, final List<GalaxyPoint> points) {
+  void _fitRoute(
+    final Size size,
+    final List<GalaxyPoint> points, {
+    final bool faceGalacticCentre = true,
+  }) {
     // Keep the route away from the search field and the camera controls.
     final edge = math.min(24.0, size.shortestSide / 8);
     final area = Rect.fromLTRB(
       edge,
-      math.min(64.0, size.height / 4),
-      size.width - math.min(72.0, size.width / 4),
+      _isHud ? edge : math.min(64.0, size.height / 4),
+      size.width - (_isHud ? edge : math.min(72.0, size.width / 4)),
       size.height - edge,
     );
     _camera.fitRoute(
       size,
       area,
       points,
-      animate: !MediaQuery.disableAnimationsOf(context),
+      lookTowards: faceGalacticCentre ? galacticCentre.position : null,
+      animate: !_isHud && !MediaQuery.disableAnimationsOf(context),
     );
+  }
+
+  List<GalaxyPoint> _remainingRoute(final NavRoute route) => [
+    for (final stop in route.stops.skip(math.max(0, route.position)))
+      ?stop.position,
+  ];
+
+  void _fitInitialHyperspaceRoute(final Size size) {
+    final route = _displayedRoute;
+    final points = <GalaxyPoint>{
+      if (widget.current case final current?) current.position,
+      if (!route.isEmpty) ..._remainingRoute(route),
+    };
+    if (points.length >= 2) _fitRoute(size, points.toList());
   }
 
   void _error(final Object error, final StackTrace stack) {
@@ -943,10 +1005,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                     b.kind == BookmarkKind.system && b.systemAddress == address,
               )
               .firstOrNull;
-    final remainingRoute = [
-      for (final stop in route.stops.skip(math.max(0, route.position)))
-        ?stop.position,
-    ];
+    final remainingRoute = _remainingRoute(route);
     return Positioned(
       right: 12,
       top: 72,
@@ -1071,6 +1130,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       builder: (final context, final constraints) {
         final size = constraints.biggest;
         if (size.isEmpty) return const SizedBox.shrink();
+        if (widget.hud == GalaxyMapHud.hyperspace &&
+            !_hyperspaceCameraInitialized) {
+          _hyperspaceCameraInitialized = true;
+          _fitInitialHyperspaceRoute(size);
+        }
         if (_view?.size != size) {
           _view = _camera.view(size);
           _frame = null;
@@ -1090,7 +1154,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           dpr: dpr,
           seconds: _seconds,
           systems: _points,
-          background: !widget.hud,
+          background: !_isHud,
           overview: _overview,
           regionBoundaries: regions?.vertices,
           moving: _refineNebulae != null,
@@ -1098,7 +1162,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           nebulae: _layers.nebulae,
         );
         final route = _layers.enabled.contains(MapLayer.route)
-            ? widget.route
+            ? _displayedRoute
             : const NavRoute();
         const panelRight = 68.0;
         final panelWidth = math.min(
@@ -1143,7 +1207,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           carrierCountdown: marker?.isDestination == true ? countdown : null,
           nebulae: _layers.nebulae,
           regions: regions,
-          controlBounds: widget.hud
+          controlBounds: _isHud
               ? const []
               : [
                   if (!hideSearch)
@@ -1182,7 +1246,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
             RepaintBoundary(child: CustomPaint(painter: annotations)),
           ],
         );
-        if (widget.hud) return ClipRect(child: map);
+        if (_isHud) return ClipRect(child: map);
         final controlsColor = Theme.of(
           context,
         ).colorScheme.surface.withValues(alpha: 0.94);
@@ -1285,7 +1349,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                             if (positions.length == 1) {
                               _select(stars.first, center: true);
                             } else {
-                              _fitRoute(size, positions.toList());
+                              _fitRoute(
+                                size,
+                                positions.toList(),
+                                faceGalacticCentre: false,
+                              );
                             }
                           },
                           onRetry: () {

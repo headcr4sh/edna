@@ -28,17 +28,23 @@ const Map<String, String> deSettings = {
   'Log in with Frontier': 'Mit Frontier anmelden',
   'Overlay': 'Overlay',
   'In-game HUD': 'HUD im Spiel',
-  'Shows a test overlay on the Elite Dangerous window.':
-      'Zeigt ein Test-Overlay über dem Elite-Dangerous-Fenster.',
+  'Shows a HUD over the Elite Dangerous window.':
+      'Zeigt ein HUD über dem Elite-Dangerous-Fenster.',
   'Enable overlay': 'Overlay aktivieren',
+  'Experimental': 'Experimentell',
+  'Windows testing is pending. Linux testing is limited.':
+      'Tests unter Windows stehen noch aus. Unter Linux wurde das Overlay '
+      'bisher nur eingeschränkt getestet.',
+  'GUI Focus: {focus}': 'GUI-Fokus: {focus}',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Rechtes Panel',
   'Navigation panel': 'Navigationspanel',
+  'Navigation': 'Navigation',
+  'Cobra Test': 'Cobra-Test',
   'Comms panel': 'Kommunikationspanel',
   'Role panel': 'Rollenpanel',
   'Station services': 'Stationsdienste',
   'Detailed Surface Scanner': 'Detaillierter Oberflächenscanner',
-  'E.D.N.A v{version} - OVERLAY TEST': 'E.D.N.A v{version} - OVERLAY TEST',
   'Screenshot conversion': 'Screenshot-Konvertierung',
   'E.D.N.A. names converted screenshots using the capture date, time and '
           'body or system name. It skips files that already exist.':

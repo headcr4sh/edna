@@ -14,6 +14,7 @@ import 'package:edna/galaxy_map/galaxy_cells.dart' show galaxyCell;
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/nav_route.dart';
+import 'package:edna/galaxy_map/nav_route_service.dart';
 import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
@@ -59,9 +60,172 @@ void main() {
     });
     await EdnaAppSettings().initialize();
   });
+  tearDown(() => NavRouteService.instance.publish(const NavRoute()));
   _appBarInfo();
   _nearby();
   _hyperspace();
+  testWidgets('the HUD map listens for route updates on its own', (
+    tester,
+  ) async {
+    final catalogue = GalaxyStars(
+      data: RemoteData(persist: false, direct: (_, _) async => {'rows': []}),
+    );
+    const here = GalaxySystem(name: 'Sol', address: 1, x: 0, y: 0, z: 0);
+    const stops = [
+      RouteStop(system: 'Sol', address: 1, x: 0, y: 0, z: 0),
+      RouteStop(system: 'Next', address: 2, x: 4, y: 0, z: 0),
+    ];
+    final session = SessionStorage()..clear();
+    session.setNavRouteFile(stops);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GalaxyMapView(
+          hud: GalaxyMapHud.orbit,
+          catalogue: catalogue,
+          current: here,
+          surface: ({required frame, required onError}) =>
+              const SizedBox.expand(),
+        ),
+      ),
+    );
+    expect(_annotations(tester).route.stops, stops);
+
+    final service = NavRouteService.instance;
+    service.applySnapshot(const NavRoute(stops: stops, position: 1).toJson());
+    await tester.pump();
+    expect(_annotations(tester).route.position, 1);
+
+    service.applySnapshot(null);
+    await tester.pump();
+    expect(_annotations(tester).route.stops, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.publish(const NavRoute(stops: stops));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the hyperspace HUD fits only when the panel opens', (
+    tester,
+  ) async {
+    const here = GalaxySystem(name: 'Sol', address: 1, x: 0, y: 0, z: 0);
+    const destination = RouteStop(
+      system: 'Next',
+      address: 2,
+      x: 12,
+      y: 1,
+      z: 4,
+    );
+    const far = RouteStop(system: 'Far', address: 3, x: -800, y: 50, z: 150);
+    const route = NavRoute(
+      stops: [
+        RouteStop(system: 'Sol', address: 1, x: 0, y: 0, z: 0),
+        destination,
+        far,
+      ],
+    );
+    const size = Size(640, 400);
+    final start = DateTime.utc(2026, 12, 20);
+    final catalogue = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, query) async => query.containsKey('addresses')
+            ? [
+                [2, 'Next', 12, 1, 4, 'G'],
+              ]
+            : {'rows': []},
+      ),
+    );
+    Future<void> show({
+      List<RouteStop> itinerary = const [],
+      bool arrived = false,
+    }) => tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox.fromSize(
+            size: size,
+            child: GalaxyMapView(
+              hud: GalaxyMapHud.hyperspace,
+              current: arrived ? destination.galaxySystem : here,
+              catalogue: catalogue,
+              jump: arrived
+                  ? null
+                  : HyperspaceLeg(
+                      startedAt: start,
+                      destination: destination.system,
+                      destinationAddress: destination.address,
+                      itinerary: itinerary,
+                    ),
+              now: () => start.add(hyperspaceCountdownDuration),
+              surface: ({required frame, required onError}) =>
+                  const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final service = NavRouteService.instance;
+    service.publish(route);
+    await show();
+    await tester.pump();
+    final initial = _annotations(tester);
+    final flight = initial.jump!;
+    expect(flight.position, here.position);
+
+    final fitted = initial.view;
+    final safeArea = (Offset.zero & size).deflate(20);
+    expect(fitted.size, size);
+    expect(fitted.focus, isNot(systemFocus(here.position)));
+    expect(fitted.focus.z, greaterThan(fitted.frustum.eye.z));
+    expect(safeArea.contains(fitted.project(here.position)!), isTrue);
+    expect(
+      safeArea.contains(fitted.project(far.position!, clipDepth: false)!),
+      isTrue,
+    );
+    await tester.pump(const Duration(seconds: 3));
+    expect(_annotations(tester).view, same(fitted));
+    expect(flight.position, isNot(here.position));
+
+    final beforeClear = flight.progress;
+    // The game can clear the final plotted leg well before FSDJump.
+    service.applySnapshot(null);
+    await tester.pump();
+    expect(service.route.value.isEmpty, isTrue);
+    final duringFlight = _annotations(tester);
+    expect(duringFlight.route.destination, far);
+    expect(duringFlight.view, same(fitted));
+    expect(duringFlight.jump, same(flight));
+    await tester.pump(const Duration(seconds: 3));
+    expect(flight.progress, greaterThan(beforeClear));
+
+    await show(arrived: true);
+    final arrival = _annotations(tester);
+    expect(arrival.jump, isNull);
+    expect(arrival.route.isEmpty, isTrue);
+    expect(arrival.view, same(fitted));
+    expect(arrival.current?.position, destination.position);
+    expect(arrival.selectionMarker, fitted.project(destination.position!));
+
+    // The cockpit may only open once the route has already been cleared.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show(itinerary: const [destination, far]);
+    final openedInFlight = _annotations(tester);
+    expect(openedInFlight.route.destination, far);
+    expect(openedInFlight.view.matrix, orderedEquals(fitted.matrix));
+
+    // A route received after opening updates the map but leaves Follow on.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show();
+    await tester.pump();
+    final following = _annotations(tester).view;
+    expect(following.focus, systemFocus(here.position));
+    service.publish(route);
+    await tester.pump();
+    expect(_annotations(tester).route.destination, far);
+    expect(_annotations(tester).view, same(following));
+    await tester.pump(const Duration(seconds: 3));
+    final moving = _annotations(tester);
+    expect(moving.view.focus, isNot(following.focus));
+    expect(moving.view.focus, systemFocus(moving.jump!.position));
+    expect(moving.view.distance, following.distance);
+  });
   testWidgets('System Map follows the Galaxy selection until it is cleared', (
     tester,
   ) async {
@@ -114,6 +278,14 @@ void main() {
     final catalogue = GalaxyStars(
       data: RemoteData(persist: false, direct: (_, _) async => {'rows': []}),
     );
+    NavRouteService.instance.publish(
+      const NavRoute(
+        stops: [
+          RouteStop(system: 'Sol', address: 1, x: 0, y: 0, z: 0),
+          stop,
+        ],
+      ),
+    );
     Future<void> show({required bool galaxy}) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -132,12 +304,6 @@ void main() {
                       x: 0,
                       y: 0,
                       z: 0,
-                    ),
-                    route: const NavRoute(
-                      stops: [
-                        RouteStop(system: 'Sol', address: 1, x: 0, y: 0, z: 0),
-                        stop,
-                      ],
                     ),
                     catalogue: catalogue,
                     surface: ({required frame, required onError}) =>
@@ -542,11 +708,11 @@ void main() {
       final catalogue = GalaxyStars(
         data: RemoteData(persist: false, direct: (_, _) async => {'rows': []}),
       );
+      NavRouteService.instance.publish(route);
       await tester.pumpWidget(
         MaterialApp(
           home: GalaxyMapView(
             catalogue: catalogue,
-            route: route,
             surface: ({required frame, required onError}) =>
                 const SizedBox.expand(),
           ),
@@ -596,18 +762,21 @@ void main() {
           },
         ),
       );
-      Future<void> show(NavRoute? route) => tester.pumpWidget(
-        MaterialApp(
-          home: route == null
-              ? const SizedBox.shrink()
-              : GalaxyMapView(
-                  catalogue: catalogue,
-                  route: route,
-                  surface: ({required frame, required onError}) =>
-                      const SizedBox.expand(),
-                ),
-        ),
-      );
+      Future<void> show(NavRoute? route) {
+        NavRouteService.instance.publish(route ?? const NavRoute());
+        return tester.pumpWidget(
+          MaterialApp(
+            home: route == null
+                ? const SizedBox.shrink()
+                : GalaxyMapView(
+                    catalogue: catalogue,
+                    surface: ({required frame, required onError}) =>
+                        const SizedBox.expand(),
+                  ),
+          ),
+        );
+      }
+
       Future<void> tap(Finder finder) async {
         await tester.tap(finder);
         await tester.pump();
@@ -877,17 +1046,16 @@ void main() {
         RouteStop(system: 'To', x: 1, y: 0, z: 0),
       ],
     );
-    Future<void> show(NavRoute route) => tester.pumpWidget(
+    NavRouteService.instance.publish(route);
+    await tester.pumpWidget(
       MaterialApp(
         home: GalaxyMapView(
           catalogue: catalogue,
-          route: route,
           surface: ({required frame, required onError}) =>
               const SizedBox.expand(),
         ),
       ),
     );
-    await show(route);
     await tester.pump();
     final annotations = _annotations(tester);
     expect(annotations.stars, isEmpty);
@@ -909,7 +1077,8 @@ void main() {
     expect(queries, [
       [cell],
     ]);
-    await show(const NavRoute());
+    NavRouteService.instance.publish(const NavRoute());
+    await tester.pump();
     expect(_annotations(tester).route.stops, isEmpty);
   });
   test('EDSM placeholder systems at the origin are dropped', () {
@@ -1155,21 +1324,20 @@ void _hyperspace() {
     GalaxyStars catalogue, {
     HyperspaceLeg? jump,
     GalaxySystem current = origin,
-    NavRoute plotted = const NavRoute(),
-    Duration elapsed = Duration.zero,
+    DateTime Function()? now,
   }) => tester.pumpWidget(
     MaterialApp(
       home: GalaxyMapView(
         current: current,
         jump: jump,
-        route: plotted,
-        now: () => start.add(elapsed),
+        now: now ?? () => start,
         catalogue: catalogue,
         surface: ({required frame, required onError}) =>
             const SizedBox.expand(),
       ),
     ),
   );
+
   Finder line() => find.byWidgetPredicate(
     (w) => w is CustomPaint && w.painter is GalaxyJumpLine,
   );
@@ -1199,11 +1367,12 @@ void _hyperspace() {
       );
     }
 
-    await show(tester, catalogue, plotted: route);
+    NavRouteService.instance.publish(route);
+    await show(tester, catalogue);
     final pose = camera(tester).pose;
     final before = _annotations(tester).playerMarker;
     event('StartJump', 0);
-    await show(tester, catalogue, plotted: route, jump: tracker.jump);
+    await show(tester, catalogue, jump: tracker.jump);
     await tester.pump();
     expect(line(), findsOneWidget);
     final flight = _annotations(tester).jump!;
@@ -1211,6 +1380,7 @@ void _hyperspace() {
     expect(flight.position, origin.position);
     expect(_annotations(tester).playerMarker, before);
     // A client state refresh and a cleared route must not restart the jump.
+    NavRouteService.instance.publish(const NavRoute());
     await show(
       tester,
       catalogue,
@@ -1224,6 +1394,7 @@ void _hyperspace() {
     );
     expect(marker.center, annotations.view.project(flight.position));
     expect(annotations.current, origin);
+    expect(annotations.route, same(route));
     expect(camera(tester).pose, pose);
     expect(
       annotations
@@ -1255,6 +1426,7 @@ void _hyperspace() {
     event('FSDJump', 20);
     await show(tester, catalogue, current: destination, jump: tracker.jump);
     expect(line(), findsNothing);
+    expect(_annotations(tester).route.isEmpty, isTrue);
     expect(orbit.following, isTrue);
     expect(orbit.centering, isFalse);
     expect(_annotations(tester).current, destination);
@@ -1287,7 +1459,7 @@ void _hyperspace() {
         tester,
         catalogue,
         jump: leg,
-        elapsed: const Duration(milliseconds: 11750),
+        now: () => start.add(const Duration(milliseconds: 11750)),
       );
       await tester.pump();
       expect(_annotations(tester).jump!.progress, .5);
@@ -1353,18 +1525,14 @@ void _hyperspace() {
       destination: 'Target',
       destinationAddress: 2,
     );
-    await show(tester, catalogue, jump: leg);
+    var now = start;
+    await show(tester, catalogue, jump: leg, now: () => now);
     await tester.pump();
     expect(line(), findsNothing);
     await tester.tap(find.byTooltip('Current Position'));
     await tester.pump();
-    await show(
-      tester,
-      catalogue,
-      jump: leg,
-      plotted: route,
-      elapsed: const Duration(seconds: 4),
-    );
+    now = start.add(const Duration(seconds: 4));
+    NavRouteService.instance.publish(route);
     await tester.pump();
     expect(line(), findsOneWidget);
     final orbit = camera(tester);

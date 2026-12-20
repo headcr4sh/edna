@@ -206,10 +206,31 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.crop_free,
               title: tr('Overlay'),
               subtitle: tr('In-game HUD'),
-              explanation: tr(
-                'Shows a test overlay on the Elite Dangerous window.',
-              ),
+              explanation: tr('Shows a HUD over the Elite Dangerous window.'),
               build: () => [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('Experimental').toUpperCase(),
+                        style: TextStyle(
+                          color: EdnaTheme.danger,
+                          fontSize: EdnaTheme.fontTitle,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr(
+                          'Windows testing is pending. Linux testing is limited.',
+                        ),
+                        style: TextStyle(color: EdnaTheme.danger),
+                      ),
+                    ],
+                  ),
+                ),
                 _SettingTile(
                   title: tr('Enable overlay'),
                   trailing: HudToggle(
@@ -218,6 +239,16 @@ class _SettingsPageState extends State<SettingsPage> {
                     value: _settings.gameOverlay,
                     onChanged: (value) =>
                         setState(() => _settings.gameOverlay = value),
+                  ),
+                ),
+                _SettingTile(
+                  title: tr('Debug').toUpperCase(),
+                  trailing: HudToggle(
+                    key: const ValueKey('game-overlay-debug'),
+                    semanticLabel: tr('Debug'),
+                    value: _settings.gameOverlayDebug,
+                    onChanged: (value) =>
+                        setState(() => _settings.gameOverlayDebug = value),
                   ),
                 ),
               ],

@@ -40,6 +40,7 @@ import 'package:edna/community/community_goals.dart'
     show CommunityGoal, CommunityGoalTracker;
 import 'package:edna/galaxy_map/nav_route.dart'
     show NavRoute, NavRouteTracker, RouteStop;
+import 'package:edna/galaxy_map/nav_route_service.dart' show NavRouteService;
 import 'package:edna/mining/mining_tracker.dart'
     show MiningSession, MiningTracker;
 import 'package:edna/missions/mission_tracker.dart' show MissionTracker;
@@ -929,8 +930,7 @@ class SessionStorage with ChangeNotifier {
   /// The route the player plotted, see [NavRouteTracker]; from the server on
   /// clients - the `route` block of the game state.
   final NavRouteTracker navRouteTracker = NavRouteTracker();
-  NavRoute navRoute = const NavRoute();
-  String? _navRouteJson;
+  NavRoute get navRoute => NavRouteService.instance.route.value;
   List<RouteStop>? _pendingNavRouteFile;
 
   /// Publishes a fresh NavRoute.json snapshot, including file removal.
@@ -939,19 +939,17 @@ class SessionStorage with ChangeNotifier {
       _pendingNavRouteFile = stops;
       return;
     }
-    final before = _navRouteJson;
-    _applyNavRouteFile(stops);
-    if (_navRouteJson != before) notifyListeners();
+    if (_applyNavRouteFile(stops)) notifyListeners();
   }
 
-  void _applyNavRouteFile(final List<RouteStop> stops) {
+  bool _applyNavRouteFile(final List<RouteStop> stops) {
     final current = jumpLog.current;
     navRouteTracker.setStops(
       stops,
       address: current?.address,
       name: current?.name,
     );
-    _setNavRoute(navRouteTracker.route);
+    return _setNavRoute(navRouteTracker.route);
   }
 
   void _applyPendingNavRouteFile() {
@@ -961,12 +959,8 @@ class SessionStorage with ChangeNotifier {
     }
   }
 
-  void _setNavRoute(final NavRoute value) {
-    final json = jsonEncode(value.toJson());
-    if (json == _navRouteJson) return;
-    _navRouteJson = json;
-    navRoute = value;
-  }
+  bool _setNavRoute(final NavRoute value) =>
+      NavRouteService.instance.publish(value);
 
   /// What the player mined, see [MiningTracker]; from the server on clients -
   /// the `mining` block of the game state.
@@ -1438,8 +1432,7 @@ class SessionStorage with ChangeNotifier {
       StateSection(
         name: 'route',
         produce: () => navRoute.isEmpty ? null : navRoute.toJson(),
-        apply: (json) =>
-            _setNavRoute(NavRoute.tryFromJson(json) ?? const NavRoute()),
+        apply: NavRouteService.instance.applySnapshot,
       ),
     );
     StateSections.instance.register(

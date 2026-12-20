@@ -280,10 +280,12 @@ final class OrbitCamera extends ChangeNotifier {
       _orient(0, math.pi / 2, _distance, animate);
 
   /// Frame every supplied waypoint in [area], which is in viewport pixels.
+  /// Prefer the view from the side that faces [lookTowards] when supplied.
   void fitRoute(
     final Size size,
     final Rect area,
     final List<GalaxyPoint> points, {
+    final GalaxyPoint? lookTowards,
     final bool animate = true,
   }) {
     if (points.length < 2 || area.isEmpty) return;
@@ -291,6 +293,7 @@ final class OrbitCamera extends ChangeNotifier {
     // The pair of farthest-apart waypoints provides the viewing direction.
     // The screen-space centre and distance are fitted using all waypoints.
     var chord = (x: 0.0, y: 0.0, z: 0.0);
+    var midpoint = points.first;
     var longest = 0.0;
     for (var i = 0; i < points.length - 1; i++) {
       for (var j = i + 1; j < points.length; j++) {
@@ -299,6 +302,7 @@ final class OrbitCamera extends ChangeNotifier {
         if (length > longest) {
           longest = length;
           chord = span;
+          midpoint = interpolatePosition(points[i], points[j], .5);
         }
       }
     }
@@ -306,10 +310,21 @@ final class OrbitCamera extends ChangeNotifier {
     final portrait = area.height > area.width;
     final sign = portrait && chord.y < 0 ? -1 : 1;
     final heading = math.atan2(sign * chord.z, sign * chord.x);
-    final yaw = portrait ? heading - math.pi / 2 : heading;
-    final pitch = portrait
+    var yaw = portrait ? heading - math.pi / 2 : heading;
+    var pitch = portrait
         ? math.atan2(horizontal, chord.y.abs())
         : math.atan2(horizontal, horizontal * 0.65 + chord.y.abs());
+    if (lookTowards != null) {
+      final direction = lookTowards - midpoint;
+      if (horizontal == 0) {
+        // A vertical route can be framed equally well at any azimuth.
+        yaw = math.atan2(-direction.x, direction.z);
+      } else if (_forwardAt(yaw, 0).dot(direction) < 0) {
+        yaw += math.pi;
+        // In portrait, keep a sloping route broadside from the opposite view.
+        if (portrait && chord.y != 0) pitch = -pitch;
+      }
+    }
     final right = _rightAt(yaw);
     final up = _upAt(yaw, pitch);
     final forward = _forwardAt(yaw, pitch);

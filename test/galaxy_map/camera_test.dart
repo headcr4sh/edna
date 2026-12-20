@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/galaxy_map/galactic_centre.dart' show galacticCentre;
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/navigation.dart';
@@ -149,6 +150,46 @@ void main() {
         math.max((right - left) / area.width, (bottom - top) / area.height),
         closeTo(1, tolerance),
       );
+    }
+  });
+
+  test('route framing can face the galactic centre from either side', () {
+    final centre = galacticCentre.position;
+    final camera = OrbitCamera();
+    addTearDown(camera.dispose);
+    for (final (size, span) in const [
+      (Size(1280, 720), (x: 160.0, y: 0.0, z: 0.0)),
+      (Size(540, 960), (x: 0.0, y: 80.0, z: 80.0)),
+    ]) {
+      final area = (Offset.zero & size).deflate(24);
+      for (final side in [-1, 1]) {
+        final start = (x: centre.x, y: centre.y, z: centre.z + side * 500);
+        final end = (
+          x: start.x + span.x,
+          y: start.y + span.y,
+          z: start.z + span.z,
+        );
+        for (final points in [
+          [start, end],
+          [end, start],
+        ]) {
+          camera.fitRoute(
+            size,
+            area,
+            points,
+            lookTowards: centre,
+            animate: false,
+          );
+          expect((camera.focus.z - camera.position.z) * side, lessThan(0));
+          final view = camera.view(size);
+          final projected = points
+              .map((point) => view.project(point)!)
+              .toList();
+          expect(projected.every(area.inflate(.001).contains), isTrue);
+          final frame = Rect.fromPoints(projected.first, projected.last);
+          expect(frame.longestSide, closeTo(area.longestSide, .001));
+        }
+      }
     }
   });
 
