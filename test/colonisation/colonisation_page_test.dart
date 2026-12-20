@@ -1,8 +1,13 @@
+import 'dart:async' show Completer;
+
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
+import 'package:edna/navigation.dart' show appBarText;
 import 'package:edna/station/station_services.dart' show MarketItem;
 import 'package:edna/status/colonisation_page.dart';
+import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,7 +46,10 @@ ConstructionDepot _site({
   contributed: const {'steel': 300},
 );
 
-Widget _host(final Widget view) => MaterialApp(home: Scaffold(body: view));
+Widget _host(final Widget view) => MaterialApp(
+  theme: EdnaTheme.darkTheme,
+  home: Scaffold(body: view),
+);
 
 void main() {
   testWidgets('a site shows what is missing, the hold and the trips', (
@@ -71,6 +79,11 @@ void main() {
     expect(summary.data, contains('4,100 t still needed'));
     expect(summary.data, contains('400 of it in the hold'));
     expect(summary.data, contains('6 more trips'));
+    expect(summary.style?.color, EdnaTheme.textHighEmphasis);
+    expect(summary.style?.fontWeight, FontWeight.bold);
+    final steel = tester.widget<Text>(_needOf('steel'));
+    expect(steel.style?.color, EdnaTheme.textHighEmphasis);
+    expect(steel.style?.fontWeight, FontWeight.bold);
     expect(
       find.byKey(const ValueKey('colonisation-need-steel')),
       findsOneWidget,
@@ -89,7 +102,18 @@ void main() {
       find.byKey(const ValueKey('colonisation-aboard-steel')),
       findsOneWidget,
     );
-    expect(find.text('You delivered 300 t'), findsOneWidget);
+    expect(find.textContaining('You delivered'), findsNothing);
+    expect(find.textContaining('As of '), findsNothing);
+    expect(
+      tester
+          .getTopLeft(find.byKey(const ValueKey('colonisation-summary-7')))
+          .dx,
+      greaterThan(
+        tester
+            .getTopLeft(find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST'))
+            .dx,
+      ),
+    );
   });
 
   testWidgets('what is on the carrier counts, and what is left to buy', (
@@ -237,6 +261,16 @@ void main() {
     expect(find.textContaining('480,356  ·  Galileo'), findsOneWidget);
     expect(find.textContaining('506 ls'), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-copy-Galileo')), findsOneWidget);
+    expect(find.textContaining('Market data from Spansh'), findsNothing);
+    final result = tester.widget<Text>(
+      find.textContaining('480,356  ·  Galileo'),
+    );
+    expect(result.style?.color, EdnaTheme.textHighEmphasis);
+    expect(result.style?.fontWeight, FontWeight.bold);
+    await tester.tap(_needOf('steel'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('nearby-Galileo')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('an opened commodity survives leaving the page and coming back', (
@@ -364,17 +398,7 @@ void main() {
   });
 
   group('Raven Colonial', () {
-    const project = RavenProject(
-      buildId: 'b-42',
-      name: 'Founders Rest',
-      architect: 'Raven',
-      need: {'steel': 3500, 'water': 0},
-      assigned: {
-        'jameson': ['steel', 'water'],
-        'raven': ['steel'],
-      },
-      carriers: ['Shady Rest'],
-    );
+    const project = RavenProject(buildId: 'b-42');
 
     Future<List<ConstructionDepot>> show(
       final WidgetTester tester,
@@ -390,7 +414,6 @@ void main() {
             state: ColonisationState(
               depots: [_site(systemAddress: systemAddress)],
             ),
-            commander: 'Jameson',
             ravenProject: (d) {
               asked.add(d);
               return answer();
@@ -402,34 +425,53 @@ void main() {
       return asked;
     }
 
-    testWidgets('a tracked project shows its counts and what is yours', (
-      tester,
-    ) async {
-      final asked = await show(tester, () async => project);
-      expect(asked.single.systemAddress, 99);
-      expect(find.text('Raven Colonial: Founders Rest'), findsOneWidget);
-      expect(find.byKey(const ValueKey('raven-summary')), findsOneWidget);
-      expect(
-        (tester.widget<Text>(find.byKey(const ValueKey('raven-summary')))).data,
-        contains('3,500 t still needed, as its commanders counted'),
-      );
-      expect(
-        (tester.widget<Text>(find.byKey(const ValueKey('raven-mine')))).data,
-        'Assigned to you: Steel 3,500 t',
-      );
-      expect(find.textContaining('Architect: Raven'), findsOneWidget);
-      expect(find.byKey(const ValueKey('raven-open')), findsOneWidget);
-    });
+    testWidgets(
+      'a tracked project shows its link without moving the construction summary',
+      (tester) async {
+        final answer = Completer<RavenProject?>();
+        final asked = await show(tester, () => answer.future);
+        expect(asked.single.systemAddress, 99);
+        final link = find.byKey(const ValueKey('raven-open')).hitTestable();
+        final summary = find.byKey(const ValueKey('colonisation-summary-7'));
+        final system = find.text('Col 285 Sector PT-Q c5-24');
+        final summaryBefore = tester.getRect(summary);
+        final systemBefore = tester.getRect(system);
+        expect(link, findsNothing);
+        answer.complete(project);
+        await tester.pumpAndSettle();
+        expect(link, findsOneWidget);
+        expect(find.text('Raven Colonial'), findsOneWidget);
+        expect(tester.getRect(summary), summaryBefore);
+        expect(tester.getRect(system), systemBefore);
+        expect(
+          tester.getTopLeft(link).dy,
+          lessThan(tester.getTopLeft(summary).dy),
+        );
+        expect(find.byKey(const ValueKey('raven-summary')), findsNothing);
+        expect(find.byKey(const ValueKey('raven-mine')), findsNothing);
+      },
+    );
 
     testWidgets('no project there shows nothing', (tester) async {
       await show(tester, () async => null);
-      expect(find.byKey(const ValueKey('raven-project')), findsNothing);
-      expect(find.byKey(const ValueKey('raven-error')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('raven-open')).hitTestable(),
+        findsNothing,
+      );
     });
 
-    testWidgets('an error is said once, quietly', (tester) async {
+    testWidgets('an unavailable project leaves the construction data visible', (
+      tester,
+    ) async {
       await show(tester, () async => throw Exception('down'));
-      expect(find.byKey(const ValueKey('raven-error')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('raven-open')).hitTestable(),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('colonisation-summary-7')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a site without its system is not asked about', (tester) async {
@@ -439,8 +481,54 @@ void main() {
         systemAddress: null,
       );
       expect(asked, isEmpty);
-      expect(find.byKey(const ValueKey('raven-project')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('raven-open')).hitTestable(),
+        findsNothing,
+      );
     });
+  });
+
+  testWidgets('multiple sites get their own panels under one page title', (
+    tester,
+  ) async {
+    final first = _site(systemAddress: 99);
+    final other = ConstructionDepot(
+      marketId: 8,
+      systemAddress: 101,
+      updated: DateTime.utc(2025, 4, 10),
+      station: 'Second Site',
+      system: 'Sol',
+      resources: first.resources,
+    );
+    final session = SessionStorage();
+    final previous = session.colonisation;
+    addTearDown(() => session.colonisation = previous);
+    session.colonisation = ColonisationState(depots: [first]);
+    expect(appBarText('colonisation'), 'Colonisation');
+    final state = session.colonisation = ColonisationState(
+      depots: [first, other],
+    );
+    expect(appBarText('colonisation'), 'Colonisation');
+
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: state,
+          ravenProject: (depot) async =>
+              depot.marketId == 7 ? const RavenProject(buildId: 'b-42') : null,
+        ),
+      ),
+    );
+    await tester.pump();
+    final firstPanel = find.byKey(const ValueKey('colonisation-depot-7'));
+    final otherPanel = find.byKey(const ValueKey('colonisation-depot-8'));
+    final link = find.byKey(const ValueKey('raven-open')).hitTestable();
+    expect(find.descendant(of: firstPanel, matching: link), findsOneWidget);
+    expect(find.descendant(of: otherPanel, matching: link), findsNothing);
+    expect(find.text('SECOND SITE'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

@@ -702,7 +702,7 @@ class _PassengersPanel extends StatelessWidget {
     }
     kinds.removeWhere((_, c) => c.every((n) => n == 0));
     if (kinds.isEmpty) return const SizedBox.shrink();
-    return EdnaTheme.buildPanel(
+    return _MaterialPanel(
       children: [
         EdnaTheme.buildHeader(
           tr('Passengers'),

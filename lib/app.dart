@@ -82,6 +82,8 @@ import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/colonisation/raven_colonial_sync.dart'
+    show RavenColonialSync;
 import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
@@ -405,6 +407,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   Future<void> _prepareExit() async {
     // Disconnecting the X52 can notify the mode listener synchronously.
     _quitting = true;
+    RavenColonialSync.instance.stop();
     _gameOverlay.dispose();
     X52Display.instance.configure(enabled: false);
     X52Mouse.instance.configure(enabled: false);
@@ -654,6 +657,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         CargoService.instance.stop();
         EdsmAccount.instance.stop();
         EdsmJournalUpload.instance.stop();
+        RavenColonialSync.instance.stop();
         EddnUpload.instance.stop();
         EdastroUpload.instance.stop();
         CapiService.instance.stop();
@@ -693,6 +697,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         // With the key confirmed, and if the player opted in, the journal goes
         // to their EDSM travel log.
         EdsmJournalUpload.instance.listenTo(_eventRecordSource);
+        RavenColonialSync.instance.listenTo(_eventRecordSource);
         // And, if the player opted in, what they find to EDDN.
         EddnUpload.instance.listenTo(_eventRecordSource);
         // And to EDAstro, if they switched that on.
@@ -744,6 +749,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    RavenColonialSync.instance.stop();
     WidgetsBinding.instance.removeObserver(this);
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);

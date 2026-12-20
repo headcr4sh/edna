@@ -26,8 +26,6 @@ const Map<String, String> esColonisation = {
   '{count} of it in the hold': '{count} de ello en la bodega',
   '1 more trip': '1 viaje más',
   '{n} more trips': '{n} viajes más',
-  'You delivered {tons} t': 'Has entregado {tons} t',
-  'As of {time}': 'A las {time}',
   '{done} of {all} commodities delivered in full':
       '{done} de {all} mercancías entregadas por completo',
   '{count} aboard': '{count} a bordo',
@@ -56,17 +54,18 @@ const Map<String, String> esColonisation = {
           'EDDN.':
       'Datos de mercado de Spansh (spansh.co.uk), tal como los jugadores los '
       'subieron a EDDN.',
-  'Raven Colonial could not be asked about this site.':
-      'No se pudo consultar a Raven Colonial sobre esta obra.',
-  'Raven Colonial: {project}': 'Raven Colonial: {project}',
   'Open in Raven Colonial': 'Abrir en Raven Colonial',
-  '{tons} t still needed, as its commanders counted':
-      'Aún faltan {tons} t, según sus comandantes',
-  '1 commander': '1 comandante',
-  '{n} commanders': '{n} comandantes',
-  'Carriers: {names}': 'Portanaves: {names}',
-  'Architect: {cmdr}': 'Arquitecto: {cmdr}',
-  'Due {date}': 'Vence el {date}',
-  'Assigned to you: {commodities}': 'Asignado a ti: {commodities}',
   '{tons} t': '{tons} t',
+  'Construction Sync': 'Sincronización de obras',
+  'Raven Colonial API Key': 'Clave API de Raven Colonial',
+  'Key from your Raven Colonial account settings':
+      'Clave de los ajustes de tu cuenta de Raven Colonial',
+  'Sync Construction Sites': 'Sincronizar obras',
+  'Waiting to sync': 'Sincronización pendiente',
+  'Update sent': 'Actualización enviada',
+  'Update failed': 'Error de actualización',
+  'Sends live material requirements and deliveries for '
+          'linked projects. Use one Raven Colonial uploader per '
+          'commander to avoid counting deliveries twice.':
+      'Envía los materiales pendientes y las entregas de los proyectos vinculados en tiempo real. Usa una sola aplicación por comandante para enviar datos a Raven Colonial y evitar contar las entregas dos veces.',
 };

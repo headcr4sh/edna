@@ -8,15 +8,21 @@ import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
-import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/network/service_health.dart' show ExternalService;
 import 'package:edna/station/station_services.dart' show MarketItem;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/stacked_bar.dart';
 import 'package:material_ui/material_ui.dart';
+
+TextStyle _mainText(final BuildContext context) =>
+    (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
+      color: EdnaTheme.textHighEmphasis,
+      fontWeight: FontWeight.bold,
+    );
 
 /// Colonisation: the commander's claim and the construction sites they
 /// docked at, with what each still needs next to what is in the hold and
@@ -56,7 +62,6 @@ class ColonisationPage extends StatelessWidget {
             here: cargo?.system,
             market: session.station.market,
             marketStation: session.station.station,
-            commander: session.commander?.name,
             onRemove: (id) => ColonisationCommands.instance.run(
               ColonisationOp.remove,
               {'marketId': id},
@@ -82,13 +87,10 @@ class ColonisationView extends StatelessWidget {
     this.marketStation,
     this.onRemove,
     this.nearby,
-    this.commander,
     this.ravenProject,
   });
 
-  /// The player's commander name, to find what they took on at Raven
-  /// Colonial.
-  final String? commander;
+  static const _contentPadding = EdgeInsetsDirectional.only(start: 10);
 
   /// Asks Raven Colonial for the project at a site; [fetchRavenProject] if
   /// not given.
@@ -167,8 +169,9 @@ class ColonisationView extends StatelessWidget {
       EdnaPanel(
         key: const ValueKey('colonisation-claim'),
         title: tr('Your claim'),
+        contentPadding: _contentPadding,
         children: [
-          Text(claim.system, style: Theme.of(context).textTheme.titleMedium),
+          Text(claim.system, style: _mainText(context)),
           const SizedBox(height: 4),
           Row(
             children: [
@@ -254,8 +257,10 @@ class ColonisationView extends StatelessWidget {
     final List<(ConstructionResource, MarketItem)> list,
   ) {
     final small = Theme.of(context).textTheme.bodySmall;
+    final main = _mainText(context);
     return EdnaPanel(
       key: const ValueKey('colonisation-shopping'),
+      contentPadding: _contentPadding,
       title: marketStation == null
           ? tr('Buy here')
           : tr('Buy here: {station}', {'station': marketStation}),
@@ -273,8 +278,11 @@ class ColonisationView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(
               children: [
-                Expanded(child: Text(r.name)),
-                Text(tr('{need} t needed', {'need': formatNumber(_toBuy(r))})),
+                Expanded(child: Text(r.name, style: main)),
+                Text(
+                  tr('{need} t needed', {'need': formatNumber(_toBuy(r))}),
+                  style: main,
+                ),
                 const SizedBox(width: 12),
                 SizedBox(
                   width: 150,
@@ -282,8 +290,10 @@ class ColonisationView extends StatelessWidget {
                     '${formatCredits(m.buyPrice)} · '
                     '${formatNumber(m.stock)}',
                     textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: m.stock < _toBuy(r) ? EdnaTheme.warn : null,
+                    style: main.copyWith(
+                      color: m.stock < _toBuy(r)
+                          ? EdnaTheme.warn
+                          : EdnaTheme.textHighEmphasis,
                     ),
                   ),
                 ),
@@ -315,6 +325,7 @@ class ColonisationView extends StatelessWidget {
 
   Widget _depot(final BuildContext context, final ConstructionDepot d) {
     final text = Theme.of(context).textTheme;
+    final main = _mainText(context);
     final missing = d.missing;
     final inHold = missing.fold(0, (a, r) => a + _aboard(r));
     final onCarrier = missing.fold(0, (a, r) => a + _onCarrier(r));
@@ -332,19 +343,19 @@ class ColonisationView extends StatelessWidget {
     return EdnaPanel(
       key: ValueKey('colonisation-depot-${d.marketId}'),
       title: d.station ?? tr('Construction site'),
+      contentPadding: _contentPadding,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             status ??
                 '${(d.progress * 100).clamp(0, 100).toStringAsFixed(1)} %',
-            style: TextStyle(
+            style: main.copyWith(
               color: d.failed
                   ? EdnaTheme.danger
                   : d.complete
                   ? EdnaTheme.ok
-                  : EdnaTheme.orange,
-              fontWeight: FontWeight.bold,
+                  : EdnaTheme.textHighEmphasis,
             ),
           ),
           if (onRemove != null)
@@ -358,7 +369,27 @@ class ColonisationView extends StatelessWidget {
         ],
       ),
       children: [
-        if (d.system != null) Text(d.system!, style: text.bodySmall),
+        if (d.system != null || (d.active && d.systemAddress != null))
+          Row(
+            children: [
+              Expanded(
+                child: d.system == null
+                    ? const SizedBox.shrink()
+                    : Text(
+                        d.system!,
+                        style: text.bodyMedium?.copyWith(
+                          color: EdnaTheme.textMediumEmphasis,
+                        ),
+                      ),
+              ),
+              if (d.active && d.systemAddress != null)
+                _RavenProjectLink(
+                  key: ValueKey('raven-${d.marketId}-${d.systemAddress}'),
+                  depot: d,
+                  ask: ravenProject ?? fetchRavenProject,
+                ),
+            ],
+          ),
         const SizedBox(height: 6),
         StackedBar(
           key: ValueKey('colonisation-bar-${d.marketId}'),
@@ -392,19 +423,12 @@ class ColonisationView extends StatelessWidget {
                     : tr('{n} more trips', {'n': formatNumber(trips)}),
             ].join('  ·  '),
             key: ValueKey('colonisation-summary-${d.marketId}'),
+            style: main,
           ),
-        if (d.delivered > 0)
-          Text(
-            tr('You delivered {tons} t', {'tons': formatNumber(d.delivered)}),
-            style: text.bodySmall,
-          ),
-        Text(
-          tr('As of {time}', {'time': _when(d.updated)}),
-          style: text.bodySmall,
-        ),
         if (d.active && missing.isNotEmpty) ...[
           const SizedBox(height: 8),
-          for (final r in missing) _resource(context, r, d.system ?? here),
+          for (final r in missing)
+            _resource(context, r, d.system ?? here, d.marketId),
           if (d.resources.length > missing.length)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -417,13 +441,6 @@ class ColonisationView extends StatelessWidget {
               ),
             ),
         ],
-        if (d.active && d.systemAddress != null)
-          _RavenProjectPanel(
-            key: ValueKey('raven-${d.marketId}'),
-            depot: d,
-            commander: commander,
-            ask: ravenProject ?? fetchRavenProject,
-          ),
       ],
     );
   }
@@ -434,11 +451,13 @@ class ColonisationView extends StatelessWidget {
     final BuildContext context,
     final ConstructionResource r,
     final String? near,
+    final int marketId,
   ) {
     final have = hold[r.symbol] ?? 0;
     final stored = carrier?[r.symbol] ?? 0;
     final toBuy = _toBuy(r);
     final small = Theme.of(context).textTheme.bodySmall;
+    final main = _mainText(context);
     final need = Padding(
       key: ValueKey('colonisation-need-${r.symbol}'),
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -447,14 +466,14 @@ class ColonisationView extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(r.name)),
+              Expanded(child: Text(r.name, style: main)),
               if (have > 0) ...[
                 Icon(Icons.inventory_2_outlined, size: 14, color: EdnaTheme.ok),
                 const SizedBox(width: 4),
                 Text(
                   tr('{count} aboard', {'count': formatNumber(have)}),
                   key: ValueKey('colonisation-aboard-${r.symbol}'),
-                  style: TextStyle(color: EdnaTheme.ok),
+                  style: main.copyWith(color: EdnaTheme.ok),
                 ),
                 const SizedBox(width: 12),
               ],
@@ -468,7 +487,7 @@ class ColonisationView extends StatelessWidget {
                 Text(
                   tr('{count} on the carrier', {'count': formatNumber(stored)}),
                   key: ValueKey('colonisation-carrier-${r.symbol}'),
-                  style: TextStyle(color: EdnaTheme.info),
+                  style: main.copyWith(color: EdnaTheme.info),
                 ),
                 const SizedBox(width: 12),
               ],
@@ -477,7 +496,7 @@ class ColonisationView extends StatelessWidget {
                     ? tr('{tons} t to buy', {'tons': formatNumber(toBuy)})
                     : tr('nothing to buy'),
                 key: ValueKey('colonisation-tobuy-${r.symbol}'),
-                style: TextStyle(color: toBuy > 0 ? null : EdnaTheme.ok),
+                style: toBuy > 0 ? main : main.copyWith(color: EdnaTheme.ok),
               ),
             ],
           ),
@@ -495,18 +514,22 @@ class ColonisationView extends StatelessWidget {
               ],
             ],
           ),
-          Text(
-            [
-              tr('{left} t missing of {all} t', {
+          Text.rich(
+            TextSpan(
+              text: tr('{left} t missing of {all} t', {
                 'left': formatNumber(r.remaining),
                 'all': formatNumber(r.required),
               }),
-              if (r.payment > 0)
-                tr('Pays {credits} per ton', {
-                  'credits': formatCredits(r.payment),
-                }),
-            ].join('  ·  '),
-            style: small,
+              children: [
+                if (r.payment > 0)
+                  TextSpan(
+                    text:
+                        '  ·  ${tr('Pays {credits} per ton', {'credits': formatCredits(r.payment)})}',
+                    style: small,
+                  ),
+              ],
+            ),
+            style: main,
           ),
         ],
       ),
@@ -526,11 +549,14 @@ class ColonisationView extends StatelessWidget {
       pad: pad,
     );
     return ExpansionTile(
-      key: PageStorageKey('colonisation-where-${r.symbol}'),
+      key: PageStorageKey('colonisation-where-$marketId-${r.symbol}'),
+      // Both states give the ListTile a Material surface for its ink effects.
+      shape: const Border(),
+      collapsedShape: const Border(),
       dense: true,
       tilePadding: EdgeInsets.zero,
       title: need,
-      childrenPadding: const EdgeInsets.only(bottom: 6),
+      childrenPadding: const EdgeInsetsDirectional.only(start: 12, bottom: 6),
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
@@ -551,8 +577,6 @@ class ColonisationView extends StatelessWidget {
       ],
     );
   }
-
-  static String _when(final DateTime at) => formatDateTime(at);
 }
 
 /// Asks once, when the tile is opened, and lists the answer.
@@ -575,116 +599,54 @@ class _WhereToBuyState extends State<_WhereToBuy> {
   late final Future<List<NearbyMarket>> _answer = widget.ask(widget.query);
 
   @override
-  Widget build(final BuildContext context) =>
-      NearbyMarketsList(answer: _answer, none: widget.none, buying: true);
+  Widget build(final BuildContext context) => NearbyMarketsList(
+    answer: _answer,
+    none: widget.none,
+    buying: true,
+    showSource: false,
+    rowStyle: _mainText(context),
+  );
 }
 
-/// The project at Raven Colonial for a site, if commanders track one there:
-/// asked once, shown only if there is one. Its counts are those of the
-/// commanders of the project, and named as such.
-class _RavenProjectPanel extends StatefulWidget {
-  const _RavenProjectPanel({
-    super.key,
-    required this.depot,
-    required this.commander,
-    required this.ask,
-  });
+/// A link to the project, when Raven Colonial knows this site.
+class _RavenProjectLink extends StatefulWidget {
+  const _RavenProjectLink({super.key, required this.depot, required this.ask});
 
   final ConstructionDepot depot;
-  final String? commander;
   final Future<RavenProject?> Function(ConstructionDepot depot) ask;
 
   @override
-  State<_RavenProjectPanel> createState() => _RavenProjectPanelState();
+  State<_RavenProjectLink> createState() => _RavenProjectLinkState();
 }
 
-class _RavenProjectPanelState extends State<_RavenProjectPanel> {
+class _RavenProjectLinkState extends State<_RavenProjectLink> {
   late final Future<RavenProject?> _answer = widget.ask(widget.depot);
 
   @override
   Widget build(final BuildContext context) => FutureBuilder<RavenProject?>(
     future: _answer,
     builder: (final context, final snapshot) {
-      final small = Theme.of(context).textTheme.bodySmall;
-      if (snapshot.hasError) {
-        return Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            tr('Raven Colonial could not be asked about this site.'),
-            key: const ValueKey('raven-error'),
-            style: small,
-          ),
-        );
-      }
-      final p = snapshot.data;
-      if (p == null) return const SizedBox.shrink();
-      final mine = widget.commander == null
-          ? const <MapEntry<String, int>>[]
-          : p.assignedTo(widget.commander!);
-      return Column(
-        key: const ValueKey('raven-project'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          EdnaTheme.blockGap,
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  p.name.isEmpty
-                      ? 'Raven Colonial'
-                      : tr('Raven Colonial: {project}', {'project': p.name}),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              TextButton.icon(
-                key: const ValueKey('raven-open'),
-                onPressed: () => openLink(p.url),
-                icon: const Icon(Icons.open_in_new, size: 16),
-                label: Text(tr('Open in Raven Colonial')),
-              ),
-            ],
-          ),
-          Text(
-            [
-              if (p.complete)
-                tr('Complete')
-              else
-                tr('{tons} t still needed, as its commanders counted', {
-                  'tons': formatNumber(p.remaining),
-                }),
-              if (p.assigned.isNotEmpty)
-                p.assigned.length == 1
-                    ? tr('1 commander')
-                    : tr('{n} commanders', {'n': p.assigned.length}),
-              if (p.carriers.isNotEmpty)
-                tr('Carriers: {names}', {'names': p.carriers.join(', ')}),
-            ].join('  ·  '),
-            key: const ValueKey('raven-summary'),
-          ),
-          if (p.architect != null || p.due != null)
-            Text(
-              [
-                if (p.architect case final a?)
-                  tr('Architect: {cmdr}', {'cmdr': a}),
-                if (p.due case final due?)
-                  tr('Due {date}', {'date': formatDate(due.toLocal())}),
-              ].join('  ·  '),
-              style: small,
+      final project = snapshot.data;
+      // The row and the system label must be measured the same way while
+      // Raven Colonial is being queried and when the link is available.
+      return Visibility(
+        visible: project != null,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: Tooltip(
+          message: tr('Open in Raven Colonial'),
+          child: TextButton.icon(
+            key: const ValueKey('raven-open'),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-          if (mine.isNotEmpty && !p.complete) ...[
-            const SizedBox(height: 4),
-            Text(
-              tr('Assigned to you: {commodities}', {
-                'commodities': [
-                  for (final e in mine)
-                    '${commodityNameOf(e.key) ?? e.key} '
-                        '${tr('{tons} t', {'tons': formatNumber(e.value)})}',
-                ].join(', '),
-              }),
-              key: const ValueKey('raven-mine'),
-            ),
-          ],
-        ],
+            onPressed: project == null ? null : () => openLink(project.url),
+            icon: const Icon(Icons.open_in_new, size: 16),
+            label: Text(ExternalService.ravenColonial.label),
+          ),
+        ),
       );
     },
   );

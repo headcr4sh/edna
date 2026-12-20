@@ -27,8 +27,6 @@ const Map<String, String> frColonisation = {
   '{count} of it in the hold': 'dont {count} dans la soute',
   '1 more trip': 'encore 1 voyage',
   '{n} more trips': 'encore {n} voyages',
-  'You delivered {tons} t': 'Vous avez livré {tons} t',
-  'As of {time}': 'Au {time}',
   '{done} of {all} commodities delivered in full':
       '{done} marchandises sur {all} entièrement livrées',
   '{count} aboard': '{count} à bord',
@@ -56,17 +54,18 @@ const Map<String, String> frColonisation = {
   'Market data from Spansh (spansh.co.uk), as players uploaded it to EDDN.':
       'Données de marché de Spansh (spansh.co.uk), telles que les joueurs '
       'les ont envoyées à l’EDDN.',
-  'Raven Colonial could not be asked about this site.':
-      'Raven Colonial n’a pas pu être interrogé sur ce chantier.',
-  'Raven Colonial: {project}': 'Raven Colonial : {project}',
   'Open in Raven Colonial': 'Ouvrir dans Raven Colonial',
-  '{tons} t still needed, as its commanders counted':
-      'encore {tons} t nécessaires, selon le décompte de ses commandants',
-  '1 commander': '1 commandant',
-  '{n} commanders': '{n} commandants',
-  'Carriers: {names}': 'Porte-vaisseaux : {names}',
-  'Architect: {cmdr}': 'Architecte : {cmdr}',
-  'Due {date}': 'Échéance le {date}',
-  'Assigned to you: {commodities}': 'Qui vous est attribué : {commodities}',
   '{tons} t': '{tons} t',
+  'Construction Sync': 'Synchronisation des chantiers',
+  'Raven Colonial API Key': 'Clé API de Raven Colonial',
+  'Key from your Raven Colonial account settings':
+      'Clé disponible dans les paramètres de votre compte Raven Colonial',
+  'Sync Construction Sites': 'Synchroniser les chantiers',
+  'Waiting to sync': 'Synchronisation en attente',
+  'Update sent': 'Mise à jour envoyée',
+  'Update failed': 'Échec de la mise à jour',
+  'Sends live material requirements and deliveries for '
+          'linked projects. Use one Raven Colonial uploader per '
+          'commander to avoid counting deliveries twice.':
+      'Envoie les besoins en matériaux et les livraisons des projets associés en temps réel. Utilisez une seule application par commandant pour envoyer ces données à Raven Colonial et éviter de compter deux fois les livraisons.',
 };

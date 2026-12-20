@@ -26,8 +26,6 @@ const Map<String, String> deColonisation = {
   '{count} of it in the hold': 'davon {count} im Frachtraum',
   '1 more trip': 'noch 1 Fahrt',
   '{n} more trips': 'noch {n} Fahrten',
-  'You delivered {tons} t': 'Du hast {tons} t geliefert',
-  'As of {time}': 'Stand {time}',
   '{done} of {all} commodities delivered in full':
       '{done} von {all} Waren vollständig geliefert',
   '{count} aboard': '{count} an Bord',
@@ -55,17 +53,18 @@ const Map<String, String> deColonisation = {
   'Market data from Spansh (spansh.co.uk), as players uploaded it to EDDN.':
       'Marktdaten von Spansh (spansh.co.uk), wie Spieler sie an EDDN '
       'übertragen haben.',
-  'Raven Colonial could not be asked about this site.':
-      'Raven Colonial konnte zu dieser Baustelle nicht gefragt werden.',
-  'Raven Colonial: {project}': 'Raven Colonial: {project}',
   'Open in Raven Colonial': 'In Raven Colonial öffnen',
-  '{tons} t still needed, as its commanders counted':
-      'noch {tons} t benötigt, wie seine Kommandanten zählten',
-  '1 commander': '1 Kommandant',
-  '{n} commanders': '{n} Kommandanten',
-  'Carriers: {names}': 'Carrier: {names}',
-  'Architect: {cmdr}': 'Architekt: {cmdr}',
-  'Due {date}': 'Fällig am {date}',
-  'Assigned to you: {commodities}': 'Dir zugeteilt: {commodities}',
   '{tons} t': '{tons} t',
+  'Construction Sync': 'Baustellenabgleich',
+  'Raven Colonial API Key': 'Raven-Colonial-API-Key',
+  'Key from your Raven Colonial account settings':
+      'Schlüssel aus deinen Raven-Colonial-Kontoeinstellungen',
+  'Sync Construction Sites': 'Baustellen synchronisieren',
+  'Waiting to sync': 'Wartet auf Synchronisierung',
+  'Update sent': 'Update gesendet',
+  'Update failed': 'Update fehlgeschlagen',
+  'Sends live material requirements and deliveries for '
+          'linked projects. Use one Raven Colonial uploader per '
+          'commander to avoid counting deliveries twice.':
+      'Meldet den aktuellen Materialbedarf und Lieferungen für zugeordnete Projekte. Verwende pro Commander nur eine Anwendung zum Senden an Raven Colonial, damit Lieferungen nicht doppelt gezählt werden.',
 };

@@ -68,6 +68,8 @@ const _inaraSentUntilKey = 'inara.sentUntil';
 const _inaraPausedUntilKey = 'inara.pausedUntil';
 const _edsmSentUntilKey = 'edsm.sentUntil';
 const _edsmApiKey = 'edsm.apiKey';
+const _ravenApiKey = 'ravenColonial.apiKey';
+const _ravenSyncKey = 'ravenColonial.sync';
 const _edsmSendDataKey = 'edsm.sendData';
 const _edsmSendDataSinceKey = 'edsm.sendDataSince';
 const _edsmQueueKey = 'edsm.journalQueue';
@@ -108,6 +110,7 @@ const settingsSecretKeys = [
   // developer's), see `inaraBuiltInGenericApiKey`.
   _inaraApplicationKey,
   _edsmApiKey,
+  _ravenApiKey,
   _mcpTokenKey,
   _telemetryHeadersKey,
 ];
@@ -295,6 +298,18 @@ class EdnaAppSettings with ChangeNotifier {
   String? get edsmApiKey => Secrets.instance[_edsmApiKey];
 
   set edsmApiKey(final String? apiKey) => _secret(_edsmApiKey, apiKey?.trim());
+
+  String? get ravenApiKey => Secrets.instance[_ravenApiKey];
+
+  set ravenApiKey(final String? value) => _secret(_ravenApiKey, value?.trim());
+
+  bool get ravenSync =>
+      _isInitialized && (_preferences.getBool(_ravenSyncKey) ?? false);
+
+  set ravenSync(final bool value) {
+    if (!_isInitialized || value == ravenSync) return;
+    _save([_preferences.setBool(_ravenSyncKey, value)]);
+  }
 
   /// What the player set up for a rescue group (`fuelRats`, `hullSeals`),
   /// by [field]: `nickname`, the one registered with their account at the

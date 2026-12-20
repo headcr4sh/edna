@@ -14,9 +14,9 @@ enum ColonisationOp {
 /// journal's `$CeramicComposites_name;` or `$ceramiccomposites_name;` become
 /// `ceramiccomposites`. The colonisation events are not consistent in case.
 String commoditySymbol(final String name) => name
+    .toLowerCase()
     .replaceFirst(RegExp(r'^\$'), '')
-    .replaceFirst(RegExp(r'_name;$'), '')
-    .toLowerCase();
+    .replaceFirst(RegExp(r'_name;$'), '');
 
 /// One commodity a construction site asks for.
 final class ConstructionResource {

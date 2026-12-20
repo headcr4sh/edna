@@ -6,6 +6,7 @@ import 'package:edna/data/direct_fetchers.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/external_access.dart';
 import 'package:edna/network/protocol.dart';
+import 'package:edna/network/rate_limiter.dart' show RateLimiter;
 import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -43,23 +44,12 @@ ConstructionDepot _depot({final int? systemAddress = 6680922572810}) =>
 void main() {
   tearDown(() => ExternalAccess.allowed = true);
 
-  test('a project is read as Raven Colonial gives it', () {
+  test('a project link uses its Raven Colonial build ID', () {
     final p = RavenProject.tryFromJson(_project)!;
-    expect(p.name, 'Founders Rest');
-    expect(p.architect, 'Raven');
-    expect(p.due, DateTime.utc(2026, 12, 24, 12));
-    expect(p.need, {'steel': 4000, 'water': 100, 'polymers': 0});
-    expect(p.remaining, 4100);
-    expect(p.carriers, ['Shady Rest', 'K2B-3QF']);
     expect(p.url.toString(), 'https://ravencolonial.com/#build=b-42');
-    // Names in any case; what is delivered in full is left out.
-    expect(p.assignedTo('JAMESON').map((e) => '${e.key} ${e.value}'), [
-      'steel 4000',
-      'water 100',
-    ]);
-    expect(p.assignedTo('Nobody'), isEmpty);
     expect(RavenProject.tryFromJson('No active project found'), isNull);
     expect(RavenProject.tryFromJson({'buildName': 'x'}), isNull);
+    expect(RavenProject.tryFromJson({'buildId': ' '}), isNull);
   });
 
   group('the fetcher', () {
@@ -70,11 +60,11 @@ void main() {
             seen.add(request);
             return answer();
           }),
-          minGap: Duration.zero,
+          ravenLimiter: RateLimiter('Raven Colonial'),
         );
     setUp(() => seen = []);
 
-    test('asks for the site, and keeps only what is shown', () async {
+    test('older clients still get the fields of the project panel', () async {
       final f = fetchers(() => http.Response(jsonEncode(_project), 200));
       final answer = await f.fetch(DataKind.ravenProject, {
         'systemAddress': 6680922572810,
@@ -96,7 +86,18 @@ void main() {
         {'displayName': 'Shady Rest', 'name': 'XNZ-12A'},
         {'name': 'K2B-3QF'},
       ]);
-      expect(RavenProject.tryFromJson(answer)!.remaining, 4100);
+    });
+
+    test('the current client gets only the project ID', () async {
+      final f = fetchers(() => http.Response(jsonEncode(_project), 200));
+      expect(
+        await f.fetch(DataKind.ravenProject, {
+          'systemAddress': 1,
+          'marketId': 2,
+          'linkOnly': true,
+        }),
+        {'buildId': 'b-42'},
+      );
     });
 
     test('no project there is no error', () async {
@@ -144,7 +145,11 @@ void main() {
     expect((await fetchRavenProject(_depot(), data: data))!.buildId, 'b-42');
     await fetchRavenProject(_depot(), data: data);
     expect(asked, [
-      {'systemAddress': 6680922572810, 'marketId': 3950995714},
+      {
+        'systemAddress': 6680922572810,
+        'marketId': 3950995714,
+        'linkOnly': true,
+      },
     ]);
     // Without its system the site cannot be named.
     expect(

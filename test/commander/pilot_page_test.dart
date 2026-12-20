@@ -1,6 +1,7 @@
 import 'package:edna/commander/commander.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/pilot_information_page.dart';
+import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -63,6 +64,7 @@ const _stats = <String, dynamic>{
   'Bank_Account': {'Current_Wealth': 52000000},
   'Combat': {'Bounties_Claimed': 12, 'Bounty_Hunting_Profit': 3400000},
   'Exploration': {'Time_Played': 90061, 'Systems_Visited': 80},
+  'Passengers': {'Passengers_Missions_Transport_Bulk_Delivered': 8},
 };
 
 Future<void> _pump(
@@ -75,6 +77,7 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      theme: EdnaTheme.darkTheme,
       home: Scaffold(
         body: PilotDossierView(commander: commander, statistics: statistics),
       ),
@@ -120,6 +123,8 @@ void main() {
     expect(find.text('2d 3h 0m'), findsOneWidget);
     expect(find.text('Mobius Guard'), findsOneWidget);
     expect(find.text('Officer'), findsOneWidget);
+    expect(find.text('PASSENGERS'), findsOneWidget);
+    expect(find.byKey(const ValueKey('passengers-Transport')), findsOneWidget);
 
     // Engineers: a summary which opens to the list.
     expect(find.text('1 unlocked, 1 invited, 2 known'), findsOneWidget);

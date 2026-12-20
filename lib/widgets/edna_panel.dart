@@ -13,6 +13,7 @@ class EdnaPanel extends StatelessWidget {
     this.title,
     this.trailing,
     this.collapsible = false,
+    this.contentPadding,
     required this.children,
   });
 
@@ -23,6 +24,9 @@ class EdnaPanel extends StatelessWidget {
 
   /// Whether the title can expand and collapse this panel's children.
   final bool collapsible;
+
+  /// Extra space around the body, inside the heading's line.
+  final EdgeInsetsGeometry? contentPadding;
 
   final List<Widget> children;
 
@@ -45,7 +49,9 @@ class EdnaPanel extends StatelessWidget {
                 shape: const Border(),
                 collapsedShape: const Border(),
                 tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(top: 4),
+                childrenPadding: const EdgeInsets.only(
+                  top: 4,
+                ).add(contentPadding ?? EdgeInsets.zero),
                 minTileHeight: 32,
                 initiallyExpanded: true,
                 maintainState: true,
@@ -62,7 +68,16 @@ class EdnaPanel extends StatelessWidget {
                     _heading(title),
                     const SizedBox(height: 8),
                   ],
-                  ...children,
+                  if (contentPadding case final padding?)
+                    Padding(
+                      padding: padding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: children,
+                      ),
+                    )
+                  else
+                    ...children,
                 ],
               ),
       ),

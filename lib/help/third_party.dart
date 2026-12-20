@@ -447,6 +447,12 @@ const List<ThirdPartyCredit> dataServices = [
     license: 'API',
     url: 'https://ravencolonial.com',
   ),
+  ThirdPartyCredit(
+    name: 'Raven Colonial EDMC plugin (sync documentation)',
+    author: 'Fenris159 and the plugin contributors',
+    license: 'MIT',
+    url: 'https://github.com/Fenris159/ravencolonial_edmc',
+  ),
   // The RES nearest to the player, on the mining page, see doc/edtools.md.
   ThirdPartyCredit(
     name: 'RES Distances Calculator (edtools.cc)',

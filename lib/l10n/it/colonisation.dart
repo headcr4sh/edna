@@ -27,8 +27,6 @@ const Map<String, String> itColonisation = {
   '{count} of it in the hold': 'di cui {count} nella stiva',
   '1 more trip': 'ancora 1 viaggio',
   '{n} more trips': 'ancora {n} viaggi',
-  'You delivered {tons} t': 'Hai consegnato {tons} t',
-  'As of {time}': 'Aggiornato a {time}',
   '{done} of {all} commodities delivered in full':
       '{done} di {all} merci consegnate per intero',
   '{count} aboard': '{count} a bordo',
@@ -56,17 +54,18 @@ const Map<String, String> itColonisation = {
   'Market data from Spansh (spansh.co.uk), as players uploaded it to EDDN.':
       'Dati di mercato da Spansh (spansh.co.uk), così come i giocatori li '
       'hanno inviati a EDDN.',
-  'Raven Colonial could not be asked about this site.':
-      'Non è stato possibile interrogare Raven Colonial su questo cantiere.',
-  'Raven Colonial: {project}': 'Raven Colonial: {project}',
   'Open in Raven Colonial': 'Apri in Raven Colonial',
-  '{tons} t still needed, as its commanders counted':
-      'ancora {tons} t necessarie, secondo i conti dei suoi commander',
-  '1 commander': '1 commander',
-  '{n} commanders': '{n} commander',
-  'Carriers: {names}': 'Carrier: {names}',
-  'Architect: {cmdr}': 'Architetto: {cmdr}',
-  'Due {date}': 'Scadenza {date}',
-  'Assigned to you: {commodities}': 'Assegnate a te: {commodities}',
   '{tons} t': '{tons} t',
+  'Construction Sync': 'Sincronizzazione dei cantieri',
+  'Raven Colonial API Key': 'Chiave API di Raven Colonial',
+  'Key from your Raven Colonial account settings':
+      'Chiave dalle impostazioni del tuo account Raven Colonial',
+  'Sync Construction Sites': 'Sincronizza i cantieri',
+  'Waiting to sync': 'In attesa di sincronizzazione',
+  'Update sent': 'Aggiornamento inviato',
+  'Update failed': 'Aggiornamento non riuscito',
+  'Sends live material requirements and deliveries for '
+          'linked projects. Use one Raven Colonial uploader per '
+          'commander to avoid counting deliveries twice.':
+      'Invia in tempo reale i materiali mancanti e le consegne per i progetti collegati. Usa una sola app per comandante per inviare dati a Raven Colonial ed evitare che le consegne vengano conteggiate due volte.',
 };

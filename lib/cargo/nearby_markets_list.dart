@@ -14,6 +14,8 @@ class NearbyMarketsList extends StatelessWidget {
     required this.answer,
     required this.none,
     this.buying = false,
+    this.showSource = true,
+    this.rowStyle,
   });
 
   final Future<List<NearbyMarket>> answer;
@@ -21,6 +23,8 @@ class NearbyMarketsList extends StatelessWidget {
   /// Said when no station is found.
   final String none;
   final bool buying;
+  final bool showSource;
+  final TextStyle? rowStyle;
 
   @override
   Widget build(final BuildContext context) {
@@ -51,23 +55,30 @@ class NearbyMarketsList extends StatelessWidget {
                   key: ValueKey('nearby-${m.station}'),
                   children: [
                     Expanded(
-                      child: Text(
-                        [
-                          formatCredits(m.price),
-                          if (buying && m.supply != null)
-                            formatNumber(m.supply!),
-                          m.station,
-                          m.system,
-                          tr('{ly} ly', {'ly': m.distanceLy.round()}),
-                          if (m.arrivalLs != null)
-                            '${formatNumber(m.arrivalLs!.round())} ls',
-                          if (buying && m.largePad == false) tr('no large pad'),
-                          if (m.updated != null)
-                            tr('as of {date}', {
-                              'date': formatDate(m.updated!),
-                            }),
-                        ].join('  ·  '),
-                        style: small,
+                      child: Text.rich(
+                        TextSpan(
+                          text: [
+                            formatCredits(m.price),
+                            if (buying && m.supply != null)
+                              formatNumber(m.supply!),
+                            m.station,
+                            m.system,
+                            tr('{ly} ly', {'ly': m.distanceLy.round()}),
+                            if (m.arrivalLs != null)
+                              '${formatNumber(m.arrivalLs!.round())} ls',
+                            if (buying && m.largePad == false)
+                              tr('no large pad'),
+                          ].join('  ·  '),
+                          children: [
+                            if (m.updated case final updated?)
+                              TextSpan(
+                                text:
+                                    '  ·  ${tr('as of {date}', {'date': formatDate(updated)})}',
+                                style: small,
+                              ),
+                          ],
+                        ),
+                        style: rowStyle ?? small,
                       ),
                     ),
                     IconButton(
@@ -80,13 +91,14 @@ class NearbyMarketsList extends StatelessWidget {
                     ),
                   ],
                 ),
-              Text(
-                tr(
-                  'Market data from Spansh (spansh.co.uk), as players '
-                  'uploaded it to EDDN.',
+              if (showSource)
+                Text(
+                  tr(
+                    'Market data from Spansh (spansh.co.uk), as players '
+                    'uploaded it to EDDN.',
+                  ),
+                  style: small,
                 ),
-                style: small,
-              ),
             ],
           ),
         );

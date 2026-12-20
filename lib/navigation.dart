@@ -64,13 +64,7 @@ String appBarText(final String page, {String? selectedSystem}) {
     'earnings' => [
       if (!session.earnings.isEmpty) formatCredits(session.earnings.net),
     ],
-    'colonisation' => [
-      if (session.colonisation.current case final site?) ...[
-        ?site.station,
-        '${(site.progress * 100).clamp(0, 100).toStringAsFixed(0)} %',
-      ] else
-        ?session.colonisation.claim?.system,
-    ],
+    'colonisation' => [tr('Colonisation')],
     'powerplay' => [
       ?session.powerplay.system?.system,
       if (session.powerplay.sessionMerits != 0)

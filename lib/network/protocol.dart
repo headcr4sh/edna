@@ -780,9 +780,9 @@ enum DataKind {
   frontierNews,
 
   /// The colonisation project at Raven Colonial for a construction site,
-  /// params `systemAddress` and `marketId`; the answer is the part of Raven
-  /// Colonial's `ProjectView` E.D.N.A. shows (see `ravenProjectFields`), or
-  /// `null` if no project is tracked there.
+  /// params `systemAddress` and `marketId`. With `linkOnly: true`, returns
+  /// just the project ID. Older clients receive their project view fields.
+  /// Returns `null` if no project is tracked there.
   ravenProject,
 
   /// When the system `systemAddress` ticked last and is expected to tick

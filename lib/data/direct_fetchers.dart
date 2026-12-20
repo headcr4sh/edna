@@ -9,7 +9,7 @@ import 'dart:ui' show Locale;
 import 'package:edna/carrier/carrier_data_stub.dart'
     if (dart.library.io) 'package:edna/carrier/carrier_data_io.dart';
 import 'package:edna/colonisation/raven_colonial.dart'
-    show ravenColonialApiHost, ravenProjectFields;
+    show ravenColonialApiHost, ravenColonialLimiter, ravenProjectFields;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/edastro/edastro.dart'
     as edastro
@@ -108,6 +108,7 @@ class DirectFetchers {
     this.edsmHost = 'www.edsm.net',
     this.spanshHost = 'spansh.co.uk',
     this.ravenHost = ravenColonialApiHost,
+    final RateLimiter? ravenLimiter,
     this.edcasHost = edcasApiHost,
     final bool Function()? edcasAllowed,
     final bool Function()? coloniesAllowed,
@@ -130,11 +131,7 @@ class DirectFetchers {
        _edastroLimiter = edastroLimiter ?? edastro.edastroLimiter,
        _spanshLimiter = RateLimiter('Spansh', minGap: minGap, clock: clock),
        _intraLimiter = RateLimiter('I.N.T.R.A.', minGap: minGap, clock: clock),
-       _ravenLimiter = RateLimiter(
-         'Raven Colonial',
-         minGap: minGap * 2,
-         clock: clock,
-       ),
+       _ravenLimiter = ravenLimiter ?? ravenColonialLimiter,
        // The `Crawl-delay` of its robots.txt.
        _edcasLimiter = RateLimiter('EDCAS', minGap: minGap * 5, clock: clock);
 
@@ -415,8 +412,8 @@ class DirectFetchers {
   }
 
   /// The project at a construction site, `null` if Raven Colonial tracks
-  /// none there. Only what E.D.N.A. shows is kept: the notes and Discord
-  /// links of its commanders stay at Raven Colonial.
+  /// none there. The current view asks for the ID only. Older clients
+  /// still receive the fields their project panel displays.
   Future<Object?> _ravenProject(final Map<String, Object?> params) async {
     final system = (params['systemAddress'] as num?)?.toInt();
     final market = (params['marketId'] as num?)?.toInt();
@@ -440,6 +437,7 @@ class DirectFetchers {
     if (body is! Map) {
       throw failureOf(uri, response.statusCode);
     }
+    if (params['linkOnly'] == true) return {'buildId': body['buildId']};
     final carriers = body['linkedFC'];
     return {
       for (final field in ravenProjectFields)
