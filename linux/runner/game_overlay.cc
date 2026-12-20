@@ -2,9 +2,9 @@
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
-#include <X11/extensions/shape.h>
 #include <gdk/gdkx.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -59,6 +59,14 @@ Window FindElite(Display *display, Window root, Atom clients_atom, Atom title) {
   return None;
 }
 
+bool IsXwayland(GtkWindow *window) {
+  auto *gdk = gtk_widget_get_display(GTK_WIDGET(window));
+  if (!GDK_IS_X11_DISPLAY(gdk)) return false;
+  int opcode, event, error;
+  return XQueryExtension(gdk_x11_display_get_xdisplay(gdk), "XWAYLAND",
+                         &opcode, &event, &error);
+}
+
 // The game may close between listing its window and querying its geometry.
 Display *focus_display = nullptr;
 XErrorHandler previous_error_handler = nullptr;
@@ -72,7 +80,8 @@ int OverlayXError(Display *display, XErrorEvent *error) {
 
 class GameOverlay {
  public:
-  explicit GameOverlay(GtkWindow *window) : window_(window) {}
+  explicit GameOverlay(GtkWindow *window)
+      : window_(window), xwayland_(IsXwayland(window)) {}
 
   ~GameOverlay() {
     if (timer_) g_source_remove(timer_);
@@ -80,6 +89,10 @@ class GameOverlay {
 
   void Start() {
     if (timer_) return;
+    auto *input = cairo_region_create();
+    gdk_window_input_shape_combine_region(
+        gtk_widget_get_window(GTK_WIDGET(window_)), input, 0, 0);
+    cairo_region_destroy(input);
     Update();
     timer_ = g_timeout_add(125, [](gpointer data) -> gboolean {
       static_cast<GameOverlay *>(data)->Update();
@@ -118,11 +131,24 @@ class GameOverlay {
     int x = 0, y = 0;
     Window unused;
     XTranslateCoordinates(display, game, root, 0, 0, &x, &y, &unused);
-    const bool fullscreen =
+    const int scale = gtk_widget_get_scale_factor(widget);
+    const int inset = xwayland_ ? 1 : 0;
+    const bool fullscreen = fullscreen_supported_ &&
         state.Contains(XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", False));
     const bool changed = game != game_ || x != x_ || y != y_ ||
         bounds.width != width_ || bounds.height != height_ ||
         fullscreen != fullscreen_;
+    // Some compositors ignore maximum sizes for fullscreen windows.
+    // Use a regular transient if that gives the overlay the capture rectangle.
+    if (xwayland_ && fullscreen && !changed &&
+        (gdk_window_get_state(native) & GDK_WINDOW_STATE_FULLSCREEN) &&
+        gdk_window_get_width(native) * scale >= bounds.width &&
+        gdk_window_get_height(native) * scale >= bounds.height) {
+      fullscreen_supported_ = false;
+      gtk_widget_hide(widget);
+      gdk_x11_display_error_trap_pop_ignored(gdk);
+      return;
+    }
     // Remap with the new fullscreen hint. Some window managers only apply
     // this hint to transient windows when they are mapped.
     if (fullscreen != fullscreen_ && gtk_widget_get_mapped(widget)) {
@@ -136,7 +162,17 @@ class GameOverlay {
       game_ = game;
     }
     if (changed) {
-      const int scale = gtk_widget_get_scale_factor(widget);
+      if (xwayland_) {
+        // Xwayland can attach Wine's pointer constraint to a newer window
+        // that covers the entire capture rectangle, even with no input shape.
+        // Inset the overlay one logical pixel on each edge, even in fullscreen.
+        GdkGeometry limits{};
+        limits.max_width = std::max(1, bounds.width / scale - 2 * inset);
+        limits.max_height = std::max(1, bounds.height / scale - 2 * inset);
+        gtk_window_set_geometry_hints(window_, nullptr, &limits,
+                                      GDK_HINT_MAX_SIZE);
+        gtk_window_resize(window_, limits.max_width, limits.max_height);
+      }
       if (fullscreen) {
         auto *screen = gtk_window_get_screen(window_);
         auto *monitor = gdk_display_get_monitor_at_point(gdk, x / scale, y / scale);
@@ -148,7 +184,9 @@ class GameOverlay {
         }
       } else {
         gtk_window_unfullscreen(window_);
-        gtk_window_resize(window_, bounds.width / scale, bounds.height / scale);
+        if (!xwayland_) {
+          gtk_window_resize(window_, bounds.width / scale, bounds.height / scale);
+        }
       }
       x_ = x;
       y_ = y;
@@ -156,24 +194,22 @@ class GameOverlay {
       height_ = bounds.height;
       fullscreen_ = fullscreen;
     }
-    if (!fullscreen && (changed || move_after_map_)) {
-      const int scale = gtk_widget_get_scale_factor(widget);
-      gtk_window_move(window_, x / scale, y / scale);
+    const bool position_manually = !fullscreen || xwayland_;
+    if (position_manually && (changed || move_after_map_)) {
+      gtk_window_move(window_, x / scale + inset, y / scale + inset);
     }
     // The window manager may constrain the position using the old size
     // before applying a resize during mapping.
-    move_after_map_ = !fullscreen && !gtk_widget_get_mapped(widget);
+    move_after_map_ = position_manually && !gtk_widget_get_mapped(widget);
     gtk_widget_show(widget);
-    // GTK resets the input shape when mapping and changing window geometry.
-    // Restore it after those requests have reached the X server.
-    XShapeCombineRectangles(display, GDK_WINDOW_XID(native), ShapeInput,
-                            0, 0, nullptr, 0, ShapeSet, Unsorted);
     gdk_x11_display_error_trap_pop_ignored(gdk);
   }
 
   GtkWindow *window_;
+  const bool xwayland_;
   Window game_ = None;
   int x_ = 0, y_ = 0, width_ = 0, height_ = 0;
+  bool fullscreen_supported_ = true;
   bool fullscreen_ = false;
   bool move_after_map_ = false;
   guint timer_ = 0;
