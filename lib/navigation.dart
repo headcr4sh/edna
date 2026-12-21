@@ -1,5 +1,6 @@
 import 'dart:async' show Timer, unawaited;
 
+import 'package:edna/galaxy_map/galaxy_model.dart' show proceduralSector;
 import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -156,14 +157,17 @@ String appBarSubtext(final String page) {
   final map = SessionStorage().galaxyMap;
   final name = map?.current?.name;
   if (map == null || name == null) return '';
-  // Systems of the sector are named after it: "Eorld Byoi AB-C d1-2".
-  final sector = RegExp(
-    r'^(.+?) [A-Z]{2}-[A-Z] [a-h]\d+(?:-\d+)?$',
-  ).firstMatch(name)?.group(1);
+  // Systems of the sector are named after it: "Eorld Byoi AB-C d1-2". Those
+  // without a position count too, though the map cannot draw them.
+  final sector = proceduralSector(name);
   if (sector == null) {
-    return tr('{count} systems visited', {'count': map.visited.length});
+    return tr('{count} systems visited', {
+      'count': map.visited.length + map.unplaced,
+    });
   }
-  final count = map.visited.where((s) => s.name.startsWith('$sector ')).length;
+  final count =
+      map.visited.where((s) => s.name.startsWith('$sector ')).length +
+      map.unplacedInSector;
   return tr('{count} systems visited in {sector}', {
     'count': count,
     'sector': sector,

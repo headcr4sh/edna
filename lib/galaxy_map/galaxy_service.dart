@@ -44,6 +44,10 @@ class GalaxyService {
   SessionStorage? _session;
   Object? _nearbyOf;
   List<GalaxySystem> _nearby = const [];
+
+  /// The names of the visited systems without a position, see
+  /// [VisitedSystems.unplaced].
+  List<String> _unplaced = const [];
   JsonFile<List<RouteStop>>? _navRoute;
   final Map<int, GalaxySystem> _routeSystems = {};
   bool _busy = false;
@@ -218,6 +222,7 @@ class GalaxyService {
     }
     final commander = session.commander?.rawJson['FID'] as String?;
     final visited = await _visited.all(commander: commander);
+    _unplaced = await _visited.unplaced(commander: commander);
     if (_session != session) return;
     // Not for every system the start replays of the journal passes.
     final currentKey = current.address ?? current.name;
@@ -244,17 +249,24 @@ class GalaxyService {
     final GalaxySystem current,
     final List<GalaxySystem> visited, [
     final JournalImport? importing,
-  ]) => GalaxyMap(
-    current: current,
-    trail: [
-      for (final j
-          in jumps.length > trailLength
-              ? jumps.sublist(jumps.length - trailLength)
-              : jumps)
-        j.system,
-    ],
-    visited: visited,
-    nearby: _nearby,
-    importing: importing,
-  );
+  ]) {
+    final sector = proceduralSector(current.name);
+    return GalaxyMap(
+      current: current,
+      trail: [
+        for (final j
+            in jumps.length > trailLength
+                ? jumps.sublist(jumps.length - trailLength)
+                : jumps)
+          j.system,
+      ],
+      visited: visited,
+      nearby: _nearby,
+      unplaced: _unplaced.length,
+      unplacedInSector: sector == null
+          ? 0
+          : _unplaced.where((s) => s.startsWith('$sector ')).length,
+      importing: importing,
+    );
+  }
 }
