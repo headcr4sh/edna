@@ -112,6 +112,7 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
 
   Widget _buildGuide({final _FleetCarrierDeck? carrier}) {
     final pad = widget.pad;
+    final glassAlpha = OverlayStyle.glassAlpha(context);
     final size = carrier?.size ?? _diagramSize;
     final shape = carrier?.pads[pad - 1] ?? _padShapes[pad]!;
     final label = carrier == null
@@ -143,8 +144,8 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
                   RepaintBoundary(
                     child: CustomPaint(
                       painter: carrier == null
-                          ? _DockingDiagram(pad)
-                          : _FleetCarrierDiagram(carrier, pad),
+                          ? _DockingDiagram(pad, glassAlpha)
+                          : _FleetCarrierDiagram(carrier, pad, glassAlpha),
                     ),
                   ),
                   RepaintBoundary(
@@ -279,19 +280,17 @@ final class _FleetCarrierDeck {
 }
 
 class _FleetCarrierDiagram extends CustomPainter {
-  const _FleetCarrierDiagram(this.deck, this.pad);
+  const _FleetCarrierDiagram(this.deck, this.pad, this.glassAlpha);
 
   final _FleetCarrierDeck deck;
   final int pad;
+  final double glassAlpha;
 
   @override
   void paint(final Canvas canvas, final Size size) {
     canvas.drawPath(
       deck.outline,
-      Paint()
-        ..color = const Color(
-          0xff153138,
-        ).withValues(alpha: OverlayStyle.glassAlpha),
+      Paint()..color = const Color(0xff153138).withValues(alpha: glassAlpha),
     );
     final border = Paint()
       ..style = PaintingStyle.stroke
@@ -312,7 +311,9 @@ class _FleetCarrierDiagram extends CustomPainter {
 
   @override
   bool shouldRepaint(final _FleetCarrierDiagram oldDelegate) =>
-      oldDelegate.deck != deck || oldDelegate.pad != pad;
+      oldDelegate.deck != deck ||
+      oldDelegate.pad != pad ||
+      oldDelegate.glassAlpha != glassAlpha;
 }
 
 // The supplied station diagram gives these sizes and the two middle-ring pads.
@@ -430,16 +431,16 @@ Map<int, Path> _buildPadShapes() {
 }
 
 class _DockingDiagram extends CustomPainter {
-  const _DockingDiagram(this.pad);
+  const _DockingDiagram(this.pad, this.glassAlpha);
 
   final int pad;
+  final double glassAlpha;
 
   @override
   void paint(final Canvas canvas, final Size size) {
     const cyan = OverlayStyle.cyan;
     final front = _ring(0);
     const faces = [Color(0xff153138), Color(0xff10262d), Color(0xff0d2027)];
-    final glassAlpha = OverlayStyle.glassAlpha;
     for (final (band, color) in faces.indexed) {
       final surface = _ring(band * _fieldEdge)
         ..fillType = PathFillType.evenOdd
@@ -490,7 +491,7 @@ class _DockingDiagram extends CustomPainter {
 
   @override
   bool shouldRepaint(final _DockingDiagram oldDelegate) =>
-      oldDelegate.pad != pad;
+      oldDelegate.pad != pad || oldDelegate.glassAlpha != glassAlpha;
 }
 
 class _DockingLights extends CustomPainter {

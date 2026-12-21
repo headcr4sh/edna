@@ -49,6 +49,12 @@ const Map<String, String> deSettings = {
   'Shows a HUD over the Elite Dangerous window.':
       'Zeigt ein HUD über dem Elite-Dangerous-Fenster.',
   'Enable overlay': 'Overlay aktivieren',
+  'Horizontal visor curvature': 'Horizontale Visierwölbung',
+  'Vertical visor curvature': 'Vertikale Visierwölbung',
+  'Background opacity': 'Hintergrunddeckkraft',
+  'Test panel': 'Testpanel',
+  'Lorem ipsum dolor sit amet, consectetur adipiscing elit.':
+      'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
   'Estimated time left is {time}, assuming 10 minutes from docking clearance.':
       'Die geschätzte Restzeit beträgt {time}, ausgehend von zehn Minuten ab Landeerlaubnis.',
   'Set Elite Dangerous to Borderless mode to use the overlay. Exclusive '

@@ -42,7 +42,6 @@ const Map<String, String> frColonisation = {
   'Buy here': 'Acheter ici',
   'Buy here: {station}': 'Acheter ici : {station}',
   'For all enabled construction sites': 'Pour tous les chantiers activés',
-  '{need} t needed': '{need} t nécessaires',
   'Construction site': 'Chantier de construction',
   '{tons} t still needed': 'encore {tons} t nécessaires',
   '{count} of it in the hold': 'dont {count} dans la soute',

@@ -4,23 +4,59 @@ import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
+typedef OverlayAppearance = ({
+  int horizontalCurvature,
+  int verticalCurvature,
+  int backgroundOpacity,
+});
+
+const OverlayAppearance defaultOverlayAppearance = (
+  horizontalCurvature: 25,
+  verticalCurvature: 25,
+  backgroundOpacity: 75,
+);
+
+/// Shares the glass setting between overlay panels and docking diagrams.
+class OverlayBackgroundOpacity extends InheritedWidget {
+  const OverlayBackgroundOpacity({
+    super.key,
+    required this.percent,
+    required super.child,
+  });
+
+  final int percent;
+
+  @override
+  bool updateShouldNotify(final OverlayBackgroundOpacity oldWidget) =>
+      percent != oldWidget.percent;
+}
+
 /// Shared colours and type for the helmet display.
 abstract final class OverlayStyle {
+  static const _bodySize = 14.0;
+  static const _boxFontScale = 1.25;
+
   static const cyan = Color(0xff65d2d7);
   static const amber = Color(0xffff8c16);
   static const text = Color(0xffeef6f7);
   static const muted = Color(0xff9aaeb0);
-  static const glassOpacity = .75;
 
   /// Paint alpha for glass, accounting for the X11 host's alpha multiplication.
-  static double get glassAlpha => defaultTargetPlatform == TargetPlatform.linux
-      ? math.sqrt(glassOpacity)
-      : glassOpacity;
+  static double glassAlpha(final BuildContext context) {
+    final percent = context
+        .dependOnInheritedWidgetOfExactType<OverlayBackgroundOpacity>()
+        ?.percent;
+    final opacity =
+        (percent ?? defaultOverlayAppearance.backgroundOpacity) / 100;
+    return defaultTargetPlatform == TargetPlatform.linux
+        ? math.sqrt(opacity)
+        : opacity;
+  }
 
   static const title = TextStyle(
     fontFamily: EdnaTheme.fontFamily,
     fontFamilyFallback: EdnaTheme.fontFallback,
-    fontSize: 18,
+    fontSize: 18 * _boxFontScale,
     fontWeight: FontWeight.w400,
     letterSpacing: .65,
     color: text,
@@ -29,11 +65,13 @@ abstract final class OverlayStyle {
 
   static const body = TextStyle(
     fontFamily: EdnaTheme.bodyFontFamily,
-    fontSize: 14,
+    fontSize: _bodySize,
     fontWeight: FontWeight.w400,
     color: text,
     decoration: TextDecoration.none,
   );
+
+  static final panelBody = body.copyWith(fontSize: _bodySize * _boxFontScale);
 }
 
 /// Dark glass with a cyan rim and an optional heading for helmet content.
@@ -48,7 +86,7 @@ class OverlayPanel extends StatelessWidget {
     final theme = Theme.of(context);
     final heading = title;
     return CustomPaint(
-      painter: const _HelmetGlass(),
+      painter: _HelmetGlass(OverlayStyle.glassAlpha(context)),
       child: Theme(
         data: theme.copyWith(
           colorScheme: theme.colorScheme.copyWith(
@@ -59,7 +97,7 @@ class OverlayPanel extends StatelessWidget {
           ),
         ),
         child: DefaultTextStyle.merge(
-          style: OverlayStyle.body,
+          style: OverlayStyle.panelBody,
           child: heading == null
               ? child
               : Padding(
@@ -96,27 +134,17 @@ class OverlayPanel extends StatelessWidget {
 }
 
 class _HelmetGlass extends CustomPainter {
-  const _HelmetGlass();
+  const _HelmetGlass(this.alpha);
+
+  final double alpha;
 
   @override
   void paint(final Canvas canvas, final Size size) {
     const cyan = OverlayStyle.cyan;
     const left = .5, top = .5;
     final right = size.width - .5, bottom = size.height - .5;
-    final centre = size.width / 2;
-    final bow = math.min(6.0, size.width * .015);
-    final upper = Path()
-      ..moveTo(left, top)
-      ..quadraticBezierTo(centre, top + bow, right, top);
-    final lower = Path()
-      ..moveTo(right, bottom)
-      ..quadraticBezierTo(centre, bottom - bow, left, bottom);
-    final pane = Path.from(upper)
-      ..lineTo(right, bottom)
-      ..quadraticBezierTo(centre, bottom - bow, left, bottom)
-      ..close();
+    final pane = Rect.fromLTRB(left, top, right, bottom);
 
-    final alpha = OverlayStyle.glassAlpha;
     final bounds = Offset.zero & size;
     final paint = Paint()
       ..shader = LinearGradient(
@@ -130,15 +158,15 @@ class _HelmetGlass extends CustomPainter {
         ],
         stops: const [0, .13, .92, 1],
       ).createShader(bounds);
-    canvas.drawPath(pane, paint);
+    canvas.drawRect(pane, paint);
 
     paint
       ..shader = null
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
       ..color = cyan.withValues(alpha: .44);
-    canvas.drawPath(upper, paint);
-    canvas.drawPath(lower, paint);
+    canvas.drawLine(pane.topLeft, pane.topRight, paint);
+    canvas.drawLine(pane.bottomLeft, pane.bottomRight, paint);
     paint.color = cyan.withValues(alpha: .24);
     canvas.drawLine(Offset(left, top), Offset(left, bottom), paint);
     canvas.drawLine(Offset(right, top), Offset(right, bottom), paint);
@@ -156,5 +184,6 @@ class _HelmetGlass extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(final _HelmetGlass oldDelegate) => false;
+  bool shouldRepaint(final _HelmetGlass oldDelegate) =>
+      alpha != oldDelegate.alpha;
 }

@@ -235,6 +235,36 @@ class _SettingsPageState extends State<SettingsPage> {
                         setState(() => _settings.gameOverlay = value),
                   ),
                 ),
+                ValueListenableBuilder(
+                  valueListenable: _settings.overlayAppearance,
+                  builder: (_, appearance, _) => Column(
+                    children: [
+                      _overlaySlider(
+                        id: 'horizontal-visor-curvature',
+                        title: tr('Horizontal visor curvature'),
+                        value: appearance.horizontalCurvature,
+                        onChanged: (value) =>
+                            _settings.previewOverlayAppearance(
+                              horizontalCurvature: value,
+                            ),
+                      ),
+                      _overlaySlider(
+                        id: 'vertical-visor-curvature',
+                        title: tr('Vertical visor curvature'),
+                        value: appearance.verticalCurvature,
+                        onChanged: (value) => _settings
+                            .previewOverlayAppearance(verticalCurvature: value),
+                      ),
+                      _overlaySlider(
+                        id: 'background-opacity',
+                        title: tr('Background opacity'),
+                        value: appearance.backgroundOpacity,
+                        onChanged: (value) => _settings
+                            .previewOverlayAppearance(backgroundOpacity: value),
+                      ),
+                    ],
+                  ),
+                ),
                 _SettingTile(
                   title: tr('Debug').toUpperCase(),
                   trailing: HudToggle(
@@ -2443,6 +2473,37 @@ class _SettingsPageState extends State<SettingsPage> {
       },
     ),
   ];
+
+  Widget _overlaySlider({
+    required final String id,
+    required final String title,
+    required final int value,
+    required final ValueChanged<int> onChanged,
+  }) {
+    return _SettingTile(
+      title: title,
+      trailingWidth: 280,
+      trailing: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              label: title,
+              child: Slider(
+                key: ValueKey('game-overlay-$id'),
+                max: 100,
+                divisions: 100,
+                value: value.toDouble(),
+                semanticFormatterCallback: (value) => '${value.round()}%',
+                onChanged: (value) => onChanged(value.round()),
+                onChangeEnd: (_) => _settings.saveOverlayAppearance(),
+              ),
+            ),
+          ),
+          SizedBox(width: 48, child: Text('$value%', textAlign: TextAlign.end)),
+        ],
+      ),
+    );
+  }
 
   Widget _screenshotQuality(final ScreenshotFormat format, final bool busy) {
     final jpeg = format == ScreenshotFormat.jpeg;

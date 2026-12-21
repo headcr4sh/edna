@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:edna/colonisation/construction_supplies.dart'
+    show ConstructionShoppingLine;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/exploration/hyperspace_leg.dart' show HyperspaceLeg;
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
@@ -18,8 +20,10 @@ import 'package:edna/station/landing_pad.dart'
 import 'package:edna/status/galaxy_map_page.dart'
     show GalaxyMapHud, GalaxyMapView;
 import 'package:edna/widgets/cobra_wireframe.dart' show CobraWireframe;
+import 'package:edna/window/buy_here_overlay_panel.dart';
 import 'package:edna/window/docking_overlay_panel.dart';
 import 'package:edna/window/overlay_panel.dart';
+import 'package:edna/window/overlay_visor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
@@ -49,10 +53,12 @@ class GameOverlay {
     required final GuiFocus focus,
     final String? musicTrack,
     final bool debug = false,
+    final OverlayAppearance appearance = defaultOverlayAppearance,
     final GalaxySystem? current,
     final HyperspaceLeg? jump,
     final bool inHyperspace = false,
     final DockingGuideAssignment? docking,
+    final List<ConstructionShoppingLine> Function()? shoppingList,
   }) {
     if (!supported) return;
     if (enabled != _enabled) {
@@ -81,11 +87,17 @@ class GameOverlay {
         ? GuiFocus.carrierManagement
         : focus;
     final cockpit = overlayFocus == GuiFocus.noFocus;
+    final purchases = overlayFocus == GuiFocus.stationServices
+        ? shoppingList?.call()
+        : null;
     // The FSD flag can disappear before the journal reports the arrival.
     final flying = jump != null && jump.startedAt == _observedJumpStart;
     final state = jsonEncode([
       overlayFocus.name,
       debug,
+      appearance.horizontalCurvature,
+      appearance.verticalCurvature,
+      appearance.backgroundOpacity,
       TrLocale.language,
       if (cockpit || (debug && overlayFocus == GuiFocus.rolePanel))
         current?.toJson(),
@@ -98,6 +110,12 @@ class GameOverlay {
             docking.deadline?.millisecondsSinceEpoch,
           ],
       ],
+      if (purchases != null && purchases.isNotEmpty)
+        {
+          'buyHere': [
+            for (final item in purchases) [item.name, item.need],
+          ],
+        },
     ]);
     if (state != _state) {
       _state = state;
@@ -220,10 +238,12 @@ const _cataloguePrefix = 'overlay-galaxy ';
 typedef _OverlayState = ({
   GuiFocus focus,
   bool debug,
+  OverlayAppearance appearance,
   String language,
   GalaxySystem? current,
   HyperspaceLeg? jump,
   DockingGuideAssignment? docking,
+  List<BuyHereItem> buyHere,
 });
 
 /// The helper owns only a window. The parent supplies the current HUD state
@@ -254,12 +274,20 @@ void runGameOverlay() {
       case [
         final String focus,
         final bool debug,
+        final int horizontalCurvature,
+        final int verticalCurvature,
+        final int backgroundOpacity,
         final String language,
         ...final rest,
       ]:
         state.value = (
           focus: GuiFocus.values.byName(focus),
           debug: debug,
+          appearance: (
+            horizontalCurvature: horizontalCurvature,
+            verticalCurvature: verticalCurvature,
+            backgroundOpacity: backgroundOpacity,
+          ),
           language: language,
           current: GalaxySystem.tryFromJson(rest.firstOrNull),
           jump: HyperspaceLeg.tryFromJson(rest.length > 1 ? rest[1] : null),
@@ -277,6 +305,14 @@ void runGameOverlay() {
                       ),
               ),
             _ => null,
+          },
+          buyHere: switch (rest) {
+            [{'buyHere': final List<Object?> items}] => [
+              for (final item in items)
+                if (item case [final String name, final int need])
+                  (name: name, need: need),
+            ],
+            _ => const [],
           },
         );
     }
@@ -305,18 +341,58 @@ void runGameOverlay() {
 class _OverlayHud extends StatelessWidget {
   const _OverlayHud({required this.state, required this.catalogue});
 
+  static const _roleGap = 20.0;
   final _OverlayState state;
   final GalaxyStars catalogue;
+
+  Widget _map(final GalaxyMapHud hud, {final HyperspaceLeg? jump}) =>
+      DefaultTextStyle(
+        style: OverlayStyle.body,
+        child: GalaxyMapView(
+          hud: hud,
+          current: state.current,
+          jump: jump,
+          catalogue: catalogue,
+        ),
+      );
+
+  Widget _roleColumn({
+    required final double middleHeight,
+    required final bool visible,
+    required final Widget middle,
+  }) {
+    Widget cell(final Widget child) =>
+        _OverlaySwitch(child: visible ? SizedBox.expand(child: child) : null);
+    final sample = _roleSample();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: cell(sample)),
+        const SizedBox(height: _roleGap),
+        SizedBox(height: middleHeight, child: cell(middle)),
+        const SizedBox(height: _roleGap),
+        Expanded(child: cell(sample)),
+      ],
+    );
+  }
 
   @override
   Widget build(final BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       const gap = 2.0;
       final panelHeight = math.max(0.0, constraints.maxHeight - 2 * gap);
-      final side = math.min(constraints.maxWidth / 5, panelHeight);
-      final top = (constraints.maxHeight - side) / 2;
-      final showPanels =
-          state.debug && state.focus == GuiFocus.rolePanel && side >= 56;
+      final sideWidth = constraints.maxWidth / 5;
+      final middleHeightLimit = panelHeight - 2 * (_roleGap + 70);
+      final sideHeight = math.min(sideWidth, middleHeightLimit);
+      final centreHeight = math.min(
+        constraints.maxHeight * .75,
+        middleHeightLimit,
+      );
+      final roleFits =
+          sideHeight >= 56 &&
+          constraints.maxWidth - 2 * (gap + _roleGap + sideWidth) >= 56;
+      final showRole =
+          state.debug && state.focus == GuiFocus.rolePanel && roleFits;
       final jumpWidth = math.min(constraints.maxWidth / 4, panelHeight * 8 / 5);
       final cockpit = state.focus == GuiFocus.noFocus;
       final flightPanel = switch ((state.jump, state.docking)) {
@@ -327,12 +403,7 @@ class _OverlayHud extends StatelessWidget {
             width: jumpWidth,
             height: jumpWidth * 5 / 8,
             child: OverlayPanel(
-              child: GalaxyMapView(
-                hud: GalaxyMapHud.hyperspace,
-                current: state.current,
-                jump: jump,
-                catalogue: catalogue,
-              ),
+              child: _map(GalaxyMapHud.hyperspace, jump: jump),
             ),
           ),
         ),
@@ -348,42 +419,83 @@ class _OverlayHud extends StatelessWidget {
           ),
         _ => null,
       };
-      return Stack(
+      final panels = Stack(
         children: [
           Align(
             alignment: Alignment.topCenter,
             child: _OverlaySwitch(child: flightPanel),
           ),
-          Positioned(
-            top: top,
+          if (state.debug && roleFits)
+            Positioned.fill(
+              left: gap,
+              top: gap,
+              right: gap,
+              bottom: gap,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: sideWidth,
+                    child: _roleColumn(
+                      middleHeight: sideHeight,
+                      visible: showRole,
+                      middle: OverlayPanel(
+                        title: tr('Cobra Test'),
+                        child: const SizedBox.expand(child: CobraWireframe()),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: _roleGap),
+                  Expanded(
+                    child: _roleColumn(
+                      middleHeight: centreHeight,
+                      visible: showRole,
+                      middle: _roleSample(),
+                    ),
+                  ),
+                  const SizedBox(width: _roleGap),
+                  SizedBox(
+                    width: sideWidth,
+                    child: _roleColumn(
+                      middleHeight: sideHeight,
+                      visible: showRole,
+                      middle: OverlayPanel(
+                        title: tr('Navigation'),
+                        child: _map(GalaxyMapHud.orbit),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Positioned.fill(
+            top: gap,
+            right: gap,
+            bottom: gap,
             left: gap,
-            width: side,
-            height: side,
-            child: _OverlaySwitch(
-              child: showPanels
-                  ? OverlayPanel(
-                      title: tr('Cobra Test'),
-                      child: const SizedBox.expand(child: CobraWireframe()),
-                    )
-                  : null,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: _OverlaySwitch(
+                child:
+                    state.focus == GuiFocus.stationServices &&
+                        state.buyHere.isNotEmpty
+                    ? BuyHereOverlayPanel(
+                        key: const ValueKey('buy-here-overlay'),
+                        items: state.buyHere,
+                        width: math.min(360.0, constraints.maxWidth / 3),
+                      )
+                    : null,
+              ),
             ),
           ),
-          Positioned(
-            top: top,
-            right: gap,
-            width: side,
-            height: side,
-            child: _OverlaySwitch(
-              child: showPanels
-                  ? OverlayPanel(
-                      title: tr('Navigation'),
-                      child: GalaxyMapView(
-                        hud: GalaxyMapHud.orbit,
-                        current: state.current,
-                        catalogue: catalogue,
-                      ),
-                    )
-                  : null,
+        ],
+      );
+      final stack = Stack(
+        children: [
+          Positioned.fill(
+            child: OverlayVisor(
+              horizontalStrength: state.appearance.horizontalCurvature,
+              verticalStrength: state.appearance.verticalCurvature,
+              child: panels,
             ),
           ),
           if (state.debug) ...[
@@ -393,7 +505,9 @@ class _OverlayHud extends StatelessWidget {
             Positioned(
               left: 32,
               right: 32,
-              bottom: 12,
+              bottom: showRole
+                  ? gap + (panelHeight - sideHeight - 2 * _roleGap) / 2 + 2
+                  : 12,
               child: Text(
                 tr('GUI Focus: {focus}', {'focus': _focusLabel(state.focus)}),
                 style: OverlayStyle.body.copyWith(
@@ -408,7 +522,21 @@ class _OverlayHud extends StatelessWidget {
           ],
         ],
       );
+      return OverlayBackgroundOpacity(
+        percent: state.appearance.backgroundOpacity,
+        child: stack,
+      );
     },
+  );
+
+  Widget _roleSample() => OverlayPanel(
+    title: tr('Test panel'),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(13, 8, 13, 4),
+      child: Text(
+        tr('Lorem ipsum dolor sit amet, consectetur adipiscing elit.'),
+      ),
+    ),
   );
 }
 

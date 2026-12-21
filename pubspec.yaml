@@ -61,6 +61,9 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  shaders:
+  - path: assets/overlay/visor.frag
+    platforms: [linux, windows]
   fonts:
     # The lettering of the game, see doc/fonts.md: Aldrich for headings,
     # tabs and buttons, Sintony for text, Share Tech Mono for readouts.

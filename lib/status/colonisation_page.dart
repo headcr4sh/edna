@@ -1,11 +1,11 @@
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
-import 'package:edna/cargo/cargo_model.dart' show CargoItem;
 import 'package:edna/cargo/nearby_markets_list.dart';
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/codex/codex.dart' show commodityNameOf, landingPadOf;
 import 'package:edna/codex/codex_detail_page.dart' show padSize;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/construction_supplies.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/colonisation/raven_registration_dialog.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
@@ -23,9 +23,6 @@ import 'package:edna/widgets/stacked_bar.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
-typedef _AssignedCargo = ({int aboard, int onCarrier});
-typedef _SiteCargo = Map<String, _AssignedCargo>;
-typedef _ShoppingLine = ({String name, MarketItem offer, int need});
 typedef _SiteDrop = ({int marketId, bool after});
 
 TextStyle _mainText(final BuildContext context) =>
@@ -53,30 +50,19 @@ class ColonisationPage extends StatelessWidget {
           final ship = session.ship?.ship;
           final fc = session.fleetCarrier;
           final carrier = session.carrier;
-          final station = session.station;
-          final ownMarket = carrier.id != null && station.marketId != null
-              ? carrier.id == station.marketId
-              : carrier.callsign != null && carrier.callsign == station.station;
+          final supplies = session.constructionSupplies;
           return ColonisationView(
             state: session.colonisation,
-            hold: {
-              for (final i in cargo?.items ?? const <CargoItem>[])
-                if (i.forSale) i.symbol: i.count,
-            },
-            carrier: fc == null
-                ? null
-                : {
-                    for (final entry in fc.cargo.entries)
-                      if (entry.value > 0) entry.key: entry.value,
-                  },
+            hold: supplies.hold,
+            carrier: supplies.carrier,
             carrierUncounted:
                 carrier.isKnown &&
                 (fc == null || (!fc.cargoHasBaseline && fc.cargo.isEmpty)),
             capacity: cargo?.capacity,
             pad: landingPadOf(ship),
             here: cargo?.system,
-            market: ownMarket ? const [] : station.market,
-            marketStation: station.station,
+            market: supplies.market,
+            marketStation: session.station.station,
             onRemove: (id) => ColonisationCommands.instance.run(
               ColonisationOp.remove,
               {'marketId': id},
@@ -165,7 +151,6 @@ class ColonisationView extends StatefulWidget {
 
 class _ColonisationViewState extends State<ColonisationView> {
   static const _contentPadding = EdgeInsetsDirectional.only(start: 10);
-  static const _noCargo = (aboard: 0, onCarrier: 0);
   final _headers = <int, GlobalKey>{};
   final _slots = <int, GlobalKey>{};
   final _settings = EdnaAppSettings();
@@ -206,8 +191,13 @@ class _ColonisationViewState extends State<ColonisationView> {
     final state = widget.state;
     final claim = state.claim;
     final depots = state.depots;
-    final cargo = _allocateCargo();
-    final shopping = _shopping(cargo);
+    final supplies = ConstructionSupplies(
+      hold: widget.hold,
+      carrier: widget.carrier,
+      market: widget.market,
+    );
+    final cargo = supplies.allocate(depots);
+    final shopping = supplies.shoppingList(depots, allocated: cargo);
     final from = depots.indexWhere((d) => d.marketId == _dragged);
     final to = _dropIndex(depots, from, _drop);
     final storage = PageStorage.maybeOf(context);
@@ -511,38 +501,9 @@ class _ColonisationViewState extends State<ColonisationView> {
     }
   }
 
-  /// Adds the outstanding need per commodity across enabled sites.
-  List<_ShoppingLine> _shopping(final Map<int, _SiteCargo> cargo) {
-    final market = widget.market;
-    if (market.isEmpty) return const [];
-    final offers = {
-      for (final m in market)
-        if (m.forSale) m.symbol: m,
-    };
-    final needed = <String, _ShoppingLine>{};
-    for (final depot in widget.state.depots) {
-      final assigned = cargo[depot.marketId];
-      if (assigned == null) continue;
-      for (final resource in depot.resources) {
-        final symbol = resource.symbol;
-        final offer = offers[symbol];
-        if (offer == null) continue;
-        final amount = _toBuy(resource, assigned[symbol] ?? _noCargo);
-        if (amount <= 0) continue;
-        final previous = needed[symbol];
-        needed[symbol] = (
-          name: previous?.name ?? resource.name,
-          offer: offer,
-          need: (previous?.need ?? 0) + amount,
-        );
-      }
-    }
-    return needed.values.toList()..sort((a, b) => b.need.compareTo(a.need));
-  }
-
   Widget _shoppingList(
     final BuildContext context,
-    final List<_ShoppingLine> list,
+    final List<ConstructionShoppingLine> list,
   ) {
     final small = Theme.of(context).textTheme.bodySmall;
     final main = _mainText(context);
@@ -563,10 +524,7 @@ class _ColonisationViewState extends State<ColonisationView> {
             child: Row(
               children: [
                 Expanded(child: Text(name, style: main)),
-                Text(
-                  tr('{need} t needed', {'need': formatNumber(need)}),
-                  style: main,
-                ),
+                Text(formatNumber(need), style: main),
                 const SizedBox(width: 12),
                 SizedBox(
                   width: 150,
@@ -588,45 +546,10 @@ class _ColonisationViewState extends State<ColonisationView> {
     );
   }
 
-  /// Each enabled site draws from the remaining inventory before the next one.
-  Map<int, _SiteCargo> _allocateCargo() {
-    final ship = {...widget.hold};
-    final fleet = {...?widget.carrier};
-    final assigned = <int, _SiteCargo>{};
-    for (final depot in widget.state.depots) {
-      if (!depot.active || !depot.enabled) continue;
-      final siteCargo = assigned[depot.marketId] = {};
-      for (final r in depot.resources) {
-        final aboard = _takeCargo(ship, r.symbol, r.remaining);
-        final onCarrier = _takeCargo(fleet, r.symbol, r.remaining - aboard);
-        if (aboard > 0 || onCarrier > 0) {
-          siteCargo[r.symbol] = (aboard: aboard, onCarrier: onCarrier);
-        }
-      }
-    }
-    return assigned;
-  }
-
-  static int _takeCargo(
-    final Map<String, int> stock,
-    final String symbol,
-    final int need,
-  ) {
-    final available = stock[symbol] ?? 0;
-    final taken = available.clamp(0, need);
-    if (taken > 0) stock[symbol] = available - taken;
-    return taken;
-  }
-
-  /// What is still missing of [r] beyond what is in the hold and on the
-  /// carrier already.
-  static int _toBuy(final ConstructionResource r, final _AssignedCargo cargo) =>
-      r.remaining - cargo.aboard - cargo.onCarrier;
-
   Widget _depot(
     final BuildContext context,
     final ConstructionDepot d,
-    final _SiteCargo cargo, {
+    final ConstructionSiteCargo cargo, {
     required final double shift,
   }) {
     final id = d.marketId;
@@ -896,7 +819,7 @@ class _ColonisationViewState extends State<ColonisationView> {
     final BuildContext context,
     final ConstructionDepot depot,
     final List<ConstructionResource> missing,
-    final _SiteCargo cargo,
+    final ConstructionSiteCargo cargo,
   ) {
     final near = depot.system ?? widget.here;
     final rows = Column(
@@ -908,7 +831,7 @@ class _ColonisationViewState extends State<ColonisationView> {
             r,
             near,
             depot.marketId,
-            cargo[r.symbol] ?? _noCargo,
+            cargo[r.symbol] ?? emptyConstructionCargo,
           ),
       ],
     );
@@ -931,10 +854,10 @@ class _ColonisationViewState extends State<ColonisationView> {
     final ConstructionResource r,
     final String? near,
     final int marketId,
-    final _AssignedCargo cargo,
+    final ConstructionCargo cargo,
   ) {
     final (aboard: have, onCarrier: stored) = cargo;
-    final toBuy = _toBuy(r, cargo);
+    final toBuy = constructionAmountToBuy(r, cargo);
     final small = Theme.of(context).textTheme.bodySmall;
     final main = _mainText(context);
     final need = Padding(

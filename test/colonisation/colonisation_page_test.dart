@@ -345,6 +345,10 @@ void main() {
           ),
         )
         .data!;
+    Finder shoppingAmount(final String value) => find.descendant(
+      of: find.byKey(const ValueKey('colonisation-buy-powergenerators')),
+      matching: find.text(value),
+    );
     expect(summary(1), contains('10 of it in the hold'));
     expect(summary(2), contains('10 on the carrier'));
     expect(summary(3), contains('4 on the carrier'));
@@ -353,7 +357,7 @@ void main() {
       find.byKey(const ValueKey('colonisation-buy-powergenerators')),
       findsOneWidget,
     );
-    expect(find.text('16 t needed'), findsOneWidget);
+    expect(shoppingAmount('16'), findsOneWidget);
     List<double> segments(final int id) => tester
         .widget<StackedBar>(find.byKey(ValueKey('colonisation-bar-$id')))
         .parts
@@ -400,7 +404,7 @@ void main() {
     expect(tracker.state.depots.map((d) => d.marketId), [2, 1, 3, 4]);
     expect(summary(2), contains('10 of it in the hold'));
     expect(summary(1), contains('10 on the carrier'));
-    expect(find.text('16 t needed'), findsOneWidget);
+    expect(shoppingAmount('16'), findsOneWidget);
     expect(fourthSummary, findsNothing);
     await tester.tap(fourthTitle);
     await tester.pumpAndSettle();
@@ -421,7 +425,7 @@ void main() {
     expect(summary(1), contains('10 of it in the hold'));
     expect(summary(3), contains('10 on the carrier'));
     expect(summary(4), contains('4 on the carrier'));
-    expect(find.text('6 t needed'), findsOneWidget);
+    expect(shoppingAmount('6'), findsOneWidget);
     await tester.tap(title);
     await tester.pumpAndSettle();
     expect(commodity(), findsNothing);
@@ -440,7 +444,7 @@ void main() {
     );
     expect(summary(1), contains('10 on the carrier'));
     expect(toBuy(3), '10 t to buy');
-    expect(find.text('20 t needed'), findsOneWidget);
+    expect(shoppingAmount('20'), findsOneWidget);
 
     update(() => ship = 26);
     await tester.pumpAndSettle();
@@ -552,12 +556,14 @@ void main() {
       ),
     );
     expect(find.text('BUY HERE: JAMESON MEMORIAL'), findsOneWidget);
+    // Less what is aboard already.
     expect(
-      find.byKey(const ValueKey('colonisation-buy-steel')),
+      find.descendant(
+        of: find.byKey(const ValueKey('colonisation-buy-steel')),
+        matching: find.text('3,600'),
+      ),
       findsOneWidget,
     );
-    // Less what is aboard already.
-    expect(find.text('3,600 t needed'), findsOneWidget);
     expect(find.byKey(const ValueKey('colonisation-buy-water')), findsNothing);
     expect(find.byKey(const ValueKey('colonisation-buy-gold')), findsNothing);
   });

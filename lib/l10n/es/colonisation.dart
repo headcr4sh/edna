@@ -41,7 +41,6 @@ const Map<String, String> esColonisation = {
   'Buy here': 'Comprar aquí',
   'Buy here: {station}': 'Comprar aquí: {station}',
   'For all enabled construction sites': 'Para todas las obras habilitadas',
-  '{need} t needed': '{need} t necesarias',
   'Construction site': 'Obra',
   '{tons} t still needed': 'Aún faltan {tons} t',
   '{count} of it in the hold': '{count} de ello en la bodega',

@@ -50,6 +50,12 @@ const Map<String, String> esSettings = {
   'Shows a HUD over the Elite Dangerous window.':
       'Muestra un HUD sobre la ventana de Elite Dangerous.',
   'Enable overlay': 'Activar superposición',
+  'Horizontal visor curvature': 'Curvatura horizontal del visor',
+  'Vertical visor curvature': 'Curvatura vertical del visor',
+  'Background opacity': 'Opacidad del fondo',
+  'Test panel': 'Panel de prueba',
+  'Lorem ipsum dolor sit amet, consectetur adipiscing elit.':
+      'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
   'Estimated time left is {time}, assuming 10 minutes from docking clearance.':
       'Quedan aproximadamente {time}, contando diez minutos desde la autorización de atraque.',
   'Set Elite Dangerous to Borderless mode to use the overlay. Exclusive '

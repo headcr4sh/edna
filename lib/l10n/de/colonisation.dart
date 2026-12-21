@@ -41,7 +41,6 @@ const Map<String, String> deColonisation = {
   'Buy here': 'Hier kaufen',
   'Buy here: {station}': 'Hier kaufen: {station}',
   'For all enabled construction sites': 'Für alle eingeschalteten Baustellen',
-  '{need} t needed': '{need} t benötigt',
   'Construction site': 'Baustelle',
   '{tons} t still needed': 'noch {tons} t benötigt',
   '{count} of it in the hold': 'davon {count} im Frachtraum',

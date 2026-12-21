@@ -726,6 +726,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     unawaited(DesktopBus.instance.stop());
     _sessionStorage.gameVersion.removeListener(_onGameVersion);
     EdnaAppSettings().removeListener(_onSettingsChanged);
+    EdnaAppSettings().overlayAppearance.removeListener(_configureGameOverlay);
     X52ModeSelector.instance.removeListener(_onSettingsChanged);
     HudColors().removeListener(_onSettingsChanged);
     PlayerJournal().removeListener(_onLocationChanged);
@@ -811,19 +812,21 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final status = PlayerJournal().status;
     final jump = _sessionStorage.hyperspaceJump;
     final docking = _sessionStorage.dockingTracker.guide;
-    final showFlight =
+    final showGame =
         _sessionStorage.isGameRunning &&
         !_sessionStorage.isLoading &&
         !status.telepresenceMulticrew;
     _gameOverlay.configure(
       enabled: !_quitting && settings.gameOverlay,
       debug: settings.gameOverlayDebug,
+      appearance: settings.overlayAppearance.value,
       focus: status.guiFocus,
       musicTrack: _sessionStorage.musicTrack,
       current: _sessionStorage.currentGalaxySystem,
-      jump: showFlight && jump?.carrier == null ? jump : null,
+      jump: showGame && jump?.carrier == null ? jump : null,
       inHyperspace: status.inHyperspace,
-      docking: showFlight ? docking : null,
+      docking: showGame ? docking : null,
+      shoppingList: showGame ? _sessionStorage.constructionShoppingList : null,
     );
   }
 
@@ -839,6 +842,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     // Startup already loaded the settings. Draw the actual page on the
     // first frame so it is ready when the startup overlay fades away.
     EdnaAppSettings().addListener(_onSettingsChanged);
+    EdnaAppSettings().overlayAppearance.addListener(_configureGameOverlay);
     _configureGameOverlay();
     X52ModeSelector.instance.addListener(_onSettingsChanged);
     // Which pages are shown depends on where the player is and whether the game

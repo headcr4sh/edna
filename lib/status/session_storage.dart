@@ -48,6 +48,7 @@ import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/construction_supplies.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/powerplay/faction_watch.dart';
 import 'package:edna/exploration/exploration_tracker.dart';
@@ -79,7 +80,7 @@ import 'package:edna/player_journal/game_process.dart'
     show isGameProcessRunning;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/cargo/cargo_model.dart'
-    show CargoHold, CargoTracker, OpenedMarket;
+    show CargoHold, CargoItem, CargoTracker, OpenedMarket;
 import 'package:edna/frontier/capi_model.dart' show CapiState;
 import 'package:edna/commander/commander.dart' show Commander, CommanderTracker;
 import 'package:edna/galaxy_map/galaxy_model.dart'
@@ -301,6 +302,32 @@ class SessionStorage with ChangeNotifier {
   /// The state of [colonisationTracker], from the server on clients.
   ColonisationState colonisation = const ColonisationState();
   String? _colonisationJson;
+
+  /// The construction inventory and the current station's offers.
+  ConstructionSupplies get constructionSupplies {
+    final owner = carrier;
+    final inventory = fleetCarrier?.cargo;
+    final ownMarket = owner.id != null && station.marketId != null
+        ? owner.id == station.marketId
+        : owner.callsign != null && owner.callsign == station.station;
+    return ConstructionSupplies(
+      hold: {
+        for (final item in cargo?.items ?? const <CargoItem>[])
+          if (item.forSale) item.symbol: item.count,
+      },
+      carrier: inventory == null
+          ? null
+          : {
+              for (final entry in inventory.entries)
+                if (entry.value > 0) entry.key: entry.value,
+            },
+      market: ownMarket ? const [] : station.market,
+    );
+  }
+
+  /// The purchases the commander can make here for their construction sites.
+  List<ConstructionShoppingLine> constructionShoppingList() =>
+      constructionSupplies.shoppingList(colonisation.depots);
 
   void _setColonisation(final ColonisationState value) {
     final json = jsonEncode(value.toJson());

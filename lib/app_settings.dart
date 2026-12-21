@@ -22,7 +22,11 @@ import 'package:edna/inara/inara_api.dart' show inaraBuiltInGenericApiKey;
 import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/frontier/frontier_oauth.dart'
     show frontierBuiltInClientId, frontierClientIdOf;
-import 'package:material_ui/material_ui.dart' show ChangeNotifier, Locale;
+import 'package:edna/window/overlay_panel.dart'
+    show OverlayAppearance, defaultOverlayAppearance;
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:material_ui/material_ui.dart'
+    show ChangeNotifier, Locale, ValueNotifier;
 import 'package:logger/logger.dart' show Logger;
 import 'package:edna/preferences.dart' show Preferences, preferences;
 
@@ -34,6 +38,13 @@ const _appJournalDirOverrideKey = 'app.journalDirOverride';
 const _appHudEffectsKey = 'app.hudEffects';
 const _appHudAmbientKey = 'app.hudAmbient';
 const _gameOverlayKey = 'window.gameOverlay';
+const _gameOverlayVisorCurvatureKey = 'window.gameOverlayVisorCurvature';
+const _gameOverlayVisorCurvaturePercentKey =
+    'window.gameOverlayVisorCurvaturePercent';
+const _gameOverlayHorizontalCurvatureKey =
+    'window.gameOverlayHorizontalCurvature';
+const _gameOverlayVerticalCurvatureKey = 'window.gameOverlayVerticalCurvature';
+const _gameOverlayBackgroundOpacityKey = 'window.gameOverlayBackgroundOpacity';
 const _gameOverlayDebugKey = 'window.gameOverlayDebug';
 const _inputX52DisplayKey = 'input.x52Display';
 const _inputX52ColoursKey = 'input.x52Colours';
@@ -129,6 +140,7 @@ class EdnaAppSettings with ChangeNotifier {
     await _moveInaraApplicationKey();
     _isInitialized = true;
     _darkMountColours = null;
+    _overlayAppearance.value = _readOverlayAppearance();
     notifyListeners();
     return this;
   }
@@ -497,6 +509,80 @@ class EdnaAppSettings with ChangeNotifier {
   set gameOverlay(final bool enabled) {
     if (!_isInitialized || enabled == gameOverlay) return;
     _save([_preferences.setBool(_gameOverlayKey, enabled)]);
+  }
+
+  final _overlayAppearance = ValueNotifier(defaultOverlayAppearance);
+
+  /// The current overlay appearance, including changes while dragging.
+  ValueListenable<OverlayAppearance> get overlayAppearance =>
+      _overlayAppearance;
+
+  OverlayAppearance _readOverlayAppearance() {
+    final legacyCurvature =
+        _preferences.getInt(_gameOverlayVisorCurvaturePercentKey) ??
+        switch (_preferences.getBool(_gameOverlayVisorCurvatureKey)) {
+          true => 25,
+          false => 0,
+          null => null,
+        };
+    return (
+      horizontalCurvature:
+          (_preferences.getInt(_gameOverlayHorizontalCurvatureKey) ??
+                  legacyCurvature ??
+                  defaultOverlayAppearance.horizontalCurvature)
+              .clamp(0, 100),
+      verticalCurvature:
+          (_preferences.getInt(_gameOverlayVerticalCurvatureKey) ??
+                  legacyCurvature ??
+                  defaultOverlayAppearance.verticalCurvature)
+              .clamp(0, 100),
+      backgroundOpacity:
+          (_preferences.getInt(_gameOverlayBackgroundOpacityKey) ??
+                  defaultOverlayAppearance.backgroundOpacity)
+              .clamp(0, 100),
+    );
+  }
+
+  /// Updates the visible overlay straight away. Dragging does not write to disk.
+  void previewOverlayAppearance({
+    final int? horizontalCurvature,
+    final int? verticalCurvature,
+    final int? backgroundOpacity,
+  }) {
+    final current = overlayAppearance.value;
+    _overlayAppearance.value = (
+      horizontalCurvature:
+          horizontalCurvature?.clamp(0, 100) ?? current.horizontalCurvature,
+      verticalCurvature:
+          verticalCurvature?.clamp(0, 100) ?? current.verticalCurvature,
+      backgroundOpacity:
+          backgroundOpacity?.clamp(0, 100) ?? current.backgroundOpacity,
+    );
+  }
+
+  /// Saves the current appearance after the player releases a slider.
+  void saveOverlayAppearance() {
+    if (!_isInitialized) return;
+    final saved = _readOverlayAppearance();
+    final current = overlayAppearance.value;
+    if (saved == current) return;
+    _save([
+      if (saved.horizontalCurvature != current.horizontalCurvature)
+        _preferences.setInt(
+          _gameOverlayHorizontalCurvatureKey,
+          current.horizontalCurvature,
+        ),
+      if (saved.verticalCurvature != current.verticalCurvature)
+        _preferences.setInt(
+          _gameOverlayVerticalCurvatureKey,
+          current.verticalCurvature,
+        ),
+      if (saved.backgroundOpacity != current.backgroundOpacity)
+        _preferences.setInt(
+          _gameOverlayBackgroundOpacityKey,
+          current.backgroundOpacity,
+        ),
+    ]);
   }
 
   /// Whether the overlay shows debug guides and test panels on this desktop.
