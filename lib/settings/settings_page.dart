@@ -1004,8 +1004,10 @@ class _SettingsPageState extends State<SettingsPage> {
           description: Text(
             tr(
               'Hands the jumps, dockings, ranks and statistics of the '
-              'journal over to inara.cz, in batches of at most one '
-              'request per minute. Off until you say otherwise.',
+              'journal over to inara.cz, and the friends you add or remove '
+              'in the game (Inara sends them a friend request), in batches '
+              'of at most one request per minute. Off until you say '
+              'otherwise.',
             ),
           ),
           // Without a key nothing may go to Inara: the switch stays off and

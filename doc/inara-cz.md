@@ -104,8 +104,8 @@ reasonable timeouts and retry rates; no retries every second.
 have to be turned into what Inara asks for. Send at sensible moments, e.g.
 session start and end, `Docked`, `FSDJump`.
 
-- Only ranks, statistics, location, jumps, carrier jumps and dockings are
-  sent, turned into Inara's events by `InaraJournal` - `lib/inara/inara.dart`
+- Only ranks, statistics, location, jumps, carrier jumps, dockings and
+  friends are sent, turned into Inara's events by `InaraJournal` - `lib/inara/inara.dart`
   - as EDMarketConnector does (`plugins/inara.py`, checked 2026-12-19), and
   checked against the API documentation on 2026-12-20 (the Wayback Machine
   copy of 2026-03-08: the pages were behind Inara's bot check, see above);
@@ -123,6 +123,12 @@ session start and end, `Docked`, `FSDJump`.
     left out while not known; in a taxi never the ship, but `isTaxiShuttle`,
     or `isTaxiDropship` after `BookDropship` (not on a carrier jump: Inara
     takes no taxi there).
+  - friends as the journal's `Friends` event tells, on the PC
+    (`gamePlatform: pc`; consoles write no journal): `addCommanderFriend` for
+    `Added`, `delCommanderFriend` for `Lost`, nothing else. Unlike
+    EDMarketConnector, not for every `Online`: `addCommanderFriend` sends the
+    other commander a friend request at Inara (API documentation, checked
+    2026-12-21). The preference "Send Data to Inara" says so.
 
 ### Live data only
 *EDMarketConnector, after Inara's announcement for Update 14 (2022-11-29).*

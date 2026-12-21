@@ -210,11 +210,13 @@ const Map<String, String> itSettings = {
       "Chiave dalla tua pagina dell'account su inara.cz",
   'Send Data to Inara': 'Invia dati a Inara',
   'Hands the jumps, dockings, ranks and statistics of the journal over to '
-          'inara.cz, in batches of at most one request per minute. Off until '
-          'you say otherwise.':
+          'inara.cz, and the friends you add or remove in the game (Inara sends '
+          'them a friend request), in batches of at most one request per minute. '
+          'Off until you say otherwise.':
       'Trasmette a inara.cz i salti, gli attracchi, i gradi e le statistiche '
-      'del journal, a blocchi, al massimo una richiesta al minuto. '
-      'Disattivato finché non decidi diversamente.',
+      'del journal, e gli amici che aggiungi o rimuovi nel gioco (Inara invia '
+      'loro una richiesta di amicizia), a blocchi, al massimo una richiesta al '
+      'minuto. Disattivato finché non decidi diversamente.',
   'Inara Profile': 'Profilo Inara',
   'Not asked yet': 'Non ancora richiesto',
   'Expert': 'Esperto',

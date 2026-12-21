@@ -41,8 +41,8 @@ const int inaraBatchSize = 50;
 /// station the player is known to be at).
 ///
 /// Only what E.D.N.A. reads out of the journal anyway is handed over: where the
-/// commander is, where they jumped to, where they docked, how far they got and
-/// what they achieved - and only of the live galaxy: nothing of a beta, of the
+/// commander is, where they jumped to, where they docked, how far they got,
+/// what they achieved and whom they befriended or unfriended - and only of the live galaxy: nothing of a beta, of the
 /// legacy game (Inara takes live data only since Update 14), of an Operation
 /// or of CQC. The events and their fields follow EDMarketConnector's Inara
 /// plugin (`plugins/inara.py`).
@@ -72,8 +72,30 @@ final class InaraJournal {
     final json = record.rawJson;
     if (_game.track(json)) _dockedAt = null;
     _trackCraft(record.fields, json['event']);
-    final event = _translate(record);
+    final event = json['event'] == 'Friends'
+        ? _friend(record)
+        : _translate(record);
     return _game.isLive ? event : null;
+  }
+
+  /// A friendship made or ended in the game, for the player's friends at
+  /// Inara: only `Added` and `Lost`. `addCommanderFriend` sends the other
+  /// commander a friend request at Inara, so not for every `Online` (as
+  /// EDMarketConnector does), nor for a request of the game still open. The
+  /// journal is of the PC game: consoles write none.
+  static InaraEvent? _friend(final PlayerJournalEventRecord record) {
+    final name = record.fields.string('Name')?.trim();
+    if (name == null || name.isEmpty) return null;
+    final event = switch (record.fields.string('Status')) {
+      'Added' => 'addCommanderFriend',
+      'Lost' => 'delCommanderFriend',
+      _ => null,
+    };
+    if (event == null) return null;
+    return InaraEvent(event, <String, Object?>{
+      'commanderName': name,
+      'gamePlatform': 'pc',
+    }, timestamp: record.timestamp);
   }
 
   /// Keeps the ship and the taxi of the player up to date.

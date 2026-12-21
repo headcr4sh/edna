@@ -517,6 +517,27 @@ void main() {
       expect(of(j, 'LoadGame', {'Ship': 'Hauler'}), isNull);
     });
 
+    test('friends made and lost in the game, nothing else', () {
+      final j = InaraJournal();
+      Map<String, Object?>? friend(final String status) =>
+          of(j, 'Friends', {'Name': 'Kayahr', 'Status': status});
+      expect(friend('Added'), <String, Object?>{
+        'eventName': 'addCommanderFriend',
+        'eventTimestamp': '2026-01-01T10:00:00Z',
+        'eventData': <String, Object?>{
+          'commanderName': 'Kayahr',
+          'gamePlatform': 'pc',
+        },
+      });
+      expect(friend('Lost')?['eventName'], 'delCommanderFriend');
+      // Inara would send a friend request: not for coming online, nor for a
+      // request still open in the game.
+      for (final status in ['Online', 'Offline', 'Requested', 'Declined']) {
+        expect(friend(status), isNull, reason: status);
+      }
+      expect(of(j, 'Friends', {'Status': 'Added'}), isNull);
+    });
+
     test('a docking is sent once per visit', () {
       final j = InaraJournal();
       expect(of(j, 'Docked', docked), <String, Object?>{

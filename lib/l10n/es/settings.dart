@@ -217,12 +217,14 @@ const Map<String, String> esSettings = {
   'Key from your account page at inara.cz':
       'Clave de tu página de cuenta en inara.cz',
   'Send Data to Inara': 'Enviar datos a Inara',
-  'Hands the jumps, dockings, ranks and statistics of the journal '
-          'over to inara.cz, in batches of at most one request per minute. '
+  'Hands the jumps, dockings, ranks and statistics of the journal over to '
+          'inara.cz, and the friends you add or remove in the game (Inara sends '
+          'them a friend request), in batches of at most one request per minute. '
           'Off until you say otherwise.':
       'Entrega los saltos, atraques, rangos y estadísticas del diario a '
-      'inara.cz, en lotes de como máximo una solicitud por minuto. '
-      'Desactivado hasta que digas lo contrario.',
+      'inara.cz, y los amigos que añades o quitas en el juego (Inara les envía '
+      'una solicitud de amistad), en lotes de como máximo una solicitud por '
+      'minuto. Desactivado hasta que digas lo contrario.',
   'Inara Profile': 'Perfil de Inara',
   'Not asked yet': 'Aún no consultado',
   'Expert': 'Experto',
