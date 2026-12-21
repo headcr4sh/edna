@@ -58,7 +58,7 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('locker', IcarusIcons.inventory, 'Locker'),
   ],
   NavSection.activities: [
-    NavItem('survey', IcarusIcons.scan, 'Explore'),
+    NavItem('survey', IcarusIcons.scan, 'Exploration'),
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
     NavItem('colonisation', IcarusIcons.settlement, 'Colonies'),
