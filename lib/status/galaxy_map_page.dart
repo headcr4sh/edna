@@ -21,6 +21,7 @@ import 'package:edna/galaxy_map/nav_route_service.dart';
 import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
+import 'package:edna/galaxy_map/view/bookmark_colors.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/history_options.dart';
@@ -160,6 +161,18 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
   Set<String> get _bookmarkAddresses => {
     for (final bookmark in widget.bookmarks) bookmark.systemAddress,
   };
+
+  List<({GalaxySystem star, Color color})> get _bookmarkPins {
+    final anchors = {
+      for (final star in _bookmarkAnchors) ?star.addressKey: star,
+    };
+    return [
+      for (final bookmark in widget.bookmarks)
+        if (anchors[bookmark.systemAddress] case final star?)
+          (star: star, color: bookmarkCategoryColor(bookmark.category)),
+    ];
+  }
+
   bool _bookmarksDirty = false;
   bool _historyDirty = false;
   final _layers = MapLayers();
@@ -1201,7 +1214,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           jump: _jump,
           pointer: _pointer,
           route: route,
-          bookmarks: _bookmarkAnchors,
+          bookmarks: _bookmarkPins,
           history: _history,
           markers: _layers.markers,
           carrierCountdown: marker?.isDestination == true ? countdown : null,

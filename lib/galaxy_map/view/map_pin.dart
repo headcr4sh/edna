@@ -69,8 +69,7 @@ final class FleetCarrierGlyph extends CustomPainter {
 
 /// One framed icon in a system's stack.
 final class MapPin {
-  const MapPin.bookmark({this.color = const Color(mapPinOrange)})
-    : destination = null;
+  const MapPin.bookmark({required this.color}) : destination = null;
   const MapPin.fleet({required bool this.destination, required this.color});
 
   final bool? destination;

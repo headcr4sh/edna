@@ -173,7 +173,7 @@ class GalaxyAnnotations extends CustomPainter {
   final GalaxyJump? jump;
   final Offset? pointer;
   final NavRoute route;
-  final List<GalaxySystem> bookmarks;
+  final List<({GalaxySystem star, Color color})> bookmarks;
   final List<GalaxySystem?> history;
   final GalaxyRegions? regions;
   final Map<String, MapMarker> markers;
@@ -188,7 +188,8 @@ class GalaxyAnnotations extends CustomPainter {
   late final _selectionPoint = _projectMarker(selected);
   late final _jumpTarget = _projectMarker(jump?.destination);
   late final _bookmarkPoints = [
-    for (final star in bookmarks) ?_projectMarker(star),
+    for (final (:star, :color) in bookmarks)
+      if (_projectMarker(star) case final point?) (point: point, color: color),
   ];
   // The trace uses every visit in chronological order. Keep the last one
   // per address for dots and captions, even if another layer owns the dot.
@@ -215,10 +216,10 @@ class GalaxyAnnotations extends CustomPainter {
   _projectDestinations() {
     final places = <_Point>[];
     GalaxyPoint? carrier, destination;
-    final pins = {
-      for (final point in _bookmarkPoints)
-        point.screen: [const MapPin.bookmark()],
-    };
+    final pins = <Offset, List<MapPin>>{};
+    for (final (:point, :color) in _bookmarkPoints) {
+      (pins[point.screen] ??= []).add(MapPin.bookmark(color: color));
+    }
     for (final marker in markers.values) {
       final point = _projectMarker(marker.star);
       if (point != null) places.add(point);
@@ -277,7 +278,7 @@ class GalaxyAnnotations extends CustomPainter {
   Iterable<_Point> _project() sync* {
     final markerAddresses = <String>{};
     for (final point in [
-      ..._bookmarkPoints,
+      for (final bookmark in _bookmarkPoints) bookmark.point,
       _selectionPoint,
       _playerPoint,
       _jumpTarget,
@@ -891,7 +892,7 @@ class GalaxyAnnotations extends CustomPainter {
       devicePixelRatio != old.devicePixelRatio ||
       stars != old.stars ||
       route != old.route ||
-      bookmarks != old.bookmarks ||
+      !listEquals(bookmarks, old.bookmarks) ||
       history != old.history ||
       markers != old.markers ||
       carrierCountdown != old.carrierCountdown ||

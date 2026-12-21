@@ -1,5 +1,6 @@
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
+import 'package:edna/galaxy_map/view/bookmark_colors.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
@@ -7,25 +8,9 @@ import 'package:edna/exploration/survey_tracker.dart' show SurveyGenus;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/widgets/hud_filter_panel.dart';
 import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
-
-/// The colour of bookmark category [index], recoloured with the HUD as the
-/// status colours are.
-Color bookmarkCategoryColor(final int index) => HudColors().status(
-  const [
-    Color(0xFFFF9F0A), // orange
-    Color(0xFF3FA9FF), // blue
-    Color(0xFF4CD964), // green
-    Color(0xFFFFD60A), // yellow
-    Color(0xFFFF453A), // red
-    Color(0xFFBF5AF2), // purple
-    Color(0xFF64D2FF), // cyan
-    Color(0xFFFF6FB5), // pink
-  ][index % bookmarkCategoryCount],
-);
 
 /// The name of bookmark category [index]: the player's, else "Category #n".
 String bookmarkCategoryName(final int index, final List<String?> names) =>

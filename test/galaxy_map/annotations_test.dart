@@ -33,7 +33,7 @@ void main() {
     final Offset? pointer,
     final NavRoute route = const NavRoute(),
     final List<GalaxySystem?> history = const [],
-    final List<GalaxySystem> bookmarks = const [],
+    final List<({GalaxySystem star, Color color})> bookmarks = const [],
     final Map<String, MapMarker> markers = const {},
   }) {
     final cache = GalaxyAnnotationCache();
@@ -307,14 +307,20 @@ void main() {
       final view = camera.view(size);
       final center = size.center(Offset.zero);
       expect(view.depth(a.position), greaterThan(view.frustum.far));
-      for (final (bookmark, fleet) in [
-        (true, false),
-        (false, true),
-        (true, true),
+      const orange = Color(0xffff9f0a);
+      const blue = Color(0xff3fa9ff);
+      for (final (bookmarkColors, fleet) in const [
+        ([orange], false),
+        (<Color>[], true),
+        ([blue], true),
+        ([orange, blue], false),
+        ([blue, orange], false),
       ]) {
         final map = annotations(
           view,
-          bookmarks: [if (bookmark) a],
+          bookmarks: [
+            for (final color in bookmarkColors) (star: a, color: color),
+          ],
           markers: {if (fleet) a.addressKey!: carrier},
         );
         expect(map.systemAt(center), a);
@@ -322,22 +328,36 @@ void main() {
         final canvas = TestRecordingCanvas();
         map.paint(canvas, size);
         final calls = canvas.invocations.map((call) => call.invocation);
+        final colors = [...bookmarkColors, if (fleet) MapLayer.carrier.color];
         final frames = calls
-            .where((call) => call.memberName == #drawRect)
-            .map((call) => call.positionalArguments.first as Rect)
-            .where((rect) => rect.height == 25)
+            .where(
+              (call) =>
+                  call.memberName == #drawRect &&
+                  (call.positionalArguments.last as Paint).style ==
+                      PaintingStyle.stroke,
+            )
             .toList();
-        expect(frames.map((frame) => frame.width), everyElement(26));
-        expect(frames.map((frame) => frame.bottomCenter), [
-          center.translate(0, -10),
-          if (bookmark && fleet) center.translate(0, -37),
-        ]);
+        expect(frames, hasLength(colors.length));
+        for (final (index, frame) in frames.indexed) {
+          final rect = frame.positionalArguments.first as Rect;
+          final paint = frame.positionalArguments.last as Paint;
+          expect(rect.inflate(1).size, const Size(26, 25));
+          expect(
+            rect.inflate(1).bottomCenter,
+            center.translate(0, -10 - 27.0 * index),
+          );
+          expect(paint.color.toARGB32(), colors[index].toARGB32());
+        }
         expect(calls.where((call) => call.memberName == #drawCircle), isEmpty);
-        final tip = calls
-            .where((call) => call.memberName == #drawPath)
-            .map((call) => (call.positionalArguments.first as Path).getBounds())
-            .singleWhere((rect) => rect.width == 9 && rect.height == 6);
-        expect(tip.bottomCenter, center.translate(0, -5));
+        final tip = calls.singleWhere((call) {
+          if (call.memberName != #drawPath) return false;
+          final bounds = (call.positionalArguments.first as Path).getBounds();
+          return bounds.width == 9 && bounds.height == 6;
+        });
+        final bounds = (tip.positionalArguments.first as Path).getBounds();
+        expect(bounds.bottomCenter, center.translate(0, -5));
+        final tipPaint = tip.positionalArguments.last as Paint;
+        expect(tipPaint.color.toARGB32(), colors.first.toARGB32());
       }
     },
   );
@@ -442,7 +462,7 @@ void main() {
       view,
       history: history,
       selected: a,
-      bookmarks: [a],
+      bookmarks: const [(star: a, color: Color(0xffff9f0a))],
       markers: {a.addressKey!: carrier},
     );
     expect(paints(selected, '$stamp\nCarrier', MapLayer.carrier), isTrue);

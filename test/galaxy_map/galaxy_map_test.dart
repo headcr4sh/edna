@@ -17,6 +17,7 @@ import 'package:edna/galaxy_map/nav_route.dart';
 import 'package:edna/galaxy_map/nav_route_service.dart';
 import 'package:edna/galaxy_map/star_buffer.dart';
 import 'package:edna/galaxy_map/view/annotations.dart';
+import 'package:edna/galaxy_map/view/bookmark_colors.dart';
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/galaxy_map/view/grid.dart';
 import 'package:edna/galaxy_map/view/map_options.dart';
@@ -994,6 +995,20 @@ void main() {
     final icon = point.translate(0, -11);
     expect(map.systemAt(icon), isNull);
     expect(map.systemAt(point)?.addressKey, star.addressKey);
+    final oldPin = map.bookmarks.single;
+    expect(oldPin.color, bookmarkCategoryColor(0));
+    await storage.handleBookmark(
+      BookmarkRequestMessage(BookmarkOp.update, {
+        'id': storage.bookmarks.single.id,
+        'category': 1,
+      }),
+    );
+    await tester.pump();
+    expect(_annotations(tester).bookmarks.single, (
+      star: oldPin.star,
+      color: bookmarkCategoryColor(1),
+    ));
+
     x = 6000;
     changes.publish({galaxyCell(0, 0, 0)!, galaxyCell(x, 0, 0)!});
     await tester.pump();
