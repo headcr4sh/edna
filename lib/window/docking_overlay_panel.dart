@@ -4,15 +4,23 @@ import 'dart:math' as math;
 import 'package:edna/l10n/dates.dart' show formatCountdown;
 import 'package:edna/l10n/tr.dart' show tr;
 import 'package:edna/station/landing_pad.dart'
-    show PadDistance, starportLandingPadPositions;
+    show DockingGuideLayout, PadDistance, starportLandingPadPositions;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:edna/window/overlay_panel.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
+import 'package:xml/xml.dart' show XmlDocument, XmlFindExtension;
 
-/// The station interior as seen on approach, with the assigned pad highlighted.
+/// A station or carrier deck as seen on approach, with the assigned pad lit.
 class DockingOverlayPanel extends StatefulWidget {
-  const DockingOverlayPanel({super.key, required this.pad, this.deadline});
+  const DockingOverlayPanel({
+    super.key,
+    required this.layout,
+    required this.pad,
+    this.deadline,
+  });
 
+  final DockingGuideLayout layout;
   final int pad;
   final DateTime? deadline;
 
@@ -44,6 +52,7 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
   void didUpdateWidget(final DockingOverlayPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.deadline != oldWidget.deadline) _scheduleCountdown();
+    if (widget.layout != oldWidget.layout) _updateAnimations();
   }
 
   void _scheduleCountdown() {
@@ -64,12 +73,20 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _updateAnimations();
+  }
+
+  void _updateAnimations() {
     if (MediaQuery.disableAnimationsOf(context)) {
       _padPulse.value = 1;
       _redPulse.value = 1;
     } else {
       if (!_padPulse.isAnimating) _padPulse.repeat(reverse: true);
-      if (!_redPulse.isAnimating) _redPulse.repeat(reverse: true);
+      if (widget.layout == DockingGuideLayout.fleetCarrier) {
+        _redPulse.stop();
+      } else if (!_redPulse.isAnimating) {
+        _redPulse.repeat(reverse: true);
+      }
     }
   }
 
@@ -83,8 +100,30 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
 
   @override
   Widget build(final BuildContext context) {
+    if (!widget.layout.hasPad(widget.pad)) return const SizedBox.shrink();
+    if (widget.layout == DockingGuideLayout.starport) return _buildGuide();
+    return FutureBuilder(
+      future: _FleetCarrierDeck.load,
+      builder: (context, snapshot) => snapshot.hasData
+          ? _buildGuide(carrier: snapshot.data)
+          : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _buildGuide({final _FleetCarrierDeck? carrier}) {
     final pad = widget.pad;
-    final position = starportLandingPadPositions[pad - 1];
+    final size = carrier?.size ?? _diagramSize;
+    final shape = carrier?.pads[pad - 1] ?? _padShapes[pad]!;
+    final label = carrier == null
+        ? tr(
+            switch (_dockDepth(pad)) {
+              PadDistance.near => "{clock} o'clock near",
+              PadDistance.mid => "{clock} o'clock mid",
+              PadDistance.far => "{clock} o'clock far",
+            },
+            {'clock': starportLandingPadPositions[pad - 1].clock},
+          )
+        : tr('Fleet Carrier');
     final remaining = widget.deadline?.difference(DateTime.now());
     final time = remaining == null ? null : formatCountdown(remaining);
     const shadows = [Shadow(color: Colors.black, blurRadius: 4)];
@@ -92,32 +131,35 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
       height: 320,
       child: Semantics(
         image: true,
-        label: tr(
-          switch (_dockDepth(pad)) {
-            PadDistance.near => "{clock} o'clock near",
-            PadDistance.mid => "{clock} o'clock mid",
-            PadDistance.far => "{clock} o'clock far",
-          },
-          {'clock': position.clock},
-        ),
+        label: label,
         child: AspectRatio(
-          aspectRatio: _diagramSize.aspectRatio,
+          aspectRatio: size.aspectRatio,
           child: FittedBox(
             child: SizedBox.fromSize(
-              size: _diagramSize,
+              size: size,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   RepaintBoundary(
-                    child: CustomPaint(painter: _DockingDiagram(pad)),
+                    child: CustomPaint(
+                      painter: carrier == null
+                          ? _DockingDiagram(pad)
+                          : _FleetCarrierDiagram(carrier, pad),
+                    ),
                   ),
                   RepaintBoundary(
-                    child: CustomPaint(painter: _AssignedPad(pad, _padPulse)),
+                    child: CustomPaint(painter: _AssignedPad(shape, _padPulse)),
                   ),
-                  RepaintBoundary(
-                    child: CustomPaint(painter: _DockingLights(_redPulse)),
-                  ),
-                  Center(
+                  if (carrier == null)
+                    RepaintBoundary(
+                      child: CustomPaint(painter: _DockingLights(_redPulse)),
+                    ),
+                  Align(
+                    // The gap between the carrier's aft extensions is smaller
+                    // than the station's centre opening.
+                    alignment: carrier == null
+                        ? Alignment.center
+                        : Alignment.bottomCenter,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -125,7 +167,7 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
                           '$pad',
                           textScaler: TextScaler.noScaling,
                           style: OverlayStyle.body.copyWith(
-                            fontSize: 29,
+                            fontSize: carrier == null ? 29 : 17,
                             fontWeight: FontWeight.w700,
                             height: 1.08,
                             shadows: shadows,
@@ -142,7 +184,7 @@ class _DockingOverlayPanelState extends State<DockingOverlayPanel>
                             ),
                             textScaler: TextScaler.noScaling,
                             style: EdnaTheme.numbers(
-                              fontSize: 15,
+                              fontSize: carrier == null ? 15 : 9,
                               color: OverlayStyle.amber,
                             ).copyWith(height: 1.08, shadows: shadows),
                           ),
@@ -173,14 +215,105 @@ const _entranceRadius = 111.0;
 const _lightOffset = _entranceRadius + 6;
 const _lightWidth = 5.0;
 const _lightBlur = 4.2;
-const _lightGlowSpread = 2.6;
+const _redLightGlowSpread = 4.8;
 const _lipDepth = -.055;
 final _focalLength = _entranceRadius * _cameraDistance / _radius;
 final _diagramSize = Size(
-  2 * (_lightOffset + _lightWidth / 2 + _lightGlowSpread + 3 * _lightBlur),
+  2 * (_lightOffset + _lightWidth / 2 + _redLightGlowSpread + 3 * _lightBlur),
   2 * (_apothem * _focalLength / (_cameraDistance + _lipDepth) + .55),
 );
 final _centre = _diagramSize.center(Offset.zero);
+const _padFillColor = Color(0xff284953);
+
+final class _FleetCarrierDeck {
+  const _FleetCarrierDeck(this.size, this.outline, this.pads);
+
+  final Size size;
+  final Path outline;
+  final List<Path> pads;
+
+  static final load = rootBundle
+      .loadString('assets/fleet-carrier-docking.svg')
+      .then(_read);
+
+  static _FleetCarrierDeck _read(final String svg) {
+    final root = XmlDocument.parse(svg).rootElement;
+    final [left, top, width, height] = root
+        .getAttribute('viewBox')!
+        .split(RegExp(r'\s+'))
+        .map(double.parse)
+        .toList();
+    final scale = _diagramSize.height / height;
+    final elements = {
+      for (final element in root.findAllElements('path'))
+        element.getAttribute('id'): element,
+    };
+
+    Path shape(final String id) {
+      final element = elements[id]!;
+      // The bundled SVG stores each shape as an absolute, closed polygon.
+      final coordinates = element
+          .getAttribute('d')!
+          .split(RegExp(r'[MLZ,\s]+'))
+          .where((token) => token.isNotEmpty)
+          .map(double.parse)
+          .toList();
+      return Path()..addPolygon([
+        for (var i = 0; i < coordinates.length; i += 2)
+          Offset(
+            (coordinates[i] - left) * scale,
+            (coordinates[i + 1] - top) * scale,
+          ),
+      ], true);
+    }
+
+    return _FleetCarrierDeck(
+      Size(width * scale, height * scale),
+      shape('dock-outline'),
+      [
+        for (var pad = 1; pad <= DockingGuideLayout.fleetCarrierPadCount; pad++)
+          shape('pad-${pad.toString().padLeft(2, '0')}'),
+      ],
+    );
+  }
+}
+
+class _FleetCarrierDiagram extends CustomPainter {
+  const _FleetCarrierDiagram(this.deck, this.pad);
+
+  final _FleetCarrierDeck deck;
+  final int pad;
+
+  @override
+  void paint(final Canvas canvas, final Size size) {
+    canvas.drawPath(
+      deck.outline,
+      Paint()
+        ..color = const Color(
+          0xff153138,
+        ).withValues(alpha: OverlayStyle.glassAlpha),
+    );
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..color = OverlayStyle.cyan.withValues(alpha: .86)
+      ..strokeWidth = 1.4;
+    canvas.drawPath(deck.outline, border);
+    border
+      ..color = OverlayStyle.cyan.withValues(alpha: .63)
+      ..strokeWidth = .85;
+    final fill = Paint()..color = _padFillColor;
+    for (final (index, shape) in deck.pads.indexed) {
+      if (index + 1 == pad) continue;
+      canvas.drawPath(shape, fill);
+      canvas.drawPath(shape, border);
+    }
+  }
+
+  @override
+  bool shouldRepaint(final _FleetCarrierDiagram oldDelegate) =>
+      oldDelegate.deck != deck || oldDelegate.pad != pad;
+}
 
 // The supplied station diagram gives these sizes and the two middle-ring pads.
 const _smallPads = {
@@ -224,8 +357,16 @@ const _mediumPads = {
   45,
 };
 
-double _padSize(final int pad) =>
-    _smallPads.contains(pad) ? .25 : (_mediumPads.contains(pad) ? .75 : 1);
+// Match pad 17's dimensions: its field fits one large and one small pad,
+// with a gap between them and at both ends.
+const _smallToLargePadRatio = .25;
+const _largePadSide = (_fieldEdge - 3 * _gap) / (1 + _smallToLargePadRatio);
+const _smallPadSide = _largePadSide * _smallToLargePadRatio;
+const _mediumPadSide = (_smallPadSide + _largePadSide) / 2;
+
+double _padSide(final int pad) => _smallPads.contains(pad)
+    ? _smallPadSide
+    : (_mediumPads.contains(pad) ? _mediumPadSide : _largePadSide);
 
 PadDistance _dockDepth(final int pad) => switch (pad) {
   7 || 22 => PadDistance.mid,
@@ -275,15 +416,11 @@ Map<int, Path> _buildPadShapes() {
   for (final (clock, bands) in cells.indexed) {
     for (final (band, pads) in bands.indexed) {
       if (pads.isEmpty) continue;
-      final total = pads.fold(0.0, (sum, pad) => sum + _padSize(pad));
-      final usable = _fieldEdge - _gap * (pads.length + 1);
-      // A large and a small pad share three fields. Keep their size ratio.
-      final factor = usable / math.max(1.0, total);
-      var depth =
-          band * _fieldEdge +
-          (_fieldEdge - (total * factor + _gap * (pads.length - 1))) / 2;
+      final total = pads.fold(0.0, (sum, pad) => sum + _padSide(pad));
+      final groupLength = total + _gap * (pads.length - 1);
+      var depth = band * _fieldEdge + (_fieldEdge - groupLength) / 2;
       for (final pad in pads) {
-        final side = _padSize(pad) * factor;
+        final side = _padSide(pad);
         shapes[pad] = _panel(clock, depth, depth + side, side / 2);
         depth += side + _gap;
       }
@@ -339,7 +476,7 @@ class _DockingDiagram extends CustomPainter {
       ..strokeWidth = .9;
     canvas.drawPath(_ring(_lipDepth), outlines);
 
-    final padFill = Paint()..color = const Color(0xff284953);
+    final padFill = Paint()..color = _padFillColor;
     final padBorder = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = .55
@@ -363,15 +500,28 @@ class _DockingLights extends CustomPainter {
 
   @override
   void paint(final Canvas canvas, final Size size) {
-    for (final (sign, color, strength) in [
-      (-1, const Color(0xffff5048), Curves.easeInOut.transform(redPulse.value)),
-      (1, const Color(0xff56df79), 1.0),
+    for (final (sign, color, coreColor, strength, spread, haloOpacity) in [
+      (
+        -1,
+        const Color(0xffff3425),
+        const Color(0xffffe1d9),
+        Curves.easeInOut.transform(redPulse.value),
+        _redLightGlowSpread,
+        1.0,
+      ),
+      (1, const Color(0xff3cf46d), const Color(0xffd9ffe3), 1.0, 3.4, .76),
     ]) {
       if (strength == 0) continue;
       final glow = Paint()
-        ..color = color.withValues(alpha: strength * .95)
+        ..color = color.withValues(alpha: strength * haloOpacity)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _lightBlur);
-      final lens = Paint()..color = color.withValues(alpha: strength);
+      final lens = Paint()
+        ..color = color.withValues(alpha: strength)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .55);
+      final innerGlow = Paint()
+        ..color = color.withValues(alpha: strength * haloOpacity)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.7);
+      final core = Paint()..color = coreColor.withValues(alpha: strength);
       for (final heightOffset in [-6.5, 6.5]) {
         final light = RRect.fromRectAndRadius(
           Rect.fromCenter(
@@ -381,8 +531,10 @@ class _DockingLights extends CustomPainter {
           ),
           const Radius.circular(1.7),
         );
-        canvas.drawRRect(light.inflate(_lightGlowSpread), glow);
+        canvas.drawRRect(light.inflate(spread), glow);
+        canvas.drawRRect(light.inflate(1.8), innerGlow);
         canvas.drawRRect(light, lens);
+        canvas.drawRRect(light.deflate(1.15), core);
       }
     }
   }
@@ -393,44 +545,59 @@ class _DockingLights extends CustomPainter {
 }
 
 class _AssignedPad extends CustomPainter {
-  _AssignedPad(this.pad, this.pulse) : super(repaint: pulse);
+  _AssignedPad(this.shape, this.pulse) : super(repaint: pulse);
 
-  final int pad;
+  final Path shape;
   final Animation<double> pulse;
 
   @override
   void paint(final Canvas canvas, final Size size) {
-    final shape = _padShapes[pad]!;
     final strength = Curves.easeInOut.transform(pulse.value);
     final fill = Color.lerp(
       const Color(0xffa45513),
       OverlayStyle.amber,
       strength,
     )!;
+    final centre = Color.lerp(fill, const Color(0xffffcb65), strength)!;
     final edge = Color.lerp(
       OverlayStyle.amber,
-      const Color(0xffffd6a5),
+      const Color(0xffffedb9),
       strength,
     )!;
     canvas.drawPath(
       shape,
       Paint()
-        ..color = OverlayStyle.amber.withValues(alpha: .5 + strength * .5)
+        ..color = const Color(0xffff6209).withValues(alpha: .2 + strength * .8)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5 + strength * 3.5
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 + strength * 2.7),
+        ..strokeWidth = 12
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
-    canvas.drawPath(shape, Paint()..color = fill);
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..color = OverlayStyle.amber.withValues(alpha: .15 + strength * .85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..shader = RadialGradient(
+          radius: .72,
+          colors: [centre, fill],
+        ).createShader(shape.getBounds()),
+    );
     canvas.drawPath(
       shape,
       Paint()
         ..color = edge
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1,
+        ..strokeWidth = 1.5,
     );
   }
 
   @override
   bool shouldRepaint(final _AssignedPad oldDelegate) =>
-      oldDelegate.pad != pad || oldDelegate.pulse != pulse;
+      oldDelegate.shape != shape || oldDelegate.pulse != pulse;
 }

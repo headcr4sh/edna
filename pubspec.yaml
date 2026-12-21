@@ -81,6 +81,7 @@ flutter:
         - asset: assets/fonts/IcarusTerminal.ttf
 
   assets:
+  - assets/fleet-carrier-docking.svg
   - assets/honk-model.json
   # When every journal has to be read again, see doc/galaxy-scans.md.
   - assets/journal-importer.json

@@ -846,7 +846,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final settings = EdnaAppSettings();
     final status = PlayerJournal().status;
     final jump = _sessionStorage.hyperspaceJump;
-    final docking = _sessionStorage.dockingTracker.granted;
+    final docking = _sessionStorage.dockingTracker.guide;
     final showFlight =
         _sessionStorage.isGameRunning &&
         !_sessionStorage.isLoading &&
@@ -858,7 +858,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       current: _sessionStorage.currentGalaxySystem,
       jump: showFlight && jump?.carrier == null ? jump : null,
       inHyperspace: status.inHyperspace,
-      docking: showFlight && docking?.position != null ? docking : null,
+      docking: showFlight ? docking : null,
     );
   }
 

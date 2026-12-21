@@ -65,10 +65,64 @@ void main() {
       expect(tracker.granted?.station, 'Jameson Memorial');
       expect(tracker.granted?.position, (clock: 3, distance: PadDistance.near));
       expect(tracker.granted?.grantedAt, DateTime.utc(2026, 12, 18, 12));
+      expect(tracker.guide?.layout, DockingGuideLayout.starport);
       expect(tracker.apply(_ev('Music')), isFalse);
       expect(tracker.apply(_ev('Docked')), isTrue);
       expect(tracker.granted, isNull);
+      expect(tracker.guide, isNull);
       expect(tracker.apply(_ev('Docked')), isFalse);
+    });
+
+    test('selects the carrier guide for the matching 16-pad request', () {
+      final tracker = DockingTracker()
+        ..apply(
+          _ev('DockingRequested', {
+            'StationType': 'FleetCarrier',
+            'MarketID': 42,
+            'LandingPads': {'Small': 4, 'Medium': 4, 'Large': 8},
+          }),
+        );
+      Map<String, dynamic> grant(final int market, final int pad) => _ev(
+        'DockingGranted',
+        {'StationType': 'FleetCarrier', 'MarketID': market, 'LandingPad': pad},
+      );
+
+      tracker.apply(grant(24, 15));
+      expect(tracker.guide, isNull);
+      tracker.apply(grant(42, 17));
+      expect(tracker.guide, isNull);
+      tracker.apply(grant(42, 15));
+      expect(tracker.guide, (
+        layout: DockingGuideLayout.fleetCarrier,
+        pad: 15,
+        deadline: DateTime.utc(2026, 12, 18, 12, 10),
+      ));
+      expect(tracker.granted?.position, isNull);
+
+      tracker.apply(_ev('Docked'));
+      expect(tracker.guide, isNull);
+      tracker.apply(grant(42, 15));
+      expect(tracker.guide, isNull);
+    });
+
+    test('does not use the fleet deck for a squadron carrier', () {
+      final tracker = DockingTracker()
+        ..apply(
+          _ev('DockingRequested', {
+            'StationType': 'FleetCarrier',
+            'MarketID': 42,
+            'LandingPads': {'Small': 8, 'Medium': 8, 'Large': 16},
+          }),
+        )
+        ..apply(
+          _ev('DockingGranted', {
+            'StationType': 'FleetCarrier',
+            'MarketID': 42,
+            'LandingPad': 15,
+          }),
+        );
+      expect(tracker.guide, isNull);
+      expect(tracker.granted?.pad, 15);
     });
 
     test('tracks the docking computer only while a pad is assigned', () {
