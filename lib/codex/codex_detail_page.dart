@@ -9,6 +9,8 @@ import 'package:edna/codex/edengineer_catalogue.dart';
 import 'package:edna/l10n/dates.dart' show formatDate;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkKind;
+import 'package:edna/status/bookmarks_page.dart' show BookmarkButton;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
@@ -491,6 +493,30 @@ class CodexDetailPage extends StatelessWidget {
               _Row(tr('Regions'), find.regions.join(', ')),
             if (find.paid case final paid?)
               _Row(tr('Vista Genomics paid you'), formatCredits(paid)),
+            if (find.systemAddress case final address?)
+              Align(
+                alignment: Alignment.centerRight,
+                child: BookmarkButton(
+                  key: const ValueKey('codex-entry-bookmark'),
+                  targets: [
+                    (
+                      kind: BookmarkKind.codex,
+                      label: [
+                        find.name ?? entry.shown,
+                        if (find.system.isNotEmpty) find.system,
+                      ].join(' · '),
+                      params: {
+                        'systemAddress': address,
+                        'systemName': find.system,
+                        'detail': find.name ?? entry.shown,
+                        'bodyId': ?find.bodyId,
+                        'lat': ?find.latitude,
+                        'lon': ?find.longitude,
+                      },
+                    ),
+                  ],
+                ),
+              ),
           ],
         ],
       ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,15 +6,24 @@ import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
-import 'package:edna/player_journal/status.dart' show Status;
+import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _Source extends PlayerJournalEventRecordSource {
+  final controller = StreamController<PlayerJournalEventRecord>.broadcast();
+
+  @override
+  Stream<PlayerJournalEventRecord> stream() => controller.stream;
+}
+
 const surface = Bookmark(
   id: '1',
-  name: 'Crashed ship',
+  system: 'Sol',
+  comment: 'Crashed ship',
+  category: 2,
   systemAddress: '1',
   body: 'Earth',
   latitude: 10,
@@ -40,7 +50,7 @@ void main() {
   test('near bookmarks: same body, within range, nearest first', () {
     const far = Bookmark(
       id: '2',
-      name: 'Far',
+      comment: 'Far',
       systemAddress: '1',
       body: 'Earth',
       latitude: 11,
@@ -49,14 +59,14 @@ void main() {
     );
     const other = Bookmark(
       id: '3',
-      name: 'Moon',
+      comment: 'Moon',
       systemAddress: '1',
       body: 'Moon',
       latitude: 10,
       longitude: 20,
       planetRadius: 1737000,
     );
-    const system = Bookmark(id: '4', name: 'Sol', systemAddress: '1');
+    const system = Bookmark(id: '4', system: 'Sol', systemAddress: '1');
     final list = [far, other, system, surface];
     final near = nearBookmarks(
       list,
@@ -92,11 +102,11 @@ void main() {
   test('kinds and json', () {
     expect(surface.kind, BookmarkKind.surface);
     expect(
-      const Bookmark(id: 'a', name: 'n', systemAddress: '2', station: 'x').kind,
+      const Bookmark(id: 'a', systemAddress: '2', station: 'x').kind,
       BookmarkKind.station,
     );
     expect(
-      const Bookmark(id: 'a', name: 'n', systemAddress: '2').kind,
+      const Bookmark(id: 'a', systemAddress: '2').kind,
       BookmarkKind.system,
     );
     final back = Bookmark.tryFromJson(
@@ -104,6 +114,14 @@ void main() {
     )!;
     expect(back.latitude, 10);
     expect(back.planetRadius, 6371000);
+    expect(
+      (back.system, back.comment, back.category),
+      ('Sol', 'Crashed ship', 2),
+    );
+    expect(
+      Bookmark.tryFromJson({...surface.toJson(), 'category': 9})!.category,
+      0,
+    );
     expect(Bookmark.tryFromJson({'id': 1}), isNull);
   });
 
@@ -114,19 +132,33 @@ void main() {
     await store.add(
       const Bookmark(
         id: '2',
-        name: 'Home',
+        system: 'Sol',
         systemAddress: '1',
         station: 'Abraham Lincoln',
       ),
     );
+    await store.renameCategories(['Work', '', ' Fun ']);
     expect(await store.remove('nope'), isFalse);
     final again = BookmarkStore(file);
     await again.load();
-    expect(again.bookmarks.map((b) => b.name), ['Crashed ship', 'Home']);
+    expect(again.bookmarks.map((b) => b.station ?? b.comment), [
+      'Crashed ship',
+      'Abraham Lincoln',
+    ]);
+    expect(again.categories, [
+      'Work',
+      null,
+      'Fun',
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
     expect(await again.remove('1'), isTrue);
     final third = BookmarkStore(file);
     await third.load();
-    expect(third.bookmarks.single.name, 'Home');
+    expect(third.bookmarks.single.station, 'Abraham Lincoln');
     File('${dir.path}/broken.json').writeAsStringSync('{{{');
     final broken = BookmarkStore(File('${dir.path}/broken.json'));
     await broken.load();
@@ -147,15 +179,40 @@ void main() {
     );
     final bookmark = Bookmark.tryFromJson({
       'id': '1',
-      'name': 'Dock',
+      'systemName': 'Dock',
       'systemAddress': '19919648686512641',
     })!;
     expect(bookmark.systemAddress, '19919648686512641');
     expect(bookmark.toJson(), {
       'id': '1',
-      'name': 'Dock',
       'systemAddress': '19919648686512641',
+      'systemName': 'Dock',
     });
+  });
+
+  test('bookmarks of before comments find their system and keep a name '
+      'of their own as the comment', () async {
+    final file = File('${dir.path}/old.json')
+      ..writeAsStringSync(
+        jsonEncode([
+          {'id': 'system:5', 'name': 'Maia', 'systemAddress': '5'},
+          {'id': '1', 'name': 'Shinrarta Dezhra', 'systemAddress': '6'},
+          {'id': '2', 'name': 'Good spot', 'systemAddress': '6'},
+          {'id': '3', 'name': 'Somewhere', 'systemAddress': '7'},
+        ]),
+      );
+    final store = BookmarkStore(file);
+    await store.load(
+      systemName: (a) async => a == '6' ? 'Shinrarta Dezhra' : null,
+    );
+    expect(store.bookmarks.map((b) => (b.system, b.comment)), [
+      ('Maia', null),
+      ('Shinrarta Dezhra', null),
+      ('Shinrarta Dezhra', 'Good spot'),
+      (null, 'Somewhere'),
+    ]);
+    // Kept in the new form.
+    expect(jsonDecode(file.readAsStringSync()), isA<Map<String, Object?>>());
   });
 
   test(
@@ -165,19 +222,42 @@ void main() {
         ..bookmarkStore = BookmarkStore(File('${dir.path}/b.json'));
       await storage.handleBookmark(
         const BookmarkRequestMessage(BookmarkOp.add, {
-          'name': 'Colonia',
+          'systemName': 'Colonia',
           'systemAddress': '3',
           'station': 'Jaques Station',
+          'comment': ' Home ',
+          'category': 4,
         }),
       );
       await storage.handleBookmark(
         const BookmarkRequestMessage(BookmarkOp.add, {
-          'name': '',
-          'systemAddress': '4',
+          'systemName': 'Nowhere',
+          'systemAddress': 'x',
         }),
       );
       expect(storage.bookmarks, hasLength(1));
       final id = storage.bookmarks.single.id;
+      expect(
+        (storage.bookmarks.single.comment, storage.bookmarks.single.category),
+        ('Home', 4),
+      );
+      await storage.handleBookmark(
+        BookmarkRequestMessage(BookmarkOp.update, {
+          'id': id,
+          'comment': '',
+          'category': 7,
+        }),
+      );
+      expect(
+        (storage.bookmarks.single.comment, storage.bookmarks.single.category),
+        (null, 7),
+      );
+      await storage.handleBookmark(
+        const BookmarkRequestMessage(BookmarkOp.categories, {
+          'names': ['Stations', ''],
+        }),
+      );
+      expect(storage.bookmarkCategories.take(2), ['Stations', null]);
       final decoded = BookmarkRequestMessage.tryDecode(
         const BookmarkRequestMessage(BookmarkOp.remove, {'id': 'x'}).encode(),
       )!;
@@ -212,27 +292,156 @@ void main() {
       );
       expect(storage.bookmarks, isEmpty);
       StateSections.instance.applyAll({
-        'bookmarks': [surface.toJson()],
+        'bookmarks': {
+          'bookmarks': [surface.toJson()],
+          'categories': ['Wrecks'],
+        },
       });
-      expect(storage.bookmarks.single.name, 'Crashed ship');
+      expect(storage.bookmarks.single.comment, 'Crashed ship');
+      expect(storage.bookmarkCategories.first, 'Wrecks');
       StateSections.instance.applyAll(null);
       expect(storage.bookmarks, isEmpty);
     },
   );
 
-  testWidgets('the page lists, adds, removes and hints', (tester) async {
+  test('the server bookmarks what pages show, one per thing, and follows '
+      'carriers', () async {
+    final storage = SessionStorage()
+      ..bookmarkStore = BookmarkStore(File('${dir.path}/kinds.json'));
+    Future<void> add(final Map<String, Object?> p) =>
+        storage.handleBookmark(BookmarkRequestMessage(BookmarkOp.add, p));
+    const system = {'systemAddress': '10', 'systemName': 'Sol'};
+    await add({...system, 'kind': 'body', 'body': 'Earth', 'bodyId': 3});
+    await add({...system, 'kind': 'ring', 'body': 'Saturn A Ring'});
+    await add({
+      ...system,
+      'kind': 'organic',
+      'body': 'Earth',
+      'bodyId': 3,
+      'detail': 'Stratum Tectonicas',
+    });
+    await add({
+      ...system,
+      'kind': 'codex',
+      'detail': 'Fumarole',
+      'lat': 1.5,
+      'lon': 2.5,
+    });
+    await add({
+      ...system,
+      'kind': 'constructionSite',
+      'station': 'Orbital Construction Site: Hope',
+      'marketId': 99,
+    });
+    // The same site again, renamed: replaces it.
+    await add({
+      ...system,
+      'kind': 'constructionSite',
+      'station': 'Hope Port',
+      'marketId': 99,
+      'comment': 'mine',
+    });
+    await add({
+      ...system,
+      'kind': 'carrier',
+      'station': 'X1X-11X',
+      'marketId': 77,
+    });
+    // Without what the kind needs: nothing.
+    await add({...system, 'kind': 'station'});
+    await add({...system, 'kind': 'organic', 'body': 'Earth'});
+    expect(storage.bookmarks.map((b) => b.kind), [
+      BookmarkKind.body,
+      BookmarkKind.ring,
+      BookmarkKind.organic,
+      BookmarkKind.codex,
+      BookmarkKind.constructionSite,
+      BookmarkKind.carrier,
+    ]);
+    final site = storage.bookmarks[4];
+    expect(
+      (site.station, site.comment, site.id),
+      ('Hope Port', 'mine', 'market:99'),
+    );
+    expect(storage.bookmarks[3].hasPosition, isTrue);
+    final back = Bookmark.listFromJson(
+      jsonDecode(jsonEncode([for (final b in storage.bookmarks) b.toJson()])),
+    );
+    expect(back.map((b) => (b.kind, b.marketId, b.bodyId, b.detail)), [
+      for (final b in storage.bookmarks)
+        (b.kind, b.marketId, b.bodyId, b.detail),
+    ]);
+
+    // Docked at the carrier elsewhere: it is there now.
+    final source = _Source();
+    storage.listenTo(source);
+    addTearDown(storage.clear);
+    source.controller.add(
+      PlayerJournalEventRecord.fromJson({
+        'timestamp': '2026-12-21T12:00:00Z',
+        'event': 'Docked',
+        'StationName': 'X1X-11X',
+        'StationType': 'FleetCarrier',
+        'StarSystem': 'Colonia',
+        'SystemAddress': 3238296097059,
+        'MarketID': 77,
+      }),
+    );
+    for (
+      var i = 0;
+      i < 100 && storage.bookmarks.last.system != 'Colonia';
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    final carrier = storage.bookmarks.last;
+    expect(
+      (carrier.system, carrier.systemAddress),
+      ('Colonia', '3238296097059'),
+    );
+  });
+
+  test('station types', () {
+    expect(stationBookmarkKind('FleetCarrier', 'X'), BookmarkKind.carrier);
+    expect(
+      stationBookmarkKind('OnFootSettlement', 'X'),
+      BookmarkKind.settlement,
+    );
+    expect(
+      stationBookmarkKind('SpaceConstructionDepot', 'X'),
+      BookmarkKind.constructionSite,
+    );
+    expect(
+      stationBookmarkKind(null, 'Planetary Construction Site: Y'),
+      BookmarkKind.constructionSite,
+    );
+    expect(
+      stationBookmarkKind('Coriolis', 'Jameson Memorial'),
+      BookmarkKind.station,
+    );
+  });
+
+  testWidgets('the page lists, searches, filters, adds, edits, removes and '
+      'renames categories', (tester) async {
     final calls = <(BookmarkOp, Map<String, Object?>)>[];
     String? shown;
     await tester.binding.setSurfaceSize(const Size(800, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    const home = Bookmark(
+      id: '2',
+      system: 'Shinrarta Dezhra',
+      station: 'Jameson Memorial',
+      systemAddress: '2',
+    );
     Widget page({
       List<Bookmark> list = const [],
       List<(Bookmark, double)> near = const [],
-      String? here,
+      List<BookmarkTarget> here = const [],
     }) => MaterialApp(
       home: Scaffold(
         body: BookmarksView(
           bookmarks: list,
+          categories: const [null, null, 'Wrecks'],
           near: near,
           here: here,
           onShow: (b) => shown = b.systemAddress,
@@ -244,20 +453,118 @@ void main() {
     expect(find.byKey(const ValueKey('bookmarks-empty')), findsOneWidget);
     expect(
       tester
-          .widget<FilledButton>(find.byKey(const ValueKey('bookmark-here')))
+          .widget<IconButton>(
+            find.descendant(
+              of: find.byKey(const ValueKey('bookmark-here')),
+              matching: find.byType(IconButton),
+            ),
+          )
           .onPressed,
       isNull,
     );
     await tester.pumpWidget(
-      page(list: [surface], near: [(surface, 1234)], here: 'Sol'),
+      page(
+        list: [surface, home],
+        near: [(surface, 1234)],
+        here: const [
+          (kind: BookmarkKind.system, label: 'Sol', params: {'here': true}),
+          (
+            kind: BookmarkKind.station,
+            label: 'Abraham Lincoln',
+            params: {'here': true},
+          ),
+        ],
+      ),
     );
     expect(find.text('Near bookmark: Crashed ship'), findsOneWidget);
     expect(find.text('1,234 m away'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('bookmark-name')), 'Spot');
-    await tester.tap(find.byKey(const ValueKey('bookmark-here')));
+    expect(find.text('Shinrarta Dezhra · Jameson Memorial'), findsOneWidget);
+
+    // Search: by comment, station or category name.
+    await tester.enterText(
+      find.byKey(const ValueKey('bookmark-search')),
+      'jameson',
+    );
     await tester.pump();
-    expect(calls.single.$1, BookmarkOp.add);
-    expect(calls.single.$2, {'name': 'Spot', 'here': true});
+    expect(find.byKey(const ValueKey('bookmark-1')), findsNothing);
+    expect(find.byKey(const ValueKey('bookmark-2')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('bookmark-search')),
+      'wrecks',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('bookmark-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bookmark-2')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('bookmark-search')), '');
+    await tester.pump();
+
+    // Filter: hide category #1.
+    await tester.tap(find.byKey(const ValueKey('bookmark-filters')));
+    await tester.pump();
+    expect(find.text('Wrecks'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('bookmark-filter-0')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('bookmark-2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('bookmark-filter-0')));
+    await tester.pump();
+
+    // Rename categories: an empty name is the default again.
+    await tester.tap(find.byKey(const ValueKey('bookmark-categories')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('category-name-0')),
+      'Home',
+    );
+    await tester.enterText(find.byKey(const ValueKey('category-name-2')), '');
+    await tester.tap(find.byKey(const ValueKey('categories-save')));
+    await tester.pumpAndSettle();
+    expect(calls.last.$1, BookmarkOp.categories);
+    expect((calls.last.$2['names']! as List).take(3), ['Home', '', '']);
+
+    // Bookmark where I am: cancelled, then saved.
+    await tester.tap(find.byKey(const ValueKey('bookmark-here')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sol'), findsWidgets);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('bookmark-here')));
+    await tester.pumpAndSettle();
+    // The most particular is chosen first; the system instead.
+    await tester.tap(find.byKey(const ValueKey('bookmark-target-0')));
+    await tester.enterText(
+      find.byKey(const ValueKey('bookmark-comment')),
+      ' Spot ',
+    );
+    await tester.tap(find.byKey(const ValueKey('bookmark-category-3')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('bookmark-save')));
+    await tester.pumpAndSettle();
+    expect(calls.last.$1, BookmarkOp.add);
+    expect(calls.last.$2, {
+      'here': true,
+      'kind': 'system',
+      'comment': 'Spot',
+      'category': 3,
+    });
+
+    // Edit the comment and the category.
+    await tester.tap(find.byKey(const ValueKey('edit-1')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('bookmark-comment')))
+          .controller!
+          .text,
+      'Crashed ship',
+    );
+    await tester.enterText(find.byKey(const ValueKey('bookmark-comment')), '');
+    await tester.tap(find.byKey(const ValueKey('bookmark-category-0')));
+    await tester.tap(find.byKey(const ValueKey('bookmark-save')));
+    await tester.pumpAndSettle();
+    expect(calls.last.$1, BookmarkOp.update);
+    expect(calls.last.$2, {'id': '1', 'comment': '', 'category': 0});
+
     await tester.tap(find.byKey(const ValueKey('bookmark-1')));
     expect(shown, '1');
     await tester.tap(find.byKey(const ValueKey('remove-1')));

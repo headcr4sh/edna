@@ -3,27 +3,89 @@ import 'dart:io';
 import 'dart:math' as math;
 
 /// What a bookmark points at.
-enum BookmarkKind { system, station, surface }
+enum BookmarkKind {
+  system,
 
-/// A place the player wants to find again.
+  /// A planet, moon or star: [Bookmark.body] and [Bookmark.bodyId].
+  body,
+
+  /// A ring or belt of a body, by its name in [Bookmark.body].
+  ring,
+
+  /// A station, outpost or planetary port, by [Bookmark.marketId].
+  station,
+
+  /// A settlement of Odyssey, by [Bookmark.marketId].
+  settlement,
+
+  /// A colonisation construction site, by [Bookmark.marketId]: it keeps it
+  /// when it is finished and renamed.
+  constructionSite,
+
+  /// A fleet carrier, by [Bookmark.marketId]; it moves, see
+  /// `SessionStorage` for how its system is followed.
+  carrier,
+
+  /// A position on the surface of [Bookmark.body].
+  surface,
+
+  /// A species, [Bookmark.detail], on [Bookmark.body]; where it was found
+  /// if bookmarked there.
+  organic,
+
+  /// An entry of the codex, [Bookmark.detail], where it was logged.
+  codex;
+
+  /// Kept by the market id, as stations are renamed.
+  bool get isStation =>
+      this == station ||
+      this == settlement ||
+      this == constructionSite ||
+      this == carrier;
+}
+
+/// How many categories bookmarks are sorted into: fixed, the player may
+/// only rename them, see [BookmarkStore.categories].
+const int bookmarkCategoryCount = 8;
+
+/// A place the player wants to find again: where it is, an optional
+/// [comment] of the player and one of the [bookmarkCategoryCount]
+/// categories.
 class Bookmark {
   const Bookmark({
     required this.id,
-    required this.name,
     required this.systemAddress,
+    this.type,
+    this.system,
     this.station,
+    this.marketId,
     this.body,
+    this.bodyId,
+    this.detail,
     this.latitude,
     this.longitude,
     this.planetRadius,
-    this.note,
+    this.comment,
+    this.category = 0,
   });
 
   final String id;
-  final String name;
   final String systemAddress;
+
+  /// The name of the system, `null` for an old bookmark whose system was
+  /// not found again, see [BookmarkStore.load].
+  final String? system;
   final String? station;
+
+  /// The `MarketID` of a station, settlement, construction site or carrier.
+  final int? marketId;
   final String? body;
+
+  /// The `BodyID` of [body] within its system.
+  final int? bodyId;
+
+  /// The species of an organic find, the name of a codex entry.
+  final String? detail;
 
   /// Surface bookmarks: the position on [body], in degrees.
   final double? latitude;
@@ -31,46 +93,104 @@ class Bookmark {
 
   /// Meters, to measure distances on the surface.
   final double? planetRadius;
-  final String? note;
+  final String? comment;
 
-  BookmarkKind get kind => latitude != null && longitude != null
-      ? BookmarkKind.surface
-      : station != null
-      ? BookmarkKind.station
-      : BookmarkKind.system;
+  /// 0 to [bookmarkCategoryCount] - 1.
+  final int category;
+
+  /// What it points at, as stored; see [kind].
+  final BookmarkKind? type;
+
+  /// [type], or for bookmarks of before kinds what they hold tells.
+  BookmarkKind get kind =>
+      type ??
+      (hasPosition
+          ? BookmarkKind.surface
+          : station != null
+          ? BookmarkKind.station
+          : BookmarkKind.system);
+
+  /// Whether it is a spot on a surface, see [nearBookmarks].
+  bool get hasPosition => latitude != null && longitude != null;
+
+  Bookmark copyWith({
+    final String? system,
+    final String? systemAddress,
+    final String? comment,
+    final bool clearComment = false,
+    final int? category,
+  }) => Bookmark(
+    id: id,
+    type: type,
+    systemAddress: systemAddress ?? this.systemAddress,
+    system: system ?? this.system,
+    station: station,
+    marketId: marketId,
+    body: body,
+    bodyId: bodyId,
+    detail: detail,
+    latitude: latitude,
+    longitude: longitude,
+    planetRadius: planetRadius,
+    comment: clearComment ? null : comment ?? this.comment,
+    category: category ?? this.category,
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
-    'name': name,
+    'type': ?type?.name,
     'systemAddress': systemAddress,
+    'systemName': ?system,
     'station': ?station,
+    'marketId': ?marketId,
     'body': ?body,
+    'bodyId': ?bodyId,
+    'detail': ?detail,
     'lat': ?latitude,
     'lon': ?longitude,
     'radius': ?planetRadius,
-    'note': ?note,
+    'comment': ?comment,
+    if (category != 0) 'category': category,
   };
 
+  /// Reads a bookmark; one of before comments and categories had a `name`:
+  /// the system's for one made on the galaxy map, else what the player
+  /// typed or the system's - kept as the comment until [BookmarkStore.load]
+  /// tells them apart.
   static Bookmark? tryFromJson(final Object? json) {
     if (json is! Map ||
         json['id'] is! String ||
-        json['name'] is! String ||
         json.containsKey('system') ||
         json.containsKey('pos') ||
         json['systemAddress'] is! String ||
         !bookmarkAddressPattern.hasMatch(json['systemAddress'] as String)) {
       return null;
     }
+    final id = json['id'] as String;
+    final name = _text(json['name']);
+    final fromMap = id.startsWith('system:');
+    final category = json['category'];
     return Bookmark(
-      id: json['id'] as String,
-      name: json['name'] as String,
+      id: id,
+      type: BookmarkKind.values.asNameMap()[json['type']],
       systemAddress: json['systemAddress'] as String,
+      system: _text(json['systemName']) ?? (fromMap ? name : null),
       station: json['station'] as String?,
+      marketId: (json['marketId'] as num?)?.toInt(),
       body: json['body'] as String?,
+      bodyId: (json['bodyId'] as num?)?.toInt(),
+      detail: _text(json['detail']),
       latitude: (json['lat'] as num?)?.toDouble(),
       longitude: (json['lon'] as num?)?.toDouble(),
       planetRadius: (json['radius'] as num?)?.toDouble(),
-      note: json['note'] as String?,
+      comment:
+          _text(json['comment']) ??
+          _text(json['note']) ??
+          (fromMap || json.containsKey('systemName') ? null : name),
+      category:
+          category is int && category >= 0 && category < bookmarkCategoryCount
+          ? category
+          : 0,
     );
   }
 
@@ -79,6 +199,31 @@ class Bookmark {
       for (final j in json) ?tryFromJson(j),
   ];
 }
+
+String? _text(final Object? value) {
+  final text = value is String ? value.trim() : '';
+  return text.isEmpty ? null : text;
+}
+
+/// The names the player gave the categories, `null` where they kept the
+/// default one ("Category #1", ...): always [bookmarkCategoryCount] long.
+List<String?> bookmarkCategoriesFromJson(final Object? json) => [
+  for (var i = 0; i < bookmarkCategoryCount; i++)
+    json is List && i < json.length ? _text(json[i]) : null,
+];
+
+/// What a station the player docked at is, by the `StationType` and the
+/// name the journal gives.
+BookmarkKind stationBookmarkKind(final String? type, final String? name) =>
+    switch (type) {
+      'FleetCarrier' => BookmarkKind.carrier,
+      'OnFootSettlement' => BookmarkKind.settlement,
+      _
+          when (type ?? '').contains('Construction') ||
+              (name ?? '').contains('Construction Site') =>
+        BookmarkKind.constructionSite,
+      _ => BookmarkKind.station,
+    };
 
 final bookmarkAddressPattern = RegExp(r'^(0|[1-9][0-9]{0,18})$');
 
@@ -119,7 +264,7 @@ List<(Bookmark, double)> nearBookmarks(
   if (body == null || latitude == null || longitude == null) return const [];
   final found = <(Bookmark, double)>[];
   for (final b in bookmarks) {
-    if (b.kind != BookmarkKind.surface ||
+    if (!b.hasPosition ||
         b.body != body ||
         (systemAddress != null && b.systemAddress != systemAddress)) {
       continue;
@@ -138,43 +283,91 @@ List<(Bookmark, double)> nearBookmarks(
   return found..sort((a, b) => a.$2.compareTo(b.$2));
 }
 
-/// The bookmarks of the player, kept in a JSON file.
+/// The bookmarks of the player and the names of their categories, kept in
+/// a JSON file: `{"bookmarks": [...], "categories": [...]}`, or a list of
+/// bookmarks as before there were categories.
 class BookmarkStore {
   BookmarkStore([this.file]);
 
   /// Where the bookmarks are kept, `null` to keep them in memory only.
   final File? file;
   final List<Bookmark> _list = [];
+  List<String?> _categories = bookmarkCategoriesFromJson(null);
   List<Bookmark> get bookmarks => List.unmodifiable(_list);
 
-  Future<void> load() async {
+  /// See [bookmarkCategoriesFromJson].
+  List<String?> get categories => List.unmodifiable(_categories);
+
+  /// Reads the file. Bookmarks of before comments, without the name of
+  /// their system, get it from [systemName] where it knows it; their old
+  /// name stays as the comment unless it was just that.
+  Future<void> load({
+    final Future<String?> Function(String address)? systemName,
+  }) async {
     final f = file;
     if (f == null || !f.existsSync()) return;
     try {
+      final json = jsonDecode(await f.readAsString());
       _list
         ..clear()
-        ..addAll(Bookmark.listFromJson(jsonDecode(await f.readAsString())));
+        ..addAll(Bookmark.listFromJson(json is Map ? json['bookmarks'] : json));
+      _categories = bookmarkCategoriesFromJson(
+        json is Map ? json['categories'] : null,
+      );
     } on FormatException {
       // A damaged file is not worth failing for: start empty.
+      return;
     }
+    if (systemName == null) return;
+    var changed = false;
+    for (final (i, b) in _list.indexed) {
+      if (b.system != null) continue;
+      final name = await systemName(b.systemAddress);
+      if (name == null) continue;
+      _list[i] = b.copyWith(
+        system: name,
+        clearComment: b.comment?.toLowerCase() == name.toLowerCase(),
+      );
+      changed = true;
+    }
+    if (changed) await _save(List.of(_list));
   }
 
-  Future<void> _save(final List<Bookmark> next) async {
+  Future<void> _save(
+    final List<Bookmark> next, [
+    final List<String?>? categories,
+  ]) async {
     final f = file;
+    final names = categories ?? _categories;
     if (f != null) {
       await f.parent.create(recursive: true);
       // Written aside and moved, so that a crash leaves the old file whole.
       final tmp = File('${f.path}.tmp');
-      await tmp.writeAsString(jsonEncode([for (final b in next) b.toJson()]));
+      await tmp.writeAsString(
+        jsonEncode({
+          'bookmarks': [for (final b in next) b.toJson()],
+          'categories': names,
+        }),
+      );
       await tmp.rename(f.path);
     }
     _list
       ..clear()
       ..addAll(next);
+    _categories = names;
   }
 
-  Future<void> add(final Bookmark bookmark) =>
-      _save([..._list.where((b) => b.id != bookmark.id), bookmark]);
+  /// Adds [bookmark], or replaces the one of its id.
+  Future<void> add(final Bookmark bookmark) {
+    final at = _list.indexWhere((b) => b.id == bookmark.id);
+    final next = List.of(_list);
+    if (at < 0) {
+      next.add(bookmark);
+    } else {
+      next[at] = bookmark;
+    }
+    return _save(next);
+  }
 
   Future<bool> remove(final String id) async {
     final next = _list.where((b) => b.id != id).toList();
@@ -182,13 +375,27 @@ class BookmarkStore {
     await _save(next);
     return true;
   }
+
+  /// Renames the categories, see [bookmarkCategoriesFromJson]: an empty
+  /// name is the default one again.
+  Future<void> renameCategories(final List<Object?> names) =>
+      _save(List.of(_list), bookmarkCategoriesFromJson(names));
 }
 
 /// A request to the server about the bookmarks.
 enum BookmarkOp {
-  /// Params: `name`, optional `note`, and either `here: true` or `systemAddress`.
+  /// Params: optional `comment`, `category` and `kind` (a [BookmarkKind]),
+  /// and either `here: true` - with `detail` for a species - or what a page
+  /// shows, see `SessionStorage._bookmarkOf`.
   add,
+
+  /// Params: `id`, `comment` (empty for none) and `category`.
+  update,
 
   /// Param `id`.
   remove,
+
+  /// Param `names`: the [bookmarkCategoryCount] names of the categories,
+  /// empty for the default.
+  categories,
 }

@@ -698,6 +698,9 @@ class SessionStorage with ChangeNotifier {
   /// (see [BookmarkStore]); from the server on clients - the `bookmarks`
   /// block of the game state.
   List<Bookmark> bookmarks = const [];
+
+  /// The names of the bookmark categories, see `bookmarkCategoriesFromJson`.
+  List<String?> bookmarkCategories = bookmarkCategoriesFromJson(null);
   String? _bookmarksJson;
   Future<void>? _bookmarkChanges;
 
@@ -705,11 +708,27 @@ class SessionStorage with ChangeNotifier {
   @visibleForTesting
   BookmarkStore? bookmarkStore;
 
-  void _setBookmarks(final List<Bookmark> value) {
-    final json = jsonEncode([for (final b in value) b.toJson()]);
+  /// The name of a system by its address, for bookmarks of before they
+  /// kept it, see [BookmarkStore.load]: set where `galaxy.db` is.
+  Future<String?> Function(String address)? bookmarkSystemName;
+
+  Map<String, Object?> get _bookmarksSection => {
+    'bookmarks': [for (final b in bookmarks) b.toJson()],
+    'categories': bookmarkCategories,
+  };
+
+  void _setBookmarks(
+    final List<Bookmark> value,
+    final List<String?> categories,
+  ) {
+    final json = jsonEncode({
+      'bookmarks': [for (final b in value) b.toJson()],
+      'categories': categories,
+    });
     if (json == _bookmarksJson) return;
     _bookmarksJson = json;
     bookmarks = value;
+    bookmarkCategories = categories;
   }
 
   /// Reads the bookmark file; clients have none, the server tells.
@@ -725,10 +744,10 @@ class SessionStorage with ChangeNotifier {
       final store = bookmarkStore ??= BookmarkStore(
         kIsWeb ? null : ednaDataFile('bookmarks.json'),
       );
-      await store.load();
+      await store.load(systemName: bookmarkSystemName);
       await change(store);
       final before = _bookmarksJson;
-      _setBookmarks(store.bookmarks);
+      _setBookmarks(store.bookmarks, store.categories);
       if (_bookmarksJson != before) notifyListeners();
     }
 
@@ -751,38 +770,203 @@ class SessionStorage with ChangeNotifier {
         switch (request.op) {
           case BookmarkOp.remove:
             await store.remove('${p['id']}');
-          case BookmarkOp.add:
-            final name = '${p['name'] ?? ''}'.trim();
-            final here = p['here'] == true;
-            final status = here ? PlayerJournal().status : null;
-            final address = here
-                ? currentGalaxySystem?.addressKey
-                : p['systemAddress'];
-            if (name.isEmpty ||
-                address is! String ||
-                !bookmarkAddressPattern.hasMatch(address)) {
-              return;
+          case BookmarkOp.categories:
+            if (p['names'] case final List<Object?> names) {
+              await store.renameCategories(names);
             }
-            final surface =
-                status?.hasLatLong == true && status?.latitude != null;
-            final bookmark = Bookmark(
-              id: here
-                  ? DateTime.now().microsecondsSinceEpoch.toString()
-                  : 'system:$address',
-              name: name,
-              systemAddress: address,
-              station: here
-                  ? (docked?.stationname ?? location?.stationname)
-                  : (p['station'] as String?),
-              body: surface ? status?.bodyName : null,
-              latitude: surface ? status?.latitude : null,
-              longitude: surface ? status?.longitude : null,
-              planetRadius: surface ? status?.planetRadius : null,
-              note: p['note'] as String?,
+          case BookmarkOp.update:
+            final id = '${p['id']}';
+            final old = store.bookmarks.where((b) => b.id == id).firstOrNull;
+            if (old == null) return;
+            final comment = '${p['comment'] ?? ''}'.trim();
+            await store.add(
+              old.copyWith(
+                comment: comment,
+                clearComment: comment.isEmpty,
+                category: _bookmarkCategory(p['category']),
+              ),
             );
-            await store.add(bookmark);
+          case BookmarkOp.add:
+            final kind = BookmarkKind.values.asNameMap()['${p['kind']}'];
+            final made = p['here'] == true
+                ? _bookmarkHere(kind, p)
+                : _bookmarkOf(kind ?? BookmarkKind.system, p);
+            if (made == null) return;
+            final comment = '${p['comment'] ?? ''}'.trim();
+            await store.add(
+              made.copyWith(
+                comment: comment,
+                clearComment: comment.isEmpty,
+                category: _bookmarkCategory(p['category']),
+              ),
+            );
         }
       });
+
+  /// A bookmark of where the player is, as [kind] asks: the system, the
+  /// body they are near, the spot on its surface, a species there, or what
+  /// they are docked at - station, settlement, construction site or
+  /// carrier, as the journal tells. Without [kind], the spot if on a
+  /// surface, else what they are docked at, else the system.
+  Bookmark? _bookmarkHere(BookmarkKind? kind, final Map<String, Object?> p) {
+    final address = currentGalaxySystem?.addressKey;
+    if (address == null || !bookmarkAddressPattern.hasMatch(address)) {
+      return null;
+    }
+    final status = PlayerJournal().status;
+    final approached = systemMap?.approachedBody;
+    final body = status.bodyName ?? approached?.name;
+    final bodyId = approached?.name == body ? approached?.id : null;
+    final onSurface =
+        status.hasLatLong &&
+        status.latitude != null &&
+        status.longitude != null;
+    final (String?, String?, int?)? dockedAt = !status.docked
+        ? null
+        : docked != null
+        ? (docked!.stationname, docked!.stationtype, docked!.marketid)
+        : location?.docked == true
+        ? (location!.stationname, location!.stationtype, location!.marketid)
+        : null;
+    kind ??= onSurface
+        ? BookmarkKind.surface
+        : dockedAt != null
+        ? BookmarkKind.station
+        : BookmarkKind.system;
+    if (kind.isStation) {
+      if (dockedAt == null) return null;
+      kind = stationBookmarkKind(dockedAt.$2, dockedAt.$1);
+    }
+    final detail = '${p['detail'] ?? ''}'.trim();
+    final spot = kind == BookmarkKind.surface || kind == BookmarkKind.organic;
+    if ((kind == BookmarkKind.body && body == null) ||
+        (spot && !onSurface) ||
+        (kind == BookmarkKind.organic && detail.isEmpty) ||
+        kind == BookmarkKind.ring ||
+        kind == BookmarkKind.codex) {
+      return null;
+    }
+    final placeOnly = kind == BookmarkKind.system || kind.isStation;
+    return Bookmark(
+      id: spot
+          ? DateTime.now().microsecondsSinceEpoch.toString()
+          : _bookmarkId(kind, address, dockedAt?.$3, bodyId, body, null),
+      type: kind,
+      systemAddress: address,
+      system: currentGalaxySystem?.name,
+      station: kind.isStation ? dockedAt?.$1 : null,
+      marketId: kind.isStation ? dockedAt?.$3 : null,
+      body: placeOnly ? null : body,
+      bodyId: placeOnly ? null : bodyId,
+      latitude: spot ? status.latitude : null,
+      longitude: spot ? status.longitude : null,
+      planetRadius: spot ? status.planetRadius : null,
+      detail: kind == BookmarkKind.organic ? detail : null,
+    );
+  }
+
+  /// A bookmark of what a page shows: params `systemAddress`, `systemName`,
+  /// and as the kind needs `station`, `marketId`, `body`, `bodyId`,
+  /// `detail`, `lat`, `lon`, `radius`.
+  static Bookmark? _bookmarkOf(
+    final BookmarkKind kind,
+    final Map<String, Object?> p,
+  ) {
+    final address = p['systemAddress'];
+    if (address is! String || !bookmarkAddressPattern.hasMatch(address)) {
+      return null;
+    }
+    String? text(final String key) {
+      final value = p[key] is String ? (p[key] as String).trim() : '';
+      return value.isEmpty ? null : value;
+    }
+
+    int? integer(final String key) =>
+        p[key] is num ? (p[key] as num).toInt() : null;
+    double? decimal(final String key) =>
+        p[key] is num ? (p[key] as num).toDouble() : null;
+    final marketId = integer('marketId');
+    final body = text('body');
+    final bodyId = integer('bodyId');
+    final detail = text('detail');
+    final latitude = decimal('lat');
+    final longitude = decimal('lon');
+    if ((kind.isStation && marketId == null) ||
+        ((kind == BookmarkKind.body || kind == BookmarkKind.ring) &&
+            body == null) ||
+        (kind == BookmarkKind.organic && (body == null || detail == null)) ||
+        (kind == BookmarkKind.codex && detail == null) ||
+        (kind == BookmarkKind.surface &&
+            (body == null || latitude == null || longitude == null))) {
+      return null;
+    }
+    return Bookmark(
+      id: kind == BookmarkKind.surface
+          ? DateTime.now().microsecondsSinceEpoch.toString()
+          : _bookmarkId(kind, address, marketId, bodyId, body, detail),
+      type: kind,
+      systemAddress: address,
+      system: text('systemName'),
+      station: kind.isStation ? text('station') : null,
+      marketId: kind.isStation ? marketId : null,
+      body: kind.isStation ? null : body,
+      bodyId: kind.isStation ? null : bodyId,
+      detail: detail,
+      latitude: latitude,
+      longitude: longitude,
+      planetRadius: decimal('radius'),
+    );
+  }
+
+  /// One bookmark per thing: bookmarking it again replaces it.
+  static String _bookmarkId(
+    final BookmarkKind kind,
+    final String address,
+    final int? marketId,
+    final int? bodyId,
+    final String? body,
+    final String? detail,
+  ) => switch (kind) {
+    BookmarkKind.system => 'system:$address',
+    _ when kind.isStation => 'market:$marketId',
+    _ => [kind.name, address, bodyId ?? body, ?detail].join(':'),
+  };
+
+  /// A carrier bookmarked is where the journal last saw it: docked at it,
+  /// jumping with it, or the player's own one where `CarrierLocation`
+  /// says. Only where the bookmarks are kept.
+  void _followCarrier(final Map<String, dynamic> json) {
+    final (marketId, system, address) = switch (json['event']) {
+      'Docked' || 'Location' || 'CarrierJump' => (
+        json['MarketID'],
+        json['StarSystem'],
+        json['SystemAddress'],
+      ),
+      'CarrierLocation' => (
+        json['CarrierID'],
+        json['StarSystem'],
+        json['SystemAddress'],
+      ),
+      _ => (null, null, null),
+    };
+    if (marketId is! int || system is! String || address is! int) return;
+    final key = '$address';
+    bool moved(final Bookmark b) =>
+        b.kind == BookmarkKind.carrier &&
+        b.marketId == marketId &&
+        b.systemAddress != key;
+    if (bookmarkStore == null || !bookmarks.any(moved)) return;
+    unawaited(
+      _changeBookmarks((store) async {
+        for (final b in store.bookmarks.where(moved)) {
+          await store.add(b.copyWith(system: system, systemAddress: key));
+        }
+      }),
+    );
+  }
+
+  static int _bookmarkCategory(final Object? value) =>
+      value is int && value >= 0 && value < bookmarkCategoryCount ? value : 0;
 
   /// Other commanders the player met, and which of them are hostile, see
   /// [HostileTracker]. Only filled where the journal is read, which keeps
@@ -1403,8 +1587,13 @@ class SessionStorage with ChangeNotifier {
       StateSection(
         name: 'bookmarks',
         produce: () =>
-            bookmarks.isEmpty ? null : [for (final b in bookmarks) b.toJson()],
-        apply: (json) => _setBookmarks(Bookmark.listFromJson(json)),
+            bookmarks.isEmpty && bookmarkCategories.every((n) => n == null)
+            ? null
+            : _bookmarksSection,
+        apply: (json) => _setBookmarks(
+          Bookmark.listFromJson(json is Map ? json['bookmarks'] : json),
+          bookmarkCategoriesFromJson(json is Map ? json['categories'] : null),
+        ),
       ),
     );
     StateSections.instance.register(
@@ -1884,6 +2073,7 @@ class SessionStorage with ChangeNotifier {
       mapChanged = true;
     }
     if (_store(event)) updated = true;
+    _followCarrier(event.rawJson);
     final identifying =
         event.event == 'Commander' ||
         event.event == 'NewCommander' ||

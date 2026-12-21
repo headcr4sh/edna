@@ -12,6 +12,8 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/service_health.dart' show ExternalService;
 import 'package:edna/station/station_services.dart' show MarketItem;
+import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkKind;
+import 'package:edna/status/bookmarks_page.dart' show BookmarkButton;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
@@ -650,6 +652,22 @@ class _ColonisationViewState extends State<ColonisationView> {
                         ),
                       ),
               ),
+              if (d.systemAddress case final address?)
+                BookmarkButton(
+                  key: ValueKey('colonisation-bookmark-${d.marketId}'),
+                  targets: [
+                    (
+                      kind: BookmarkKind.constructionSite,
+                      label: [?d.station, ?d.system].join(' · '),
+                      params: {
+                        'systemAddress': '$address',
+                        'systemName': ?d.system,
+                        'station': ?d.station,
+                        'marketId': d.marketId,
+                      },
+                    ),
+                  ],
+                ),
               if (d.active && d.systemAddress != null)
                 _RavenProjectAction(
                   key: ValueKey('raven-${d.marketId}-${d.systemAddress}'),

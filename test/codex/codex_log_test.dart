@@ -45,6 +45,28 @@ Map<String, dynamic> _sale(String at, int value, int bonus) => {
 };
 
 void main() {
+  test('keeps where an entry was first logged, to bookmark it', () {
+    final t = CodexTracker()..apply(_commander('Jameson'));
+    t.apply({
+      ..._entry(1, '2026-01-02T10:00:00Z'),
+      'SystemAddress': 3238296097059,
+      'BodyID': 12,
+      'Latitude': 1.5,
+      'Longitude': -2.5,
+    });
+    // Logged again later elsewhere: the first place stays.
+    t.apply({..._entry(1, '2026-01-03T10:00:00Z'), 'SystemAddress': 7});
+    final find = t.log.finds[1]!;
+    expect(
+      (find.systemAddress, find.bodyId, find.latitude, find.longitude),
+      ('3238296097059', 12, 1.5, -2.5),
+    );
+    final back = CodexLog.tryFromJson(
+      const JsonCodec().decode(jsonEncode(t.log.toJson())),
+    ).finds[1]!;
+    expect((back.systemAddress, back.bodyId), ('3238296097059', 12));
+  });
+
   test('logs the entries of the commander playing, once each', () {
     final t = CodexTracker();
     // Nobody is known to play yet.

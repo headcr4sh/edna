@@ -14,6 +14,10 @@ final class CodexFind {
     this.regions = const [],
     this.name,
     this.paid,
+    this.systemAddress,
+    this.bodyId,
+    this.latitude,
+    this.longitude,
   });
 
   /// The `EntryID` of the journal.
@@ -35,6 +39,13 @@ final class CodexFind {
   /// What Vista Genomics paid for it last time, bonus included.
   final int? paid;
 
+  /// Where it was first logged, as far as the journal said: the system, the
+  /// body and the position on it - to bookmark it.
+  final String? systemAddress;
+  final int? bodyId;
+  final double? latitude;
+  final double? longitude;
+
   static final _epoch = DateTime.utc(1970);
 
   /// Compact, as clients get it: a log may hold a thousand entries.
@@ -45,6 +56,10 @@ final class CodexFind {
     [for (final r in regions) regionTable.indexOf(r)],
     name,
     paid,
+    systemAddress,
+    bodyId,
+    latitude,
+    longitude,
   ];
 
   static CodexFind? tryFromJson(
@@ -65,6 +80,10 @@ final class CodexFind {
       ],
       name: j[4] is String ? j[4] as String : null,
       paid: j[5] is int ? j[5] as int : null,
+      systemAddress: j.length > 6 && j[6] is String ? j[6] as String : null,
+      bodyId: j.length > 7 && j[7] is int ? j[7] as int : null,
+      latitude: j.length > 8 && j[8] is num ? (j[8] as num).toDouble() : null,
+      longitude: j.length > 9 && j[9] is num ? (j[9] as num).toDouble() : null,
     );
   }
 }
@@ -114,6 +133,21 @@ final class _Logged {
   DateTime last;
   final Set<String> regions = {};
 
+  /// Where it was first logged, see [CodexFind.systemAddress].
+  String? address;
+  int? bodyId;
+  double? latitude;
+  double? longitude;
+
+  /// Takes where the event [json] logged it.
+  void place(final Map<String, dynamic> json) {
+    final a = json['SystemAddress'];
+    address = a is num ? '${a.toInt()}' : null;
+    bodyId = (json['BodyID'] as num?)?.toInt();
+    latitude = (json['Latitude'] as num?)?.toDouble();
+    longitude = (json['Longitude'] as num?)?.toDouble();
+  }
+
   Map<String, Object?> toJson() => {
     'symbol': symbol,
     'name': name,
@@ -121,6 +155,10 @@ final class _Logged {
     'first': first.toIso8601String(),
     'last': last.toIso8601String(),
     'regions': regions.toList(),
+    'address': ?address,
+    'bodyId': ?bodyId,
+    'lat': ?latitude,
+    'lon': ?longitude,
   };
 
   static _Logged? tryFromJson(final Object? j) {
@@ -138,7 +176,11 @@ final class _Logged {
       ..regions.addAll([
         if (j['regions'] is List)
           for (final r in j['regions'] as List) '$r',
-      ]);
+      ])
+      ..address = j['address'] is String ? j['address'] as String : null
+      ..bodyId = (j['bodyId'] as num?)?.toInt()
+      ..latitude = (j['lat'] as num?)?.toDouble()
+      ..longitude = (j['lon'] as num?)?.toDouble();
   }
 }
 
@@ -236,6 +278,10 @@ class CodexTracker {
             final s? => s.value + s.bonus,
             null => null,
           },
+          systemAddress: l.address,
+          bodyId: l.bodyId,
+          latitude: l.latitude,
+          longitude: l.longitude,
         ),
     });
   }
@@ -280,20 +326,27 @@ class CodexTracker {
         final region = text('Region');
         final known = c.logged[id];
         if (known == null) {
-          c.logged[id] = _Logged(
-            '${json['Name'] ?? ''}',
-            text('Name'),
-            text('System'),
-            at,
-            at,
-          )..regions.addAll([if (region.isNotEmpty) region]);
+          c.logged[id] =
+              _Logged(
+                  '${json['Name'] ?? ''}',
+                  text('Name'),
+                  text('System'),
+                  at,
+                  at,
+                )
+                ..regions.addAll([if (region.isNotEmpty) region])
+                ..place(json);
           return true;
         }
         final before = known.toJson().toString();
         if (at.isBefore(known.first)) {
           known
             ..first = at
-            ..system = text('System');
+            ..system = text('System')
+            ..place(json);
+        } else if (known.address == null && !at.isAfter(known.first)) {
+          // Logged before places were kept: read again, see [load].
+          known.place(json);
         }
         if (at.isAfter(known.last)) {
           known
@@ -324,7 +377,11 @@ class CodexTracker {
     return false;
   }
 
+  /// Raised when the log keeps more: the journals are read again.
+  static const _version = 2;
+
   void _save() => _kept?.write({
+    'version': _version,
     'read': _read,
     'commanders': {
       for (final e in _commanders.entries) e.key: e.value.toJson(),
@@ -344,7 +401,10 @@ class CodexTracker {
     try {
       final json = await kept.read();
       if (json is Map) {
-        if (json['read'] is String) _read = json['read'] as String;
+        // A log of before places were kept reads the journals again.
+        if (json['read'] is String && json['version'] == _version) {
+          _read = json['read'] as String;
+        }
         if (json['commanders'] case final Map<Object?, Object?> commanders) {
           for (final e in commanders.entries) {
             final kept = _Commander.fromJson(e.value);

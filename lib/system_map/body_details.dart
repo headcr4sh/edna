@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
+import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkKind;
+import 'package:edna/status/bookmarks_page.dart'
+    show BookmarkButton, BookmarkTarget;
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -312,12 +315,45 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
               : s.id == body.id,
         )
         .firstOrNull;
+    final address = widget.map.addressKey;
+    final shown = ring?.name ?? name;
+    BookmarkTarget target(
+      final BookmarkKind kind,
+      final String label, [
+      final String? detail,
+    ]) => (
+      kind: kind,
+      label: label,
+      params: {
+        'systemAddress': address,
+        'systemName': widget.map.name,
+        'body': shown,
+        'bodyId': ?(ring == null ? body.id : null),
+        'detail': ?detail,
+      },
+    );
     return _BodyCard(
       body: body,
       ring: ring,
-      name: ring?.name ?? name,
+      name: shown,
       survey: live ?? survey,
       onClose: _close,
+      bookmarks: address == null
+          ? const []
+          : [
+              target(
+                ring == null ? BookmarkKind.body : BookmarkKind.ring,
+                shown,
+              ),
+              if (ring == null)
+                for (final genus
+                    in (live ?? survey)?.genuses ?? const <SurveyGenus>[])
+                  target(
+                    BookmarkKind.organic,
+                    '${genus.identifiedName ?? genus.name} · $shown',
+                    genus.identifiedName ?? genus.name,
+                  ),
+            ],
     );
   }
 
@@ -477,6 +513,7 @@ class _BodyCard extends StatefulWidget {
     required this.name,
     this.survey,
     required this.onClose,
+    this.bookmarks = const [],
   });
 
   final SystemBody body;
@@ -484,6 +521,9 @@ class _BodyCard extends StatefulWidget {
   final SurveyBody? survey;
   final BodyRing? ring;
   final VoidCallback onClose;
+
+  /// What of it can be bookmarked: the body or ring, its species.
+  final List<BookmarkTarget> bookmarks;
 
   @override
   State<_BodyCard> createState() => _BodyCardState();
@@ -527,6 +567,11 @@ class _BodyCardState extends State<_BodyCard> {
                   ),
                 ),
               ),
+              if (widget.bookmarks.isNotEmpty)
+                BookmarkButton(
+                  key: const ValueKey('body-bookmark'),
+                  targets: widget.bookmarks,
+                ),
               IconButton(
                 tooltip: tr('Close'),
                 onPressed: widget.onClose,

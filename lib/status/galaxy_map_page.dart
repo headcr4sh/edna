@@ -915,7 +915,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       await BookmarkCommands.instance.run(
         bookmark == null ? BookmarkOp.add : BookmarkOp.remove,
         bookmark == null
-            ? {'name': star.name, 'systemAddress': star.addressKey}
+            ? {'systemName': star.name, 'systemAddress': star.addressKey}
             : {'id': bookmark.id},
       );
     } catch (error, stack) {

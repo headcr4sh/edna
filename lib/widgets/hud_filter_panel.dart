@@ -90,10 +90,14 @@ class HudFilterToggle extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.hint,
+    this.leading,
   });
 
   final String label;
   final String? hint;
+
+  /// Before [label], e.g. the colour of a category.
+  final Widget? leading;
   final bool value;
 
   /// Null disables the filter.
@@ -117,6 +121,11 @@ class HudFilterToggle extends StatelessWidget {
                 : null;
             return Row(
               children: [
+                if (leading case final leading?)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: leading,
+                  ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

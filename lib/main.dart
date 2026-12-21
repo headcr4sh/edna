@@ -151,6 +151,9 @@ Future<Widget> _start(
     // see assets/journal-importer.json.
     final importer = await loadJournalImporterVersion();
     VisitedSystems.instance.importerVersion = importer;
+    // Bookmarks of before they kept the name of their system find it here.
+    SessionStorage().bookmarkSystemName = (address) async =>
+        (await VisitedSystems.instance.position(int.parse(address)))?.name;
     final directory = PlayerJournal.localJournalPath();
     if (directory != null) {
       await progress.run(
