@@ -1181,7 +1181,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
           (size.width - searchWidth) / 2,
           searchRight - searchWidth,
         );
-        final marker = _layers.markers[_selected?.addressKey];
+        final marker = _layers.selectable[_selected?.addressKey];
         final departure = _layersOpen || marker?.isDestination == true
             ? _layers.carrierDeparture
             : null;

@@ -141,6 +141,11 @@ final class MapLayers {
   GalaxySystem? _namedDestination;
   bool _lookupDestination = false;
   Map<String, MapMarker> markers = const {};
+
+  /// What selecting a system lists: its [markers], and the player's ships
+  /// and carrier there also while their layers are not drawn - the layers
+  /// only decide what the map shows.
+  Map<String, MapMarker> selectable = const {};
   Map<MapLayer, List<MapPlace>> listings = const {};
   DateTime? get carrierDeparture =>
       listings[MapLayer.carrier]?.map((p) => p.departure).nonNulls.firstOrNull;
@@ -216,7 +221,8 @@ final class MapLayers {
       (_showVolumes && _atlas == null) ||
       (_needsCatalogue && _catalogue == null) ||
       _uncoveredColonies.isNotEmpty ||
-      (_dirty.isNotEmpty && enabled.any((l) => l.hasPlaces)) ||
+      // The fleet is listed for a selected system whatever is drawn.
+      _dirty.isNotEmpty ||
       _lookupDestination;
 
   void invalidate(final Set<int> cells) {
@@ -331,6 +337,7 @@ final class MapLayers {
   }) {
     final grouped = <MapLayer, List<MapPlace>>{};
     final visible = <String, MapMarker>{};
+    final hidden = <String, MapMarker>{};
     final clouds = <String, Nebula>{};
     _unlocated.clear();
     final jump = enabled.contains(MapLayer.carrier) ? carrierJump : null;
@@ -349,6 +356,7 @@ final class MapLayers {
       int? gecId,
       DateTime? departure,
       GalaxySystem? at,
+      bool shown = true,
     }) {
       final star =
           at ??
@@ -363,6 +371,14 @@ final class MapLayers {
         gecId: gecId,
         departure: departure,
       );
+      if (!shown) {
+        if (star != null) {
+          (hidden[star.addressKey!] ??= MapMarker(star)).places.add(place);
+        } else if (address != null) {
+          _unlocated.add(address);
+        }
+        return;
+      }
       (grouped[layer] ??= []).add(place);
       if (layer == MapLayer.volumes) {
         if (star != null) {
@@ -386,19 +402,18 @@ final class MapLayers {
 
     for (final item in fleet) {
       final layer = item.carrier ? MapLayer.carrier : MapLayer.ships;
-      if (enabled.contains(layer)) {
-        if (refreshFleet &&
-            item.address != null &&
-            !_stars.containsKey(item.address)) {
-          _dirty.add(item.address!);
-        }
-        add(
-          layer,
-          [item.label, ?item.station].join(' · '),
-          item.system,
-          item.address,
-        );
+      if (refreshFleet &&
+          item.address != null &&
+          !_stars.containsKey(item.address)) {
+        _dirty.add(item.address!);
       }
+      add(
+        layer,
+        [item.label, ?item.station].join(' · '),
+        item.system,
+        item.address,
+        shown: enabled.contains(layer),
+      );
     }
     if (jump != null) {
       final address = jump.address;
@@ -460,6 +475,17 @@ final class MapLayers {
     }
     nebulae = clouds.isEmpty ? const {} : clouds;
     markers = visible;
+    selectable = hidden.isEmpty
+        ? visible
+        : {
+            ...visible,
+            for (final MapEntry(key: address, value: marker) in hidden.entries)
+              address: MapMarker(marker.star)
+                ..places.addAll([
+                  ...?visible[address]?.places,
+                  ...marker.places,
+                ]),
+          };
     listings = grouped;
   }
 }

@@ -159,6 +159,36 @@ void main() {
     },
   );
 
+  test('a selected system lists the stored ships also while their layer '
+      'is hidden', () async {
+    const id = '7';
+    final db = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async => [
+          [7, 'Shinrarta Dezhra', 55, -16, 7, null],
+        ],
+      ),
+    );
+    const fleet = [FleetLocation(label: 'Ship', address: id, system: 'S')];
+    final layers = MapLayers()
+      ..enabled = {MapLayer.route}
+      ..rebuild(fleet, refreshFleet: true);
+    expect(layers.needsLoad, isTrue);
+    await layers.load(db);
+    layers.rebuild(fleet);
+    expect(layers.markers, isEmpty);
+    expect(layers.listings[MapLayer.ships], isNull);
+    final selected = layers.selectable[id]!;
+    expect(selected.star.name, 'Shinrarta Dezhra');
+    expect(selected.places.single.title, 'Ship');
+    layers
+      ..enabled = {MapLayer.ships}
+      ..rebuild(fleet);
+    expect(layers.selectable[id]!.places, hasLength(1));
+    expect(layers.markers[id]!.places, hasLength(1));
+  });
+
   testWidgets(
     'a live carrier jump absent from the fleet snapshot appears on the map',
     (tester) async {
