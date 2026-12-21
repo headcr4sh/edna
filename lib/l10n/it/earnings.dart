@@ -1,6 +1,5 @@
 /// The Italian texts of the earnings page.
 const Map<String, String> itEarnings = {
-  'Earnings': 'Guadagni',
   'This session': 'Questa sessione',
   'Earned {income} · spent {costs}': 'Guadagnati {income} · spesi {costs}',
   '{credits}/h': '{credits}/h',

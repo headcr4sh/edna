@@ -3,7 +3,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/status.dart' show Status;
-import 'package:edna/status/earnings_page.dart';
+import 'package:edna/earnings/earnings_view.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,9 +156,11 @@ void main() {
     expect(storage.earnings.isEmpty, isTrue);
   });
 
-  Widget host(final Widget view) => MaterialApp(home: Scaffold(body: view));
+  Widget host(final Widget view) => MaterialApp(
+    home: Scaffold(body: SingleChildScrollView(child: view)),
+  );
 
-  testWidgets('the page shows totals, rates and the latest payments', (
+  testWidgets('the panels show totals, rates and the latest payments', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -215,11 +217,11 @@ void main() {
     expect(find.byKey(const ValueKey('earnings-risk')), findsNothing);
   });
 
-  testWidgets('the page speaks German', (tester) async {
+  testWidgets('the panels speak German', (tester) async {
     TrLocale.language = 'de';
     await tester.pumpWidget(host(EarningsView(earnings: played().state)));
     expect(find.text('DIESE SITZUNG'), findsOneWidget);
-    expect(find.text('Erkundungsdaten'), findsOneWidget);
+    expect(find.text('Erkundungsdaten'), findsWidgets);
     // Further down the page.
     await tester.scrollUntilVisible(find.text('AUSGABEN'), 200);
     expect(find.text('AUSGABEN'), findsOneWidget);

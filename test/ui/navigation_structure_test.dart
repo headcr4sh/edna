@@ -35,6 +35,9 @@ void main() {
     expect(navSectionOf('route'), NavSection.nav);
     expect(navSectionOf('preferences'), isNull);
     expect(navPageId('srv'), 'ship_controls');
+    // Earnings moved into the pilot dossier.
+    expect(navPageId('earnings'), 'pilot_information');
+    expect(navSectionOf('earnings'), NavSection.cmdr);
   });
 
   test('the vehicle section is named after where the player is', () {

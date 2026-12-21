@@ -1,6 +1,5 @@
 /// The Spanish texts of the earnings page.
 const Map<String, String> esEarnings = {
-  'Earnings': 'Ganancias',
   'This session': 'Esta sesión',
   'Earned {income} · spent {costs}': 'Ganado {income} · gastado {costs}',
   '{credits}/h': '{credits}/h',

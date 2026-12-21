@@ -1,4 +1,6 @@
 import 'package:edna/commander/commander.dart';
+import 'package:edna/earnings/earnings_tracker.dart' show EarningsState;
+import 'package:edna/earnings/earnings_view.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/pilot_information_page.dart';
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
@@ -71,6 +73,7 @@ Future<void> _pump(
   final WidgetTester tester, {
   final Commander? commander,
   final Map<String, dynamic>? statistics,
+  final Widget? earnings,
 }) async {
   tester.view.physicalSize = const Size(800, 4000);
   tester.view.devicePixelRatio = 1;
@@ -79,7 +82,11 @@ Future<void> _pump(
     MaterialApp(
       theme: EdnaTheme.darkTheme,
       home: Scaffold(
-        body: PilotDossierView(commander: commander, statistics: statistics),
+        body: PilotDossierView(
+          commander: commander,
+          statistics: statistics,
+          earnings: earnings,
+        ),
       ),
     ),
   );
@@ -157,6 +164,15 @@ void main() {
     expect(find.byKey(const ValueKey('squadron')), findsNothing);
     expect(find.byKey(const ValueKey('engineers')), findsNothing);
     expect(find.byKey(const ValueKey('cmdr-credits')), findsNothing);
+  });
+
+  testWidgets('the dossier shows the earnings of the session', (tester) async {
+    await _pump(
+      tester,
+      commander: _cmdr,
+      earnings: const EarningsView(earnings: EarningsState()),
+    );
+    expect(find.byKey(const ValueKey('earnings-empty')), findsOneWidget);
   });
 
   testWidgets('the dossier reads in German', (tester) async {

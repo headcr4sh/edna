@@ -18,9 +18,10 @@ same data.
 - **Exploration:** a survey guide (honk, scan, map, sample) that shows what is still worth doing and flags [astronomical curiosities](doc/astronomical-curiosities.md) in the current system.
 - **Camera Suite** groups screenshots by day. Open the gallery from the screenshot notification, then right-click or long-press a photo to copy or delete it. Paired clients also offer the game's camera controls.
 - **Activities:** missions, mining, cargo selling prices, materials and the
-  locker, bounty hunting grounds, Powerplay, colonisation, fleet carrier,
-  crimes and earnings for the session.
-- **Commander:** ranks, reputation, engineers and statistics, plus comms with
+  locker, bounty hunting grounds, Powerplay, colonisation, fleet carrier and
+  crimes.
+- **Commander:** earnings for the session, ranks, reputation, engineers and
+  statistics, plus comms with
   look-ups of other commanders.
 - **Hostile commanders:** commanders who attacked you on purpose, as told by
   your journal, with a short warning while one is in your system. You can

@@ -75,7 +75,6 @@ import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
-import 'package:edna/status/earnings_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/codex/codex_page.dart';
@@ -128,7 +127,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'missions': () => const MissionsPage(),
     'route': () => const RoutePage(),
     'mining': () => const MiningPage(),
-    'earnings': () => const EarningsPage(),
     'colonisation': () => const ColonisationPage(),
     'powerplay': () => const PowerplayPage(),
     'codex': () => const CodexPage(),
@@ -209,7 +207,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'missions',
     'route',
     'mining',
-    'earnings',
     'colonisation',
     'powerplay',
     'survey',
@@ -332,7 +329,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final page = pageRequest.value;
     if (page == null || !mounted) return;
     pageRequest.value = null;
-    if (_pages.containsKey(page)) currentPage = page;
+    if (_pages.containsKey(navPageId(page))) currentPage = page;
   }
 
   /// What the desktop asks the running instance for, through the runner: the

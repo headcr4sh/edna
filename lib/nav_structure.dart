@@ -61,7 +61,6 @@ const Map<NavSection, List<NavItem>> navItems = {
     NavItem('survey', IcarusIcons.scan, 'Explore'),
     NavItem('mining', Icons.diamond_outlined, 'Mining'),
     NavItem('bounty_hunting', Icons.gps_fixed, 'Hunting'),
-    NavItem('earnings', IcarusIcons.credits, 'Earnings'),
     NavItem('colonisation', IcarusIcons.settlement, 'Colonies'),
   ],
   NavSection.carrier: [
@@ -114,6 +113,8 @@ String navPageId(final String page) => switch (page) {
   'srv' || 'on_foot' => 'ship_controls',
   'carrier_services' => 'carrier',
   'carrier_jumps' => 'carrier_history',
+  // The earnings of the session are part of the pilot dossier.
+  'earnings' => 'pilot_information',
   _ => page,
 };
 

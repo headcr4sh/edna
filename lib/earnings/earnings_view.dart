@@ -2,33 +2,13 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The credits of this session: what each activity earned, per hour, what was
-/// spent, and the latest payments. See `EarningsTracker`.
-class EarningsPage extends StatelessWidget {
-  const EarningsPage({super.key});
-
-  @override
-  Widget build(final BuildContext context) {
-    final session = SessionStorage();
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => EarningsView(
-          earnings: session.earnings,
-          unsoldExploration: session.exploration.unsoldScans,
-          rebuy: session.ship?.rebuy,
-        ),
-      ),
-    );
-  }
-}
-
+/// spent, and the latest payments. See `EarningsTracker`. Panels of the pilot
+/// dossier, see `PilotDossierView`: it scrolls them.
 class EarningsView extends StatelessWidget {
   const EarningsView({
     super.key,
@@ -53,9 +33,8 @@ class EarningsView extends StatelessWidget {
   Widget build(final BuildContext context) {
     final e = earnings;
     final text = Theme.of(context).textTheme;
-    return ListView(
-      key: const PageStorageKey('earnings'),
-      padding: const EdgeInsets.all(12),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_dataAtRisk)
           EdnaPanel(
@@ -84,16 +63,17 @@ class EarningsView extends StatelessWidget {
             ],
           ),
         if (e.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              tr(
-                'Nothing earned in this session yet. Sell cargo or data, '
-                'redeem vouchers or complete a mission: it shows here.',
+          EdnaPanel(
+            title: tr('This session'),
+            children: [
+              Text(
+                tr(
+                  'Nothing earned in this session yet. Sell cargo or data, '
+                  'redeem vouchers or complete a mission: it shows here.',
+                ),
+                key: const ValueKey('earnings-empty'),
               ),
-              key: const ValueKey('earnings-empty'),
-              textAlign: TextAlign.center,
-            ),
+            ],
           )
         else ...[
           EdnaPanel(
@@ -140,6 +120,7 @@ class EarningsView extends StatelessWidget {
           EdnaPanel(
             key: const ValueKey('earnings-recent'),
             title: tr('Latest payments'),
+            collapsible: true,
             children: [for (final p in e.recent) _payment(context, p)],
           ),
         ],
@@ -168,6 +149,7 @@ class EarningsView extends StatelessWidget {
     return EdnaPanel(
       key: key,
       title: title,
+      collapsible: true,
       children: [
         for (final row in rows)
           Padding(

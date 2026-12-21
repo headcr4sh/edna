@@ -10,7 +10,6 @@ import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
-import 'package:edna/status/earnings_page.dart';
 import 'package:edna/status/station_page.dart';
 import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/codex/codex_page.dart';
@@ -445,12 +444,6 @@ class _WebShellState extends State<WebShell> {
         tr('Exploration'),
         Icons.travel_explore,
         () => const SurveyPage(),
-      ),
-      'earnings' => _Page(
-        id,
-        tr('Earnings'),
-        Icons.payments_outlined,
-        () => const EarningsPage(),
       ),
       'colonisation' => _Page(
         id,

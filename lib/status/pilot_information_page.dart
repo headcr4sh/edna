@@ -1,13 +1,14 @@
 import 'package:edna/commander/commander.dart';
 import 'package:edna/commander/statistics.dart';
+import 'package:edna/earnings/earnings_view.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The pilot dossier: who the commander is, their ranks, standing,
-/// allegiances, engineers and statistics.
+/// The pilot dossier: who the commander is, what they earned in this session,
+/// their ranks, standing, allegiances, engineers and statistics.
 class PilotInformationPage extends StatelessWidget {
   const PilotInformationPage({super.key});
 
@@ -25,6 +26,11 @@ class PilotInformationPage extends StatelessWidget {
           return PilotDossierView(
             commander: session.cmdr ?? _fromRecords(session),
             statistics: session.statistics?.rawJson,
+            earnings: EarningsView(
+              earnings: session.earnings,
+              unsoldExploration: session.exploration.unsoldScans,
+              rebuy: session.ship?.rebuy,
+            ),
           );
         },
       ),
@@ -59,13 +65,21 @@ class PilotInformationPage extends StatelessWidget {
   }
 }
 
-/// The dossier of [commander], with the journal's [statistics] (the document
-/// of the `Statistics` event).
+/// The dossier of [commander], with the [earnings] of this session and the
+/// journal's [statistics] (the document of the `Statistics` event).
 class PilotDossierView extends StatelessWidget {
-  const PilotDossierView({super.key, this.commander, this.statistics});
+  const PilotDossierView({
+    super.key,
+    this.commander,
+    this.statistics,
+    this.earnings,
+  });
 
   final Commander? commander;
   final Map<String, dynamic>? statistics;
+
+  /// The credits of this session, see [EarningsView].
+  final Widget? earnings;
 
   static const _skillRanks = [
     RankKind.combat,
@@ -115,6 +129,8 @@ class PilotDossierView extends StatelessWidget {
       padding: const EdgeInsets.all(16.0),
       children: [
         _Header(commander: cmdr),
+
+        ?earnings,
 
         // Skill ranks
         EdnaTheme.buildPanel(

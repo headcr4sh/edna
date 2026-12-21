@@ -1,6 +1,5 @@
 /// The German texts of the earnings page.
 const Map<String, String> deEarnings = {
-  'Earnings': 'Verdienst',
   'This session': 'Diese Sitzung',
   'Earned {income} · spent {costs}': 'Verdient {income} · ausgegeben {costs}',
   '{credits}/h': '{credits}/h',
