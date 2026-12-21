@@ -376,6 +376,23 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_GETMINMAXINFO:
+      // The smallest window E.D.N.A. can be used in: a client area of
+      // 600 x 400 logical pixels. Not the game overlay, which follows the
+      // game's window.
+      if (!overlay_) {
+        const UINT dpi = GetDpiForWindow(hwnd);
+        RECT frame = {0, 0, MulDiv(600, dpi, 96), MulDiv(400, dpi, 96)};
+        AdjustWindowRectExForDpi(
+            &frame, static_cast<DWORD>(GetWindowLongPtr(hwnd, GWL_STYLE)),
+            FALSE, static_cast<DWORD>(GetWindowLongPtr(hwnd, GWL_EXSTYLE)),
+            dpi);
+        auto info = reinterpret_cast<MINMAXINFO*>(lparam);
+        info->ptMinTrackSize.x = frame.right - frame.left;
+        info->ptMinTrackSize.y = frame.bottom - frame.top;
+        return 0;
+      }
+      break;
     case WM_WINDOWPOSCHANGED:
       if (!fullscreen_) NotifyWindowState();
       break;

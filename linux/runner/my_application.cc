@@ -404,6 +404,9 @@ static void my_application_activate(GApplication* application) {
   gdk_rgba_parse(&background_color, "#000000");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
+  // The smallest window E.D.N.A. can be used in. Only the main window: the
+  // game overlay (activate_overlay) sizes itself to the game.
+  gtk_widget_set_size_request(GTK_WIDGET(view), 600, 400);
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
   g_object_set_data(G_OBJECT(window), "edna-view", view);
 

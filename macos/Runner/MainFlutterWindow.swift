@@ -20,6 +20,8 @@ class MainFlutterWindow: NSWindow, NSDraggingSource {
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
+    // The smallest window E.D.N.A. can be used in.
+    self.contentMinSize = NSSize(width: 600, height: 400)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     Keychain.register(messenger: flutterViewController.engine.binaryMessenger)
@@ -139,6 +141,9 @@ private final class WindowState: NSObject, NSWindowDelegate {
     if let width = saved["width"] as? Int, let height = saved["height"] as? Int {
       frame.size = NSSize(width: width, height: height)
     }
+    let least = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
+    frame.size.width = max(frame.width, least.width)
+    frame.size.height = max(frame.height, least.height)
     guard frame != window.frame else { return }
 
     // The old display may have disappeared or changed resolution.
