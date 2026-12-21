@@ -210,25 +210,12 @@ class _SettingsPageState extends State<SettingsPage> {
               build: () => [
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr('Experimental').toUpperCase(),
-                        style: TextStyle(
-                          color: EdnaTheme.danger,
-                          fontSize: EdnaTheme.fontTitle,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        tr(
-                          'Windows testing is pending. Linux testing is limited.',
-                        ),
-                        style: TextStyle(color: EdnaTheme.danger),
-                      ),
-                    ],
+                  child: Text(
+                    tr(
+                      'Set Elite Dangerous to Borderless mode to use the '
+                      'overlay. Exclusive fullscreen hides the HUD.',
+                    ),
+                    style: TextStyle(color: EdnaTheme.textMediumEmphasis),
                   ),
                 ),
                 _SettingTile(
