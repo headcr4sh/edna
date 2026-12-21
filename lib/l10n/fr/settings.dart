@@ -120,8 +120,6 @@ const Map<String, String> frSettings = {
   'Shows the journal of the server and sends key presses to it':
       'Affiche le journal du serveur et lui envoie des appuis de touches',
   'Preferences': 'Préférences',
-  'Reset and restart event source':
-      'Réinitialiser et relancer la source d’événements',
   'Appearance': 'Apparence',
   'Language': 'Langue',
   'Choose the app display language': 'Choisir la langue de l’application',

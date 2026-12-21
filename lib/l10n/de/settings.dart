@@ -121,8 +121,6 @@ const Map<String, String> deSettings = {
   'Shows the journal of the server and sends key presses to it':
       'Zeigt das Journal des Servers und sendet Tastendrücke an ihn',
   'Preferences': 'Einstellungen',
-  'Reset and restart event source':
-      'Ereignisquelle zurücksetzen und neu starten',
   'Appearance': 'Darstellung',
   'Language': 'Sprache',
   'Choose the app display language': 'Anzeigesprache der App auswählen',

@@ -123,8 +123,6 @@ const Map<String, String> esSettings = {
   'Shows the journal of the server and sends key presses to it':
       'Muestra el diario del servidor y le envía pulsaciones de teclas',
   'Preferences': 'Preferencias',
-  'Reset and restart event source':
-      'Restablecer y reiniciar la fuente de eventos',
   'Appearance': 'Apariencia',
   'Language': 'Idioma',
   'Choose the app display language': 'Elige el idioma de la aplicación',

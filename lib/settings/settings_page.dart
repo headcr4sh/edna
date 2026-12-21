@@ -162,18 +162,6 @@ class _SettingsPageState extends State<SettingsPage> {
       appBar: HudAppBar(
         child: AppBar(
           title: Text(tr('Preferences').toUpperCase()),
-          actions: [
-            // Re-reads the journal, which only instances reading it have. A
-            // client keeps its connection to the server up by itself,
-            // reconnecting every few seconds - a restart would only drop what
-            // the server just sent.
-            if (widget.onReset != null && _settings.mode != EdnaAppMode.client)
-              IconButton(
-                icon: const Icon(Icons.refresh),
-                tooltip: tr('Reset and restart event source'),
-                onPressed: widget.onReset,
-              ),
-          ],
         ),
       ),
       body: PreferenceConsole(

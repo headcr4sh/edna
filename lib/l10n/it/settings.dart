@@ -120,7 +120,6 @@ const Map<String, String> itSettings = {
   'Shows the journal of the server and sends key presses to it':
       'Mostra il journal del server e gli invia pressioni di tasti',
   'Preferences': 'Preferenze',
-  'Reset and restart event source': 'Reimposta e riavvia la fonte degli eventi',
   'Appearance': 'Aspetto',
   'Language': 'Lingua',
   'Choose the app display language': "Scegli la lingua dell'app",
