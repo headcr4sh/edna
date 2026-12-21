@@ -6,6 +6,7 @@ import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/galaxy_map/bookmark_commands.dart';
 import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/galaxy_map/planner_commands.dart';
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/network/remote_image.dart' show remoteImageToken;
@@ -46,6 +47,7 @@ Future<void> main() async {
   PlannerCommands.instance.remote = connection.sendPlanner;
   BookmarkCommands.instance.remote = connection.sendBookmark;
   ColonisationCommands.instance.remote = connection.sendColonisation;
+  HostileCommands.instance.remote = connection.sendHostile;
   FrontierAuth().configure(EdnaAppMode.client, transport: connection);
   PlayerJournal().followServer(null);
   await initializeDateFormatting();

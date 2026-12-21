@@ -25,7 +25,8 @@ same data.
   look-ups of other commanders.
 - **Hostile commanders:** commanders who attacked you on purpose, as told by
   your journal, with a short warning while one is in your system. Comms lists
-  the commanders around you and marks the hostile ones. You can clear a
+  your friends as the game reports them, online or not, and the commanders
+  around you, marking the hostile ones. You can clear a
   commander at any time; nothing of it is uploaded.
 - **News:** Galnet, Frontier's news, dev logs and update notes, local news
   and community goals.

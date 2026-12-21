@@ -10,7 +10,7 @@ import 'package:edna/navigation.dart' show commsFilter;
 import 'package:edna/network/remote_image_provider.dart'
     show remoteImageProvider;
 import 'package:edna/status/commander_details_page.dart';
-import 'package:edna/status/nearby_commanders.dart';
+import 'package:edna/status/buddy_list.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/hud_search.dart';
@@ -78,13 +78,13 @@ class ChatView extends StatefulWidget {
     this.directory,
   });
 
-  /// The width from which the commanders around are listed beside the chat
-  /// instead of behind a button.
+  /// The width from which the friends and the commanders around are listed
+  /// beside the chat instead of behind a button, see [BuddyList].
   static const double sideListWidth = 760;
 
   final List<ChatMessage> messages;
 
-  /// The commanders around, and which of them are hostile.
+  /// The friends, the commanders around, and which of them are hostile.
   final HostileReport nearby;
   final CommanderDirectory? directory;
 
@@ -149,14 +149,15 @@ class _ChatViewState extends State<ChatView> {
     await _open(cleaned);
   }
 
-  /// Lists the commanders around in a sheet, on narrow screens.
+  /// Lists the friends and the commanders around in a sheet, on narrow
+  /// screens.
   Future<void> _showNearby() => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (final context) => SafeArea(
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.6,
-        child: NearbyCommandersList(
+        child: BuddyList(
           report: widget.nearby,
           open: (final name) {
             Navigator.of(context).pop();
@@ -186,7 +187,7 @@ class _ChatViewState extends State<ChatView> {
                 color: EdnaTheme.panelBg.withValues(alpha: 0.78),
                 shape: EdnaTheme.panelShape(),
                 clipBehavior: Clip.antiAlias,
-                child: NearbyCommandersList(report: widget.nearby, open: _open),
+                child: BuddyList(report: widget.nearby, open: _open),
               ),
             ),
           ),
@@ -225,7 +226,7 @@ class _ChatViewState extends State<ChatView> {
               if (!sideList)
                 HudToolButton(
                   key: const ValueKey('nearby-commanders'),
-                  tooltip: tr('Nearby commanders'),
+                  tooltip: tr('Friends and nearby commanders'),
                   icon: hostileNear ? Icons.gpp_maybe : Icons.people_outline,
                   color: hostileNear ? EdnaTheme.danger : null,
                   onPressed: _showNearby,

@@ -827,6 +827,9 @@ class SessionStorage with ChangeNotifier {
     final changed = switch (request.op) {
       HostileOp.clear => hostileTracker.clear('${request.params['name']}', now),
       HostileOp.clearAll => hostileTracker.clearAll(now),
+      HostileOp.forgetFriend => hostileTracker.forgetFriend(
+        '${request.params['name']}',
+      ),
     };
     if (!changed) return;
     _setHostiles(hostileTracker.report);

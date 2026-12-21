@@ -66,14 +66,15 @@ final class CommanderRecord {
   );
 }
 
-/// The commanders the player met and the encounters which tell whether they
-/// are hostile, kept in SQLite (`commanders.db`) on the instance which reads
-/// the journal. Nothing of it leaves this instance, apart from the hostile
-/// commanders to its own clients.
+/// The commanders the player met, the encounters which tell whether they
+/// are hostile, and the friends of the player, kept in SQLite
+/// (`commanders.db`) on the instance which reads the journal. Nothing of it
+/// leaves this instance, apart from what its own clients show.
 ///
 /// Encounters are keyed by commander, time and kind: reading the same journal
 /// again adds nothing. Encounters older than [maxAge] are forgotten, and so
-/// are commanders not met for as long.
+/// are commanders not met for as long. Friends stay until the game or the
+/// player removes them.
 class CommanderDb {
   CommanderDb._(this._db);
 
@@ -97,7 +98,10 @@ class CommanderDb {
               .openDatabase(
                 file.path,
                 options: OpenDatabaseOptions(
-                  version: 1,
+                  version: 2,
+                  onUpgrade: (db, from, _) async {
+                    if (from < 2) await _createFriends(db);
+                  },
                   onCreate: (db, _) async {
                     await db.execute('''
                       CREATE TABLE commander (
@@ -120,6 +124,7 @@ class CommanderDb {
                         detail TEXT,
                         PRIMARY KEY (key, at, kind)
                       )''');
+                    await _createFriends(db);
                   },
                 ),
               );
@@ -131,6 +136,14 @@ class CommanderDb {
       return null;
     }
   }
+
+  static Future<void> _createFriends(final Database db) => db.execute('''
+    CREATE TABLE friend (
+      key TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL,
+      at INTEGER NOT NULL
+    )''');
 
   Future<void> _prune() async {
     final before = DateTime.now().subtract(maxAge).millisecondsSinceEpoch;
@@ -171,6 +184,12 @@ class CommanderDb {
         ),
   ];
 
+  Future<List<Friend>> friends() async => [
+    for (final r in await _db.query('friend'))
+      if (FriendStatus.values.asNameMap()[r['status']] case final status?)
+        Friend(name: r['name']! as String, status: status, at: _time(r['at'])!),
+  ];
+
   /// Writes not yet done; [close] waits for them.
   final Set<Future<void>> _writes = {};
 
@@ -202,6 +221,19 @@ class CommanderDb {
       'system': e.system,
       'detail': e.detail,
     }, conflictAlgorithm: ConflictAlgorithm.ignore),
+  );
+
+  Future<void> putFriend(final Friend f) => _write(
+    _db.insert('friend', {
+      'key': commanderKey(f.name),
+      'name': f.name,
+      'status': f.status.name,
+      'at': f.at.millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace),
+  );
+
+  Future<void> deleteFriend(final String name) => _write(
+    _db.delete('friend', where: 'key = ?', whereArgs: [commanderKey(name)]),
   );
 
   /// Closes the database once every write started before is done.

@@ -1,7 +1,9 @@
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/data/remote_data.dart';
+import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/hostile/hostile_model.dart';
+import 'package:edna/l10n/dates.dart' show formatClock;
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/navigation.dart' show appBarSubtext;
@@ -359,7 +361,7 @@ void main() {
     // The rules reach both edges alike.
     final rules = find.byKey(const ValueKey('chat-event-rule'));
     expect(rules, findsNWidgets(2));
-    final list = tester.getRect(find.byType(ListView));
+    final list = tester.getRect(find.byKey(const PageStorageKey('comms')));
     final left = tester.getRect(rules.first),
         right = tester.getRect(rules.last);
     expect(left.left - list.left, closeTo(list.right - right.right, 0.5));
@@ -490,6 +492,10 @@ void main() {
         NearbyCommander(name: 'Jameson', seen: seen, ship: 'Anaconda'),
         NearbyCommander(name: 'Erimus', seen: seen),
       ],
+      friends: [
+        Friend(name: 'Kayahr', status: FriendStatus.online, at: seen),
+        Friend(name: 'Bob', status: FriendStatus.unknown, at: seen),
+      ],
     );
     Future<void> show(final double width) async {
       tester.view.physicalSize = Size(width, 700);
@@ -528,6 +534,28 @@ void main() {
       ),
     );
     expect(friendly.style?.color, isNot(EdnaTheme.danger));
+
+    // Friends, with what the game told, and a way to remove them.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('friend-kayahr')),
+        matching: find.text('online since ${formatClock(seen)}'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('friend-bob')),
+        matching: find.text('status unknown'),
+      ),
+      findsOneWidget,
+    );
+    final sent = <HostileRequestMessage>[];
+    HostileCommands.instance.remote = (r) async => sent.add(r);
+    addTearDown(() => HostileCommands.instance.remote = null);
+    await tester.tap(find.byKey(const ValueKey('friend-forget-bob')));
+    expect(sent.single.op, HostileOp.forgetFriend);
+    expect(sent.single.params['name'], 'Bob');
 
     // Narrow: behind a button, red while a hostile commander is around.
     await show(500);

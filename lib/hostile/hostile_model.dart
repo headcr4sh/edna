@@ -63,6 +63,9 @@ enum HostileOp {
 
   /// No longer count anybody as hostile.
   clearAll,
+
+  /// Param `name`: no longer list them as a friend, see [Friend].
+  forgetFriend,
 }
 
 /// How commanders are told apart: the game does not care about case.
@@ -227,10 +230,56 @@ final class NearbyCommander {
   }
 }
 
-/// The hostile commanders, and the commanders noticed in the system the
-/// player is in now.
+/// What the journal's `Friends` event last told of a friend.
+enum FriendStatus {
+  /// Online in this session of the game.
+  online,
+
+  /// Went offline in this session.
+  offline,
+
+  /// A friend request, sent or received: the journal does not tell which.
+  requested,
+
+  /// Known from an earlier session; the game has not told about them since.
+  unknown,
+}
+
+/// A friend of the player in the game, as the journal's `Friends` events tell:
+/// the game reports friends who are online when the player logs in and those
+/// who come and go, never the whole list.
+final class Friend {
+  const Friend({required this.name, required this.status, required this.at});
+
+  final String name;
+  final FriendStatus status;
+
+  /// When the game told [status].
+  final DateTime at;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'status': status.name,
+    'at': at.toUtc().toIso8601String(),
+  };
+
+  static Friend? tryFromJson(final Object? json) {
+    if (json is! Map || json['name'] is! String) return null;
+    final status = FriendStatus.values.asNameMap()[json['status']];
+    final at = DateTime.tryParse('${json['at']}');
+    if (status == null || at == null) return null;
+    return Friend(name: json['name'] as String, status: status, at: at);
+  }
+}
+
+/// The hostile commanders, the friends, and the commanders noticed in the
+/// system the player is in now.
 final class HostileReport {
-  const HostileReport({this.hostiles = const [], this.nearby = const []});
+  const HostileReport({
+    this.hostiles = const [],
+    this.nearby = const [],
+    this.friends = const [],
+  });
 
   /// Newest first.
   final List<HostileCommander> hostiles;
@@ -238,10 +287,13 @@ final class HostileReport {
   /// The commanders noticed in the current system, the latest first.
   final List<NearbyCommander> nearby;
 
+  /// Online first, then friend requests, then the others; by name.
+  final List<Friend> friends;
+
   /// How long a commander noticed counts as still being there.
   static const Duration inRangeFor = Duration(minutes: 10);
 
-  bool get isEmpty => hostiles.isEmpty && nearby.isEmpty;
+  bool get isEmpty => hostiles.isEmpty && nearby.isEmpty && friends.isEmpty;
 
   HostileCommander? hostile(final String name) {
     final key = commanderKey(name);
@@ -265,6 +317,7 @@ final class HostileReport {
   Map<String, Object?> toJson() => {
     'hostiles': [for (final h in hostiles) h.toJson()],
     'around': [for (final n in nearby) n.toJson()],
+    'friends': [for (final f in friends) f.toJson()],
     // As older versions read it: when, by [commanderKey].
     'nearby': {
       for (final n in nearby)
@@ -277,6 +330,7 @@ final class HostileReport {
     final hostiles = json['hostiles'];
     final around = json['around'];
     final nearby = json['nearby'];
+    final friends = json['friends'];
     return HostileReport(
       hostiles: [
         if (hostiles is List)
@@ -289,6 +343,10 @@ final class HostileReport {
         else if (nearby is Map)
           for (final e in nearby.entries)
             ?NearbyCommander.tryFromJson({'name': e.key, 'seen': e.value}),
+      ],
+      friends: [
+        if (friends is List)
+          for (final f in friends) ?Friend.tryFromJson(f),
       ],
     );
   }

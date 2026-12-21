@@ -15,6 +15,10 @@ class HostileCommands {
   Future<void> clear(final String name) =>
       _run(HostileRequestMessage(HostileOp.clear, {'name': name}));
 
+  /// No longer lists [name] as a friend.
+  Future<void> forgetFriend(final String name) =>
+      _run(HostileRequestMessage(HostileOp.forgetFriend, {'name': name}));
+
   Future<void> _run(final HostileRequestMessage request) async {
     final send = remote;
     if (send != null) return send(request);

@@ -35,4 +35,15 @@ const Map<String, String> itHostile = {
       'quando li agganci come bersaglio o scrivono nella chat locale, ti '
       'interdicono o ti attaccano.',
   'noticed {time}': 'notato {time}',
+  'No friend reported yet. The game tells which friends are online when you '
+          'log in, and when they come and go.':
+      'Nessun amico segnalato finora. Il gioco indica quali amici sono online '
+      'quando accedi, e quando arrivano e se ne vanno.',
+  'online since {time}': 'online dalle {time}',
+  'offline since {time}': 'offline dalle {time}',
+  'friend request': 'richiesta di amicizia',
+  'status unknown': 'stato sconosciuto',
+  'Remove from this list': 'Rimuovi da questa lista',
+  'Friends and nearby commanders': 'Amici e commander nelle vicinanze',
+  'the commander request': 'la richiesta sui commander',
 };

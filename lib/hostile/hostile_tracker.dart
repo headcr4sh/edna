@@ -10,12 +10,15 @@ import 'package:flutter/foundation.dart' show debugPrint;
 /// what they did, see [HostileRules]. Kept in memory and, once [attach]ed, in
 /// a [CommanderDb], so that a hostile commander is still known next time.
 ///
-/// Commanders of the player's wing are never counted as hostile.
+/// Commanders of the player's wing are never counted as hostile. The friends
+/// of the player are kept as the journal's `Friends` events tell, see
+/// [Friend].
 class HostileTracker {
   CommanderDb? _db;
   final Map<String, CommanderRecord> _commanders = {};
   final Map<String, Map<(int, EncounterKind), Encounter>> _encounters = {};
   final Map<String, NearbyCommander> _nearby = {};
+  final Map<String, Friend> _friends = {};
   final Set<String> _wing = {};
   String? _own;
   String? _system;
@@ -58,6 +61,13 @@ class HostileTracker {
     for (final e in encounters) {
       (_encounters[e.key] ??= {})[_id(e)] = e;
     }
+    // Who was online then says nothing about now.
+    for (final f in await db.friends()) {
+      _friends.putIfAbsent(commanderKey(f.name), () => _unknown(f));
+    }
+    for (final f in _friends.values) {
+      _write(db.putFriend(f));
+    }
     _db = db;
     return _update();
   }
@@ -97,6 +107,22 @@ class HostileTracker {
         return _leave();
       case 'Shutdown':
         return _leave();
+      case 'Friends':
+        final name = _string(json['Name']);
+        if (name == null) return false;
+        final status = switch (json['Status']) {
+          'Online' => FriendStatus.online,
+          'Offline' => FriendStatus.offline,
+          'Requested' => FriendStatus.requested,
+          'Added' => FriendStatus.unknown,
+          _ => null,
+        };
+        // Declined or Lost: no friend (any more).
+        if (status == null) return forgetFriend(name);
+        final friend = Friend(name: name, status: status, at: at);
+        _friends[commanderKey(name)] = friend;
+        if (_db case final db?) _write(db.putFriend(friend));
+        return _update();
       case 'Location' || 'FSDJump' || 'CarrierJump':
         final system = _string(json['StarSystem']);
         if (system == null || system == _system) return false;
@@ -206,8 +232,27 @@ class HostileTracker {
   /// Forgets who is around and where: the game was left or loaded anew.
   bool _leave() {
     _system = null;
-    if (_nearby.isEmpty) return false;
+    _forgetPresence();
+    return _update();
+  }
+
+  /// Forgets who is around and which friends are online: no longer known.
+  void _forgetPresence() {
     _nearby.clear();
+    _friends.updateAll((_, f) => _unknown(f));
+  }
+
+  /// [f], with what the game told in another session no longer counting.
+  static Friend _unknown(final Friend f) =>
+      f.status == FriendStatus.online || f.status == FriendStatus.offline
+      ? Friend(name: f.name, status: FriendStatus.unknown, at: f.at)
+      : f;
+
+  /// No longer lists [name] as a friend: removed in the game, or by the
+  /// player. Returns whether [report] changed.
+  bool forgetFriend(final String name) {
+    if (_friends.remove(commanderKey(name)) == null) return false;
+    if (_db case final db?) _write(db.deleteFriend(name));
     return _update();
   }
 
@@ -299,7 +344,19 @@ class HostileTracker {
       );
     }
     hostiles.sort((a, b) => b.since.compareTo(a.since));
+    int rank(final Friend f) => switch (f.status) {
+      FriendStatus.online => 0,
+      FriendStatus.requested => 1,
+      FriendStatus.offline || FriendStatus.unknown => 2,
+    };
     final report = HostileReport(
+      friends: _friends.values.toList()
+        ..sort((a, b) {
+          final r = rank(a).compareTo(rank(b));
+          return r != 0
+              ? r
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        }),
       hostiles: hostiles,
       nearby: _nearby.values.toList()..sort((a, b) => b.seen.compareTo(a.seen)),
     );
@@ -313,7 +370,7 @@ class HostileTracker {
   /// Forgets the session - the system, the wing and who is around - before
   /// the journal is read again. The commanders and encounters stay.
   bool resetSession() {
-    _nearby.clear();
+    _forgetPresence();
     _wing.clear();
     _system = null;
     _own = null;

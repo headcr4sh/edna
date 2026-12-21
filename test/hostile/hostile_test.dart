@@ -257,6 +257,57 @@ void main() {
     });
   });
 
+  group('friends', () {
+    Map<String, dynamic> friend(
+      final Duration after,
+      final String name,
+      final String status,
+    ) => ev('Friends', after, {'Name': name, 'Status': status});
+    Map<String, FriendStatus> statuses(final HostileTracker t) => {
+      for (final f in t.report.friends) f.name: f.status,
+    };
+
+    test('as the journal tells, online first', () {
+      final t = _tracker([
+        friend(const Duration(minutes: 1), 'Zed', 'Online'),
+        friend(const Duration(minutes: 1), 'Kayahr', 'Online'),
+        friend(const Duration(minutes: 2), 'Alice', 'Requested'),
+        friend(const Duration(minutes: 3), 'Bob', 'Online'),
+        friend(const Duration(minutes: 4), 'Bob', 'Offline'),
+      ]);
+      expect(t.report.friends.map((f) => f.name), [
+        'Kayahr',
+        'Zed',
+        'Alice',
+        'Bob',
+      ]);
+      expect(statuses(t)['Bob'], FriendStatus.offline);
+      expect(t.report.friends.last.at, _t0.add(const Duration(minutes: 4)));
+
+      // Accepted: a friend, but not said to be online.
+      t.apply(friend(const Duration(minutes: 5), 'Alice', 'Added'));
+      expect(statuses(t)['Alice'], FriendStatus.unknown);
+      // Removed in the game, or a request declined.
+      t.apply(friend(const Duration(minutes: 6), 'Zed', 'Lost'));
+      t.apply(friend(const Duration(minutes: 6), 'Alice', 'Declined'));
+      expect(statuses(t).keys, ['Kayahr', 'Bob']);
+
+      // A new login: who was online then is not known now.
+      t.apply(ev('LoadGame', const Duration(minutes: 7), {'Commander': 'Me'}));
+      expect(statuses(t), {
+        'Bob': FriendStatus.unknown,
+        'Kayahr': FriendStatus.unknown,
+      });
+
+      // Removed by the player.
+      expect(t.forgetFriend('KAYAHR'), isTrue);
+      expect(t.forgetFriend('Kayahr'), isFalse);
+      expect(statuses(t).keys, ['Bob']);
+      final copy = HostileReport.tryFromJson(t.report.toJson())!;
+      expect(copy.friends.single.name, 'Bob');
+    });
+  });
+
   group('database', () {
     sqfliteFfiInit();
     late Directory dir;
@@ -300,6 +351,65 @@ void main() {
       expect(third.report.hostiles, []);
       // What attaching writes is done before the directory goes.
       await last.close();
+    });
+
+    test('remembers friends, as unknown, until removed', () async {
+      final db = await open();
+      final first = _tracker([
+        ev('Friends', const Duration(minutes: 1), {
+          'Name': 'Kayahr',
+          'Status': 'Online',
+        }),
+        ev('Friends', const Duration(minutes: 1), {
+          'Name': 'Alice',
+          'Status': 'Requested',
+        }),
+      ]);
+      await first.attach(db);
+      await db.close();
+
+      final again = await open();
+      final second = HostileTracker();
+      await second.attach(again);
+      expect(
+        {for (final f in second.report.friends) f.name: f.status},
+        {'Alice': FriendStatus.requested, 'Kayahr': FriendStatus.unknown},
+      );
+      second.forgetFriend('Kayahr');
+      await again.close();
+
+      final last = await open();
+      expect((await last.friends()).map((f) => f.name), ['Alice']);
+      await last.close();
+    });
+
+    test('a database of the first version gets the friends', () async {
+      final file = File('${dir.path}/commanders.db');
+      final old = await databaseFactoryFfi.openDatabase(
+        file.path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            await db.execute(
+              'CREATE TABLE commander (key TEXT PRIMARY KEY, name TEXT NOT '
+              'NULL, first_seen INTEGER, last_seen INTEGER NOT NULL, '
+              'last_system TEXT, ship TEXT, rank TEXT, cleared_at INTEGER)',
+            );
+            await db.execute(
+              'CREATE TABLE encounter (key TEXT NOT NULL, name TEXT NOT NULL, '
+              'at INTEGER NOT NULL, kind TEXT NOT NULL, system TEXT, detail '
+              'TEXT, PRIMARY KEY (key, at, kind))',
+            );
+          },
+        ),
+      );
+      await old.close();
+      final db = await open();
+      await db.putFriend(
+        Friend(name: 'Kayahr', status: FriendStatus.online, at: _t0),
+      );
+      expect((await db.friends()).single.name, 'Kayahr');
+      await db.close();
     });
   });
 

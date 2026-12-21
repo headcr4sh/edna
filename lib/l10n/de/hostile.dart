@@ -36,4 +36,15 @@ const Map<String, String> deHostile = {
       'aufgeführt, wenn du sie anvisierst oder sie im lokalen Chat schreiben, '
       'dich abfangen oder angreifen.',
   'noticed {time}': 'bemerkt {time}',
+  'No friend reported yet. The game tells which friends are online when you '
+          'log in, and when they come and go.':
+      'Noch kein Freund gemeldet. Das Spiel sagt beim Einloggen, welche '
+      'Freunde online sind, und wenn sie kommen und gehen.',
+  'online since {time}': 'online seit {time}',
+  'offline since {time}': 'offline seit {time}',
+  'friend request': 'Freundschaftsanfrage',
+  'status unknown': 'Status unbekannt',
+  'Remove from this list': 'Aus dieser Liste entfernen',
+  'Friends and nearby commanders': 'Freunde und Commander in der Nähe',
+  'the commander request': 'die Commander-Anfrage',
 };

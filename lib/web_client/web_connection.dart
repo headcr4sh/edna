@@ -346,6 +346,11 @@ class WebClientConnection extends ChangeNotifier
   Future<void> sendColonisation(final ColonisationRequestMessage request) =>
       _send(request.encode(), tr('the colonisation request'));
 
+  /// Asks the server about hostile commanders and friends, see
+  /// `HostileCommands`.
+  Future<void> sendHostile(final HostileRequestMessage request) =>
+      _send(request.encode(), tr('the commander request'));
+
   @override
   Future<void> requestLogin() => _send(
     const AuthRequestMessage(AuthRequest.login).encode(),

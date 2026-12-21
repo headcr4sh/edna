@@ -35,4 +35,15 @@ const Map<String, String> frHostile = {
       'commandants apparaissent quand vous les ciblez ou qu’ils écrivent dans '
       'le chat local, vous interceptent ou vous attaquent.',
   'noticed {time}': 'remarqué {time}',
+  'No friend reported yet. The game tells which friends are online when you '
+          'log in, and when they come and go.':
+      'Aucun ami signalé pour l’instant. Le jeu indique quels amis sont en '
+      'ligne quand vous vous connectez, et quand ils arrivent ou partent.',
+  'online since {time}': 'en ligne depuis {time}',
+  'offline since {time}': 'hors ligne depuis {time}',
+  'friend request': 'demande d’ami',
+  'status unknown': 'statut inconnu',
+  'Remove from this list': 'Retirer de cette liste',
+  'Friends and nearby commanders': 'Amis et commandants à proximité',
+  'the commander request': 'la demande sur les commandants',
 };

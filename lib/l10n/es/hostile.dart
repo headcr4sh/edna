@@ -33,4 +33,15 @@ const Map<String, String> esHostile = {
       'aparecen cuando los fijas como objetivo o escriben en el chat local, '
       'te interdicen o te atacan.',
   'noticed {time}': 'visto {time}',
+  'No friend reported yet. The game tells which friends are online when you '
+          'log in, and when they come and go.':
+      'Aún no se ha informado de ningún amigo. El juego indica qué amigos están '
+      'conectados al iniciar sesión, y cuándo llegan y se van.',
+  'online since {time}': 'conectado desde las {time}',
+  'offline since {time}': 'desconectado desde las {time}',
+  'friend request': 'solicitud de amistad',
+  'status unknown': 'estado desconocido',
+  'Remove from this list': 'Quitar de esta lista',
+  'Friends and nearby commanders': 'Amigos y comandantes cercanos',
+  'the commander request': 'la solicitud sobre comandantes',
 };
