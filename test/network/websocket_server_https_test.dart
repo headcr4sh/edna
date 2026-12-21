@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:path/path.dart' as path;
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
-import 'package:edna/nav_structure.dart' show NavSection;
-import 'package:edna/network/client_display.dart';
 import 'package:edna/network/device_os.dart';
 import 'package:edna/network/external_access.dart';
 import 'package:edna/network/pairing.dart';
@@ -369,55 +367,6 @@ void main() {
 
     client.close();
     await serverTrust.renameDevice(null);
-    await clientTrust.forgetServer(peer.id);
-  });
-
-  test('a client shows what the server suggests for it', () async {
-    restoreDisplay(null, '');
-    final session = server.startPairing();
-    final peer = await pairWithServer(
-      trust: clientTrust,
-      host: '127.0.0.1',
-      port: server.port!,
-      code: session.code,
-    );
-    final clientId = clientTrust.identity.id;
-    const missions = ClientDisplay(page: 'missions');
-    // Chosen before the client connects: told when it does.
-    await serverTrust.setClientDisplay(clientId, missions);
-    final client = PlayerJournalEventRecordSource.websocket(
-      '127.0.0.1',
-      server.port!,
-      serverFingerprint: peer.fingerprint,
-      trust: clientTrust,
-      onGameState: (_) {},
-    );
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(clientDisplay.value, missions);
-
-    // Changed while it is connected: told at once.
-    const cmdr = ClientDisplay(section: NavSection.cmdr);
-    await serverTrust.setClientDisplay(clientId, cmdr);
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    expect(clientDisplay.value, cmdr);
-
-    // Paired again, the client keeps it.
-    final paired = serverTrust.clients.singleWhere((c) => c.id == clientId);
-    await serverTrust.rememberClient(
-      PairedPeer(
-        id: paired.id,
-        name: paired.name,
-        fingerprint: paired.fingerprint,
-        certificatePem: paired.certificatePem,
-      ),
-    );
-    expect(
-      serverTrust.clients.singleWhere((c) => c.id == clientId).display,
-      cmdr,
-    );
-
-    client.close();
-    restoreDisplay(null, '');
     await clientTrust.forgetServer(peer.id);
   });
 

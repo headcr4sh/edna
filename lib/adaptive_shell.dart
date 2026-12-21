@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 const double permanentNavigationWidth = 900;
 
 /// A page with its navigation: a drawer on narrow screens, a permanent side
-/// panel on wide ones; neither without [navigation], see `ClientDisplay`.
+/// panel on wide ones; neither without [navigation].
 ///
 /// The [navigation] widget is used for both, so closing the drawer from inside
 /// of it must tolerate there being none, see `Scaffold.maybeOf`.

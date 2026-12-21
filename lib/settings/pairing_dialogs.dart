@@ -5,10 +5,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'dart:async' show Timer;
 import 'dart:io' show Platform;
 
-import 'package:edna/nav_structure.dart';
-import 'package:edna/network/client_display.dart';
 import 'package:edna/network/mdns_manager.dart';
-import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart' show isWebFingerprint;
@@ -64,10 +61,7 @@ class PairedClientsList extends StatelessWidget {
                 [
                   if (_osOfClient(client) case final os?)
                     operatingSystemName(os),
-                  if (client.display.isPinned)
-                    describePin(client.display)
-                  else
-                    client.id,
+                  client.id,
                 ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -81,16 +75,6 @@ class PairedClientsList extends StatelessWidget {
                     LinkBadge(LinkBadgeState.up, tr('Connected'))
                   else
                     LinkBadge(LinkBadgeState.idle, tr('Not connected')),
-                  IconButton(
-                    key: ValueKey('client-display-${client.id}'),
-                    icon: const Icon(Icons.phonelink_setup),
-                    tooltip: tr('What this device shows'),
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (final context) =>
-                          ClientDisplayDialog(clientId: client.id),
-                    ),
-                  ),
                   IconButton(
                     icon: const Icon(Icons.link_off),
                     tooltip: tr('Unpair'),
@@ -121,107 +105,6 @@ class PairedClientsList extends StatelessWidget {
               label: Text(tr('Pair new device')),
               onPressed: () => showPairingModeDialog(context),
             ),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-/// The pages a client can be pinned to, in words: the section, or the
-/// section and the page.
-String describePin(final ClientDisplay display) {
-  final section = display.pinnedSection;
-  if (section == null) return tr('Whole app');
-  final title = sectionTitle(section, PlayerLocation.unknown);
-  final items = navItems[section]!;
-  final page = display.page;
-  if (page == null) return tr('{section}: all pages', {'section': title});
-  if (items.length < 2) return title;
-  final item = items.firstWhere((final i) => i.page == page);
-  return '$title › ${tr(item.label)}';
-}
-
-/// Every choice of pages a client can show, see [ClientDisplay]: the whole
-/// app, then per section the section - if it has more than one page - and
-/// each of its pages.
-List<ClientDisplay> get clientDisplayChoices => [
-  ClientDisplay.standard,
-  for (final section in NavSection.values) ...[
-    if (navItems[section]!.length > 1) ClientDisplay(section: section),
-    for (final item in navItems[section]!) ClientDisplay(page: item.page),
-  ],
-];
-
-/// Suggests what the paired client [clientId] shows, see [ClientDisplay]:
-/// the whole app, one section or one page. Told at once if the client is
-/// connected, else when it connects; the client may choose otherwise in its
-/// preferences.
-class ClientDisplayDialog extends StatelessWidget {
-  const ClientDisplayDialog({super.key, required this.clientId});
-
-  final String clientId;
-
-  @override
-  Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: EdnaTrust(),
-    builder: (final context, _) {
-      final client = EdnaTrust().clients
-          .where((final c) => c.id == clientId)
-          .firstOrNull;
-      if (client == null) return const SizedBox.shrink();
-      return AlertDialog(
-        title: Text(client.name),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr('Shows')),
-              DropdownButton<ClientDisplay>(
-                key: const ValueKey('client-pin'),
-                isExpanded: true,
-                value: client.display,
-                items: [
-                  for (final option in clientDisplayChoices)
-                    DropdownMenuItem(
-                      value: option,
-                      child: Text(
-                        describePin(option),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (final chosen) {
-                  if (chosen != null) {
-                    EdnaTrust().setClientDisplay(clientId, chosen);
-                  }
-                },
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tr(
-                  'Pinned to a section, the device shows only its pages; '
-                  'pinned to a page, it shows no navigation at all. Its '
-                  'preferences and its information stay reachable.',
-                ),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tr(
-                  'The device follows this choice and can choose otherwise '
-                  'in its own preferences.',
-                ),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(tr('Close')),
           ),
         ],
       );

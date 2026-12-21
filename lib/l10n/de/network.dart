@@ -299,17 +299,6 @@ const Map<String, String> deNetwork = {
   'E.D.N.A. {latest} is available; this is {version}.':
       'E.D.N.A. {latest} ist verfügbar; dies ist {version}.',
   'Dismiss': 'Ausblenden',
-  // What a paired client shows.
-  'What this device shows': 'Was dieses Gerät zeigt',
-  'Whole app': 'Ganze App',
-  '{section}: all pages': '{section}: alle Seiten',
-  'Shows': 'Zeigt',
-  'Pinned to a section, the device shows only its pages; pinned to a page, it shows no navigation at all. Its preferences and its information stay reachable.':
-      'An einen Bereich geheftet, zeigt das Gerät nur dessen Seiten; an eine Seite geheftet, zeigt es gar keine Navigation. Seine Einstellungen und Informationen bleiben erreichbar.',
-  'The device follows this choice and can choose otherwise in its own preferences.':
-      'Das Gerät folgt dieser Wahl und kann in seinen eigenen Einstellungen etwas anderes wählen.',
-  'The server may suggest another choice; this device follows it when the suggestion changes.':
-      'Der Server kann eine andere Wahl vorschlagen; dieses Gerät folgt ihr, wenn sich der Vorschlag ändert.',
   // Why the server does not run.
   'Ports {ports} are used by other programs, most likely other '
           'E.D.N.A.s that are still running. Quit one and start E.D.N.A. '

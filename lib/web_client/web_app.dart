@@ -10,8 +10,8 @@ import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
-import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
+import 'package:edna/status/station_page.dart';
 import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
@@ -40,7 +40,6 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/adaptive_shell.dart';
 import 'package:edna/nav_structure.dart';
-import 'package:edna/network/client_display.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/navigation.dart';
 import 'package:edna/news/frontier_news_page.dart' show FrontierNewsPage;
@@ -345,12 +344,7 @@ class _WebShellState extends State<WebShell> {
     widget.connection.addListener(_check);
     SessionStorage().addListener(_check);
     pageRequest.addListener(_onPageRequest);
-    clientDisplay.addListener(_onClientDisplay);
-    serverDisplay.addListener(_rememberDisplay);
-    // Pinned as remembered from the start, see `main`.
-    _selected = navPageId(
-      clientDisplay.value.constrain(_sectionMemory.restore(), _sectionMemory),
-    );
+    _selected = navPageId(_sectionMemory.restore());
     // Follows the browser in and out of fullscreen, see `FullscreenButton`.
     FullscreenKey.install();
   }
@@ -360,31 +354,14 @@ class _WebShellState extends State<WebShell> {
     final page = pageRequest.value;
     if (page == null || !mounted) return;
     pageRequest.value = null;
-    // A browser pinned by its server stays where it was pinned.
-    if (clientDisplay.value.allows(page)) _select(page);
+    _select(page);
   }
-
-  /// What this browser shows changed, see [ClientDisplay]: it goes there and
-  /// remembers it for its next start.
-  void _onClientDisplay() {
-    _rememberDisplay();
-    final display = clientDisplay.value;
-    if (!mounted) return;
-    final page = navPageId(display.constrain(_selected, _sectionMemory));
-    if (page != _selected) _select(page);
-  }
-
-  /// Remembers what this browser shows and what its server suggested.
-  void _rememberDisplay() =>
-      EdnaAppSettings().rememberedDisplay = rememberDisplay(webServer);
 
   @override
   void dispose() {
     widget.connection.removeListener(_check);
     SessionStorage().removeListener(_check);
     pageRequest.removeListener(_onPageRequest);
-    clientDisplay.removeListener(_onClientDisplay);
-    serverDisplay.removeListener(_rememberDisplay);
     FullscreenKey.uninstall();
     super.dispose();
   }
@@ -628,7 +605,6 @@ class _WebShellState extends State<WebShell> {
       widget.connection,
       SessionStorage(),
       PlayerJournal(),
-      clientDisplay,
     ]),
     builder: (final context, _) {
       final page = _page(_selected);
@@ -636,7 +612,6 @@ class _WebShellState extends State<WebShell> {
           ? PlayerJournal().status.location
           : PlayerLocation.unknown;
       final connected = widget.connection.state == WebLinkState.connected;
-      final display = clientDisplay.value;
       final running = SessionStorage().isGameRunning;
       // The page of the visitor needs the game, and the game does not run: say
       // so, as the app does, instead of showing another page.
@@ -671,29 +646,20 @@ class _WebShellState extends State<WebShell> {
             ),
           ),
         ],
-        bottomNavigationBar: display.showsPages
-            ? subNavigationBar(
-                currentPage: _selected,
-                location: location,
-                onPage: _select,
-              )
-            : null,
-        // Pinned to a section or a page by its server, a browser has no
-        // sections to choose from, see `ClientDisplay`.
-        navigation: !display.showsSections
-            ? null
-            : EdnaSectionNavigation(
-                currentPage: _selected,
-                hasCarrier: SessionStorage().carrier.isKnown,
-                location: location,
-                header: connected
-                    ? const EdnaDrawerHeader()
-                    : EdnaDrawerHeader(
-                        notice: tr('No connection to the server'),
-                      ),
-                onSection: (section) =>
-                    _select(_sectionMemory.pageFor(section)),
-              ),
+        bottomNavigationBar: subNavigationBar(
+          currentPage: _selected,
+          location: location,
+          onPage: _select,
+        ),
+        navigation: EdnaSectionNavigation(
+          currentPage: _selected,
+          hasCarrier: SessionStorage().carrier.isKnown,
+          location: location,
+          header: connected
+              ? const EdnaDrawerHeader()
+              : EdnaDrawerHeader(notice: tr('No connection to the server')),
+          onSection: (section) => _select(_sectionMemory.pageFor(section)),
+        ),
         body: Column(
           children: [
             if (!connected)

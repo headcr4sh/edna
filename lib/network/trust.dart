@@ -1,6 +1,5 @@
 import 'dart:convert' show jsonDecode, jsonEncode;
 
-import 'package:edna/network/client_display.dart' show ClientDisplay;
 import 'package:edna/network/device_name.dart';
 import 'package:edna/network/device_os.dart' show normalizeOperatingSystem;
 import 'package:edna/network/identity.dart';
@@ -23,7 +22,6 @@ final class PairedPeer {
     this.port,
     this.certificatePem,
     this.os,
-    this.display = ClientDisplay.standard,
   });
 
   /// The application id (UUID) of the peer.
@@ -47,9 +45,6 @@ final class PairedPeer {
   /// it never told (older versions).
   final String? os;
 
-  /// What a client shows, as chosen on its server, see [ClientDisplay].
-  final ClientDisplay display;
-
   PairedPeer withName(final String name, {final String? os}) => PairedPeer(
     id: id,
     name: name,
@@ -58,7 +53,6 @@ final class PairedPeer {
     port: port,
     certificatePem: certificatePem,
     os: os ?? this.os,
-    display: display,
   );
 
   PairedPeer withEndpoint(final String host, final int port) => PairedPeer(
@@ -69,18 +63,6 @@ final class PairedPeer {
     port: port,
     certificatePem: certificatePem,
     os: os,
-    display: display,
-  );
-
-  PairedPeer withDisplay(final ClientDisplay display) => PairedPeer(
-    id: id,
-    name: name,
-    fingerprint: fingerprint,
-    host: host,
-    port: port,
-    certificatePem: certificatePem,
-    os: os,
-    display: display,
   );
 
   Map<String, Object?> toJson() => {
@@ -91,7 +73,6 @@ final class PairedPeer {
     if (port != null) 'port': port,
     if (certificatePem != null) 'certificate': certificatePem,
     if (os != null) 'os': os,
-    if (display != ClientDisplay.standard) 'display': display.toJson(),
   };
 
   static PairedPeer? tryFromJson(final Object? json) {
@@ -114,7 +95,6 @@ final class PairedPeer {
           ? json['certificate'] as String
           : null,
       os: normalizeOperatingSystem(json['os']),
-      display: ClientDisplay.fromJson(json['display']),
     );
   }
 }
@@ -257,26 +237,12 @@ class EdnaTrust extends ChangeNotifier {
     return null;
   }
 
-  /// Remembers [client]; a client paired again replaces its old entry, but
-  /// keeps showing what was chosen for it.
+  /// Remembers [client]; a client paired again replaces its old entry.
   Future<void> rememberClient(final PairedPeer client) async {
-    final old = _clients.where((final c) => c.id == client.id).firstOrNull;
     _clients = [
       for (final c in _clients)
         if (c.id != client.id) c,
-      old == null ? client : client.withDisplay(old.display),
-    ];
-    await _save();
-  }
-
-  /// Chooses what the client [id] shows, see [ClientDisplay]; the server
-  /// tells it, see `WebsocketServer`.
-  Future<void> setClientDisplay(
-    final String id,
-    final ClientDisplay display,
-  ) async {
-    _clients = [
-      for (final c in _clients) c.id == id ? c.withDisplay(display) : c,
+      client,
     ];
     await _save();
   }

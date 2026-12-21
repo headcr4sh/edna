@@ -45,7 +45,6 @@ import 'package:edna/news/frontier_news_page.dart' show FrontierNewsPage;
 import 'package:edna/news/news_page.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/mdns_manager.dart' show MdnsManager;
-import 'package:edna/network/client_display.dart';
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverConnectionIssue, serverLinkState;
 import 'package:edna/network/trust.dart' show EdnaTrust;
@@ -76,8 +75,8 @@ import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
 import 'package:edna/status/carrier_page.dart';
-import 'package:edna/status/station_page.dart';
 import 'package:edna/status/earnings_page.dart';
+import 'package:edna/status/station_page.dart';
 import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/codex/codex_page.dart';
 import 'package:edna/status/emergency_page.dart';
@@ -333,33 +332,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final page = pageRequest.value;
     if (page == null || !mounted) return;
     pageRequest.value = null;
-    // A client pinned by its server stays where it was pinned.
-    if (_pages.containsKey(page) && clientDisplay.value.allows(page)) {
-      currentPage = page;
-    }
-  }
-
-  /// What this client shows changed, see [ClientDisplay]: it goes there and
-  /// remembers it for its next start.
-  void _onClientDisplay() {
-    _rememberDisplay();
-    final display = clientDisplay.value;
-    if (!mounted) return;
-    final page = navPageId(display.constrain(_currentPage, _sectionMemory));
-    if (page != _currentPage) {
-      currentPage = page;
-    } else {
-      setState(() {});
-    }
-  }
-
-  /// Remembers what this client shows and what its server suggested.
-  void _rememberDisplay() {
-    final settings = EdnaAppSettings();
-    final server = settings.serverId;
-    if (_followsServer && server != null) {
-      settings.rememberedDisplay = rememberDisplay(server);
-    }
+    if (_pages.containsKey(page)) currentPage = page;
   }
 
   /// What the desktop asks the running instance for, through the runner: the
@@ -608,8 +581,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
             },
           );
           followsServer = true;
-          // What this client showed last time with this server.
-          restoreDisplay(settings.rememberedDisplay, server.id);
           // Data of the internet - Galnet, EDSM - comes from the server too.
           RemoteData.instance.remote = source.fetchData;
           // So do the images: logos, Galnet.
@@ -644,7 +615,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         } else {
           // No server to wait for: there is no connection, and that is all.
           _linkSettled = true;
-          restoreDisplay(null, '');
           _eventRecordSource = PlayerJournalEventRecordSource.empty();
           PlayerJournal().followLocal();
           actions.configure(EdnaAppMode.client);
@@ -669,8 +639,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         _eventRecordSource = PlayerJournalEventRecordSource.local(
           path: journalDir,
         );
-        // A server shows everything; it suggests for its clients.
-        restoreDisplay(null, '');
         PlayerJournal().followLocal();
         // This instance runs where the game runs: it triggers actions itself and
         // does so for the clients connected to it, too.
@@ -754,8 +722,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     Inara().removeListener(_onCommanderMatch);
     EdsmAccount.instance.removeListener(_onCommanderMatch);
     pageRequest.removeListener(_onPageRequest);
-    clientDisplay.removeListener(_onClientDisplay);
-    serverDisplay.removeListener(_rememberDisplay);
     if (FullscreenKey.supported) {
       FullscreenKey.channel.setMethodCallHandler(null);
     }
@@ -885,11 +851,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     Inara().addListener(_onCommanderMatch);
     EdsmAccount.instance.addListener(_onCommanderMatch);
     pageRequest.addListener(_onPageRequest);
-    clientDisplay.addListener(_onClientDisplay);
-    serverDisplay.addListener(_rememberDisplay);
-    _currentPage = navPageId(
-      clientDisplay.value.constrain(_sectionMemory.restore(), _sectionMemory),
-    );
+    _currentPage = navPageId(_sectionMemory.restore());
     // A page asked for before the app was built (`edna --page`).
     _onPageRequest();
     if (FullscreenKey.supported) {
@@ -912,7 +874,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final settings = EdnaAppSettings();
     _locale = settings.locale ?? deviceLocale();
     TrLocale.language = _locale.languageCode;
-    final display = clientDisplay.value;
     final child = Builder(
       builder: (context) => AdaptiveShell(
         pageKey: _effectivePage(_currentPage),
@@ -959,34 +920,27 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
             ),
           ],
         ),
-        bottomNavigationBar: display.showsPages
-            ? subNavigationBar(
-                currentPage: _currentPage,
-                showClientControls: _followsServer,
-                location: _location,
-                onPage: (page) => currentPage = page,
-              )
-            : null,
-        // Pinned to a section or a page by its server, a client has
-        // no sections to choose from, see `ClientDisplay`.
-        navigation: !display.showsSections
-            ? null
-            : EdnaSectionNavigation(
-                currentPage: _currentPage,
-                hasCarrier: _sessionStorage.carrier.isKnown,
-                showClientControls: _followsServer,
-                location: _location,
-                // Nothing of what the server tells can be shown without
-                // it: say why the pages are empty.
-                header: _followsServer && !_serverReachable
-                    ? EdnaDrawerHeader(
-                        notice: tr('No connection to the server'),
-                        noticeDetail: describeServerLink(),
-                      )
-                    : const EdnaDrawerHeader(),
-                onSection: (section) =>
-                    currentPage = _sectionMemory.pageFor(section),
-              ),
+        bottomNavigationBar: subNavigationBar(
+          currentPage: _currentPage,
+          showClientControls: _followsServer,
+          location: _location,
+          onPage: (page) => currentPage = page,
+        ),
+        navigation: EdnaSectionNavigation(
+          currentPage: _currentPage,
+          hasCarrier: _sessionStorage.carrier.isKnown,
+          showClientControls: _followsServer,
+          location: _location,
+          // Nothing of what the server tells can be shown without
+          // it: say why the pages are empty.
+          header: _followsServer && !_serverReachable
+              ? EdnaDrawerHeader(
+                  notice: tr('No connection to the server'),
+                  noticeDetail: describeServerLink(),
+                )
+              : const EdnaDrawerHeader(),
+          onSection: (section) => currentPage = _sectionMemory.pageFor(section),
+        ),
       ),
     );
     return MaterialApp(
