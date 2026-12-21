@@ -17,7 +17,6 @@ import 'package:edna/status/emergency_page.dart';
 import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
-import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
@@ -281,7 +280,6 @@ const _needsGame = {
   'ship_status',
   'srv',
   'on_foot',
-  'system_map',
   'camera_suite',
   'wing',
   'pilot_information',
@@ -414,12 +412,6 @@ class _WebShellState extends State<WebShell> {
         tr('Locker'),
         Icons.luggage_outlined,
         () => const LockerPage(),
-      ),
-      'local_news' => _Page(
-        id,
-        tr('Local News'),
-        Icons.location_city,
-        () => const LocalNewsPage(),
       ),
       'gallery' => _Page(
         id,

@@ -7,33 +7,55 @@ import 'package:edna/news/local_news.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
-import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The local news: what is going on in the system the player is in, and at
-/// the station they are docked at. Told from the journal; the game's own
-/// news texts are not in it - but EDCAS's estimate of the next tick, if the
-/// player allowed asking it.
-class LocalNewsPage extends StatelessWidget {
-  const LocalNewsPage({super.key});
-
-  @override
-  Widget build(final BuildContext context) {
+/// Shows the local news in a popup, from the system map: what is going on
+/// in the system the player is in, and at the station they are docked at.
+/// Told from the journal; the game's own news texts are not in it - but
+/// EDCAS's estimate of the next tick, if the player allowed asking it.
+Future<void> showLocalNews(final BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (final context) {
     final session = SessionStorage();
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) => session.isLoading
-            ? const EliteSpinner(size: 80)
-            : LocalNewsView(
-                state: session.localNews,
-                edcasTick: session.edcasEnabled ? fetchEdcasTick : null,
+    final size = MediaQuery.sizeOf(context);
+    return Dialog(
+      key: const ValueKey('local-news-dialog'),
+      child: SizedBox(
+        width: 560,
+        height: size.height * 0.8,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                    child: EdnaHeading(tr('Local News')),
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr('Close'),
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: session,
+                builder: (final context, _) => LocalNewsView(
+                  state: session.localNews,
+                  edcasTick: session.edcasEnabled ? fetchEdcasTick : null,
+                ),
               ),
+            ),
+          ],
+        ),
       ),
     );
-  }
-}
+  },
+);
 
 class LocalNewsView extends StatelessWidget {
   const LocalNewsView({super.key, required this.state, this.edcasTick});

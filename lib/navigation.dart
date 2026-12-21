@@ -70,7 +70,6 @@ String appBarText(final String page, {String? selectedSystem}) {
     ],
     'galaxy_map' => [tr('Galaxy Map')],
     'galnet_news' => [ingameDate()],
-    'local_news' => [?system],
     _ => <String>[],
   };
   return parts.join('  ·  ');
@@ -115,7 +114,6 @@ String? pageTitle(final String page) => switch (page) {
   'fleet' => tr('Fleet'),
   'galnet_news' => tr('Galnet News'),
   'frontier_news' => tr('News from Frontier'),
-  'local_news' => tr('Local News'),
   _ => null,
 };
 

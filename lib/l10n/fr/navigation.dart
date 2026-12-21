@@ -211,7 +211,7 @@ const Map<String, String> frNavigation = {
   '{n} kB': '{n} ko',
   'Local': 'Local',
   'Local News': 'Actualités locales',
-  'Galnet, Frontier & Local News': 'Galnet, Frontier et actualités locales',
+  'Galnet & Frontier News': 'Actualités Galnet et Frontier',
   'No local news yet. Jump or dock to get some.':
       'Pas encore d’actualités locales. Sautez ou amarrez-vous pour en '
       'recevoir.',

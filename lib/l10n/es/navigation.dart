@@ -211,7 +211,7 @@ const Map<String, String> esNavigation = {
   '{n} kB': '{n} kB',
   'Local': 'Local',
   'Local News': 'Noticias locales',
-  'Galnet, Frontier & Local News': 'Galnet, Frontier y noticias locales',
+  'Galnet & Frontier News': 'Noticias de Galnet y Frontier',
   'No local news yet. Jump or dock to get some.':
       'Aún no hay noticias locales. Salta o atraca para recibir algunas.',
   'Type': 'Tipo',

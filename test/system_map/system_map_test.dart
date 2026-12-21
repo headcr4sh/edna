@@ -817,6 +817,35 @@ void main() {
     expect(binary.children.map((n) => n.name), ['Colonia 8', 'Colonia 9']);
   });
 
+  testWidgets('the local news open from the system map, the body card '
+      'bookmarks the body and its ring', (tester) async {
+    var opened = 0;
+    const body = SystemBody(
+      id: 1,
+      name: 'Colonia 1',
+      kind: BodyKind.planet,
+      radiusKm: 60000,
+      rings: [BodyRing(name: 'Colonia 1 A Ring', type: 'Rocky')],
+    );
+    Future<void> show({final VoidCallback? onNews}) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SystemMapView(
+            map: const SystemMap(name: 'Colonia', address: 5, bodies: [body]),
+            onNews: onNews,
+          ),
+        ),
+      ),
+    );
+    await show();
+    expect(find.byKey(const ValueKey('system-local-news')), findsNothing);
+    await show(onNews: () => opened++);
+    await tester.tap(find.byKey(const ValueKey('system-local-news')));
+    expect(opened, 1);
+    await _tapBody(tester, find.byType(BodyGlyph));
+    expect(find.byKey(const ValueKey('body-bookmark')), findsOneWidget);
+  });
+
   testWidgets('a prediction uses a question mark until the real body arrives', (
     tester,
   ) async {

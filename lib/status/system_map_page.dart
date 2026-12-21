@@ -11,6 +11,7 @@ import 'package:edna/galaxy_map/view/saved_view.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/player_journal.dart';
+import 'package:edna/status/local_news_page.dart' show showLocalNews;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/system_map/body_value.dart';
@@ -62,7 +63,12 @@ class SystemMapPage extends StatelessWidget {
             map: map,
             exploration: session.exploration,
             survey: session.survey,
-            status: PlayerJournal().status,
+            // Live data is stale while the game is not running.
+            status: session.isGameRunning ? PlayerJournal().status : null,
+            // The local news is of the system the player is in.
+            onNews: session.localNews.current?.system == map.name
+                ? () => showLocalNews(context)
+                : null,
           );
         },
       ),
@@ -182,7 +188,11 @@ class SystemMapView extends StatelessWidget {
     this.status,
     this.exploration = const ExplorationState(),
     this.survey = const SystemSurvey(),
+    this.onNews,
   });
+
+  /// Opens the local news of the system, `null` if there are none.
+  final VoidCallback? onNews;
 
   /// Unsold data and organic samples, shown in the header.
   final ExplorationState exploration;
@@ -223,7 +233,23 @@ class SystemMapView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 3,
           children: [
-            EdnaHeading(map.name, level: HeadingLevel.section),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: EdnaHeading(map.name, level: HeadingLevel.section),
+                ),
+                if (onNews case final open?)
+                  IconButton(
+                    key: const ValueKey('system-local-news'),
+                    tooltip: tr('Local News'),
+                    icon: const Icon(Icons.newspaper),
+                    color: EdnaTheme.orange,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: open,
+                  ),
+              ],
+            ),
             if (destination case final target?)
               Text(
                 tr('Destination: {name}', {'name': target}),

@@ -207,7 +207,7 @@ const Map<String, String> deNavigation = {
   '{n} kB': '{n} kB',
   'Local': 'Lokal',
   'Local News': 'Lokale Nachrichten',
-  'Galnet, Frontier & Local News': 'Galnet, Frontier & lokale Nachrichten',
+  'Galnet & Frontier News': 'Galnet- & Frontier-Nachrichten',
   'No local news yet. Jump or dock to get some.':
       'Noch keine lokalen Nachrichten. Spring oder docke, um welche zu bekommen.',
   'Type': 'Typ',

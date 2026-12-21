@@ -207,7 +207,7 @@ const Map<String, String> itNavigation = {
   '{n} kB': '{n} kB',
   'Local': 'Locale',
   'Local News': 'Notizie locali',
-  'Galnet, Frontier & Local News': 'Galnet, Frontier e notizie locali',
+  'Galnet & Frontier News': 'Notizie Galnet e Frontier',
   'No local news yet. Jump or dock to get some.':
       'Ancora nessuna notizia locale. Salta o attracca per riceverne.',
   'Type': 'Tipo',

@@ -87,7 +87,6 @@ import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/status/powerplay_page.dart';
 import 'package:edna/status/survey_page.dart';
 import 'package:edna/status/gallery_page.dart';
-import 'package:edna/status/local_news_page.dart';
 import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
@@ -150,7 +149,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'fleet': () => const FleetPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'frontier_news': () => const FrontierNewsPage(),
-    'local_news': () => const LocalNewsPage(),
     'preferences': () => SettingsPage(onReset: _resetEventSource),
     'help_about': () => const AboutPage(),
     'raw_log': () => PlayerJournalEventRecordLogWidget(
@@ -228,7 +226,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'fleet',
     'galnet_news',
     'frontier_news',
-    'local_news',
   };
 
   /// Whether this instance gets everything from a server, see [_serverPages].
@@ -247,7 +244,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'on_foot',
     'srv',
     'pilot_information',
-    'system_map',
     'cargo',
     'materials',
     'locker',
@@ -255,14 +251,14 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'camera_suite',
   };
 
-  // The galaxy map is not among them: it shows what is known of the galaxy
-  // with or without a running game, see `GalaxyMapView`.
+  // The galaxy and the system map are not among them: they show what is
+  // known with or without a running game, see `GalaxyMapView`.
 
   /// Pages which are no status page but ask other services about what the
   /// journal says (where the player is, their depots): shown only once the
   /// journal has been caught up on, or they would ask about places passed
   /// long ago.
-  static const _journalPages = {'bounty_hunting', 'colonisation'};
+  static const _journalPages = {'bounty_hunting', 'colonisation', 'system_map'};
 
   /// The control pages of the ship, of an SRV and on foot. They are mutually
   /// exclusive: only the one of the location the player is at is shown, see
