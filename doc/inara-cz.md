@@ -31,6 +31,10 @@ announced there.
   <https://inara.cz/elite/board-thread/7049/491613/>: announcements by the
   author of Inara, including the current rate limit, and the place where
   applications are whitelisted.
+- **Patreon** - <https://www.patreon.com/cw/artieinara/membership>: where
+  players support Inara with money. The licences page links it at the
+  credit of Inara (`ThirdPartyCredit.supportUrl`); nowhere else, and never
+  as a pop-up.
 - **SLEF** - <https://inara.cz/elite/inara-api-docs-slef/>: the Ship Loadout
   Exchange Format, a list of `{header, data}` with the journal's `Loadout`
   in `data`. E.D.N.A. writes and reads it in `lib/ship/slef.dart` and offers

@@ -1,5 +1,6 @@
 /// Italian texts, see `tr`.
 const Map<String, String> itApp = {
+  'Support {name} on {site}': 'Sostieni {name} su {site}',
   'the connection to the server is lost':
       'la connessione al server si è interrotta',
   'Elite Dangerous is not running': 'Elite Dangerous non è in esecuzione',

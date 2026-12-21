@@ -73,6 +73,8 @@ void main() {
       'credit-EDMC-Canonn – Orbital encounters',
       'credit-EDSM - Elite Dangerous Star Map',
       'credit-Spansh',
+      // Inara asks for support: the players can give it there.
+      'credit-support-Inara',
       // The licence of the wiki is linked, its text is not bundled.
       'credit-licence-Elite Dangerous Wiki (codex: links)',
       'third-party-filter',

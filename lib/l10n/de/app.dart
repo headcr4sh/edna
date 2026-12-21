@@ -1,5 +1,6 @@
 /// German texts, see `tr`.
 const Map<String, String> deApp = {
+  'Support {name} on {site}': '{name} auf {site} unterstützen',
   'the connection to the server is lost':
       'die Verbindung zum Server ist unterbrochen',
   'Elite Dangerous is not running': 'Elite Dangerous läuft nicht',

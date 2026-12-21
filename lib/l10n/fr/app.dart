@@ -1,5 +1,6 @@
 /// French texts, see `tr`.
 const Map<String, String> frApp = {
+  'Support {name} on {site}': 'Soutenir {name} sur {site}',
   'the connection to the server is lost': 'la connexion au serveur est perdue',
   'Elite Dangerous is not running': 'Elite Dangerous n’est pas lancé',
   '{page} is not available: {reason}. It opens again as soon as it is.':

@@ -1,5 +1,6 @@
 /// Spanish texts, see `tr`.
 const Map<String, String> esApp = {
+  'Support {name} on {site}': 'Apoyar a {name} en {site}',
   'the connection to the server is lost':
       'se ha perdido la conexión con el servidor',
   'Elite Dangerous is not running': 'Elite Dangerous no se está ejecutando',

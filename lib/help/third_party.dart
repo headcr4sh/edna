@@ -26,6 +26,7 @@ final class ThirdPartyCredit {
     this.url,
     this.licenseAsset,
     this.licenseUrl,
+    this.supportUrl,
   });
 
   final String name;
@@ -38,6 +39,9 @@ final class ThirdPartyCredit {
 
   /// Where the licence is published, when its text is not bundled.
   final String? licenseUrl;
+
+  /// Where players can support the makers with money, as they ask for it.
+  final String? supportUrl;
 }
 
 /// Who wrote E.D.N.A., as named in `LICENSE` and `assets/CREDITS.txt`.
@@ -418,6 +422,7 @@ const List<ThirdPartyCredit> dataServices = [
     author: 'inara.cz',
     license: 'API',
     url: 'https://inara.cz',
+    supportUrl: 'https://www.patreon.com/cw/artieinara/membership',
   ),
   ThirdPartyCredit(
     name: 'EDDN - Elite Dangerous Data Network',
@@ -852,6 +857,13 @@ class _AuthorTile extends StatelessWidget {
   }
 }
 
+/// The name of a site to show: `www.patreon.com` is Patreon.
+String _siteName(final String host) {
+  final parts = host.split('.');
+  final name = parts.length >= 2 ? parts[parts.length - 2] : host;
+  return name.isEmpty ? host : name[0].toUpperCase() + name.substring(1);
+}
+
 class _CreditTile extends StatelessWidget {
   const _CreditTile({required this.credit});
 
@@ -926,6 +938,30 @@ class _CreditTile extends StatelessWidget {
                           ),
                         ),
                       ],
+                      if (c.supportUrl case final support?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: TextButton.icon(
+                            key: ValueKey('credit-support-${c.name}'),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                              alignment: Alignment.centerLeft,
+                            ),
+                            icon: const Icon(
+                              Icons.volunteer_activism,
+                              size: 16,
+                            ),
+                            label: Text(
+                              tr('Support {name} on {site}', {
+                                'name': c.name,
+                                'site': _siteName(Uri.parse(support).host),
+                              }),
+                            ),
+                            onPressed: () =>
+                                unawaited(openLink(Uri.parse(support))),
+                          ),
+                        ),
                     ],
                   ),
                 ),
