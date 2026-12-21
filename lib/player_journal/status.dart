@@ -175,6 +175,9 @@ enum GuiFocus {
   fssMode,
   ssaMode,
   codex,
+
+  /// Overlay focus inferred from the journal.
+  carrierManagement,
 }
 
 enum HudMode { combat, analysis }
@@ -453,8 +456,7 @@ class Status with ChangeNotifier {
   bool get hudInCombatMode => !_isFlagSet(_flagHudInAnalysisMode);
   HudMode get hudMode => hudInAnalysisMode ? HudMode.analysis : HudMode.combat;
 
-  GuiFocus get guiFocus =>
-      (_guiFocus >= 0 && _guiFocus < GuiFocus.values.length)
+  GuiFocus get guiFocus => (_guiFocus >= 0 && _guiFocus <= GuiFocus.codex.index)
       ? GuiFocus.values[_guiFocus]
       : GuiFocus.noFocus;
 

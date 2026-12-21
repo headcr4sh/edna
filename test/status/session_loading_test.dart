@@ -78,6 +78,49 @@ void main() {
     });
   });
 
+  test('the current music track is restored by replay and updated live', () {
+    fakeAsync((async) {
+      final session = SessionStorage();
+      final source = _Source();
+      final tracks = <String?>[];
+      void recordTrack() => tracks.add(session.musicTrack);
+
+      session.listenTo(source);
+      session.addListener(recordTrack);
+      source.controller.add(
+        _event('Music', {'MusicTrack': 'FleetCarrier_Managment'})
+          ..endsReplay = true,
+      );
+      async.flushMicrotasks();
+      expect(session.musicTrack, 'FleetCarrier_Managment');
+
+      for (final track in [
+        'DockingComputer',
+        'FleetCarrier_Managment',
+        'NoTrack',
+      ]) {
+        source.controller.add(_event('Music', {'MusicTrack': track}));
+        async.flushMicrotasks();
+        expect(session.musicTrack, track);
+      }
+      expect(tracks, [
+        'FleetCarrier_Managment',
+        'DockingComputer',
+        'FleetCarrier_Managment',
+        'NoTrack',
+      ]);
+
+      source.controller
+        ..add(_event('Music', {'MusicTrack': 'FleetCarrier_Managment'}))
+        ..add(_event('Shutdown'));
+      async.flushMicrotasks();
+      expect(session.musicTrack, isNull);
+      session.removeListener(recordTrack);
+      session.clear();
+      source.controller.close();
+    });
+  });
+
   test(
     'remote travel at the replay boundary and live leaves the pilot in place',
     () {

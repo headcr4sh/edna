@@ -64,6 +64,7 @@ const Map<String, String> deSettings = {
   'Comms panel': 'Kommunikationspanel',
   'Role panel': 'Rollenpanel',
   'Station services': 'Stationsdienste',
+  'Carrier Management': 'Trägerverwaltung',
   'Detailed Surface Scanner': 'Detaillierter Oberflächenscanner',
   'Screenshot conversion': 'Screenshot-Konvertierung',
   'E.D.N.A. names converted screenshots using the capture date, time and '

@@ -1,3 +1,5 @@
+import 'package:edna/player_journal/event_record/player_journal_music_event_record.dart';
+
 /// How far from the entrance of a station a landing pad is, on its ring.
 enum PadDistance { near, mid, far }
 
@@ -221,7 +223,10 @@ class DockingTracker {
       final autodocking = switch (json['MusicTrack']) {
         'DockingComputer' => true,
         // These menus can change the music while the computer is still flying.
-        'GalaxyMap' || 'SystemMap' || 'FleetCarrier_Managment' => _autodocking,
+        'GalaxyMap' ||
+        'SystemMap' ||
+        PlayerJournalMusicEventRecord.fleetCarrierManagementTrack =>
+          _autodocking,
         _ => false,
       };
       if (autodocking == _autodocking) return false;

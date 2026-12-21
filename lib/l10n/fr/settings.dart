@@ -63,6 +63,7 @@ const Map<String, String> frSettings = {
   'Comms panel': 'Panneau de communications',
   'Role panel': 'Panneau de rôle',
   'Station services': 'Services de la station',
+  'Carrier Management': 'Gestion du porte-vaisseaux',
   'Detailed Surface Scanner': 'Scanner de surface détaillé',
   'Screenshot conversion': 'Conversion des captures d’écran',
   'E.D.N.A. names converted screenshots using the capture date, time and '

@@ -64,6 +64,7 @@ const Map<String, String> itSettings = {
   'Comms panel': 'Comms panel',
   'Role panel': 'Role panel',
   'Station services': 'Station services',
+  'Carrier Management': 'Carrier Management',
   'Detailed Surface Scanner': 'Detailed Surface Scanner',
   'Screenshot conversion': 'Conversione delle schermate',
   'E.D.N.A. names converted screenshots using the capture date, time and '

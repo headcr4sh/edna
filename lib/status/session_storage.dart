@@ -1379,6 +1379,10 @@ class SessionStorage with ChangeNotifier {
   PlayerJournalFileheaderEventRecord? fileheader;
   PlayerJournalLoadGameEventRecord? loadGame;
 
+  /// The last music track reported for the current game session.
+  String? get musicTrack => _isGameRunning && !_isLoading ? _musicTrack : null;
+  String? _musicTrack;
+
   bool _isGameRunning = true;
   bool get isGameRunning => _isGameRunning;
 
@@ -1751,6 +1755,7 @@ class SessionStorage with ChangeNotifier {
     _subscription?.cancel();
     _journalSource = source;
     _hyperspace.clear();
+    _musicTrack = null;
     tracker.clear();
     jumpLog.clear();
     _serverGalaxyPosition = null;
@@ -1885,6 +1890,7 @@ class SessionStorage with ChangeNotifier {
     _processCheck = null;
     _isGameRunning = false;
     _hyperspace.clear();
+    _musicTrack = null;
     _clearBodyPrediction();
     gameVersion.value = null;
     fileheader = null;
@@ -2048,6 +2054,14 @@ class SessionStorage with ChangeNotifier {
       loadGame = null;
     } else if (event is PlayerJournalLoadGameEventRecord) {
       loadGame = event;
+      if (_musicTrack != null) {
+        _musicTrack = null;
+        updated = true;
+      }
+    } else if (event is PlayerJournalMusicEventRecord &&
+        event.musicTrack != _musicTrack) {
+      _musicTrack = event.musicTrack;
+      updated = true;
     }
 
     // While catching up, those listening hear of it once at the end, see
@@ -2382,6 +2396,7 @@ class SessionStorage with ChangeNotifier {
     location = null;
     docked = null;
     fsdJump = null;
+    _musicTrack = null;
     _hyperspace.clear();
   }
 

@@ -819,6 +819,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       enabled: !_quitting && settings.gameOverlay,
       debug: settings.gameOverlayDebug,
       focus: status.guiFocus,
+      musicTrack: _sessionStorage.musicTrack,
       current: _sessionStorage.currentGalaxySystem,
       jump: showFlight && jump?.carrier == null ? jump : null,
       inHyperspace: status.inHyperspace,

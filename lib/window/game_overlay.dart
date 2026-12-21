@@ -11,6 +11,7 @@ import 'package:edna/galaxy_map/galaxy_stars.dart' show GalaxyStars;
 import 'package:edna/galaxy_map/nav_route_service.dart' show NavRouteService;
 import 'package:edna/l10n/tr.dart' show tr, TrLocale;
 import 'package:edna/network/protocol.dart' show DataKind, Protocol;
+import 'package:edna/player_journal/event_record/player_journal_music_event_record.dart';
 import 'package:edna/player_journal/status.dart' show GuiFocus;
 import 'package:edna/station/landing_pad.dart'
     show DockingGuideAssignment, DockingGuideLayout;
@@ -46,6 +47,7 @@ class GameOverlay {
   void configure({
     required final bool enabled,
     required final GuiFocus focus,
+    final String? musicTrack,
     final bool debug = false,
     final GalaxySystem? current,
     final HyperspaceLeg? jump,
@@ -74,14 +76,19 @@ class GameOverlay {
       _observedJumpStart = jump.startedAt;
     }
     if (!enabled) return;
-    final cockpit = focus == GuiFocus.noFocus;
+    final overlayFocus =
+        musicTrack == PlayerJournalMusicEventRecord.fleetCarrierManagementTrack
+        ? GuiFocus.carrierManagement
+        : focus;
+    final cockpit = overlayFocus == GuiFocus.noFocus;
     // The FSD flag can disappear before the journal reports the arrival.
     final flying = jump != null && jump.startedAt == _observedJumpStart;
     final state = jsonEncode([
-      focus.name,
+      overlayFocus.name,
       debug,
       TrLocale.language,
-      if (cockpit || (debug && focus == GuiFocus.rolePanel)) current?.toJson(),
+      if (cockpit || (debug && overlayFocus == GuiFocus.rolePanel))
+        current?.toJson(),
       if (cockpit) ...[
         flying ? jump.toJson() : null,
         if (docking != null)
@@ -206,6 +213,7 @@ String _focusLabel(final GuiFocus focus) => switch (focus) {
   GuiFocus.fssMode => tr('Full Spectrum System Scanner'),
   GuiFocus.ssaMode => tr('Detailed Surface Scanner'),
   GuiFocus.codex => tr('Codex'),
+  GuiFocus.carrierManagement => tr('Carrier Management'),
 };
 
 const _cataloguePrefix = 'overlay-galaxy ';

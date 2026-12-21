@@ -65,6 +65,7 @@ const Map<String, String> esSettings = {
   'Comms panel': 'Panel de comunicaciones',
   'Role panel': 'Panel de rol',
   'Station services': 'Servicios de la estación',
+  'Carrier Management': 'Gestión de portanaves',
   'Detailed Surface Scanner': 'Escáner de superficie detallado',
   'Screenshot conversion': 'Conversión de capturas de pantalla',
   'E.D.N.A. names converted screenshots using the capture date, time and '
