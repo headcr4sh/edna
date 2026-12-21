@@ -106,6 +106,7 @@ class StationServices {
     this.modules = const [],
     this.ships = const [],
     this.market = const [],
+    this.marketId,
   });
 
   final String? station;
@@ -113,6 +114,9 @@ class StationServices {
   final List<OutfittingItem> modules;
   final List<ShipyardItem> ships;
   final List<MarketItem> market;
+
+  /// The `MarketID` of the commodity offers in [market].
+  final int? marketId;
 
   bool get isEmpty => modules.isEmpty && ships.isEmpty && market.isEmpty;
 
@@ -122,6 +126,7 @@ class StationServices {
     'modules': [for (final m in modules) m.toJson()],
     'ships': [for (final s in ships) s.toJson()],
     'market': [for (final m in market) m.toJson()],
+    'marketId': ?marketId,
   };
 
   static StationServices? tryFromJson(final Object? j) {
@@ -141,6 +146,7 @@ class StationServices {
         if (j['market'] is List)
           for (final m in j['market'] as List) ?MarketItem.tryFromJson(m),
       ],
+      marketId: j['marketId'] as int?,
     );
   }
 }
@@ -177,6 +183,7 @@ class StationServicesTracker {
           ],
           ships: _state.ships,
           market: _state.market,
+          marketId: _state.marketId,
         );
       case 'Shipyard':
         _state = StationServices(
@@ -184,6 +191,7 @@ class StationServicesTracker {
           system: _s(data['StarSystem']),
           modules: _state.modules,
           market: _state.market,
+          marketId: _state.marketId,
           ships: [
             if (data['PriceList'] is List)
               for (final i in data['PriceList'] as List)
@@ -197,11 +205,13 @@ class StationServicesTracker {
           ],
         );
       case 'Market':
+        final marketId = data['MarketID'] ?? json['MarketID'];
         _state = StationServices(
           station: _s(data['StationName']),
           system: _s(data['StarSystem']),
           modules: _state.modules,
           ships: _state.ships,
+          marketId: marketId is num ? marketId.toInt() : null,
           market: [
             if (data['Items'] is List)
               for (final i in data['Items'] as List)

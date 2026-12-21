@@ -1,17 +1,25 @@
 import 'dart:async' show Completer;
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/cargo/nearby_prices.dart';
+import 'package:edna/carrier/carrier_tracker.dart' show CarrierState;
+import 'package:edna/carrier/fleet_carrier_snapshot.dart'
+    show FleetCarrierSnapshot;
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/navigation.dart' show appBarText;
-import 'package:edna/station/station_services.dart' show MarketItem;
+import 'package:edna/preferences.dart' show preferences;
+import 'package:edna/station/station_services.dart'
+    show MarketItem, StationServices, StationServicesTracker;
 import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
 import 'package:edna/widgets/stacked_bar.dart' show StackedBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../mock_preferences.dart' show mockPreferences;
 
 ConstructionDepot _site({
   final bool complete = false,
@@ -54,6 +62,56 @@ Widget _host(final Widget view) => MaterialApp(
 );
 
 void main() {
+  setUp(() => EdnaAppSettings().initialize());
+
+  testWidgets('site panels restore their own state after restart', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final first = _site();
+    final other = ConstructionDepot(
+      marketId: 8,
+      updated: first.updated,
+      station: 'Second Site',
+      resources: first.resources,
+    );
+    final firstSummary = find.byKey(const ValueKey('colonisation-summary-7'));
+    final otherSummary = find.byKey(const ValueKey('colonisation-summary-8'));
+    final firstToggle = find.byKey(const ValueKey('colonisation-toggle-7'));
+    Future<void> showSites(final List<ConstructionDepot> depots) =>
+        tester.pumpWidget(
+          _host(ColonisationView(state: ColonisationState(depots: depots))),
+        );
+
+    await showSites([first, other]);
+    expect(firstSummary, findsOneWidget);
+    expect(otherSummary, findsOneWidget);
+    await tester.tap(firstToggle);
+    await tester.pumpAndSettle();
+    expect(firstSummary, findsNothing);
+    expect(otherSummary, findsOneWidget);
+
+    const key = 'colonisation.collapsedSites';
+    final saved = await tester.runAsync(
+      () async => (await preferences()).getStringList(key),
+    );
+    expect(saved, ['7']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      mockPreferences({key: saved!});
+      await EdnaAppSettings().initialize();
+    });
+    await showSites([other, first]);
+    expect(firstSummary, findsNothing);
+    expect(otherSummary, findsOneWidget);
+
+    await tester.tap(firstToggle);
+    await tester.pumpAndSettle();
+    expect(firstSummary, findsOneWidget);
+    expect(EdnaAppSettings().collapsedConstructionSites, isEmpty);
+  });
+
   testWidgets('a site shows what is missing, the hold and the trips', (
     tester,
   ) async {
@@ -502,6 +560,51 @@ void main() {
     expect(find.text('3,600 t needed'), findsOneWidget);
     expect(find.byKey(const ValueKey('colonisation-buy-water')), findsNothing);
     expect(find.byKey(const ValueKey('colonisation-buy-gold')), findsNothing);
+  });
+
+  testWidgets('Buy here skips the commander’s carrier market', (tester) async {
+    final session = SessionStorage();
+    final previousCarrier = session.carrier;
+    final previousInventory = session.fleetCarrier;
+    final previousStation = session.station;
+    final previousColonisation = session.colonisation;
+    addTearDown(() {
+      session.carrier = previousCarrier;
+      session.fleetCarrier = previousInventory;
+      session.station = previousStation;
+      session.colonisation = previousColonisation;
+    });
+    const ownCarrier = CarrierState(id: 42, callsign: 'ABC-123');
+    session.carrier = ownCarrier;
+    session.fleetCarrier = const FleetCarrierSnapshot(
+      carrier: ownCarrier,
+      cargo: {'steel': 400},
+    );
+    session.colonisation = ColonisationState(depots: [_site()]);
+
+    Future<void> showMarket(final int id, final String name) async {
+      final tracker = StationServicesTracker()
+        ..apply(
+          {'event': 'Market', 'MarketID': id, 'StationName': name},
+          companion: {
+            'StationName': name,
+            'Items': [
+              {'Name': 'steel', 'Stock': 10000, 'BuyPrice': 4900},
+            ],
+          },
+        )
+        ..apply({'event': 'Shipyard', 'StationName': name});
+      session.station = StationServices.tryFromJson(tracker.state.toJson())!;
+      await tester.pumpWidget(_host(ColonisationPage(key: ValueKey(id))));
+    }
+
+    final shopping = find.byKey(const ValueKey('colonisation-shopping'));
+    await showMarket(42, 'Own carrier');
+    expect(shopping, findsNothing);
+    expect(find.text('400 on the carrier'), findsOneWidget);
+
+    await showMarket(43, 'DEF-456');
+    expect(shopping, findsOneWidget);
   });
 
   testWidgets('a missing commodity, opened, tells where to buy it nearby', (
