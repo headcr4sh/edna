@@ -1,5 +1,23 @@
 /// German texts, see `tr`.
 const Map<String, String> deSettings = {
+  "Visited Systems": "Besuchte Systeme",
+  "Import visited systems": "Besuchte Systeme importieren",
+  "Never imported": "Noch nie importiert",
+  "{count} systems on {date}": "{count} Systeme am {date}",
+  "Asks Frontier for the systems the game lists as visited, also those of before the journals on this computer, and adds them to the galaxy map. Frontier may take a few minutes to prepare the list; E.D.N.A. asks again until it is there. Once a day at most.":
+      "Fragt Frontier nach den Systemen, die das Spiel als besucht führt, auch denen von vor den Journalen auf diesem Rechner, und fügt sie der Galaxiekarte hinzu. Frontier braucht womöglich ein paar Minuten, um die Liste vorzubereiten; E.D.N.A. fragt erneut, bis sie da ist. Höchstens einmal am Tag.",
+  "{count} of them were not in the journals.":
+      "{count} davon standen nicht in den Journalen.",
+  "Asked on {date}, last checked on {checked}.":
+      "Angefragt am {date}, zuletzt nachgesehen am {checked}.",
+  "Again from {date}.": "Wieder ab {date}.",
+  "Frontier sent a list E.D.N.A. cannot read":
+      "Frontier hat eine Liste geschickt, die E.D.N.A. nicht lesen kann",
+  "Log in at Frontier first": "Zuerst bei Frontier anmelden",
+  "The Frontier account has no Elite Dangerous":
+      "Das Frontier-Konto hat kein Elite Dangerous",
+  "Frontier did not hand the list out within an hour":
+      "Frontier hat die Liste nicht innerhalb einer Stunde herausgegeben",
   'Logged in as {user}': 'Angemeldet als {user}',
   'Log out': 'Abmelden',
   'Waiting for the login at Frontier': 'Warten auf die Anmeldung bei Frontier',

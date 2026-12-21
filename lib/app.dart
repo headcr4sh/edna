@@ -11,6 +11,7 @@ import 'package:edna/edsm/edsm_journal_upload.dart' show EdsmJournalUpload;
 import 'package:edna/eddn/eddn_upload.dart' show EddnUpload;
 import 'package:edna/network/remote_images.dart' show RemoteImages;
 import 'package:edna/frontier/capi_service.dart' show CapiService;
+import 'package:edna/frontier/visited_stars.dart' show FrontierVisitedStars;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/settings/settings_page.dart';
@@ -682,7 +683,11 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       _configureMcp();
       if (!followsServer) {
         _sessionStorage.listenTo(_eventRecordSource);
-        if (_isServer) CapiService.instance.listenTo(_eventRecordSource);
+        if (_isServer) {
+          CapiService.instance.listenTo(_eventRecordSource);
+          // Takes up a request for the visited systems under way.
+          unawaited(FrontierVisitedStars().load());
+        }
       }
       _rawLogKey = UniqueKey();
     });

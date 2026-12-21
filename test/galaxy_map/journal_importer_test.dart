@@ -317,7 +317,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 9},
+            {'user_version': 10},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(
@@ -382,7 +382,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          9,
+          10,
         );
       } finally {
         await upgraded.close();

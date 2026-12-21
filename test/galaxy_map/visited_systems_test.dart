@@ -442,6 +442,29 @@ void main() {
     expect(await visited.all(commander: 'F1'), hasLength(3));
   });
 
+  test('Frontier\'s visited systems add to those of the journal', () async {
+    log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+      _commander('10:00:00Z', 'F1') + _jump('10:05:00Z', 'Sol', 0),
+    );
+    expect(await visited.importJournals(journal), 1);
+    await visited.upsertSystems([
+      const GalaxySystem(address: 1000000075, name: 'Lave', x: 75, y: 0, z: 0),
+    ]);
+    final stored = await visited.storeFrontierVisits('F1', [
+      1000000000,
+      1000000075,
+      99,
+    ], DateTime(2026, 12, 21));
+    expect((stored?.systems, stored?.newSystems), (3, 2));
+    expect(await visited.lastFrontierVisits(), stored);
+    // Sol once, with its arrival; Lave without; 99 has no position yet.
+    expect(
+      (await visited.all(commander: 'F1')).map((s) => (s.name, s.visits)),
+      [('Sol', 1), ('Lave', null)],
+    );
+    expect(await visited.all(), hasLength(2));
+  });
+
   test('reading every journal again hands over the friends events', () async {
     final original = visitedSystemsFile;
     addTearDown(() => visitedSystemsFile = original);
@@ -916,7 +939,7 @@ void main() {
     },
   );
 
-  test('version 9 rebuilds version 2 state from the journal', () async {
+  test('version 10 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -958,7 +981,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        9,
+        10,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -1111,11 +1134,13 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          9,
+          10,
         );
         for (final table in [
           'system',
           'visit',
+          'frontier_visit',
+          'frontier_visit_import',
           'journal_read',
           'spansh_catalogue',
           'spansh_resume',

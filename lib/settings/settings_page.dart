@@ -40,6 +40,9 @@ import 'package:edna/network/pairing.dart' show serverConnectionIssue;
 import 'package:edna/network/service_health.dart' show ExternalService;
 import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
+import 'package:edna/frontier/visited_stars.dart' show FrontierVisitedStars;
+import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
+import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:edna/settings/x52_info.dart' show X52InfoButton;
 import 'package:edna/settings/x52_lights_editor.dart' show X52ModePages;
@@ -891,6 +894,10 @@ class _SettingsPageState extends State<SettingsPage> {
     PreferenceGroup(
       title: tr('Frontier Account'),
       children: [FrontierAccountTile()],
+    ),
+    PreferenceGroup(
+      title: tr('Visited Systems'),
+      children: const [_FrontierVisitedSystems()],
     ),
     // A build of the pipeline has a client id of its own and nothing to set
     // up; a developer's build asks for one.
@@ -2967,6 +2974,74 @@ class _InaraTopics extends StatelessWidget {
       );
     },
   );
+}
+
+/// Imports the systems the game lists as visited from the Frontier
+/// Companion API, at most once a day, see [FrontierVisitedStars].
+class _FrontierVisitedSystems extends StatelessWidget {
+  const _FrontierVisitedSystems();
+
+  @override
+  Widget build(final BuildContext context) {
+    final visited = FrontierVisitedStars();
+    unawaited(visited.load());
+    return ListenableBuilder(
+      listenable: Listenable.merge([visited, FrontierAuth()]),
+      builder: (context, _) {
+        final loggedIn =
+            FrontierAuth().state.status == FrontierAuthStatus.loggedIn;
+        final last = visited.last;
+        final requested = visited.requestedAt;
+        final next = visited.nextImport;
+        final checked = visited.checkedAt;
+        return _SettingTile(
+          key: const ValueKey('frontier-visited-systems'),
+          leading: const Icon(Icons.travel_explore),
+          title: tr('Import visited systems'),
+          value: last == null
+              ? tr('Never imported')
+              : tr('{count} systems on {date}', {
+                  'count': last.systems,
+                  'date': formatDateTime(last.at),
+                }),
+          wrapValue: true,
+          description: Text(
+            [
+              tr(
+                'Asks Frontier for the systems the game lists as visited, '
+                'also those of before the journals on this computer, and adds '
+                'them to the galaxy map. Frontier may take a few minutes to '
+                'prepare the list; E.D.N.A. asks again until it is there. '
+                'Once a day at most.',
+              ),
+              if (last != null)
+                tr('{count} of them were not in the journals.', {
+                  'count': last.newSystems,
+                }),
+              if (requested != null)
+                tr('Asked on {date}, last checked on {checked}.', {
+                  'date': formatDateTime(requested),
+                  'checked': formatDateTime(checked ?? requested),
+                })
+              else if (next != null)
+                tr('Again from {date}.', {'date': formatDateTime(next)}),
+              if (visited.problem case final problem?) tr(problem),
+              if (!loggedIn) tr('Log in at Frontier first'),
+            ].join('\n'),
+          ),
+          trailing: visited.busy || requested != null
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : null,
+          onTap: loggedIn && visited.canImport
+              ? () => unawaited(visited.start())
+              : null,
+        );
+      },
+    );
+  }
 }
 
 class _SettingTile extends StatelessWidget {

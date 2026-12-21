@@ -34,6 +34,9 @@ class CapiService {
   static Duration dockDelay = const Duration(seconds: 5);
 
   final CompanionApi _api;
+
+  /// How it asks CAPI, shared with `FrontierVisitedStars`.
+  CompanionApi get api => _api;
   final SessionStorage? _sessionOverride;
   SessionStorage get _session => _sessionOverride ?? SessionStorage();
 
@@ -314,6 +317,9 @@ class CapiService {
         state = name is String && name.isNotEmpty
             ? state.copyWith(squadron: name)
             : state.copyWith(noSquadron: true);
+      // A file, asked by `FrontierVisitedStars` only.
+      case CapiEndpoint.visitedStars:
+        return;
     }
     _session.setCapi(state);
   }

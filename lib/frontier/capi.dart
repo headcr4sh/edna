@@ -19,7 +19,10 @@ enum CapiEndpoint {
   fleetCarrier('/fleetcarrier', Duration(minutes: 15)),
   communityGoals('/communitygoals', Duration(minutes: 30)),
   shipyard('/shipyard', Duration(minutes: 2)),
-  squadron('/squadron', Duration(hours: 1));
+  squadron('/squadron', Duration(hours: 1)),
+
+  /// A zip with the game's `VisitedStarsCache.dat`, see [CompanionApi.download].
+  visitedStars('/visitedstars', Duration(days: 1));
 
   const CapiEndpoint(this.path, this.maxAge);
 
@@ -28,8 +31,8 @@ enum CapiEndpoint {
 
   /// Whether answers are kept in `FrontierCache`. Not the market and the
   /// shipyard: they are of the station the player is docked at, and only
-  /// then worth asking for.
-  bool get cached => this != market && this != shipyard;
+  /// then worth asking for. Nor the visited stars: a file, not JSON.
+  bool get cached => this != market && this != shipyard && this != visitedStars;
 }
 
 /// What became of a CAPI request.
@@ -69,6 +72,14 @@ const String capiLiveHost = 'companion.orerve.net';
 
 /// [at] is when an answer was fetched, from Frontier or into the cache.
 typedef CapiAnswer = ({CapiOutcome outcome, Object? json, DateTime? at});
+
+/// A file CAPI hands out, see [CompanionApi.download]: its [bytes] when
+/// [outcome] is ok, or [preparing] while Frontier still makes it.
+typedef CapiDownload = ({
+  CapiOutcome outcome,
+  List<int>? bytes,
+  bool preparing,
+});
 
 /// The Frontier Companion API (`companion.orerve.net`), asked with the tokens
 /// of the Frontier login of this server, see [FrontierAuth].
@@ -179,21 +190,8 @@ class CompanionApi {
           : (outcome: _refusalOutcome(refused), json: null, at: null);
     }
     _askedAt[url] = DateTime.now();
-    var token = await _token();
-    if (token == null) {
-      return (outcome: CapiOutcome.notLoggedIn, json: null, at: null);
-    }
-    var response = await _ask(url, token);
-    if (response?.statusCode == 401) {
-      token = await _renewToken();
-      if (token == null) {
-        return (outcome: CapiOutcome.notLoggedIn, json: null, at: null);
-      }
-      response = await _ask(url, token);
-    }
-    if (response != null) {
-      backoff.observe(response.statusCode, response.headers);
-    }
+    final (refusal, response) = await _send(url, 'application/json');
+    if (refusal != null) return (outcome: refusal, json: null, at: null);
     switch (response?.statusCode) {
       case null || 418 || >= 500:
         return (outcome: CapiOutcome.unavailable, json: null, at: null);
@@ -218,10 +216,77 @@ class CompanionApi {
     return (outcome: CapiOutcome.unavailable, json: null, at: null);
   }
 
+  /// Downloads [endpoint], a file rather than JSON (`/visitedstars`): never
+  /// cached, and not asked within [minGap] of the last time.
+  /// [CapiDownload.preparing] while Frontier still makes the file:
+  /// documented as HTTP 102, "try again in a couple of minutes"; 202 and
+  /// 204 are taken the same way.
+  Future<CapiDownload> download(final CapiEndpoint endpoint) async {
+    const unavailable = (
+      outcome: CapiOutcome.unavailable,
+      bytes: null,
+      preparing: false,
+    );
+    final url = _url(endpoint);
+    final last = _askedAt[url];
+    if (!ExternalAccess.allowed ||
+        backoff.waiting ||
+        (last != null && DateTime.now().difference(last) < minGap)) {
+      return unavailable;
+    }
+    _askedAt[url] = DateTime.now();
+    final (refusal, response) = await _send(url, 'application/zip');
+    if (refusal != null) {
+      return (outcome: refusal, bytes: null, preparing: false);
+    }
+    return switch (response?.statusCode) {
+      200 => (
+        outcome: CapiOutcome.ok,
+        bytes: response!.bodyBytes,
+        preparing: false,
+      ),
+      102 ||
+      202 ||
+      204 => (outcome: CapiOutcome.none, bytes: null, preparing: true),
+      401 ||
+      403 => (outcome: CapiOutcome.notLoggedIn, bytes: null, preparing: false),
+      422 => (
+        outcome: CapiOutcome.noGameAccount,
+        bytes: null,
+        preparing: false,
+      ),
+      _ => unavailable,
+    };
+  }
+
+  /// Asks [url] with the token, renewed once if refused; a refusal outcome
+  /// when there is no login, else the response (`null` if none came).
+  Future<(CapiOutcome?, http.Response?)> _send(
+    final String url,
+    final String accept,
+  ) async {
+    var token = await _token();
+    if (token == null) return (CapiOutcome.notLoggedIn, null);
+    var response = await _ask(url, token, accept);
+    if (response?.statusCode == 401) {
+      token = await _renewToken();
+      if (token == null) return (CapiOutcome.notLoggedIn, null);
+      response = await _ask(url, token, accept);
+    }
+    if (response != null) {
+      backoff.observe(response.statusCode, response.headers);
+    }
+    return (null, response);
+  }
+
   static CapiOutcome _refusalOutcome(final int status) =>
       status == 422 ? CapiOutcome.noGameAccount : CapiOutcome.none;
 
-  Future<http.Response?> _ask(final String url, final String token) async {
+  Future<http.Response?> _ask(
+    final String url,
+    final String token,
+    final String accept,
+  ) async {
     final client = _client();
     try {
       return await client
@@ -229,7 +294,7 @@ class CompanionApi {
             Uri.parse(url),
             headers: {
               'Authorization': 'Bearer $token',
-              'Accept': 'application/json',
+              'Accept': accept,
               'User-Agent': ednaUserAgent,
             },
           )

@@ -101,6 +101,10 @@
   source: EDMarketConnector, plugins/inara.py (https://github.com/EDCD/EDMarketConnector/blob/main/plugins/inara.py), read on 2026-12-19
   author: EDCD, the Elite Dangerous Community Developers, and the contributors of EDMarketConnector
   license: GPL-2.0; nothing of its code is copied, E.D.N.A. implements the same rules independently
+- filename: lib/frontier/visited_stars.dart (reading the VisitedStarsCache.dat of the Frontier Companion API)
+  source: https://github.com/dseelinger/d47/issues/930 and https://forums.frontier.co.uk/threads/the-visited-stars-cache.291643/
+  author: the players who worked out the layout of the file, in the d47 project and on the Frontier forum
+  license: a description of a file layout; no code copied
 - filename: lib/ship/slef.dart (the ship as SLEF, "Copy as SLEF" in the loadout)
   source: Ship Loadout Exchange Format, https://inara.cz/elite/inara-api-docs-slef/
   author: Inara (https://inara.cz)

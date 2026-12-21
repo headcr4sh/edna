@@ -76,7 +76,13 @@ HTTPS): what Frontier accepts was found by registering client ids, December
   <https://github.com/Athanasius/fd-api/blob/main/docs/FrontierDevelopments-CAPI-endpoints.md>:
   the fields of `/profile`, `/shipyard`, `/fleetcarrier`, `/market` and
   `/journal`, and "try not to issue more than one query a minute". Not
-  `/squadron`, see below.
+  `/squadron`, see below. Of `/visitedstars` only that it is a zip of the
+  game's `VisitedStarsCache.dat` and "Status 102 indicates the file is
+  being generated in the background, try again in a couple of minutes".
+- **`VisitedStarsCache.dat`** - not documented by Frontier. Its layout as
+  players worked it out: <https://github.com/dseelinger/d47/issues/930>
+  and the Frontier forum thread "The Visited Stars cache"
+  (<https://forums.frontier.co.uk/threads/the-visited-stars-cache.291643/>).
 - **Server status, Galnet, news and update notes** - no published rules.
   E.D.N.A. asks the CMS for one page at a time, caches it for an hour (the
   news) or 15 minutes (Galnet), and links every article to its page on
@@ -90,7 +96,7 @@ file.
 | Endpoint | For | Code |
 |---|---|---|
 | `auth.frontierstore.net` `/auth`, `/token`, `/me` | login, refresh, who is logged in | `lib/frontier/frontier_oauth.dart`, `lib/frontier/frontier_auth.dart` |
-| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier`, `/communitygoals` (30 min), `/market`, `/shipyard`, `/squadron` (1 h) | profile, goals and squadron cached for their given times, the market and the outfitting and shipyard of the docked station, and the optional Carrier baseline in `galaxy.db` | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart`, `lib/carrier/fleet_carrier_service.dart` |
+| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier`, `/communitygoals` (30 min), `/market`, `/shipyard`, `/squadron` (1 h), `/visitedstars` (once a day at most, when the player asks) | profile, goals and squadron cached for their given times, the market and the outfitting and shipyard of the docked station, the optional Carrier baseline and the visited systems in `galaxy.db` | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart`, `lib/carrier/fleet_carrier_service.dart`, `lib/frontier/visited_stars.dart` |
 | `ed-server-status.orerve.net` | server status | `lib/ed_server_status/ed_server_status.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/galnet_article` | Galnet news (cached 15 min) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 | `hosting.zaonce.net/elite-dangerous/galnet/<image>.png` | the image of a Galnet article (`field_galnet_image`): fetched when first shown, then kept for good | `lib/network/remote_images.dart`, `lib/news/news.dart` |
@@ -141,10 +147,25 @@ something changed (e.g. the market after docking) and not more than needed.
   in the pilot dossier while the journal named no squadron, marked as
   Frontier's. Look at a real answer of a squadron member before reading
   more of it.
+- `/visitedstars` is asked only when the player asks under Preferences >
+  Frontier > Visited Systems, and not within a day of the last import.
+  While Frontier makes the file (102; 202 and 204 are taken the same way)
+  it is asked again every 2 minutes, for at most an hour, also after a
+  restart: when it was asked for and last checked are kept in the cache
+  directory (`frontier/visited_stars.json`), as they are worth nothing
+  once the file came. Seen on 2026-12-21: 200 right away, a zip of
+  `readme.txt` and `<account>/VisitedStarsCache.dat` - a 48 byte header
+  ("VisitedStars", 200, 48, the number of records, 16, the account
+  number), 16 byte records (system address, visit count, day since
+  1601-01-01) and a 4 byte trailer `0x5afec0de` (8 bytes in the game's
+  own file). Every record had the count 1 and the same day, so only the
+  addresses are read. They go to `frontier_visit` of `galaxy.db`, for the
+  commander `F<account>`, apart from the journal's arrivals, and replace
+  those of the import before; `frontier_visit_import` keeps when and how
+  many. The galaxy map shows them once a catalogue or the journal knows
+  where they are, without visits or dates - `VisitedSystems.all`.
 - Not used: `/journal` (the journal lines of a day, not meant to be asked
-  during play) and `/visitedstars` (a zip archive of
-  `VisitedStarsCache.dat`, status 102 while Frontier makes it). Neither is
-  implemented yet.
+  during play). Not implemented yet.
 - An explicit refresh in Carrier requests the signed-in commander's `/fleetcarrier` snapshot from Frontier. EDNA retains cargo, orders, fuel and other observed values alongside the journal in `galaxy.db`. The journal supplies carrier identity, docking permissions, reserves, crew and service tariffs.
 - The refresh status and cooldown are read from the server locally. Showing or counting down the cooldown does not contact Frontier.
 - The journal records commodity orders and cancellations from `CarrierTradeOrder` and fills from the commander's trades. Opening the carrier market or Bartender gives a new order observation through the matching `Market.json` or `FCMaterials.json`. The latter lists offers. The complete carrier locker is available from the manual Frontier refresh.

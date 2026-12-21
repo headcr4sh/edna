@@ -1,5 +1,23 @@
 /// French texts, see `tr`.
 const Map<String, String> frSettings = {
+  "Visited Systems": "Systèmes visités",
+  "Import visited systems": "Importer les systèmes visités",
+  "Never imported": "Jamais importé",
+  "{count} systems on {date}": "{count} systèmes le {date}",
+  "Asks Frontier for the systems the game lists as visited, also those of before the journals on this computer, and adds them to the galaxy map. Frontier may take a few minutes to prepare the list; E.D.N.A. asks again until it is there. Once a day at most.":
+      "Demande à Frontier les systèmes que le jeu indique comme visités, y compris ceux d'avant les journaux de cet ordinateur, et les ajoute à la carte de la galaxie. Frontier peut mettre quelques minutes à préparer la liste ; E.D.N.A. redemande jusqu'à ce qu'elle soit prête. Une fois par jour au plus.",
+  "{count} of them were not in the journals.":
+      "{count} d'entre eux n'étaient pas dans les journaux.",
+  "Asked on {date}, last checked on {checked}.":
+      "Demandé le {date}, dernière vérification le {checked}.",
+  "Again from {date}.": "De nouveau à partir du {date}.",
+  "Frontier sent a list E.D.N.A. cannot read":
+      "Frontier a envoyé une liste que E.D.N.A. ne sait pas lire",
+  "Log in at Frontier first": "Connectez-vous d'abord chez Frontier",
+  "The Frontier account has no Elite Dangerous":
+      "Le compte Frontier n'a pas Elite Dangerous",
+  "Frontier did not hand the list out within an hour":
+      "Frontier n'a pas fourni la liste en une heure",
   'Logged in as {user}': 'Connecté en tant que {user}',
   'Log out': 'Se déconnecter',
   'Waiting for the login at Frontier': 'En attente de la connexion à Frontier',

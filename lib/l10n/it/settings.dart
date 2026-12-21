@@ -1,5 +1,23 @@
 /// Italian texts, see `tr`.
 const Map<String, String> itSettings = {
+  "Visited Systems": "Sistemi visitati",
+  "Import visited systems": "Importa i sistemi visitati",
+  "Never imported": "Mai importato",
+  "{count} systems on {date}": "{count} sistemi il {date}",
+  "Asks Frontier for the systems the game lists as visited, also those of before the journals on this computer, and adds them to the galaxy map. Frontier may take a few minutes to prepare the list; E.D.N.A. asks again until it is there. Once a day at most.":
+      "Chiede a Frontier i sistemi che il gioco elenca come visitati, anche quelli di prima dei journal su questo computer, e li aggiunge alla mappa della galassia. Frontier può impiegare qualche minuto a preparare la lista; E.D.N.A. richiede finché non è pronta. Al massimo una volta al giorno.",
+  "{count} of them were not in the journals.":
+      "{count} di questi non erano nei journal.",
+  "Asked on {date}, last checked on {checked}.":
+      "Richiesto il {date}, ultimo controllo il {checked}.",
+  "Again from {date}.": "Di nuovo dal {date}.",
+  "Frontier sent a list E.D.N.A. cannot read":
+      "Frontier ha inviato una lista che E.D.N.A. non sa leggere",
+  "Log in at Frontier first": "Accedi prima a Frontier",
+  "The Frontier account has no Elite Dangerous":
+      "L'account Frontier non ha Elite Dangerous",
+  "Frontier did not hand the list out within an hour":
+      "Frontier non ha consegnato la lista entro un'ora",
   'Logged in as {user}': 'Accesso effettuato come {user}',
   'Log out': 'Esci',
   'Waiting for the login at Frontier': "In attesa dell'accesso a Frontier",

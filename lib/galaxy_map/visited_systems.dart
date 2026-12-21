@@ -120,7 +120,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 9;
+  static const _schemaVersion = 10;
 
   final File Function() _file;
   final bool _startup;
@@ -681,6 +681,89 @@ class VisitedSystems {
     return changed;
   }
 
+  /// Keeps [addresses], the systems the game's `VisitedStarsCache.dat` of
+  /// [fid] lists, in place of those of the import before. Kept by address:
+  /// [all] shows a system once a catalogue or the journal tells where it is.
+  Future<FrontierVisitImport?> storeFrontierVisits(
+    final String fid,
+    final Iterable<int> addresses,
+    final DateTime at,
+  ) async {
+    FrontierVisitImport? stored;
+    await _queued(() async {
+      final db = await _database();
+      if (db == null) return 0;
+      final valid = {
+        for (final a in addresses)
+          if (a >= 0) a,
+      };
+      stored = await db.transaction((txn) async {
+        final id =
+            (await txn.rawQuery(
+                  'INSERT INTO commander (fid) VALUES (?) '
+                  'ON CONFLICT(fid) DO UPDATE SET fid = excluded.fid '
+                  'RETURNING id',
+                  [fid],
+                )).single['id']
+                as int;
+        await txn.delete(
+          'frontier_visit',
+          where: 'commander_id = ?',
+          whereArgs: [id],
+        );
+        final batch = txn.batch();
+        for (final address in valid) {
+          batch.rawInsert(
+            'INSERT INTO frontier_visit (commander_id, system_address) '
+            'VALUES (?, ?)',
+            [id, address],
+          );
+        }
+        await batch.commit(noResult: true);
+        final fresh =
+            (await txn.rawQuery(
+                  'SELECT COUNT(*) AS n FROM frontier_visit WHERE commander_id = ? '
+                  'AND system_address NOT IN '
+                  '(SELECT system_address FROM visit WHERE commander_id = ?)',
+                  [id, id],
+                )).single['n']
+                as int;
+        final result = (
+          fid: fid,
+          at: at,
+          systems: valid.length,
+          newSystems: fresh,
+        );
+        await txn.execute(
+          'INSERT OR REPLACE INTO frontier_visit_import '
+          '(commander_id, at, systems, new_systems) VALUES (?, ?, ?, ?)',
+          [id, at.millisecondsSinceEpoch, valid.length, fresh],
+        );
+        return result;
+      });
+      return stored?.newSystems ?? 0;
+    });
+    return stored;
+  }
+
+  /// The newest import of Frontier's list of visited systems, see
+  /// [storeFrontierVisits].
+  Future<FrontierVisitImport?> lastFrontierVisits() async {
+    final db = await _database();
+    if (db == null) return null;
+    final row = (await db.rawQuery(
+      'SELECT c.fid, i.at, i.systems, i.new_systems FROM frontier_visit_import i '
+      'JOIN commander c ON c.id = i.commander_id ORDER BY i.at DESC LIMIT 1',
+    )).firstOrNull;
+    if (row == null) return null;
+    return (
+      fid: row['fid'] as String,
+      at: DateTime.fromMillisecondsSinceEpoch(row['at'] as int),
+      systems: row['systems'] as int,
+      newSystems: row['new_systems'] as int,
+    );
+  }
+
   static Future<Set<int>> _storeScans(
     final JournalWriter txn,
     final List<_Scan> scans,
@@ -1186,20 +1269,28 @@ class VisitedSystems {
     );
   }
 
-  /// Systems visited by [commander] (their FID), newest visit first.
-  /// A null FID includes visits from every commander.
+  /// Systems visited by [commander] (their FID), newest visit first, then
+  /// those only Frontier's list knows (see [storeFrontierVisits]), without
+  /// visits and last visit. A null FID includes visits from every commander.
   Future<List<GalaxySystem>> all({final String? commander}) async {
     final db = await _database();
     if (db == null) return const [];
+    const id = '(SELECT id FROM commander WHERE fid = ?)';
+    final only = commander == null ? '' : 'WHERE commander_id = $id';
     try {
       final rows = await db.rawQuery(
         'SELECT s.address, s.name, s.x, s.y, s.z, s.star_class, v.visits, v.last_visit '
         'FROM (SELECT system_address, COUNT(*) AS visits, MAX(at) AS last_visit '
-        'FROM visit '
-        '${commander == null ? '' : 'WHERE commander_id = (SELECT id FROM commander WHERE fid = ?) '}'
-        'GROUP BY system_address) v JOIN system s ON s.address = v.system_address '
-        'WHERE s.cell IS NOT NULL ORDER BY v.last_visit DESC',
-        [?commander],
+        'FROM visit $only '
+        'GROUP BY system_address '
+        // What only Frontier's list of visited systems knows, without when.
+        'UNION ALL SELECT DISTINCT system_address, NULL, NULL '
+        'FROM frontier_visit WHERE ${commander == null ? '' : 'commander_id = $id AND '}'
+        'system_address NOT IN (SELECT system_address FROM visit $only)) v '
+        'JOIN system s ON s.address = v.system_address '
+        'WHERE s.cell IS NOT NULL '
+        'ORDER BY v.last_visit IS NULL, v.last_visit DESC',
+        [?commander, ?commander, ?commander],
       );
       return [
         for (final row in rows)
@@ -1210,11 +1301,14 @@ class VisitedSystems {
             y: (row['y'] as num).toDouble(),
             z: (row['z'] as num).toDouble(),
             starClass: row['star_class'] as String?,
-            visits: row['visits'] as int,
-            lastVisit: DateTime.fromMillisecondsSinceEpoch(
-              (row['last_visit'] as int) * 1000,
-              isUtc: true,
-            ),
+            visits: row['visits'] as int?,
+            lastVisit: switch (row['last_visit']) {
+              final int at => DateTime.fromMillisecondsSinceEpoch(
+                at * 1000,
+                isUtc: true,
+              ),
+              _ => null,
+            },
           ),
       ];
     } on Object catch (error) {
@@ -1292,6 +1386,7 @@ class VisitedSystems {
               );
             }
             if (from < 9) await FleetCarrierStore.create(db);
+            if (from < 10) await _createFrontierVisitTables(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1329,6 +1424,8 @@ class VisitedSystems {
     for (final table in [
       'journal_read',
       'visit',
+      'frontier_visit',
+      'frontier_visit_import',
       'visited_system',
       'sector',
       'edsm_catalogue',
@@ -1403,6 +1500,25 @@ class VisitedSystems {
     await ResStore.create(db);
     await FleetCarrierStore.create(db);
     await _createSpanshTables(db);
+    await _createFrontierVisitTables(db);
+  }
+
+  /// The systems the game's `VisitedStarsCache.dat` lists, as the Frontier
+  /// Companion API hands it out, and when it was imported: apart from the
+  /// arrivals of the journal, as it says only that a system was visited.
+  static Future<void> _createFrontierVisitTables(final Database db) async {
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS frontier_visit (commander_id INTEGER NOT NULL '
+      // Most systems are not in `system` until a catalogue or the journal
+      // tells where they are: no placeholder row keeps that from it.
+      'REFERENCES commander(id), system_address INTEGER NOT NULL, PRIMARY KEY (commander_id, system_address)) '
+      'WITHOUT ROWID',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS frontier_visit_import (commander_id INTEGER PRIMARY KEY '
+      'REFERENCES commander(id), at INTEGER NOT NULL, systems INTEGER NOT NULL, '
+      'new_systems INTEGER NOT NULL)',
+    );
   }
 
   // Some development builds already wrote Spansh state under v5. Keep it
@@ -1424,6 +1540,15 @@ class VisitedSystems {
 
 JournalLogFileName? _cursorFile(final Map<String, Object?>? row) =>
     row == null ? null : JournalLogFileName.of(File(row['file'] as String));
+
+/// An import of Frontier's list of visited systems: how many it listed and
+/// how many of them the journal had no arrival in.
+typedef FrontierVisitImport = ({
+  String fid,
+  DateTime at,
+  int systems,
+  int newSystems,
+});
 
 typedef _Scan = ({String? fid, int address, Map<String, dynamic> event});
 
