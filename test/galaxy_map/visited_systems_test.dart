@@ -3,6 +3,7 @@ import 'dart:io' show Directory, File, FileMode;
 
 import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, GalaxySystem;
+import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/status.dart' show Status;
@@ -463,6 +464,9 @@ void main() {
       [('Sol', 1), ('Lave', null)],
     );
     expect(await visited.all(), hasLength(2));
+    // Counted, though the map cannot draw it.
+    expect(await visited.unplaced(commander: 'F1'), [systemName(99, null)]);
+    expect(await visited.unplaced(commander: 'F2'), isEmpty);
   });
 
   test('reading every journal again hands over the friends events', () async {

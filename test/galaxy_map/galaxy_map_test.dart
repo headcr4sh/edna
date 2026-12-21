@@ -1119,8 +1119,11 @@ void main() {
       current: GalaxySystem(name: 'A', x: 1, y: 2, z: 3, visits: 2),
       visited: [GalaxySystem(name: 'B', x: 4, y: 5, z: 6)],
       nearby: [GalaxySystem(name: 'C', x: 7, y: 8, z: 9)],
+      unplaced: 40,
+      unplacedInSector: 3,
     );
     final back = GalaxyMap.tryFromJson(map.toJson())!;
+    expect((back.unplaced, back.unplacedInSector), (40, 3));
     expect(back.current!.name, 'A');
     expect(back.current!.visits, 2);
     expect(back.visited.single.z, 6);
@@ -1574,6 +1577,22 @@ void _appBarInfo() {
     );
     expect(appBarText('galaxy_map'), 'Galaxy Map');
     expect(appBarSubtext('galaxy_map'), '2 systems visited in Eorld Byoi');
+
+    // With those only Frontier's list knows, which the map cannot draw.
+    final map = SessionStorage().galaxyMap!;
+    SessionStorage().galaxyMap = GalaxyMap(
+      current: map.current,
+      visited: map.visited,
+      unplaced: 40,
+      unplacedInSector: 3,
+    );
+    expect(appBarSubtext('galaxy_map'), '5 systems visited in Eorld Byoi');
+    SessionStorage().galaxyMap = GalaxyMap(
+      current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
+      visited: map.visited,
+      unplaced: 40,
+    );
+    expect(appBarSubtext('galaxy_map'), '43 systems visited');
   });
 }
 
