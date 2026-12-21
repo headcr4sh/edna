@@ -29,6 +29,7 @@ the gaps known.
 | Deep Space Network (habitat observations) | [deep-space-network.md](deep-space-network.md) |
 | GeoPredictor (geological predictions) | [geopredictor.md](geopredictor.md) |
 | EDDI (landing pad layout adapted into the app) | [eddi.md](eddi.md) |
+| LandingPad (fleet carrier pad numbering) | [landingpad.md](landingpad.md) |
 | ICARUS Terminal (icons bundled with the app) | [icarus.md](icarus.md) |
 | EDAssets (wing icons bundled with the app) | [edassets.md](edassets.md) |
 | Elite Dangerous Wiki on Fandom (link only) | [fandom-wiki.md](fandom-wiki.md) |

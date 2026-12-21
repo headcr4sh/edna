@@ -3,7 +3,7 @@ description: Elite Dangerous Navigation Assistant.
 
 publish_to: 'none'
 
-version: 0.55.0
+version: 0.56.0
 
 environment:
   sdk: ">=3.12.0 <4.0.0"
@@ -81,6 +81,7 @@ flutter:
         - asset: assets/fonts/IcarusTerminal.ttf
 
   assets:
+  - assets/fleet-carrier-docking.svg
   - assets/honk-model.json
   # When every journal has to be read again, see doc/galaxy-scans.md.
   - assets/journal-importer.json

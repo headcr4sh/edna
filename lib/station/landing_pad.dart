@@ -86,6 +86,28 @@ LandingPadPosition? landingPadPosition(
 /// The journal does not tell; an estimate.
 const Duration dockingWindow = Duration(minutes: 10);
 
+/// A pad layout the graphics overlay can show.
+enum DockingGuideLayout {
+  starport,
+  fleetCarrier;
+
+  static const fleetCarrierPadCount = 16;
+
+  bool hasPad(final int pad) =>
+      pad >= 1 &&
+      pad <=
+          switch (this) {
+            starport => starportLandingPadPositions.length,
+            fleetCarrier => fleetCarrierPadCount,
+          };
+}
+
+typedef DockingGuideAssignment = ({
+  DockingGuideLayout layout,
+  int pad,
+  DateTime? deadline,
+});
+
 /// A pad the station gave the player, from `DockingGranted`, at
 /// [grantedAt] (`null` if the event has no time).
 typedef LandingPadAssignment = ({
@@ -115,6 +137,11 @@ class DockingTracker {
   /// The pad, `null` while none is assigned.
   LandingPadAssignment? get granted => _granted;
   LandingPadAssignment? _granted;
+  int? _fleetCarrierRequest;
+  DockingGuideAssignment? _guide;
+
+  /// The current assignment when its deck layout is known.
+  DockingGuideAssignment? get guide => _guide;
 
   /// Whether the journal reports the docking computer during this approach.
   bool get autodocking => _autodocking;
@@ -138,12 +165,37 @@ class DockingTracker {
   /// Applies a journal event and reports a change to the pad or autopilot.
   bool apply(final Map<String, dynamic> json) {
     final event = json['event'];
+    if (event == 'DockingRequested') {
+      // Squadron carriers can also report StationType FleetCarrier. The
+      // request, unlike the grant, gives the pad counts of the destination.
+      _fleetCarrierRequest = switch (json) {
+        {
+          'StationType': 'FleetCarrier',
+          'MarketID': final int market,
+          'LandingPads': {'Small': 4, 'Medium': 4, 'Large': 8},
+        } =>
+          market,
+        _ => null,
+      };
+      return false;
+    }
     if (event == 'DockingGranted') {
       final pad = json['LandingPad'];
       if (pad is! int) return false;
       final type = json['StationType'] is String
           ? json['StationType'] as String
           : null;
+      final position = landingPadPosition(type, pad);
+      final grantedAt = DateTime.tryParse('${json['timestamp']}')?.toUtc();
+      final layout = switch (type) {
+        'FleetCarrier'
+            when _fleetCarrierRequest != null &&
+                _fleetCarrierRequest == json['MarketID'] &&
+                DockingGuideLayout.fleetCarrier.hasPad(pad) =>
+          DockingGuideLayout.fleetCarrier,
+        _ when position != null => DockingGuideLayout.starport,
+        _ => null,
+      };
       _autodocking = false;
       _granted = (
         station: json['StationName'] is String
@@ -151,16 +203,20 @@ class DockingTracker {
             : null,
         stationType: type,
         pad: pad,
-        position: landingPadPosition(type, pad),
-        grantedAt: DateTime.tryParse('${json['timestamp']}')?.toUtc(),
+        position: position,
+        grantedAt: grantedAt,
       );
+      _guide = layout == null
+          ? null
+          : (layout: layout, pad: pad, deadline: grantedAt?.add(dockingWindow));
       return true;
+    }
+    if (_ends.contains(event)) {
+      final changed = _granted != null;
+      clear();
+      return changed;
     }
     if (_granted == null) return false;
-    if (_ends.contains(event)) {
-      clear();
-      return true;
-    }
     if (event == 'Music' && json['MusicTrack'] is String) {
       final autodocking = switch (json['MusicTrack']) {
         'DockingComputer' => true,
@@ -178,5 +234,7 @@ class DockingTracker {
   void clear() {
     _granted = null;
     _autodocking = false;
+    _fleetCarrierRequest = null;
+    _guide = null;
   }
 }

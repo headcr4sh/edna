@@ -123,6 +123,7 @@ class StationServices {
     this.market = const [],
     this.modulesFromFrontier = false,
     this.shipsFromFrontier = false,
+    this.marketId,
   });
 
   final String? station;
@@ -137,6 +138,9 @@ class StationServices {
   final bool modulesFromFrontier;
   final bool shipsFromFrontier;
 
+  /// The `MarketID` of the commodity offers in [market].
+  final int? marketId;
+
   bool get isEmpty => modules.isEmpty && ships.isEmpty && market.isEmpty;
 
   Map<String, dynamic> toJson() => {
@@ -147,6 +151,7 @@ class StationServices {
     'market': [for (final m in market) m.toJson()],
     if (modulesFromFrontier) 'modulesFromFrontier': true,
     if (shipsFromFrontier) 'shipsFromFrontier': true,
+    'marketId': ?marketId,
   };
 
   static StationServices? tryFromJson(final Object? j) {
@@ -168,6 +173,7 @@ class StationServices {
       ],
       modulesFromFrontier: j['modulesFromFrontier'] == true,
       shipsFromFrontier: j['shipsFromFrontier'] == true,
+      marketId: j['marketId'] as int?,
     );
   }
 }
@@ -205,6 +211,7 @@ class StationServicesTracker {
           ships: _state.ships,
           market: _state.market,
           shipsFromFrontier: _state.shipsFromFrontier,
+          marketId: _state.marketId,
         );
       case 'Shipyard':
         _state = StationServices(
@@ -213,6 +220,7 @@ class StationServicesTracker {
           modules: _state.modules,
           market: _state.market,
           modulesFromFrontier: _state.modulesFromFrontier,
+          marketId: _state.marketId,
           ships: [
             if (data['PriceList'] is List)
               for (final i in data['PriceList'] as List)
@@ -226,6 +234,7 @@ class StationServicesTracker {
           ],
         );
       case 'Market':
+        final marketId = data['MarketID'] ?? json['MarketID'];
         _state = StationServices(
           station: _s(data['StationName']),
           system: _s(data['StarSystem']),
@@ -233,6 +242,7 @@ class StationServicesTracker {
           ships: _state.ships,
           modulesFromFrontier: _state.modulesFromFrontier,
           shipsFromFrontier: _state.shipsFromFrontier,
+          marketId: marketId is num ? marketId.toInt() : null,
           market: [
             if (data['Items'] is List)
               for (final i in data['Items'] as List)
@@ -280,6 +290,7 @@ class StationServicesTracker {
       modules: keepModules ? _state.modules : modules,
       ships: keepShips ? _state.ships : ships,
       market: sameStation ? _state.market : const [],
+      marketId: sameStation ? _state.marketId : null,
       modulesFromFrontier: keepModules
           ? _state.modulesFromFrontier
           : modules.isNotEmpty,

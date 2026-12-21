@@ -13,7 +13,7 @@ import 'package:edna/l10n/tr.dart' show tr, TrLocale;
 import 'package:edna/network/protocol.dart' show DataKind, Protocol;
 import 'package:edna/player_journal/status.dart' show GuiFocus;
 import 'package:edna/station/landing_pad.dart'
-    show LandingPadAssignment, dockingWindow, starportLandingPadPositions;
+    show DockingGuideAssignment, DockingGuideLayout;
 import 'package:edna/status/galaxy_map_page.dart'
     show GalaxyMapHud, GalaxyMapView;
 import 'package:edna/widgets/cobra_wireframe.dart' show CobraWireframe;
@@ -50,7 +50,7 @@ class GameOverlay {
     final GalaxySystem? current,
     final HyperspaceLeg? jump,
     final bool inHyperspace = false,
-    final LandingPadAssignment? docking,
+    final DockingGuideAssignment? docking,
   }) {
     if (!supported) return;
     if (enabled != _enabled) {
@@ -86,8 +86,9 @@ class GameOverlay {
         flying ? jump.toJson() : null,
         if (docking != null)
           [
+            docking.layout.name,
             docking.pad,
-            docking.grantedAt?.add(dockingWindow).millisecondsSinceEpoch,
+            docking.deadline?.millisecondsSinceEpoch,
           ],
       ],
     ]);
@@ -214,7 +215,7 @@ typedef _OverlayState = ({
   String language,
   GalaxySystem? current,
   HyperspaceLeg? jump,
-  ({int pad, DateTime? deadline})? docking,
+  DockingGuideAssignment? docking,
 });
 
 /// The helper owns only a window. The parent supplies the current HUD state
@@ -255,9 +256,10 @@ void runGameOverlay() {
           current: GalaxySystem.tryFromJson(rest.firstOrNull),
           jump: HyperspaceLeg.tryFromJson(rest.length > 1 ? rest[1] : null),
           docking: switch (rest) {
-            [_, _, [final int pad, final int? deadline]]
-                when pad >= 1 && pad <= starportLandingPadPositions.length =>
+            [_, _, [final String layout, final int pad, final int? deadline]]
+                when DockingGuideLayout.values.byName(layout).hasPad(pad) =>
               (
+                layout: DockingGuideLayout.values.byName(layout),
                 pad: pad,
                 deadline: deadline == null
                     ? null
@@ -326,11 +328,16 @@ class _OverlayHud extends StatelessWidget {
             ),
           ),
         ),
-        (_, (:final pad, :final deadline)) when cockpit => Padding(
-          key: const ValueKey('docking-overlay'),
-          padding: const EdgeInsets.only(top: 10),
-          child: DockingOverlayPanel(pad: pad, deadline: deadline),
-        ),
+        (_, (:final layout, :final pad, :final deadline)) when cockpit =>
+          Padding(
+            key: const ValueKey('docking-overlay'),
+            padding: const EdgeInsets.only(top: 10),
+            child: DockingOverlayPanel(
+              layout: layout,
+              pad: pad,
+              deadline: deadline,
+            ),
+          ),
         _ => null,
       };
       return Stack(

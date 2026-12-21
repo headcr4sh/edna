@@ -322,6 +322,12 @@ const List<ThirdPartyCredit> bundledAssets = [
     licenseAsset: 'assets/licenses/EDDI-Apache-2.0.txt',
   ),
   ThirdPartyCredit(
+    name: 'LandingPad (fleet carrier pad numbering)',
+    author: 'Bernd Gollesch',
+    license: 'Game data, credited in an independent diagram',
+    url: 'https://github.com/bgol/LandingPad',
+  ),
+  ThirdPartyCredit(
     name: 'GeoPredictor',
     author: 'mcmuttons and contributors',
     license: 'MIT',

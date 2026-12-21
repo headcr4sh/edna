@@ -52,9 +52,10 @@ const Map<String, String> esSettings = {
   'Enable overlay': 'Activar superposición',
   'Estimated time left is {time}, assuming 10 minutes from docking clearance.':
       'Quedan aproximadamente {time}, contando diez minutos desde la autorización de atraque.',
-  'Experimental': 'Experimental',
-  'Windows testing is pending. Linux testing is limited.':
-      'Aún no se ha probado en Windows. Las pruebas en Linux han sido limitadas.',
+  'Set Elite Dangerous to Borderless mode to use the overlay. Exclusive '
+          'fullscreen hides the HUD.':
+      'Configura Elite Dangerous en modo sin bordes para usar la '
+      'superposición. La pantalla completa exclusiva oculta el HUD.',
   'GUI Focus: {focus}': 'Foco de la interfaz: {focus}',
   'Cockpit': 'Cabina',
   'Internal panel': 'Panel interno',

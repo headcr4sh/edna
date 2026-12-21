@@ -51,9 +51,10 @@ const Map<String, String> itSettings = {
   'Enable overlay': 'Attiva overlay',
   'Estimated time left is {time}, assuming 10 minutes from docking clearance.':
       'Restano circa {time}, calcolati su dieci minuti dal permesso di attracco.',
-  'Experimental': 'Sperimentale',
-  'Windows testing is pending. Linux testing is limited.':
-      'Le prove su Windows sono ancora da fare. Le prove su Linux sono state limitate.',
+  'Set Elite Dangerous to Borderless mode to use the overlay. Exclusive '
+          'fullscreen hides the HUD.':
+      'Imposta Elite Dangerous in modalità Borderless per usare l’overlay. '
+      'La modalità Fullscreen esclusiva nasconde il HUD.',
   'GUI Focus: {focus}': 'Focus dell’interfaccia: {focus}',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Internal panel',

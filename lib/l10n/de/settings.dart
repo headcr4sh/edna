@@ -51,10 +51,10 @@ const Map<String, String> deSettings = {
   'Enable overlay': 'Overlay aktivieren',
   'Estimated time left is {time}, assuming 10 minutes from docking clearance.':
       'Die geschätzte Restzeit beträgt {time}, ausgehend von zehn Minuten ab Landeerlaubnis.',
-  'Experimental': 'Experimentell',
-  'Windows testing is pending. Linux testing is limited.':
-      'Tests unter Windows stehen noch aus. Unter Linux wurde das Overlay '
-      'bisher nur eingeschränkt getestet.',
+  'Set Elite Dangerous to Borderless mode to use the overlay. Exclusive '
+          'fullscreen hides the HUD.':
+      'Stelle Elite Dangerous für das Overlay auf Borderless. Im exklusiven '
+      'Fullscreen bleibt das HUD unsichtbar.',
   'GUI Focus: {focus}': 'GUI-Fokus: {focus}',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Rechtes Panel',

@@ -1,3 +1,4 @@
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/cargo/cargo_model.dart' show CargoItem;
 import 'package:edna/cargo/nearby_markets_list.dart';
 import 'package:edna/cargo/nearby_prices.dart';
@@ -51,6 +52,11 @@ class ColonisationPage extends StatelessWidget {
           final cargo = session.cargo;
           final ship = session.ship?.ship;
           final fc = session.fleetCarrier;
+          final carrier = session.carrier;
+          final station = session.station;
+          final ownMarket = carrier.id != null && station.marketId != null
+              ? carrier.id == station.marketId
+              : carrier.callsign != null && carrier.callsign == station.station;
           return ColonisationView(
             state: session.colonisation,
             hold: {
@@ -64,13 +70,13 @@ class ColonisationPage extends StatelessWidget {
                       if (entry.value > 0) entry.key: entry.value,
                   },
             carrierUncounted:
-                session.carrier.isKnown &&
+                carrier.isKnown &&
                 (fc == null || (!fc.cargoHasBaseline && fc.cargo.isEmpty)),
             capacity: cargo?.capacity,
             pad: landingPadOf(ship),
             here: cargo?.system,
-            market: session.station.market,
-            marketStation: session.station.station,
+            market: ownMarket ? const [] : station.market,
+            marketStation: station.station,
             onRemove: (id) => ColonisationCommands.instance.run(
               ColonisationOp.remove,
               {'marketId': id},
@@ -162,7 +168,8 @@ class _ColonisationViewState extends State<ColonisationView> {
   static const _noCargo = (aboard: 0, onCarrier: 0);
   final _headers = <int, GlobalKey>{};
   final _slots = <int, GlobalKey>{};
-  final _localStorage = PageStorageBucket();
+  final _settings = EdnaAppSettings();
+  late final _collapsedSites = {..._settings.collapsedConstructionSites};
   int? _dragged;
   double _draggedHeight = 0;
   double _feedbackWidth = 0;
@@ -171,8 +178,28 @@ class _ColonisationViewState extends State<ColonisationView> {
   Offset? _pointer;
   _SiteDrop? _drop;
 
-  PageStorageBucket _storage(final BuildContext context) =>
-      PageStorage.maybeOf(context) ?? _localStorage;
+  @override
+  void initState() {
+    super.initState();
+    _collapseDisabledSites();
+  }
+
+  @override
+  void didUpdateWidget(final ColonisationView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _collapseDisabledSites();
+  }
+
+  void _collapseDisabledSites() {
+    final previous = _collapsedSites.length;
+    _collapsedSites.addAll([
+      for (final depot in widget.state.depots)
+        if (!depot.enabled) depot.marketId,
+    ]);
+    if (_collapsedSites.length != previous) {
+      _settings.collapsedConstructionSites = _collapsedSites;
+    }
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -183,18 +210,13 @@ class _ColonisationViewState extends State<ColonisationView> {
     final shopping = _shopping(cargo);
     final from = depots.indexWhere((d) => d.marketId == _dragged);
     final to = _dropIndex(depots, from, _drop);
-    final storage = _storage(context);
+    final storage = PageStorage.maybeOf(context);
     final marketIds = depots.map((depot) => depot.marketId).toSet();
     _headers.removeWhere((id, _) => !marketIds.contains(id));
     _slots.removeWhere((id, _) => !marketIds.contains(id));
     for (final depot in depots) {
       if (!depot.enabled) {
-        storage.writeState(
-          context,
-          false,
-          identifier: _panelStorageId(depot.marketId),
-        );
-        storage.writeState(
+        storage?.writeState(
           context,
           null,
           identifier: _marketStorageId(depot.marketId),
@@ -274,9 +296,6 @@ class _ColonisationViewState extends State<ColonisationView> {
 
   static ValueKey<String> _depotKey(final ConstructionDepot depot) =>
       ValueKey('colonisation-depot-${depot.marketId}');
-
-  static (String, int) _panelStorageId(final int id) =>
-      ('colonisation-panel', id);
 
   Offset _anchorFeedback(final int id, final Offset position) {
     if (_dragged != null) return Offset.zero;
@@ -611,15 +630,15 @@ class _ColonisationViewState extends State<ColonisationView> {
     required final double shift,
   }) {
     final id = d.marketId;
-    final storage = _storage(context);
-    final storageId = _panelStorageId(id);
     final canExpand = d.enabled && _dragged == null;
-    final expanded =
-        canExpand && storage.readState(context, identifier: storageId) != false;
+    final expanded = canExpand && !_collapsedSites.contains(id);
     final labels = MaterialLocalizations.of(context);
-    void toggle() => setState(
-      () => storage.writeState(context, !expanded, identifier: storageId),
-    );
+    void toggle() {
+      setState(() {
+        if (!_collapsedSites.remove(id)) _collapsedSites.add(id);
+      });
+      _settings.collapsedConstructionSites = _collapsedSites;
+    }
 
     final text = Theme.of(context).textTheme;
     final main = _mainText(context);

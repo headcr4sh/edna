@@ -94,6 +94,7 @@ const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _lastPageKey = 'navigation.lastPage';
 const _contentMaximizedKey = 'navigation.contentMaximized';
+const _collapsedConstructionSitesKey = 'colonisation.collapsedSites';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
 const _feedHiddenKey = 'feed.hidden';
@@ -840,6 +841,25 @@ class EdnaAppSettings with ChangeNotifier {
   set contentMaximized(bool maximized) {
     if (!_isInitialized || maximized == contentMaximized) return;
     unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
+  }
+
+  /// The construction site panels this device keeps collapsed, by market ID.
+  Set<int> get collapsedConstructionSites => _isInitialized
+      ? {
+          for (final value
+              in _preferences.getStringList(_collapsedConstructionSitesKey) ??
+                  const <String>[])
+            ?int.tryParse(value),
+        }
+      : const {};
+
+  set collapsedConstructionSites(final Set<int> ids) {
+    if (!_isInitialized) return;
+    unawaited(
+      _preferences.setStringList(_collapsedConstructionSitesKey, [
+        for (final id in ids.toList()..sort()) id.toString(),
+      ]),
+    );
   }
 
   /// Whether a server instance lets AI assistants on this computer read the
