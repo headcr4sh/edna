@@ -9,7 +9,9 @@ finish-args:
   - --share=ipc
   - --share=network
   - --socket=wayland
-  - --socket=fallback-x11
+  # The game overlay is always an X11 window, placed over the game's Xwayland
+  # window. fallback-x11 would withhold X11 in a Wayland session.
+  - --socket=x11
   - --device=dri
   # /dev/uinput: key presses for the ship controls. The host still needs a
   # udev rule granting access (the steam-devices package has one). Also the
