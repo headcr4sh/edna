@@ -40,7 +40,10 @@ import 'package:edna/network/pairing.dart' show serverConnectionIssue;
 import 'package:edna/network/service_health.dart' show ExternalService;
 import 'package:edna/network/trust.dart' show EdnaTrust, PairedPeer;
 import 'package:edna/settings/frontier_account_tile.dart';
-import 'package:edna/frontier/visited_stars.dart' show FrontierVisitedStars;
+// Browsers ask nothing of Frontier, their server does.
+import 'package:edna/frontier/visited_stars_stub.dart'
+    if (dart.library.io) 'package:edna/frontier/visited_stars.dart'
+    show FrontierVisitedStars;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
 import 'package:edna/settings/pairing_dialogs.dart';
@@ -882,10 +885,12 @@ class _SettingsPageState extends State<SettingsPage> {
       title: tr('Frontier Account'),
       children: [FrontierAccountTile()],
     ),
-    PreferenceGroup(
-      title: tr('Visited Systems'),
-      children: const [_FrontierVisitedSystems()],
-    ),
+    // Only the instance reading the journal keeps the visited systems.
+    if (_settings.mode != EdnaAppMode.client)
+      PreferenceGroup(
+        title: tr('Visited Systems'),
+        children: const [_FrontierVisitedSystems()],
+      ),
     // A build of the pipeline has a client id of its own and nothing to set
     // up; a developer's build asks for one.
     if (frontierBuiltInClientId == null)
