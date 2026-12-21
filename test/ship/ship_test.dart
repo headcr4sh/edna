@@ -464,7 +464,7 @@ void main() {
         home: Scaffold(body: SingleChildScrollView(child: LoadoutPanel(ship))),
       ),
     );
-    expect(find.text('Cobramkv'), findsOneWidget);
+    expect(find.text('Cobra Mk V'), findsOneWidget);
     expect(find.text('Nimbus [NB-01]'), findsOneWidget);
     expect(find.text('5A Frame Shift Drive'), findsOneWidget);
     expect(find.text('HARDPOINTS'), findsOneWidget);

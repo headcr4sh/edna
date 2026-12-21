@@ -16,8 +16,7 @@ const _cmdr = Commander(
   loan: 0,
   wealth: 52000000,
   ship: CommanderShip(
-    type: 'CobraMkIII',
-    typeName: 'Cobra Mk III',
+    type: 'PantherMkII',
     name: 'Lucky',
     ident: 'HE-17C',
     fuelLevel: 12.5,
@@ -29,7 +28,7 @@ const _cmdr = Commander(
       rank: 3,
       progress: 54,
     ),
-    RankKind.trade: CommanderRank(kind: RankKind.trade, rank: 8, progress: 5),
+    RankKind.trade: CommanderRank(kind: RankKind.trade, rank: 13),
     RankKind.exobiologist: CommanderRank(
       kind: RankKind.exobiologist,
       rank: 1,
@@ -105,12 +104,12 @@ void main() {
 
     expect(find.text('JAMESON'), findsOneWidget);
     expect(find.text('1,234,567 CR'), findsOneWidget);
-    expect(find.text('Cobra Mk III "Lucky" HE-17C'), findsOneWidget);
+    expect(find.text('Panther Clipper Mk II "Lucky" HE-17C'), findsOneWidget);
     expect(find.text('Private group Mobius'), findsOneWidget);
     expect(find.text('12.5 of 16 t'), findsOneWidget);
     expect(find.byKey(const ValueKey('cmdr-loan')), findsNothing);
 
-    // Ranks with EDDI's names and their progress.
+    // Pilot and naval ranks and their progress.
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('rank-combat')),
@@ -119,6 +118,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('54%'), findsOneWidget);
+    expect(find.text('Elite V'), findsOneWidget);
     expect(find.text('Mostly Directionless'), findsOneWidget);
     expect(find.text('Ensign'), findsOneWidget);
     expect(find.byKey(const ValueKey('rank-cqc')), findsNothing);

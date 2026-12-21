@@ -1,4 +1,5 @@
 import 'package:edna/commander/ranks.dart';
+import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 
 export 'package:edna/commander/ranks.dart';
 
@@ -14,7 +15,7 @@ final class CommanderRank {
   /// The progress towards the next rank in percent, `null` if not known.
   final int? progress;
 
-  /// The English name of the rank, as EDDI names it.
+  /// The English display name of the rank.
   String get name => kind.nameOf(rank) ?? 'Rank $rank';
 
   CommanderRank copyWith({final int? rank, final int? progress}) =>
@@ -57,8 +58,7 @@ final class CommanderShip {
   final double? fuelLevel;
   final double? fuelCapacity;
 
-  /// The name of the type to show: localised if known, else the journal's
-  /// type with a capital.
+  /// The localised ship type name, or the name for its journal identifier.
   String get displayType {
     final localised = typeName;
     if (localised != null &&
@@ -66,7 +66,7 @@ final class CommanderShip {
         !localised.startsWith(r'$')) {
       return localised;
     }
-    return type.isEmpty ? type : type[0].toUpperCase() + type.substring(1);
+    return shipTypeName(type);
   }
 
   CommanderShip copyWith({

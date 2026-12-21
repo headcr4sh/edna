@@ -43,11 +43,6 @@ const Map<String, String> esCommander = {
   'Friendly': 'Amistoso',
   'Allied': 'Aliado',
   // Ranks, as EDDI names them
-  'Elite 1': 'Élite 1',
-  'Elite 2': 'Élite 2',
-  'Elite 3': 'Élite 3',
-  'Elite 4': 'Élite 4',
-  'Elite 5': 'Élite 5',
   'Defenceless': 'Indefenso',
   'Mostly Defenceless': 'Casi indefenso',
   'Rookie': 'Novato',

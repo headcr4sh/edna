@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/ship/shipyard_links.dart' show Shipyard;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -18,15 +19,6 @@ class LoadoutPanel extends StatelessWidget {
   const LoadoutPanel(this.ship, {super.key});
 
   final ShipLoadout? ship;
-
-  static String shipTypeName(final String type) => type.isEmpty
-      ? type
-      : type
-            .split('_')
-            .map(
-              (final p) => p.isEmpty ? p : p[0].toUpperCase() + p.substring(1),
-            )
-            .join(' ');
 
   @override
   Widget build(final BuildContext context) {

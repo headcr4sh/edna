@@ -46,11 +46,6 @@ const Map<String, String> deCommander = {
   'Allied': 'Verbündet',
 
   // Ranks, as EDDI names them
-  'Elite 1': 'Elite 1',
-  'Elite 2': 'Elite 2',
-  'Elite 3': 'Elite 3',
-  'Elite 4': 'Elite 4',
-  'Elite 5': 'Elite 5',
   'Defenceless': 'Wehrlos',
   'Mostly Defenceless': 'Größtenteils wehrlos',
   'Rookie': 'Neuling',

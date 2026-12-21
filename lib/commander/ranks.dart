@@ -135,11 +135,11 @@ enum RankKind {
 /// The skill ranks end in Elite and five Elite ranks beyond it (Odyssey).
 const _eliteRanks = [
   'Elite',
-  'Elite 1',
-  'Elite 2',
-  'Elite 3',
-  'Elite 4',
-  'Elite 5',
+  'Elite I',
+  'Elite II',
+  'Elite III',
+  'Elite IV',
+  'Elite V',
 ];
 
 /// How a superpower thinks of the commander, as EDDI's reputation thresholds
