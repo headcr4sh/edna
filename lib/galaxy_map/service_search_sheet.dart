@@ -1,14 +1,17 @@
+import 'package:edna/codex/codex.dart' show landingPadOf;
+import 'package:edna/codex/codex_detail_page.dart' show padSize;
 import 'package:edna/galaxy_map/service_search.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
+import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The name of [kind] for the player.
 String serviceKindTitle(final ServiceKind kind) => switch (kind) {
-  ServiceKind.nearest => tr('Nearest station'),
+  ServiceKind.nearest => tr('Station'),
   ServiceKind.recordCleaner => tr('Record Cleaner'),
   ServiceKind.materialTraderRaw => tr('Material trader (raw)'),
   ServiceKind.materialTraderManufactured => tr(
@@ -22,7 +25,8 @@ String serviceKindTitle(final ServiceKind kind) => switch (kind) {
   ServiceKind.colony => tr('Colony'),
 };
 
-/// Opens the "Find nearest..." sheet, measuring from [reference].
+/// Opens the "Find nearest..." sheet, measuring from [reference], for the
+/// current ship.
 Future<void> showServiceSearch(
   final BuildContext context, {
   required final String? reference,
@@ -37,6 +41,7 @@ Future<void> showServiceSearch(
     initial: initial,
     colonies: colonies,
     search: search,
+    shipPad: landingPadOf(SessionStorage().ship?.ship),
   ),
 );
 
@@ -49,6 +54,7 @@ class ServiceSearchSheet extends StatefulWidget {
     this.initial = ServiceKind.nearest,
     this.colonies = false,
     this.search,
+    this.shipPad,
   });
 
   final String? reference;
@@ -58,6 +64,10 @@ class ServiceSearchSheet extends StatefulWidget {
   /// `SessionStorage.coloniesEnabled`.
   final bool colonies;
   final ServiceSearch? search;
+
+  /// The landing pad the current ship needs, see `landingPadOf`: a station
+  /// with only smaller pads is shown in red.
+  final int? shipPad;
 
   @override
   State<ServiceSearchSheet> createState() => _ServiceSearchSheetState();
@@ -156,7 +166,7 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
               ListTile(
                 key: ValueKey('service-${r.system}-${r.name}'),
                 title: Text(r.name),
-                subtitle: Text(_subtitle(r)),
+                subtitle: _subtitle(r),
                 trailing: Text(
                   '${r.distanceLy.toStringAsFixed(1)} ${tr('ly')}',
                 ),
@@ -171,15 +181,46 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
     );
   }
 
-  String _subtitle(final ServiceResult r) => [
-    if (r.name != r.system) r.system,
-    ?r.star,
-    ?r.faction,
-    if (r.population != null)
-      tr('{count} inhabitants', {'count': formatNumber(r.population!)}),
-    if (r.arrivalLs != null)
-      '${formatNumber(r.arrivalLs!.round())} ${tr('ls')}',
-    if (r.largePad == true) tr('large pad'),
-    if (r.planetary == true) tr('planetary'),
-  ].join(' · ');
+  /// Where the result is and what it offers. Without a large pad, the
+  /// largest pad stands out: in red if the current ship does not fit it.
+  Widget _subtitle(final ServiceResult r) {
+    final pad = r.largestPad;
+    final parts = [
+      if (r.name != r.system) TextSpan(text: r.system),
+      if (r.star case final star?) TextSpan(text: star),
+      if (r.faction case final faction?) TextSpan(text: faction),
+      if (r.population != null)
+        TextSpan(
+          text: tr('{count} inhabitants', {
+            'count': formatNumber(r.population!),
+          }),
+        ),
+      if (r.arrivalLs != null)
+        TextSpan(text: '${formatNumber(r.arrivalLs!.round())} ${tr('ls')}'),
+      if (pad == 3)
+        TextSpan(text: tr('large pad'))
+      else if (pad != null)
+        TextSpan(
+          text: tr('largest pad: {size}', {'size': padSize(pad)}),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: (widget.shipPad ?? 0) > pad
+                ? EdnaTheme.danger
+                : EdnaTheme.orange,
+          ),
+        ),
+      if (r.planetary == true) TextSpan(text: tr('planetary')),
+    ];
+    return Text.rich(
+      key: ValueKey('service-detail-${r.system}-${r.name}'),
+      TextSpan(
+        children: [
+          for (final (i, part) in parts.indexed) ...[
+            if (i > 0) const TextSpan(text: ' · '),
+            part,
+          ],
+        ],
+      ),
+    );
+  }
 }

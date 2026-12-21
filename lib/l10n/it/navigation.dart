@@ -214,7 +214,6 @@ const Map<String, String> itNavigation = {
   '{type} ({status}): {a} against {b}, {wa}:{wb} days won':
       '{type} ({status}): {a} contro {b}, {wa}:{wb} giorni vinti',
   'Find nearest…': 'Trova il più vicino…',
-  'Nearest station': 'Stazione più vicina',
   'Record Cleaner': 'Record Cleaner',
   'Material trader (raw)': 'Material Trader (raw)',
   'Material trader (manufactured)': 'Material Trader (manufactured)',
@@ -232,6 +231,7 @@ const Map<String, String> itNavigation = {
   'Spansh could not be reached: {error}': 'Spansh non è raggiungibile: {error}',
   'Nothing found.': 'Non è stato trovato nulla.',
   'large pad': 'pad grande',
+  'largest pad: {size}': 'pad più grande: {size}',
   'planetary': 'planetaria',
   'ls': 'ls',
   'Nearest Record Cleaner': 'Record Cleaner più vicino',

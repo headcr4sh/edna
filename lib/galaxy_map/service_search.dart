@@ -54,7 +54,7 @@ class ServiceResult {
     required this.system,
     required this.distanceLy,
     this.arrivalLs,
-    this.largePad,
+    this.largestPad,
     this.planetary,
     this.stationType,
     this.star,
@@ -68,7 +68,10 @@ class ServiceResult {
   final String system;
   final double distanceLy;
   final double? arrivalLs;
-  final bool? largePad;
+
+  /// The largest landing pad of the station: 1 small, 2 medium, 3 large;
+  /// `null` if Spansh does not tell.
+  final int? largestPad;
   final bool? planetary;
   final String? stationType;
 
@@ -240,9 +243,7 @@ class ServiceQuery {
               arrivalLs: r['distance_to_arrival'] is num
                   ? (r['distance_to_arrival'] as num).toDouble()
                   : null,
-              largePad: r['has_large_pad'] is bool
-                  ? r['has_large_pad'] as bool
-                  : null,
+              largestPad: _largestPad(r),
               planetary: r['is_planetary'] is bool
                   ? r['is_planetary'] as bool
                   : null,
@@ -261,6 +262,16 @@ class ServiceQuery {
             );
     });
   }
+}
+
+/// The largest landing pad of the station [r], an entry of Spansh's stations
+/// search, see [ServiceResult.largestPad].
+int? _largestPad(final Map<dynamic, dynamic> r) {
+  bool has(final String pads) => r[pads] is num && (r[pads] as num) > 0;
+  if (r['has_large_pad'] == true || has('large_pads')) return 3;
+  if (has('medium_pads')) return 2;
+  if (has('small_pads')) return 1;
+  return null;
 }
 
 /// [data], an answer of Spansh's systems search, with only what

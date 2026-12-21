@@ -212,7 +212,6 @@ const Map<String, String> deNavigation = {
   '{type} ({status}): {a} against {b}, {wa}:{wb} days won':
       '{type} ({status}): {a} gegen {b}, {wa}:{wb} Tage gewonnen',
   'Find nearest…': 'Nächste suchen…',
-  'Nearest station': 'Nächste Station',
   'Record Cleaner': 'Record Cleaner',
   'Material trader (raw)': 'Materialhändler (roh)',
   'Material trader (manufactured)': 'Materialhändler (gefertigt)',
@@ -230,6 +229,7 @@ const Map<String, String> deNavigation = {
   'Spansh could not be reached: {error}': 'Spansh nicht erreichbar: {error}',
   'Nothing found.': 'Nichts gefunden.',
   'large pad': 'große Plattform',
+  'largest pad: {size}': 'größte Plattform: {size}',
   'planetary': 'planetar',
   'ls': 'ls',
   'Nearest Record Cleaner': 'Nächster Record Cleaner',

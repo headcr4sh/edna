@@ -218,7 +218,6 @@ const Map<String, String> frNavigation = {
   '{type} ({status}): {a} against {b}, {wa}:{wb} days won':
       '{type} ({status}) : {a} contre {b}, {wa}:{wb} jours gagnés',
   'Find nearest…': 'Trouver le plus proche…',
-  'Nearest station': 'Station la plus proche',
   'Record Cleaner': 'Record Cleaner',
   'Material trader (raw)': 'Négociant en matériaux (bruts)',
   'Material trader (manufactured)': 'Négociant en matériaux (manufacturés)',
@@ -236,6 +235,7 @@ const Map<String, String> frNavigation = {
   'Spansh could not be reached: {error}': 'Spansh injoignable : {error}',
   'Nothing found.': 'Rien trouvé.',
   'large pad': 'grande plateforme',
+  'largest pad: {size}': 'plus grande plateforme : {size}',
   'planetary': 'planétaire',
   'ls': 'sl',
   'Nearest Record Cleaner': 'Record Cleaner le plus proche',

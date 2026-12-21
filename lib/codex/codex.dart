@@ -157,6 +157,11 @@ final Map<String, ShipSpec> _shipsByName = {
 /// The stats of the ship type [name] (as [shipTypeName] gives it).
 ShipSpec? shipSpecOf(final String name) => _shipsByName[name.toLowerCase()];
 
+/// The landing pad the ship type [type] (the journal's symbol) needs: 1
+/// small, 2 medium, 3 large; `null` if unknown.
+int? landingPadOf(final String? type) =>
+    type == null ? null : shipSpecOf(shipTypeName(type))?.size;
+
 final Map<String, String> _commodityNames = {
   for (final (_, name, rare: _, :symbol) in fdevCommodities) symbol: name,
 };

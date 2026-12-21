@@ -7,6 +7,7 @@ import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/navigation.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -70,7 +71,7 @@ void main() {
     expect(results.first.system, '61 Cygni');
     expect(results.first.distanceLy, closeTo(11.4, 0.1));
     expect(results.first.arrivalLs, closeTo(24, 1));
-    expect(results.first.largePad, isTrue);
+    expect(results.first.largestPad, 3);
     expect(
       results.map((r) => r.distanceLy),
       orderedEquals([...results.map((r) => r.distanceLy)]..sort()),
@@ -85,6 +86,83 @@ void main() {
       }),
       isEmpty,
     );
+  });
+
+  // As Spansh answered on 2026-12-21.
+  Map<String, Object?> station(
+    final String name, {
+    final int large = 0,
+    final int medium = 0,
+    final int small = 0,
+  }) => {
+    'name': name,
+    'system_name': 'Sol',
+    'distance': 1.0,
+    'has_large_pad': large > 0,
+    'large_pads': large,
+    'medium_pads': medium,
+    'small_pads': small,
+  };
+
+  test('the largest pad of a station is read from its pad counts', () {
+    final results = const ServiceQuery(ServiceKind.nearest, 'Sol').parse({
+      'results': [
+        station('Port', large: 2, medium: 4),
+        station('Outpost', medium: 1, small: 2),
+        station('Hut', small: 1),
+        {'name': 'Old', 'system_name': 'Sol', 'distance': 1.0},
+      ],
+    });
+    expect(
+      {for (final r in results) r.name: r.largestPad},
+      {'Port': 3, 'Outpost': 2, 'Hut': 1, 'Old': null},
+    );
+  });
+
+  testWidgets('a station too small for the ship is shown in red', (
+    tester,
+  ) async {
+    final search = ServiceSearch(
+      data: RemoteData(
+        persist: false,
+        direct: (_, _) async => {
+          'results': [
+            station('Port', large: 1),
+            station('Outpost', medium: 1),
+            station('Hut', small: 1),
+          ],
+        },
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ServiceSearchSheet(
+            reference: 'Sol',
+            search: search,
+            shipPad: 2,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    TextSpan? pad(final String name) {
+      final text = tester.widget<Text>(
+        find.byKey(ValueKey('service-detail-Sol-$name')),
+      );
+      return text.textSpan!.toPlainText().contains('largest pad')
+          ? (text.textSpan! as TextSpan).children!
+                .whereType<TextSpan>()
+                .firstWhere((s) => s.text?.startsWith('largest pad') ?? false)
+          : null;
+    }
+
+    expect(find.text('Station'), findsOneWidget);
+    expect(pad('Port'), isNull);
+    expect(pad('Outpost')!.text, 'largest pad: Medium');
+    expect(pad('Outpost')!.style!.color, EdnaTheme.orange);
+    expect(pad('Hut')!.text, 'largest pad: Small');
+    expect(pad('Hut')!.style!.color, EdnaTheme.danger);
   });
 
   test('a recorded system answer gives the stars', () {

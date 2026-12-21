@@ -218,7 +218,6 @@ const Map<String, String> esNavigation = {
   '{type} ({status}): {a} against {b}, {wa}:{wb} days won':
       '{type} ({status}): {a} contra {b}, {wa}:{wb} días ganados',
   'Find nearest…': 'Buscar el más cercano…',
-  'Nearest station': 'Estación más cercana',
   'Record Cleaner': 'Record Cleaner',
   'Material trader (raw)': 'Comerciante de materiales (materias primas)',
   'Material trader (manufactured)':
@@ -238,6 +237,7 @@ const Map<String, String> esNavigation = {
       'No se pudo contactar con Spansh: {error}',
   'Nothing found.': 'No se ha encontrado nada.',
   'large pad': 'plataforma grande',
+  'largest pad: {size}': 'plataforma más grande: {size}',
   'planetary': 'planetario',
   'ls': 'sl',
   'Nearest Record Cleaner': 'Record Cleaner más cercano',

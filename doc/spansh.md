@@ -14,7 +14,7 @@ Spansh documents the [API](https://docs.spansh.co.uk/api.openapi.json), [nightly
 
 | Endpoint | For | Code |
 |---|---|---|
-| `POST /api/stations/search` | nearest services, nearby selling prices, where to buy for colonisation (market `supply`, `has_large_pad` / `medium_pads`; checked live 2026-12-10) | `lib/data/direct_fetchers.dart`, `lib/galaxy_map/service_search.dart`, `lib/cargo/nearby_prices.dart` |
+| `POST /api/stations/search` | nearest services (with the `large_pads` / `medium_pads` / `small_pads` counts; checked live 2026-12-21), nearby selling prices, where to buy for colonisation (market `supply`, `has_large_pad` / `medium_pads`; checked live 2026-12-10) | `lib/data/direct_fetchers.dart`, `lib/galaxy_map/service_search.dart`, `lib/cargo/nearby_prices.dart` |
 | `POST /api/systems/search` | nearest scoopable star; nearest colonies (`is_colonised`, checked live 2026-12-17), in **Find nearest…** and in the **Colonies** layer of the Galaxy Map, around a system (`reference_system`) or a point (`reference_coords`) | same, `lib/galaxy_map/view/map_layers.dart` |
 | `POST /api/route` + `GET /api/results/{job}` | neutron route of the planner | `lib/data/direct_fetchers.dart`, `lib/status/session_storage.dart` |
 | `GET https://downloads.spansh.co.uk/systems*.json.gz` | star catalogue and updates | `lib/galaxy_map/star_catalogue.dart` |
