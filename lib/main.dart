@@ -16,6 +16,7 @@ import 'package:edna/network/response_cache.dart'
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/window/game_overlay.dart'
     show gameOverlayArgument, runGameOverlay;
 import 'package:edna/window/window_state.dart' show desktopWindow;
@@ -158,6 +159,8 @@ Future<Widget> _start(
           directory,
           onBytes: progress.journalProgress,
           importerVersion: importer,
+          onFriends: (events) =>
+              unawaited(SessionStorage().takeOldFriends(events)),
         ),
       );
     }

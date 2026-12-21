@@ -802,6 +802,18 @@ class SessionStorage with ChangeNotifier {
     hostiles = value;
   }
 
+  /// Takes the `Friends` events of journals the import read anew, see
+  /// `VisitedSystems.importAtStartup` and [HostileTracker.takeOldFriends]:
+  /// once the commander database is open, so that it does not bring back
+  /// a friend these events say was lost.
+  Future<void> takeOldFriends(final List<Map<String, dynamic>> events) async {
+    await _openCommanderDb();
+    if (hostileTracker.takeOldFriends(events)) {
+      _setHostiles(hostileTracker.report);
+      notifyListeners();
+    }
+  }
+
   /// Opens the commander database once, for the instance reading the journal.
   Future<void> _openCommanderDb() => _commanderDb ??= () async {
     final db = await CommanderDb.open(ednaDataFile('commanders.db'));

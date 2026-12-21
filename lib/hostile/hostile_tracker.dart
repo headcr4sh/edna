@@ -250,6 +250,54 @@ class HostileTracker {
 
   /// No longer lists [name] as a friend: removed in the game, or by the
   /// player. Returns whether [report] changed.
+  /// Takes the `Friends` events of journals read anew - all of them, or
+  /// those written while E.D.N.A. did not run - for who became or stopped
+  /// being a friend. Who was online then says nothing about now: friends
+  /// found are of unknown status, or still asked if a request was the last
+  /// word. What is known from a later event stays. Returns whether [report]
+  /// changed.
+  bool takeOldFriends(final Iterable<Map<String, dynamic>> events) {
+    final last = <String, (String, String, DateTime)>{};
+    for (final e in events) {
+      final name = _string(e['Name']);
+      final at = DateTime.tryParse('${e['timestamp']}')?.toUtc();
+      final status = e['Status'];
+      if (name == null || at == null || status is! String) continue;
+      final key = commanderKey(name);
+      final before = last[key];
+      if (before == null || !at.isBefore(before.$3)) {
+        last[key] = (name, status, at);
+      }
+    }
+    var changed = false;
+    for (final MapEntry(:key, value: (name, status, at)) in last.entries) {
+      final known = _friends[key];
+      if (known != null && !known.at.isBefore(at)) continue;
+      switch (status) {
+        case 'Declined' || 'Lost':
+          if (known == null) continue;
+          _friends.remove(key);
+          if (_db case final db?) _write(db.deleteFriend(name));
+        case 'Online' || 'Offline' || 'Added' || 'Requested':
+          // A friend already: as the newer events say.
+          if (known != null) continue;
+          final friend = Friend(
+            name: name,
+            status: status == 'Requested'
+                ? FriendStatus.requested
+                : FriendStatus.unknown,
+            at: at,
+          );
+          _friends[key] = friend;
+          if (_db case final db?) _write(db.putFriend(friend));
+        default:
+          continue;
+      }
+      changed = true;
+    }
+    return changed && _update();
+  }
+
   bool forgetFriend(final String name) {
     if (_friends.remove(commanderKey(name)) == null) return false;
     if (_db case final db?) _write(db.deleteFriend(name));

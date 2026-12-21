@@ -208,15 +208,20 @@ class VisitedSystems {
   /// Runs before the live writer opens. Keep file I/O, parsing and SQLite
   /// on one worker, sending only progress to the startup screen. The worker
   /// cannot read the asset bundle: [importerVersion] is handed over.
+  ///
+  /// [onFriends] gets the `Friends` events of the journals read: the friends
+  /// list is not kept in `galaxy.db`, see `SessionStorage.takeOldFriends`.
   static Future<int> importAtStartup(
     Directory directory, {
     required void Function(JournalByteProgress) onBytes,
     final int importerVersion = 0,
+    final void Function(List<Map<String, dynamic>>)? onFriends,
   }) => _importInWorker(
     visitedSystemsFile(),
     directory,
     onBytes: onBytes,
     importerVersion: importerVersion,
+    onFriends: onFriends,
   );
 
   static Future<int> _importInWorker(
@@ -225,20 +230,23 @@ class VisitedSystems {
     required final void Function(JournalByteProgress) onBytes,
     required final int importerVersion,
     final bool fromStart = false,
+    final void Function(List<Map<String, dynamic>>)? onFriends,
   }) async {
     final updates = ReceivePort();
     final port = updates.sendPort;
     updates.cast<JournalByteProgress>().listen(onBytes);
     try {
-      return await Isolate.run(
+      final (added, friends) = await Isolate.run(
         () => _replay(file, directory, port, importerVersion, fromStart),
       );
+      if (friends.isNotEmpty) onFriends?.call(friends);
+      return added;
     } finally {
       updates.close();
     }
   }
 
-  static Future<int> _replay(
+  static Future<(int, List<Map<String, dynamic>>)> _replay(
     File file,
     Directory directory,
     SendPort port,
@@ -250,7 +258,7 @@ class VisitedSystems {
     final interval = Stopwatch();
     var index = 0;
     try {
-      return await store._queued(
+      final added = await store._queued(
         () => store._import(directory, null, null, (p) {
           if (p.index == index &&
               p.bytes < p.totalBytes &&
@@ -264,10 +272,15 @@ class VisitedSystems {
           port.send(p);
         }, fromStart: fromStart),
       );
+      return (added, store.friendEvents);
     } finally {
       await store.close();
     }
   }
+
+  /// The `Friends` events of the journals the last import read, in their
+  /// order: handed over by the imports in a worker, see [importAtStartup].
+  final List<Map<String, dynamic>> friendEvents = [];
 
   /// Adds visits since the last saved offset, returning the number added.
   /// [onBytes] snapshots the pending byte ranges for the startup display.
@@ -287,6 +300,7 @@ class VisitedSystems {
   Future<int> readJournalsAgain(
     final Directory directory, {
     required final void Function(JournalByteProgress) onBytes,
+    final void Function(List<Map<String, dynamic>>)? onFriends,
   }) async {
     final added = await _queued(
       () => _importInWorker(
@@ -295,6 +309,7 @@ class VisitedSystems {
         onBytes: onBytes,
         importerVersion: importerVersion,
         fromStart: true,
+        onFriends: onFriends,
       ),
     );
     resChanges.value++;
@@ -328,6 +343,7 @@ class VisitedSystems {
   }) async {
     final db = await _database();
     if (db == null) return 0;
+    friendEvents.clear();
     var added = 0;
     StartupJournalWriter? startup;
     Future<T> writeFile<T>(Future<T> Function(JournalWriter) write) async {
@@ -471,6 +487,7 @@ class VisitedSystems {
           reachedNewest = false;
           break;
         }
+        friendEvents.addAll(read.friends);
         if (!atCursor || read.end != offset) {
           // The file is read outside the transaction. Only its changes and
           // the matching cursor are committed together.
@@ -1523,6 +1540,7 @@ final _journalLine = RegExp(
     ...storedScanEvents,
     'StartJump',
     'FSDTarget',
+    'Friends',
     ...(_resEvents.difference({'FSSSignalDiscovered'})),
   }).pattern}'
   r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
@@ -1593,6 +1611,7 @@ Future<
     bool telepresence,
     List<ResSighting> res,
     ResKind? resDrop,
+    List<Map<String, dynamic>> friends,
   })?
 >
 _readJournal(
@@ -1619,6 +1638,7 @@ _readJournal(
   final scans = <_Scan>[];
   final updated = <String>{};
   final carrierUpdates = <String>{};
+  final friends = <Map<String, dynamic>>[];
   final relevant = fleetOnly ? _fleetLine : _journalLine;
   try {
     final last = knownEnd ?? await file.length();
@@ -1670,6 +1690,10 @@ _readJournal(
           updated.add(commander);
         }
         if (fleetOnly) return;
+        if (event == 'Friends') {
+          friends.add(json);
+          return;
+        }
         if (carriers != null &&
             commander != null &&
             CarrierTracker.events.contains(event)) {
@@ -1807,6 +1831,7 @@ _readJournal(
       telepresence: crew.active,
       res: seen.values.toList(),
       resDrop: res.dropped,
+      friends: friends,
     );
   } on FileSystemException {
     return null;

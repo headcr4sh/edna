@@ -267,6 +267,41 @@ void main() {
       for (final f in t.report.friends) f.name: f.status,
     };
 
+    test('old journals add friends and remove lost ones, nothing newer', () {
+      final t = _tracker([
+        // Known from the session running now: stays as it is.
+        friend(const Duration(hours: 2), 'Kayahr', 'Online'),
+        friend(const Duration(hours: 2), 'Mallory', 'Online'),
+      ]);
+      expect(
+        t.takeOldFriends([
+          friend(const Duration(minutes: 1), 'Zed', 'Online'),
+          friend(const Duration(minutes: 2), 'Zed', 'Offline'),
+          friend(const Duration(minutes: 3), 'Alice', 'Requested'),
+          friend(const Duration(minutes: 4), 'Bob', 'Online'),
+          friend(const Duration(minutes: 5), 'Bob', 'Lost'),
+          // Older than what the running session said.
+          friend(const Duration(minutes: 6), 'Kayahr', 'Offline'),
+          friend(const Duration(minutes: 7), 'Mallory', 'Lost'),
+        ]),
+        isTrue,
+      );
+      expect(statuses(t), {
+        'Kayahr': FriendStatus.online,
+        'Mallory': FriendStatus.online,
+        'Alice': FriendStatus.requested,
+        // Online days ago says nothing about now.
+        'Zed': FriendStatus.unknown,
+      });
+      // Read again: nothing new.
+      expect(
+        t.takeOldFriends([
+          friend(const Duration(minutes: 2), 'Zed', 'Offline'),
+        ]),
+        isFalse,
+      );
+    });
+
     test('as the journal tells, online first', () {
       final t = _tracker([
         friend(const Duration(minutes: 1), 'Zed', 'Online'),

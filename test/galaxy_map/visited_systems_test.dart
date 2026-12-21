@@ -442,6 +442,34 @@ void main() {
     expect(await visited.all(commander: 'F1'), hasLength(3));
   });
 
+  test('reading every journal again hands over the friends events', () async {
+    final original = visitedSystemsFile;
+    addTearDown(() => visitedSystemsFile = original);
+    visitedSystemsFile = () => visited.databaseFile;
+    log('Journal.2026-12-01T100000.01.log').writeAsStringSync(
+      '${_commander('10:00:00Z', 'F1')}'
+      '{"timestamp":"2026-12-01T10:01:00Z","event":"Friends",'
+      '"Status":"Online","Name":"Ann"}\n'
+      '${_jump('10:05:00Z', 'Sol', 0)}',
+    );
+    final atStartup = <Map<String, dynamic>>[];
+    await VisitedSystems.importAtStartup(
+      journal,
+      onBytes: (_) {},
+      onFriends: atStartup.addAll,
+    );
+    expect(atStartup.map((e) => e['Name']), ['Ann']);
+
+    // Already read, the journal gives its friends again when asked to.
+    final again = <Map<String, dynamic>>[];
+    await visited.readJournalsAgain(
+      journal,
+      onBytes: (_) {},
+      onFriends: again.addAll,
+    );
+    expect(again.map((e) => e['Name']), ['Ann']);
+  });
+
   test('startup measures file sizes but commits only complete lines', () async {
     const firstName = 'Journal.210103125647.01.log';
     const nextName = 'Journal.2026-12-01T120000.01.log';
