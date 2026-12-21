@@ -1253,19 +1253,32 @@ class VisitedSystems {
 
   /// Last recorded arrival in [address] by [fid], in UTC. An unavailable
   /// database throws so that only a missing visit yields null.
-  Future<DateTime?> lastVisit(final int address, final String fid) async {
+  Future<DateTime?> lastVisit(final int address, final String fid) async =>
+      (await visitHistory(address, fid)).lastVisit;
+
+  /// The latest journal arrival and whether Frontier lists [address] as
+  /// visited by [fid]. Frontier's list has no usable arrival timestamps.
+  Future<({DateTime? lastVisit, bool frontierVisit})> visitHistory(
+    final int address,
+    final String fid,
+  ) async {
     final db = await _database();
     if (db == null) throw StateError('Galaxy database could not be opened');
     final rows = await db.rawQuery(
-      'SELECT at FROM visit WHERE commander_id = '
-      '(SELECT id FROM commander WHERE fid = ?) AND system_address = ? '
-      'ORDER BY at DESC LIMIT 1',
-      [fid, address],
+      'SELECT (SELECT at FROM visit WHERE commander_id = c.id '
+      'AND system_address = ? ORDER BY at DESC LIMIT 1) AS at, '
+      'EXISTS (SELECT 1 FROM frontier_visit WHERE commander_id = c.id '
+      'AND system_address = ?) AS frontier_visit '
+      'FROM commander c WHERE c.fid = ?',
+      [address, address, fid],
     );
-    if (rows.isEmpty) return null;
-    return DateTime.fromMillisecondsSinceEpoch(
-      (rows.single['at'] as int) * 1000,
-      isUtc: true,
+    final row = rows.firstOrNull;
+    final at = row?['at'] as int?;
+    return (
+      lastVisit: at == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(at * 1000, isUtc: true),
+      frontierVisit: row?['frontier_visit'] == 1,
     );
   }
 

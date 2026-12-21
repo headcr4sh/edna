@@ -14,6 +14,7 @@ final class JumpExploration {
     this.value,
     this.historyAvailable,
     this.lastVisit,
+    this.frontierVisit = false,
     this.scanned = 0,
     this.fssDone = false,
     this.mappingLeft,
@@ -32,6 +33,10 @@ final class JumpExploration {
   /// Null while loading. An unavailable history is distinct from no visit.
   final bool? historyAvailable;
   final DateTime? lastVisit;
+
+  /// Whether Frontier includes the system in the commander's visited list.
+  final bool frontierVisit;
+
   final int scanned;
   final bool fssDone;
   final int? mappingLeft;
@@ -44,6 +49,7 @@ final class JumpExploration {
     double? catalogueDistanceLy,
     SystemSurvey? local,
     DateTime? lastVisit,
+    bool frontierVisit = false,
     bool historyUnavailable = false,
   }) {
     final listed = catalogue.knownBodies;
@@ -90,6 +96,7 @@ final class JumpExploration {
           ? false
           : null,
       lastVisit: lastVisit,
+      frontierVisit: frontierVisit,
       scanned: scanned,
       fssDone: complete,
       mappingLeft: mapping == 0 && !covered ? null : mapping,
@@ -106,6 +113,7 @@ final class JumpExploration {
     'value': ?value,
     'historyAvailable': ?historyAvailable,
     'lastVisit': ?lastVisit?.toUtc().toIso8601String(),
+    if (frontierVisit) 'frontierVisit': true,
     'scanned': scanned,
     'fssDone': fssDone,
     'mappingLeft': ?mappingLeft,
@@ -124,6 +132,7 @@ final class JumpExploration {
       value: json['value'] as int?,
       historyAvailable: json['historyAvailable'] as bool?,
       lastVisit: time is String ? DateTime.tryParse(time) : null,
+      frontierVisit: json['frontierVisit'] == true,
       scanned: json['scanned'] as int? ?? 0,
       fssDone: json['fssDone'] == true,
       mappingLeft: json['mappingLeft'] as int?,

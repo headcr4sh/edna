@@ -782,6 +782,9 @@ class _JumpExplorationPanel extends StatelessWidget {
         if (hasHistory) ...[
           if (facts.isNotEmpty) EdnaTheme.blockGap,
           Text(switch (info.lastVisit) {
+            null when info.frontierVisit => tr(
+              'You have visited this system before.',
+            ),
             null => tr('This is your first visit.'),
             final visit => tr('You last visited on {date} at {time}.', {
               'date': formatDate(visit),

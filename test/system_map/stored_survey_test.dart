@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:edna/data/direct_fetchers.dart';
 import 'package:edna/edsm/edsm_api.dart';
+import 'package:edna/exploration/jump_exploration.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
@@ -234,6 +235,44 @@ void main() {
     expect(session.jumpExploration?.edsm, EdsmStatus.notKnown);
     expect(session.jumpExploration?.total, isNull);
   });
+
+  test(
+    'the jump preview relays a Frontier visit without fabricating a date',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('edna-destination');
+      final store = VisitedSystems(file: () => File('${dir.path}/galaxy.db'));
+      final session = SessionStorage()..clear();
+      final source = _Source();
+      final service = SystemMapService(visited: store, api: _Api());
+      addTearDown(() async {
+        service.stop();
+        session.clear();
+        await source.controller.close();
+        await store.close();
+        dir.deleteSync(recursive: true);
+      });
+      await store.storeFrontierVisits('F1', [42], DateTime.utc(2026, 12, 9));
+      session.listenTo(source);
+      service.start(session);
+      source.send(_commander);
+      source.send({
+        ..._arrival,
+        'StarSystem': 'Away',
+        'SystemAddress': 7,
+      }, end: true);
+      source.send(_jump);
+      await _until(
+        session,
+        () => session.jumpExploration?.historyAvailable == true,
+      );
+      final preview = session.jumpExploration!;
+      expect(preview.lastVisit, isNull);
+      expect(preview.frontierVisit, isTrue);
+      final received = JumpExploration.tryFromJson(preview.toJson())!;
+      expect(received.frontierVisit, isTrue);
+      expect(received.lastVisit, isNull);
+    },
+  );
 
   for (final earlyArrival in [false, true]) {
     test(

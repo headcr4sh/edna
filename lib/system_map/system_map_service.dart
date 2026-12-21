@@ -24,6 +24,7 @@ final class _Destination {
   SystemSurvey? survey;
   double? distanceLy;
   DateTime? lastVisit;
+  bool frontierVisit = false;
   bool historyUnavailable = false;
   int read = 0;
 }
@@ -218,13 +219,14 @@ class SystemMapService {
       }
       final (rows, visit) = await (
         db.scans(address, fid),
-        db.lastVisit(address, fid),
+        db.visitHistory(address, fid),
       ).wait;
       if (target != _destination || read != target.read) return;
       final tracker = SurveyTracker(predictSpecies: false);
       tracker.restore(target.leg.destination, address, rows);
       target.survey = tracker.survey;
-      target.lastVisit = visit;
+      target.lastVisit = visit.lastVisit;
+      target.frontierVisit = visit.frontierVisit;
     } on Object catch (error, stack) {
       if (target != _destination || read != target.read) return;
       debugPrint('E.D.N.A. reading jump destination: $error\n$stack');
@@ -249,6 +251,7 @@ class SystemMapService {
         local: target.survey,
         catalogueDistanceLy: target.distanceLy,
         lastVisit: target.lastVisit,
+        frontierVisit: target.frontierVisit,
         historyUnavailable: target.historyUnavailable,
       ),
     );

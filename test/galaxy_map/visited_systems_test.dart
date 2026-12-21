@@ -458,6 +458,18 @@ void main() {
     ], DateTime(2026, 12, 21));
     expect((stored?.systems, stored?.newSystems), (3, 2));
     expect(await visited.lastFrontierVisits(), stored);
+    expect(await visited.visitHistory(1000000000, 'F1'), (
+      lastVisit: DateTime.utc(2026, 12, 1, 10, 5),
+      frontierVisit: true,
+    ));
+    expect(await visited.visitHistory(99, 'F1'), (
+      lastVisit: null,
+      frontierVisit: true,
+    ));
+    expect(await visited.visitHistory(99, 'F2'), (
+      lastVisit: null,
+      frontierVisit: false,
+    ));
     // Sol once, with its arrival; Lave without; 99 has no position yet.
     expect(
       (await visited.all(commander: 'F1')).map((s) => (s.name, s.visits)),

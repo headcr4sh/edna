@@ -198,6 +198,14 @@ void main() {
       expect(find.text('Bio signals left'), findsNothing);
       expect(find.text('Bodies scanned'), findsNothing);
 
+      const visitedBefore = 'You have visited this system before.';
+      await show(
+        const JumpExploration(historyAvailable: true, frontierVisit: true),
+      );
+      expect(find.text(visitedBefore), findsOneWidget);
+      expect(firstVisit, findsNothing);
+
+      final visitAt = DateTime.utc(2026, 12, 10);
       await show(
         JumpExploration(
           edsm: EdsmStatus.ok,
@@ -205,7 +213,8 @@ void main() {
           known: 2,
           total: 2,
           historyAvailable: true,
-          lastVisit: DateTime.utc(2026, 12, 10),
+          lastVisit: visitAt,
+          frontierVisit: true,
           scanned: 1,
         ),
       );
@@ -215,6 +224,13 @@ void main() {
       );
       expect(find.text('1 / 2'), findsOneWidget);
       expect(find.text('Fully scanned'), findsNothing);
+      expect(find.text(visitedBefore), findsNothing);
+      expect(
+        find.text(
+          'You last visited on ${formatDate(visitAt)} at ${formatClock(visitAt)}.',
+        ),
+        findsOneWidget,
+      );
       await show(const JumpExploration(edsm: EdsmStatus.notKnown));
       expect(find.text('This system is not listed in EDSM.'), findsOneWidget);
       expect(find.text('This is your first visit.'), findsNothing);

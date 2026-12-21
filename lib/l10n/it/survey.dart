@@ -95,6 +95,7 @@ const Map<String, String> itSurvey = {
   'Estimated scan and efficient mapping payouts for the bodies listed by EDSM, using community formulae. Excludes biological data.':
       'Compensi stimati per la scansione e la mappatura efficiente dei corpi elencati da EDSM, secondo le formule della community. Sono esclusi i dati biologici.',
   'This is your first visit.': 'È la tua prima visita.',
+  'You have visited this system before.': 'Hai già visitato questo sistema.',
   'You last visited on {date} at {time}.':
       'La tua ultima visita risale al {date} alle {time}.',
   'FSS scan': 'Scansione FSS',
