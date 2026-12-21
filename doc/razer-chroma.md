@@ -25,7 +25,9 @@ it uses no code of OpenRazer and does not need its daemon.
   device refuses both, it shows the first colour.
 - The interfaces of one device share its `device_serial`: it is listed and
   lit once. Name and serial are read once per interface, not at every scan.
-- The files belong to the group `plugdev`. The Flatpak sees them read-only.
+- The files belong to the group `plugdev`. Flatpak mounts
+  `/sys` read-only, so its manifest asks for `--filesystem=/sys/devices`,
+  where the links under `/sys/bus` lead.
 - The lighting before cannot be read back: when turned off, the devices keep
   the colour of the HUD.
 

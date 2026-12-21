@@ -18,6 +18,10 @@ finish-args:
   # USB device of an X52, whose display E.D.N.A. writes (the rule is shown
   # in the preferences, see linux/packaging/60-edna-x52.rules).
   - --device=all
+  # The lights of Razer devices: the files of the OpenRazer driver, which
+  # Flatpak mounts read-only otherwise. Their paths depend on the USB port;
+  # the permissions of the files still apply. See doc/razer-chroma.md.
+  - --filesystem=/sys/devices
   # The journal of the game, wherever Steam keeps it below the home directory
   # (native Steam or the Steam Flatpak). Read only: E.D.N.A. keeps its own
   # files in ~/.var/app/com.cathive.edna.
