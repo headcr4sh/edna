@@ -63,7 +63,7 @@ String appBarText(final String page, {String? selectedSystem}) {
     'earnings' => [
       if (!session.earnings.isEmpty) formatCredits(session.earnings.net),
     ],
-    'colonisation' => [tr('Colonisation')],
+    'colonisation' => [?pageTitle(page)],
     'powerplay' => [
       ?session.powerplay.system?.system,
       if (session.powerplay.sessionMerits != 0)
@@ -96,7 +96,7 @@ String? pageTitle(final String page) => switch (page) {
   'route' => tr('Route'),
   'mining' => tr('Mining'),
   'earnings' => tr('Earnings'),
-  'colonisation' => tr('Colonisation'),
+  'colonisation' => tr('Colonies'),
   'powerplay' => tr('Powerplay'),
   'codex' => tr('Codex'),
   'emergency' => tr('Emergency'),

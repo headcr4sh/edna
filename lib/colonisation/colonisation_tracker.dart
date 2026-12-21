@@ -8,6 +8,12 @@ enum ColonisationOp {
   /// Removes a construction site by hand, param `marketId`; see
   /// [ColonisationTracker.remove].
   remove,
+
+  /// Moves a site before another site, or to the end if no anchor is given.
+  move,
+
+  /// Includes or excludes a site from cargo planning.
+  setEnabled,
 }
 
 /// The symbol of a commodity as the hold and the markets name it: the
@@ -94,6 +100,7 @@ final class ConstructionDepot {
     this.progress = 0,
     this.complete = false,
     this.failed = false,
+    this.enabled = true,
     this.resources = const [],
     this.contributed = const {},
     this.lastContribution,
@@ -117,6 +124,9 @@ final class ConstructionDepot {
   final double progress;
   final bool complete;
   final bool failed;
+
+  /// Whether this depot participates in cargo planning.
+  final bool enabled;
   final List<ConstructionResource> resources;
 
   /// Tons the commander delivered, by commodity symbol.
@@ -142,6 +152,7 @@ final class ConstructionDepot {
     final String? station,
     final String? system,
     final int? systemAddress,
+    final bool? enabled,
     final List<ConstructionResource>? resources,
     final Map<String, int>? contributed,
     final DateTime? lastContribution,
@@ -154,6 +165,7 @@ final class ConstructionDepot {
     progress: progress,
     complete: complete,
     failed: failed,
+    enabled: enabled ?? this.enabled,
     resources: resources ?? this.resources,
     contributed: contributed ?? this.contributed,
     lastContribution: lastContribution ?? this.lastContribution,
@@ -168,6 +180,7 @@ final class ConstructionDepot {
     'progress': progress,
     if (complete) 'complete': true,
     if (failed) 'failed': true,
+    if (!enabled) 'enabled': false,
     'resources': [for (final r in resources) r.toJson()],
     if (contributed.isNotEmpty) 'contributed': contributed,
     if (lastContribution != null)
@@ -191,6 +204,7 @@ final class ConstructionDepot {
       progress: j['progress'] is num ? (j['progress'] as num).toDouble() : 0,
       complete: j['complete'] == true,
       failed: j['failed'] == true,
+      enabled: j['enabled'] != false,
       resources: [
         if (resources is List)
           for (final r in resources) ?ConstructionResource.tryFromJson(r),
@@ -255,7 +269,7 @@ final class ColonisationState {
 
   final ColonisationClaim? claim;
 
-  /// The sites still under construction first, then the latest first.
+  /// Construction sites in the player's cargo planning order.
   final List<ConstructionDepot> depots;
 
   /// The sites the player removed by hand, by market, with when: what the
@@ -264,12 +278,17 @@ final class ColonisationState {
 
   bool get isEmpty => claim == null && depots.isEmpty;
 
-  /// The site the player is most likely working on: the latest active one.
+  /// The site the player is most likely working on: the latest enabled project.
   ConstructionDepot? get current {
+    ConstructionDepot? latest;
     for (final d in depots) {
-      if (d.active) return d;
+      if (d.active &&
+          d.enabled &&
+          (latest == null || d.updated.isAfter(latest.updated))) {
+        latest = d;
+      }
     }
-    return null;
+    return latest;
   }
 
   Map<String, Object?> toJson() => {
@@ -400,6 +419,38 @@ class ColonisationTracker {
     return true;
   }
 
+  /// Moves a tracked site without overwriting fresh journal data or other sites.
+  bool move(final int marketId, final int? beforeMarketId) {
+    if (marketId == beforeMarketId) return false;
+    final depots = [..._state.depots];
+    final from = depots.indexWhere((d) => d.marketId == marketId);
+    if (from < 0) return false;
+    final depot = depots.removeAt(from);
+    final to = beforeMarketId == null
+        ? depots.length
+        : depots.indexWhere((d) => d.marketId == beforeMarketId);
+    if (to < 0 || from == to) return false;
+    depots.insert(to, depot);
+    _state = ColonisationState(
+      claim: _state.claim,
+      depots: depots,
+      removed: _state.removed,
+    );
+    _save();
+    return true;
+  }
+
+  /// Changes whether the site can claim ship and carrier inventory.
+  bool setEnabled(final int marketId, final bool enabled) {
+    final depot = _depotOf(marketId);
+    if (depot == null || !depot.active || depot.enabled == enabled) {
+      return false;
+    }
+    _replace(depot.copyWith(enabled: enabled));
+    _save();
+    return true;
+  }
+
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
   static int _i(final Object? v) => v is num ? v.toInt() : 0;
 
@@ -515,6 +566,7 @@ class ColonisationTracker {
             : old?.progress ?? 0,
         complete: json['ConstructionComplete'] == true,
         failed: json['ConstructionFailed'] == true,
+        enabled: old?.enabled ?? true,
         resources: [
           if (list is List)
             for (final r in list)
@@ -577,15 +629,17 @@ class ColonisationTracker {
   /// Puts [depot] in place of the one of its market, keeping the order and
   /// the number of sites in check.
   void _replace(final ConstructionDepot depot) {
-    final all = [
-      depot,
-      for (final d in _state.depots)
-        if (d.marketId != depot.marketId) d,
-    ];
-    final active = all.where((d) => d.active).toList()
-      ..sort((a, b) => b.updated.compareTo(a.updated));
+    final all = [..._state.depots];
+    final index = all.indexWhere((d) => d.marketId == depot.marketId);
+    if (index < 0) {
+      all.add(depot);
+    } else {
+      all[index] = depot;
+    }
     final done = all.where((d) => !d.active).toList()
       ..sort((a, b) => b.updated.compareTo(a.updated));
+    final room = (keep - (all.length - done.length)).clamp(0, done.length);
+    final kept = done.take(room).map((d) => d.marketId).toSet();
     _state = ColonisationState(
       claim: _state.claim,
       // Back by a newer word of its depot.
@@ -594,8 +648,8 @@ class ColonisationTracker {
           if (e.key != depot.marketId) e.key: e.value,
       },
       depots: [
-        ...active,
-        ...done.take(keep - active.length < 0 ? 0 : keep - active.length),
+        for (final d in all)
+          if (d.active || kept.contains(d.marketId)) d,
       ],
     );
   }

@@ -12,6 +12,8 @@ class EdnaPanel extends StatelessWidget {
     super.key,
     this.title,
     this.trailing,
+    this.header,
+    this.animateBody = false,
     this.collapsible = false,
     this.contentPadding,
     required this.children,
@@ -22,6 +24,12 @@ class EdnaPanel extends StatelessWidget {
   /// Shown at the end of the line of the [title].
   final Widget? trailing;
 
+  /// A full-width header with its own interaction and layout.
+  final Widget? header;
+
+  /// Animates size changes of the body when using a custom [header].
+  final bool animateBody;
+
   /// Whether the title can expand and collapse this panel's children.
   final bool collapsible;
 
@@ -30,9 +38,13 @@ class EdnaPanel extends StatelessWidget {
 
   final List<Widget> children;
 
+  /// Space after the panel, including when its body is collapsed.
+  static const bottomSpacing = 12.0;
+  static const _padding = EdgeInsets.fromLTRB(12, 10, 12, 12);
+
   @override
   Widget build(final BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: bottomSpacing),
     child: Material(
       color: EdnaTheme.panelBg.withValues(alpha: 0.78),
       shape: EdnaTheme.panelShape(),
@@ -40,28 +52,30 @@ class EdnaPanel extends StatelessWidget {
       // children with layers of their own, it comes apart into bands.
       borderOnForeground: false,
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        child: collapsible && title != null
-            ? ExpansionTile(
-                key: PageStorageKey(key ?? title!),
-                title: _heading(title!),
-                shape: const Border(),
-                collapsedShape: const Border(),
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(
-                  top: 4,
-                ).add(contentPadding ?? EdgeInsets.zero),
-                minTileHeight: 32,
-                initiallyExpanded: true,
-                maintainState: true,
-                expandedAlignment: Alignment.topLeft,
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                iconColor: EdnaTheme.orange,
-                collapsedIconColor: EdnaTheme.orange,
-                children: children,
-              )
-            : Column(
+      child: header != null
+          ? _withHeader(header!)
+          : collapsible && title != null
+          ? ExpansionTile(
+              key: PageStorageKey(key ?? title!),
+              title: _heading(title!),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              tilePadding: _padding.copyWith(top: 0, bottom: 0),
+              childrenPadding: _padding
+                  .copyWith(top: 4)
+                  .add(contentPadding ?? EdgeInsets.zero),
+              minTileHeight: 32,
+              initiallyExpanded: true,
+              maintainState: true,
+              expandedAlignment: Alignment.topLeft,
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              iconColor: EdnaTheme.orange,
+              collapsedIconColor: EdnaTheme.orange,
+              children: children,
+            )
+          : Padding(
+              padding: _padding,
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (title case final title?) ...[
@@ -80,9 +94,37 @@ class EdnaPanel extends StatelessWidget {
                     ...children,
                 ],
               ),
-      ),
+            ),
     ),
   );
+
+  Widget _withHeader(final Widget header) {
+    final body = children.isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: _padding
+                .copyWith(top: 4)
+                .add(contentPadding ?? EdgeInsets.zero),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        if (animateBody)
+          AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: kThemeAnimationDuration,
+            child: body,
+          )
+        else
+          body,
+      ],
+    );
+  }
 
   Widget _heading(final String title) => EdnaHeading(title, trailing: trailing);
 }

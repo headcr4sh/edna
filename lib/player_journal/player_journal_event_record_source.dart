@@ -534,6 +534,7 @@ class WebsocketPlayerJournalEventRecordSource
     (final id) => _socket == null
         ? throw Exception('No connection to the E.D.N.A. server.')
         : _socket!.add(DataRequestMessage(id, kind, params).encode()),
+    timeout: kind.requestTimeout,
   );
 
   /// Sends a request of this instance to the server, [what] naming it for the

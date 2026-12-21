@@ -188,6 +188,37 @@ void main() {
     expect(next.state.depots, hasLength(1));
   });
 
+  test(
+    'site priority and enabled state survive depot updates and a restart',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('edna_colonisation');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/colonisation.json');
+      const site = 3950995714;
+      final first = ColonisationTracker(file: file)
+        ..apply(_depot('2025-04-11T08:01:00Z'))
+        ..apply({..._depot('2025-04-11T08:01:01Z'), 'MarketID': 42});
+      expect(first.move(42, site), isTrue);
+      expect(first.setEnabled(42, false), isTrue);
+      expect(first.move(site, 99), isFalse);
+      first.apply({..._depot('2025-04-11T08:02:00Z'), 'MarketID': 42});
+      await first.saved;
+
+      final next = ColonisationTracker(file: file);
+      await next.load();
+      expect(next.state.depots.map((d) => (d.marketId, d.enabled)), [
+        (42, false),
+        (site, true),
+      ]);
+      expect(next.state.current?.marketId, site);
+      expect(next.setEnabled(42, true), isTrue);
+      expect(next.state.current?.marketId, 42);
+      expect(next.move(42, null), isTrue);
+      expect(next.state.depots.map((d) => d.marketId), [site, 42]);
+      await next.saved;
+    },
+  );
+
   test('a site removed by hand stays away when the journal is read again, '
       'and comes back with a newer word of its depot', () async {
     final dir = Directory.systemTemp.createTempSync('edna_colonisation');

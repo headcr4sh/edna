@@ -1,4 +1,5 @@
 import 'dart:async' show Completer;
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:edna/cargo/nearby_prices.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
@@ -8,6 +9,7 @@ import 'package:edna/station/station_services.dart' show MarketItem;
 import 'package:edna/status/colonisation_page.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
+import 'package:edna/widgets/stacked_bar.dart' show StackedBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -93,6 +95,11 @@ void main() {
     final steel = tester.widget<Text>(_needOf('steel'));
     expect(steel.style?.color, EdnaTheme.textHighEmphasis);
     expect(steel.style?.fontWeight, FontWeight.bold);
+    final tonnage = tester.widget<RichText>(
+      find.textContaining('4,000 t missing of 6,000 t', findRichText: true),
+    );
+    expect(tonnage.text.style?.color, EdnaTheme.textHighEmphasis);
+    expect(tonnage.text.style?.fontWeight, FontWeight.normal);
     expect(
       find.byKey(const ValueKey('colonisation-need-steel')),
       findsOneWidget,
@@ -198,6 +205,267 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Carrier › Cargo'), findsOneWidget);
+  });
+
+  testWidgets('the cargo follows the site order and skips disabled sites', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const symbol = 'powergenerators';
+    final tracker = ColonisationTracker();
+    for (final id in [1, 2, 3, 4]) {
+      tracker.apply({
+        'timestamp': '2025-04-11T08:00:00Z',
+        'event': 'Docked',
+        'MarketID': id,
+        'StarSystem': 'Sol',
+        'StationName': 'Site $id',
+      });
+      tracker.apply({
+        'timestamp': '2025-04-11T08:01:0${id}Z',
+        'event': 'ColonisationConstructionDepot',
+        'MarketID': id,
+        'ResourcesRequired': [
+          {
+            'Name': symbol,
+            'Name_Localised': 'Power Generators',
+            'RequiredAmount': 10,
+            'ProvidedAmount': 0,
+          },
+        ],
+      });
+    }
+    var ship = 10;
+    late StateSetter update;
+    await tester.pumpWidget(
+      _host(
+        StatefulBuilder(
+          builder: (_, setState) {
+            update = setState;
+            return ColonisationView(
+              state: tracker.state,
+              hold: {symbol: ship},
+              carrier: const {symbol: 14},
+              market: const [
+                MarketItem(
+                  symbol: symbol,
+                  name: 'Power Generators',
+                  buyPrice: 250,
+                  stock: 100,
+                ),
+              ],
+              onMove: (id, before) async =>
+                  setState(() => tracker.move(id, before)),
+              onEnabled: (id, enabled) async =>
+                  setState(() => tracker.setEnabled(id, enabled)),
+              nearby: (_) async => const [
+                NearbyMarket(
+                  station: 'Galileo',
+                  system: 'Sol',
+                  price: 250,
+                  distanceLy: 0,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    Finder inSite(final int id, final Finder child) => find.descendant(
+      of: find.byKey(ValueKey('colonisation-depot-$id')),
+      matching: child,
+    );
+    String summary(final int id) => tester
+        .widget<Text>(find.byKey(ValueKey('colonisation-summary-$id')))
+        .data!;
+    String toBuy(final int id) => tester
+        .widget<Text>(
+          inSite(
+            id,
+            find.byKey(const ValueKey('colonisation-tobuy-powergenerators')),
+          ),
+        )
+        .data!;
+    expect(summary(1), contains('10 of it in the hold'));
+    expect(summary(2), contains('10 on the carrier'));
+    expect(summary(3), contains('4 on the carrier'));
+    expect(toBuy(4), '10 t to buy');
+    expect(
+      find.byKey(const ValueKey('colonisation-buy-powergenerators')),
+      findsOneWidget,
+    );
+    expect(find.text('16 t needed'), findsOneWidget);
+    List<double> segments(final int id) => tester
+        .widget<StackedBar>(find.byKey(ValueKey('colonisation-bar-$id')))
+        .parts
+        .map((part) => part.$1)
+        .toList();
+    expect(segments(1), [0, 1, 0]);
+    expect(segments(2), [0, 0, 1]);
+    expect(segments(3), [0, 0, 0.4]);
+    expect(segments(4), [0, 0, 0]);
+
+    final fourthTitle = find.text('SITE 4');
+    final fourthSummary = find.byKey(const ValueKey('colonisation-summary-4'));
+    await tester.tap(fourthTitle);
+    await tester.pumpAndSettle();
+    expect(fourthSummary, findsNothing);
+
+    final title = find.text('SITE 2');
+    final start = tester.getCenter(title);
+    final gesture = await tester.startGesture(start);
+    await gesture.moveBy(const Offset(0, -22));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('colonisation-summary-2')), findsNothing);
+    final firstTitle = find.text('SITE 1');
+    final firstPosition = tester.getCenter(firstTitle);
+    final compactHeight = tester
+        .getSize(find.byKey(const ValueKey('colonisation-depot-2')))
+        .height;
+    await gesture.moveTo(firstPosition - const Offset(0, 5));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getCenter(firstTitle).dy, greaterThan(firstPosition.dy));
+    expect(
+      tester.getCenter(firstTitle).dy,
+      lessThan(firstPosition.dy + compactHeight),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(firstTitle).dy,
+      closeTo(firstPosition.dy + compactHeight, 0.1),
+    );
+    expect(tracker.state.depots.map((d) => d.marketId), [1, 2, 3, 4]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tracker.state.depots.map((d) => d.marketId), [2, 1, 3, 4]);
+    expect(summary(2), contains('10 of it in the hold'));
+    expect(summary(1), contains('10 on the carrier'));
+    expect(find.text('16 t needed'), findsOneWidget);
+    expect(fourthSummary, findsNothing);
+    await tester.tap(fourthTitle);
+    await tester.pumpAndSettle();
+    expect(fourthSummary, findsOneWidget);
+
+    Finder commodity() => inSite(2, find.text('Power Generators'));
+    final result = find.byKey(const ValueKey('nearby-Galileo'));
+    await tester.tap(commodity());
+    await tester.pumpAndSettle();
+    expect(result, findsOneWidget);
+    final checkbox = find.byKey(const ValueKey('colonisation-enabled-2'));
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(result, findsNothing);
+    final toggle = find.byKey(const ValueKey('colonisation-toggle-2'));
+    expect(tester.widget<IconButton>(toggle).onPressed, isNull);
+    expect(commodity(), findsNothing);
+    expect(summary(1), contains('10 of it in the hold'));
+    expect(summary(3), contains('10 on the carrier'));
+    expect(summary(4), contains('4 on the carrier'));
+    expect(find.text('6 t needed'), findsOneWidget);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(commodity(), findsNothing);
+
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(result, findsNothing);
+    expect(summary(2), contains('10 of it in the hold'));
+    update(() => ship = 6);
+    await tester.pumpAndSettle();
+    expect(
+      summary(2),
+      allOf(contains('6 of it in the hold'), contains('4 on the carrier')),
+    );
+    expect(summary(1), contains('10 on the carrier'));
+    expect(toBuy(3), '10 t to buy');
+    expect(find.text('20 t needed'), findsOneWidget);
+
+    update(() => ship = 26);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('colonisation-shopping')), findsNothing);
+  });
+
+  testWidgets('a site taller than the viewport can be dragged by its title', (
+    tester,
+  ) async {
+    const height = 400.0;
+    await tester.binding.setSurfaceSize(const Size(800, height));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final tall = _site().copyWith(
+      resources: [
+        for (var i = 0; i < 20; i++)
+          ConstructionResource(
+            symbol: 'commodity-$i',
+            name: 'Commodity $i',
+            required: 100,
+            provided: 0,
+          ),
+      ],
+    );
+    final other = ConstructionDepot(
+      marketId: 8,
+      station: 'Second Site',
+      updated: tall.updated,
+    );
+    final depots = ValueNotifier([tall, other]);
+    addTearDown(depots.dispose);
+    await tester.pumpWidget(
+      _host(
+        ValueListenableBuilder(
+          valueListenable: depots,
+          builder: (_, order, _) => ColonisationView(
+            state: ColonisationState(depots: order),
+            onMove: (id, before) async {
+              expect((id, before), (7, null));
+              depots.value = [other, tall];
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tallPanel = find.byKey(const ValueKey('colonisation-depot-7'));
+    expect(tester.getSize(tallPanel).height, greaterThan(height));
+    final title = find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST');
+    final dragIcon = find.descendant(
+      of: tallPanel,
+      matching: find.byIcon(Icons.drag_handle),
+    );
+    expect(
+      tester.getCenter(dragIcon).dx,
+      lessThan(tester.getTopLeft(title).dx),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(title),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(0, 32));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(tallPanel).height, lessThan(80));
+    final secondTitle = tester.getCenter(find.text('SECOND SITE'));
+    await gesture.moveTo(secondTitle + const Offset(0, 8));
+    await tester.pumpAndSettle();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(depots.value, [other, tall]);
+    expect(tester.getSize(tallPanel).height, greaterThan(height));
+
+    final cancelled = await tester.startGesture(
+      tester.getCenter(title),
+      kind: PointerDeviceKind.mouse,
+    );
+    await cancelled.moveBy(const Offset(0, 30));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(tallPanel).height, lessThan(80));
+    await cancelled.cancel();
+    await tester.pumpAndSettle();
+    expect(depots.value, [other, tall]);
+    expect(tester.getSize(tallPanel).height, greaterThan(height));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the docked market tells what to buy for the site', (
@@ -424,6 +692,8 @@ void main() {
       final WidgetTester tester,
       final Future<RavenProject?> Function() answer, {
       final int? systemAddress = 99,
+      final Future<RavenRegistration> Function(ConstructionDepot)? registration,
+      final RavenRegistrationSubmit? register,
     }) async {
       await tester.binding.setSurfaceSize(const Size(800, 1400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -438,6 +708,8 @@ void main() {
               asked.add(d);
               return answer();
             },
+            ravenRegistration: registration ?? fetchRavenRegistration,
+            ravenRegister: register ?? registerRavenProject,
           ),
         ),
       );
@@ -472,13 +744,60 @@ void main() {
       },
     );
 
-    testWidgets('no project there shows nothing', (tester) async {
+    testWidgets('an unregistered site offers registration', (tester) async {
       await show(tester, () async => null);
       expect(
         find.byKey(const ValueKey('raven-open')).hitTestable(),
         findsNothing,
       );
+      expect(
+        find.byKey(const ValueKey('raven-register')).hitTestable(),
+        findsOneWidget,
+      );
     });
+
+    testWidgets(
+      'registers a selected plan and replaces the button with a link',
+      (tester) async {
+        var attempts = 0;
+        await show(
+          tester,
+          () async => null,
+          registration: (_) async => const RavenRegistration(
+            canCreate: true,
+            types: {'no_truss': 'Coriolis Starport'},
+            plans: {'planned': 'Orbital port · Coriolis Starport'},
+          ),
+          register: (depot, {required buildName, buildType, planId}) async {
+            attempts++;
+            expect(depot.marketId, 7);
+            expect(buildName, 'Founders Rest');
+            expect(buildType, isNull);
+            expect(planId, 'planned');
+            return project;
+          },
+        );
+        final register = find
+            .byKey(const ValueKey('raven-register'))
+            .hitTestable();
+        await tester.tap(register);
+        await tester.pumpAndSettle();
+        expect(attempts, 0);
+        await tester.tap(find.text('New project'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Orbital port · Coriolis Starport').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Register'));
+        await tester.pumpAndSettle();
+        expect(attempts, 1);
+        expect(register, findsNothing);
+        expect(
+          find.byKey(const ValueKey('raven-open')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('an unavailable project leaves the construction data visible', (
       tester,
@@ -508,7 +827,7 @@ void main() {
     });
   });
 
-  testWidgets('multiple sites get their own panels under one page title', (
+  testWidgets('site panels collapse independently under the Colonies title', (
     tester,
   ) async {
     final first = _site(systemAddress: 99);
@@ -524,11 +843,11 @@ void main() {
     final previous = session.colonisation;
     addTearDown(() => session.colonisation = previous);
     session.colonisation = ColonisationState(depots: [first]);
-    expect(appBarText('colonisation'), 'Colonisation');
+    expect(appBarText('colonisation'), 'Colonies');
     final state = session.colonisation = ColonisationState(
       depots: [first, other],
     );
-    expect(appBarText('colonisation'), 'Colonisation');
+    expect(appBarText('colonisation'), 'Colonies');
 
     await tester.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -536,6 +855,7 @@ void main() {
       _host(
         ColonisationView(
           state: state,
+          onRemove: (_) async {},
           ravenProject: (depot) async =>
               depot.marketId == 7 ? const RavenProject(buildId: 'b-42') : null,
         ),
@@ -548,6 +868,36 @@ void main() {
     expect(find.descendant(of: firstPanel, matching: link), findsOneWidget);
     expect(find.descendant(of: otherPanel, matching: link), findsNothing);
     expect(find.text('SECOND SITE'), findsOneWidget);
+
+    final title = find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST');
+    final firstHeader = find.ancestor(
+      of: title,
+      matching: find.byType(ListTile),
+    );
+    final toggle = find.byKey(const ValueKey('colonisation-toggle-7'));
+    final firstSummary = find.byKey(const ValueKey('colonisation-summary-7'));
+    final otherSummary = find.byKey(const ValueKey('colonisation-summary-8'));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(firstSummary, findsNothing);
+    expect(otherSummary, findsOneWidget);
+    expect(find.byKey(const ValueKey('colonisation-remove-7')), findsOneWidget);
+
+    final surface = find
+        .descendant(of: firstPanel, matching: find.byType(Material))
+        .first;
+    final hitArea = find
+        .descendant(of: firstHeader, matching: find.byType(InkWell))
+        .first;
+    final panelRect = tester.getRect(surface);
+    expect(tester.getRect(hitArea), panelRect);
+    expect(tester.getTopLeft(title).dx, panelRect.left + 12);
+
+    await tester.tapAt(panelRect.centerLeft + const Offset(1, 0));
+    await tester.pumpAndSettle();
+    expect(firstSummary, findsOneWidget);
+    expect(otherSummary, findsOneWidget);
+    expect(find.descendant(of: firstPanel, matching: link), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -333,7 +333,7 @@ class WebClientConnection extends ChangeNotifier
   ) => _data.request((final id) {
     if (!isConnected) throw Exception(tr('No connection to the server.'));
     _channel!.sink.add(DataRequestMessage(id, kind, params).encode());
-  });
+  }, timeout: kind.requestTimeout);
 
   @override
   Future<void> send(final GameAction action) =>

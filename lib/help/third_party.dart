@@ -434,7 +434,7 @@ const List<ThirdPartyCredit> dataServices = [
   // The projects of construction sites, on the colonisation page, see
   // doc/ravencolonial.md.
   ThirdPartyCredit(
-    name: 'Raven Colonial (colonisation projects)',
+    name: 'Raven Colonial (construction projects and build type catalogue)',
     author: 'njthomson and the commanders who plan there',
     license: 'API',
     url: 'https://ravencolonial.com',

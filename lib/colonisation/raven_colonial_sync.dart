@@ -5,7 +5,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/colonisation/colonisation_tracker.dart'
-    show commoditySymbol;
+    show ConstructionDepot, commoditySymbol;
 import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/commander_match.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
@@ -21,6 +21,12 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, debugPrint;
 import 'package:http/http.dart' as http;
 
 typedef _Site = ({int system, int market});
+typedef _RegistrationAccount = ({
+  String commander,
+  String key,
+  bool Function() allowed,
+});
+typedef _RegistrationPlan = ({String id, String label, String type, int? body});
 typedef _Update = ({
   _Site site,
   String commander,
@@ -50,6 +56,7 @@ final class RavenColonialSync extends ChangeNotifier {
   StreamSubscription<PlayerJournalEventRecord>? _journal;
   Timer? _timer;
   bool _sending = false;
+  bool _registering = false;
   int _generation = 0;
   int? _system;
   _Site? _docked;
@@ -82,6 +89,255 @@ final class RavenColonialSync extends ChangeNotifier {
     return sameCommander(checked.commander, _commander)
         ? CommanderMatch.match
         : CommanderMatch.mismatch;
+  }
+
+  /// Looks up a depot and the currently available Raven plans for its system.
+  Future<RavenRegistration> registrationOptions(
+    final ConstructionDepot depot,
+    final Future<RavenBuildTypes> Function() buildTypes,
+  ) async {
+    final account = await _registrationAccount();
+    final site = _registrationSite(depot);
+    final existing = await _existingRegistration(site, account.allowed);
+    if (existing != null) return RavenRegistration(project: existing);
+    final types = await buildTypes();
+    final (architect, plans) = await _registrationPlans(site, account, types);
+    return RavenRegistration(
+      canCreate: _canCreate(architect, account.commander),
+      types: {for (final entry in types.entries) entry.key: entry.value.name},
+      plans: {for (final plan in plans) plan.id: plan.label},
+    );
+  }
+
+  /// Registers a locally tracked depot under the verified journal commander.
+  /// Every attempt rechecks Raven before issuing a write.
+  Future<RavenProject> register(
+    final ConstructionDepot? Function() trackedDepot,
+    final Future<RavenBuildTypes> Function() buildTypes, {
+    required final String buildName,
+    final String? buildType,
+    final String? planId,
+  }) async {
+    if (_registering) throw const RavenRegistrationException('busy');
+    _registering = true;
+    try {
+      final site = _registrationSite(trackedDepot());
+      final account = await _registrationAccount();
+      bool allowed() {
+        if (!account.allowed()) return false;
+        final depot = trackedDepot();
+        return depot != null &&
+            depot.active &&
+            depot.systemAddress == site.system &&
+            depot.marketId == site.market;
+      }
+
+      final types = await buildTypes();
+      final (architect, plans) = await _registrationPlans(site, account, types);
+      final existing = await _existingRegistration(site, allowed);
+      if (existing != null) return existing;
+      final plan = plans.where((plan) => plan.id == planId).firstOrNull;
+      if (planId != null && plan == null) {
+        throw const RavenRegistrationException('planUnavailable');
+      }
+      if (plan == null && !_canCreate(architect, account.commander)) {
+        throw const RavenRegistrationException('architectRequired');
+      }
+      final type = plan?.type ?? buildType;
+      if (type == null || (plan == null && !types.containsKey(type))) {
+        throw const RavenRegistrationException('buildTypeRequired');
+      }
+      final name = buildName.trim();
+      if (name.isEmpty) throw const RavenRegistrationException('nameRequired');
+
+      final depot = trackedDepot();
+      if (!allowed() || depot == null) throw const _SyncStopped();
+      final response = await _request(
+        'PUT',
+        ['api', 'project'],
+        allowed,
+        key: account.key,
+        body: {
+          'marketId': site.market,
+          'systemAddress': site.system,
+          'systemName': ?depot.system,
+          'buildName': name,
+          'buildType': type,
+          'architectName': account.commander,
+          'systemSiteId': ?plan?.id,
+          'bodyNum': ?plan?.body,
+          if (depot.resources.isNotEmpty) ...{
+            'commodities': {
+              for (final r in depot.resources) r.symbol: r.remaining,
+            },
+            'maxNeed': depot.required,
+          },
+        },
+      );
+      _checkWrite(response);
+      final project = RavenProject.tryFromJson(jsonDecode(response.body));
+      if (project == null) {
+        throw const FormatException('Missing Raven project ID');
+      }
+      _projects.remove(site);
+      return project;
+    } finally {
+      _registering = false;
+    }
+  }
+
+  _Site _registrationSite(final ConstructionDepot? depot) {
+    final system = depot?.systemAddress;
+    if (depot == null ||
+        !depot.active ||
+        system == null ||
+        system <= 0 ||
+        depot.marketId <= 0) {
+      throw const RavenRegistrationException('depotUnavailable');
+    }
+    return (system: system, market: depot.marketId);
+  }
+
+  Future<_RegistrationAccount> _registrationAccount() async {
+    final key = _settings.ravenApiKey;
+    if (key == null) throw const RavenRegistrationException('apiKeyRequired');
+    final commander = _commander;
+    final generation = _generation;
+    bool allowed() =>
+        _journal != null &&
+        generation == _generation &&
+        ExternalAccess.allowed &&
+        _live &&
+        !_crew.active &&
+        _settings.ravenApiKey == key &&
+        sameCommander(_commander, commander);
+    if (commander == null || commander.isEmpty || !allowed()) {
+      throw const RavenRegistrationException('liveCommanderRequired');
+    }
+    if (!await _verify(key, commander, allowed)) {
+      throw const RavenRegistrationException('commanderMismatch');
+    }
+    return (commander: commander, key: key, allowed: allowed);
+  }
+
+  static bool _canCreate(final String? architect, final String commander) =>
+      architect == null || sameCommander(architect, commander);
+
+  Future<(String?, List<_RegistrationPlan>)> _registrationPlans(
+    final _Site site,
+    final _RegistrationAccount account,
+    final RavenBuildTypes types,
+  ) async {
+    final root = ['api', 'v2', 'system', '${site.system}'];
+    final architectResponse = await _request('GET', [
+      ...root,
+      'architect',
+    ], account.allowed);
+    final rawArchitect = _registrationJson(architectResponse, text: true);
+    if (rawArchitect != null && rawArchitect is! String) {
+      throw const FormatException('Invalid Raven architect');
+    }
+    final name = (rawArchitect as String?)
+        ?.trim()
+        .replaceAll(RegExp(r'^"|"$'), '')
+        .trim();
+    final architect = name == null || name.isEmpty ? null : name;
+    final canCreate = _canCreate(architect, account.commander);
+    final sitesResponse = await _request('GET', [
+      ...root,
+      'sites',
+    ], account.allowed);
+    final sites = _registrationJson(sitesResponse);
+    if (sites != null && sites is! List) {
+      throw const FormatException('Invalid Raven site list');
+    }
+    final plans = <_RegistrationPlan>[];
+    for (final row in (sites as List? ?? const [])) {
+      if (row
+          case {
+            'id': final String id,
+            'name': final String name,
+            'status': 'plan',
+            'buildType': final String type,
+          }
+          when id.isNotEmpty &&
+              type.isNotEmpty &&
+              (row['buildId'] == null || row['buildId'] == '')) {
+        final market = _ravenInt(row['marketId']);
+        if (market != null && market > 0 && market != site.market) continue;
+        final layout = type.toLowerCase();
+        final build =
+            types[layout] ??
+            types.values
+                .where(
+                  (item) =>
+                      item.layouts.contains(layout) ||
+                      item.layouts.contains(layout.replaceAll('_', ' ')),
+                )
+                .firstOrNull;
+        if (!canCreate && build?.orbital != true) continue;
+        plans.add((
+          id: id,
+          label: '$name · ${build?.name ?? type}',
+          type: type,
+          body: _ravenInt(row['bodyNum']),
+        ));
+      }
+    }
+    return (architect, plans);
+  }
+
+  static int? _ravenInt(final Object? value) =>
+      value is int ? value : int.tryParse('$value');
+
+  static Object? _registrationJson(
+    final http.Response response, {
+    final bool text = false,
+  }) {
+    if (response.statusCode == 404 || response.statusCode == 204) return null;
+    if (response.statusCode != 200) {
+      throw http.ClientException(
+        'Raven Colonial lookup failed (${response.statusCode})',
+      );
+    }
+    final body = response.body.trim();
+    if (text && body.isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      if (text &&
+          (response.headers['content-type'] ?? '').startsWith('text/plain')) {
+        return body;
+      }
+      rethrow;
+    }
+  }
+
+  Future<RavenProject?> _existingRegistration(
+    final _Site site,
+    final bool Function() allowed,
+  ) async {
+    final response = await _lookupProject(site, allowed);
+    if (response.statusCode == 404) {
+      // Raven may return a completed project with the not-found status.
+      final Object? body;
+      try {
+        body = jsonDecode(response.body);
+      } on FormatException {
+        return null;
+      }
+      final project = RavenProject.tryFromJson(body);
+      if (project != null) return project;
+      if (body case {'complete': true} || {'status': 'complete'}) {
+        throw const RavenRegistrationException('projectComplete');
+      }
+      return null;
+    }
+    final project = RavenProject.tryFromJson(_registrationJson(response));
+    if (project == null) {
+      throw const FormatException('Missing Raven project ID');
+    }
+    return project;
   }
 
   void listenTo(final PlayerJournalEventRecordSource source) {
@@ -452,12 +708,7 @@ final class RavenColonialSync extends ChangeNotifier {
         (!fresh || cached.data == null)) {
       return cached.data;
     }
-    final response = await _request('GET', [
-      'api',
-      'System',
-      '${site.system}',
-      '${site.market}',
-    ], allowed);
+    final response = await _lookupProject(site, allowed);
     if (response.statusCode != 200 && response.statusCode != 404) {
       throw http.ClientException(
         'Raven Colonial project lookup failed (${response.statusCode})',
@@ -474,6 +725,16 @@ final class RavenColonialSync extends ChangeNotifier {
     }
     return project;
   }
+
+  Future<http.Response> _lookupProject(
+    final _Site site,
+    final bool Function() allowed,
+  ) => _request('GET', [
+    'api',
+    'System',
+    '${site.system}',
+    '${site.market}',
+  ], allowed);
 
   Future<http.Response> _request(
     final String method,

@@ -9,8 +9,20 @@ import 'dart:ui' show Locale;
 import 'package:edna/carrier/carrier_data_stub.dart'
     if (dart.library.io) 'package:edna/carrier/carrier_data_io.dart';
 import 'package:edna/colonisation/raven_colonial.dart'
-    show ravenColonialApiHost, ravenColonialLimiter, ravenProjectFields;
+    show
+        RavenBuildTypes,
+        RavenRegistrationException,
+        ravenBuildTypesUrl,
+        ravenColonialApiHost,
+        ravenColonialLimiter,
+        ravenProjectFields,
+        rememberRavenProject;
+import 'package:edna/colonisation/colonisation_tracker.dart'
+    show ConstructionDepot;
+import 'package:edna/colonisation/raven_colonial_sync.dart'
+    show RavenColonialSync;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/edastro/edastro.dart'
     as edastro
     show edastroHost, edastroLimiter, edastroPoiFields;
@@ -28,6 +40,7 @@ import 'package:edna/inara/inara_commander.dart' show fetchInaraCommander;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:edna/network/rate_limiter.dart';
 import 'package:edna/network/response_cache.dart' show Refused, failureOf;
@@ -251,7 +264,10 @@ class DirectFetchers {
       DataKind.systemScans ||
       DataKind.carrierHistory => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
-      DataKind.ravenProject => 'Raven Colonial',
+      DataKind.ravenProject ||
+      DataKind.ravenBuildTypes ||
+      DataKind.ravenRegistration ||
+      DataKind.ravenRegister => 'Raven Colonial',
       DataKind.edcasTick => 'EDCAS',
       DataKind.edastroSystem => 'EDAstro',
       DataKind.inaraCommander => 'Inara',
@@ -386,6 +402,33 @@ class DirectFetchers {
         );
       case DataKind.ravenProject:
         return _ravenProject(params);
+      case DataKind.ravenBuildTypes:
+        final rows = await _get(
+          Uri.parse(ravenBuildTypesUrl),
+          const Duration(seconds: 15),
+        );
+        if (rows is! List) {
+          throw const FormatException('Invalid Raven build types');
+        }
+        return {
+          for (final row in rows)
+            if (row case {
+              'buildType': final String id,
+              'displayName': final String name,
+              'location': final String location,
+            })
+              id: {
+                'name': name,
+                'orbital': location == 'orbital',
+                'layouts': switch (row['layouts']) {
+                  final List<Object?> layouts =>
+                    layouts.whereType<String>().toList(),
+                  _ => const <String>[],
+                },
+              },
+        };
+      case DataKind.ravenRegistration || DataKind.ravenRegister:
+        return _ravenRegistration(kind, params);
       case DataKind.edcasTick:
         return _edcasTick(params);
       case DataKind.edastroSystem:
@@ -409,6 +452,71 @@ class DirectFetchers {
       case DataKind.carrierHistory:
         return readCarrierHistory(params);
     }
+  }
+
+  Future<Object?> _ravenRegistration(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) async {
+    final market = params['marketId'];
+    ConstructionDepot? trackedDepot() => SessionStorage()
+        .colonisationTracker
+        .state
+        .depots
+        .where((d) => d.marketId == market && d.active)
+        .firstOrNull;
+
+    try {
+      final depot = trackedDepot();
+      if (depot == null) {
+        throw const RavenRegistrationException('depotUnavailable');
+      }
+      final sync = RavenColonialSync.instance;
+      if (kind == DataKind.ravenRegistration) {
+        final options = await sync.registrationOptions(depot, _ravenBuildTypes);
+        if (options.project case final project?) {
+          await rememberRavenProject(depot, project);
+        }
+        return options.toJson();
+      }
+      final project = await sync.register(
+        trackedDepot,
+        _ravenBuildTypes,
+        buildName: params['buildName'] as String? ?? '',
+        buildType: params['buildType'] as String?,
+        planId: params['planId'] as String?,
+      );
+      await rememberRavenProject(depot, project);
+      return project.toJson();
+    } on RavenRegistrationException catch (error) {
+      return {'error': error.reason};
+    }
+  }
+
+  Future<RavenBuildTypes> _ravenBuildTypes() async {
+    final data = await RemoteData.instance.get(DataKind.ravenBuildTypes, {});
+    if (data is! Map || data.isEmpty) {
+      throw const FormatException('No Raven build types');
+    }
+    return {
+      for (final entry in data.entries)
+        if ((entry.key, entry.value) case (
+          final String id,
+          {
+            'name': final String name,
+            'orbital': final bool orbital,
+            'layouts': final List<Object?> layouts,
+          },
+        ))
+          id: (
+            name: name,
+            orbital: orbital,
+            layouts: layouts
+                .whereType<String>()
+                .map((s) => s.toLowerCase())
+                .toSet(),
+          ),
+    };
   }
 
   /// The project at a construction site, `null` if Raven Colonial tracks

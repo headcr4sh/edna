@@ -47,6 +47,7 @@ Duration dataTtl(
   DataKind.frontierNews => const Duration(hours: 1),
   // Commanders deliver all day long; Raven Colonial counts as they go.
   DataKind.ravenProject => const Duration(minutes: 5),
+  DataKind.ravenBuildTypes => const Duration(days: 1),
   // Systems tick once or twice a day; the estimate moves after a tick.
   DataKind.edcasTick => const Duration(minutes: 30),
   // Commanders report organisms and codex finds over weeks; the catalog
@@ -58,6 +59,8 @@ Duration dataTtl(
   DataKind.carrierRefresh ||
   DataKind.carrierRefreshStatus ||
   DataKind.carrierHistory ||
+  DataKind.ravenRegistration ||
+  DataKind.ravenRegister ||
   DataKind.logs ||
   DataKind.galaxyStars ||
   DataKind.systemScans => Duration.zero,
@@ -133,13 +136,27 @@ class RemoteData {
         kind == DataKind.carrierHistory) {
       return _fetch(kind, params);
     }
-    final within = scope?.call(kind, params);
-    final key =
-        '${kind.name}:${jsonEncode(params)}${within == null ? '' : ':$within'}';
+    final key = _key(kind, params);
     return _inFlight[key] ??= _get(key, kind, params).whenComplete(() {
       // Not `=>`: the removed future would be waited for - by itself.
       _inFlight.remove(key);
     });
+  }
+
+  String _key(final DataKind kind, final Map<String, Object?> params) {
+    final within = scope?.call(kind, params);
+    return '${kind.name}:${jsonEncode(params)}${within == null ? '' : ':$within'}';
+  }
+
+  /// Caches an answer returned by a successful update under its lookup key.
+  Future<void> remember(
+    final DataKind kind,
+    final Map<String, Object?> params,
+    final Object? value,
+  ) async {
+    final key = _key(kind, params);
+    await _inFlight[key]?.then<void>((_) {}, onError: (Object _) {});
+    await _write(key, value);
   }
 
   Future<Object?> _get(

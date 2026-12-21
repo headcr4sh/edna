@@ -2,6 +2,9 @@ import 'dart:async' show StreamController;
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/colonisation/colonisation_tracker.dart'
+    show ConstructionDepot, ConstructionResource;
+import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/colonisation/raven_colonial_sync.dart';
 import 'package:edna/commander_match.dart';
 import 'package:edna/network/external_access.dart';
@@ -105,6 +108,30 @@ void main() {
   var contributionStatus = 200;
   var projectStatus = 200;
   var rejectOnce = false;
+  var architect = '';
+  var plans = <Map<String, Object?>>[];
+  final depot = ConstructionDepot(
+    marketId: 42,
+    systemAddress: 10477373803,
+    system: 'Sol',
+    updated: DateTime.utc(2026, 12, 20),
+    resources: const [
+      ConstructionResource(
+        symbol: 'steel',
+        name: 'Steel',
+        required: 20,
+        provided: 8,
+      ),
+    ],
+  );
+  Future<RavenBuildTypes> types() async => {
+    'no_truss': (
+      name: 'Coriolis Starport',
+      orbital: true,
+      layouts: {'dual truss'},
+    ),
+    'zeus': (name: 'Surface Port', orbital: false, layouts: {}),
+  };
 
   setUp(() async {
     external = (
@@ -120,6 +147,8 @@ void main() {
     contributionStatus = 200;
     projectStatus = 200;
     rejectOnce = false;
+    architect = 'Jameson';
+    plans = [];
     requests = [];
     journal = _Journal();
     sync = RavenColonialSync(
@@ -137,9 +166,27 @@ void main() {
         if (path == '/api/System/10477373803/42') {
           expect(req.headers['rcc-key'], isNull);
           return http.Response(
-            jsonEncode({'buildId': 'build-42', 'eTag': 'version-a'}),
+            projectStatus == 404
+                ? '{"detail":"No active project"}'
+                : '{"buildId":"build-42","eTag":"version-a"}',
             projectStatus,
           );
+        }
+        if (path == '/api/v2/system/10477373803/architect') {
+          expect(req.headers['rcc-key'], isNull);
+          return http.Response(
+            architect,
+            200,
+            headers: {'content-type': 'text/plain'},
+          );
+        }
+        if (path == '/api/v2/system/10477373803/sites') {
+          expect(req.headers['rcc-key'], isNull);
+          return http.Response(jsonEncode(plans), 200);
+        }
+        if (req.method == 'PUT' && path == '/api/project') {
+          expect(req.headers['rcc-key'], 'raven-private');
+          return http.Response(jsonEncode({'buildId': 'created-42'}), 200);
         }
         if (req.method == 'PATCH' && path == '/api/project/build-42') {
           return http.Response('{}', 200);
@@ -164,6 +211,126 @@ void main() {
     await journal.records.close();
     ExternalAccess.allowed = external.allowed;
     ExternalAccess.disabled = external.disabled;
+  });
+
+  test('registers a depot once with the current remaining amounts', () async {
+    projectStatus = 404;
+    settings.ravenSync = false;
+    await Future<void>.delayed(Duration.zero);
+    final options = await sync.registrationOptions(depot, types);
+    expect(options.canCreate, isTrue);
+    expect(options.project, isNull);
+    expect(options.types, containsPair('no_truss', 'Coriolis Starport'));
+    Future<RavenProject> register() => sync.register(
+      () => depot,
+      types,
+      buildName: 'Founders Rest',
+      buildType: 'no_truss',
+    );
+    final pending = register();
+    await expectLater(
+      register(),
+      throwsA(
+        isA<RavenRegistrationException>().having(
+          (e) => e.reason,
+          'reason',
+          'busy',
+        ),
+      ),
+    );
+    expect((await pending).buildId, 'created-42');
+    final request = requests.singleWhere((r) => r.method == 'PUT');
+    expect(jsonDecode(request.body), {
+      'marketId': 42,
+      'systemAddress': 10477373803,
+      'systemName': 'Sol',
+      'buildName': 'Founders Rest',
+      'buildType': 'no_truss',
+      'architectName': 'Jameson',
+      'commodities': {'steel': 12},
+      'maxNeed': 20,
+    });
+    expect(
+      requests[requests.indexOf(request) - 1].url.path,
+      '/api/System/10477373803/42',
+    );
+  });
+
+  test(
+    'links an eligible orbital plan with its canonical type and body',
+    () async {
+      projectStatus = 404;
+      architect = 'Another Commander';
+      plans = [
+        {
+          'id': 'planned',
+          'name': 'Orbital port',
+          'status': 'plan',
+          'bodyNum': '3',
+          'buildType': 'dual_truss',
+        },
+        {
+          'id': 'surface',
+          'name': 'Surface port',
+          'status': 'plan',
+          'buildType': 'zeus',
+        },
+      ];
+      final options = await sync.registrationOptions(depot, types);
+      expect(options.canCreate, isFalse);
+      expect(options.plans.keys, ['planned']);
+      expect(
+        (await sync.register(
+          () => depot,
+          types,
+          buildName: 'Founders Rest',
+          buildType: 'zeus',
+          planId: 'planned',
+        )).buildId,
+        'created-42',
+      );
+      final body = jsonDecode(
+        requests.singleWhere((r) => r.method == 'PUT').body,
+      );
+      expect(body['systemSiteId'], 'planned');
+      expect(body['architectName'], 'Jameson');
+      expect(body['buildType'], 'dual_truss');
+      expect(body['bodyNum'], 3);
+    },
+  );
+
+  test('uses the project that appeared after opening the dialog', () async {
+    projectStatus = 404;
+    expect((await sync.registrationOptions(depot, types)).project, isNull);
+    projectStatus = 200;
+    final existing = await sync.register(
+      () => depot,
+      types,
+      buildName: 'Founders Rest',
+      buildType: 'no_truss',
+    );
+    expect(existing.buildId, 'build-42');
+    expect(requests.where((r) => r.method != 'GET'), isEmpty);
+  });
+
+  test('a different account cannot register the depot', () async {
+    account = 'Another Commander';
+    await expectLater(
+      sync.register(
+        () => depot,
+        types,
+        buildName: 'Founders Rest',
+        buildType: 'no_truss',
+      ),
+      throwsA(
+        isA<RavenRegistrationException>().having(
+          (e) => e.reason,
+          'reason',
+          'commanderMismatch',
+        ),
+      ),
+    );
+    expect(requests.map((r) => r.url.path), ['/api/cmdr/']);
   });
 
   test(

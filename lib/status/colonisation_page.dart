@@ -6,6 +6,7 @@ import 'package:edna/codex/codex_detail_page.dart' show padSize;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
+import 'package:edna/colonisation/raven_registration_dialog.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/frontier/capi_model.dart' show shipTypeName;
 import 'package:edna/l10n/numbers.dart';
@@ -14,9 +15,16 @@ import 'package:edna/network/service_health.dart' show ExternalService;
 import 'package:edna/station/station_services.dart' show MarketItem;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/stacked_bar.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
+
+typedef _AssignedCargo = ({int aboard, int onCarrier});
+typedef _SiteCargo = Map<String, _AssignedCargo>;
+typedef _ShoppingLine = ({String name, MarketItem offer, int need});
+typedef _SiteDrop = ({int marketId, bool after});
 
 TextStyle _mainText(final BuildContext context) =>
     (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
@@ -66,6 +74,14 @@ class ColonisationPage extends StatelessWidget {
               ColonisationOp.remove,
               {'marketId': id},
             ),
+            onMove: (id, before) => ColonisationCommands.instance.run(
+              ColonisationOp.move,
+              {'marketId': id, 'beforeMarketId': ?before},
+            ),
+            onEnabled: (id, enabled) => ColonisationCommands.instance.run(
+              ColonisationOp.setEnabled,
+              {'marketId': id, 'enabled': enabled},
+            ),
           );
         },
       ),
@@ -73,7 +89,7 @@ class ColonisationPage extends StatelessWidget {
   }
 }
 
-class ColonisationView extends StatelessWidget {
+class ColonisationView extends StatefulWidget {
   const ColonisationView({
     super.key,
     required this.state,
@@ -86,15 +102,20 @@ class ColonisationView extends StatelessWidget {
     this.market = const [],
     this.marketStation,
     this.onRemove,
+    this.onMove,
+    this.onEnabled,
     this.nearby,
     this.ravenProject,
+    this.ravenRegistration = fetchRavenRegistration,
+    this.ravenRegister = registerRavenProject,
   });
-
-  static const _contentPadding = EdgeInsetsDirectional.only(start: 10);
 
   /// Asks Raven Colonial for the project at a site; [fetchRavenProject] if
   /// not given.
   final Future<RavenProject?> Function(ConstructionDepot depot)? ravenProject;
+
+  final Future<RavenRegistration> Function(ConstructionDepot) ravenRegistration;
+  final RavenRegistrationSubmit ravenRegister;
 
   final ColonisationState state;
 
@@ -128,41 +149,266 @@ class ColonisationView extends StatelessWidget {
   /// Removes the site of a market by hand; `null` offers no removing.
   final Future<void> Function(int marketId)? onRemove;
 
+  final Future<void> Function(int marketId, int? beforeMarketId)? onMove;
+  final Future<void> Function(int marketId, bool enabled)? onEnabled;
+
+  @override
+  State<ColonisationView> createState() => _ColonisationViewState();
+}
+
+class _ColonisationViewState extends State<ColonisationView> {
+  static const _contentPadding = EdgeInsetsDirectional.only(start: 10);
+  static const _noCargo = (aboard: 0, onCarrier: 0);
+  final _headers = <int, GlobalKey>{};
+  final _slots = <int, GlobalKey>{};
+  final _localStorage = PageStorageBucket();
+  int? _dragged;
+  double _draggedHeight = 0;
+  double _feedbackWidth = 0;
+  Offset _feedbackAnchor = Offset.zero;
+  EdgeDraggingAutoScroller? _scroller;
+  Offset? _pointer;
+  _SiteDrop? _drop;
+
+  PageStorageBucket _storage(final BuildContext context) =>
+      PageStorage.maybeOf(context) ?? _localStorage;
+
   @override
   Widget build(final BuildContext context) {
+    final state = widget.state;
     final claim = state.claim;
-    return ListView(
-      key: const PageStorageKey('colonisation'),
-      padding: const EdgeInsets.all(12),
-      children: [
-        if (state.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              tr(
-                'No colonisation yet. Claim a system at a System Colonisation '
-                'Ship, or dock at a construction site and open its depot: '
-                'what it still needs shows here.',
-              ),
-              key: const ValueKey('colonisation-empty'),
-              textAlign: TextAlign.center,
+    final depots = state.depots;
+    final cargo = _allocateCargo();
+    final shopping = _shopping(cargo);
+    final from = depots.indexWhere((d) => d.marketId == _dragged);
+    final to = _dropIndex(depots, from, _drop);
+    final storage = _storage(context);
+    final marketIds = depots.map((depot) => depot.marketId).toSet();
+    _headers.removeWhere((id, _) => !marketIds.contains(id));
+    _slots.removeWhere((id, _) => !marketIds.contains(id));
+    for (final depot in depots) {
+      if (!depot.enabled) {
+        storage.writeState(
+          context,
+          false,
+          identifier: _panelStorageId(depot.marketId),
+        );
+        storage.writeState(
+          context,
+          null,
+          identifier: _marketStorageId(depot.marketId),
+        );
+      }
+    }
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (details) =>
+          widget.onMove != null && marketIds.contains(details.data),
+      onMove: (details) => _dragMoved(details.offset),
+      onLeave: (_) => _dragLeft(),
+      onAcceptWithDetails: (details) =>
+          _acceptDrop(details.data, details.offset.dy),
+      builder: (context, _, _) => CustomScrollView(
+        key: const PageStorageKey('colonisation'),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            sliver: SliverList.list(
+              children: [
+                if (state.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      tr(
+                        'No colonisation yet. Claim a system at a System Colonisation '
+                        'Ship, or dock at a construction site and open its depot: '
+                        'what it still needs shows here.',
+                      ),
+                      key: const ValueKey('colonisation-empty'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                if (widget.carrierUncounted && cargo.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                    child: Text(
+                      tr(
+                        'Open Carrier › Cargo to check your carrier inventory.',
+                      ),
+                      key: const ValueKey('colonisation-carrier-uncounted'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                if (claim != null) _claim(context, claim),
+                if (shopping.isNotEmpty) _shoppingList(context, shopping),
+              ],
             ),
           ),
-        if (carrierUncounted && state.depots.any((d) => d.active))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-            child: Text(
-              tr('Open Carrier › Cargo to check your carrier inventory.'),
-              key: const ValueKey('colonisation-carrier-uncounted'),
-              style: Theme.of(context).textTheme.bodySmall,
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            sliver: SliverList.builder(
+              itemCount: depots.length,
+              findChildIndexCallback: (key) {
+                final index = depots.indexWhere((d) => _depotKey(d) == key);
+                return index < 0 ? null : index;
+              },
+              itemBuilder: (context, index) {
+                final depot = depots[index];
+                return _depot(
+                  context,
+                  depot,
+                  cargo[depot.marketId] ?? const {},
+                  shift: from < index && index <= to
+                      ? -_draggedHeight
+                      : to <= index && index < from
+                      ? _draggedHeight
+                      : 0,
+                );
+              },
             ),
           ),
-        if (claim != null) _claim(context, claim),
-        if (_shopping() case final list when list.isNotEmpty)
-          _shoppingList(context, list),
-        for (final depot in state.depots) _depot(context, depot),
-      ],
+        ],
+      ),
     );
+  }
+
+  static ValueKey<String> _depotKey(final ConstructionDepot depot) =>
+      ValueKey('colonisation-depot-${depot.marketId}');
+
+  static (String, int) _panelStorageId(final int id) =>
+      ('colonisation-panel', id);
+
+  Offset _anchorFeedback(final int id, final Offset position) {
+    if (_dragged != null) return Offset.zero;
+    final header =
+        _headers[id]!.currentContext!.findRenderObject()! as RenderBox;
+    _feedbackWidth = header.size.width;
+    _feedbackAnchor = position - header.localToGlobal(Offset.zero);
+    _draggedHeight = header.size.height + EdnaPanel.bottomSpacing;
+    // Drop targets and autoscrolling use the pointer rather than the preview.
+    return Offset.zero;
+  }
+
+  void _startDrag(final BuildContext context, final int id) {
+    if (_dragged != null) return;
+    _scroller = EdgeDraggingAutoScroller(
+      Scrollable.of(context),
+      velocityScalar: 50,
+      onScrollViewScrolled: () {
+        if (_pointer case final position? when mounted) {
+          _showDropAt(position.dy);
+        }
+      },
+    );
+    setState(() => _dragged = id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pointer case final position? when mounted && _dragged == id) {
+        _showDropAt(position.dy);
+      }
+    });
+  }
+
+  void _dragMoved(final Offset position) {
+    final scroller = _scroller;
+    if (scroller == null) return;
+    _pointer = position;
+    _showDropAt(position.dy);
+    final height = scroller.scrollable.context.size!.height
+        .clamp(0.0, 48.0)
+        .toDouble();
+    // Scroll using the pointer near the edge. A depot can be taller than
+    // the whole viewport and is never part of the scroll target rectangle.
+    scroller.startAutoScrollIfNecessary(
+      Rect.fromCenter(center: position, width: 0, height: height),
+    );
+  }
+
+  void _showDropAt(final double y) {
+    final target = _dropAt(y);
+    if (_drop != target) setState(() => _drop = target);
+  }
+
+  _SiteDrop? _dropAt(final double y) {
+    _SiteDrop? last;
+    for (final d in widget.state.depots) {
+      if (d.marketId == _dragged) continue;
+      // The unshifted row bounds keep the reorder thresholds steady as
+      // the panels slide to make room for the dragged one.
+      final box = _slots[d.marketId]?.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final middle = box.localToGlobal(box.size.center(Offset.zero)).dy;
+      if (y < middle) return (marketId: d.marketId, after: false);
+      last = (marketId: d.marketId, after: true);
+    }
+    return last;
+  }
+
+  void _acceptDrop(final int id, final double y) {
+    if (_dragged != id) return;
+    final depots = widget.state.depots;
+    final from = depots.indexWhere((d) => d.marketId == id);
+    final to = _dropIndex(depots, from, _dropAt(y));
+    if (from == to) return;
+    _moveSite(id, depots.elementAtOrNull(to < from ? to : to + 1)?.marketId);
+  }
+
+  static int _dropIndex(
+    final List<ConstructionDepot> depots,
+    final int from,
+    final _SiteDrop? target,
+  ) {
+    if (from < 0 || target == null) return from;
+    final at = depots.indexWhere((d) => d.marketId == target.marketId);
+    if (at < 0) return from;
+    return at + (target.after ? 1 : 0) - (at > from ? 1 : 0);
+  }
+
+  void _moveSite(final int id, final int? before) {
+    if (widget.onMove case final move?) {
+      _change(context, () => move(id, before));
+    }
+  }
+
+  Map<CustomSemanticsAction, VoidCallback> _reorderActions(final int id) {
+    final depots = widget.state.depots;
+    final index = depots.indexWhere((d) => d.marketId == id);
+    final labels = WidgetsLocalizations.of(context);
+    return {
+      if (index > 0) ...{
+        CustomSemanticsAction(label: labels.reorderItemToStart): () =>
+            _moveSite(id, depots.first.marketId),
+        CustomSemanticsAction(label: labels.reorderItemUp): () =>
+            _moveSite(id, depots[index - 1].marketId),
+      },
+      if (index + 1 < depots.length) ...{
+        CustomSemanticsAction(label: labels.reorderItemDown): () =>
+            _moveSite(id, depots.elementAtOrNull(index + 2)?.marketId),
+        CustomSemanticsAction(label: labels.reorderItemToEnd): () =>
+            _moveSite(id, null),
+      },
+    };
+  }
+
+  void _dragLeft() {
+    _pointer = null;
+    _scroller?.stopAutoScroll();
+    if (mounted && _drop != null) setState(() => _drop = null);
+  }
+
+  void _finishDrag(final int id) {
+    if (!mounted || _dragged != id) return;
+    _scroller?.stopAutoScroll();
+    _scroller = null;
+    _pointer = null;
+    setState(() {
+      _drop = null;
+      _dragged = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroller?.stopAutoScroll();
+    super.dispose();
   }
 
   Widget _claim(final BuildContext context, final ColonisationClaim claim) =>
@@ -228,8 +474,15 @@ class ColonisationView extends StatelessWidget {
       ),
     );
     if (sure != true || !context.mounted) return;
+    await _change(context, () => widget.onRemove!(d.marketId));
+  }
+
+  Future<void> _change(
+    final BuildContext context,
+    final Future<void> Function() change,
+  ) async {
     try {
-      await onRemove!(d.marketId);
+      await change();
     } on Object catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.maybeOf(context)
@@ -238,49 +491,60 @@ class ColonisationView extends StatelessWidget {
     }
   }
 
-  /// What the docked market sells that the current site still needs.
-  List<(ConstructionResource, MarketItem)> _shopping() {
-    final site = state.current;
-    if (site == null || market.isEmpty) return const [];
-    final bySymbol = {
+  /// Adds the outstanding need per commodity across enabled sites.
+  List<_ShoppingLine> _shopping(final Map<int, _SiteCargo> cargo) {
+    final market = widget.market;
+    if (market.isEmpty) return const [];
+    final offers = {
       for (final m in market)
         if (m.forSale) m.symbol: m,
     };
-    return [
-      for (final r in site.missing)
-        if (bySymbol[r.symbol] case final m?) (r, m),
-    ];
+    final needed = <String, _ShoppingLine>{};
+    for (final depot in widget.state.depots) {
+      final assigned = cargo[depot.marketId];
+      if (assigned == null) continue;
+      for (final resource in depot.resources) {
+        final symbol = resource.symbol;
+        final offer = offers[symbol];
+        if (offer == null) continue;
+        final amount = _toBuy(resource, assigned[symbol] ?? _noCargo);
+        if (amount <= 0) continue;
+        final previous = needed[symbol];
+        needed[symbol] = (
+          name: previous?.name ?? resource.name,
+          offer: offer,
+          need: (previous?.need ?? 0) + amount,
+        );
+      }
+    }
+    return needed.values.toList()..sort((a, b) => b.need.compareTo(a.need));
   }
 
   Widget _shoppingList(
     final BuildContext context,
-    final List<(ConstructionResource, MarketItem)> list,
+    final List<_ShoppingLine> list,
   ) {
     final small = Theme.of(context).textTheme.bodySmall;
     final main = _mainText(context);
+    final station = widget.marketStation;
     return EdnaPanel(
       key: const ValueKey('colonisation-shopping'),
       contentPadding: _contentPadding,
-      title: marketStation == null
+      title: station == null
           ? tr('Buy here')
-          : tr('Buy here: {station}', {'station': marketStation}),
+          : tr('Buy here: {station}', {'station': station}),
       children: [
-        Text(
-          tr('What this market sells of what {site} still needs.', {
-            'site': state.current!.station ?? tr('the construction site'),
-          }),
-          style: small,
-        ),
+        Text(tr('For all enabled construction sites'), style: small),
         const SizedBox(height: 6),
-        for (final (r, m) in list)
+        for (final (:name, offer: m, :need) in list)
           Padding(
-            key: ValueKey('colonisation-buy-${r.symbol}'),
+            key: ValueKey('colonisation-buy-${m.symbol}'),
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(
               children: [
-                Expanded(child: Text(r.name, style: main)),
+                Expanded(child: Text(name, style: main)),
                 Text(
-                  tr('{need} t needed', {'need': formatNumber(_toBuy(r))}),
+                  tr('{need} t needed', {'need': formatNumber(need)}),
                   style: main,
                 ),
                 const SizedBox(width: 12),
@@ -291,7 +555,7 @@ class ColonisationView extends StatelessWidget {
                     '${formatNumber(m.stock)}',
                     textAlign: TextAlign.end,
                     style: main.copyWith(
-                      color: m.stock < _toBuy(r)
+                      color: m.stock < need
                           ? EdnaTheme.warn
                           : EdnaTheme.textHighEmphasis,
                     ),
@@ -304,34 +568,66 @@ class ColonisationView extends StatelessWidget {
     );
   }
 
-  /// Tons of [r] in the hold, as far as the site still needs them.
-  int _aboard(final ConstructionResource r) {
-    final have = hold[r.symbol] ?? 0;
-    return have < r.remaining ? have : r.remaining;
+  /// Each enabled site draws from the remaining inventory before the next one.
+  Map<int, _SiteCargo> _allocateCargo() {
+    final ship = {...widget.hold};
+    final fleet = {...?widget.carrier};
+    final assigned = <int, _SiteCargo>{};
+    for (final depot in widget.state.depots) {
+      if (!depot.active || !depot.enabled) continue;
+      final siteCargo = assigned[depot.marketId] = {};
+      for (final r in depot.resources) {
+        final aboard = _takeCargo(ship, r.symbol, r.remaining);
+        final onCarrier = _takeCargo(fleet, r.symbol, r.remaining - aboard);
+        if (aboard > 0 || onCarrier > 0) {
+          siteCargo[r.symbol] = (aboard: aboard, onCarrier: onCarrier);
+        }
+      }
+    }
+    return assigned;
   }
 
-  /// Tons of [r] on the carrier, as far as the site still needs them beyond
-  /// what is in the hold.
-  int _onCarrier(final ConstructionResource r) {
-    final have = carrier?[r.symbol] ?? 0;
-    final left = r.remaining - _aboard(r);
-    return have < left ? have : left;
+  static int _takeCargo(
+    final Map<String, int> stock,
+    final String symbol,
+    final int need,
+  ) {
+    final available = stock[symbol] ?? 0;
+    final taken = available.clamp(0, need);
+    if (taken > 0) stock[symbol] = available - taken;
+    return taken;
   }
 
   /// What is still missing of [r] beyond what is in the hold and on the
   /// carrier already.
-  int _toBuy(final ConstructionResource r) =>
-      r.remaining - _aboard(r) - _onCarrier(r);
+  static int _toBuy(final ConstructionResource r, final _AssignedCargo cargo) =>
+      r.remaining - cargo.aboard - cargo.onCarrier;
 
-  Widget _depot(final BuildContext context, final ConstructionDepot d) {
+  Widget _depot(
+    final BuildContext context,
+    final ConstructionDepot d,
+    final _SiteCargo cargo, {
+    required final double shift,
+  }) {
+    final id = d.marketId;
+    final storage = _storage(context);
+    final storageId = _panelStorageId(id);
+    final canExpand = d.enabled && _dragged == null;
+    final expanded =
+        canExpand && storage.readState(context, identifier: storageId) != false;
+    final labels = MaterialLocalizations.of(context);
+    void toggle() => setState(
+      () => storage.writeState(context, !expanded, identifier: storageId),
+    );
+
     final text = Theme.of(context).textTheme;
     final main = _mainText(context);
     final missing = d.missing;
-    final inHold = missing.fold(0, (a, r) => a + _aboard(r));
-    final onCarrier = missing.fold(0, (a, r) => a + _onCarrier(r));
+    final inHold = cargo.values.fold(0, (a, c) => a + c.aboard);
+    final onCarrier = cargo.values.fold(0, (a, c) => a + c.onCarrier);
     final toBuy = d.remaining - inHold - onCarrier;
     final all = d.required;
-    final cap = capacity;
+    final cap = widget.capacity;
     final trips = cap != null && cap > 0 && d.remaining > 0
         ? (d.remaining / cap).ceil()
         : null;
@@ -340,35 +636,8 @@ class ColonisationView extends StatelessWidget {
         : d.complete
         ? tr('Complete')
         : null;
-    return EdnaPanel(
-      key: ValueKey('colonisation-depot-${d.marketId}'),
-      title: d.station ?? tr('Construction site'),
-      contentPadding: _contentPadding,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            status ??
-                '${(d.progress * 100).clamp(0, 100).toStringAsFixed(1)} %',
-            style: main.copyWith(
-              color: d.failed
-                  ? EdnaTheme.danger
-                  : d.complete
-                  ? EdnaTheme.ok
-                  : EdnaTheme.textHighEmphasis,
-            ),
-          ),
-          if (onRemove != null)
-            IconButton(
-              key: ValueKey('colonisation-remove-${d.marketId}'),
-              icon: const Icon(Icons.close, size: 18),
-              tooltip: tr('Remove this site'),
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _remove(context, d),
-            ),
-        ],
-      ),
-      children: [
+    final content = <Widget>[
+      if (expanded) ...[
         if (d.system != null || (d.active && d.systemAddress != null))
           Row(
             children: [
@@ -383,10 +652,12 @@ class ColonisationView extends StatelessWidget {
                       ),
               ),
               if (d.active && d.systemAddress != null)
-                _RavenProjectLink(
+                _RavenProjectAction(
                   key: ValueKey('raven-${d.marketId}-${d.systemAddress}'),
                   depot: d,
-                  ask: ravenProject ?? fetchRavenProject,
+                  ask: widget.ravenProject ?? fetchRavenProject,
+                  load: widget.ravenRegistration,
+                  submit: widget.ravenRegister,
                 ),
             ],
           ),
@@ -427,8 +698,7 @@ class ColonisationView extends StatelessWidget {
           ),
         if (d.active && missing.isNotEmpty) ...[
           const SizedBox(height: 8),
-          for (final r in missing)
-            _resource(context, r, d.system ?? here, d.marketId),
+          _resources(context, d, missing, cargo),
           if (d.resources.length > missing.length)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -442,7 +712,180 @@ class ColonisationView extends StatelessWidget {
             ),
         ],
       ],
+    ];
+    final label = d.station ?? tr('Construction site');
+    final draggable = widget.onMove != null && widget.state.depots.length > 1;
+    final title = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+        child: Row(
+          children: [
+            if (draggable) ...[
+              Tooltip(
+                message: tr('Drag to reorder sites'),
+                child: Icon(
+                  Icons.drag_handle,
+                  size: 18,
+                  color: EdnaTheme.orange,
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(child: EdnaHeading(label)),
+            const SizedBox(width: 4),
+            Text(
+              status ??
+                  '${(d.progress * 100).clamp(0, 100).toStringAsFixed(1)} %',
+              style: main.copyWith(
+                color: d.failed
+                    ? EdnaTheme.danger
+                    : d.complete
+                    ? EdnaTheme.ok
+                    : EdnaTheme.textHighEmphasis,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
+    Widget header(final Widget heading, {final bool preview = false}) =>
+        ListTile(
+          key: preview ? null : _headers.putIfAbsent(id, GlobalKey.new),
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 40,
+          minVerticalPadding: 0,
+          horizontalTitleGap: 0,
+          onTap: canExpand && !preview ? toggle : null,
+          title: heading,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.onEnabled case final change? when d.active)
+                Tooltip(
+                  message: tr('Include in cargo planning'),
+                  child: Checkbox(
+                    key: preview ? null : ValueKey('colonisation-enabled-$id'),
+                    visualDensity: VisualDensity.compact,
+                    value: d.enabled,
+                    onChanged: (enabled) =>
+                        _change(context, () => change(d.marketId, enabled!)),
+                  ),
+                ),
+              if (widget.onRemove != null)
+                IconButton(
+                  key: preview ? null : ValueKey('colonisation-remove-$id'),
+                  icon: const Icon(Icons.close, size: 18),
+                  tooltip: tr('Remove this site'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _remove(context, d),
+                ),
+              IconButton(
+                key: preview ? null : ValueKey('colonisation-toggle-$id'),
+                icon: Icon(
+                  expanded && !preview ? Icons.expand_less : Icons.expand_more,
+                ),
+                tooltip: expanded && !preview
+                    ? labels.expandedIconTapHint
+                    : labels.collapsedIconTapHint,
+                color: EdnaTheme.orange,
+                visualDensity: VisualDensity.compact,
+                onPressed: canExpand ? toggle : null,
+              ),
+            ],
+          ),
+        );
+    final heading = draggable
+        ? Draggable<int>(
+            key: ValueKey('colonisation-drag-$id'),
+            data: id,
+            axis: Axis.vertical,
+            maxSimultaneousDrags: _dragged == null ? 1 : 0,
+            dragAnchorStrategy: (_, _, position) =>
+                _anchorFeedback(id, position),
+            onDragStarted: () => _startDrag(context, id),
+            onDragCompleted: () => _finishDrag(id),
+            onDraggableCanceled: (_, _) => _finishDrag(id),
+            feedback: Builder(
+              builder: (_) => Transform.translate(
+                offset: -_feedbackAnchor,
+                child: SizedBox(
+                  width: _feedbackWidth,
+                  child: EdnaPanel(
+                    header: header(title, preview: true),
+                    children: const [],
+                  ),
+                ),
+              ),
+            ),
+            child: MouseRegion(cursor: SystemMouseCursors.grab, child: title),
+          )
+        : title;
+    return KeyedSubtree(
+      key: _depotKey(d),
+      child: SizedBox(
+        key: _slots.putIfAbsent(id, GlobalKey.new),
+        child: TweenAnimationBuilder<double>(
+          duration: _dragged == null ? Duration.zero : kThemeAnimationDuration,
+          curve: Curves.easeOutCubic,
+          tween: Tween(begin: 0, end: shift),
+          builder: (_, offset, child) =>
+              Transform.translate(offset: Offset(0, offset), child: child),
+          child: IgnorePointer(
+            ignoring: _dragged == id,
+            child: Opacity(
+              opacity: _dragged == id ? 0 : 1,
+              child: EdnaPanel(
+                header: Semantics(
+                  customSemanticsActions: draggable && _dragged == null
+                      ? _reorderActions(id)
+                      : null,
+                  child: header(heading),
+                ),
+                animateBody: canExpand,
+                contentPadding: _contentPadding,
+                children: content,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static (String, int) _marketStorageId(final int marketId) =>
+      ('colonisation-markets', marketId);
+
+  Widget _resources(
+    final BuildContext context,
+    final ConstructionDepot depot,
+    final List<ConstructionResource> missing,
+    final _SiteCargo cargo,
+  ) {
+    final near = depot.system ?? widget.here;
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final r in missing)
+          _resource(
+            context,
+            r,
+            near,
+            depot.marketId,
+            cargo[r.symbol] ?? _noCargo,
+          ),
+      ],
+    );
+    if (near == null) return rows;
+    // Keep an enabled site's expanded rows across visits, independently of
+    // the site panel itself. Disabling the site discards its row state.
+    final storage = PageStorage.maybeOf(context);
+    final id = _marketStorageId(depot.marketId);
+    final kept =
+        storage?.readState(context, identifier: id) as PageStorageBucket?;
+    final bucket = kept ?? PageStorageBucket();
+    if (kept == null) storage?.writeState(context, bucket, identifier: id);
+    return PageStorage(bucket: bucket, child: rows);
   }
 
   /// A commodity [r] the site still needs; opened, the nearest stations
@@ -452,10 +895,10 @@ class ColonisationView extends StatelessWidget {
     final ConstructionResource r,
     final String? near,
     final int marketId,
+    final _AssignedCargo cargo,
   ) {
-    final have = hold[r.symbol] ?? 0;
-    final stored = carrier?[r.symbol] ?? 0;
-    final toBuy = _toBuy(r);
+    final (aboard: have, onCarrier: stored) = cargo;
+    final toBuy = _toBuy(r, cargo);
     final small = Theme.of(context).textTheme.bodySmall;
     final main = _mainText(context);
     final need = Padding(
@@ -509,8 +952,8 @@ class ColonisationView extends StatelessWidget {
                 EdnaTheme.orange.withValues(alpha: 0.7),
               ),
               if (r.required > 0) ...[
-                (_aboard(r) / r.required, EdnaTheme.ok),
-                (_onCarrier(r) / r.required, EdnaTheme.info),
+                (have / r.required, EdnaTheme.ok),
+                (stored / r.required, EdnaTheme.info),
               ],
             ],
           ),
@@ -529,13 +972,14 @@ class ColonisationView extends StatelessWidget {
                   ),
               ],
             ),
-            style: main,
+            style: main.copyWith(fontWeight: FontWeight.normal),
           ),
         ],
       ),
     );
     if (near == null) return need;
-    final cap = capacity;
+    final cap = widget.capacity;
+    final pad = widget.pad;
     final query = NearbyQuery(
       commodityNameOf(r.symbol) ?? r.name,
       near,
@@ -565,13 +1009,19 @@ class ColonisationView extends StatelessWidget {
               'system': near,
               'tons': formatNumber(query.minSupply),
             }),
-            if (pad != null) tr('{pad} landing pad', {'pad': padSize(pad!)}),
+            if (pad != null) tr('{pad} landing pad', {'pad': padSize(pad)}),
           ].join('  ·  '),
           style: small,
         ),
         _WhereToBuy(
+          key: ValueKey((
+            query.commodity,
+            query.reference,
+            query.minSupply,
+            query.pad,
+          )),
           query: query,
-          ask: nearby ?? (q) => q.fetch(),
+          ask: widget.nearby ?? (q) => q.fetch(),
           none: tr('No station nearby is known to sell enough of it.'),
         ),
       ],
@@ -582,6 +1032,7 @@ class ColonisationView extends StatelessWidget {
 /// Asks once, when the tile is opened, and lists the answer.
 class _WhereToBuy extends StatefulWidget {
   const _WhereToBuy({
+    super.key,
     required this.query,
     required this.ask,
     required this.none,
@@ -608,45 +1059,90 @@ class _WhereToBuyState extends State<_WhereToBuy> {
   );
 }
 
-/// A link to the project, when Raven Colonial knows this site.
-class _RavenProjectLink extends StatefulWidget {
-  const _RavenProjectLink({super.key, required this.depot, required this.ask});
+/// A link to the project or a button to register the depot.
+class _RavenProjectAction extends StatefulWidget {
+  const _RavenProjectAction({
+    super.key,
+    required this.depot,
+    required this.ask,
+    required this.load,
+    required this.submit,
+  });
 
   final ConstructionDepot depot;
   final Future<RavenProject?> Function(ConstructionDepot depot) ask;
+  final Future<RavenRegistration> Function(ConstructionDepot) load;
+  final RavenRegistrationSubmit submit;
 
   @override
-  State<_RavenProjectLink> createState() => _RavenProjectLinkState();
+  State<_RavenProjectAction> createState() => _RavenProjectActionState();
 }
 
-class _RavenProjectLinkState extends State<_RavenProjectLink> {
+class _RavenProjectActionState extends State<_RavenProjectAction> {
   late final Future<RavenProject?> _answer = widget.ask(widget.depot);
+  RavenProject? _registered;
+
+  Future<void> _register() async {
+    final project = await showDialog<RavenProject>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => RavenRegistrationDialog(
+        depot: widget.depot,
+        load: widget.load,
+        submit: widget.submit,
+      ),
+    );
+    if (mounted && project != null) setState(() => _registered = project);
+  }
 
   @override
   Widget build(final BuildContext context) => FutureBuilder<RavenProject?>(
     future: _answer,
     builder: (final context, final snapshot) {
-      final project = snapshot.data;
+      final project = _registered ?? snapshot.data;
+      final canRegister =
+          project == null &&
+          snapshot.connectionState == ConnectionState.done &&
+          !snapshot.hasError;
+      final style = TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      );
       // The row and the system label must be measured the same way while
       // Raven Colonial is being queried and when the link is available.
-      return Visibility(
-        visible: project != null,
-        maintainState: true,
-        maintainAnimation: true,
-        maintainSize: true,
-        child: Tooltip(
-          message: tr('Open in Raven Colonial'),
-          child: TextButton.icon(
-            key: const ValueKey('raven-open'),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      return Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        children: [
+          Visibility(
+            visible: project != null,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: Tooltip(
+              message: tr('Open in Raven Colonial'),
+              child: TextButton.icon(
+                key: const ValueKey('raven-open'),
+                style: style,
+                onPressed: project == null ? null : () => openLink(project.url),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: Text(ExternalService.ravenColonial.label),
+              ),
             ),
-            onPressed: project == null ? null : () => openLink(project.url),
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: Text(ExternalService.ravenColonial.label),
           ),
-        ),
+          Visibility(
+            visible: canRegister,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: TextButton.icon(
+              key: const ValueKey('raven-register'),
+              style: style,
+              onPressed: canRegister ? _register : null,
+              icon: const Icon(Icons.add, size: 16),
+              label: Text(tr('Register with Raven')),
+            ),
+          ),
+        ],
       );
     },
   );

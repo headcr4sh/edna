@@ -1,7 +1,30 @@
 /// The Spanish texts of the colonisation page.
 const Map<String, String> esColonisation = {
+  'Register with Raven': 'Registrar en Raven',
+  'Register': 'Registrar',
+  'Project name': 'Nombre del proyecto',
+  'Build type': 'Tipo de construcción',
+  'Raven Colonial plan': 'Plan de Raven Colonial',
+  'New project': 'Nuevo proyecto',
+  'Retry': 'Reintentar',
+  'Configure a Raven Colonial API key in Preferences':
+      'Configura una clave API de Raven Colonial en las preferencias',
+  'The Raven Colonial API key must match your current commander':
+      'La clave API de Raven Colonial debe corresponder a tu comandante actual',
+  'Registration requires a commander in the Live galaxy':
+      'El registro requiere un comandante en la galaxia Live',
+  'The selected Raven Colonial plan is no longer available':
+      'El plan seleccionado de Raven Colonial ya no está disponible',
+  'The system architect can create a project here':
+      'El arquitecto del sistema puede crear un proyecto aquí',
+  'Raven Colonial already has a completed project for this site':
+      'Raven Colonial ya tiene un proyecto completado para esta obra',
+  'Could not register this site with Raven Colonial':
+      'No se pudo registrar esta obra en Raven Colonial',
   'Colonisation': 'Colonización',
   'Colonies': 'Colonias',
+  'Include in cargo planning': 'Incluir en la planificación de carga',
+  'Drag to reorder sites': 'Arrastrar para reordenar las obras',
   'No colonisation yet. Claim a system at a System Colonisation '
           'Ship, or dock at a construction site and open its depot: what it '
           'still needs shows here.':
@@ -17,9 +40,7 @@ const Map<String, String> esColonisation = {
       'construir el puerto principal.',
   'Buy here': 'Comprar aquí',
   'Buy here: {station}': 'Comprar aquí: {station}',
-  'What this market sells of what {site} still needs.':
-      'Lo que este mercado vende de lo que {site} aún necesita.',
-  'the construction site': 'la obra',
+  'For all enabled construction sites': 'Para todas las obras habilitadas',
   '{need} t needed': '{need} t necesarias',
   'Construction site': 'Obra',
   '{tons} t still needed': 'Aún faltan {tons} t',

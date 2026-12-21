@@ -3,15 +3,15 @@
 [Raven Colonial](https://ravencolonial.com) is where commanders plan
 colonised systems and supply construction sites together. The colonisation
 page links to the Raven Colonial project of a construction site the player
-docked at when Raven tracks it. The material figures on the page come from
-the game.
+docked at when Raven tracks it. The player can register an unlinked depot
+from the same place. The material figures on the page come from the game.
 
 ## Registration
 
-Looking up a project needs no key or account. Players who opt in to
-construction sync enter their own API key from the Raven Colonial account
-settings. E.D.N.A. keeps it in the system credential store and checks the
-account's commander before sending any construction data.
+Looking up an existing project needs no key or account. Players enter their
+own API key from the Raven Colonial account settings to register a depot or
+enable construction sync. E.D.N.A. keeps it in the system credential store
+and checks the account's commander before sending any construction data.
 
 ## Where the rules are written down
 
@@ -34,11 +34,14 @@ Should Raven Colonial publish rules, they win: update this file.
 | `GET /api/cmdr/` | identify the commander of an API key using `rcc-key` | `lib/colonisation/raven_colonial_sync.dart` |
 | `PATCH /api/project/{buildId}` | current depot snapshot and remaining materials | `lib/colonisation/raven_colonial_sync.dart` |
 | `POST /api/project/{buildId}/contribute/{cmdr}` | delivery history for that commander | `lib/colonisation/raven_colonial_sync.dart` |
+| `GET /api/v2/system/{systemAddress}/architect` and `/sites` | list eligible plans for an explicit registration | `lib/colonisation/raven_colonial_sync.dart` |
+| `PUT /api/project` | create a project or link a selected plan after confirmation | `lib/colonisation/raven_colonial_sync.dart` |
 
-The request names the site only: its system's `SystemAddress` and its
-`MarketID`, both from the `Docked` event. `404` means no project is tracked
-there and is not an error. Nothing about the player is sent: no commander
-name or key. Only the instance in server mode asks (`ExternalAccess`).
+The public project lookup sends the system's `SystemAddress` and the depot's
+`MarketID` from the journal. `404` normally means there is no active project.
+The reply can also identify a finished project, which blocks registration of
+another project at the same depot. Only the instance in server mode sends
+requests (`ExternalAccess`).
 
 Construction sync is off by default. Once enabled, the server uses live
 `ColonisationConstructionDepot` and `ColonisationContribution` events from
@@ -52,9 +55,18 @@ delivery attribution in sync without subtracting deliveries twice.
 
 Uploads require the verified key and the same journal commander at send time.
 The key is sent only to the API host on authenticated requests. Project
-lookups are anonymous. No Frontier API access is needed. The sync has no
-project creation or completion action. Depot completion and failure flags
-travel with the journal snapshot.
+lookups are anonymous. No Frontier API access is needed. Depot completion
+and failure flags travel with the journal snapshot.
+
+Registration is a separate, manual action. The server verifies the
+commander's Raven key and takes the system address, market ID and remaining
+materials from its own tracked depot. It uses the chosen build type or the
+still-unlinked Raven plan and checks the location again before writing.
+Only the system architect can create a project where Raven already names
+an architect. Other commanders can link eligible orbital plans. Build
+types come from the Raven Colonial website's published catalogue on GitHub,
+cached for a day. A successful response immediately supplies the Raven
+link. An uncertain write is never retried automatically.
 
 ## The rules E.D.N.A. keeps
 

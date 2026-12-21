@@ -294,11 +294,21 @@ class SessionStorage with ChangeNotifier {
   Future<void> handleColonisation(
     final ColonisationRequestMessage request,
   ) async {
-    switch (request.op) {
-      case ColonisationOp.remove:
-        final id = request.params['marketId'];
-        if (id is! num || !colonisationTracker.remove(id.toInt())) return;
-    }
+    final marketId = request.params['marketId'];
+    if (marketId is! num) return;
+    final id = marketId.toInt();
+    final changed = switch (request.op) {
+      ColonisationOp.remove => colonisationTracker.remove(id),
+      ColonisationOp.move => switch (request.params['beforeMarketId']) {
+        final int? before => colonisationTracker.move(id, before),
+        _ => false,
+      },
+      ColonisationOp.setEnabled => switch (request.params['enabled']) {
+        final bool enabled => colonisationTracker.setEnabled(id, enabled),
+        _ => false,
+      },
+    };
+    if (!changed) return;
     _setColonisation(colonisationTracker.state);
     notifyListeners();
   }

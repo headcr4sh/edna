@@ -477,7 +477,7 @@ class _WebShellState extends State<WebShell> {
       ),
       'colonisation' => _Page(
         id,
-        tr('Colonisation'),
+        tr('Colonies'),
         Icons.construction,
         () => const ColonisationPage(),
       ),

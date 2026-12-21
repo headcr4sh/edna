@@ -785,6 +785,15 @@ enum DataKind {
   /// Returns `null` if no project is tracked there.
   ravenProject,
 
+  /// Raven's published construction type identifiers and names.
+  ravenBuildTypes,
+
+  /// Registration choices for a locally tracked construction depot.
+  ravenRegistration,
+
+  /// Register one tracked construction depot after confirmation.
+  ravenRegister,
+
   /// When the system `systemAddress` ticked last and is expected to tick
   /// next, as EDCAS tells (see `edcasTickFields`); `null` if it knows too
   /// little. Servers answer with an error while the player has not allowed
@@ -818,7 +827,13 @@ enum DataKind {
   carrierRefreshStatus,
 
   /// A filtered page of the active commander's carrier journal history.
-  carrierHistory,
+  carrierHistory;
+
+  /// Registration may require several rate-limited lookups before one write.
+  Duration get requestTimeout => switch (this) {
+    ravenRegistration || ravenRegister => const Duration(seconds: 90),
+    _ => const Duration(seconds: 30),
+  };
 }
 
 /// A client asking its server for data of [kind], answered by the

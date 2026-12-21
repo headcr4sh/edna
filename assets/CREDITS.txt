@@ -193,8 +193,8 @@
   source: https://inara.cz (getCommanderProfile of the Inara API)
   author: the commanders who uploaded them to Inara
   license: theirs; not redistributed with E.D.N.A.
-- filename: (not bundled) construction project links on the colonisation page, see doc/ravencolonial.md
-  source: https://ravencolonial.com (API https://ravencolonial.net)
+- filename: (not bundled) construction projects and build type names on the Colonies page, see doc/ravencolonial.md
+  source: https://ravencolonial.com (API https://ravencolonial.net and catalogue https://github.com/njthomson/RavenColonialWeb/blob/main/src/assets/colonization-costs2.json)
   author: njthomson (https://github.com/njthomson/RavenColonialWeb) and the commanders who plan their projects there
   license: theirs; looked up, not redistributed with E.D.N.A.
 - filename: (not bundled) documentation for syncing construction depots and delivery history
