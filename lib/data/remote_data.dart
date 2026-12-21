@@ -77,7 +77,6 @@ Duration dataTtl(
 class RemoteData {
   RemoteData({
     this.direct,
-    this.scope,
     ResponseCache? cache,
     bool persist = true,
   }) : cache =
@@ -97,7 +96,6 @@ class RemoteData {
     direct: (kind, params) => kind == DataKind.screenshot
         ? readThumbnail(params)
         : _fetchers.fetch(kind, params),
-    scope: DirectFetchers.cacheScope,
   );
   static final DirectFetchers _fetchers = DirectFetchers();
 
@@ -106,10 +104,6 @@ class RemoteData {
 
   /// How a client gets data from its server; `null` while it has none.
   DataFetcher? remote;
-
-  /// What, besides [DataKind] and params, an answer depends on - the key it
-  /// was asked with, say - so that it is kept apart; `null` for nothing.
-  final String? Function(DataKind kind, Map<String, Object?> params)? scope;
 
   final ResponseCache? cache;
 
@@ -143,10 +137,8 @@ class RemoteData {
     });
   }
 
-  String _key(final DataKind kind, final Map<String, Object?> params) {
-    final within = scope?.call(kind, params);
-    return '${kind.name}:${jsonEncode(params)}${within == null ? '' : ':$within'}';
-  }
+  String _key(final DataKind kind, final Map<String, Object?> params) =>
+      '${kind.name}:${jsonEncode(params)}';
 
   /// Caches an answer returned by a successful update under its lookup key.
   Future<void> remember(

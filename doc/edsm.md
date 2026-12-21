@@ -33,7 +33,7 @@ file.
 | `GET /api-v1/sphere-systems` | galaxy map, systems around the player | `lib/edsm/edsm_api.dart` |
 | `GET /api-system-v1/stations`, `/stations/market` | cargo prices (4 markets at most) | `lib/edsm/edsm_api.dart`, `lib/cargo/cargo_service.dart` |
 | `GET /api-v1/systems`, `/api-v1/system` | galaxy map search and details | `lib/data/direct_fetchers.dart` |
-| `GET /api-commander-v1/get-ranks`, `/api-logs-v1/get-position` | commander look-ups, only of a commander the player opens (not of everyone in chat) | `lib/data/direct_fetchers.dart`, `lib/chat/commander_info.dart` |
+| `GET /api-commander-v1/get-ranks`, `/api-logs-v1/get-position` | commander look-ups, only of another commander the player opens (not of everyone in chat, never of their own) | `lib/data/direct_fetchers.dart`, `lib/chat/commander_info.dart` |
 | `GET /api-commander-v1/get-credits` | checking that the key is the player's | `lib/edsm/edsm_account.dart` |
 | `GET /api-journal-v1/discard`, `POST /api-journal-v1` | journal upload | `lib/edsm/edsm_journal_upload.dart` |
 
@@ -56,9 +56,10 @@ seconds; going over is answered with `429`. EDSM tells in
   markets 1 hour (`EdsmCache`, `lib/edsm/edsm_api.dart`); searches 1 day,
   system details 7 days, commanders 1 hour, positions 5 min (`RemoteData`,
   `lib/data/remote_data.dart`). Stale answers are shown when EDSM fails.
-  What EDSM says of the player's own commander depends on whether their
-  key went along: answers with it are kept apart from those without, under
-  a hash of the key (`DirectFetchers.cacheScope`).
+- EDSM is never asked about the player's own commander (`get-ranks`,
+  `get-position`): the journal and the Frontier Companion API tell that
+  first hand (`DirectFetchers._isOwnCommander`, see `AGENTS.md`). So the
+  player's key never goes along with a look-up either.
 - Refusals (HTTP 4xx but 408 and 429) are cached like answers, for as long,
   and the request is not sent again meanwhile (`ResponseCache.refuse`,
   `Refused`, `lib/network/response_cache.dart`).

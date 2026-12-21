@@ -6,6 +6,9 @@ import 'package:edna/data/remote_data.dart';
 import 'package:edna/edsm/edsm_api.dart';
 import 'package:edna/galaxy_map/service_search.dart';
 import 'package:edna/network/protocol.dart';
+import 'package:edna/player_journal/player_journal.dart'
+    show PlayerJournalCommanderEventRecord, PlayerJournalEventRecord;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/network/response_cache.dart'
     show Refused, ResponseCache, isRefusal;
 import 'package:edna/system_map/system_body.dart';
@@ -165,18 +168,37 @@ void main() {
     expect(asked, 3);
   });
 
-  test('answers of another scope - another key - are kept apart', () async {
-    var asked = 0;
-    var scope = 'a';
-    final data = RemoteData(
-      persist: false,
-      scope: (kind, params) => scope,
-      direct: (kind, params) async => {'n': ++asked},
+  test('EDSM is not asked about the player\'s own commander', () async {
+    final asked = <Uri>[];
+    final fetchers = DirectFetchers(
+      client: MockClient((request) async {
+        asked.add(request.url);
+        return http.Response('{}', 200);
+      }),
+      minGap: Duration.zero,
     );
-    expect(await data.get(DataKind.edsmCommander, {'name': 'X'}), {'n': 1});
-    expect(await data.get(DataKind.edsmCommander, {'name': 'X'}), {'n': 1});
-    scope = 'b';
-    expect(await data.get(DataKind.edsmCommander, {'name': 'X'}), {'n': 2});
+    SessionStorage().commander =
+        PlayerJournalEventRecord.fromJson({
+              'timestamp': '2026-12-21T10:00:00Z',
+              'event': 'Commander',
+              'FID': 'F1',
+              'Name': 'Jameson',
+            })
+            as PlayerJournalCommanderEventRecord;
+    addTearDown(() => SessionStorage().commander = null);
+    for (final kind in [
+      DataKind.edsmCommander,
+      DataKind.edsmCommanderPosition,
+    ]) {
+      expect(await fetchers.fetch(kind, {'name': 'jameson'}), isNull);
+      await fetchers.fetch(kind, {'name': 'Kayahr'});
+    }
+    expect(asked.map((u) => u.queryParameters['commanderName']), [
+      'Kayahr',
+      'Kayahr',
+    ]);
+    // No key of the player goes along about others.
+    expect(asked.any((u) => u.queryParameters.containsKey('apiKey')), isFalse);
   });
 
   test('errors name the host, never the address with its key', () async {

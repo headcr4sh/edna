@@ -1,9 +1,8 @@
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:async' show TimeoutException;
 import 'dart:math' show min;
-import 'dart:convert' show jsonDecode, jsonEncode, utf8;
+import 'dart:convert' show jsonDecode, jsonEncode;
 
-import 'package:crypto/crypto.dart' show sha256;
 import 'dart:ui' show Locale;
 
 import 'package:edna/carrier/carrier_data_stub.dart'
@@ -22,12 +21,12 @@ import 'package:edna/colonisation/colonisation_tracker.dart'
 import 'package:edna/colonisation/raven_colonial_sync.dart'
     show RavenColonialSync;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/commander_match.dart' show sameCommander;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/edastro/edastro.dart'
     as edastro
     show edastroHost, edastroLimiter, edastroPoiFields;
 import 'package:edna/edcas/edcas.dart' show edcasApiHost, edcasTickFields;
-import 'package:edna/edsm/edsm_account.dart' show EdsmAccount;
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/galaxy_map/service_search.dart'
     show isColonySearch, trimSpanshSystems;
@@ -211,19 +210,10 @@ class DirectFetchers {
 
   Map<String, String> get _headers => {'User-Agent': ednaUserAgent};
 
-  /// What EDSM answers about a commander depends on whether the key of the
-  /// player went along (see [_fetch]): answers with and without it, or with
-  /// another key, are kept apart - by a hash of the key, never the key.
-  static String? cacheScope(
-    final DataKind kind,
-    final Map<String, Object?> params,
-  ) {
-    if (kind != DataKind.edsmCommander &&
-        kind != DataKind.edsmCommanderPosition) {
-      return null;
-    }
-    final key = EdsmAccount.instance.apiKeyFor('${params['name']}');
-    return key == null ? null : 'key:${sha256.convert(utf8.encode(key))}';
+  /// Whether [name] is the commander of the journal this server reads.
+  static bool _isOwnCommander(final Object? name) {
+    final own = SessionStorage().commander?.name;
+    return name is String && own != null && sameCommander(name, own);
   }
 
   /// Fetches [kind] for [params]. Errors name the host asked, never the
@@ -307,27 +297,25 @@ class DirectFetchers {
           }),
           const Duration(seconds: 15),
         );
+      // Other commanders only: what EDSM knows of the player's own, the
+      // journal and the Frontier Companion API tell first hand. So no key of
+      // the player goes along either.
       case DataKind.edsmCommander:
-        // The key of the player is only sent along about the player
-        // themselves, and only once EDSM confirmed it is theirs: it opens
-        // profiles which are not public.
-        final apiKey = EdsmAccount.instance.apiKeyFor('${params['name']}');
+        if (_isOwnCommander(params['name'])) return null;
         return _get(
           Uri.https(edsmHost, '/api-commander-v1/get-ranks', {
             'commanderName': '${params['name']}',
-            'apiKey': ?apiKey,
           }),
           const Duration(seconds: 15),
         );
       case DataKind.inaraCommander:
         return fetchInaraCommander('${params['name']}');
       case DataKind.edsmCommanderPosition:
-        final apiKey = EdsmAccount.instance.apiKeyFor('${params['name']}');
+        if (_isOwnCommander(params['name'])) return null;
         return _get(
           Uri.https(edsmHost, '/api-logs-v1/get-position', {
             'commanderName': '${params['name']}',
             'showCoordinates': '1',
-            'apiKey': ?apiKey,
           }),
           const Duration(seconds: 15),
         );
