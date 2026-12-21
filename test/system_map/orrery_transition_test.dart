@@ -918,11 +918,14 @@ void main() {
       tester.getRect(find.byKey(right)),
       const Rect.fromLTWH(648, 516, 140, 72),
     );
-    expect(tester.widget<SystemOrbits>(find.byType(SystemOrbits)).dimmedAreas, [
-      tester.getRect(find.byKey(summary)),
-      tester.getRect(find.byKey(left)),
-      tester.getRect(find.byKey(right)),
-    ]);
+    expect(
+      tester.widget<SystemOrbits>(find.byType(SystemOrbits)).dimmedAreas,
+      unorderedEquals([
+        tester.getRect(find.byKey(summary)),
+        tester.getRect(find.byKey(left)),
+        tester.getRect(find.byKey(right)),
+      ]),
+    );
     final location = tester.getCenter(orrery);
     final fitLocation = tester.getCenter(fit);
     expect(tester.getCenter(map), const Offset(36, 420));

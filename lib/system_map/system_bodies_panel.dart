@@ -382,8 +382,6 @@ class _OverlayLayout extends RenderBox
       }
     }
     // Both right lists may grow over the map without changing the camera.
-    final listHeight = math.max(0.0, listRoom - top);
-    final left = layoutPanel(_Slot.left, listWidth, listHeight);
     final split = hasChild(_Slot.upperRight) && hasChild(_Slot.right);
     final listGap = split ? gap : 0.0;
     final space = math.max(0.0, size.height - rightTop - margin - listGap);
@@ -405,6 +403,14 @@ class _OverlayLayout extends RenderBox
       listWidth,
       space - right.height,
       bottomInset: right.height + listGap,
+    );
+    // All three lists sit at the bottom: the left one gets what the right
+    // ones leave, not only half, so it does not scroll beside empty space.
+    final listHeight = math.max(0.0, listRoom - top);
+    final left = layoutPanel(
+      _Slot.left,
+      math.max(listWidth, width - 8 - math.max(right.width, upper.width)),
+      listHeight,
     );
     final rightWidth = math.max(
       right.height > left.height ? right.width : 0.0,

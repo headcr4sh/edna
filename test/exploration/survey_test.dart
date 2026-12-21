@@ -1953,6 +1953,24 @@ void main() {
       },
     );
 
+    testWidgets('interesting bodies take the width the right lists leave', (
+      tester,
+    ) async {
+      final t = surveyed()..apply(oxygenWorld());
+      const size = Size(1400, 960);
+      await show(tester, t.survey, size: size);
+      final map = find.byKey(const ValueKey('survey-map'));
+      final bio = find.byKey(const ValueKey('survey-bio'));
+      // On a wide window Exobiology is narrower than half: the bodies use
+      // the room up to it instead of scrolling beside an empty gap.
+      expect(
+        tester.getTopRight(map).dx,
+        closeTo(tester.getTopLeft(bio).dx - 8, .01),
+      );
+      expect(tester.getTopRight(map).dx, greaterThan(size.width / 2));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
       'system signals and biology share the right edge and scroll independently',
       (tester) async {
