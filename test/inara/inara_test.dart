@@ -8,7 +8,7 @@ import 'package:http/testing.dart' show MockClient;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/commander_match.dart' show CommanderMatch;
-import 'package:edna/inara/inara.dart' show Inara, InaraJournal;
+import 'package:edna/inara/inara.dart' show Inara, InaraJournal, inaraNow;
 import 'package:edna/inara/inara_api.dart'
     show
         InaraApi,
@@ -19,6 +19,7 @@ import 'package:edna/inara/inara_api.dart'
         inaraLimiter;
 import 'package:edna/inara/inara_commander.dart'
     show InaraCommander, fetchInaraCommander, inaraAvatarAt, inaraAvatarImage;
+import 'package:edna/inara/inara_topics.dart' show InaraTopic;
 import 'package:edna/inara/inara_cache.dart'
     show InaraCache, inaraCacheFile, inaraCacheTtl;
 import 'package:edna/player_journal/player_journal.dart'
@@ -111,6 +112,9 @@ void main() {
       ..inaraApiKey = 'the-key-of-the-player-${_testNumber++}'
       ..inaraSendData = false;
     await InaraCache().close();
+    // The events of the tests are of the day before: not too old to send.
+    inaraNow = () => DateTime.utc(2026, 1, 2);
+    addTearDown(() => inaraNow = DateTime.now);
     Inara().stop();
     addTearDown(() => Inara().stop());
   });
@@ -413,19 +417,26 @@ void main() {
   });
 
   group('what the journal becomes', () {
+    List<Map<String, Object?>> all(
+      final InaraJournal journal,
+      final String event, [
+      final Map<String, Object?> fields = const {},
+    ]) => [
+      for (final e in journal.eventsOf(
+        PlayerJournalEventRecord.fromJson(<String, Object?>{
+          'event': event,
+          'timestamp': '2026-01-01T10:00:00Z',
+          ...fields,
+        }),
+      ))
+        e.toJson(),
+    ];
+
     Map<String, Object?>? of(
       final InaraJournal journal,
       final String event, [
       final Map<String, Object?> fields = const {},
-    ]) => journal
-        .eventOf(
-          PlayerJournalEventRecord.fromJson(<String, Object?>{
-            'event': event,
-            'timestamp': '2026-01-01T10:00:00Z',
-            ...fields,
-          }),
-        )
-        ?.toJson();
+    ]) => all(journal, event, fields).firstOrNull;
 
     const docked = <String, Object?>{
       'StarSystem': 'Sol',
@@ -515,6 +526,7 @@ void main() {
 
       // What Inara has no event for stays at home.
       expect(of(j, 'LoadGame', {'Ship': 'Hauler'}), isNull);
+      expect(of(j, 'Music', {'MusicTrack': 'Exploration'}), isNull);
     });
 
     test('friends made and lost in the game, nothing else', () {
@@ -686,6 +698,714 @@ void main() {
       expect(of(j, 'Docked', docked), isNotNull);
       expect(of(j, 'Location', {'StarSystem': 'Training'}), isNull);
     });
+    test('credits once per session, and what the commander has', () {
+      final j = InaraJournal();
+      expect(of(j, 'LoadGame', {'Credits': 1200, 'Loan': 0}), {
+        'eventName': 'setCommanderCredits',
+        'eventTimestamp': '2026-01-01T10:00:00Z',
+        'eventData': {'commanderCredits': 1200, 'commanderLoan': 0},
+      });
+
+      // The hold, the stolen part apart; the same again is no news.
+      const cargo = {
+        'Vessel': 'Ship',
+        'Count': 5,
+        'Inventory': [
+          {'Name': 'gold', 'Count': 3, 'Stolen': 1},
+          {'Name': 'drones', 'Count': 2, 'Stolen': 0},
+        ],
+      };
+      expect(of(j, 'Cargo', cargo)?['eventData'], [
+        {'itemName': 'gold', 'itemCount': 2},
+        {'itemName': 'gold', 'itemCount': 1, 'isStolen': true},
+        {'itemName': 'drones', 'itemCount': 2},
+      ]);
+      expect(of(j, 'Cargo', cargo), isNull);
+      // `Cargo.json`, which the source attaches, when the event has none.
+      final record =
+          PlayerJournalEventRecord.fromJson({
+              'event': 'Cargo',
+              'timestamp': '2026-01-01T10:00:00Z',
+              'Vessel': 'Ship',
+              'Count': 1,
+            })
+            ..companion = {
+              'Inventory': [
+                {'Name': 'gold', 'Count': 1, 'Stolen': 0},
+              ],
+            };
+      expect(j.eventsOf(record).single.data, [
+        {'itemName': 'gold', 'itemCount': 1},
+      ]);
+      expect(of(j, 'Cargo', {'Vessel': 'SRV', 'Count': 0}), isNull);
+
+      // The materials, all of them, after every change.
+      expect(
+        of(j, 'Materials', {
+          'Raw': [
+            {'Name': 'iron', 'Count': 10},
+          ],
+          'Manufactured': <Object?>[],
+          'Encoded': <Object?>[],
+        })?['eventData'],
+        [
+          {'itemName': 'iron', 'itemCount': 10},
+        ],
+      );
+      expect(
+        of(j, 'MaterialCollected', {
+          'Category': 'Raw',
+          'Name': 'iron',
+          'Count': 2,
+        })?['eventData'],
+        [
+          {'itemName': 'iron', 'itemCount': 12},
+        ],
+      );
+      // A mission rewards a permit and materials at once.
+      expect(
+        all(j, 'MissionCompleted', {
+          'PermitsAwarded': ['Alioth'],
+          'MaterialsReward': [
+            {'Name': 'iron', 'Category': 'Raw', 'Count': 1},
+          ],
+        }).map((e) => e['eventName']),
+        ['addCommanderPermit', 'setCommanderInventoryMaterials'],
+      );
+
+      expect(
+        of(j, 'StoredModules', {
+          'StarSystem': 'Sol',
+          'StationName': 'Abraham Lincoln',
+          'MarketID': 128016640,
+          'Items': [
+            {
+              'Name': '\$int_hyperdrive_size5_class5_name;',
+              'StarSystem': 'Sol',
+              'MarketID': 128016640,
+              'BuyPrice': 5103950,
+              'Hot': false,
+              'EngineerModifications': 'FSD_LongRange',
+              'Level': 5,
+              'Quality': 1.0,
+            },
+            {'Name': '\$int_cargorack_size4_class1_name;', 'BuyPrice': 34328},
+          ],
+        })?['eventData'],
+        [
+          {
+            'itemName': '\$int_hyperdrive_size5_class5_name;',
+            'itemValue': 5103950,
+            'isHot': false,
+            'starsystemName': 'Sol',
+            'marketID': 128016640,
+            'stationName': 'Abraham Lincoln',
+            'engineering': {
+              'blueprintName': 'FSD_LongRange',
+              'blueprintLevel': 5,
+              'blueprintQuality': 1.0,
+            },
+          },
+          {
+            'itemName': '\$int_cargorack_size4_class1_name;',
+            'itemValue': 34328,
+          },
+        ],
+      );
+    });
+
+    test('engineers, powers and factions', () {
+      final j = InaraJournal();
+      expect(
+        of(j, 'EngineerProgress', {
+          'Engineers': [
+            {'Engineer': 'Felicity Farseer', 'Progress': 'Unlocked', 'Rank': 5},
+            {'Engineer': 'Tod McQuinn', 'Progress': 'Known'},
+          ],
+        })?['eventData'],
+        [
+          {
+            'engineerName': 'Felicity Farseer',
+            'rankStage': 'Unlocked',
+            'rankValue': 5,
+          },
+          {'engineerName': 'Tod McQuinn', 'rankStage': 'Known'},
+        ],
+      );
+      expect(
+        of(j, 'EngineerProgress', {
+          'Engineer': 'Elvira Martuuk',
+          'Progress': 'Invited',
+        })?['eventData'],
+        {'engineerName': 'Elvira Martuuk', 'rankStage': 'Invited'},
+      );
+
+      // Merits name no rank: the rank of the power the player has.
+      expect(
+        of(j, 'PowerplayMerits', {'Power': 'Aisling Duval', 'TotalMerits': 9}),
+        isNull,
+      );
+      expect(
+        of(j, 'Powerplay', {
+          'Power': 'Aisling Duval',
+          'Rank': 12,
+          'Merits': 100,
+        })?['eventData'],
+        {'powerName': 'Aisling Duval', 'rankValue': 12, 'meritsValue': 100},
+      );
+      expect(
+        of(j, 'PowerplayMerits', {
+          'Power': 'Aisling Duval',
+          'TotalMerits': 120,
+        })?['eventData'],
+        {'powerName': 'Aisling Duval', 'rankValue': 12, 'meritsValue': 120},
+      );
+      expect(
+        of(j, 'PowerplayLeave', {'Power': 'Aisling Duval'})?['eventData'],
+        {'powerName': 'Aisling Duval', 'rankValue': -1},
+      );
+
+      expect(
+        of(j, 'Reputation', {
+          'Empire': 75.0,
+          'Federation': -10.0,
+        })?['eventData'],
+        [
+          {'majorfactionName': 'empire', 'majorfactionReputation': 0.75},
+          {'majorfactionName': 'federation', 'majorfactionReputation': -0.1},
+        ],
+      );
+      final jump = all(j, 'FSDJump', {
+        'StarSystem': 'Deciat',
+        'Factions': [
+          {'Name': 'Deciat Blue Dragons', 'MyReputation': 50.0},
+          {'Name': 'Kremainn Corp.'},
+        ],
+      });
+      expect(jump.map((e) => e['eventName']), [
+        'addCommanderTravelFSDJump',
+        'setCommanderReputationMinorFaction',
+      ]);
+      expect(jump.last['eventData'], [
+        {
+          'minorfactionName': 'Deciat Blue Dragons',
+          'minorfactionReputation': 0.5,
+        },
+      ]);
+    });
+
+    test('ships, their loadouts and the shipyard', () {
+      final j = InaraJournal();
+      const loadout = {
+        'Ship': 'Anaconda',
+        'ShipID': 7,
+        'ShipName': 'Space Dad',
+        'ShipIdent': 'SD-01',
+        'HullValue': 100,
+        'ModulesValue': 200,
+        'Rebuy': 15,
+        'MaxJumpRange': 40.5,
+        'CargoCapacity': 32,
+        'Modules': [
+          {
+            'Slot': 'FrameShiftDrive',
+            'Item': 'int_hyperdrive_size5_class5',
+            'On': true,
+            'Priority': 0,
+            'Health': 1.0,
+            'Value': 5103950,
+            'Engineering': {
+              'BlueprintName': 'FSD_LongRange',
+              'Level': 5,
+              'Quality': 0.5,
+              'ExperimentalEffect': 'special_fsd_heavy',
+              'Modifiers': [
+                {
+                  'Label': 'Mass',
+                  'Value': 26.0,
+                  'OriginalValue': 20.0,
+                  'LessIsGood': 1,
+                },
+                {'Label': 'DamageType', 'ValueStr': '\$Thermic;'},
+              ],
+            },
+          },
+        ],
+      };
+      final ship = all(j, 'Loadout', loadout);
+      expect(ship.first['eventData'], {
+        'shipType': 'anaconda',
+        'shipGameID': 7,
+        'shipName': 'Space Dad',
+        'shipIdent': 'SD-01',
+        'isCurrentShip': true,
+        'shipHullValue': 100,
+        'shipModulesValue': 200,
+        'shipRebuyCost': 15,
+        'shipMaxJumpRange': 40.5,
+        'shipCargoCapacity': 32,
+      });
+      expect(ship.last['eventData'], {
+        'shipType': 'anaconda',
+        'shipGameID': 7,
+        'shipLoadout': [
+          {
+            'slotName': 'FrameShiftDrive',
+            'itemName': 'int_hyperdrive_size5_class5',
+            'itemValue': 5103950,
+            'itemHealth': 1.0,
+            'isOn': true,
+            'itemPriority': 0,
+            'engineering': {
+              'blueprintName': 'FSD_LongRange',
+              'blueprintLevel': 5,
+              'blueprintQuality': 0.5,
+              'experimentalEffect': 'special_fsd_heavy',
+              'modifiers': [
+                {
+                  'name': 'Mass',
+                  'value': 26.0,
+                  'originalValue': 20.0,
+                  'lessIsGood': true,
+                },
+                {'name': 'DamageType', 'value': '\$Thermic;'},
+              ],
+            },
+          },
+        ],
+      });
+      // The game writes the same loadout again and again.
+      expect(all(j, 'Loadout', loadout), isEmpty);
+      // Not the fighter the player launches.
+      expect(
+        all(j, 'Loadout', {'Ship': 'independent_fighter', 'ShipID': 9}),
+        isEmpty,
+      );
+
+      // A swap at a station: the old ship stays there.
+      of(j, 'Docked', {
+        'StarSystem': 'Sol',
+        'StationName': 'Abraham Lincoln',
+        'MarketID': 128016640,
+      });
+      final swap = all(j, 'ShipyardSwap', {
+        'ShipType': 'python',
+        'ShipID': 3,
+        'StoreOldShip': 'Anaconda',
+        'StoreShipID': 7,
+      });
+      expect(swap.map((e) => e['eventData']), [
+        {
+          'shipType': 'anaconda',
+          'shipGameID': 7,
+          'starsystemName': 'Sol',
+          'stationName': 'Abraham Lincoln',
+          'marketID': 128016640,
+        },
+        {'shipType': 'python', 'shipGameID': 3, 'isCurrentShip': true},
+      ]);
+      expect(
+        all(j, 'ShipyardBuy', {
+          'ShipType': 'hauler',
+          'SellOldShip': 'Python',
+          'SellShipID': 3,
+        }).single,
+        containsPair('eventName', 'delCommanderShip'),
+      );
+      expect(of(j, 'ShipyardNew', {'ShipType': 'hauler', 'NewShipID': 8}), {
+        'eventName': 'addCommanderShip',
+        'eventTimestamp': '2026-01-01T10:00:00Z',
+        'eventData': {'shipType': 'hauler', 'shipGameID': 8},
+      });
+      expect(
+        of(j, 'SellShipOnRebuy', {
+          'ShipType': 'sidewinder',
+          'SellShipId': 2,
+        })?['eventData'],
+        {'shipType': 'sidewinder', 'shipGameID': 2},
+      );
+      expect(
+        of(j, 'SetUserShipName', {
+          'Ship': 'hauler',
+          'ShipID': 8,
+          'UserShipName': 'Box',
+          'UserShipId': 'BX-01',
+        })?['eventData'],
+        {
+          'shipType': 'hauler',
+          'shipGameID': 8,
+          'shipName': 'Box',
+          'shipIdent': 'BX-01',
+        },
+      );
+
+      // Crew in the ship of another commander: not the player's.
+      of(j, 'JoinACrew', {'Captain': 'Kayahr'});
+      expect(all(j, 'Loadout', {...loadout, 'ShipName': 'Other'}), isEmpty);
+      expect(of(j, 'Cargo', {'Vessel': 'Ship', 'Count': 0}), isNull);
+      of(j, 'QuitACrew', {'Captain': 'Kayahr'});
+    });
+
+    test('missions, from the station they were taken at', () {
+      final j = InaraJournal();
+      of(j, 'Docked', {
+        'StarSystem': 'Inara',
+        'StationName': 'Koontz Port',
+        'MarketID': 1,
+      });
+      expect(
+        of(j, 'MissionAccepted', {
+          'Faction': 'Inara Crimson Vision Network',
+          'Name': 'Mission_Massacre_Legal_Military',
+          'TargetType': r'$MissionUtil_FactionTag_Pirate;',
+          'TargetFaction': 'Social Warnones Resistance',
+          'KillCount': 16,
+          'DestinationSystem': 'HIP 15415',
+          'Expiry': '2017-07-18T10:48:33Z',
+          'Influence': '+++++',
+          'Reputation': '+++',
+          'MissionID': 170577201,
+        })?['eventData'],
+        {
+          'missionName': 'Mission_Massacre_Legal_Military',
+          'missionGameID': 170577201,
+          'starsystemNameOrigin': 'Inara',
+          'stationNameOrigin': 'Koontz Port',
+          'missionExpiry': '2017-07-18T10:48:33Z',
+          'influenceGain': '+++++',
+          'reputationGain': '+++',
+          'minorfactionNameOrigin': 'Inara Crimson Vision Network',
+          'starsystemNameTarget': 'HIP 15415',
+          'minorfactionNameTarget': 'Social Warnones Resistance',
+          'targetType': r'$MissionUtil_FactionTag_Pirate;',
+          'killCount': 16,
+        },
+      );
+      final done = all(j, 'MissionCompleted', {
+        'MissionID': 171735583,
+        'Reward': 12000,
+        'CommodityReward': [
+          {'Name': 'Bromellite', 'Count': 2},
+        ],
+        'FactionEffects': [
+          {
+            'Faction': 'Inara Nexus',
+            'Influence': [
+              {'SystemAddress': 1, 'Influence': '++'},
+              {'SystemAddress': 2, 'Influence': '++++'},
+            ],
+            'Reputation': '++',
+          },
+          {'Faction': '', 'Influence': <Object?>[]},
+        ],
+      });
+      expect(done.single['eventData'], {
+        'missionGameID': 171735583,
+        'rewardCredits': 12000,
+        'rewardCommodities': [
+          {'itemName': 'Bromellite', 'itemCount': 2},
+        ],
+        'minorfactionEffects': [
+          {
+            'minorfactionName': 'Inara Nexus',
+            'influenceGain': '++++',
+            'reputationGain': '++',
+          },
+        ],
+      });
+      expect(of(j, 'MissionFailed', {'MissionID': 5}), {
+        'eventName': 'setCommanderMissionFailed',
+        'eventTimestamp': '2026-01-01T10:00:00Z',
+        'eventData': {'missionGameID': 5},
+      });
+      expect(
+        of(j, 'MissionAbandoned', {'MissionID': 6})?['eventName'],
+        'setCommanderMissionAbandoned',
+      );
+    });
+
+    test('the combat log, in the system it happened in', () {
+      final j = InaraJournal();
+      // Not knowing where: nothing.
+      expect(of(j, 'PVPKill', {'Victim': 'Kayahr'}), isNull);
+      of(j, 'FSDJump', {'StarSystem': 'Lave'});
+      expect(of(j, 'PVPKill', {'Victim': 'Kayahr'})?['eventData'], {
+        'starsystemName': 'Lave',
+        'opponentName': 'Kayahr',
+      });
+      expect(
+        of(j, 'Died', {
+          'Killers': [
+            {'Name': 'Cmdr Narkoleptik'},
+            {'Name': 'Cmdr Almara Potrhla'},
+          ],
+        })?['eventData'],
+        {
+          'starsystemName': 'Lave',
+          'wingOpponentNames': ['Cmdr Narkoleptik', 'Cmdr Almara Potrhla'],
+        },
+      );
+      expect(of(j, 'Died', {'KillerShip': 'viper'})?['eventData'], {
+        'starsystemName': 'Lave',
+        'opponentName': 'viper',
+      });
+      // A collision: Inara logs no fight without an opponent.
+      expect(of(j, 'Died', {}), isNull);
+      expect(
+        of(j, 'Interdicted', {
+          'Submitted': true,
+          'Interdictor': 'White Rabbit',
+          'IsPlayer': true,
+        })?['eventData'],
+        {
+          'starsystemName': 'Lave',
+          'opponentName': 'White Rabbit',
+          'isPlayer': true,
+          'isSubmit': true,
+        },
+      );
+      expect(
+        of(j, 'Interdiction', {
+          'Success': false,
+          'IsPlayer': false,
+          'Faction': 'Lave Radio',
+        })?['eventData'],
+        {
+          'starsystemName': 'Lave',
+          'opponentName': 'Lave Radio',
+          'isPlayer': false,
+          'isSuccess': false,
+        },
+      );
+      expect(
+        of(j, 'EscapeInterdiction', {
+          'IsPlayer': false,
+          'IsThargoid': true,
+        })?['eventData'],
+        {
+          'starsystemName': 'Lave',
+          'opponentName': 'Thargoid',
+          'isPlayer': false,
+        },
+      );
+    });
+
+    test('community goals: the part of the player only', () {
+      final j = InaraJournal();
+      const goals = {
+        'CurrentGoals': [
+          {
+            'CGID': 726,
+            'Title': 'Alliance Research Initiative',
+            'PlayerContribution': 562,
+            'PlayerPercentileBand': 50,
+            'PlayerInTopRank': false,
+            'Bonus': 200000,
+          },
+        ],
+      };
+      expect(all(j, 'CommunityGoal', goals), [
+        {
+          'eventName': 'setCommanderCommunityGoalProgress',
+          'eventTimestamp': '2026-01-01T10:00:00Z',
+          'eventData': {
+            'communitygoalGameID': 726,
+            'contribution': 562,
+            'percentileBand': 50,
+            'percentileBandReward': 200000,
+            'isTopRank': false,
+          },
+        },
+      ]);
+      expect(all(j, 'CommunityGoal', goals), isEmpty);
+    });
+
+    test('suit loadouts and the ship locker', () {
+      final j = InaraJournal();
+      const suit = {
+        'SuitID': 1700315870155528,
+        'SuitName': 'utilitysuit_class3',
+        'SuitMods': ['suit_backpackcapacity'],
+        'LoadoutID': 4293000004,
+        'LoadoutName': 'Scavenging',
+        'Modules': [
+          {
+            'SlotName': 'PrimaryWeapon1',
+            'SuitModuleID': 1700214103674125,
+            'ModuleName': 'wpn_m_sniper_plasma_charged',
+            'Class': 4,
+            'WeaponMods': ['scope'],
+          },
+        ],
+      };
+      expect(of(j, 'SuitLoadout', suit)?['eventData'], {
+        'loadoutGameID': 4293000004,
+        'loadoutName': 'Scavenging',
+        'suitGameID': 1700315870155528,
+        'suitType': 'utilitysuit_class3',
+        'suitMods': ['suit_backpackcapacity'],
+        'suitLoadout': [
+          {
+            'slotName': 'PrimaryWeapon1',
+            'itemName': 'wpn_m_sniper_plasma_charged',
+            'itemClass': 4,
+            'itemGameID': 1700214103674125,
+            'engineering': [
+              {'blueprintName': 'scope'},
+            ],
+          },
+        ],
+      });
+      // Written whenever the player changes suits: no news.
+      expect(of(j, 'SuitLoadout', suit), isNull);
+      expect(
+        of(j, 'RenameSuitLoadout', {
+          'LoadoutID': 4293000004,
+          'LoadoutName': 'Mining',
+        })?['eventData'],
+        {'loadoutGameID': 4293000004, 'loadoutName': 'Mining'},
+      );
+      expect(
+        of(j, 'DeleteSuitLoadout', {'LoadoutID': 4293000004})?['eventName'],
+        'delCommanderSuitLoadout',
+      );
+
+      // The locker, from the event or from ShipLocker.json.
+      final record =
+          PlayerJournalEventRecord.fromJson({
+              'event': 'ShipLocker',
+              'timestamp': '2026-01-01T10:00:00Z',
+            })
+            ..companion = {
+              'Items': [
+                {'Name': 'suitschematic', 'Count': 6},
+              ],
+              'Components': <Object?>[],
+              'Data': <Object?>[],
+              'Consumables': [
+                {'Name': 'healthpack', 'Count': 2},
+              ],
+            };
+      final locker = [for (final e in j.eventsOf(record)) e.toJson()];
+      expect(locker.map((e) => e['eventName']), [
+        'resetCommanderInventory',
+        'setCommanderInventory',
+      ]);
+      expect(locker.last['eventData'], [
+        {
+          'itemName': 'suitschematic',
+          'itemCount': 6,
+          'itemType': 'Items',
+          'itemLocation': 'ShipLocker',
+        },
+        {
+          'itemName': 'healthpack',
+          'itemCount': 2,
+          'itemType': 'Consumables',
+          'itemLocation': 'ShipLocker',
+        },
+      ]);
+      expect(j.eventsOf(record), isEmpty);
+    });
+
+    test('the fleet and ship transfers', () {
+      final j = InaraJournal();
+      final fleet = all(j, 'StoredShips', {
+        'StarSystem': 'Sol',
+        'StationName': 'Abraham Lincoln',
+        'MarketID': 128016640,
+        'ShipsHere': [
+          {'ShipID': 2, 'ShipType': 'Asp', 'Name': 'Wanderer', 'Hot': false},
+        ],
+        'ShipsRemote': [
+          {
+            'ShipID': 3,
+            'ShipType': 'python',
+            'StarSystem': 'Lave',
+            'ShipMarketID': 7,
+            'Hot': false,
+          },
+          {'ShipID': 4, 'ShipType': 'hauler', 'InTransit': true, 'Hot': false},
+        ],
+      });
+      expect(fleet.map((e) => e['eventData']), [
+        {
+          'shipType': 'asp',
+          'shipGameID': 2,
+          'shipName': 'Wanderer',
+          'isHot': false,
+          'starsystemName': 'Sol',
+          'stationName': 'Abraham Lincoln',
+          'marketID': 128016640,
+        },
+        {
+          'shipType': 'python',
+          'shipGameID': 3,
+          'isHot': false,
+          'starsystemName': 'Lave',
+          'marketID': 7,
+        },
+        {'shipType': 'hauler', 'shipGameID': 4, 'isHot': false},
+      ]);
+      // The transfer goes to where the player is.
+      expect(
+        of(j, 'ShipyardTransfer', {'ShipType': 'Python', 'ShipID': 3}),
+        isNull,
+      );
+      of(j, 'Docked', {
+        'StarSystem': 'Sol',
+        'StationName': 'Abraham Lincoln',
+        'MarketID': 128016640,
+      });
+      expect(
+        of(j, 'ShipyardTransfer', {
+          'ShipType': 'Python',
+          'ShipID': 3,
+          'TransferTime': 2262,
+        })?['eventData'],
+        {
+          'shipType': 'python',
+          'shipGameID': 3,
+          'starsystemName': 'Sol',
+          'stationName': 'Abraham Lincoln',
+          'marketID': 128016640,
+          'transferTime': 2262,
+        },
+      );
+    });
+
+    test('landings by the player, not a recalled ship', () {
+      final j = InaraJournal();
+      const touchdown = {
+        'PlayerControlled': true,
+        'Taxi': false,
+        'StarSystem': 'Gateway',
+        'Body': "Saunder's Rock",
+        'OnPlanet': true,
+        'Latitude': 54.79665,
+        'Longitude': -99.498253,
+      };
+      expect(of(j, 'Touchdown', touchdown)?['eventData'], {
+        'starsystemName': 'Gateway',
+        'starsystemBodyName': "Saunder's Rock",
+        'starsystemBodyCoords': [54.79665, -99.498253],
+      });
+      expect(
+        of(j, 'Touchdown', {...touchdown, 'PlayerControlled': false}),
+        isNull,
+      );
+      expect(
+        of(j, 'DropshipDeploy', {
+          'StarSystem': 'Gateway',
+          'Body': 'Gateway 1',
+        })?['eventData'],
+        {
+          'starsystemName': 'Gateway',
+          'starsystemBodyName': 'Gateway 1',
+          'isTaxiDropship': true,
+        },
+      );
+    });
   });
 
   group('what the journal hands over', () {
@@ -727,6 +1447,88 @@ void main() {
       await until(() => uploaded().length >= 2);
       await settle();
       expect(uploaded(), ['Deciat', 'Shinrarta Dezhra']);
+    });
+
+    test(
+      'of a state, only the newest goes; nothing older than 30 days',
+      () async {
+        answers = <Map<String, Object?>>[
+          <String, Object?>{
+            'eventStatus': 200,
+            'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+          },
+        ];
+        EdnaAppSettings()
+          ..inaraSendData = true
+          ..inaraSentUntil = DateTime.utc(2025, 1, 1);
+        inaraNow = () => DateTime.utc(2026, 1, 31, 10, 5);
+        List<Object?> uploaded() => [
+          for (final batch in sent)
+            for (final event in batch['events']! as List)
+              if ((event as Map)['eventName'] != 'getCommanderProfile')
+                [event['eventName'], event['eventData']],
+        ];
+        Map<String, Object?> cargo(final int count, final String at) => {
+          'event': 'Cargo',
+          'timestamp': at,
+          'Vessel': 'Ship',
+          'Count': count,
+          'Inventory': [
+            {'Name': 'gold', 'Count': count, 'Stolen': 0},
+          ],
+        };
+        final journal = _FakeJournal();
+        Inara().listenTo(journal);
+        journal
+          ..emit(_commander)
+          // 30 days and a minute before "now": too old.
+          ..emit(_jump)
+          ..emit(cargo(1, '2026-01-31T10:00:00Z'))
+          ..emit(cargo(2, '2026-01-31T10:01:00Z'))
+          ..emit({..._shutdown, 'timestamp': '2026-01-31T10:02:00Z'});
+        await until(() => uploaded().isNotEmpty);
+        expect(uploaded(), [
+          [
+            'setCommanderInventoryCargo',
+            [
+              {'itemName': 'gold', 'itemCount': 2},
+            ],
+          ],
+        ]);
+      },
+    );
+
+    test('only the topics the player lets go', () async {
+      answers = <Map<String, Object?>>[
+        <String, Object?>{
+          'eventStatus': 200,
+          'eventData': <String, Object?>{'commanderName': 'telemund ac'},
+        },
+      ];
+      EdnaAppSettings()
+        ..inaraSendData = true
+        ..inaraSentUntil = DateTime.utc(2026, 1, 1, 9)
+        ..inaraTopicsOff = {InaraTopic.travel};
+      await settle();
+      List<Object?> uploaded() => [
+        for (final batch in sent)
+          for (final event in batch['events']! as List)
+            if ((event as Map)['eventName'] != 'getCommanderProfile')
+              event['eventName'],
+      ];
+      final journal = _FakeJournal();
+      Inara().listenTo(journal);
+      journal
+        ..emit(_commander)
+        ..emit(_jump)
+        ..emit({
+          'event': 'PVPKill',
+          'timestamp': '2026-01-01T10:01:00Z',
+          'Victim': 'Kayahr',
+        })
+        ..emit(_shutdown);
+      await until(() => uploaded().isNotEmpty);
+      expect(uploaded(), ['addCommanderCombatKill']);
     });
 
     test('while Inara is given a rest, the events wait for it', () async {

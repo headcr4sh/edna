@@ -33,6 +33,8 @@ import 'package:edna/l10n/numbers.dart'
 import 'package:edna/mcp/mcp_server.dart' show McpServer;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/inara/inara.dart' show Inara;
+import 'package:edna/inara/inara_topics.dart' show InaraTopic;
+import 'package:edna/widgets/hud_filter_panel.dart' show HudFilterToggle;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart' show serverConnectionIssue;
 import 'package:edna/network/service_health.dart' show ExternalService;
@@ -1003,11 +1005,9 @@ class _SettingsPageState extends State<SettingsPage> {
           title: tr('Send Data to Inara'),
           description: Text(
             tr(
-              'Hands the jumps, dockings, ranks and statistics of the '
-              'journal over to inara.cz, and the friends you add or remove '
-              'in the game (Inara sends them a friend request), in batches '
-              'of at most one request per minute. Off until you say '
-              'otherwise.',
+              'Hands what the journal tells about your commander over to '
+              'inara.cz, as far as you choose below, in batches of at most '
+              'one request per minute. Off until you say otherwise.',
             ),
           ),
           // Without a key nothing may go to Inara: the switch stays off and
@@ -1021,6 +1021,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   })
                 : null,
           ),
+        ),
+        _InaraTopics(
+          off: _settings.inaraTopicsOff,
+          enabled: _settings.inaraSendData,
+          onChanged: (final Set<InaraTopic> off) =>
+              setState(() => _settings.inaraTopicsOff = off),
         ),
       ],
     ),
@@ -2895,6 +2901,73 @@ List<HudScheme> hudSchemesInOrder() => [
   ...HudScheme.values.where((s) => s != HudScheme.game).toList()
     ..sort((a, b) => hudSchemeName(a).compareTo(hudSchemeName(b))),
 ];
+
+/// What of the journal goes to Inara, a switch for each kind of event in as
+/// many columns as fit, with one for all of them first.
+class _InaraTopics extends StatelessWidget {
+  const _InaraTopics({
+    required this.off,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final Set<InaraTopic> off;
+
+  /// Whether sending is on at all: else the switches only show the choice.
+  final bool enabled;
+  final ValueChanged<Set<InaraTopic>> onChanged;
+
+  static String? _hint(final InaraTopic topic) => switch (topic) {
+    InaraTopic.credits => tr('At the start of a session'),
+    InaraTopic.combat => tr('Names the commanders you fought'),
+    InaraTopic.friends => tr('Inara sends them a friend request'),
+    _ => null,
+  };
+
+  @override
+  Widget build(final BuildContext context) => LayoutBuilder(
+    builder: (final BuildContext context, final BoxConstraints constraints) {
+      final columns = (constraints.maxWidth / 260).floor().clamp(1, 4);
+      final width = constraints.maxWidth / columns;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HudFilterToggle(
+              key: const ValueKey('inara-topic-all'),
+              label: tr('Send all'),
+              value: off.isEmpty,
+              onChanged: enabled
+                  ? (final bool all) =>
+                        onChanged(all ? const {} : InaraTopic.values.toSet())
+                  : null,
+            ),
+            Wrap(
+              children: [
+                for (final topic in InaraTopic.values)
+                  SizedBox(
+                    width: width,
+                    child: HudFilterToggle(
+                      key: ValueKey('inara-topic-${topic.name}'),
+                      label: tr(topic.label),
+                      hint: _hint(topic),
+                      value: !off.contains(topic),
+                      onChanged: enabled
+                          ? (final bool on) => onChanged(
+                              on ? ({...off}..remove(topic)) : {...off, topic},
+                            )
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
 
 class _SettingTile extends StatelessWidget {
   const _SettingTile({

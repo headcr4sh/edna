@@ -214,14 +214,23 @@ const Map<String, String> deSettings = {
   'Key from your account page at inara.cz':
       'Schlüssel von der eigenen Kontoseite bei inara.cz',
   'Send Data to Inara': 'Daten an Inara senden',
-  'Hands the jumps, dockings, ranks and statistics of the journal over to '
-          'inara.cz, and the friends you add or remove in the game (Inara sends '
-          'them a friend request), in batches of at most one request per minute. '
-          'Off until you say otherwise.':
-      'Übergibt die Sprünge, Andockvorgänge, Ränge und Statistiken des '
-      'Journals an inara.cz, dazu die Freunde, die du im Spiel hinzufügst oder '
-      'entfernst (Inara schickt ihnen eine Freundschaftsanfrage), gebündelt mit '
-      'höchstens einer Anfrage pro Minute. Aus, bis es eingeschaltet wird.',
+  'Hands what the journal tells about your commander over to inara.cz, as far as you choose below, in batches of at most one request per minute. Off until you say otherwise.':
+      'Übergibt, was das Journal über deinen Commander sagt, an inara.cz, so weit du es unten wählst, gebündelt mit höchstens einer Anfrage pro Minute. Aus, bis es eingeschaltet wird.',
+  'Send all': 'Alles senden',
+  'Jumps and dockings': 'Sprünge und Andockvorgänge',
+  'Landings': 'Landungen',
+  'Pilot ranks': 'Pilotenränge',
+  'Statistics': 'Statistiken',
+  'Reputation': 'Ansehen',
+  'Ships and fleet': 'Schiffe und Flotte',
+  'Ship loadouts': 'Schiffsausstattung',
+  'Suit loadouts': 'Anzugausstattungen',
+  'Permits': 'Genehmigungen',
+  'At the start of a session': 'Zu Beginn einer Sitzung',
+  'Names the commanders you fought':
+      'Nennt die Commander, mit denen du gekämpft hast',
+  'Inara sends them a friend request':
+      'Inara schickt ihnen eine Freundschaftsanfrage',
   'Inara Profile': 'Inara-Profil',
   'Not asked yet': 'Noch nicht abgefragt',
   'Expert': 'Experte',

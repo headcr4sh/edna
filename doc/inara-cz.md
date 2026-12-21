@@ -59,6 +59,11 @@ working.
   session or when a batch is full and the last went a minute ago. What E.D.N.A.
   catches up on when it starts during a session goes the same way, batch by
   batch - `lib/inara/inara.dart`.
+- Of the events which set a whole state anew (credits, statistics, cargo,
+  materials, stored modules, the loadout of a ship, the rank with a power),
+  only the newest one waiting is sent: a newer one replaces the older in
+  the batch - `Inara._replaces`. A state the game writes again unchanged
+  (`Cargo`, `Loadout`, ...) is not sent again at all - `InaraJournal._changed`.
 - E.D.N.A. asks two things. Whose the key is (`getCommanderProfile`,
   without a commander) - asked only while sending is on, or when the player
   asks in the preferences - `lib/inara/inara.dart`. And the profiles of the
@@ -108,8 +113,9 @@ reasonable timeouts and retry rates; no retries every second.
 have to be turned into what Inara asks for. Send at sensible moments, e.g.
 session start and end, `Docked`, `FSDJump`.
 
-- Only ranks, statistics, location, jumps, carrier jumps, dockings and
-  friends are sent, turned into Inara's events by `InaraJournal` - `lib/inara/inara.dart`
+- Only ranks, statistics, location, jumps, carrier jumps, dockings,
+  landings, friends and the state of the commander (below) are sent, turned
+  into Inara's events by `InaraJournal` - `lib/inara/inara_journal.dart`
   - as EDMarketConnector does (`plugins/inara.py`, checked 2026-12-19), and
   checked against the API documentation on 2026-12-20 (the Wayback Machine
   copy of 2026-03-08: the pages were behind Inara's bot check, see above);
@@ -133,6 +139,64 @@ session start and end, `Docked`, `FSDJump`.
     EDMarketConnector, not for every `Online`: `addCommanderFriend` sends the
     other commander a friend request at Inara (API documentation, checked
     2026-12-21). The preference "Send Data to Inara" says so.
+  - the state of the commander, checked against the saved API
+    documentation on 2026-12-21:
+    - `setCommanderCredits` (credits and loan) only from `LoadGame`. *API
+      documentation:* "Do NOT set credits/assets unless you are absolutely
+      sure they are correct ... set credits just on the session start,
+      session end and on the big changes or in hourly intervals." The
+      journal knows no crew wages, so no credits are worked out between.
+    - `setCommanderRankEngineer` (`EngineerProgress`, all at the start or
+      one), `setCommanderRankPower` (`Powerplay`, `PowerplayJoin`, `...Rank`,
+      `...Merits` with the rank known, `...Defect`; `-1` for
+      `PowerplayLeave`, as the documentation asks),
+      `setCommanderReputationMajorFaction` (`Reputation`, divided by 100),
+      `setCommanderReputationMinorFaction` (`MyReputation` of the factions of
+      `FSDJump`, `Location` and `CarrierJump`);
+    - `setCommanderShip` and `setCommanderShipLoadout` from `Loadout` (the
+      player's own ship only), `addCommanderShip` (`ShipyardNew`), the old
+      ship stored at the station or `delCommanderShip` (`ShipyardBuy`,
+      `ShipyardSwap`, `ShipyardSell`, `SellShipOnRebuy`), the name and ident
+      (`SetUserShipName`); nothing of ship, loadout or hold while crew in the
+      ship of another commander (`JoinACrew` to `QuitACrew`);
+    - `setCommanderStorageModules` (`StoredModules`),
+      `setCommanderInventoryCargo` (`Cargo`, or `Cargo.json`; the stolen part
+      as an item of its own), `setCommanderInventoryMaterials` (all of them,
+      after every change `MaterialTracker` follows), `addCommanderPermit`
+      (`PermitsAwarded` of a mission), `addCommanderTravelLand` (`Touchdown`
+      by the player, not a recalled ship; `DropshipDeploy`).
+    - the fleet: `setCommanderShip` for every ship of `StoredShips` where
+      it is (none while in transit), `setCommanderShipTransfer` for
+      `ShipyardTransfer` to the station the player is docked at;
+    - the ship locker (`ShipLocker`, or `ShipLocker.json`):
+      `resetCommanderInventory` of its four kinds, then
+      `setCommanderInventory`, as the documentation advises;
+    - suit loadouts: `setCommanderSuitLoadout` (`SuitLoadout`,
+      `CreateSuitLoadout`), `updateCommanderSuitLoadout` (`RenameSuitLoadout`,
+      `LoadoutEquipModule`), `delCommanderSuitLoadout`;
+  - the history of the commander:
+    - missions: `addCommanderMission` (`MissionAccepted`, from the station
+      the player is docked at), `setCommanderMissionCompleted` with rewards
+      and faction effects (the strongest influence of a faction),
+      `...Abandoned`, `...Failed`;
+    - combat: `addCommanderCombatDeath` (`Died`; a wing as
+      `wingOpponentNames`, nothing without a name), `...Interdicted`,
+      `...Interdiction`, `...InterdictionEscape` (the opponent, else its
+      faction, power or "Thargoid"), `addCommanderCombatKill` for `PVPKill`
+      only, as Inara logs only kills of commanders. They name the other
+      commanders the player fought, so the topic is off until the player
+      switches it on;
+    - community goals: `setCommanderCommunityGoalProgress`, the part of the
+      player only. `setCommunityGoal`, which changes the goal for every
+      player at Inara, is not sent: one wrong value would be everyone's.
+- Every event belongs to one topic the player switches on or off on its own
+  under "Send Data to Inara", with "Send all" for every topic at once
+  (`InaraTopic`, `lib/inara/inara_topics.dart`; preference
+  `inara.topicsOff`, the combat log off by default). What is off is not
+  sent at all.
+- *API documentation:* "The date/time provided shouldn't be older than 30
+  days." Events older than that are dropped before a batch goes
+  (`inaraMaxEventAge`).
 
 ### Live data only
 *EDMarketConnector, after Inara's announcement for Update 14 (2022-11-29).*

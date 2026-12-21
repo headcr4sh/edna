@@ -6,6 +6,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/camera/screenshot_format.dart' show ScreenshotFormat;
 import 'package:edna/exploration/survey_options.dart' show SurveyOptions;
+import 'package:edna/inara/inara_topics.dart' show InaraTopic;
 import 'package:edna/galaxy_map/flight_history.dart' show FlightHistoryFilter;
 import 'package:edna/galaxy_map/view/map_options.dart' show GalaxyMapOptions;
 import 'package:edna/input/dark_mount_colours.dart';
@@ -66,6 +67,7 @@ const _inaraApplicationKey = 'inara.applicationKey';
 const _rescueKeyPrefix = 'rescue.';
 const _inaraSendDataKey = 'inara.sendData';
 const _inaraSentUntilKey = 'inara.sentUntil';
+const _inaraTopicsOffKey = 'inara.topicsOff';
 const _inaraPausedUntilKey = 'inara.pausedUntil';
 const _edsmSentUntilKey = 'edsm.sentUntil';
 const _edsmApiKey = 'edsm.apiKey';
@@ -597,6 +599,28 @@ class EdnaAppSettings with ChangeNotifier {
       _isInitialized &&
       (inaraApiKey?.isNotEmpty ?? false) &&
       (_preferences.getBool(_inaraSendDataKey) ?? false);
+
+  /// What of the journal the player keeps from Inara although sending is on,
+  /// see [inaraSendData]; [InaraTopic.offByDefault] until they chose.
+  Set<InaraTopic> get inaraTopicsOff {
+    final names = _isInitialized
+        ? _preferences.getStringList(_inaraTopicsOffKey)
+        : null;
+    if (names == null) return InaraTopic.offByDefault;
+    return {
+      for (final topic in InaraTopic.values)
+        if (names.contains(topic.name)) topic,
+    };
+  }
+
+  set inaraTopicsOff(final Set<InaraTopic> topics) {
+    if (!_isInitialized) return;
+    unawaited(
+      _preferences
+          .setStringList(_inaraTopicsOffKey, [for (final t in topics) t.name])
+          .then((_) => notifyListeners()),
+    );
+  }
 
   /// The time of the newest event of the journal Inara was handed - or, until
   /// anything was, of the moment [inaraSendData] was switched on. Nothing of

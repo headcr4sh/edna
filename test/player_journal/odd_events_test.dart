@@ -140,7 +140,7 @@ void main() {
       final failures = <String>[];
       for (final record in _oddRecords()) {
         for (final (name, take) in [
-          ('Inara', () => inara.eventOf(record)),
+          ('Inara', () => inara.eventsOf(record)),
           ('EDSM', () => upload.onEvent(record)),
           ('CAPI', () => capi.onEvent(record)),
         ]) {
