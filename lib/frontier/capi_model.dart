@@ -3,6 +3,8 @@
 /// `CapiService`.
 library;
 
+import 'package:edna/station/station_services.dart'
+    show OutfittingItem, ShipyardItem;
 import 'package:edna/cargo/cargo_model.dart' show commoditySymbol;
 
 /// One ship of the fleet (CAPI `/profile`, `ships`).
@@ -288,6 +290,8 @@ final class CapiState {
     this.noCarrier = false,
     this.goals = const [],
     this.updated,
+    this.squadron,
+    this.noSquadron = false,
   });
 
   final CapiStatus status;
@@ -309,6 +313,13 @@ final class CapiState {
   /// When the profile was read.
   final DateTime? updated;
 
+  /// The name of the squadron the commander belongs to, as CAPI
+  /// `/squadron` gives it; [noSquadron] when it answered with nothing. The
+  /// answer is not documented: only its `name` is read, see
+  /// `doc/frontier.md`.
+  final String? squadron;
+  final bool noSquadron;
+
   CapiState copyWith({
     final CapiStatus? status,
     final String? commander,
@@ -318,6 +329,8 @@ final class CapiState {
     final bool noCarrier = false,
     final List<CapiGoal>? goals,
     final DateTime? updated,
+    final String? squadron,
+    final bool noSquadron = false,
   }) => CapiState(
     status: status ?? this.status,
     commander: commander ?? this.commander,
@@ -327,6 +340,8 @@ final class CapiState {
     noCarrier: noCarrier || (carrier == null && this.noCarrier),
     goals: goals ?? this.goals,
     updated: updated ?? this.updated,
+    squadron: noSquadron ? null : squadron ?? this.squadron,
+    noSquadron: noSquadron || (squadron == null && this.noSquadron),
   );
 
   Map<String, Object?> toJson() => {
@@ -338,6 +353,8 @@ final class CapiState {
     if (noCarrier) 'noCarrier': true,
     if (goals.isNotEmpty) 'goals': [for (final g in goals) g.toJson()],
     'updated': ?updated?.toUtc().toIso8601String(),
+    'squadron': ?squadron,
+    if (noSquadron) 'noSquadron': true,
   };
 
   static CapiState? tryFromJson(final Object? json) {
@@ -359,6 +376,8 @@ final class CapiState {
           for (final g in json['goals'] as List) ?CapiGoal.tryFromJson(g),
       ],
       updated: DateTime.tryParse('${json['updated']}'),
+      squadron: _str(json['squadron']),
+      noSquadron: json['noSquadron'] == true,
     );
   }
 }
@@ -400,6 +419,58 @@ List<Map<String, dynamic>> marketItemsFromCapi(
           'Stock': ?_int(c['stock']),
         },
   ];
+}
+
+/// The modules and ships of an answer of CAPI `/shipyard`: the station the
+/// player last docked at. Module and ship names in lower case, as the
+/// journal writes them. Not the `mercgear` modules: what Frontier means by
+/// them is not documented, and they repeat modules of the other categories.
+({
+  int? id,
+  String? station,
+  List<OutfittingItem> modules,
+  List<ShipyardItem> ships,
+})
+shipyardFromCapi(final Object? json) {
+  if (json is! Map) {
+    return (id: null, station: null, modules: const [], ships: const []);
+  }
+  final modules = json['modules'];
+  final ships = json['ships'];
+  final forSale = ships is Map ? ships['shipyard_list'] : null;
+  final unavailable = ships is Map ? ships['unavailable_list'] : null;
+  ShipyardItem? ship(final Object? s, {final bool listed = true}) {
+    if (s is! Map) return null;
+    final name = _str(s['name']);
+    final price = _int(s['basevalue']);
+    if (name == null || price == null) return null;
+    return ShipyardItem(
+      ship: name.toLowerCase(),
+      price: price,
+      unavailable: listed ? null : _str(s['unavailableReason']) ?? '',
+    );
+  }
+
+  return (
+    id: _int(json['id']),
+    station: _str(json['name']),
+    modules: [
+      for (final m in modules is Map ? modules.values : const [])
+        if (m is Map &&
+            m['category'] != 'mercgear' &&
+            _str(m['name']) != null &&
+            _int(m['cost']) != null)
+          OutfittingItem(
+            item: _str(m['name'])!.toLowerCase(),
+            price: _int(m['cost'])!,
+          ),
+    ],
+    ships: [
+      for (final s in forSale is Map ? forSale.values : const []) ?ship(s),
+      for (final s in unavailable is List ? unavailable : const [])
+        ?ship(s, listed: false),
+    ],
+  );
 }
 
 /// `Krait_MkII` as `Krait Mk II`, `Type9` as `Type-9 Heavy`: the name of a

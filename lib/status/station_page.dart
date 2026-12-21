@@ -52,7 +52,8 @@ class _StationViewState extends State<StationView> {
           child: Text(
             tr(
               'Dock at a station and open the outfitting or the shipyard to '
-              'see what it sells.',
+              'see what it sells. Logged in at Frontier, it shows as soon as '
+              'you dock.',
             ),
             textAlign: TextAlign.center,
             key: const ValueKey('station-empty'),
@@ -67,9 +68,14 @@ class _StationViewState extends State<StationView> {
             .toList()
           ..sort((a, b) => a.name.compareTo(b.name));
     final ships =
-        [for (final x in s.ships) (name: shipTypeName(x.ship), price: x.price)]
-            .where((m) => q.isEmpty || m.name.toLowerCase().contains(q))
-            .toList()
+        [
+            for (final x in s.ships)
+              (
+                name: shipTypeName(x.ship),
+                price: x.price,
+                unavailable: x.unavailable,
+              ),
+          ].where((m) => q.isEmpty || m.name.toLowerCase().contains(q)).toList()
           ..sort((a, b) => a.name.compareTo(b.name));
     final market = [
       for (final m in s.market)
@@ -189,8 +195,20 @@ class _StationViewState extends State<StationView> {
             key: const ValueKey('station-ships'),
             title: tr('Shipyard'),
             children: [
+              if (s.shipsFromFrontier) _frontierNote(context, 'station-ships'),
               for (final x in ships)
-                _line(x.name, x.price, ValueKey('station-ship-${x.name}')),
+                _line(
+                  x.name,
+                  x.price,
+                  ValueKey('station-ship-${x.name}'),
+                  // Frontier's reason, in English as it sends it.
+                  note: switch (x.unavailable) {
+                    null => null,
+                    'Insufficient Rank' => tr('Your navy rank is too low'),
+                    '' => tr('Not for you to buy'),
+                    final reason => reason,
+                  },
+                ),
             ],
           ),
         if (modules.isNotEmpty)
@@ -198,6 +216,8 @@ class _StationViewState extends State<StationView> {
             key: const ValueKey('station-modules'),
             title: tr('Outfitting'),
             children: [
+              if (s.modulesFromFrontier)
+                _frontierNote(context, 'station-modules'),
               for (final m in modules)
                 _line(m.name, m.price, ValueKey('station-module-${m.name}')),
             ],
@@ -206,14 +226,46 @@ class _StationViewState extends State<StationView> {
     );
   }
 
-  Widget _line(final String name, final int price, final Key key) => Padding(
+  Widget _line(
+    final String name,
+    final int price,
+    final Key key, {
+    final String? note,
+  }) => Padding(
     key: key,
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: Row(
       children: [
-        Expanded(child: Text(name)),
+        Expanded(
+          child: note == null
+              ? Text(name)
+              : Text.rich(
+                  TextSpan(
+                    text: name,
+                    children: [
+                      TextSpan(
+                        text: ' · $note',
+                        style: TextStyle(color: EdnaTheme.danger),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
         Text(formatCredits(price)),
       ],
+    ),
+  );
+
+  /// Says that a list is Frontier's, not what the game showed.
+  Widget _frontierNote(final BuildContext context, final String key) => Padding(
+    key: ValueKey('$key-frontier'),
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Text(
+      tr(
+        'From the Frontier Companion API, at base prices: the game may '
+        'give you a discount. Open it in the game for its own list.',
+      ),
+      style: Theme.of(context).textTheme.bodySmall,
     ),
   );
 }

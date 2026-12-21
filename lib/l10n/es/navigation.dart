@@ -106,10 +106,13 @@ const Map<String, String> esNavigation = {
   'Outfitting': 'Equipamiento',
   'Shipyard': 'Astillero',
   'Search': 'Buscar',
-  'Dock at a station and open the outfitting or the shipyard to see '
-          'what it sells.':
-      'Atraca en una estación y abre el equipamiento o el astillero para ver '
-      'qué vende.',
+  'Dock at a station and open the outfitting or the shipyard to see what it sells. Logged in at Frontier, it shows as soon as you dock.':
+      'Atraca en una estación y abre el equipamiento o el astillero para ver qué vende. Con la sesión de Frontier iniciada, aparece en cuanto atracas.',
+  'Source': 'Fuente',
+  'Your navy rank is too low': 'Tu rango en la armada es demasiado bajo',
+  'Not for you to buy': 'No puedes comprarla',
+  'From the Frontier Companion API, at base prices: the game may give you a discount. Open it in the game for its own list.':
+      'De la Frontier Companion API, a precios base: el juego puede hacerte un descuento. Ábrelo en el juego para ver su propia lista.',
   'Finance': 'Finanzas',
   'Jump': 'Salto',
   'Fleet Carrier': 'Portanaves',

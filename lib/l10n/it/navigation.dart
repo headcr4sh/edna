@@ -107,10 +107,13 @@ const Map<String, String> itNavigation = {
   'Outfitting': 'Outfitting',
   'Shipyard': 'Shipyard',
   'Search': 'Cerca',
-  'Dock at a station and open the outfitting or the shipyard to see what it '
-          'sells.':
-      "Attracca a una stazione e apri l'outfitting o lo shipyard per vedere "
-      'cosa vende.',
+  'Dock at a station and open the outfitting or the shipyard to see what it sells. Logged in at Frontier, it shows as soon as you dock.':
+      'Attracca a una stazione e apri l\'outfitting o lo shipyard per vedere cosa vende. Con l\'accesso a Frontier, appare appena attracchi.',
+  'Source': 'Fonte',
+  'Your navy rank is too low': 'Il tuo rank nella navy è troppo basso',
+  'Not for you to buy': 'Non puoi acquistarla',
+  'From the Frontier Companion API, at base prices: the game may give you a discount. Open it in the game for its own list.':
+      'Dalla Frontier Companion API, a prezzi base: il gioco può farti uno sconto. Aprilo nel gioco per la sua lista.',
   'Finance': 'Finanze',
   'Jump': 'Salto',
   'Fleet Carrier': 'Fleet Carrier',

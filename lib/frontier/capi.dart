@@ -17,16 +17,19 @@ enum CapiEndpoint {
   profile('/profile', Duration(minutes: 5)),
   market('/market', Duration(minutes: 2)),
   fleetCarrier('/fleetcarrier', Duration(minutes: 15)),
-  communityGoals('/communitygoals', Duration(minutes: 30));
+  communityGoals('/communitygoals', Duration(minutes: 30)),
+  shipyard('/shipyard', Duration(minutes: 2)),
+  squadron('/squadron', Duration(hours: 1));
 
   const CapiEndpoint(this.path, this.maxAge);
 
   final String path;
   final Duration maxAge;
 
-  /// Whether answers are kept in `FrontierCache`. Not the market: it is of
-  /// the station the player is docked at, and only then worth asking for.
-  bool get cached => this != CapiEndpoint.market;
+  /// Whether answers are kept in `FrontierCache`. Not the market and the
+  /// shipyard: they are of the station the player is docked at, and only
+  /// then worth asking for.
+  bool get cached => this != market && this != shipyard;
 }
 
 /// What became of a CAPI request.

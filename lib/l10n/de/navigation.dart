@@ -105,8 +105,13 @@ const Map<String, String> deNavigation = {
   'Outfitting': 'Ausrüster',
   'Shipyard': 'Werft',
   'Search': 'Suche',
-  'Dock at a station and open the outfitting or the shipyard to see what it sells.':
-      'Docke an einer Station und öffne den Ausrüster oder die Werft, um zu sehen, was sie verkauft.',
+  'Dock at a station and open the outfitting or the shipyard to see what it sells. Logged in at Frontier, it shows as soon as you dock.':
+      'Docke an einer Station und öffne den Ausrüster oder die Werft, um zu sehen, was sie verkauft. Bei Frontier angemeldet, erscheint es schon beim Andocken.',
+  'Source': 'Quelle',
+  'Your navy rank is too low': 'Dein Navy-Rang ist zu niedrig',
+  'Not for you to buy': 'Nicht für dich käuflich',
+  'From the Frontier Companion API, at base prices: the game may give you a discount. Open it in the game for its own list.':
+      'Aus der Frontier Companion API, zu Grundpreisen: das Spiel kann dir einen Rabatt geben. Öffne es im Spiel für seine eigene Liste.',
   'Finance': 'Finanzen',
   'Jump': 'Sprung',
   'Fleet Carrier': 'Flottenträger',

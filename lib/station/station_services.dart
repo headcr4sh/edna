@@ -19,18 +19,33 @@ class OutfittingItem {
 
 /// A ship the station sells.
 class ShipyardItem {
-  const ShipyardItem({required this.ship, required this.price});
+  const ShipyardItem({
+    required this.ship,
+    required this.price,
+    this.unavailable,
+  });
 
   final String ship;
   final int price;
 
-  Map<String, dynamic> toJson() => {'ship': ship, 'price': price};
+  /// Why the player may not buy it, as Frontier says (`Insufficient Rank`);
+  /// `null` if they may.
+  final String? unavailable;
+
+  Map<String, dynamic> toJson() => {
+    'ship': ship,
+    'price': price,
+    'unavailable': ?unavailable,
+  };
 
   static ShipyardItem? tryFromJson(final Object? j) =>
       j is Map && j['ship'] is String && j['price'] is num
       ? ShipyardItem(
           ship: j['ship'] as String,
           price: (j['price'] as num).toInt(),
+          unavailable: j['unavailable'] is String
+              ? j['unavailable'] as String
+              : null,
         )
       : null;
 }
@@ -106,6 +121,8 @@ class StationServices {
     this.modules = const [],
     this.ships = const [],
     this.market = const [],
+    this.modulesFromFrontier = false,
+    this.shipsFromFrontier = false,
   });
 
   final String? station;
@@ -113,6 +130,12 @@ class StationServices {
   final List<OutfittingItem> modules;
   final List<ShipyardItem> ships;
   final List<MarketItem> market;
+
+  /// Whether [modules] and [ships] are Frontier's list (CAPI `/shipyard`)
+  /// rather than what the game showed the player: base prices, before any
+  /// discount the game gives.
+  final bool modulesFromFrontier;
+  final bool shipsFromFrontier;
 
   bool get isEmpty => modules.isEmpty && ships.isEmpty && market.isEmpty;
 
@@ -122,6 +145,8 @@ class StationServices {
     'modules': [for (final m in modules) m.toJson()],
     'ships': [for (final s in ships) s.toJson()],
     'market': [for (final m in market) m.toJson()],
+    if (modulesFromFrontier) 'modulesFromFrontier': true,
+    if (shipsFromFrontier) 'shipsFromFrontier': true,
   };
 
   static StationServices? tryFromJson(final Object? j) {
@@ -141,6 +166,8 @@ class StationServices {
         if (j['market'] is List)
           for (final m in j['market'] as List) ?MarketItem.tryFromJson(m),
       ],
+      modulesFromFrontier: j['modulesFromFrontier'] == true,
+      shipsFromFrontier: j['shipsFromFrontier'] == true,
     );
   }
 }
@@ -177,6 +204,7 @@ class StationServicesTracker {
           ],
           ships: _state.ships,
           market: _state.market,
+          shipsFromFrontier: _state.shipsFromFrontier,
         );
       case 'Shipyard':
         _state = StationServices(
@@ -184,6 +212,7 @@ class StationServicesTracker {
           system: _s(data['StarSystem']),
           modules: _state.modules,
           market: _state.market,
+          modulesFromFrontier: _state.modulesFromFrontier,
           ships: [
             if (data['PriceList'] is List)
               for (final i in data['PriceList'] as List)
@@ -202,6 +231,8 @@ class StationServicesTracker {
           system: _s(data['StarSystem']),
           modules: _state.modules,
           ships: _state.ships,
+          modulesFromFrontier: _state.modulesFromFrontier,
+          shipsFromFrontier: _state.shipsFromFrontier,
           market: [
             if (data['Items'] is List)
               for (final i in data['Items'] as List)
@@ -226,6 +257,36 @@ class StationServicesTracker {
       case 'Location':
         if (json['Docked'] != true) _state = const StationServices();
     }
+    return before != _state.toJson().toString();
+  }
+
+  /// Takes what Frontier lists for the station the player docked at (CAPI
+  /// `/shipyard`, see `CapiService`) for what the game has not shown them
+  /// yet: what the outfitting or the shipyard showed stays. Returns whether
+  /// the services changed.
+  bool useFrontierShipyard({
+    required final String station,
+    final String? system,
+    required final List<OutfittingItem> modules,
+    required final List<ShipyardItem> ships,
+  }) {
+    final before = _state.toJson().toString();
+    final sameStation = _state.station == null || _state.station == station;
+    final keepModules = sameStation && _state.modules.isNotEmpty;
+    final keepShips = sameStation && _state.ships.isNotEmpty;
+    _state = StationServices(
+      station: station,
+      system: system ?? (sameStation ? _state.system : null),
+      modules: keepModules ? _state.modules : modules,
+      ships: keepShips ? _state.ships : ships,
+      market: sameStation ? _state.market : const [],
+      modulesFromFrontier: keepModules
+          ? _state.modulesFromFrontier
+          : modules.isNotEmpty,
+      shipsFromFrontier: keepShips
+          ? _state.shipsFromFrontier
+          : ships.isNotEmpty,
+    );
     return before != _state.toJson().toString();
   }
 }

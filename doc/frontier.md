@@ -72,6 +72,11 @@ HTTPS): what Frontier accepts was found by registering client ids, December
   and the CAPI client of EDMarketConnector
   (<https://github.com/EDCD/EDMarketConnector/blob/main/companion.py>): the
   Live, Legacy and beta hosts, how often the endpoints are worth asking.
+- **CAPI endpoint notes** -
+  <https://github.com/Athanasius/fd-api/blob/main/docs/FrontierDevelopments-CAPI-endpoints.md>:
+  the fields of `/profile`, `/shipyard`, `/fleetcarrier`, `/market` and
+  `/journal`, and "try not to issue more than one query a minute". Not
+  `/squadron`, see below.
 - **Server status, Galnet, news and update notes** - no published rules.
   E.D.N.A. asks the CMS for one page at a time, caches it for an hour (the
   news) or 15 minutes (Galnet), and links every article to its page on
@@ -85,7 +90,7 @@ file.
 | Endpoint | For | Code |
 |---|---|---|
 | `auth.frontierstore.net` `/auth`, `/token`, `/me` | login, refresh, who is logged in | `lib/frontier/frontier_oauth.dart`, `lib/frontier/frontier_auth.dart` |
-| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier`, `/communitygoals` (30 min), `/market` | profile and goals cached for their given times, the market of the docked station, and the optional Carrier baseline in `galaxy.db` | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart`, `lib/carrier/fleet_carrier_service.dart` |
+| `companion.orerve.net` (Live), `legacy-companion.orerve.net` (Legacy), `pts-companion.orerve.net` (beta): `/profile` (5 min), `/fleetcarrier`, `/communitygoals` (30 min), `/market`, `/shipyard`, `/squadron` (1 h) | profile, goals and squadron cached for their given times, the market and the outfitting and shipyard of the docked station, and the optional Carrier baseline in `galaxy.db` | `lib/frontier/capi.dart`, `lib/frontier/capi_service.dart`, `lib/carrier/fleet_carrier_service.dart` |
 | `ed-server-status.orerve.net` | server status | `lib/ed_server_status/ed_server_status.dart` |
 | `cms.zaonce.net/<language>/jsonapi/node/galnet_article` | Galnet news (cached 15 min) | `lib/data/direct_fetchers.dart`, `lib/news/news.dart` |
 | `hosting.zaonce.net/elite-dangerous/galnet/<image>.png` | the image of a Galnet article (`field_galnet_image`): fetched when first shown, then kept for good | `lib/network/remote_images.dart`, `lib/news/news.dart` |
@@ -115,6 +120,31 @@ challenge `S256`) and no client secret; scopes `auth capi`.
 something changed (e.g. the market after docking) and not more than needed.
 
 - Profile and community goals use `FrontierCache`, including responses confirming they are absent. They are refreshed periodically every 30 minutes. The market is requested five seconds after live docking. Requests to an endpoint are spaced at least a minute apart (`CompanionApi.minGap`). Requests already in flight are shared.
+- `/shipyard` is asked five seconds after a live docking, only where the
+  `StationServices` of `Docked` name `outfitting` or `shipyard`, and only
+  taken for the station the journal docked at and the commander of the
+  journal (`CapiService._useShipyard`). It fills the Station page's
+  Outfitting and Shipyard as long as the game did not show them
+  (`Outfitting.json` and `Shipyard.json` win), marked as Frontier's list:
+  `basevalue` and `cost` are base prices; the `discount_list` (e.g.
+  `elite: 0.975`) is not documented and not applied. Ships the player may
+  not buy come with Frontier's `unavailableReason`. Modules of the category
+  `mercgear` are left out: undocumented, and they repeat modules of the
+  other categories. Not cached: the answer is of one station.
+- `/squadron` is asked when the game loads and on the journal's squadron
+  events (`SquadronStartup`, `SquadronCreated`, `JoinedSquadron`,
+  `LeftSquadron`, `KickedFromSquadron`, `DisbandedSquadron`), cached for an
+  hour. It is in Frontier's list of endpoints (the bare `GET /` of the host,
+  checked 2026-12-21: "Describe the squadron your Commander is currently a
+  member of, if any") but documented nowhere else. Seen: `{}` for a
+  commander in no squadron. Only a `name` is read from anything else, shown
+  in the pilot dossier while the journal named no squadron, marked as
+  Frontier's. Look at a real answer of a squadron member before reading
+  more of it.
+- Not used: `/journal` (the journal lines of a day, not meant to be asked
+  during play) and `/visitedstars` (a zip archive of
+  `VisitedStarsCache.dat`, status 102 while Frontier makes it). Neither is
+  implemented yet.
 - An explicit refresh in Carrier requests the signed-in commander's `/fleetcarrier` snapshot from Frontier. EDNA retains cargo, orders, fuel and other observed values alongside the journal in `galaxy.db`. The journal supplies carrier identity, docking permissions, reserves, crew and service tariffs.
 - The refresh status and cooldown are read from the server locally. Showing or counting down the cooldown does not contact Frontier.
 - The journal records commodity orders and cancellations from `CarrierTradeOrder` and fills from the commander's trades. Opening the carrier market or Bartender gives a new order observation through the matching `Market.json` or `FCMaterials.json`. The latter lists offers. The complete carrier locker is available from the manual Frontier refresh.

@@ -88,6 +88,54 @@ const carrier = {
   ],
 };
 
+/// Shaped like a real answer of `/shipyard` (2026-12-21), cut down.
+const shipyard = {
+  'id': '4331673347',
+  'name': 'Haack Legacy',
+  'outpostType': 'starport',
+  'services': {'outfitting': 'ok', 'shipyard': 'ok'},
+  'ships': {
+    'shipyard_list': {
+      'SideWinder': {
+        'id': '128049249',
+        'name': 'SideWinder',
+        'basevalue': '31200',
+        'sku': '',
+      },
+    },
+    'unavailable_list': [
+      {
+        'id': 128049375,
+        'name': 'Cutter',
+        'basevalue': 208969451,
+        'sku': '',
+        'unavailableReason': 'Insufficient Rank',
+        'factionId': '2',
+        'requiredRank': 12,
+      },
+    ],
+    'discount_list': {'elite': '0.975'},
+  },
+  'modules': {
+    '128049444': {
+      'id': '128049444',
+      'category': 'weapon',
+      'name': 'Hpt_Cannon_Gimbal_Huge',
+      'cost': '5266560',
+      'sku': 'None',
+      'stock': '-1',
+    },
+    '1': {
+      'id': '1',
+      'category': 'mercgear',
+      'name': 'Hpt_Railgun_Fixed_Medium',
+      'cost': '1',
+      'sku': '',
+      'stock': '-1',
+    },
+  },
+};
+
 void main() {
   group('CompanionApi', () {
     test('renews a refused token once and asks again', () async {
@@ -364,6 +412,96 @@ void main() {
       s.onEvent(ev('Docked', {'MarketID': 42}));
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(session.cargoTracker.market, isNull);
+    });
+
+    test(
+      'a docking at a shipyard brings Frontier\'s lists to the station page',
+      () async {
+        final asked = <String>[];
+        final s = CapiService(
+          session: session,
+          api: CompanionApi(
+            client: () => MockClient((request) async {
+              asked.add(request.url.path);
+              return request.url.path == '/shipyard'
+                  ? http.Response(jsonEncode(shipyard), 200)
+                  : http.Response('', 204);
+            }),
+            token: () async => 't',
+            cache: MemoryCache(),
+          ),
+        );
+        // No outfitting, no shipyard: not asked.
+        s.onEvent(
+          ev('Docked', {
+            'MarketID': 1,
+            'StationServices': ['dock', 'commodities'],
+          }),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(asked, isNot(contains('/shipyard')));
+
+        s.onEvent(ev('Undocked'));
+        s.onEvent(
+          ev('Docked', {
+            'MarketID': 4331673347,
+            'StationName': 'Haack Legacy',
+            'StationServices': ['dock', 'outfitting', 'shipyard'],
+          }),
+        );
+        await until(() => session.station.ships.isNotEmpty);
+        final station = session.station;
+        expect(station.station, 'Haack Legacy');
+        expect(station.shipsFromFrontier, isTrue);
+        expect(station.modulesFromFrontier, isTrue);
+        expect(
+          [for (final x in station.ships) x.toJson()],
+          [
+            {'ship': 'sidewinder', 'price': 31200},
+            {
+              'ship': 'cutter',
+              'price': 208969451,
+              'unavailable': 'Insufficient Rank',
+            },
+          ],
+        );
+        expect(
+          [for (final m in station.modules) m.toJson()],
+          [
+            {'item': 'hpt_cannon_gimbal_huge', 'price': 5266560},
+          ],
+        );
+      },
+    );
+
+    test('the shipyard of another station is not taken', () async {
+      final s = service({'/shipyard': shipyard});
+      s.onEvent(
+        ev('Docked', {
+          'MarketID': 42,
+          'StationServices': ['shipyard'],
+        }),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(session.station.isEmpty, isTrue);
+    });
+
+    test('the squadron, or none', () async {
+      await service({
+        '/squadron': <String, Object?>{},
+      }).refresh(CapiEndpoint.squadron);
+      expect(session.capi!.noSquadron, isTrue);
+      expect(session.capi!.squadron, isNull);
+      session.setCapi(null);
+      await service({
+        '/squadron': {'name': 'Fuel Rats'},
+      }).refresh(CapiEndpoint.squadron);
+      expect(session.capi!.squadron, 'Fuel Rats');
+      expect(session.capi!.noSquadron, isFalse);
+      final back = CapiState.tryFromJson(
+        jsonDecode(jsonEncode(session.capi!.toJson())),
+      )!;
+      expect(back.squadron, 'Fuel Rats');
     });
 
     test('asks the host of the game the journal reports', () async {

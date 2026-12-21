@@ -74,6 +74,7 @@ Future<void> _pump(
   final Commander? commander,
   final Map<String, dynamic>? statistics,
   final Widget? earnings,
+  final String? frontierSquadron,
 }) async {
   tester.view.physicalSize = const Size(800, 4000);
   tester.view.devicePixelRatio = 1;
@@ -86,6 +87,7 @@ Future<void> _pump(
           commander: commander,
           statistics: statistics,
           earnings: earnings,
+          frontierSquadron: frontierSquadron,
         ),
       ),
     ),
@@ -164,6 +166,20 @@ void main() {
     expect(find.byKey(const ValueKey('squadron')), findsNothing);
     expect(find.byKey(const ValueKey('engineers')), findsNothing);
     expect(find.byKey(const ValueKey('cmdr-credits')), findsNothing);
+    expect(find.byKey(const ValueKey('squadron-frontier')), findsNothing);
+  });
+
+  testWidgets('the squadron Frontier names, while the journal names none', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      commander: const Commander(name: 'Jameson'),
+      frontierSquadron: 'Fuel Rats',
+    );
+    expect(find.byKey(const ValueKey('squadron-frontier')), findsOneWidget);
+    expect(find.text('Fuel Rats'), findsOneWidget);
+    expect(find.text('Frontier Companion API'), findsOneWidget);
   });
 
   testWidgets('the dossier shows the earnings of the session', (tester) async {

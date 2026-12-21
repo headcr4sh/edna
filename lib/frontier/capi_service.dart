@@ -10,14 +10,16 @@ import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord, PlayerJournalEventRecordSource;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 
-/// Keeps what the Frontier Companion API knows about ships and community
-/// goals in `SessionStorage.capi`, and hands the
-/// market of the station the player docked at to the cargo page.
+/// Keeps what the Frontier Companion API knows about ships, community goals
+/// and the squadron in `SessionStorage.capi`, and hands the market of the
+/// station the player docked at to the cargo page, its outfitting and
+/// shipyard to the station page.
 ///
 /// It asks when the player logs in at Frontier, when the game starts, and
 /// when the journal says that something CAPI knows changed: a docking (the
-/// market, and where the ships are), a change of ships,
-/// community goal events. Every half hour it asks again. Frontier wants CAPI
+/// market, the shipyard where the station has one, and where the ships
+/// are), a change of ships, community goal and squadron events. Every half
+/// hour it asks again for the profile and the community goals. Frontier wants CAPI
 /// asked rarely: no endpoint is asked anew within [CompanionApi.minGap].
 ///
 /// Runs where the journal is read only; clients see the `capi` section.
@@ -170,6 +172,14 @@ class CapiService {
         if (live) {
           _soon(CapiEndpoint.market, delay: dockDelay);
           _soon(CapiEndpoint.profile, delay: dockDelay);
+          // Only where there is something to sell: the journal names the
+          // services of the station.
+          final services = json['StationServices'];
+          if (services is List &&
+              (services.contains('outfitting') ||
+                  services.contains('shipyard'))) {
+            _soon(CapiEndpoint.shipyard, delay: dockDelay);
+          }
         }
       case 'Location' when json['Docked'] == true:
         _dockedMarket = json['MarketID'] is num
@@ -180,6 +190,15 @@ class CapiService {
       case 'LoadGame' when live:
         _soon(CapiEndpoint.profile);
         _soon(CapiEndpoint.communityGoals);
+        _soon(CapiEndpoint.squadron);
+      case 'SquadronStartup' ||
+              'SquadronCreated' ||
+              'JoinedSquadron' ||
+              'LeftSquadron' ||
+              'KickedFromSquadron' ||
+              'DisbandedSquadron'
+          when live:
+        _soon(CapiEndpoint.squadron);
       case 'ShipyardSwap' ||
               'ShipyardBuy' ||
               'ShipyardSell' ||
@@ -249,6 +268,9 @@ class CapiService {
         if (endpoint == CapiEndpoint.fleetCarrier) {
           _session.setCapi(_state.copyWith(noCarrier: true));
         }
+        if (endpoint == CapiEndpoint.squadron) {
+          _session.setCapi(_state.copyWith(noSquadron: true));
+        }
         return;
       case CapiOutcome.ok:
         _take(endpoint, answer.json, answer.at);
@@ -284,8 +306,45 @@ class CapiService {
         state = state.copyWith(goals: CapiGoal.listFromCapi(json));
       case CapiEndpoint.market:
         if (json is Map<String, Object?>) _useMarket(json);
+      case CapiEndpoint.shipyard:
+        _useShipyard(json);
+      // Nothing (`{}`) when the commander is in no squadron.
+      case CapiEndpoint.squadron:
+        final name = json is Map ? json['name'] : null;
+        state = name is String && name.isNotEmpty
+            ? state.copyWith(squadron: name)
+            : state.copyWith(noSquadron: true);
     }
     _session.setCapi(state);
+  }
+
+  /// Whether CAPI answers for the commander of the journal: a Frontier
+  /// account of another commander knows other stations.
+  bool get _sameCommander {
+    final journal = _session.commander?.name;
+    final account = _state.commander;
+    return journal == null ||
+        account == null ||
+        sameCommander(journal, account);
+  }
+
+  /// The outfitting and the shipyard of the station the player is docked
+  /// at, for the station page: only if it is that station.
+  void _useShipyard(final Object? json) {
+    final shipyard = shipyardFromCapi(json);
+    final station = shipyard.station;
+    if (shipyard.id == null ||
+        shipyard.id != _dockedMarket ||
+        station == null ||
+        !_sameCommander) {
+      return;
+    }
+    _session.useFrontierShipyard(
+      station: station,
+      system: _session.fsdJump?.starsystem ?? _session.location?.starsystem,
+      modules: shipyard.modules,
+      ships: shipyard.ships,
+    );
   }
 
   /// The market of the station the player is docked at, for the cargo page:
@@ -293,12 +352,10 @@ class CapiService {
   void _useMarket(final Map<String, Object?> json) {
     final id = json['id'] is num ? (json['id'] as num).toInt() : null;
     final station = json['name'];
-    if (id == null || id != _dockedMarket || station is! String) return;
-    final journal = _session.commander?.name;
-    final account = _state.commander;
-    if (journal != null &&
-        account != null &&
-        !sameCommander(journal, account)) {
+    if (id == null ||
+        id != _dockedMarket ||
+        station is! String ||
+        !_sameCommander) {
       return;
     }
     _session.useMarket((

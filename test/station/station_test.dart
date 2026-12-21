@@ -74,6 +74,75 @@ void main() {
     );
   });
 
+  test('Frontier\'s lists fill what the game did not show', () {
+    final t = StationServicesTracker();
+    t.apply(ev('Outfitting'), companion: outfitting);
+    expect(
+      t.useFrontierShipyard(
+        station: 'Jameson',
+        modules: const [OutfittingItem(item: 'int_x', price: 1)],
+        ships: const [
+          ShipyardItem(
+            ship: 'cutter',
+            price: 2,
+            unavailable: 'Insufficient Rank',
+          ),
+        ],
+      ),
+      isTrue,
+    );
+    // The game's outfitting stays, the shipyard is Frontier's.
+    expect(t.state.modules, hasLength(2));
+    expect(t.state.modulesFromFrontier, isFalse);
+    expect(t.state.ships.single.unavailable, 'Insufficient Rank');
+    expect(t.state.shipsFromFrontier, isTrue);
+    expect(
+      StationServices.tryFromJson(t.state.toJson())!.toJson(),
+      t.state.toJson(),
+    );
+    // Then the game's shipyard: its own list, its own prices.
+    t.apply(ev('Shipyard'), companion: shipyard);
+    expect(t.state.shipsFromFrontier, isFalse);
+    expect(t.state.ships.single.ship, 'anaconda');
+  });
+
+  testWidgets('Frontier\'s lists say so; what the player may not buy, why', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: StationView(
+            services: StationServices(
+              station: 'Haack Legacy',
+              ships: [
+                ShipyardItem(ship: 'sidewinder', price: 31200),
+                ShipyardItem(
+                  ship: 'cutter',
+                  price: 208969451,
+                  unavailable: 'Insufficient Rank',
+                ),
+              ],
+              shipsFromFrontier: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.byKey(const ValueKey('station-ships-frontier')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('station-modules-frontier')),
+      findsNothing,
+    );
+    expect(
+      find.textContaining('Your navy rank is too low', findRichText: true),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('empty state', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

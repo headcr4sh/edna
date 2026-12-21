@@ -26,6 +26,7 @@ class PilotInformationPage extends StatelessWidget {
           return PilotDossierView(
             commander: session.cmdr ?? _fromRecords(session),
             statistics: session.statistics?.rawJson,
+            frontierSquadron: session.capi?.squadron,
             earnings: EarningsView(
               earnings: session.earnings,
               unsoldExploration: session.exploration.unsoldScans,
@@ -73,10 +74,15 @@ class PilotDossierView extends StatelessWidget {
     this.commander,
     this.statistics,
     this.earnings,
+    this.frontierSquadron,
   });
 
   final Commander? commander;
   final Map<String, dynamic>? statistics;
+
+  /// The squadron the Frontier Companion API names, for when the journal
+  /// did not tell one in this session.
+  final String? frontierSquadron;
 
   /// The credits of this session, see [EarningsView].
   final Widget? earnings;
@@ -220,6 +226,20 @@ class PilotDossierView extends StatelessWidget {
                           tr('Rank {rank}', {'rank': squadron.rank}),
                     ),
                   if (squadron.id != null) (tr('ID'), '${squadron.id}'),
+                ],
+              ),
+            ],
+          ),
+
+        if (cmdr.squadron == null && frontierSquadron != null)
+          EdnaTheme.buildPanel(
+            children: [
+              EdnaTheme.buildHeader(tr('Squadron'), Icons.groups),
+              _Facts(
+                key: const ValueKey('squadron-frontier'),
+                facts: [
+                  (tr('Name'), frontierSquadron!),
+                  (tr('Source'), tr('Frontier Companion API')),
                 ],
               ),
             ],

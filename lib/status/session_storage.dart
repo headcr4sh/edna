@@ -189,6 +189,26 @@ class SessionStorage with ChangeNotifier {
     cargoChanges.value++;
   }
 
+  /// Takes what Frontier lists for the outfitting and the shipyard of the
+  /// station the player docked at, see `CapiService` and
+  /// [StationServicesTracker.useFrontierShipyard].
+  void useFrontierShipyard({
+    required final String station,
+    final String? system,
+    required final List<OutfittingItem> modules,
+    required final List<ShipyardItem> ships,
+  }) {
+    if (stationTracker.useFrontierShipyard(
+      station: station,
+      system: system,
+      modules: modules,
+      ships: ships,
+    )) {
+      _publish(_setStation, () => _setStation(stationTracker.state));
+      if (!_isLoading) notifyListeners();
+    }
+  }
+
   /// What the Frontier Companion API tells - fleet, carrier, community goals:
   /// from `CapiService` where the journal is read, from the server on
   /// clients (the `capi` block of the game state).
