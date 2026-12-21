@@ -178,6 +178,9 @@ enum GuiFocus {
 
   /// Overlay focus inferred from the journal.
   carrierManagement,
+
+  /// Overlay focus inferred from the on-foot flag when no game panel is open.
+  onFoot,
 }
 
 enum HudMode { combat, analysis }

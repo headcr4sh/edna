@@ -14,7 +14,7 @@ import 'package:edna/galaxy_map/nav_route_service.dart' show NavRouteService;
 import 'package:edna/l10n/tr.dart' show tr, TrLocale;
 import 'package:edna/network/protocol.dart' show DataKind, Protocol;
 import 'package:edna/player_journal/event_record/player_journal_music_event_record.dart';
-import 'package:edna/player_journal/status.dart' show GuiFocus;
+import 'package:edna/player_journal/status.dart' show GuiFocus, PlayerLocation;
 import 'package:edna/station/landing_pad.dart'
     show DockingGuideAssignment, DockingGuideLayout;
 import 'package:edna/status/galaxy_map_page.dart'
@@ -51,6 +51,7 @@ class GameOverlay {
   void configure({
     required final bool enabled,
     required final GuiFocus focus,
+    final PlayerLocation location = PlayerLocation.unknown,
     final String? musicTrack,
     final bool debug = false,
     final OverlayAppearance appearance = defaultOverlayAppearance,
@@ -82,10 +83,7 @@ class GameOverlay {
       _observedJumpStart = jump.startedAt;
     }
     if (!enabled) return;
-    final overlayFocus =
-        musicTrack == PlayerJournalMusicEventRecord.fleetCarrierManagementTrack
-        ? GuiFocus.carrierManagement
-        : focus;
+    final overlayFocus = resolveFocus(focus, location, musicTrack: musicTrack);
     final cockpit = overlayFocus == GuiFocus.noFocus;
     final purchases = overlayFocus == GuiFocus.stationServices
         ? shoppingList?.call()
@@ -122,6 +120,18 @@ class GameOverlay {
       _activeProcess?.stdin.writeln(state);
     }
   }
+
+  @visibleForTesting
+  static GuiFocus resolveFocus(
+    final GuiFocus focus,
+    final PlayerLocation location, {
+    final String? musicTrack,
+  }) => switch ((musicTrack, focus, location)) {
+    (PlayerJournalMusicEventRecord.fleetCarrierManagementTrack, _, _) =>
+      GuiFocus.carrierManagement,
+    (_, GuiFocus.noFocus, PlayerLocation.onFoot) => GuiFocus.onFoot,
+    _ => focus,
+  };
 
   Future<void> _start(final int revision) async {
     try {
@@ -232,6 +242,7 @@ String _focusLabel(final GuiFocus focus) => switch (focus) {
   GuiFocus.ssaMode => tr('Detailed Surface Scanner'),
   GuiFocus.codex => tr('Codex'),
   GuiFocus.carrierManagement => tr('Carrier Management'),
+  GuiFocus.onFoot => tr('On foot'),
 };
 
 const _cataloguePrefix = 'overlay-galaxy ';
