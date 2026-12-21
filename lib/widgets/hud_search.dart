@@ -97,11 +97,15 @@ class HudToolButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.color,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
+
+  /// The colour of [icon]; orange if not given.
+  final Color? color;
 
   @override
   Widget build(final BuildContext context) => SizedBox.square(
@@ -112,7 +116,7 @@ class HudToolButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: IconButton(
         icon: Icon(icon),
-        color: EdnaTheme.orange,
+        color: color ?? EdnaTheme.orange,
         tooltip: tooltip,
         onPressed: onPressed,
       ),

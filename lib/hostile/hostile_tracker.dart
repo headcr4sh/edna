@@ -15,7 +15,7 @@ class HostileTracker {
   CommanderDb? _db;
   final Map<String, CommanderRecord> _commanders = {};
   final Map<String, Map<(int, EncounterKind), Encounter>> _encounters = {};
-  final Map<String, DateTime> _nearby = {};
+  final Map<String, NearbyCommander> _nearby = {};
   final Set<String> _wing = {};
   String? _own;
   String? _system;
@@ -87,11 +87,16 @@ class HostileTracker {
         DateTime.tryParse('${json['timestamp']}')?.toUtc() ??
         DateTime.now().toUtc();
     switch (json['event']) {
-      case 'Commander' || 'LoadGame':
-        _own = commanderKey(
-          _string(json['Name']) ?? _string(json['Commander']) ?? '',
-        );
+      case 'Commander':
+        _own = commanderKey(_string(json['Name']) ?? '');
         return false;
+      case 'LoadGame':
+        _own = commanderKey(_string(json['Commander']) ?? '');
+        // Logged in anew - perhaps in another mode or group: nobody of
+        // before is known to be around.
+        return _leave();
+      case 'Shutdown':
+        return _leave();
       case 'Location' || 'FSDJump' || 'CarrierJump':
         final system = _string(json['StarSystem']);
         if (system == null || system == _system) return false;
@@ -198,6 +203,14 @@ class HostileTracker {
     return false;
   }
 
+  /// Forgets who is around and where: the game was left or loaded anew.
+  bool _leave() {
+    _system = null;
+    if (_nearby.isEmpty) return false;
+    _nearby.clear();
+    return _update();
+  }
+
   /// [name] was noticed at [at], in the current system.
   void _see(
     final String name,
@@ -217,7 +230,14 @@ class HostileTracker {
     _commanders[key] = record;
     if (_db case final db?) _write(db.put(record));
     final last = _nearby[key];
-    if (last == null || at.isAfter(last)) _nearby[key] = at;
+    if (last == null || at.isAfter(last.seen)) {
+      _nearby[key] = NearbyCommander(
+        name: record.name,
+        seen: at,
+        ship: ship ?? last?.ship,
+        rank: rank ?? last?.rank,
+      );
+    }
   }
 
   void _add(
@@ -279,7 +299,10 @@ class HostileTracker {
       );
     }
     hostiles.sort((a, b) => b.since.compareTo(a.since));
-    final report = HostileReport(hostiles: hostiles, nearby: Map.of(_nearby));
+    final report = HostileReport(
+      hostiles: hostiles,
+      nearby: _nearby.values.toList()..sort((a, b) => b.seen.compareTo(a.seen)),
+    );
     final json = jsonEncode(report.toJson());
     if (json == _reportJson) return false;
     _reportJson = json;

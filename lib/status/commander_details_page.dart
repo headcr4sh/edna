@@ -7,7 +7,7 @@ import 'package:edna/chat/commander_info.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
-import 'package:edna/status/hostile_page.dart' show HostilePanel;
+import 'package:edna/status/hostile_panel.dart' show HostilePanel;
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';

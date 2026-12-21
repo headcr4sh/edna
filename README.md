@@ -24,8 +24,9 @@ same data.
   statistics, plus comms with
   look-ups of other commanders.
 - **Hostile commanders:** commanders who attacked you on purpose, as told by
-  your journal, with a short warning while one is in your system. You can
-  clear the list at any time; it is never uploaded.
+  your journal, with a short warning while one is in your system. Comms lists
+  the commanders around you and marks the hostile ones. You can clear a
+  commander at any time; nothing of it is uploaded.
 - **News:** Galnet, Frontier's news, dev logs and update notes, local news
   and community goals.
 - **Codex:** ships, modules, engineering, engineers, materials, on-foot

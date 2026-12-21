@@ -179,6 +179,67 @@ void main() {
       expect(t.report.inRange(seen), []);
     });
 
+    test('the commanders around are forgotten on leaving', () {
+      List<String> around(final HostileTracker t) => [
+        for (final n in t.report.nearby) n.name,
+      ];
+      final t = _tracker([targeted(const Duration(minutes: 1), 'Jameson')]);
+      expect(around(t), ['Jameson']);
+      // Docking or a Location in the same system: still here.
+      t.apply(
+        ev('Location', const Duration(minutes: 2), {
+          'StarSystem': 'Shinrarta Dezhra',
+        }),
+      );
+      expect(around(t), ['Jameson']);
+      // A jump to another system.
+      t.apply(ev('FSDJump', const Duration(minutes: 3), {'StarSystem': 'Sol'}));
+      expect(around(t), isEmpty);
+      // Logged in anew in the same system, e.g. in Solo.
+      t.apply(targeted(const Duration(minutes: 4), 'Jameson'));
+      expect(around(t), ['Jameson']);
+      t.apply(ev('LoadGame', const Duration(minutes: 5), {'Commander': 'Me'}));
+      t.apply(
+        ev('Location', const Duration(minutes: 6), {'StarSystem': 'Sol'}),
+      );
+      expect(around(t), isEmpty);
+      // The game quit.
+      t.apply(targeted(const Duration(minutes: 7), 'Jameson'));
+      t.apply(ev('Shutdown', const Duration(minutes: 8)));
+      expect(around(t), isEmpty);
+      // Messages in other channels than local tell nothing about who is near.
+      t.apply(
+        ev('ReceiveText', const Duration(minutes: 9), {
+          'From': '\$cmdr_decorated:#name=Erimus;',
+          'Channel': 'squadron',
+          'Message': 'o7',
+        }),
+      );
+      expect(around(t), isEmpty);
+    });
+
+    test('the commanders around come with their ship and rank', () {
+      final t = _tracker([
+        targeted(const Duration(minutes: 1), 'Jameson'),
+        ev('ReceiveText', const Duration(minutes: 2), {
+          'From': '\$cmdr_decorated:#name=Erimus;',
+          'Channel': 'local',
+          'Message': 'o7',
+        }),
+      ]);
+      final around = t.report.nearby;
+      expect(around.map((n) => n.name), ['Erimus', 'Jameson']);
+      expect(around.last.ship, 'anaconda');
+      expect(around.last.rank, 'Deadly');
+      expect(around.first.ship, isNull);
+      // An older server tells only the keys and the times.
+      final old = HostileReport.tryFromJson({
+        'nearby': {'jameson': _t0.toIso8601String()},
+      })!;
+      expect(old.nearby.single.name, 'jameson');
+      expect(old.nearby.single.seen, _t0);
+    });
+
     test('the report reaches clients whole', () {
       final t = _tracker([
         crime(const Duration(minutes: 1), 'Jameson'),
@@ -256,7 +317,10 @@ void main() {
       HudFx.still = false;
       addTearDown(() => HudFx.still = true);
       var now = _t0;
-      var report = HostileReport(hostiles: [hostile], nearby: {'jameson': _t0});
+      var report = HostileReport(
+        hostiles: [hostile],
+        nearby: [NearbyCommander(name: 'Jameson', seen: _t0)],
+      );
       await tester.pumpWidget(
         MaterialApp(
           home: HostileAlert(

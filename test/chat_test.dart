@@ -1,11 +1,13 @@
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/data/remote_data.dart';
+import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/navigation.dart' show appBarSubtext;
 import 'package:edna/status/chat_page.dart';
 import 'package:edna/status/session_storage.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -470,5 +472,68 @@ void main() {
       ];
       expect(appBarSubtext('comms'), 'Last message 3 h ago');
     });
+  });
+
+  testWidgets('the commanders around are listed, the hostile ones in red', (
+    tester,
+  ) async {
+    final seen = DateTime.utc(2026, 1, 1, 10);
+    final report = HostileReport(
+      hostiles: [
+        HostileCommander(
+          name: 'Jameson',
+          reason: HostileReason.repeatedKills,
+          since: seen,
+        ),
+      ],
+      nearby: [
+        NearbyCommander(name: 'Jameson', seen: seen, ship: 'Anaconda'),
+        NearbyCommander(name: 'Erimus', seen: seen),
+      ],
+    );
+    Future<void> show(final double width) async {
+      tester.view.physicalSize = Size(width, 700);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ChatView(messages: const [], nearby: report),
+          ),
+        ),
+      );
+    }
+
+    addTearDown(tester.view.reset);
+    await show(1000);
+    expect(find.byKey(const ValueKey('nearby-side')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nearby-commanders')), findsNothing);
+    final hostile = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('nearby-jameson')),
+        matching: find.text('CMDR Jameson'),
+      ),
+    );
+    expect(hostile.style?.color, EdnaTheme.danger);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('nearby-jameson')),
+        matching: find.textContaining('Hostile commander · Anaconda'),
+      ),
+      findsOneWidget,
+    );
+    final friendly = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('nearby-erimus')),
+        matching: find.text('CMDR Erimus'),
+      ),
+    );
+    expect(friendly.style?.color, isNot(EdnaTheme.danger));
+
+    // Narrow: behind a button, red while a hostile commander is around.
+    await show(500);
+    expect(find.byKey(const ValueKey('nearby-side')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('nearby-commanders')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('nearby-jameson')), findsOneWidget);
   });
 }

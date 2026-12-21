@@ -1,6 +1,5 @@
 /// The Italian texts of the hostile commanders.
 const Map<String, String> itHostile = {
-  'Hostile commanders': 'Commander ostili',
   'Hostile commander': 'Commander ostile',
   'Destroyed your ship, and the game recorded it as a crime':
       "Ha distrutto la tua nave e il gioco l'ha registrato come crimine",
@@ -10,13 +9,6 @@ const Map<String, String> itHostile = {
       'Ha distrutto la tua nave più di una volta',
   'Committed crimes against you more than once':
       'Ha commesso crimini contro di te più di una volta',
-  'Clear all hostile commanders?': 'Cancellare tutti i commander ostili?',
-  'What happened so far no longer counts. A commander is only listed again if '
-          'they attack you anew.':
-      'Ciò che è successo finora non conta più. Un commander torna '
-      "nell'elenco solo se ti attacca di nuovo.",
-  'Clear all': 'Cancella tutti',
-  'No hostile commanders.': 'Nessun commander ostile.',
   'E.D.N.A. counts a commander as hostile only if the journal shows more than '
           'an accident: they destroyed your ship and the game recorded a '
           'crime, they interdicted you and then destroyed your ship, or they '
@@ -35,4 +27,12 @@ const Map<String, String> itHostile = {
   'Hostile CMDR {name} in this system': 'CMDR ostile {name} in questo sistema',
   '{count} hostile CMDRs in this system: {names}':
       '{count} CMDR ostili in questo sistema: {names}',
+  'Nearby commanders': 'Commander nelle vicinanze',
+  'No commander noticed in this system yet. Commanders are listed when you '
+          'target them or they write in the local chat, interdict or attack '
+          'you.':
+      'Nessun commander notato in questo sistema finora. I commander compaiono '
+      'quando li agganci come bersaglio o scrivono nella chat locale, ti '
+      'interdicono o ti attaccano.',
+  'noticed {time}': 'notato {time}',
 };

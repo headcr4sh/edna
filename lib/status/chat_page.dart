@@ -1,22 +1,23 @@
 import 'package:edna/hostile/gankers_org.dart' show gankersOrgUrl;
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/l10n/dates.dart';
-import 'package:edna/status/hostile_page.dart' show openHostileCommanders;
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
+import 'package:edna/hostile/hostile_model.dart' show HostileReport;
 import 'package:edna/inara/inara_commander.dart' show InaraCommander;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show commsFilter;
 import 'package:edna/network/remote_image_provider.dart'
     show remoteImageProvider;
 import 'package:edna/status/commander_details_page.dart';
+import 'package:edna/status/nearby_commanders.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The chat of the session as the journal recorded it, with what EDSM knows
-/// about the commanders who wrote.
+/// about the commanders who wrote, and the commanders around.
 class ChatPage extends StatelessWidget {
   const ChatPage({super.key, this.directory});
 
@@ -29,8 +30,11 @@ class ChatPage extends StatelessWidget {
       backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
-        builder: (final context, _) =>
-            ChatView(messages: session.chat, directory: directory),
+        builder: (final context, _) => ChatView(
+          messages: session.chat,
+          nearby: session.hostiles,
+          directory: directory,
+        ),
       ),
     );
   }
@@ -67,9 +71,21 @@ IconData _channelIcon(final String channel) => switch (channel) {
 };
 
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.messages, this.directory});
+  const ChatView({
+    super.key,
+    required this.messages,
+    this.nearby = const HostileReport(),
+    this.directory,
+  });
+
+  /// The width from which the commanders around are listed beside the chat
+  /// instead of behind a button.
+  static const double sideListWidth = 760;
 
   final List<ChatMessage> messages;
+
+  /// The commanders around, and which of them are hostile.
+  final HostileReport nearby;
   final CommanderDirectory? directory;
 
   @override
@@ -133,8 +149,53 @@ class _ChatViewState extends State<ChatView> {
     await _open(cleaned);
   }
 
+  /// Lists the commanders around in a sheet, on narrow screens.
+  Future<void> _showNearby() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (final context) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.6,
+        child: NearbyCommandersList(
+          report: widget.nearby,
+          open: (final name) {
+            Navigator.of(context).pop();
+            _open(name);
+          },
+        ),
+      ),
+    ),
+  );
+
   @override
-  Widget build(final BuildContext context) {
+  Widget build(final BuildContext context) => LayoutBuilder(
+    builder: (final context, final constraints) {
+      if (constraints.maxWidth < ChatView.sideListWidth) {
+        return _chat(sideList: false);
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _chat(sideList: true)),
+          SizedBox(
+            width: 280,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 12, 12, 12),
+              child: Material(
+                key: const ValueKey('nearby-side'),
+                color: EdnaTheme.panelBg.withValues(alpha: 0.78),
+                shape: EdnaTheme.panelShape(),
+                clipBehavior: Clip.antiAlias,
+                child: NearbyCommandersList(report: widget.nearby, open: _open),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _chat({required final bool sideList}) {
     final query = _search.text.trim().toLowerCase();
     final shown = [
       for (final m in widget.messages.reversed)
@@ -143,6 +204,9 @@ class _ChatViewState extends State<ChatView> {
             m.from.toLowerCase().contains(query))
           m,
     ];
+    final hostileNear = widget.nearby.nearby.any(
+      (final n) => widget.nearby.hostile(n.name) != null,
+    );
     return Column(
       children: [
         Padding(
@@ -158,12 +222,14 @@ class _ChatViewState extends State<ChatView> {
                   onChanged: (_) => setState(() {}),
                 ),
               ),
-              HudToolButton(
-                key: const ValueKey('hostile-commanders'),
-                tooltip: tr('Hostile commanders'),
-                icon: Icons.gpp_maybe_outlined,
-                onPressed: () => openHostileCommanders(context),
-              ),
+              if (!sideList)
+                HudToolButton(
+                  key: const ValueKey('nearby-commanders'),
+                  tooltip: tr('Nearby commanders'),
+                  icon: hostileNear ? Icons.gpp_maybe : Icons.people_outline,
+                  color: hostileNear ? EdnaTheme.danger : null,
+                  onPressed: _showNearby,
+                ),
               HudToolButton(
                 key: const ValueKey('lookup-commander'),
                 tooltip: tr('Look up a commander'),

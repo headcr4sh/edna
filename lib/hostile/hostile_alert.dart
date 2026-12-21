@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/status/hostile_page.dart' show openHostileCommanders;
+import 'package:edna/navigation.dart' show pageRequest;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart' show HudFx;
@@ -10,7 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// A small warning at the top of the screen while hostile commanders are in
 /// the system: shown for [visibleFor], and again every [every] for as long
-/// as they are there. Tapping it opens the list of hostile commanders.
+/// as they are there. Tapping it opens the messages, which list the
+/// commanders around.
 class HostileAlert extends StatefulWidget {
   const HostileAlert({super.key, required this.child, this.report, this.now});
 
@@ -135,7 +136,7 @@ class _HostileAlertState extends State<HostileAlert>
                     child: InkWell(
                       onTap: () {
                         _hide();
-                        unawaited(openHostileCommanders(context));
+                        pageRequest.value = 'comms';
                       },
                       child: FadeTransition(
                         opacity: Tween<double>(

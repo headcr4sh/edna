@@ -188,17 +188,55 @@ final class HostileCommander {
   }
 }
 
-/// The hostile commanders, and when each commander was last noticed in the
-/// system the player is in now.
+/// A commander noticed in the system the player is in now: targeted, writing
+/// in the local chat, interdicting or attacking.
+final class NearbyCommander {
+  const NearbyCommander({
+    required this.name,
+    required this.seen,
+    this.ship,
+    this.rank,
+  });
+
+  final String name;
+
+  /// When they were last noticed.
+  final DateTime seen;
+
+  /// Their ship and combat rank, as the game told in this system.
+  final String? ship;
+  final String? rank;
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'seen': seen.toUtc().toIso8601String(),
+    'ship': ?ship,
+    'rank': ?rank,
+  };
+
+  static NearbyCommander? tryFromJson(final Object? json) {
+    if (json is! Map || json['name'] is! String) return null;
+    final seen = DateTime.tryParse('${json['seen']}');
+    if (seen == null) return null;
+    return NearbyCommander(
+      name: json['name'] as String,
+      seen: seen,
+      ship: json['ship'] is String ? json['ship'] as String : null,
+      rank: json['rank'] is String ? json['rank'] as String : null,
+    );
+  }
+}
+
+/// The hostile commanders, and the commanders noticed in the system the
+/// player is in now.
 final class HostileReport {
-  const HostileReport({this.hostiles = const [], this.nearby = const {}});
+  const HostileReport({this.hostiles = const [], this.nearby = const []});
 
   /// Newest first.
   final List<HostileCommander> hostiles;
 
-  /// When commanders were noticed in the current system, by [commanderKey]:
-  /// targeted, writing in the local chat, interdicting or attacking.
-  final Map<String, DateTime> nearby;
+  /// The commanders noticed in the current system, the latest first.
+  final List<NearbyCommander> nearby;
 
   /// How long a commander noticed counts as still being there.
   static const Duration inRangeFor = Duration(minutes: 10);
@@ -214,34 +252,44 @@ final class HostileReport {
   }
 
   /// The hostile commanders noticed in the current system lately.
-  List<HostileCommander> inRange(final DateTime now) => [
-    for (final h in hostiles)
-      if (nearby[commanderKey(h.name)] case final at?
-          when now.difference(at) < inRangeFor)
-        h,
-  ];
+  List<HostileCommander> inRange(final DateTime now) {
+    final seen = {for (final n in nearby) commanderKey(n.name): n.seen};
+    return [
+      for (final h in hostiles)
+        if (seen[commanderKey(h.name)] case final at?
+            when now.difference(at) < inRangeFor)
+          h,
+    ];
+  }
 
   Map<String, Object?> toJson() => {
     'hostiles': [for (final h in hostiles) h.toJson()],
+    'around': [for (final n in nearby) n.toJson()],
+    // As older versions read it: when, by [commanderKey].
     'nearby': {
-      for (final e in nearby.entries) e.key: e.value.toUtc().toIso8601String(),
+      for (final n in nearby)
+        commanderKey(n.name): n.seen.toUtc().toIso8601String(),
     },
   };
 
   static HostileReport? tryFromJson(final Object? json) {
     if (json is! Map) return null;
     final hostiles = json['hostiles'];
+    final around = json['around'];
     final nearby = json['nearby'];
     return HostileReport(
       hostiles: [
         if (hostiles is List)
           for (final h in hostiles) ?HostileCommander.tryFromJson(h),
       ],
-      nearby: {
-        if (nearby is Map)
+      nearby: [
+        if (around is List)
+          for (final n in around) ?NearbyCommander.tryFromJson(n)
+        // An older server tells only the keys.
+        else if (nearby is Map)
           for (final e in nearby.entries)
-            '${e.key}': ?DateTime.tryParse('${e.value}'),
-      },
+            ?NearbyCommander.tryFromJson({'name': e.key, 'seen': e.value}),
+      ],
     );
   }
 }
