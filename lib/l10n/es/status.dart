@@ -1,5 +1,6 @@
 /// Spanish texts, see `tr`.
 const Map<String, String> esStatus = {
+  'Copy as SLEF': 'Copiar como SLEF',
   'Open in {shipyard}': 'Abrir en {shipyard}',
   // Ship & loadout
   'Ship & Loadout': 'Nave y configuración',

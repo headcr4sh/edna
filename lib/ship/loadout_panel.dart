@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:edna/emergency/open_link.dart' show openLink;
 import 'package:edna/ship/shipyard_links.dart' show Shipyard;
 import 'package:edna/l10n/numbers.dart';
@@ -5,7 +7,9 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/ship/module_names.dart';
 import 'package:edna/ship/ship_hull.dart' show hullEstimateHint;
 import 'package:edna/ship/ship_model.dart';
+import 'package:edna/ship/slef.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 /// The ship with its figures and its modules, grouped by slot class, each
@@ -88,8 +92,9 @@ class LoadoutPanel extends StatelessWidget {
             if (ship.cargoCapacity case final int space)
               _fact(tr('Cargo capacity'), formatNumber(space)),
             // The whole build, with every figure of it, at the ship builders
-            // of the community: opened in the browser, see `Shipyard`.
-            if (ship.buildCode != null)
+            // of the community: opened in the browser, see `Shipyard`; or
+            // copied as SLEF, which Inara and other tools import.
+            if (ship.modules.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
                 child: Wrap(
@@ -106,6 +111,18 @@ class LoadoutPanel extends StatelessWidget {
                             tr('Open in {shipyard}', {'shipyard': yard.title}),
                           ),
                         ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('copy-slef'),
+                      onPressed: () => unawaited(
+                        Clipboard.setData(
+                          ClipboardData(
+                            text: SlefShip.encode([SlefShip.of(ship)]),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: Text(tr('Copy as SLEF')),
+                    ),
                   ],
                 ),
               ),

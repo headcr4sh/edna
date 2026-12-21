@@ -101,6 +101,10 @@
   source: EDMarketConnector, plugins/inara.py (https://github.com/EDCD/EDMarketConnector/blob/main/plugins/inara.py), read on 2026-12-19
   author: EDCD, the Elite Dangerous Community Developers, and the contributors of EDMarketConnector
   license: GPL-2.0; nothing of its code is copied, E.D.N.A. implements the same rules independently
+- filename: lib/ship/slef.dart (the ship as SLEF, "Copy as SLEF" in the loadout)
+  source: Ship Loadout Exchange Format, https://inara.cz/elite/inara-api-docs-slef/
+  author: Inara (https://inara.cz)
+  license: a format, documented for every application to use; no code copied
 - filename: lib/carrier/carrier_transit.dart (Fleet Carrier fuel and range estimates)
   source: https://newp.io/fc-calculator
   author: New Pilots Initiative (NEWP)

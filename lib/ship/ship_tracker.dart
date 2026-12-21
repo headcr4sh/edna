@@ -231,6 +231,8 @@ class ShipTracker {
       priority: _int(m['Priority']),
       blueprint: eng is Map ? _string(eng['BlueprintName']) : null,
       grade: eng is Map ? _int(eng['Level']) : null,
+      quality: eng is Map ? _double(eng['Quality']) : null,
+      experimental: eng is Map ? _string(eng['ExperimentalEffect']) : null,
       maxFuelPerJump: _double(maxFuel?['Value']),
     );
   }

@@ -9,6 +9,8 @@ class ShipModule {
     this.power,
     this.blueprint,
     this.grade,
+    this.quality,
+    this.experimental,
     this.maxFuelPerJump,
   });
 
@@ -30,6 +32,12 @@ class ShipModule {
   final String? blueprint;
   final int? grade;
 
+  /// How far the [grade] is rolled, 0 to 1.
+  final double? quality;
+
+  /// The experimental effect, e.g. `special_fsd_heavy`, if any.
+  final String? experimental;
+
   /// The engineered FSD fuel limit in tons, where the journal specifies it.
   final double? maxFuelPerJump;
 
@@ -46,6 +54,8 @@ class ShipModule {
     power: power ?? this.power,
     blueprint: blueprint,
     grade: grade,
+    quality: quality,
+    experimental: experimental,
     maxFuelPerJump: maxFuelPerJump,
   );
 
@@ -58,6 +68,8 @@ class ShipModule {
     'power': ?power,
     'blueprint': ?blueprint,
     'grade': ?grade,
+    'quality': ?quality,
+    'experimental': ?experimental,
     'maxFuelPerJump': ?maxFuelPerJump,
   };
 
@@ -76,6 +88,12 @@ class ShipModule {
           ? json['blueprint'] as String
           : null,
       grade: json['grade'] is int ? json['grade'] as int : null,
+      quality: json['quality'] is num
+          ? (json['quality'] as num).toDouble()
+          : null,
+      experimental: json['experimental'] is String
+          ? json['experimental'] as String
+          : null,
       maxFuelPerJump: json['maxFuelPerJump'] is num
           ? (json['maxFuelPerJump'] as num).toDouble()
           : null,

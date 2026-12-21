@@ -1,5 +1,6 @@
 /// Italian texts, see `tr`.
 const Map<String, String> itStatus = {
+  'Copy as SLEF': 'Copia come SLEF',
   'Open in {shipyard}': 'Apri in {shipyard}',
   'Ship & Loadout': 'Nave e loadout',
   'NO SHIP DATA RECEIVED YET.': 'ANCORA NESSUN DATO SULLA NAVE RICEVUTO.',

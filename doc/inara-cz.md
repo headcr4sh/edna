@@ -31,6 +31,10 @@ announced there.
   <https://inara.cz/elite/board-thread/7049/491613/>: announcements by the
   author of Inara, including the current rate limit, and the place where
   applications are whitelisted.
+- **SLEF** - <https://inara.cz/elite/inara-api-docs-slef/>: the Ship Loadout
+  Exchange Format, a list of `{header, data}` with the journal's `Loadout`
+  in `data`. E.D.N.A. writes and reads it in `lib/ship/slef.dart` and offers
+  it as "Copy as SLEF" in the loadout; nothing is sent to Inara with it.
 
 When the documents and this file disagree, the documents win: update this
 file.
