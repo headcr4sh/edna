@@ -84,6 +84,34 @@ void main() {
     expect(prefs.keys.intersection(settingsSecretKeys.toSet()), isEmpty);
   });
 
+  test('the generic Inara key is a plain preference, moved from the '
+      'credential store once; the personal key stays a secret', () async {
+    mockPreferences({});
+    final system = MemorySecretStore()
+      ..secrets.addAll({
+        'inara.applicationKey': 'generic',
+        'inara.apiKey': 'personal',
+      });
+    Secrets.instance = Secrets(store: system);
+    final settings = await EdnaAppSettings().initialize();
+    await Secrets.instance.saved;
+    final prefs = await preferences();
+    expect(settings.inaraApplicationKey, 'generic');
+    expect(prefs.getString('inara.applicationKey'), 'generic');
+    expect(system.secrets.containsKey('inara.applicationKey'), isFalse);
+    expect(settings.inaraApiKey, 'personal');
+    expect(system.secrets['inara.apiKey'], 'personal');
+    expect(prefs.getString('inara.apiKey'), isNull);
+
+    settings.inaraApplicationKey = ' other ';
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.getString('inara.applicationKey'), 'other');
+    expect(system.secrets.containsKey('inara.applicationKey'), isFalse);
+    settings.inaraApplicationKey = null;
+    await Future<void>.delayed(Duration.zero);
+    expect(settings.inaraApplicationKey, isNull);
+  });
+
   test('the private key of the instance is a secret', () async {
     mockPreferences({});
     final system = MemorySecretStore();

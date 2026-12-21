@@ -1061,7 +1061,6 @@ class _SettingsPageState extends State<SettingsPage> {
               title: tr('Inara Application Key'),
               hint: tr('Generic key Inara gave the application'),
               value: _settings.inaraApplicationKey,
-              obscure: true,
               save: (final String value) =>
                   _settings.inaraApplicationKey = value,
             ),

@@ -269,7 +269,11 @@ keys to applications; a generic key is for read-only questions.
   and is never in the code: `inaraBuiltInGenericApiKey` -
   `lib/inara/inara_api.dart`. Only a build without it (a developer's) offers
   **Preferences > Inara > Inara Application** to enter one, kept in the
-  credential store (`EdnaAppSettings.inaraApplicationKey`).
+  preferences as the Frontier client id is (`inara.applicationKey`,
+  `EdnaAppSettings.inaraApplicationKey`): release builds carry the key
+  inside, so it is no secret. Earlier builds kept it in the credential
+  store; a developer build moves it from there once. The player's own key
+  (`inara.apiKey`) is a secret and stays in the credential store.
 - A client with that key is `readOnly`: a batch with any event but a `get…`
   one is not sent at all (`InaraApi.send`). Everything sent about a commander
   goes with the player's own key.

@@ -108,9 +108,6 @@ const _materialsSortKey = 'materials.sort';
 /// system, see [Secrets].
 const settingsSecretKeys = [
   _inaraApiKey,
-  // Only read by builds without a generic Inara key of their own (a
-  // developer's), see `inaraBuiltInGenericApiKey`.
-  _inaraApplicationKey,
   _edsmApiKey,
   _ravenApiKey,
   _mcpTokenKey,
@@ -128,10 +125,26 @@ class EdnaAppSettings with ChangeNotifier {
   Future<EdnaAppSettings> initialize() async {
     _preferences = await preferences();
     await Secrets.instance.load(settingsSecretKeys);
+    await _moveInaraApplicationKey();
     _isInitialized = true;
     _darkMountColours = null;
     notifyListeners();
     return this;
+  }
+
+  /// Earlier builds kept the generic Inara key in the credential store; it
+  /// is no secret (see [inaraApplicationKey]) and moves to the preferences.
+  /// Only a build without a key of its own looks, as only it reads one.
+  Future<void> _moveInaraApplicationKey() async {
+    if (inaraBuiltInGenericApiKey != null ||
+        _preferences.getString(_inaraApplicationKey) != null) {
+      return;
+    }
+    await Secrets.instance.load([_inaraApplicationKey]);
+    final kept = Secrets.instance[_inaraApplicationKey];
+    if (kept == null) return;
+    await _preferences.setString(_inaraApplicationKey, kept);
+    await Secrets.instance.write(_inaraApplicationKey, null);
   }
 
   EdnaAppMode get mode {
@@ -350,18 +363,30 @@ class EdnaAppSettings with ChangeNotifier {
 
   /// The generic key the developer entered for Inara's read-only questions,
   /// `null` if they entered none. Only used by a build without one of its
-  /// own, see [inaraGenericApiKey].
-  String? get inaraApplicationKey => Secrets.instance[_inaraApplicationKey];
+  /// own, see [inaraGenericApiKey]. A plain preference, as the Frontier
+  /// client id: release builds carry theirs inside, for anyone to find.
+  String? get inaraApplicationKey {
+    final key = _isInitialized
+        ? _preferences.getString(_inaraApplicationKey)
+        : null;
+    return key == null || key.isEmpty ? null : key;
+  }
 
-  set inaraApplicationKey(final String? key) =>
-      _secret(_inaraApplicationKey, key?.trim());
+  set inaraApplicationKey(final String? key) {
+    final value = key?.trim() ?? '';
+    unawaited(
+      (value.isEmpty
+              ? _preferences.remove(_inaraApplicationKey)
+              : _preferences.setString(_inaraApplicationKey, value))
+          .then((_) => notifyListeners()),
+    );
+  }
 
   /// The generic key read-only questions go to Inara with: the one built
   /// into this build of E.D.N.A., else the one the developer entered, `null`
   /// if there is none. Never used to write, see `InaraApi.readOnly`.
   String? get inaraGenericApiKey =>
-      inaraBuiltInGenericApiKey ??
-      (inaraApplicationKey?.isNotEmpty == true ? inaraApplicationKey : null);
+      inaraBuiltInGenericApiKey ?? inaraApplicationKey;
 
   /// How dates and times are shown on this device: local time unless the
   /// player chose the game's.
