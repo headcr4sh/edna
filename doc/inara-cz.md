@@ -35,6 +35,12 @@ announced there.
 When the documents and this file disagree, the documents win: update this
 file.
 
+The pages of inara.cz are behind a bot check: requests that are not a
+browser running its script get HTTP 503 with a "something happened!" page
+and `Retry-After: 3600`; this is not an outage. Read the documents in a
+browser. The API (`https://inara.cz/inapi/v1/`) is not behind it (checked
+2026-12-21).
+
 ## The rules, and where E.D.N.A. keeps them
 
 ### Be polite: batch, and ask rarely
@@ -101,8 +107,10 @@ session start and end, `Docked`, `FSDJump`.
 - Only ranks, statistics, location, jumps, carrier jumps and dockings are
   sent, turned into Inara's events by `InaraJournal` - `lib/inara/inara.dart`
   - as EDMarketConnector does (`plugins/inara.py`, checked 2026-12-19), and
-  checked against the API documentation on 2026-12-20 (inara.cz was down;
-  the Wayback Machine copy of 2026-03-08):
+  checked against the API documentation on 2026-12-20 (the Wayback Machine
+  copy of 2026-03-08: the pages were behind Inara's bot check, see above);
+  the event names checked again on 2026-12-21 against a copy saved in a
+  browser:
   - the ranks with their progress, when `Progress` follows `Rank`; a
     `Promotion` with progress 0;
   - a `Docked` only for a new visit: not the one after a docked `Location`
@@ -189,9 +197,9 @@ keys to applications; a generic key is for read-only questions.
   goes with the player's own key.
 - The generic key keeps every other rule here: the same limiter, cache and
   pauses.
-- To be checked again against the API documentation (it could not be reached
-  on 2026-12-18): which events a generic key may ask, and that it may ship
-  inside the app.
+- The API documentation (checked 2026-12-21) allows the generic key for
+  `getCommanderProfile` and `getCommunityGoalsRecent` only. Whether it may
+  ship inside the app it does not say: to be asked in the forum thread.
 
 ### The player decides, and only for their own commander
 Not a rule of Inara, but what keeps E.D.N.A. from sending what it should not:
