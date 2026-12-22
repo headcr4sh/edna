@@ -1,0 +1,390 @@
+{
+  "format": "edna-activities-v1",
+  "activities": {
+    "cruising": {
+      "any": []
+    },
+    "trading": {
+      "hauling": [
+        {
+          "measure": "cargo",
+          "from": 8.0,
+          "to": 512.0,
+          "log": true,
+          "penalty": 0.969
+        },
+        {
+          "measure": "ladenRange",
+          "from": 5.0,
+          "to": 25.0,
+          "penalty": 0.286
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.13
+        },
+        {
+          "measure": "scoop",
+          "from": 0.0,
+          "to": 0.3,
+          "penalty": 0.012
+        }
+      ]
+    },
+    "exploration": {
+      "any": [
+        {
+          "measure": "jumpRange",
+          "from": 10.0,
+          "to": 50.0,
+          "penalty": 0.743
+        },
+        {
+          "measure": "scoop",
+          "from": 0.0,
+          "to": 0.6,
+          "penalty": 0.863
+        },
+        {
+          "measure": "surfaceScanner",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.4
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.12
+        },
+        {
+          "measure": "srv",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.086
+        },
+        {
+          "measure": "fieldRepair",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.096
+        },
+        {
+          "measure": "heatSinks",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.066
+        }
+      ]
+    },
+    "mining": {
+      "laser": [
+        {
+          "measure": "miningLasers",
+          "from": 0.0,
+          "to": 6.0,
+          "penalty": 0.921
+        },
+        {
+          "measure": "refinery",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.98
+        },
+        {
+          "measure": "prospectors",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.4
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.1
+        },
+        {
+          "measure": "surfaceScanner",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.046
+        },
+        {
+          "measure": "collectors",
+          "from": 0.0,
+          "to": 6.0,
+          "penalty": 0.744
+        },
+        {
+          "measure": "cargo",
+          "from": 8.0,
+          "to": 128.0,
+          "log": true,
+          "penalty": 0.73
+        }
+      ],
+      "core": [
+        {
+          "measure": "seismic",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.988
+        },
+        {
+          "measure": "refinery",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.98
+        },
+        {
+          "measure": "prospectors",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.6
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.1
+        },
+        {
+          "measure": "surfaceScanner",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.05
+        },
+        {
+          "measure": "pwa",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.55
+        },
+        {
+          "measure": "abrasion",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.1
+        },
+        {
+          "measure": "collectors",
+          "from": 0.0,
+          "to": 4.0,
+          "penalty": 0.648
+        },
+        {
+          "measure": "cargo",
+          "from": 8.0,
+          "to": 64.0,
+          "log": true,
+          "penalty": 0.405
+        }
+      ],
+      "subsurface": [
+        {
+          "measure": "displacement",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.988
+        },
+        {
+          "measure": "refinery",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.98
+        },
+        {
+          "measure": "prospectors",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.6
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.1
+        },
+        {
+          "measure": "surfaceScanner",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.05
+        },
+        {
+          "measure": "pwa",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.2
+        },
+        {
+          "measure": "abrasion",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.1
+        },
+        {
+          "measure": "collectors",
+          "from": 0.0,
+          "to": 4.0,
+          "penalty": 0.648
+        },
+        {
+          "measure": "cargo",
+          "from": 8.0,
+          "to": 96.0,
+          "log": true,
+          "penalty": 0.553
+        }
+      ],
+      "surface": [
+        {
+          "measure": "abrasion",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.988
+        },
+        {
+          "measure": "refinery",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.98
+        },
+        {
+          "measure": "prospectors",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.6
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.1
+        },
+        {
+          "measure": "surfaceScanner",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.05
+        },
+        {
+          "measure": "pwa",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.2
+        },
+        {
+          "measure": "collectors",
+          "from": 0.0,
+          "to": 4.0,
+          "penalty": 0.648
+        },
+        {
+          "measure": "cargo",
+          "from": 8.0,
+          "to": 96.0,
+          "log": true,
+          "penalty": 0.553
+        }
+      ]
+    },
+    "hunting": {
+      "any": [
+        {
+          "measure": "weapons",
+          "from": 0.0,
+          "to": 9.0,
+          "penalty": 0.973
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.75
+        },
+        {
+          "measure": "defence",
+          "from": 0.0,
+          "to": 4.0,
+          "penalty": 0.395
+        },
+        {
+          "measure": "distributor",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.304
+        },
+        {
+          "measure": "thrusters",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.204
+        },
+        {
+          "measure": "warrantScanner",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.107
+        }
+      ]
+    },
+    "powerplay": {
+      "hauling": [
+        {
+          "measure": "cargo",
+          "from": 8.0,
+          "to": 250.0,
+          "log": true,
+          "penalty": 0.954
+        },
+        {
+          "measure": "ladenRange",
+          "from": 5.0,
+          "to": 25.0,
+          "penalty": 0.292
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.25
+        }
+      ],
+      "combat": [
+        {
+          "measure": "weapons",
+          "from": 0.0,
+          "to": 9.0,
+          "penalty": 0.983
+        },
+        {
+          "measure": "shield",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.75
+        },
+        {
+          "measure": "defence",
+          "from": 0.0,
+          "to": 4.0,
+          "penalty": 0.403
+        },
+        {
+          "measure": "distributor",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.303
+        },
+        {
+          "measure": "thrusters",
+          "from": 0.0,
+          "to": 1.0,
+          "penalty": 0.203
+        }
+      ]
+    }
+  }
+}

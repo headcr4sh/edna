@@ -1,0 +1,268 @@
+{
+  "sources": [
+    "https://newp.io/mining",
+    "https://swat-portal.com/forum/thread/50700-guide-mining/",
+    "https://edfieldmanual.com/wiki/Mining_Multi_Limpet_Controller",
+    "https://forums.frontier.co.uk/threads/the-new-multi-limpet-controller-the-t11-and-i.641906/",
+    "https://pilotstradenetwork.com/ship-builds/exploration/",
+    "https://edastro.com/exploration/",
+    "https://steamcommunity.com/sharedfiles/filedetails/?id=2688573419",
+    "https://pilotstradenetwork.com/ship-builds/hauling/",
+    "https://elitecheatsheet.com/ships-and-builds",
+    "https://forums.frontier.co.uk/threads/simple-guide-to-res-resource-extraction-site-bounty-hunting.132183/",
+    "https://mygamingtutorials.com/2025/05/11/elite-dangerous-beginners-guide-to-bounty-hunting/",
+    "https://newp.io/powerplay"
+  ],
+  "activities": {
+    "cruising": {
+      "any": {
+        "factors": {
+        },
+        "complete": {},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Any ship and loadout will do"}
+        ]
+      }
+    },
+    "trading": {
+      "hauling": {
+        "factors": {
+          "cargo": {"from": 8, "to": 512, "log": true},
+          "ladenRange": {"from": 5, "to": 25},
+          "shield": {"from": 0, "to": 1},
+          "scoop": {"from": 0, "to": 0.3}
+        },
+        "complete": {"cargo": 720, "ladenRange": 26, "shield": 1, "scoop": 0.4},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete"},
+          {"suitability": 0.02, "with": {"cargo": 0}, "because": "No cargo racks"},
+          {"suitability": 0.2, "with": {"cargo": 16}, "because": "A starter ship"},
+          {"suitability": 0.4, "with": {"cargo": 40}, "because": "Cobra Mk III"},
+          {"suitability": 0.63, "with": {"cargo": 98}, "because": "Type-6"},
+          {"suitability": 0.87, "with": {"cargo": 280}, "because": "Python"},
+          {"suitability": 0.7, "with": {"ladenRange": 5}, "because": "Barely jumps when laden"},
+          {"suitability": 0.85, "with": {"ladenRange": 14}, "because": "Type-8 and Type-9 as sold: usable, slow over distance"},
+          {"suitability": 0.85, "with": {"shield": 0}, "because": "Experienced haulers go without, others are told to keep one"},
+          {"suitability": 0.97, "with": {"scoop": 0}, "because": "Only needed on long routes"},
+          {"suitability": 0.83, "with": {"cargo": 752, "ladenRange": 13.3, "scoop": 0}, "because": "Type-9, basic build"},
+          {"suitability": 0.82, "with": {"cargo": 1238, "ladenRange": 20, "shield": 0, "scoop": 0}, "because": "Panther Clipper Mk II, no shield"},
+          {"suitability": 0.55, "with": {"cargo": 98, "ladenRange": 18, "scoop": 0}, "because": "Type-6, basic build"}
+        ]
+      }
+    },
+    "exploration": {
+      "any": {
+        "factors": {
+          "jumpRange": {"from": 10, "to": 50},
+          "scoop": {"from": 0, "to": 0.6},
+          "surfaceScanner": {"from": 0, "to": 1},
+          "shield": {"from": 0, "to": 1},
+          "srv": {"from": 0, "to": 1},
+          "fieldRepair": {"from": 0, "to": 1},
+          "heatSinks": {"from": 0, "to": 1}
+        },
+        "complete": {"jumpRange": 60, "scoop": 0.8, "surfaceScanner": 1, "shield": 1, "srv": 1, "fieldRepair": 1, "heatSinks": 1},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete"},
+          {"suitability": 0.12, "with": {"scoop": 0}, "because": "Without a scoop the tank ends the trip"},
+          {"suitability": 0.6, "with": {"scoop": 0.3}, "because": "Slow scoop"},
+          {"suitability": 0.25, "with": {"jumpRange": 10}, "because": "Large gaps and far too many jumps"},
+          {"suitability": 0.55, "with": {"jumpRange": 25}, "because": "Fine near home"},
+          {"suitability": 0.8, "with": {"jumpRange": 38}, "because": "Good without engineering"},
+          {"suitability": 0.6, "with": {"surfaceScanner": 0}, "because": "No mapping: the larger part of the income is lost"},
+          {"suitability": 0.88, "with": {"shield": 0}, "because": "A rough landing costs hull"},
+          {"suitability": 0.93, "with": {"srv": 0}, "because": "No driving on planets"},
+          {"suitability": 0.92, "with": {"fieldRepair": 0}, "because": "Neutron boosts wear the FSD"},
+          {"suitability": 0.95, "with": {"heatSinks": 0}, "because": "No help when dropping at a star"},
+          {"suitability": 0.5, "with": {"jumpRange": 33, "scoop": 0.6, "srv": 0, "fieldRepair": 0, "heatSinks": 0}, "because": "Diamondback Explorer, no engineering"},
+          {"suitability": 0.03, "with": {"jumpRange": 8, "scoop": 0, "surfaceScanner": 0, "srv": 0, "fieldRepair": 0, "heatSinks": 0}, "because": "Sidewinder as sold"}
+        ]
+      }
+    },
+    "mining": {
+      "laser": {
+        "factors": {
+          "miningLasers": {"from": 0, "to": 6},
+          "refinery": {"from": 0, "to": 1},
+          "prospectors": {"from": 0, "to": 1},
+          "shield": {"from": 0, "to": 1},
+          "surfaceScanner": {"from": 0, "to": 1},
+          "collectors": {"from": 0, "to": 6},
+          "cargo": {"from": 8, "to": 128, "log": true}
+        },
+        "complete": {"miningLasers": 6, "refinery": 1, "prospectors": 1, "shield": 1, "surfaceScanner": 1, "collectors": 6, "cargo": 192},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete: three 2D lasers, six collectors"},
+          {"suitability": 0.01, "with": {"miningLasers": 0}, "because": "No mining laser"},
+          {"suitability": 0.45, "with": {"miningLasers": 2}, "because": "One 2D laser"},
+          {"suitability": 0.72, "with": {"miningLasers": 4}, "because": "Two 2D lasers"},
+          {"suitability": 0.02, "with": {"refinery": 0}, "because": "Nothing can be refined"},
+          {"suitability": 0.6, "with": {"prospectors": 0}, "because": "Yield and content unknown, fewer fragments"},
+          {"suitability": 0.25, "with": {"collectors": 0}, "because": "Every fragment scooped by hand"},
+          {"suitability": 0.5, "with": {"collectors": 2}, "because": "Waiting for the collectors"},
+          {"suitability": 0.75, "with": {"collectors": 4}, "because": "Below the advised six"},
+          {"suitability": 0.3, "with": {"cargo": 8}, "because": "Full after minutes, limpets need room"},
+          {"suitability": 0.5, "with": {"cargo": 24}, "because": "Small hold"},
+          {"suitability": 0.82, "with": {"cargo": 64}, "because": "Fair hold"},
+          {"suitability": 0.9, "with": {"shield": 0}, "because": "Bumps and pirates"},
+          {"suitability": 0.95, "with": {"surfaceScanner": 0}, "because": "Hotspots only where already mapped"},
+          {"suitability": 0.15, "with": {"miningLasers": 2, "collectors": 2, "cargo": 32, "surfaceScanner": 0}, "because": "First small miner"},
+          {"suitability": 0.6, "with": {"miningLasers": 4, "collectors": 5, "cargo": 96}, "because": "Medium miner"}
+        ]
+      },
+      "core": {
+        "factors": {
+          "seismic": {"from": 0, "to": 1},
+          "refinery": {"from": 0, "to": 1},
+          "prospectors": {"from": 0, "to": 1},
+          "shield": {"from": 0, "to": 1},
+          "surfaceScanner": {"from": 0, "to": 1},
+          "pwa": {"from": 0, "to": 1},
+          "abrasion": {"from": 0, "to": 1},
+          "collectors": {"from": 0, "to": 4},
+          "cargo": {"from": 8, "to": 64, "log": true}
+        },
+        "complete": {"seismic": 1, "refinery": 1, "prospectors": 1, "shield": 1, "surfaceScanner": 1, "pwa": 1, "abrasion": 1, "collectors": 4, "cargo": 96},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete"},
+          {"suitability": 0.01, "with": {"seismic": 0}, "because": "No asteroid can be cracked"},
+          {"suitability": 0.02, "with": {"refinery": 0}, "because": "Nothing can be refined"},
+          {"suitability": 0.4, "with": {"prospectors": 0}, "because": "Cores and fissures are not confirmed"},
+          {"suitability": 0.45, "with": {"pwa": 0}, "because": "Core asteroids are found by eye only"},
+          {"suitability": 0.9, "with": {"abrasion": 0}, "because": "Surface deposits stay behind"},
+          {"suitability": 0.35, "with": {"collectors": 0}, "because": "Fragments scooped by hand"},
+          {"suitability": 0.68, "with": {"collectors": 2}, "because": "Slow to clear"},
+          {"suitability": 0.6, "with": {"cargo": 8}, "because": "Limpets fill the hold"},
+          {"suitability": 0.85, "with": {"cargo": 32}, "because": "Few asteroids, but worth a lot"},
+          {"suitability": 0.9, "with": {"shield": 0}, "because": "Bumps and pirates"},
+          {"suitability": 0.95, "with": {"surfaceScanner": 0}, "because": "Hotspots only where already mapped"},
+          {"suitability": 0.5, "with": {"abrasion": 0, "collectors": 2, "cargo": 32, "surfaceScanner": 0}, "because": "Small core miner"}
+        ]
+      },
+      "subsurface": {
+        "factors": {
+          "displacement": {"from": 0, "to": 1},
+          "refinery": {"from": 0, "to": 1},
+          "prospectors": {"from": 0, "to": 1},
+          "shield": {"from": 0, "to": 1},
+          "surfaceScanner": {"from": 0, "to": 1},
+          "pwa": {"from": 0, "to": 1},
+          "abrasion": {"from": 0, "to": 1},
+          "collectors": {"from": 0, "to": 4},
+          "cargo": {"from": 8, "to": 96, "log": true}
+        },
+        "complete": {"displacement": 1, "refinery": 1, "prospectors": 1, "shield": 1, "surfaceScanner": 1, "pwa": 1, "abrasion": 1, "collectors": 4, "cargo": 128},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete"},
+          {"suitability": 0.01, "with": {"displacement": 0}, "because": "Sub-surface deposits cannot be reached"},
+          {"suitability": 0.02, "with": {"refinery": 0}, "because": "Nothing can be refined"},
+          {"suitability": 0.4, "with": {"prospectors": 0}, "because": "Deposits are not shown"},
+          {"suitability": 0.8, "with": {"pwa": 0}, "because": "Rich asteroids are harder to find"},
+          {"suitability": 0.9, "with": {"abrasion": 0}, "because": "Surface deposits stay behind"},
+          {"suitability": 0.35, "with": {"collectors": 0}, "because": "Fragments scooped by hand"},
+          {"suitability": 0.68, "with": {"collectors": 2}, "because": "Slow to clear"},
+          {"suitability": 0.45, "with": {"cargo": 8}, "because": "Limpets fill the hold"},
+          {"suitability": 0.75, "with": {"cargo": 32}, "because": "Small hold"},
+          {"suitability": 0.9, "with": {"shield": 0}, "because": "Bumps and pirates"},
+          {"suitability": 0.95, "with": {"surfaceScanner": 0}, "because": "Hotspots only where already mapped"}
+        ]
+      },
+      "surface": {
+        "factors": {
+          "abrasion": {"from": 0, "to": 1},
+          "refinery": {"from": 0, "to": 1},
+          "prospectors": {"from": 0, "to": 1},
+          "shield": {"from": 0, "to": 1},
+          "surfaceScanner": {"from": 0, "to": 1},
+          "pwa": {"from": 0, "to": 1},
+          "collectors": {"from": 0, "to": 4},
+          "cargo": {"from": 8, "to": 96, "log": true}
+        },
+        "complete": {"abrasion": 1, "refinery": 1, "prospectors": 1, "shield": 1, "surfaceScanner": 1, "pwa": 1, "collectors": 4, "cargo": 128},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete"},
+          {"suitability": 0.01, "with": {"abrasion": 0}, "because": "Surface deposits cannot be broken off"},
+          {"suitability": 0.02, "with": {"refinery": 0}, "because": "Nothing can be refined"},
+          {"suitability": 0.4, "with": {"prospectors": 0}, "because": "Deposits are not shown"},
+          {"suitability": 0.8, "with": {"pwa": 0}, "because": "Rich asteroids are harder to find"},
+          {"suitability": 0.35, "with": {"collectors": 0}, "because": "Fragments scooped by hand"},
+          {"suitability": 0.68, "with": {"collectors": 2}, "because": "Slow to clear"},
+          {"suitability": 0.45, "with": {"cargo": 8}, "because": "Limpets fill the hold"},
+          {"suitability": 0.75, "with": {"cargo": 32}, "because": "Small hold"},
+          {"suitability": 0.9, "with": {"shield": 0}, "because": "Bumps and pirates"},
+          {"suitability": 0.95, "with": {"surfaceScanner": 0}, "because": "Hotspots only where already mapped"}
+        ]
+      }
+    },
+    "hunting": {
+      "any": {
+        "factors": {
+          "weapons": {"from": 0, "to": 9},
+          "shield": {"from": 0, "to": 1},
+          "defence": {"from": 0, "to": 4},
+          "distributor": {"from": 0, "to": 1},
+          "thrusters": {"from": 0, "to": 1},
+          "warrantScanner": {"from": 0, "to": 1}
+        },
+        "complete": {"weapons": 11, "shield": 1, "defence": 5, "distributor": 1, "thrusters": 1, "warrantScanner": 1},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete"},
+          {"suitability": 0.01, "with": {"weapons": 0}, "because": "Unarmed"},
+          {"suitability": 0.35, "with": {"weapons": 3}, "because": "Three small weapons"},
+          {"suitability": 0.7, "with": {"weapons": 6}, "because": "Vulture: two large weapons"},
+          {"suitability": 0.25, "with": {"shield": 0}, "because": "Every hit goes to the hull"},
+          {"suitability": 0.6, "with": {"defence": 0}, "because": "Shield as fitted, nothing behind it"},
+          {"suitability": 0.8, "with": {"defence": 2}, "because": "Some boosters"},
+          {"suitability": 0.7, "with": {"distributor": 0}, "because": "Weapons run dry"},
+          {"suitability": 0.85, "with": {"distributor": 0.5}, "because": "C-rated"},
+          {"suitability": 0.8, "with": {"thrusters": 0}, "because": "Slow to turn"},
+          {"suitability": 0.85, "with": {"warrantScanner": 0}, "because": "Bounties of other systems are not paid"},
+          {"suitability": 0.03, "with": {"weapons": 2, "defence": 0, "distributor": 0, "thrusters": 0, "warrantScanner": 0}, "because": "Sidewinder as sold"},
+          {"suitability": 0.62, "with": {"weapons": 6, "defence": 3, "warrantScanner": 0}, "because": "Vulture, rated A"}
+        ]
+      }
+    },
+    "powerplay": {
+      "hauling": {
+        "factors": {
+          "cargo": {"from": 8, "to": 250, "log": true},
+          "ladenRange": {"from": 5, "to": 25},
+          "shield": {"from": 0, "to": 1}
+        },
+        "complete": {"cargo": 280, "ladenRange": 26, "shield": 1},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete: 250 units is the largest allotment"},
+          {"suitability": 0.02, "with": {"cargo": 0}, "because": "No cargo racks"},
+          {"suitability": 0.35, "with": {"cargo": 20}, "because": "Several trips"},
+          {"suitability": 0.7, "with": {"cargo": 98}, "because": "Type-6"},
+          {"suitability": 0.7, "with": {"ladenRange": 5}, "because": "Barely jumps when laden"},
+          {"suitability": 0.87, "with": {"ladenRange": 15}, "because": "Fetching range is 20 to 30 ly"},
+          {"suitability": 0.75, "with": {"shield": 0}, "because": "Rival pilots are hostile"}
+        ]
+      },
+      "combat": {
+        "factors": {
+          "weapons": {"from": 0, "to": 9},
+          "shield": {"from": 0, "to": 1},
+          "defence": {"from": 0, "to": 4},
+          "distributor": {"from": 0, "to": 1},
+          "thrusters": {"from": 0, "to": 1}
+        },
+        "complete": {"weapons": 11, "shield": 1, "defence": 5, "distributor": 1, "thrusters": 1},
+        "examples": [
+          {"suitability": 1, "with": {}, "because": "Complete"},
+          {"suitability": 0.01, "with": {"weapons": 0}, "because": "Unarmed"},
+          {"suitability": 0.35, "with": {"weapons": 3}, "because": "Three small weapons"},
+          {"suitability": 0.7, "with": {"weapons": 6}, "because": "Vulture: two large weapons"},
+          {"suitability": 0.25, "with": {"shield": 0}, "because": "Every hit goes to the hull"},
+          {"suitability": 0.6, "with": {"defence": 0}, "because": "Shield as fitted, nothing behind it"},
+          {"suitability": 0.8, "with": {"defence": 2}, "because": "Some boosters"},
+          {"suitability": 0.7, "with": {"distributor": 0}, "because": "Weapons run dry"},
+          {"suitability": 0.85, "with": {"distributor": 0.5}, "because": "C-rated"},
+          {"suitability": 0.8, "with": {"thrusters": 0}, "because": "Slow to turn"},
+          {"suitability": 0.05, "with": {"weapons": 2, "defence": 0, "distributor": 0, "thrusters": 0}, "because": "Sidewinder as sold"}
+        ]
+      }
+    }
+  }
+}

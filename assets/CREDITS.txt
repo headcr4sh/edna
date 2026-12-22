@@ -85,6 +85,10 @@
   source: https://github.com/kayahr/exploration-helper
   author: Klaus Reimer
   license: MIT upstream; inspiration
+- filename: activities-model.json (how well a loadout suits an activity)
+  source: https://newp.io/mining, https://pilotstradenetwork.com/ship-builds/, https://edastro.com/exploration/ and others, see doc/activity-suitability.md
+  author: E.D.N.A., after the outfitting advice of the authors of these guides
+  license: no text or data taken over
 - filename: honk-model.json (body prediction model)
   source: https://edgalaxydata.space/EDDN/ and https://github.com/EDCD/EDDN
   author: EDDN contributors and edgalaxydata.space for the training observations

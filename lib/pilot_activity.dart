@@ -2,8 +2,8 @@ import 'package:edna/l10n/tr.dart' show tr;
 import 'package:edna/theme/icarus_icons.dart' show IcarusIcons;
 import 'package:material_ui/material_ui.dart' show IconData, Icons;
 
-/// What the pilot chose to do, see `EdnaAppSettings.pilotActivity`. Nothing
-/// depends on it yet.
+/// What the pilot chose to do, see `EdnaAppSettings.pilotActivity`. How
+/// well the ship suits it is estimated by `activityFit`.
 enum PilotActivity {
   /// Nothing in particular: the default.
   cruising(IcarusIcons.ship),

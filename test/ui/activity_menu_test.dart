@@ -1,7 +1,15 @@
+import 'dart:io' show File;
+
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/navigation.dart' show ActivityMenu, EdnaAppBarTitle;
 import 'package:edna/pilot_activity.dart' show PilotActivity;
+import 'package:edna/ship/activity_fit.dart' show activityModel;
+import 'package:edna/ship/activity_model.dart' show ActivityModel;
+import 'package:edna/ship/ship_model.dart';
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/hud_fx.dart' show HudVerticalRule;
+import 'package:edna/widgets/pilot_widgets.dart' show GaugeCircle;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,5 +88,42 @@ void main() {
     await tester.pumpWidget(app(''));
     expect(find.byType(ActivityMenu), findsOneWidget);
     expect(rule, findsNothing);
+  });
+
+  testWidgets('the tooltip tells how the ship suits the activity', (
+    tester,
+  ) async {
+    mockPreferences();
+    final settings = await EdnaAppSettings().initialize();
+    settings.pilotActivity = PilotActivity.mining;
+    activityModel.value = ActivityModel.fromJson(
+      File('assets/activities-model.json').readAsStringSync(),
+    );
+    addTearDown(() {
+      activityModel.value = null;
+      SessionStorage().ship = null;
+    });
+    SessionStorage().ship = const ShipLoadout(
+      ship: 'python',
+      cargoCapacity: 96,
+      modules: [ShipModule(slot: '1', item: 'hpt_mininglaser_fixed_medium')],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(appBar: AppBar(actions: const [ActivityMenu()])),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(ActivityMenu)));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Current activity'), findsOneWidget);
+    final chosen = tester.widget<Text>(find.text('Mining'));
+    expect(chosen.style?.fontWeight, FontWeight.bold);
+    expect(find.byType(GaugeCircle), findsOneWidget);
+    expect(find.text('Fit a refinery'), findsOneWidget);
+    expect(find.textContaining('Estimated by E.D.N.A.'), findsOneWidget);
   });
 }

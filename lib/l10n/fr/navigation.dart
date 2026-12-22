@@ -265,7 +265,7 @@ const Map<String, String> frNavigation = {
   'Search items': 'Rechercher des objets',
   'Nothing here.': 'Rien ici.',
   'Cruising': 'Croisière',
-  'Choose activity': 'Choisir une activité',
+  'Current activity': 'Activité actuelle',
   'Activities': 'Activités',
   'Materials': 'Matériaux',
   'Raw': 'Bruts',

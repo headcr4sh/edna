@@ -372,16 +372,10 @@ class Gauge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         children: [
-          CustomPaint(
-            painter: _GaugePainter(
-              fraction: fraction,
-              color: color,
-              track: EdnaTheme.rule,
-            ),
-            child: SizedBox.square(
-              dimension: 56,
-              child: Icon(icon, color: color, size: 24),
-            ),
+          GaugeCircle(
+            fraction: fraction,
+            color: color,
+            child: Icon(icon, color: color, size: 24),
           ),
           const SizedBox(height: 4),
           Text(
@@ -417,6 +411,30 @@ class Gauge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The closing circle of a [Gauge], around [child].
+class GaugeCircle extends StatelessWidget {
+  const GaugeCircle({
+    super.key,
+    required this.fraction,
+    required this.color,
+    required this.child,
+  });
+
+  final double fraction;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(final BuildContext context) => CustomPaint(
+    painter: _GaugePainter(
+      fraction: fraction,
+      color: color,
+      track: EdnaTheme.rule,
+    ),
+    child: SizedBox.square(dimension: 56, child: Center(child: child)),
+  );
 }
 
 class _GaugePainter extends CustomPainter {

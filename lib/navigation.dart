@@ -11,6 +11,9 @@ import 'package:edna/nav_structure.dart' show navSectionOf;
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/notices.dart';
 import 'package:edna/pilot_activity.dart' show PilotActivity;
+import 'package:edna/ship/activity_fit.dart'
+    show activityFit, activityModel, loadActivityModel;
+import 'package:edna/ship/activity_tooltip.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
@@ -278,18 +281,34 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
 }
 
 /// Lets the pilot choose a [PilotActivity]; shows the icon of the chosen one.
-class ActivityMenu extends StatelessWidget {
+class ActivityMenu extends StatefulWidget {
   const ActivityMenu({super.key});
 
   @override
+  State<ActivityMenu> createState() => _ActivityMenuState();
+}
+
+class _ActivityMenuState extends State<ActivityMenu> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(loadActivityModel());
+  }
+
+  @override
   Widget build(final BuildContext context) => ListenableBuilder(
-    listenable: EdnaAppSettings(),
+    listenable: Listenable.merge([
+      EdnaAppSettings(),
+      SessionStorage(),
+      activityModel,
+    ]),
     builder: (final context, _) {
       final settings = EdnaAppSettings();
       final chosen = settings.pilotActivity;
-      return PopupMenuButton<PilotActivity>(
+      final menu = PopupMenuButton<PilotActivity>(
         key: const ValueKey('activity-menu'),
-        tooltip: '${tr('Choose activity')} · ${chosen.label}',
+        // Its own is only text, see [ActivityTooltip].
+        tooltip: '',
         position: PopupMenuPosition.under,
         initialValue: chosen,
         onSelected: (final activity) => settings.pilotActivity = activity,
@@ -302,7 +321,12 @@ class ActivityMenu extends StatelessWidget {
                 children: [
                   Icon(activity.icon, color: EdnaTheme.orange),
                   const SizedBox(width: 12),
-                  Text(activity.label),
+                  Text(
+                    activity.label,
+                    style: activity == chosen
+                        ? const TextStyle(fontWeight: FontWeight.bold)
+                        : null,
+                  ),
                 ],
               ),
             ),
@@ -318,6 +342,11 @@ class ActivityMenu extends StatelessWidget {
             ],
           ),
         ),
+      );
+      return ActivityTooltip(
+        activity: chosen,
+        fit: activityFit(activityModel.value, chosen, SessionStorage().ship),
+        child: menu,
       );
     },
   );
