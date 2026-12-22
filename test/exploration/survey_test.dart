@@ -495,6 +495,7 @@ void main() {
         discovered('Exploration One ABC-123', type: 'FleetCarrier'),
       );
       tracker.apply(discovered('Gagarin Gate', type: 'StationAsteroid'));
+      tracker.apply(discovered('Jahn Relay', type: 'Installation'));
       tracker.apply(discovered('Guardian Beacon', type: 'Generic'));
       tracker.apply(discovered('Guardian Beacon', type: 'Generic'));
       tracker.apply(
@@ -506,12 +507,13 @@ void main() {
       tracker.apply(discovered('Nav Beacon', type: 'NavBeacon'));
 
       final survey = SystemSurvey.tryFromJson(tracker.survey.toJson());
-      expect(survey.signalsFound, 6);
+      expect(survey.signalsFound, 7);
       expect(
         survey.systemSignals.map((signal) => signal.kind),
         unorderedEquals([
           SystemSignalKind.fleetCarrier,
           SystemSignalKind.station,
+          SystemSignalKind.installation,
           SystemSignalKind.stellarPhenomena,
           SystemSignalKind.guardianBeacon,
         ]),
@@ -547,7 +549,15 @@ void main() {
       );
       expect(find.text('Guardian Beacon', findRichText: true), findsOneWidget);
 
+      expect(
+        find.text('Jahn Relay · Installation', findRichText: true),
+        findsOneWidget,
+      );
       tracker.apply(ev('FSDJump', {'StarSystem': 'Next', 'SystemAddress': 7}));
+      expect(
+        tracker.survey.systemSignals.where((s) => s.id == 'Jahn Relay'),
+        isEmpty,
+      );
       tracker.apply(
         ev('FSSDiscoveryScan', {
           'SystemAddress': 7,

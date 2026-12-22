@@ -290,7 +290,10 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   }
 
   void _selectStation(SystemStation station) {
-    _commit(null, station: _station?.id == station.id ? null : station);
+    _commit(
+      null,
+      station: _station?.marketId == station.marketId ? null : station,
+    );
   }
 
   void _commit(BodySelection? next, {SystemStation? station}) {
@@ -325,7 +328,9 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     }
     if (oldWidget.orrery != widget.orrery) _clearPreview();
     if (_station case final selected?) {
-      _station = map.stations.where((s) => s.id == selected.id).firstOrNull;
+      _station = map.stations
+          .where((s) => s.marketId == selected.marketId)
+          .firstOrNull;
     }
     if (_selection case final selected?) _selection = _refresh(selected, old);
     if (_candidate case final candidate?) {

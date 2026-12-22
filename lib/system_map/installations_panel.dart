@@ -84,9 +84,9 @@ class InstallationsPanel extends StatelessWidget {
                         ),
                         for (final station in entries)
                           _StationRow(
-                            key: ValueKey(station.id),
+                            key: ValueKey(station.marketId),
                             station: station,
-                            selected: selected?.id == station.id,
+                            selected: selected?.marketId == station.marketId,
                             onTap: () => onSelected(station),
                           ),
                       ],

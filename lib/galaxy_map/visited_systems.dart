@@ -125,7 +125,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 11;
+  static const _schemaVersion = 12;
 
   final File Function() _file;
   final bool _startup;
@@ -1457,14 +1457,14 @@ class VisitedSystems {
             if (from < 9) await FleetCarrierStore.create(db);
             if (from < 10) await _createFrontierVisitTables(db);
             if (from < 11) {
-              await StationStore.create(db);
               await db.execute(
                 'ALTER TABLE journal_read ADD COLUMN station_drop TEXT',
               );
-              // The new station catalogue needs observations from every file,
-              // even if the importer version asset is unavailable at startup.
-              await db.delete('journal_read');
             }
+            if (from == 11) await db.execute('DROP TABLE station');
+            await StationStore.create(db);
+            // Rebuild every station from its market-bearing observations.
+            await db.delete('journal_read');
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1736,26 +1736,25 @@ final _fleetEvents = {
 final _fleetLine = _eventPattern(_fleetEvents);
 
 /// The events which tell of Resource Extraction Sites, see
-/// [ResSightingTracker]. Of the many `FSSSignalDiscovered`, only RES and station signals
-/// are decoded.
+/// [ResSightingTracker]. Only the RES symbols below need decoding here.
 const _resEvents = {
   'FSSSignalDiscovered',
   'SupercruiseDestinationDrop',
   'SupercruiseExit',
   'SupercruiseEntry',
 };
+final _journalEvents = _eventPattern({
+  ..._fleetEvents,
+  ..._arrivals,
+  ...CarrierTracker.events,
+  ...storedScanEvents,
+  ...storedStationEvents,
+  'StartJump',
+  'FSDTarget',
+  'Friends',
+});
 final _journalLine = RegExp(
-  '${_eventPattern({
-    ..._fleetEvents,
-    ..._arrivals,
-    ...CarrierTracker.events,
-    ...storedScanEvents,
-    'StartJump',
-    'FSDTarget',
-    'Friends',
-    ...storedStationEvents.difference({'FSSSignalDiscovered'}),
-  }).pattern}'
-  r'|"IsStation"[ \t]*:[ \t]*true|"SignalType"[ \t]*:[ \t]*"(?:Installation|Outpost|Station[^"]*)"'
+  '${_journalEvents.pattern}'
   r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
 );
 
@@ -1863,13 +1862,6 @@ _readJournal(
     if (limit > from) {
       Future<void>? pendingMarket;
       void readLine(String line) {
-        // Modern carriers also report IsStation. Avoid decoding potentially
-        // hundreds of such signals on every arrival in a busy system.
-        if (line.contains('"SignalType"') &&
-            (line.contains('"FleetCarrier"') ||
-                line.contains('"SquadronCarrier"'))) {
-          return;
-        }
         final Object? json;
         try {
           json = jsonDecode(line);

@@ -15,7 +15,6 @@ const Set<String> storedScanEvents = {
 
 /// Observations that can change the permanent station catalogue.
 const storedStationEvents = {
-  'FSSSignalDiscovered',
   'DockingRequested',
   'DockingGranted',
   'Docked',

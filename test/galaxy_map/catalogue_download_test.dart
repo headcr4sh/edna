@@ -141,14 +141,14 @@ void main() {
   );
 
   test(
-    'v5 upgrades to v11 with offline EDSM lookups intact and resets the journal cursor',
+    'v5 upgrades to v12 with offline EDSM lookups intact and resets the journal cursor',
     () async {
       const centre = GalaxySystem(address: 1, name: 'Sol', x: 0, y: 0, z: 0);
       await db.insertExternalSystems([centre]);
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 11);
+      expect(seed.userVersion, 12);
       for (final table in [
         'fleet_carrier_order',
         'fleet_carrier_observation',
@@ -186,7 +186,7 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 11);
+      expect(reader.userVersion, 12);
       expect(reader.select('SELECT * FROM res'), isEmpty);
       expect(reader.select('SELECT * FROM journal_read'), isEmpty);
       expect(reader.select('SELECT * FROM spansh_catalogue'), isEmpty);

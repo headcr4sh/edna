@@ -1,9 +1,10 @@
 # Local exploration data in galaxy.db
 
-Schema version 9 stores Fleet Carrier data alongside the system catalogue, flight history, six scan and progress tables, and Resource Extraction Sites. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
+Schema version 12 stores Fleet Carrier data, the system catalogue, flight history, six scan and progress tables, Resource Extraction Sites and stations. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
 
 | Table | Contents |
 | --- | --- |
+| `station` | Permanent facilities keyed by the journal's positive `MarketID`. |
 | `body` | Physical measurements, direct parent, orbit and measurement epoch keyed by `(system_address, body_id)`. Stars, planets, moons, barycentres, rings and belt clusters share this key. |
 | `body_signal` | Signal type, localised name and count for a body or ring. |
 | `body_organism` | Reported genera, identified species and variants, and confirmed geological Codex entries. Several species can share a genus. |
@@ -31,6 +32,14 @@ Version 8 adds the `res` table, `journal_read.res_drop` - a drop into a RES whos
 The importer keeps RES observations even in remote multicrew. `FSSSignalDiscovered` and `SupercruiseExit` name their system. A pending drop is forgotten when multicrew starts or ends, so a drop on the pilot's ship is never paired with an exit of the player's own. The live session (`commanderEvents`) and the uploads to EDDN and EDSM still leave multicrew events out.
 
 Version 11 adds the station catalogue and `journal_read.station_drop`. The upgrade clears the saved journal position in the same transaction. Importer version 3 reads all available journals from the beginning to collect stations and installations. Subsequent starts resume at the new position.
+
+## Stations
+
+Version 12 makes `market_id` the sole primary key of `station` and clears the journal cursor. The next startup replays the available journals.
+
+Docking events, docked locations and settlement approaches can identify a market directly. A `SupercruiseDestinationDrop` with a MarketID followed by a matching `SupercruiseExit` at a star or planet can also identify an orbital installation. An exit at a station body alone could be a mobile megaship. It can supply a body ID to a confirmed market. Construction depots are temporary.
+
+A rename updates the same market even if two facilities exchange names. When a market changes systems, the latest location wins. Body IDs and coordinates belong to the previous system and cannot follow the market. Exploration shows FSS station and installation contacts for the current visit only. Their names and signal types never update the catalogue.
 
 ## Reading every journal again
 

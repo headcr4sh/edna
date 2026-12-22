@@ -826,9 +826,7 @@ final class SystemMap {
       edsm: EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown,
       stations: [
         if (json['stations'] case final List<dynamic> items)
-          for (final s in items.whereType<Map<String, dynamic>>())
-            if (s['id'] is int && s['name'] is String)
-              SystemStation.fromJson(s),
+          for (final s in items) ?SystemStation.tryFromJson(s),
       ],
       bodies: [
         if (json['bodies'] is List)

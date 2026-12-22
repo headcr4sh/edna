@@ -12,25 +12,33 @@ enum StationGroup {
   final String label;
 }
 
-/// Permanent infrastructure reported by the journal. A signal can be the
-/// only observation of an installation, even after many visits.
+/// Permanent infrastructure identified by a journal market.
 final class SystemStation {
   SystemStation.fromJson(Map<String, dynamic> data)
-    : id = data['id'] as int,
-      name = data['name'] as String,
-      marketId = data['market_id'] as int?,
+    : name = data['name'] as String,
+      marketId = data['market_id'] as int,
       stationType = data['station_type'] as String?,
-      signalType = data['signal_type'] as String?,
       parentId = data['parent_body_id'] as int?,
       parentName = data['parent_name'] as String?,
       parentSource = data['parent_source'] as String?,
       _data = data;
 
+  // Older servers can still include name-only discoveries.
+  static SystemStation? tryFromJson(Object? row) {
+    if (row case {
+      'name': String _,
+      'market_id': final int market,
+    } when market > 0) {
+      return SystemStation.fromJson(Map<String, dynamic>.from(row));
+    }
+    return null;
+  }
+
   final Map<String, dynamic> _data;
-  final int id;
   final String name;
-  final int? marketId, parentId;
-  final String? stationType, signalType, parentName, parentSource;
+  final int marketId;
+  final int? parentId;
+  final String? stationType, parentName, parentSource;
   DateTime? get firstSeen => DateTime.tryParse('${_data['first_seen']}');
   DateTime? get lastSeen => DateTime.tryParse('${_data['last_seen']}');
   int? get stationBodyId => _data['station_body_id'] as int?;
@@ -85,21 +93,9 @@ final class SystemStation {
         'CraterOutpost',
       }.contains(stationType);
 
-  /// New orbital stations can still report SurfaceStation when docking.
-  /// Use the FSS shape until the journal supplies a specific station type.
-  String? get resolvedType {
-    if (stationType != null && stationType != 'SurfaceStation') {
-      return stationType;
-    }
-    return switch (signalType) {
-      'StationONeilOrbis' || 'StationONeilCylinder' => 'Orbis',
-      'StationCoriolis' => 'Coriolis',
-      'StationDodec' => 'Dodec',
-      'StationAsteroid' => 'AsteroidBase',
-      'StationBernalSphere' || 'Outpost' || 'Installation' => signalType,
-      _ => null,
-    };
-  }
+  // Newly built orbital ports can also report this generic type.
+  String? get resolvedType =>
+      stationType == 'SurfaceStation' ? null : stationType;
 
   StationGroup get group => switch (resolvedType) {
     'CraterPort' || 'CraterOutpost' => StationGroup.ports,

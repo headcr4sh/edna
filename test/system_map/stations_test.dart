@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 SystemStation _station(int id, String name, Map<String, dynamic> fields) =>
-    SystemStation.fromJson({'id': id, 'name': name, ...fields});
+    SystemStation.fromJson({'name': name, 'market_id': id, ...fields});
 
 const _star = SystemBody(
   name: 'Test A',
@@ -23,8 +23,8 @@ const _star = SystemBody(
 );
 
 final _stations = [
-  _station(1, 'Tower', {'signal_type': 'Installation'}),
-  _station(2, 'Zenith', {'signal_type': 'Outpost', 'station_body_id': 0}),
+  _station(1, 'Tower', {'station_type': 'Installation'}),
+  _station(2, 'Zenith', {'station_type': 'Outpost', 'station_body_id': 0}),
   _station(3, 'Enterprise', {
     'station_type': 'Orbis',
     'station_state': 'Construction',
@@ -34,7 +34,7 @@ final _stations = [
     'station_body_id': 42,
   }),
   _station(4, 'Base', {
-    'signal_type': 'Outpost',
+    'station_type': 'Outpost',
     'parent_body_id': 6,
     'parent_name': 'Test A 5',
   }),
@@ -67,75 +67,80 @@ void main() {
     expect(copy.stations[2].parentId, 0);
   });
 
+  test('a legacy map cannot publish a name-only installation', () {
+    final map = SystemMap.tryFromJson({
+      'name': 'Test',
+      'stations': [
+        {'id': 1, 'name': 'Ghost', 'signal_type': 'Installation'},
+        {'id': 2, 'name': 'Invalid', 'market_id': 0},
+        {'id': 3, 'name': 'Port', 'market_id': 123},
+      ],
+    })!;
+    expect(map.stations.single.name, 'Port');
+  });
+
   test('group by facility type, leaving missing data unclassified', () {
-    StationGroup group(String? type, {String? signal}) => _station(
-      1,
-      'Example',
-      {'station_type': type, 'signal_type': signal},
-    ).group;
-    expect(group(null, signal: 'StationAsteroid'), StationGroup.starports);
-    expect(
-      group('SurfaceStation', signal: 'StationDodec'),
-      StationGroup.starports,
-    );
-    expect(group('SurfaceStation', signal: 'Outpost'), StationGroup.outposts);
-    expect(group(null, signal: 'Installation'), StationGroup.orbital);
+    StationGroup group(String? type) =>
+        _station(1, 'Example', {'station_type': type}).group;
+    expect(group('AsteroidBase'), StationGroup.starports);
+    expect(group('SurfaceStation'), StationGroup.other);
+    expect(group('Dodec'), StationGroup.starports);
+    expect(group('Outpost'), StationGroup.outposts);
+    expect(group('Installation'), StationGroup.orbital);
     expect(group('CraterPort'), StationGroup.ports);
     expect(group('CraterOutpost'), StationGroup.ports);
     expect(group('OnFootSettlement'), StationGroup.settlements);
     expect(group(null), StationGroup.other);
   });
 
-  testWidgets('navigation symbols use the FSS shape and settlement pad size', (
-    tester,
-  ) async {
-    final stations = [
-      _station(1, 'Dodec', {
-        'station_type': 'SurfaceStation',
-        'signal_type': 'StationDodec',
-      }),
-      _station(2, 'Orbis', {'signal_type': 'StationONeilOrbis'}),
-      _station(3, 'Outpost', {'station_type': 'Outpost'}),
-      _station(4, 'Large', {
-        'station_type': 'OnFootSettlement',
-        'pads_large': 1,
-      }),
-      _station(5, 'Small', {
-        'station_type': 'OnFootSettlement',
-        'pads_large': 0,
-      }),
-      _station(6, 'Port', {'station_type': 'CraterPort'}),
-      _station(7, 'Surface outpost', {'station_type': 'CraterOutpost'}),
-      _station(8, 'Relay', {'signal_type': 'Installation'}),
-    ];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Row(
-          children: [
-            for (final station in stations) StationGlyph(station, size: 20),
-          ],
+  testWidgets(
+    'navigation symbols use the station type and settlement pad size',
+    (tester) async {
+      final stations = [
+        _station(1, 'Dodec', {'station_type': 'Dodec'}),
+        _station(2, 'Orbis', {'station_type': 'Orbis'}),
+        _station(3, 'Outpost', {'station_type': 'Outpost'}),
+        _station(4, 'Large', {
+          'station_type': 'OnFootSettlement',
+          'pads_large': 1,
+        }),
+        _station(5, 'Small', {
+          'station_type': 'OnFootSettlement',
+          'pads_large': 0,
+        }),
+        _station(6, 'Port', {'station_type': 'CraterPort'}),
+        _station(7, 'Surface outpost', {'station_type': 'CraterOutpost'}),
+        _station(8, 'Relay', {'station_type': 'Installation'}),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Row(
+            children: [
+              for (final station in stations) StationGlyph(station, size: 20),
+            ],
+          ),
         ),
-      ),
-    );
-    final icons = tester.widgetList<Icon>(find.byType(Icon));
-    expect(icons.map((icon) => icon.icon), [
-      IcarusIcons.dodecStarport,
-      IcarusIcons.orbisStarport,
-      IcarusIcons.outpost,
-      IcarusIcons.planetaryPort,
-      IcarusIcons.settlement,
-      IcarusIcons.planetaryPortLarge,
-      IcarusIcons.planetaryPortLarge,
-    ]);
-    expect(icons.every((icon) => icon.color == EdnaTheme.orange), isTrue);
-    expect(
-      find.descendant(
-        of: find.byType(StationGlyph).last,
-        matching: find.byType(CustomPaint),
-      ),
-      findsOneWidget,
-    );
-  });
+      );
+      final icons = tester.widgetList<Icon>(find.byType(Icon));
+      expect(icons.map((icon) => icon.icon), [
+        IcarusIcons.dodecStarport,
+        IcarusIcons.orbisStarport,
+        IcarusIcons.outpost,
+        IcarusIcons.planetaryPort,
+        IcarusIcons.settlement,
+        IcarusIcons.planetaryPortLarge,
+        IcarusIcons.planetaryPortLarge,
+      ]);
+      expect(icons.every((icon) => icon.color == EdnaTheme.orange), isTrue);
+      expect(
+        find.descendant(
+          of: find.byType(StationGlyph).last,
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('a full height list occupies its own column in both map modes', (
     tester,
@@ -208,7 +213,7 @@ void main() {
           _station(
             4,
             'Long installation name that must wrap across several lines',
-            {'signal_type': 'Outpost'},
+            {'station_type': 'Outpost'},
           ),
         ],
       ),
