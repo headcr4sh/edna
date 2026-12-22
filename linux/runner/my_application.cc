@@ -478,6 +478,11 @@ static gboolean my_application_local_command_line(GApplication* application,
 static void my_application_startup(GApplication* application) {
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
 
+  // E.D.N.A. is always dark: so are the title bar and border of its window,
+  // whatever the desktop is set to.
+  g_object_set(gtk_settings_get_default(),
+               "gtk-application-prefer-dark-theme", TRUE, nullptr);
+
   // Exported on the session bus (org.gtk.Actions) by the instance that owns
   // APPLICATION_ID: hotkeys, macro pads and scripts can use them.
   g_action_map_add_action_entries(G_ACTION_MAP(application), app_actions,
