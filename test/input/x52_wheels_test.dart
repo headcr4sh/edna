@@ -122,41 +122,76 @@ void main() {
     });
   });
 
-  test('the overlay is shown and hidden, and its opacity stays in bounds', () {
-    run((final async, final press, final notices) {
-      for (var i = 0; i < 5; i++) {
-        press(X52Wheels.rightUp);
-      }
-      expect(opacity(), 90);
-      expect(notices.first, ['HUD OPACITY', '> INCREASED', '> 80%', '2 s']);
-      expect(notices.last, ['HUD OPACITY', '> AT MAXIMUM', '> 90%', '2 s']);
-      press(X52Wheels.rightDown);
-      expect(opacity(), 85);
-      expect(notices.last, ['HUD OPACITY', '> DECREASED', '> 85%', '2 s']);
-      for (var i = 0; i < 20; i++) {
+  test(
+    'the opacity of the overlay stays in bounds, the click is its debug view',
+    () {
+      run((final async, final press, final notices) {
+        for (var i = 0; i < 6; i++) {
+          press(X52Wheels.rightUp);
+        }
+        expect(opacity(), 100);
+        expect(notices.first, ['HUD OPACITY', '> INCREASED', '> 80%', '2 s']);
+        expect(notices.last, ['HUD OPACITY', '> AT MAXIMUM', '> 100%', '2 s']);
         press(X52Wheels.rightDown);
+        expect(opacity(), 95);
+        expect(notices.last, ['HUD OPACITY', '> DECREASED', '> 95%', '2 s']);
+        for (var i = 0; i < 20; i++) {
+          press(X52Wheels.rightDown);
+        }
+        expect(opacity(), 30);
+        expect(notices.last, ['HUD OPACITY', '> AT MINIMUM', '> 30%', '2 s']);
+        async.elapse(const Duration(seconds: 1));
+
+        // The slider stops anywhere, the wheel at the very end all the same.
+        settings.previewOverlayAppearance(backgroundOpacity: 98);
+        press(X52Wheels.rightUp);
+        expect(opacity(), 100);
+
+        expect(settings.gameOverlayDebug, isFalse);
+        press(X52Wheels.rightClick);
+        expect(settings.gameOverlayDebug, isTrue);
+        press(X52Wheels.rightClick);
+        expect(settings.gameOverlayDebug, isFalse);
+        expect(settings.gameOverlay, isTrue);
+
+        // Without the overlay, the wheel does nothing.
+        settings.gameOverlay = false;
+        async.flushMicrotasks();
+        notices.clear();
+        press(X52Wheels.rightDown);
+        expect(opacity(), 100, reason: 'nobody sees it');
+        expect(notices, isEmpty);
+        press(X52Wheels.rightClick);
+        expect(settings.gameOverlayDebug, isFalse);
+        expect(settings.gameOverlay, isFalse);
+      });
+    },
+  );
+
+  test('turning the wheel while pressing it changes nothing', () {
+    fakeAsync((final async) {
+      final stick = _FakeStick();
+      final selector = X52ModeSelector(
+        open: () => (stick: stick, status: X52Status.ready, detail: null),
+      )..configure(enabled: true);
+      final wheels = X52Wheels(
+        selector: selector,
+        notice: (_, {time = Duration.zero}) {},
+      )..configure(enabled: true);
+      void key(final int code, final int value) {
+        stick.controller.add((type: 0x01, code: code, value: value));
+        async.flushMicrotasks();
       }
-      expect(opacity(), 30);
-      expect(notices.last, ['HUD OPACITY', '> AT MINIMUM', '> 30%', '2 s']);
-      async.elapse(const Duration(seconds: 1));
 
-      // The preferences allow more: never the wrong way.
-      settings.previewOverlayAppearance(backgroundOpacity: 100);
-      press(X52Wheels.rightUp);
-      expect(opacity(), 100);
-      press(X52Wheels.rightDown);
-      expect(opacity(), 90);
-
-      press(X52Wheels.rightClick);
-      async.flushMicrotasks();
-      expect(settings.gameOverlay, isFalse);
-      notices.clear();
-      press(X52Wheels.rightDown);
-      expect(opacity(), 90, reason: 'nobody sees it');
-      expect(notices, isEmpty);
-      press(X52Wheels.rightClick);
-      async.flushMicrotasks();
-      expect(settings.gameOverlay, isTrue);
+      key(X52Wheels.rightClick, 1);
+      key(X52Wheels.rightDown, 1);
+      key(X52Wheels.rightDown, 0);
+      expect(opacity(), 75);
+      key(X52Wheels.rightClick, 0);
+      key(X52Wheels.rightDown, 1);
+      expect(opacity(), 70);
+      wheels.configure(enabled: false);
+      selector.configure(enabled: false);
     });
   });
 
@@ -165,7 +200,7 @@ void main() {
       press(X52Wheels.rightDown);
       async.elapse(const Duration(seconds: 1));
     });
-    settings.previewOverlayAppearance(backgroundOpacity: 10);
+    settings.previewOverlayAppearance(backgroundOpacity: 40);
     await settings.initialize();
     expect(opacity(), 70);
   });
@@ -182,7 +217,7 @@ void main() {
       press(X52Wheels.rightClick);
       async.elapse(const Duration(seconds: 1));
       expect(settings.pilotActivity, PilotActivity.cruising);
-      expect(settings.gameOverlay, isTrue);
+      expect(settings.gameOverlayDebug, isFalse);
       expect(opacity(), 75);
       expect(notices, isEmpty);
     });

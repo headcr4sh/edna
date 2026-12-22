@@ -47,10 +47,12 @@ void main() {
     slider('horizontal-visor-curvature').onChangeEnd!(50);
     expect(prefs.getInt('window.gameOverlayHorizontalCurvature'), 50);
 
-    slider('background-opacity').onChanged!(0);
-    expect(settings.overlayAppearance.value.backgroundOpacity, 0);
+    expect(slider('background-opacity').min, 30);
+    expect(slider('background-opacity').max, 100);
+    slider('background-opacity').onChanged!(30);
+    expect(settings.overlayAppearance.value.backgroundOpacity, 30);
     expect(prefs.getInt('window.gameOverlayBackgroundOpacity'), isNull);
-    slider('background-opacity').onChangeEnd!(0);
+    slider('background-opacity').onChangeEnd!(30);
 
     slider('vertical-visor-curvature').onChanged!(0);
     expect(settings.overlayAppearance.value.verticalCurvature, 0);
@@ -62,7 +64,12 @@ void main() {
     expect(settings.overlayAppearance.value, (
       horizontalCurvature: 50,
       verticalCurvature: 0,
-      backgroundOpacity: 0,
+      backgroundOpacity: 30,
     ));
+
+    // Saved before there was a least.
+    await prefs.setInt('window.gameOverlayBackgroundOpacity', 0);
+    await settings.initialize();
+    expect(settings.overlayAppearance.value.backgroundOpacity, 30);
   });
 }

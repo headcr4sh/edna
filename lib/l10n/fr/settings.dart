@@ -539,14 +539,14 @@ const Map<String, String> frSettings = {
       'Maintient Maj pour les affectations avec Maj dans le jeu et allume SHIFT sur l’écran.',
   'Turn the wheel to switch the activity: down for the next, up for the one before. The display names the new one.':
       'Tourner la molette change d’activité : vers le bas la suivante, vers le haut la précédente. L’écran indique la nouvelle.',
-  'Click the wheel to show or hide the overlay; turn it to change the opacity of its background, from 30 to 90 %.':
-      'Un clic sur la molette affiche ou masque la superposition ; la tourner change l’opacité de son fond, de 30 à 90 %.',
+  'Turn the wheel to change the opacity of the background of the overlay, from 30 to 100 %; click it to switch the debug view of the overlay on or off.':
+      'Tourner la molette change l’opacité du fond de la superposition, de 30 à 100 % ; un clic active ou désactive son affichage de débogage.',
   'Per mode, the two wheels of the X52 Pro can control E.D.N.A.:':
       'Par mode, les deux molettes du X52 Pro peuvent commander E.D.N.A. :',
   'Left wheel: turning it down switches to the next activity, up to the one before. Quick notches are counted and the activity changes once, half a second after the last; the display names it for 3 seconds. Its click stays with the stick, which switches between its clock and stopwatch.':
       'Molette gauche : la tourner vers le bas passe à l’activité suivante, vers le haut à la précédente. Les crans rapides sont comptés et l’activité change une seule fois, une demi-seconde après le dernier ; l’écran l’indique pendant 3 secondes. Son clic reste au stick, qui passe ainsi de l’horloge au chronomètre et inversement.',
-  'Right wheel: a click shows or hides the overlay. Turning it up makes the background of the overlay more opaque, down less, from 30 to 90 %; the display shows the new value for 2 seconds.':
-      'Molette droite : un clic affiche ou masque la superposition. La tourner vers le haut rend son fond plus opaque, vers le bas moins, de 30 à 90 % ; l’écran affiche la nouvelle valeur pendant 2 secondes.',
+  'Right wheel: turning it up makes the background of the overlay more opaque, down less, from 30 to 100 %; the display shows the new value for 2 seconds. A click switches the debug view of the overlay on or off.':
+      'Molette droite : la tourner vers le haut rend le fond de la superposition plus opaque, vers le bas moins, de 30 à 100 % ; l’écran affiche la nouvelle valeur pendant 2 secondes. Un clic active ou désactive l’affichage de débogage de la superposition.',
   'Pinkie switch as Shift': 'Bouton auriculaire comme Maj',
   'Mode {n}': 'Mode {n}',
   'selected on the stick': 'sélectionné sur le stick',

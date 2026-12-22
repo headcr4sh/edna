@@ -4,7 +4,7 @@ Use `OverlayPanel` for boxed content in the helmet HUD. The on-foot Role Panel
 in Frontier Developments' *Elite Dangerous* is the visual reference.
 
 - **Surface.** Use near-black glass with a subtle cyan tint at the edges.
-  The shared background opacity defaults to 75% and applies to the glass
+  The shared background opacity (30 to 100%, 75% by default) applies to the glass
   surfaces of docking diagrams as well.
 - **Frame.** Use a thin, straight cyan rim. Draw short, brighter marks at all
   four corners.

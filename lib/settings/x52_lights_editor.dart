@@ -388,8 +388,9 @@ class _Callout extends StatelessWidget {
                   onEnter: onEnter,
                   onExit: onExit,
                   tooltip: tr(
-                    'Click the wheel to show or hide the overlay; turn it to '
-                    'change the opacity of its background, from 30 to 90 %.',
+                    'Turn the wheel to change the opacity of the background '
+                    'of the overlay, from 30 to 100 %; click it to switch '
+                    'the debug view of the overlay on or off.',
                   ),
                 )
               else if (control.id == 'mode')

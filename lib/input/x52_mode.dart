@@ -49,7 +49,11 @@ class X52ModeSelector extends ChangeNotifier {
   /// The codes of the buttons as they go down (`BTN_*`), but for the pinkie
   /// switch.
   Stream<int> get presses => _presses.stream;
-  final _presses = StreamController<int>.broadcast();
+  final _presses = StreamController<int>.broadcast(sync: true);
+
+  /// Whether the button [code] is held down, as far as its events told.
+  bool isHeld(final int code) => _held.contains(code);
+  final Set<int> _held = {};
 
   /// Whether the pinkie switch is held.
   bool get pinkie => _pinkie;
@@ -86,7 +90,9 @@ class X52ModeSelector extends ChangeNotifier {
       (event) {
         if (event.type != _evKey) return;
         if (event.code == pinkieCode) return _hold(event.value != 0);
+        if (event.value == 0) _held.remove(event.code);
         if (event.value != 1) return;
+        _held.add(event.code);
         for (final mode in X52Mode.values) {
           if (mode.code == event.code) _select(mode);
         }
@@ -109,6 +115,7 @@ class X52ModeSelector extends ChangeNotifier {
     _events = null;
     _stick?.close();
     _stick = null;
+    _held.clear();
     _select(null);
     _hold(false);
   }

@@ -16,6 +16,10 @@ const OverlayAppearance defaultOverlayAppearance = (
   backgroundOpacity: 75,
 );
 
+/// The opacity the background may have, in percent, in the preferences and
+/// with the wheel of the X52 alike: with less it would seem to be gone.
+const int minOverlayOpacity = 30, maxOverlayOpacity = 100;
+
 /// Shares the glass setting between overlay panels and docking diagrams.
 class OverlayBackgroundOpacity extends InheritedWidget {
   const OverlayBackgroundOpacity({
