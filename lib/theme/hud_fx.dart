@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:material_ui/material_ui.dart';
 
 /// The light of the cockpit: bloom around lit lines, the slow breathing of the
@@ -884,7 +884,7 @@ class _LitRule extends CustomPainter {
 /// A short upright rule between groups of controls, e.g. in the app bar: a
 /// faint lit line, fading out at its ends, down which a glint of light runs
 /// now and then - like the [_LitRule] below the bar, and only while
-/// [HudFx.animateAmbient].
+/// [HudFx.animateAmbient]. It runs down all of them at once.
 class HudVerticalRule extends StatefulWidget {
   const HudVerticalRule({super.key, this.height = 24, this.gap = 8});
 
@@ -904,6 +904,9 @@ class _HudVerticalRuleState extends State<HudVerticalRule>
     duration: const Duration(seconds: 9),
   );
 
+  @visibleForTesting
+  double get debugGlint => _glint.value;
+
   @override
   void initState() {
     super.initState();
@@ -919,7 +922,13 @@ class _HudVerticalRuleState extends State<HudVerticalRule>
   void _update() {
     if (!mounted) return;
     if (HudFx.animateAmbient(context)) {
-      if (!_glint.isAnimating) _glint.repeat();
+      if (_glint.isAnimating) return;
+      // By the clock of the frames, not from when this rule was first shown.
+      final period = _glint.duration!.inMicroseconds;
+      final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+      _glint
+        ..value = now.inMicroseconds % period / period
+        ..repeat();
     } else {
       _glint
         ..stop()

@@ -147,4 +147,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets('the glint runs down all rules at once, whenever shown', (
+    tester,
+  ) async {
+    HudFx.still = false;
+    addTearDown(() => HudFx.still = true);
+    Widget rules(final int count) => MaterialApp(
+      home: Row(
+        children: [for (var i = 0; i < count; i++) const HudVerticalRule()],
+      ),
+    );
+    await tester.pumpWidget(rules(1));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpWidget(rules(2));
+    await tester.pump(const Duration(milliseconds: 300));
+    final glints = [
+      for (final state in tester.stateList(find.byType(HudVerticalRule)))
+        (state as dynamic).debugGlint as double,
+    ];
+    expect(glints, hasLength(2));
+    expect(glints.first, greaterThan(0));
+    expect(glints.last, closeTo(glints.first, 0.01));
+    await tester.pumpWidget(const SizedBox());
+  });
 }
