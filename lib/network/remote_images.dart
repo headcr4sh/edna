@@ -95,6 +95,10 @@ class RemoteImages {
     final RemoteImage remote, {
     final bool keptFirst = false,
   }) async {
+    // Wait for a renewal on its way: its files may be half replaced.
+    if (!keptFirst) {
+      if (_asking[remote.path] case final asked?) return asked;
+    }
     final dir = directory();
     final base = joinAll([
       dir.path,
