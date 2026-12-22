@@ -35,15 +35,15 @@ class MissionTracker {
     switch (json['event']) {
       case 'Location':
         _system = _string(json['StarSystem']) ?? _system;
-        _station = json['Docked'] == true ? _string(json['StationName']) : null;
+        _station = json['Docked'] == true ? _stationIn(json) : null;
         return false;
       case 'FSDJump' || 'CarrierJump':
         _system = _string(json['StarSystem']) ?? _system;
-        _station = json['Docked'] == true ? _string(json['StationName']) : null;
+        _station = json['Docked'] == true ? _stationIn(json) : null;
         return false;
       case 'Docked':
         _system = _string(json['StarSystem']) ?? _system;
-        _station = _string(json['StationName']);
+        _station = _stationIn(json);
         return false;
       case 'Undocked':
         _station = null;
@@ -174,6 +174,9 @@ class MissionTracker {
     _system = null;
     _station = null;
   }
+
+  static String? _stationIn(final Map<String, dynamic> json) =>
+      _string(json['StationName_Localised']) ?? _string(json['StationName']);
 
   static String? _string(final Object? v) =>
       v is String && v.isNotEmpty ? v : null;

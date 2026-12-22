@@ -465,7 +465,8 @@ class LocalNewsTracker {
   }
 
   bool _dock(final Map<String, dynamic> json, final DateTime at) {
-    final station = _s(json['StationName']);
+    final station =
+        _s(json['StationName_Localised']) ?? _s(json['StationName']);
     final system = _s(json['StarSystem']);
     if (station == null) return false;
     final current = _current;
@@ -484,7 +485,7 @@ class LocalNewsTracker {
           );
     final factionRaw = json['StationFaction'];
     final faction = factionRaw is Map
-        ? _name(factionRaw['Name'])
+        ? _name(factionRaw['Name_Localised']) ?? _name(factionRaw['Name'])
         : _name(factionRaw) ?? _name(json['Faction']);
     final state = factionRaw is Map
         ? _s(factionRaw['FactionState'])

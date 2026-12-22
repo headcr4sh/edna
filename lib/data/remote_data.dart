@@ -57,6 +57,7 @@ Duration dataTtl(
   // Live queries against the server's own data. Never copy them into the
   // persistent response cache, which can outlive a change of server.
   DataKind.deleteScreenshot ||
+  DataKind.describeScreenshot ||
   DataKind.carrierRefresh ||
   DataKind.carrierRefreshStatus ||
   DataKind.carrierHistory ||
@@ -123,6 +124,7 @@ class RemoteData {
     // started before a new scan was committed.
     if (kind == DataKind.systemScans ||
         kind == DataKind.deleteScreenshot ||
+        kind == DataKind.describeScreenshot ||
         kind == DataKind.carrierRefresh ||
         kind == DataKind.carrierRefreshStatus ||
         kind == DataKind.carrierHistory) {

@@ -4,14 +4,19 @@ import 'dart:typed_data';
 import 'package:edna/app_settings.dart';
 import 'package:edna/camera/gallery.dart';
 import 'package:edna/camera/gallery_actions.dart';
+import 'package:edna/camera/screenshot_format.dart';
+import 'package:edna/camera/screenshot_journal.dart';
+import 'package:edna/camera/screenshot_metadata.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/secrets/secrets.dart';
+import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
 
 import '../secrets/memory_secret_store.dart';
 import 'gallery_test.dart' show bmp;
@@ -152,6 +157,136 @@ void main() {
     },
   );
 
+  test('a description is kept in the photo and changes nothing else', () async {
+    final image = img.Image(width: 9, height: 5);
+    for (final pixel in image) {
+      pixel.setRgb(pixel.x * 20, pixel.y * 40, 90);
+    }
+    final encoded = {
+      'a.png': (ScreenshotFormat.png, img.encodePng(image)),
+      'b.jpg': (ScreenshotFormat.jpeg, img.encodeJpg(image)),
+      'c.webp': (ScreenshotFormat.webp, img.encodeWebP(image)),
+      'd.webp': (
+        ScreenshotFormat.webp,
+        img.encodeWebP(image, lossless: false, quality: 80),
+      ),
+    };
+    final shot = ScreenshotNames().read({
+      'timestamp': '2026-12-14T15:24:19Z',
+      'event': 'Screenshot',
+      'Filename': r'\ED_Pictures\Screenshot_0001.bmp',
+      'Width': 9,
+      'Height': 5,
+      'System': 'Sol',
+      'Body': 'Earth',
+    })!;
+    final taken = DateTime.utc(2026, 12, 14, 15, 24, 19, 123, 456);
+    final session = SessionStorage();
+    GalleryEntry photo(String name) =>
+        session.gallery.singleWhere((e) => e.file == name);
+    for (final MapEntry(key: name, value: (format, bytes)) in encoded.entries) {
+      for (final known in [true, false]) {
+        final file = File('${photos.path}/$name');
+        if (known) {
+          writeScreenshot(file, bytes, format, shot, 9, 5);
+        } else {
+          file.writeAsBytesSync(bytes);
+        }
+        file.setLastModifiedSync(taken);
+        final original = file.readAsBytesSync();
+        final pixels = img.decodeImage(original)!.toUint8List();
+        await session.refreshGallery();
+        final before = photo(name);
+        expect(before.description, isNull);
+
+        const first = 'Größe & <Weite>\n"Véga" 🚀';
+        await actions.describe(before, first);
+        final after = photo(name);
+        expect(after.description, first, reason: '$name $known');
+        expect(
+          {...after.toJson()}
+            ..removeWhere((k, _) => const {'description', 'bytes'}.contains(k)),
+          {...before.toJson()}..remove('bytes'),
+          reason: '$name $known',
+        );
+        expect(img.decodeImage(file.readAsBytesSync())!.toUint8List(), pixels);
+        // The old selection is of a file which is gone.
+        await expectLater(actions.describe(before, 'x'), throwsStateError);
+
+        await actions.describe(after, 'Second');
+        expect(photo(name).description, 'Second');
+        await actions.describe(photo(name), ' ');
+        final cleared = photo(name);
+        expect(cleared.description, isNull);
+        expect(cleared.system, known ? 'Sol' : null);
+        expect(
+          (await readScreenshotMetadata(file))?.at,
+          known ? shot.at : null,
+        );
+        await actions.delete(cleared);
+      }
+    }
+    expect(photos.listSync(), isEmpty);
+  });
+
+  testWidgets('the open photo shows a description as soon as it is saved', (
+    tester,
+  ) async {
+    final session = SessionStorage();
+    await tester.runAsync(() async {
+      File(
+        '${photos.path}/a.png',
+      ).writeAsBytesSync(img.encodePng(img.Image(width: 8, height: 4)));
+      await session.refreshGallery();
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhotoViewer(
+          entry: session.gallery.single,
+          source: DefaultPhotoSource(),
+        ),
+      ),
+    );
+    Future<void> save(String button, String text) async {
+      await tester.tap(find.text(button));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.enterText(find.byType(TextField), text);
+      await tester.tap(find.text('Save'));
+      await tester.runAsync(() async {
+        final until = DateTime.now().add(const Duration(seconds: 10));
+        while ((session.gallery.single.description ?? '') != text &&
+            DateTime.now().isBefore(until)) {
+          await tester.pump();
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await save('Add description', 'First light');
+    expect(find.text('First light'), findsOneWidget);
+    // Written into the file the first one left, not the one opened.
+    await save('Edit description', 'Second light');
+    expect(find.text('Second light'), findsOneWidget);
+    await save('Edit description', '');
+    expect(find.text('Second light'), findsNothing);
+    expect(find.text('Add description'), findsOneWidget);
+  });
+
+  test('a photo stays as it is if its description cannot be written', () async {
+    final bitmap = File('${photos.path}/a.bmp')..writeAsBytesSync(bmp());
+    final broken = File('${photos.path}/b.png')
+      ..writeAsBytesSync(List.filled(64, 7));
+    final session = SessionStorage();
+    await session.refreshGallery();
+    for (final entry in session.gallery) {
+      await expectLater(actions.describe(entry, 'text'), throwsA(anything));
+    }
+    expect(bitmap.readAsBytesSync(), bmp());
+    expect(broken.readAsBytesSync(), List.filled(64, 7));
+    expect(photos.listSync(), hasLength(2));
+  });
+
   test(
     'a paired client sends a versioned delete request without caching the result',
     () async {
@@ -177,7 +312,7 @@ void main() {
         });
         return ++calls == 1;
       };
-      expect(actions.canDelete, isTrue);
+      expect(actions.canChange, isTrue);
       expect(actions.canUseFiles, isFalse);
       await expectLater(actions.drag(photo), throwsStateError);
       await expectLater(actions.reveal(photo), throwsStateError);

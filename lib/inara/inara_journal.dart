@@ -369,7 +369,7 @@ final class InaraJournal {
         return [?_storedModules(f, event)];
       case 'Loadout' when !_crew:
         return _ship(record, event);
-      case 'ShipyardNew' when !_crew:
+      case 'ShipyardNew' || 'ShipRedeemed' when !_crew:
         final type = f.string('ShipType')?.toLowerCase();
         final id = f.integer('NewShipID');
         if (type == null || id == null) break;
@@ -669,8 +669,8 @@ final class InaraJournal {
   }) {
     final system = f.string('StarSystem');
     final station = f.string('StationName');
-    if (!docked || system == null || station == null) return null;
-    return (system: system, station: station, market: f.integer('MarketID'));
+    if (!docked || system == null || !_isStation(station)) return null;
+    return (system: system, station: station!, market: f.integer('MarketID'));
   }
 
   /// The player's reputation with the factions of the system they arrived
@@ -1003,7 +1003,9 @@ final class InaraJournal {
         final market = docked.marketid;
         if (market != null && market == _dockedAt) break;
         _dockedAt = market;
-        if (_isFake(docked.starsystem) || docked.stationname == null) break;
+        if (_isFake(docked.starsystem) || !_isStation(docked.stationname)) {
+          break;
+        }
         return InaraEvent('addCommanderTravelDock', <String, Object?>{
           'starsystemName': docked.starsystem,
           'stationName': docked.stationname,
@@ -1022,8 +1024,9 @@ final class InaraJournal {
           if (jump.taxi != true) ..._craft(null),
         }, timestamp: jump.timestamp);
       case final PlayerJournalLocationEventRecord location:
-        final docked = location.docked == true;
-        _dockedAt = docked ? location.marketid : null;
+        final docked =
+            location.docked == true && _isStation(location.stationname);
+        _dockedAt = location.docked == true ? location.marketid : null;
         if (_isFake(location.starsystem)) break;
         final json = location.rawJson;
         final latitude = json['Latitude'];
@@ -1051,6 +1054,12 @@ final class InaraJournal {
     }
     return null;
   }
+
+  /// Whether [name] is that of a station others can look up. The bases of an
+  /// operation have a text of the game instead, the same for each of them:
+  /// `$Operations_Runner_Name:#index=1;`.
+  static bool _isStation(final String? name) =>
+      name != null && !name.startsWith(r'$');
 
   /// No system, or one that is none: the systems EDMarketConnector keeps
   /// from Inara (`FAKE`).

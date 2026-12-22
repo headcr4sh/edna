@@ -14,7 +14,7 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart' show formatDecimal;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart'
-    show showSystemOnGalaxyMap, showSystemOnSystemMap;
+    show galleryFocus, showSystemOnGalaxyMap, showSystemOnSystemMap;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -38,15 +38,38 @@ class GalleryPage extends StatefulWidget {
 class _GalleryPageState extends State<GalleryPage> {
   final _restoreMenu = kIsWeb && BrowserContextMenu.enabled;
 
+  /// The address of the only system whose photos are shown, `null` for all.
+  String? _system;
+
   @override
   void initState() {
     super.initState();
     if (_restoreMenu) BrowserContextMenu.disableContextMenu();
     SessionStorage().refreshGallery();
+    galleryFocus.addListener(_onFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onFocus());
+  }
+
+  static List<GalleryEntry> _of(final String system) => [
+    for (final entry in SessionStorage().gallery)
+      if (entry.systemAddress == system) entry,
+  ];
+
+  /// Opens the only photo of the system asked for, or shows those it has.
+  void _onFocus() {
+    final system = galleryFocus.value;
+    if (!mounted || system == null) return;
+    galleryFocus.value = null;
+    final photos = _of(system);
+    setState(() => _system = photos.length > 1 ? system : null);
+    if (photos.length == 1) {
+      _openPhoto(context, photos.single, DefaultPhotoSource());
+    }
   }
 
   @override
   void dispose() {
+    galleryFocus.removeListener(_onFocus);
     if (_restoreMenu) BrowserContextMenu.enableContextMenu();
     super.dispose();
   }
@@ -56,21 +79,67 @@ class _GalleryPageState extends State<GalleryPage> {
     final session = SessionStorage();
     // Other game events should not keep fetching the same thumbnails.
     GalleryView? gallery;
+    List<GalleryEntry>? shown;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: ListenableBuilder(
         listenable: session,
         builder: (final context, _) {
           if (session.isLoading) return const EliteSpinner(size: 80);
-          if (gallery?.entries != session.gallery) {
-            gallery = GalleryView(entries: session.gallery);
+          if (shown != session.gallery) {
+            shown = session.gallery;
+            final photos = switch (_system) {
+              final system? => _of(system),
+              null => const <GalleryEntry>[],
+            };
+            // All of them once the last photo of the system is deleted.
+            gallery = photos.isEmpty
+                ? GalleryView(entries: session.gallery)
+                : GalleryView(entries: photos, system: _system);
           }
-          return gallery!;
+          final view = gallery!;
+          if (view.system == null) return view;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${tr('System')}: '
+                        '${view.entries.first.system ?? view.system}',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _system = null),
+                      child: Text(tr('Show all')),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(child: view),
+            ],
+          );
         },
       ),
     );
   }
 }
+
+void _openPhoto(
+  final BuildContext context,
+  final GalleryEntry entry,
+  final PhotoSource source, [
+  final GalleryActions actions = const GalleryActions(),
+]) => unawaited(
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (final context) =>
+          PhotoViewer(entry: entry, source: source, actions: actions),
+    ),
+  ),
+);
 
 /// Where the image of a photo comes from.
 abstract interface class PhotoSource {
@@ -110,11 +179,15 @@ class GalleryView extends StatelessWidget {
   GalleryView({
     super.key,
     required this.entries,
+    this.system,
     final PhotoSource? source,
     this.actions = const GalleryActions(),
   }) : source = source ?? DefaultPhotoSource();
 
   final List<GalleryEntry> entries;
+
+  /// The address of the system all [entries] are of, if they were chosen so.
+  final String? system;
   final PhotoSource source;
   final GalleryActions actions;
 
@@ -143,7 +216,8 @@ class GalleryView extends StatelessWidget {
         final width = constraints.maxWidth - 2 * padding;
         final columns = max(1, ((width + gap) / (maxWidth + gap)).ceil());
         return ListView(
-          key: const PageStorageKey('gallery'),
+          // The position in all photos is kept meanwhile.
+          key: PageStorageKey('gallery${system ?? ''}'),
           padding: const EdgeInsets.all(padding),
           children: [
             for (final day in days.entries) ...[
@@ -258,12 +332,7 @@ class _Tile extends StatelessWidget {
         key: ValueKey('photo-${entry.file}'),
         onTap: () {
           RawTooltip.dismissAllToolTips();
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (final context) =>
-                  PhotoViewer(entry: entry, source: source, actions: actions),
-            ),
-          );
+          _openPhoto(context, entry, source, actions);
         },
         child: Stack(
           fit: StackFit.expand,
@@ -369,6 +438,12 @@ class _PhotoTooltipState extends State<_PhotoTooltip> {
                   line(entry.file, theme.titleSmall),
                   if (entry.highRes)
                     line(tr('High-resolution screenshot'), theme.labelMedium),
+                  // Whole sentences: the only text here to wrap.
+                  if (entry.description case final text?)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: Text(text, style: theme.bodyMedium),
+                    ),
                   if (entry.hasCaptureDetails) ...[
                     if (details.isNotEmpty) line(details, theme.labelMedium),
                     Table(
@@ -404,7 +479,85 @@ class _PhotoTooltipState extends State<_PhotoTooltip> {
   }
 }
 
-enum _Action { copy, reveal, delete }
+/// How long a description may be: a few sentences.
+const _maxDescription = 1000;
+
+/// Asks for the description of [entry] and writes it into the photo.
+Future<void> _editDescription(
+  final BuildContext context,
+  final GalleryEntry entry,
+  final GalleryActions actions,
+) async {
+  final text = await showDialog<String>(
+    context: context,
+    builder: (_) => _DescriptionDialog(entry.description ?? ''),
+  );
+  if (text == null || text.trim() == (entry.description ?? '')) return;
+  try {
+    await actions.describe(entry, text.trim());
+  } on Object {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(tr('Could not save the description.'))),
+    );
+  }
+}
+
+String _descriptionAction(final GalleryEntry entry) =>
+    entry.description == null ? tr('Add description') : tr('Edit description');
+
+class _DescriptionDialog extends StatefulWidget {
+  const _DescriptionDialog(this.text);
+
+  final String text;
+
+  @override
+  State<_DescriptionDialog> createState() => _DescriptionDialogState();
+}
+
+class _DescriptionDialogState extends State<_DescriptionDialog> {
+  late final _text = TextEditingController(text: widget.text);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) => AlertDialog(
+    title: Text(tr('Description')),
+    content: SizedBox(
+      width: 420,
+      child: TextField(
+        key: const ValueKey('photo-description'),
+        controller: _text,
+        autofocus: true,
+        minLines: 3,
+        maxLines: 8,
+        maxLength: _maxDescription,
+        decoration: InputDecoration(
+          helperText: tr(
+            'Saved in the photo: whoever gets the file can read it.',
+          ),
+          helperMaxLines: 2,
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr('Cancel')),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _text.text),
+        child: Text(tr('Save')),
+      ),
+    ],
+  );
+}
+
+enum _Action { copy, describe, reveal, delete }
 
 /// A secondary click or a long press on either the tile or the open photo.
 class _PhotoMenu extends StatelessWidget {
@@ -492,6 +645,24 @@ class _PhotoMenu extends StatelessWidget {
             children: [const Icon(Icons.copy), Text(tr('Copy'))],
           ),
         ),
+        if (actions.canChange)
+          PopupMenuItem(
+            value: _Action.describe,
+            enabled: entry.describable,
+            child: Row(
+              spacing: 12,
+              children: [
+                const Icon(Icons.edit_note),
+                Flexible(
+                  child: Text(
+                    entry.describable
+                        ? _descriptionAction(entry)
+                        : tr('Convert the bitmap to add a description'),
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (actions.canUseFiles)
           PopupMenuItem(
             value: _Action.reveal,
@@ -503,7 +674,7 @@ class _PhotoMenu extends StatelessWidget {
               ],
             ),
           ),
-        if (actions.canDelete)
+        if (actions.canChange)
           PopupMenuItem(
             value: _Action.delete,
             child: Row(
@@ -517,6 +688,9 @@ class _PhotoMenu extends StatelessWidget {
       ],
     );
     if (action == null || !context.mounted) return;
+    if (action == _Action.describe) {
+      return _editDescription(context, entry, actions);
+    }
     if (action == _Action.delete) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -569,6 +743,7 @@ class _PhotoMenu extends StatelessWidget {
       _feedback(context, switch (action) {
         _Action.copy => tr('Could not copy the image.'),
         _Action.reveal => tr('Could not open the containing folder.'),
+        _Action.describe ||
         _Action.delete => tr('Could not delete the screenshot.'),
       });
     }
@@ -668,9 +843,21 @@ class _PhotoViewerState extends State<PhotoViewer> {
     open();
   }
 
+  /// The photo as it is now: its description may have been changed, here or on
+  /// another device.
+  GalleryEntry get _entry =>
+      SessionStorage().gallery
+          .where((e) => e.file == widget.entry.file && e.at == widget.entry.at)
+          .firstOrNull ??
+      widget.entry;
+
   @override
-  Widget build(final BuildContext context) {
-    final entry = widget.entry;
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: SessionStorage(),
+    builder: (final context, _) => _build(context, _entry),
+  );
+
+  Widget _build(final BuildContext context, final GalleryEntry entry) {
     final source = widget.source;
     final local = source.localFile(entry.file) != null;
     final theme = Theme.of(context).textTheme;
@@ -725,51 +912,16 @@ class _PhotoViewerState extends State<PhotoViewer> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: SingleChildScrollView(
               primary: false,
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 24,
-                runSpacing: 6,
+              child: Column(
+                spacing: 8,
                 children: [
-                  for (final (label, value, open) in entry.captureDetails)
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(label, style: theme.labelSmall),
-                        if (open == null)
-                          Text(value, style: theme.bodyMedium)
-                        else
-                          InkWell(
-                            onTap: () => _jump(open),
-                            child: Text(
-                              value,
-                              style: theme.bodyMedium?.copyWith(
-                                color: EdnaTheme.orange,
-                                decoration: TextDecoration.underline,
-                                decorationColor: EdnaTheme.orange,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  if (entry.system case final system?)
-                    OutlinedButton.icon(
-                      onPressed: () => _jump(
-                        () => showSystemOnGalaxyMap(
-                          system,
-                          address: entry.systemAddress,
-                        ),
-                      ),
-                      icon: const Icon(Icons.blur_circular, size: 18),
-                      label: Text(tr('Show on the galaxy map')),
-                    ),
-                  if (!local)
-                    Text(
-                      tr('reduced size, the original is on the server'),
-                      style: theme.bodySmall,
+                  if (entry.description case final text?)
+                    SelectableText(
+                      text,
+                      style: theme.bodyLarge,
                       textAlign: TextAlign.center,
                     ),
+                  _details(entry, local, theme),
                 ],
               ),
             ),
@@ -778,4 +930,59 @@ class _PhotoViewerState extends State<PhotoViewer> {
       ),
     );
   }
+
+  Widget _details(
+    final GalleryEntry entry,
+    final bool local,
+    final TextTheme theme,
+  ) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 24,
+    runSpacing: 6,
+    children: [
+      for (final (label, value, open) in entry.captureDetails)
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.labelSmall),
+            if (open == null)
+              Text(value, style: theme.bodyMedium)
+            else
+              InkWell(
+                onTap: () => _jump(open),
+                child: Text(
+                  value,
+                  style: theme.bodyMedium?.copyWith(
+                    color: EdnaTheme.orange,
+                    decoration: TextDecoration.underline,
+                    decorationColor: EdnaTheme.orange,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      if (entry.system case final system?)
+        OutlinedButton.icon(
+          onPressed: () => _jump(
+            () => showSystemOnGalaxyMap(system, address: entry.systemAddress),
+          ),
+          icon: const Icon(Icons.blur_circular, size: 18),
+          label: Text(tr('Show on the galaxy map')),
+        ),
+      if (widget.actions.canChange && entry.describable)
+        OutlinedButton.icon(
+          onPressed: () => _editDescription(context, entry, widget.actions),
+          icon: const Icon(Icons.edit_note, size: 18),
+          label: Text(_descriptionAction(entry)),
+        ),
+      if (!local)
+        Text(
+          tr('reduced size, the original is on the server'),
+          style: theme.bodySmall,
+          textAlign: TextAlign.center,
+        ),
+    ],
+  );
 }

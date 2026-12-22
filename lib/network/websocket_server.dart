@@ -987,6 +987,9 @@ class WebsocketServer {
           DataKind.deleteScreenshot => await SessionStorage().deletePhoto(
             request.params,
           ),
+          DataKind.describeScreenshot => await SessionStorage().describePhoto(
+            request.params,
+          ),
           _ => await RemoteData.instance.get(request.kind, request.params),
         },
       );

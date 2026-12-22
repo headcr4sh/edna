@@ -44,6 +44,23 @@ void main() {
       expect(t.state.history.single.system, 'Wu Guinagi');
     });
 
+    test('the base of an operation has the name the player sees', () {
+      final t = LocalNewsTracker()
+        ..apply({
+          'timestamp': '2026-12-21T22:51:13Z',
+          'event': 'Docked',
+          'StarSystem': 'Benapus',
+          'StationName': r'$Operations_Runner_Name:#index=1;',
+          'StationName_Localised': 'Frontline Runner',
+          'StationFaction': {
+            'Name': r'$faction_FrontlineSolutions;',
+            'Name_Localised': 'Frontline Solutions',
+          },
+        });
+      expect(t.state.current!.station, 'Frontline Runner');
+      expect(t.state.current!.stationFaction, 'Frontline Solutions');
+    });
+
     test('docking adds the station, undocking removes it again', () {
       final t = LocalNewsTracker();
       for (final e in [...events('FSDJump'), events('Docked').last]) {

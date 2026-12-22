@@ -141,7 +141,7 @@ class X52Display extends ChangeNotifier {
   static String? _currentStation() {
     final session = SessionStorage();
     if (session.isLoading || !PlayerJournal().status.docked) return null;
-    return session.docked?.stationname;
+    return session.docked?.localised('StationName');
   }
 
   /// The pad assigned for docking, once the journal was read.

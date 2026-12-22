@@ -5,6 +5,7 @@ import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/navigation.dart' show showSystemInGallery;
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/widgets/hud_row.dart';
 import 'package:edna/widgets/hud_toggle.dart';
@@ -199,16 +200,6 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
     ),
   );
 
-  Widget _screenshotNote() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-    child: Text(
-      tr('Screenshots which do not say where they were taken: {count}', {
-        'count': widget.layers.unplacedScreenshots,
-      }),
-      style: Theme.of(context).textTheme.bodySmall,
-    ),
-  );
-
   Widget _section(String text) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 12, 3),
     child: Text(
@@ -308,11 +299,7 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
           });
     }
     final matches = _matches;
-    final note =
-        category == MapLayer.volumes ||
-        category == MapLayer.colonies ||
-        category == MapLayer.screenshots &&
-            widget.layers.unplacedScreenshots > 0;
+    final note = category == MapLayer.volumes || category == MapLayer.colonies;
     final headerCount = (note ? 1 : 0) + (search ? 1 : 0);
     final empty = matches.isEmpty && !widget.layers.needsLoad;
     return ListView.builder(
@@ -325,7 +312,6 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
         if (note && index == 0) {
           return switch (category) {
             MapLayer.colonies => _colonyNote(),
-            MapLayer.screenshots => _screenshotNote(),
             _ => _illustrationNote(),
           };
         }
@@ -399,6 +385,13 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
                     ],
                   ),
                 ),
+                if (p.screenshots?.first.systemAddress case final address?)
+                  IconButton(
+                    icon: const Icon(Icons.image_outlined, size: 18),
+                    tooltip: tr('Show in the gallery'),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => showSystemInGallery(address),
+                  ),
                 if (p.gecId != null)
                   IconButton(
                     icon: const Icon(Icons.open_in_new, size: 16),

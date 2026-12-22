@@ -232,6 +232,20 @@ const Map<String, String> frNavigation = {
   'The jump range is not known.': 'La portée de saut est inconnue.',
   'Spansh found no route.': 'Spansh n’a trouvé aucun itinéraire.',
   'Gallery': 'Galerie',
+  'Show in the gallery': 'Afficher dans la galerie',
+  'Description':
+      'Description',
+  'Add description':
+      'Ajouter une description',
+  'Edit description':
+      'Modifier la description',
+  'Convert the bitmap to add a description':
+      'Convertir le bitmap pour ajouter une description',
+  'Saved in the photo: whoever gets the file can read it.':
+      'Enregistrée dans la photo : quiconque reçoit le fichier peut la lire.',
+  'Could not save the description.':
+      'Impossible d’enregistrer la description.',
+  'Show all': 'Tout afficher',
   'No photos found. Screenshots taken in the game show up here.':
       'Aucune photo trouvée. Les captures d’écran prises dans le jeu '
       'apparaissent ici.',
@@ -435,6 +449,4 @@ const Map<String, String> frNavigation = {
   '{count}, latest {time}': '{count}, la dernière le {time}',
   'E.D.N.A. does not know where {system} is.':
       'E.D.N.A. ne sait pas où se trouve {system}.',
-  'Screenshots which do not say where they were taken: {count}':
-      'Captures d’écran sans indication de lieu : {count}',
 };

@@ -570,6 +570,15 @@ void showSystemOnSystemMap(
   pageRequest.value = 'system_map';
 }
 
+/// The address of a system whose photos the gallery should show.
+final galleryFocus = ValueNotifier<String?>(null);
+
+/// Opens the gallery on the photos taken in the system at [address].
+void showSystemInGallery(final String address) {
+  galleryFocus.value = address;
+  pageRequest.value = 'gallery';
+}
+
 /// Opens the galaxy map on the system [name].
 void showSystemOnGalaxyMap(final String name, {final String? address}) {
   galaxyMapFocus.value = (name: name, address: address);

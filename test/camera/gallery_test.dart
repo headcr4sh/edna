@@ -8,9 +8,10 @@ import 'package:edna/data/remote_data.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart'
-    show galaxyMapFocus, pageRequest, systemMapFocus;
+    show galaxyMapFocus, galleryFocus, pageRequest, systemMapFocus;
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
+import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/player_journal/status.dart' show Status;
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/session_storage.dart';
@@ -79,7 +80,7 @@ class _Actions implements GalleryActions {
   Future<void> reveal(GalleryEntry entry) async => revealed.add(entry.file);
 
   @override
-  bool get canDelete => true;
+  bool get canChange => true;
 
   @override
   Future<void> copy(
@@ -88,6 +89,13 @@ class _Actions implements GalleryActions {
     Future<Uint8List> Function() thumbnail,
   ) async {
     copied.add(localFile!.path);
+  }
+
+  final described = <String>[];
+
+  @override
+  Future<void> describe(GalleryEntry entry, String text) async {
+    described.add('${entry.file}: $text');
   }
 
   @override
@@ -99,6 +107,8 @@ class _Actions implements GalleryActions {
 
 void main() {
   late Directory root;
+  // Its timer belongs to no test.
+  setUpAll(() => PlayerJournal());
   setUp(() => root = Directory.systemTemp.createTempSync('edna-gallery'));
   tearDown(() {
     root.deleteSync(recursive: true);
@@ -478,6 +488,42 @@ void main() {
     await follow(find.text('Show on the galaxy map'));
     expect(pageRequest.value, 'galaxy_map');
     expect(galaxyMapFocus.value, (name: 'Sol', address: address));
+  });
+
+  testWidgets('the gallery opens on the photos of a system', (tester) async {
+    final session = SessionStorage()..clear();
+    GalleryEntry shot(int day, String address) => GalleryEntry(
+      file: '$day.png',
+      at: DateTime.utc(2026, 1, day),
+      system: 'System $address',
+      systemAddress: address,
+    );
+    addTearDown(() => session.gallery = const []);
+    await tester.pumpWidget(const MaterialApp(home: GalleryPage()));
+    // The page has looked for photos, of which there are none here.
+    await tester.pump();
+    session.gallery = [shot(9, '1'), shot(6, '2'), shot(3, '2')];
+    galleryFocus.value = '2';
+    await tester.pump();
+    Finder photo(int day) => find.byKey(ValueKey('photo-$day.png'));
+    expect(galleryFocus.value, isNull);
+    expect(photo(6), findsOneWidget);
+    expect(photo(3), findsOneWidget);
+    expect(photo(9), findsNothing);
+    expect(find.text('System: System 2'), findsOneWidget);
+    await tester.tap(find.text('Show all'));
+    await tester.pump();
+    expect(photo(9), findsOneWidget);
+    expect(find.text('Show all'), findsNothing);
+
+    // The only one is opened, also from a gallery already shown.
+    galleryFocus.value = '1';
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.widget<PhotoViewer>(find.byType(PhotoViewer)).entry.file,
+      '9.png',
+    );
   });
 
   testWidgets('a filename alone supplies no system or body details', (

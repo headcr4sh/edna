@@ -26,8 +26,9 @@ class OnFootPage extends StatelessWidget {
           }
           final status = journal.status;
           final location = session.location;
-          final where = location?.stationname?.isNotEmpty == true
-              ? location!.stationname!
+          final station = location?.localised('StationName');
+          final where = station?.isNotEmpty == true
+              ? station!
               : (location?.body ?? location?.starsystem ?? tr('Unknown'));
           return ListView(
             padding: const EdgeInsets.all(16),

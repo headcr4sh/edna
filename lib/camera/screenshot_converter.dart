@@ -288,7 +288,7 @@ _Result _convert((String, _Options, JournalScreenshot, FileStat) job) {
           FileSystemEntityType.file ||
       FileSystemEntity.typeSync(target.path, followLinks: false) !=
           FileSystemEntityType.notFound ||
-      !_unchanged(source, before)) {
+      !isUnchanged(source, before)) {
     return _Result.skipped;
   }
   final bytes = source.readAsBytesSync();
@@ -312,11 +312,11 @@ _Result _convert((String, _Options, JournalScreenshot, FileStat) job) {
     final temp = File(path.join(staging.path, 'photo'));
     writeScreenshot(temp, encoded, format, shot, image.width, image.height);
     temp.setLastModifiedSync(before.modified);
-    if (!_unchanged(source, before)) {
+    if (!isUnchanged(source, before)) {
       throw const FileSystemException('Bitmap changed during conversion');
     }
     _move(temp, target);
-    if (_unchanged(source, before)) {
+    if (isUnchanged(source, before)) {
       if (options.archive) {
         _archive(source, shot);
       } else {
@@ -355,12 +355,4 @@ void _move(File file, File target) {
     target.deleteSync();
     rethrow;
   }
-}
-
-bool _unchanged(File source, FileStat before) {
-  final now = source.statSync();
-  return now.type == FileSystemEntityType.file &&
-      now.size == before.size &&
-      now.modified == before.modified &&
-      now.changed == before.changed;
 }
