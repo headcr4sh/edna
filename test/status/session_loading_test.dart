@@ -145,6 +145,8 @@ void main() {
       void recordTrack() => tracks.add(session.musicTrack);
 
       session.listenTo(source);
+      // What the start loads besides the journal (bookmarks, ...) is in.
+      async.flushMicrotasks();
       session.addListener(recordTrack);
       source.controller.add(
         _event('Music', {'MusicTrack': 'FleetCarrier_Managment'})
