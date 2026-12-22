@@ -6,7 +6,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The credits of this session: what each activity earned, per hour, what was
+/// The credits of this session, or of the last one: what each activity earned, per hour, what was
 /// spent, and the latest payments. See `EarningsTracker`. Panels of the pilot
 /// dossier, see `PilotDossierView`: it scrolls them.
 class EarningsView extends StatelessWidget {
@@ -15,6 +15,7 @@ class EarningsView extends StatelessWidget {
     required this.earnings,
     this.unsoldExploration = 0,
     this.rebuy,
+    this.ended = false,
   });
 
   final EarningsState earnings;
@@ -25,6 +26,9 @@ class EarningsView extends StatelessWidget {
   /// The rebuy of the current ship.
   final int? rebuy;
 
+  /// Whether the session is over: the game is not running.
+  final bool ended;
+
   /// Whether a death would cost more in data than the rebuy itself.
   bool get _dataAtRisk =>
       rebuy != null && rebuy! > 0 && unsoldExploration > rebuy!;
@@ -33,6 +37,7 @@ class EarningsView extends StatelessWidget {
   Widget build(final BuildContext context) {
     final e = earnings;
     final text = Theme.of(context).textTheme;
+    final title = ended ? tr('Last session') : tr('This session');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -64,13 +69,16 @@ class EarningsView extends StatelessWidget {
           ),
         if (e.isEmpty)
           EdnaPanel(
-            title: tr('This session'),
+            title: title,
             children: [
               Text(
-                tr(
-                  'Nothing earned in this session yet. Sell cargo or data, '
-                  'redeem vouchers or complete a mission: it shows here.',
-                ),
+                ended
+                    ? tr('Nothing earned in the last session.')
+                    : tr(
+                        'Nothing earned in this session yet. Sell cargo or '
+                        'data, redeem vouchers or complete a mission: it '
+                        'shows here.',
+                      ),
                 key: const ValueKey('earnings-empty'),
               ),
             ],
@@ -78,7 +86,7 @@ class EarningsView extends StatelessWidget {
         else ...[
           EdnaPanel(
             key: const ValueKey('earnings-summary'),
-            title: tr('This session'),
+            title: title,
             children: [
               Text(
                 formatCredits(e.net),

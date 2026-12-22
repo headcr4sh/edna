@@ -93,15 +93,15 @@ const Map<String, String> esFeed = {
   'Combat bonds': 'Bonos de combate',
   'Fines': 'Multas',
   'Bounties on you': 'Recompensas por tu cabeza',
-  'Crimes this session': 'Delitos de esta sesión',
+  'Crimes': 'Delitos',
   'No unredeemed bounty vouchers.': 'No hay vales de recompensa sin canjear.',
   'No unredeemed combat bonds.': 'No hay bonos de combate sin canjear.',
   'No unpaid fines.': 'No hay multas sin pagar.',
   'Nobody has a bounty on you.': 'Nadie ofrece recompensa por tu cabeza.',
-  'No vouchers, fines or bounties in this session. Vouchers from '
-          'sessions before the newest journal are not known.':
-      'No hay vales, multas ni recompensas en esta sesión. No se conocen los '
-      'vales de sesiones anteriores al diario más reciente.',
+  'No vouchers, fines or bounties. Vouchers from sessions before the '
+          'newest journal are not known.':
+      'No hay vales, multas ni recompensas. No se conocen los vales de '
+      'sesiones anteriores al diario más reciente.',
   'unconfirmed': 'sin confirmar',
   'fine {credits}': 'multa {credits}',
   'bounty {credits}': 'recompensa {credits}',

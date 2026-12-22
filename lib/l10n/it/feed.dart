@@ -91,15 +91,15 @@ const Map<String, String> itFeed = {
   'Combat bonds': 'Combat bond',
   'Fines': 'Multe',
   'Bounties on you': 'Taglie su di te',
-  'Crimes this session': 'Reati di questa sessione',
+  'Crimes': 'Reati',
   'No unredeemed bounty vouchers.': 'Nessun bounty voucher da riscuotere.',
   'No unredeemed combat bonds.': 'Nessun combat bond da riscuotere.',
   'No unpaid fines.': 'Nessuna multa da pagare.',
   'Nobody has a bounty on you.': 'Nessuno ha una taglia su di te.',
-  'No vouchers, fines or bounties in this session. Vouchers from sessions '
-          'before the newest journal are not known.':
-      'Nessun voucher, multa o taglia in questa sessione. I voucher delle '
-      'sessioni precedenti al journal più recente non sono noti.',
+  'No vouchers, fines or bounties. Vouchers from sessions before the '
+          'newest journal are not known.':
+      'Nessun voucher, multa o taglia. I voucher delle sessioni precedenti '
+      'al journal più recente non sono noti.',
   'unconfirmed': 'non confermato',
   'fine {credits}': 'multa {credits}',
   'bounty {credits}': 'taglia {credits}',

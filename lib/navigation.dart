@@ -21,11 +21,11 @@ import 'package:material_ui/material_ui.dart';
 /// The pieces of the navigation the app and the web app share, so that both
 /// look the same.
 
-/// What the app bar says for the page [page]: the commander, the system, ...
-/// whatever fits the page and is known. Empty if nothing fits.
+/// What the app bar says for the page [page]: the system, the carrier, ...
+/// whatever fits the page and is known. Empty if nothing fits. Never the
+/// commander: players know who they are.
 String appBarText(final String page, {String? selectedSystem}) {
   final session = SessionStorage();
-  final cmdr = session.commander?.name;
   final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
   final parts = switch (page) {
     'carrier' ||
@@ -46,14 +46,16 @@ String appBarText(final String page, {String? selectedSystem}) {
     'wing' ||
     'comms' ||
     'feed' ||
-    'crime' ||
-    'emergency' => [if (cmdr != null) 'CMDR $cmdr', ?system],
+    'emergency' ||
+    'cargo' ||
+    'materials' ||
+    'bounty_hunting' ||
+    'missions' => [?system],
     'fleet' => [
       if ((session.capi?.ships.length ?? 0) > 0)
         tr('{n} ships', {'n': '${session.capi!.ships.length}'}),
     ],
     'system_map' => [?(selectedSystem ?? session.systemMap?.name ?? system)],
-    'cargo' || 'materials' || 'bounty_hunting' || 'missions' => [?system],
     'route' => [
       if (session.navRoute.destination case final d?) d.system,
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
@@ -114,7 +116,6 @@ String? pageTitle(final String page) => switch (page) {
   'pilot_information' => tr('Pilot Information'),
   'comms' => tr('Comms'),
   'feed' => tr('Feed'),
-  'crime' => tr('Vouchers & Legal'),
   'fleet' => tr('Fleet'),
   'galnet_news' => tr('Galnet News'),
   'frontier_news' => tr('News from Frontier'),

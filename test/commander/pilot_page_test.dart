@@ -1,4 +1,6 @@
+import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/commander/commander.dart';
+import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/earnings/earnings_tracker.dart' show EarningsState;
 import 'package:edna/earnings/earnings_view.dart';
 import 'package:edna/l10n/tr.dart';
@@ -74,6 +76,7 @@ Future<void> _pump(
   final Map<String, dynamic>? statistics,
   final Widget? earnings,
   final String? frontierSquadron,
+  final CommanderDirectory? directory,
 }) async {
   tester.view.physicalSize = const Size(800, 4000);
   tester.view.devicePixelRatio = 1;
@@ -87,6 +90,7 @@ Future<void> _pump(
           statistics: statistics,
           earnings: earnings,
           frontierSquadron: frontierSquadron,
+          directory: directory,
         ),
       ),
     ),
@@ -104,9 +108,7 @@ void main() {
 
     expect(find.text('JAMESON'), findsOneWidget);
     expect(find.text('1,234,567 CR'), findsOneWidget);
-    expect(find.text('Panther Clipper Mk II "Lucky" HE-17C'), findsOneWidget);
     expect(find.text('Private group Mobius'), findsOneWidget);
-    expect(find.text('12.5 of 16 t'), findsOneWidget);
     expect(find.byKey(const ValueKey('cmdr-loan')), findsNothing);
 
     // Pilot and naval ranks and their progress.
@@ -126,7 +128,7 @@ void main() {
     // Reputation with the superpowers.
     expect(find.text('Allied'), findsOneWidget);
     expect(find.text('Unfriendly'), findsOneWidget);
-    expect(find.text('+96.5'), findsOneWidget);
+    expect(find.text('+96.5%'), findsOneWidget);
 
     expect(find.text('Aisling Duval'), findsOneWidget);
     expect(find.text('2d 3h 0m'), findsOneWidget);
@@ -154,6 +156,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('3,400,000 CR'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the heading keeps credits, loan and mode in view', (
+    tester,
+  ) async {
+    for (final width in [360.0, 620.0, 900.0]) {
+      await _pump(
+        tester,
+        commander: const Commander(
+          name: 'A Commander With A Rather Long Name',
+          credits: 123456789012,
+          loan: 5000000,
+          wealth: 200000000000,
+          gameMode: 'Group',
+          group: 'A Private Group With A Long Name',
+          ship: CommanderShip(type: 'PantherMkII', name: 'Lucky'),
+        ),
+      );
+      tester.view.physicalSize = Size(width, 1200);
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '$width');
+      for (final key in ['cmdr-credits', 'cmdr-loan', 'cmdr-mode']) {
+        final fact = tester.getRect(find.byKey(ValueKey(key)));
+        expect(fact.right, lessThanOrEqualTo(width), reason: '$key at $width');
+      }
+      // The ship has pages of its own; the wealth is in the statistics.
+      expect(find.textContaining('Lucky'), findsNothing);
+      expect(find.text('200,000,000,000 CR'), findsNothing);
+    }
+    // To the right of the name where there is room.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('cmdr-credits'))).dx,
+      greaterThan(
+        tester.getTopLeft(find.byKey(const ValueKey('cmdr-name'))).dx,
+      ),
+    );
   });
 
   testWidgets('sections the journal did not tell about stay away', (
@@ -189,6 +227,44 @@ void main() {
       earnings: const EarningsView(earnings: EarningsState()),
     );
     expect(find.byKey(const ValueKey('earnings-empty')), findsOneWidget);
+  });
+
+  testWidgets('the picture of the commander is the one at Inara', (
+    tester,
+  ) async {
+    final asked = <Object?>[];
+    CommanderDirectory directory({required final bool known}) =>
+        CommanderDirectory(
+          data: RemoteData(
+            persist: false,
+            direct: (final kind, final params) async {
+              asked.add(params['name']);
+              return known
+                  ? {
+                      'name': 'Jameson',
+                      'avatar': 'https://inara.cz/data/users/1/1x1.jpg',
+                    }
+                  : null;
+            },
+          ),
+        );
+    final picture = find.descendant(
+      of: find.byKey(const ValueKey('cmdr-avatar')),
+      matching: find.byType(Image),
+    );
+    await _pump(tester, commander: _cmdr, directory: directory(known: false));
+    await tester.pump();
+    expect(picture, findsNothing);
+    expect(find.byIcon(Icons.person), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, commander: _cmdr, directory: directory(known: true));
+    await tester.pump();
+    expect(picture, findsOneWidget);
+    // Rebuilt with every change of the session: not asked again.
+    await _pump(tester, commander: _cmdr, directory: directory(known: true));
+    await tester.pump();
+    expect(asked, ['Jameson', 'Jameson']);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the dossier reads in German', (tester) async {

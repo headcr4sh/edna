@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:edna/crime/crime_tracker.dart';
-import 'package:edna/status/crime_page.dart';
+import 'package:edna/crime/crime_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -124,10 +124,12 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: CrimeView(
-            sheet: CrimeSheet(
-              bountyVouchers: {'Alpha': 1000, 'Beta': 500},
-              fines: {'Police': 400},
+          body: SingleChildScrollView(
+            child: CrimeView(
+              sheet: CrimeSheet(
+                bountyVouchers: {'Alpha': 1000, 'Beta': 500},
+                fines: {'Police': 400},
+              ),
             ),
           ),
         ),
@@ -138,5 +140,14 @@ void main() {
     expect(find.text('Police'), findsOneWidget);
     expect(find.text('No unredeemed combat bonds.'), findsOneWidget);
     expect(find.text('Nobody has a bounty on you.'), findsOneWidget);
+
+    // Nothing to tell: a single panel says so.
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: CrimeView(sheet: CrimeSheet())),
+      ),
+    );
+    expect(find.byKey(const ValueKey('crime-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('vouchers')), findsNothing);
   });
 }

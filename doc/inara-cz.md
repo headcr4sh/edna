@@ -238,7 +238,7 @@ as `setCommunityGoal`) which test data would spoil.
   out (`InaraApi.isBeingDeveloped`, default `kDebugMode`) -
   `lib/inara/inara_api.dart`.
 
-### Profiles of other commanders, for the chat
+### Profiles of commanders, for their pictures
 *API documentation.* `getCommanderProfile` with `searchName` answers what
 Inara shows of a commander: their name, their profile picture
 (`avatarImageURL`) and their page (`inaraURL`).
@@ -247,6 +247,9 @@ Inara shows of a commander: their name, their profile picture
   beside their messages: with the key of the player, else with the generic
   key of E.D.N.A. (read-only, see below) - `fetchInaraCommander`,
   `lib/inara/inara_commander.dart`. Nobody is looked up without a key.
+- The player's own picture, on the pilot page, is looked up the same way:
+  neither the journal nor the Companion API has one (`InaraAvatar`,
+  `lib/widgets/inara_avatar.dart`).
 - Through the same limiter as everything else (two requests a minute), and
   at most three lookups wait at once: more would hold up the uploads of the
   player. Those refused are asked again when they are next shown.

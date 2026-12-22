@@ -81,7 +81,6 @@ const Map<String, String> esStatus = {
   'PILOT DOSSIER': 'EXPEDIENTE DEL PILOTO',
   'CMDR UNKNOWN': 'CMDR DESCONOCIDO',
   'COMMANDER': 'COMANDANTE',
-  'COMBAT: {rank}': 'COMBATE: {rank}',
   'Pathfinder': 'Descubridor',
   'Passengers': 'Pasajeros',
   'VIP {vipDelivered} delivered, {vipEjected} lost · Bulk '
@@ -94,13 +93,10 @@ const Map<String, String> esStatus = {
   'Trade': 'Comercio',
   'Exploration': 'Exploración',
   'CQC / Arena': 'CQC / Arena',
-  'Naval Ranks': 'Rangos navales',
-  'NO NAVAL DATA RECEIVED YET.': 'AÚN NO SE HAN RECIBIDO DATOS NAVALES.',
   'Federation Navy': 'Armada de la Federación',
   'Empire Navy': 'Armada del Imperio',
   'Flight Statistics': 'Estadísticas de vuelo',
   'NO STATISTICS DATA RECEIVED YET.': 'AÚN NO SE HAN RECIBIDO ESTADÍSTICAS.',
-  'Current Wealth': 'Patrimonio actual',
   '{amount} CR': '{amount} CR',
   // Ranks
   'Harmless': 'Inofensivo',

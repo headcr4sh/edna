@@ -81,7 +81,6 @@ const Map<String, String> deStatus = {
   'PILOT DOSSIER': 'PILOTENAKTE',
   'CMDR UNKNOWN': 'CMDR UNBEKANNT',
   'COMMANDER': 'COMMANDER',
-  'COMBAT: {rank}': 'KAMPF: {rank}',
   'Pathfinder': 'Pfadfinder',
   'Passengers': 'Passagiere',
   'VIP {vipDelivered} delivered, {vipEjected} lost · Bulk {bulkDelivered} delivered, {bulkEjected} lost':
@@ -92,13 +91,10 @@ const Map<String, String> deStatus = {
   'Trade': 'Handel',
   'Exploration': 'Erkundung',
   'CQC / Arena': 'CQC / Arena',
-  'Naval Ranks': 'Marineränge',
-  'NO NAVAL DATA RECEIVED YET.': 'NOCH KEINE MARINEDATEN EMPFANGEN.',
   'Federation Navy': 'Föderationsmarine',
   'Empire Navy': 'Imperiale Marine',
   'Flight Statistics': 'Flugstatistik',
   'NO STATISTICS DATA RECEIVED YET.': 'NOCH KEINE STATISTIKDATEN EMPFANGEN.',
-  'Current Wealth': 'Aktuelles Vermögen',
   '{amount} CR': '{amount} CR',
 
   // Ranks

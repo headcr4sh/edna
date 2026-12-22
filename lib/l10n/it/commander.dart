@@ -4,7 +4,6 @@ const Map<String, String> itCommander = {
   'Loan': 'Prestito',
   'Ship': 'Nave',
   'Fuel': 'Carburante',
-  '{level} of {capacity} t': '{level} di {capacity} t',
   'Game mode': 'Modalità di gioco',
   'Open play': 'Open',
   'Solo': 'Solo',

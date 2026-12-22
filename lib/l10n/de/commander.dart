@@ -5,7 +5,6 @@ const Map<String, String> deCommander = {
   'Loan': 'Kredit',
   'Ship': 'Schiff',
   'Fuel': 'Treibstoff',
-  '{level} of {capacity} t': '{level} von {capacity} t',
   'Game mode': 'Spielmodus',
   'Open play': 'Offenes Spiel',
   'Solo': 'Solo',

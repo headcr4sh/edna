@@ -46,7 +46,6 @@ const Map<NavSection, List<NavItem>> navItems = {
   NavSection.cmdr: [
     NavItem('pilot_information', Icons.person_outline, 'Pilot'),
     NavItem('missions', Icons.assignment_outlined, 'Missions'),
-    NavItem('crime', Icons.gavel, 'Legal'),
     NavItem('fleet', IcarusIcons.ship, 'Fleet'),
     NavItem('wing', Icons.groups, 'Wing'),
     NavItem('powerplay', IcarusIcons.power, 'Powerplay'),
@@ -115,8 +114,8 @@ String navPageId(final String page) => switch (page) {
   'srv' || 'on_foot' => 'ship_controls',
   'carrier_services' => 'carrier',
   'carrier_jumps' => 'carrier_history',
-  // The earnings of the session are part of the pilot dossier.
-  'earnings' => 'pilot_information',
+  // The earnings, vouchers and fines are part of the pilot dossier.
+  'earnings' || 'crime' => 'pilot_information',
   _ => page,
 };
 
@@ -174,7 +173,7 @@ String sectionTitle(final NavSection s, final PlayerLocation location) =>
 
 String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
     switch (s) {
-      NavSection.cmdr => tr('Pilot, Missions, Legal, Fleet'),
+      NavSection.cmdr => tr('Pilot, Missions, Fleet, Wing'),
       NavSection.vehicle => switch (location) {
         PlayerLocation.onFoot => tr('Suit & Surroundings'),
         PlayerLocation.srv => tr('Surface Vehicle'),

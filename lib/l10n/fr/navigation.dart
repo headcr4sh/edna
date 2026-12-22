@@ -282,12 +282,11 @@ const Map<String, String> frNavigation = {
   'SRV': 'VRS',
   'Nav': 'Nav',
   'News': 'Actualités',
-  'Pilot, Missions, Legal, Fleet': 'Pilote, missions, justice, flotte',
+  'Pilot, Missions, Fleet, Wing': 'Pilote, missions, flotte, escadrille',
   'Galaxy, System, Route & Bookmarks':
       'Galaxie, système, itinéraire et favoris',
   'Messages & Feed': 'Messages et fil',
   'Pilot': 'Pilote',
-  'Legal': 'Justice',
   'Fleet': 'Flotte',
   'Controls': 'Commandes',
   'Status': 'État',

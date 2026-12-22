@@ -5,7 +5,6 @@ const Map<String, String> esCommander = {
   'Loan': 'Préstamo',
   'Ship': 'Nave',
   'Fuel': 'Combustible',
-  '{level} of {capacity} t': '{level} de {capacity} t',
   'Game mode': 'Modo de juego',
   'Open play': 'Juego abierto',
   'Solo': 'Solo',

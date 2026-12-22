@@ -91,7 +91,6 @@ import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
-import 'package:edna/status/crime_page.dart';
 import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
@@ -145,7 +144,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'station': () => const StationPage(),
     'comms': () => const ChatPage(),
     'feed': () => const FeedPage(),
-    'crime': () => const CrimePage(),
     'fleet': () => const FleetPage(),
     'galnet_news': () => const GalnetNewsPage(),
     'frontier_news': () => const FrontierNewsPage(),
@@ -222,7 +220,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'station',
     'comms',
     'feed',
-    'crime',
     'fleet',
     'galnet_news',
     'frontier_news',
@@ -236,14 +233,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   bool get _serverReachable =>
       serverLinkState.value == ServerLinkState.connected;
 
-  /// The pages showing the state of the game: the ship, an SRV, on foot and
-  /// the pilot. None of them is shown while the game is not running.
+  /// The pages showing the state of the game: the ship, an SRV and on foot.
+  /// None of them is shown while the game is not running.
   static const _statusPages = {
     'ship_controls',
     'ship_status',
     'on_foot',
     'srv',
-    'pilot_information',
     'cargo',
     'materials',
     'locker',
@@ -252,7 +248,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   };
 
   // The galaxy and the system map are not among them: they show what is
-  // known with or without a running game, see `GalaxyMapView`.
+  // known with or without a running game, see `GalaxyMapView`. Nor are the
+  // pilot and the missions: they stay as the last session left them.
 
   /// Pages which are no status page but ask other services about what the
   /// journal says (where the player is, their depots): shown only once the

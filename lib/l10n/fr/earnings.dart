@@ -1,6 +1,9 @@
 /// The French texts of the earnings page.
 const Map<String, String> frEarnings = {
   'This session': 'Cette session',
+  'Last session': 'Dernière session',
+  'Nothing earned in the last session.':
+      'Rien gagné pendant la dernière session.',
   'Earned {income} · spent {costs}': 'Gagné {income} · dépensé {costs}',
   '{credits}/h': '{credits}/h',
   'Income': 'Revenus',

@@ -39,6 +39,8 @@ void main() {
     // Earnings moved into the pilot dossier.
     expect(navPageId('earnings'), 'pilot_information');
     expect(navSectionOf('earnings'), NavSection.cmdr);
+    // So did the vouchers and fines.
+    expect(navPageId('crime'), 'pilot_information');
   });
 
   test('the vehicle section is named after where the player is', () {
@@ -159,8 +161,8 @@ void main() {
     expect(find.text('PILOT'), findsOneWidget);
     expect(find.text('WING'), findsOneWidget);
     expect(find.text('ROUTE'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('nav-crime')));
-    expect(tapped, 'crime');
+    await tester.tap(find.byKey(const ValueKey('nav-fleet')));
+    expect(tapped, 'fleet');
 
     await tester.pumpWidget(host('ship_controls', PlayerLocation.ship, (_) {}));
     expect(find.text('CONTROLS'), findsOneWidget);

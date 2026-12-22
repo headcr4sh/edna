@@ -1,6 +1,9 @@
 /// The Italian texts of the earnings page.
 const Map<String, String> itEarnings = {
   'This session': 'Questa sessione',
+  'Last session': 'Ultima sessione',
+  'Nothing earned in the last session.':
+      'Nessun guadagno nell’ultima sessione.',
   'Earned {income} · spent {costs}': 'Guadagnati {income} · spesi {costs}',
   '{credits}/h': '{credits}/h',
   'Income': 'Entrate',

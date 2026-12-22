@@ -91,13 +91,15 @@ const Map<String, String> deFeed = {
   'Combat bonds': 'Kampfanleihen',
   'Fines': 'Strafen',
   'Bounties on you': 'Kopfgelder auf dich',
-  'Crimes this session': 'Vergehen dieser Sitzung',
+  'Crimes': 'Vergehen',
   'No unredeemed bounty vouchers.': 'Keine offenen Kopfgeldgutscheine.',
   'No unredeemed combat bonds.': 'Keine offenen Kampfanleihen.',
   'No unpaid fines.': 'Keine offenen Strafen.',
   'Nobody has a bounty on you.': 'Auf dich ist kein Kopfgeld ausgesetzt.',
-  'No vouchers, fines or bounties in this session. Vouchers from sessions before the newest journal are not known.':
-      'Keine Gutscheine, Strafen oder Kopfgelder in dieser Sitzung. Gutscheine aus Sitzungen vor dem neuesten Journal sind nicht bekannt.',
+  'No vouchers, fines or bounties. Vouchers from sessions before the '
+          'newest journal are not known.':
+      'Keine Gutscheine, Strafen oder Kopfgelder. Gutscheine aus Sitzungen '
+      'vor dem neuesten Journal sind nicht bekannt.',
   'unconfirmed': 'unbestätigt',
   'fine {credits}': 'Strafe {credits}',
   'bounty {credits}': 'Kopfgeld {credits}',

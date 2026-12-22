@@ -81,7 +81,6 @@ const Map<String, String> frStatus = {
   'PILOT DOSSIER': 'DOSSIER DU PILOTE',
   'CMDR UNKNOWN': 'CMDR INCONNU',
   'COMMANDER': 'COMMANDANT',
-  'COMBAT: {rank}': 'COMBAT : {rank}',
   'Pathfinder': 'Guide',
   'Passengers': 'Passagers',
   'VIP {vipDelivered} delivered, {vipEjected} lost · Bulk {bulkDelivered} delivered, {bulkEjected} lost':
@@ -93,13 +92,10 @@ const Map<String, String> frStatus = {
   'Trade': 'Commerce',
   'Exploration': 'Exploration',
   'CQC / Arena': 'CQC / Arena',
-  'Naval Ranks': 'Rangs militaires',
-  'NO NAVAL DATA RECEIVED YET.': 'AUCUNE DONNÉE MILITAIRE REÇUE.',
   'Federation Navy': 'Marine fédérale',
   'Empire Navy': 'Marine impériale',
   'Flight Statistics': 'Statistiques de vol',
   'NO STATISTICS DATA RECEIVED YET.': 'AUCUNE STATISTIQUE REÇUE.',
-  'Current Wealth': 'Fortune actuelle',
   '{amount} CR': '{amount} CR',
 
   // Ranks

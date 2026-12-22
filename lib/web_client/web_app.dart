@@ -21,7 +21,6 @@ import 'package:edna/status/locker_page.dart';
 import 'package:edna/status/materials_page.dart';
 import 'package:edna/status/missions_page.dart';
 import 'package:edna/status/feed_page.dart';
-import 'package:edna/status/crime_page.dart';
 import 'package:edna/status/mining_page.dart';
 import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
@@ -282,7 +281,6 @@ const _needsGame = {
   'on_foot',
   'camera_suite',
   'wing',
-  'pilot_information',
 };
 
 class _WebShellState extends State<WebShell> {
@@ -540,12 +538,6 @@ class _WebShellState extends State<WebShell> {
         tr('Comms'),
         Icons.forum_outlined,
         () => const ChatPage(),
-      ),
-      'crime' => _Page(
-        id,
-        tr('Vouchers & Legal'),
-        Icons.gavel,
-        () => const CrimePage(),
       ),
       'fleet' => _Page(
         id,

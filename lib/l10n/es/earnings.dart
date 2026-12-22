@@ -1,6 +1,8 @@
 /// The Spanish texts of the earnings page.
 const Map<String, String> esEarnings = {
   'This session': 'Esta sesión',
+  'Last session': 'Última sesión',
+  'Nothing earned in the last session.': 'No ganaste nada en la última sesión.',
   'Earned {income} · spent {costs}': 'Ganado {income} · gastado {costs}',
   '{credits}/h': '{credits}/h',
   'Income': 'Ingresos',

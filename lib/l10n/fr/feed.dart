@@ -93,15 +93,15 @@ const Map<String, String> frFeed = {
   'Combat bonds': 'Obligations de combat',
   'Fines': 'Amendes',
   'Bounties on you': 'Primes sur votre tête',
-  'Crimes this session': 'Délits de cette session',
+  'Crimes': 'Délits',
   'No unredeemed bounty vouchers.': 'Aucun bon de prime à encaisser.',
   'No unredeemed combat bonds.': 'Aucune obligation de combat à encaisser.',
   'No unpaid fines.': 'Aucune amende impayée.',
   'Nobody has a bounty on you.': 'Aucune prime n’est posée sur votre tête.',
-  'No vouchers, fines or bounties in this session. Vouchers from sessions before the newest journal are not known.':
-      'Aucun bon, aucune amende ni prime pendant cette session. Les bons '
-      'des sessions antérieures au journal le plus récent ne sont pas '
-      'connus.',
+  'No vouchers, fines or bounties. Vouchers from sessions before the '
+          'newest journal are not known.':
+      'Aucun bon, aucune amende ni prime. Les bons des sessions antérieures '
+      'au journal le plus récent ne sont pas connus.',
   'unconfirmed': 'non confirmé',
   'fine {credits}': 'amende {credits}',
   'bounty {credits}': 'prime {credits}',

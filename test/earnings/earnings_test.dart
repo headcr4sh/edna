@@ -190,6 +190,12 @@ void main() {
     );
     expect(find.byKey(const ValueKey('earnings-empty')), findsOneWidget);
     expect(find.byKey(const ValueKey('earnings-summary')), findsNothing);
+    expect(find.text('THIS SESSION'), findsOneWidget);
+    await tester.pumpWidget(
+      host(const EarningsView(earnings: EarningsState(), ended: true)),
+    );
+    expect(find.text('LAST SESSION'), findsOneWidget);
+    expect(find.text('Nothing earned in the last session.'), findsOneWidget);
   });
 
   testWidgets('unsold data worth more than the rebuy is warned of', (

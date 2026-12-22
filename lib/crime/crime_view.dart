@@ -6,32 +6,13 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
-import 'package:edna/widgets/elite_spinner.dart';
 import 'package:edna/galaxy_map/service_search.dart' show ServiceKind;
 import 'package:edna/galaxy_map/service_search_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What the player has to redeem - bounty vouchers, combat bonds - and what
 /// they owe - fines, bounties on them - per faction, see `CrimeTracker`.
-class CrimePage extends StatelessWidget {
-  const CrimePage({super.key});
-
-  @override
-  Widget build(final BuildContext context) {
-    final session = SessionStorage();
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: session,
-        builder: (final context, _) {
-          if (session.isLoading) return const EliteSpinner(size: 80);
-          return CrimeView(sheet: session.crime);
-        },
-      ),
-    );
-  }
-}
-
+/// Panels of the pilot dossier, see `PilotDossierView`: it scrolls them.
 class CrimeView extends StatelessWidget {
   const CrimeView({super.key, required this.sheet});
 
@@ -40,21 +21,24 @@ class CrimeView extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final s = sheet;
-    return ListView(
-      key: const PageStorageKey('crime'),
-      padding: const EdgeInsets.all(12),
-      children: [
-        if (s.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              tr(
-                'No vouchers, fines or bounties in this session. Vouchers '
-                'from sessions before the newest journal are not known.',
-              ),
-              style: TextStyle(color: EdnaTheme.label),
+    if (s.isEmpty) {
+      return EdnaPanel(
+        key: const ValueKey('crime-empty'),
+        title: tr('Vouchers & Legal'),
+        children: [
+          Text(
+            tr(
+              'No vouchers, fines or bounties. Vouchers from sessions before '
+              'the newest journal are not known.',
             ),
+            style: TextStyle(color: EdnaTheme.label),
           ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         // Fines and bounties are paid at a Record Cleaner (game 4.5).
         if (s.totalFines > 0 || s.totalBounties > 0)
           Padding(
@@ -108,7 +92,7 @@ class CrimeView extends StatelessWidget {
         ),
         if (s.crimes.isNotEmpty)
           EdnaPanel(
-            title: tr('Crimes this session'),
+            title: tr('Crimes'),
             children: [for (final c in s.crimes.reversed) _CrimeLine(crime: c)],
           ),
       ],

@@ -4,16 +4,14 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/hostile/hostile_model.dart' show HostileReport;
-import 'package:edna/inara/inara_commander.dart' show InaraCommander;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show commsFilter;
-import 'package:edna/network/remote_image_provider.dart'
-    show remoteImageProvider;
 import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/buddy_list.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/hud_search.dart';
+import 'package:edna/widgets/inara_avatar.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The chat of the session as the journal recorded it, with what EDSM knows
@@ -396,10 +394,14 @@ class _Bubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (m.kind == ChatKind.commander)
-                  _Avatar(
+                  InaraAvatar(
                     key: ValueKey('chat-avatar-${m.from}'),
                     name: m.from,
                     directory: directory,
+                    // A little more than the head of the bubble is high.
+                    size: 32,
+                    borderRadius: BorderRadius.circular(4),
+                    padding: const EdgeInsets.only(right: 10),
                   ),
                 Flexible(child: _content(context, m, time)),
               ],
@@ -466,58 +468,6 @@ class _Bubble extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The profile picture of the commander [name] at Inara, small, beside what
-/// they wrote; nothing while there is none (Inara knows them not, they have
-/// none, or it is not here yet).
-class _Avatar extends StatefulWidget {
-  const _Avatar({super.key, required this.name, required this.directory});
-
-  final String name;
-  final CommanderDirectory directory;
-
-  /// Its size, a little more than the head of the bubble is high.
-  static const double size = 32;
-
-  @override
-  State<_Avatar> createState() => _AvatarState();
-}
-
-class _AvatarState extends State<_Avatar> {
-  late final Future<InaraCommander?> _commander = widget.directory.inara(
-    widget.name,
-  );
-
-  @override
-  Widget build(final BuildContext context) => FutureBuilder(
-    future: _commander,
-    builder: (final context, final found) {
-      final image = found.data?.avatarImage;
-      if (image == null) return const SizedBox.shrink();
-      final ratio = MediaQuery.devicePixelRatioOf(context);
-      return Padding(
-        padding: const EdgeInsets.only(right: 10),
-        child: Tooltip(
-          message: tr('Profile picture at Inara'),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: Image(
-              image: remoteImageProvider(
-                image,
-                width: (_Avatar.size * ratio).ceil(),
-              ),
-              width: _Avatar.size,
-              height: _Avatar.size,
-              fit: BoxFit.cover,
-              // No picture to be had: no room taken.
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-          ),
-        ),
-      );
-    },
-  );
 }
 
 /// The head of a message: opens the details of the commander [name] - the one

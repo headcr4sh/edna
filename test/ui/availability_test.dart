@@ -5,6 +5,10 @@ import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverLinkState;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/preferences.dart' show forgetPreferences;
+import 'package:edna/status/missions_page.dart' show MissionsPage;
+import 'package:edna/status/pilot_information_page.dart'
+    show PilotInformationPage;
+import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/web_client/web_app.dart' show WebShell;
 import 'package:edna/web_client/web_connection.dart' show WebClientConnection;
 import 'package:edna/widgets/hud_navigation.dart' show HudTabBar;
@@ -71,6 +75,33 @@ void main() {
     await tester.pump();
     expect(settings.lastPage, 'galaxy_map');
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('pilot and missions are shown while the game is not running', (
+    tester,
+  ) async {
+    mockPreferences({'app.mode': 'client', 'app.locale': 'en'});
+    await EdnaAppSettings().initialize();
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(EdnaApp());
+    serverLinkState.value = ServerLinkState.connected;
+    SessionStorage().clear();
+    expect(SessionStorage().isGameRunning, isFalse);
+    for (final (page, shown) in [
+      ('pilot_information', find.byType(PilotInformationPage)),
+      ('missions', find.byType(MissionsPage)),
+      ('cargo', find.text('Elite Dangerous is not running.')),
+    ]) {
+      pageRequest.value = page;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(shown, findsOneWidget, reason: page);
+    }
+    serverLinkState.value = null;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
   });
 
   testWidgets('a client without connection keeps the navigation and says why', (
