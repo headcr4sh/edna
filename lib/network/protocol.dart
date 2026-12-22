@@ -746,6 +746,9 @@ enum DataKind {
   /// modification timestamp and size must match its current inventory.
   deleteScreenshot,
 
+  /// Write `description` into a photo chosen as for [deleteScreenshot].
+  describeScreenshot,
+
   /// Elite Dangerous news of Frontier, params `language`, `country`, `feed`
   /// (`news`: announcements and dev logs, `updates`: the update notes),
   /// `offset`, `limit`; the answer is Frontier's.

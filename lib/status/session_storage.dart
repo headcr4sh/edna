@@ -1,7 +1,7 @@
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'dart:async';
 import 'dart:convert' show jsonEncode;
-import 'dart:io' show FileSystemException;
+import 'dart:io' show File, FileSystemException;
 
 import 'package:edna/app_mode.dart' show EdnaAppMode;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
@@ -70,6 +70,7 @@ import 'package:edna/galaxy_map/planned_route.dart';
 import 'package:edna/camera/gallery.dart'
     show GalleryEntry, picturesDirectory, scanGallery;
 import 'package:edna/camera/screenshot_converter.dart';
+import 'package:edna/camera/screenshot_metadata.dart' show describeScreenshot;
 import 'package:edna/news/local_news.dart'
     show LocalNewsState, LocalNewsTracker;
 import 'package:edna/materials/locker_tracker.dart'
@@ -687,9 +688,9 @@ class SessionStorage with ChangeNotifier {
   }
 
   /// Resolve the selected gallery entry again on the game PC. A delayed
-  /// confirmation must never delete a different photo using the same name.
-  Future<bool> deletePhoto(Map<String, Object?> selection) async {
-    if (EdnaAppSettings().mode != EdnaAppMode.server) return false;
+  /// confirmation must never change a different photo using the same name.
+  (GalleryEntry, File)? _selectedPhoto(final Map<String, Object?> selection) {
+    if (EdnaAppSettings().mode != EdnaAppMode.server) return null;
     final selected = gallery
         .where(
           (entry) =>
@@ -699,10 +700,34 @@ class SessionStorage with ChangeNotifier {
         )
         .firstOrNull;
     final file = selected?.currentFile(picturesDirectory());
+    return file == null ? null : (selected!, file);
+  }
+
+  Future<bool> deletePhoto(Map<String, Object?> selection) async {
+    final file = _selectedPhoto(selection)?.$2;
     if (file == null) return false;
     file.deleteSync();
     await refreshGallery();
     return true;
+  }
+
+  /// Writes `change['description']` into the photo selected.
+  Future<bool> describePhoto(final Map<String, Object?> change) async {
+    final text = change['description'];
+    if (text is! String) return false;
+    if (_selectedPhoto(change) case (final photo, final file)?
+        when photo.describable) {
+      await compute(describeScreenshot, (
+        file: file.path,
+        before: file.statSync(),
+        text: text.trim(),
+        width: photo.width ?? 0,
+        height: photo.height ?? 0,
+      ));
+      await refreshGallery();
+      return true;
+    }
+    return false;
   }
 
   /// The fleet carrier of the player, see [CarrierTracker]. Only filled where

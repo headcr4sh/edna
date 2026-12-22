@@ -20,6 +20,7 @@ class GalleryEntry {
     this.originalFile,
     this.commander,
     this.systemAddress,
+    this.description,
     this._highRes,
     this.modified,
     this._source,
@@ -42,6 +43,12 @@ class GalleryEntry {
   /// Read from the image's embedded XMP packet, including on a fresh start.
   final String? originalFile, system, body, commander, systemAddress;
   final bool? _highRes;
+
+  /// What the player wrote about the photo, kept in the photo as well.
+  final String? description;
+
+  /// Bitmaps, as the game writes them, have no room for a description.
+  bool get describable => !file.toLowerCase().endsWith('.bmp');
 
   String get caption => body ?? system ?? file;
 
@@ -79,6 +86,7 @@ class GalleryEntry {
     'originalFile': ?originalFile,
     'commander': ?commander,
     'systemAddress': ?systemAddress,
+    'description': ?description,
     'highRes': highRes,
     'modified': ?modified?.toUtc().toIso8601String(),
     'width': ?width,
@@ -98,6 +106,7 @@ class GalleryEntry {
       originalFile: json['originalFile'] as String?,
       commander: json['commander'] as String?,
       systemAddress: json['systemAddress'] as String?,
+      description: json['description'] as String?,
       highRes: json['highRes'] as bool?,
       modified: DateTime.tryParse('${json['modified']}'),
       width: json['width'] as int?,
@@ -219,6 +228,7 @@ Future<List<GalleryEntry>> scanGallery(
           originalFile: metadata?.originalFile,
           commander: metadata?.commander,
           systemAddress: metadata?.systemAddress,
+          description: metadata?.description,
           highRes: metadata?.highRes,
           source: source,
           modified: modified,

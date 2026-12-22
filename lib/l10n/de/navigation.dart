@@ -179,6 +179,20 @@ const Map<String, String> deNavigation = {
   'The jump range is not known.': 'Die Sprungreichweite ist nicht bekannt.',
   'Spansh found no route.': 'Spansh hat keine Route gefunden.',
   'Gallery': 'Galerie',
+  'Show in the gallery': 'In der Galerie zeigen',
+  'Description':
+      'Beschreibung',
+  'Add description':
+      'Beschreibung hinzufügen',
+  'Edit description':
+      'Beschreibung bearbeiten',
+  'Convert the bitmap to add a description':
+      'Bitmap konvertieren, um eine Beschreibung hinzuzufügen',
+  'Saved in the photo: whoever gets the file can read it.':
+      'Wird im Foto gespeichert: Wer die Datei bekommt, kann sie lesen.',
+  'Could not save the description.':
+      'Die Beschreibung konnte nicht gespeichert werden.',
+  'Show all': 'Alle zeigen',
   'No photos found. Screenshots taken in the game show up here.':
       'Keine Fotos gefunden. Im Spiel aufgenommene Screenshots erscheinen hier.',
   'reduced size, the original is on the server':
@@ -378,6 +392,4 @@ const Map<String, String> deNavigation = {
       '{count}, zuletzt {time}',
   'E.D.N.A. does not know where {system} is.':
       'E.D.N.A. weiß nicht, wo {system} liegt.',
-  'Screenshots which do not say where they were taken: {count}':
-      'Screenshots ohne Angabe, wo sie entstanden sind: {count}',
 };

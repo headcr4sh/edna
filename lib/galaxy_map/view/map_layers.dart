@@ -90,7 +90,7 @@ typedef MapPlace = ({
   GalaxySystem? star,
   int? gecId,
   DateTime? departure,
-  int? screenshots,
+  List<GalleryEntry>? screenshots,
 });
 
 /// A single pick target even for multiple sites or ships at the same star.
@@ -238,8 +238,8 @@ final class MapLayers {
       _dirty.isNotEmpty ||
       _lookupDestination;
 
-  /// How many screenshots do not say in which system they were taken.
-  int unplacedScreenshots = 0;
+  /// How many screenshots are shown, the most recent ones.
+  static const maxScreenshots = 100;
 
   void invalidate(final Set<int> cells) {
     for (final id in cells) {
@@ -373,7 +373,7 @@ final class MapLayers {
       int? gecId,
       DateTime? departure,
       GalaxySystem? at,
-      int? screenshots,
+      List<GalleryEntry>? shots,
       bool shown = true,
     }) {
       final star =
@@ -388,7 +388,7 @@ final class MapLayers {
         star: star,
         gecId: gecId,
         departure: departure,
-        screenshots: screenshots,
+        screenshots: shots,
       );
       if (!shown) {
         if (star != null) {
@@ -495,21 +495,16 @@ final class MapLayers {
     }
     if (enabled.contains(MapLayer.screenshots)) {
       final systems = <String, List<GalleryEntry>>{};
-      unplacedScreenshots = 0;
-      for (final shot in screenshots) {
-        final address = shot.systemAddress;
-        if (address == null) {
-          unplacedScreenshots++;
-        } else {
-          (systems[address] ??= []).add(shot);
-        }
+      // The gallery has the newest first.
+      for (final shot
+          in screenshots
+              .where((s) => s.systemAddress != null)
+              .take(maxScreenshots)) {
+        (systems[shot.systemAddress!] ??= []).add(shot);
       }
       for (final MapEntry(key: address, value: shots) in systems.entries) {
         if (refreshFleet && !_stars.containsKey(address)) _dirty.add(address);
-        final latest = shots
-            .map((s) => s.at)
-            .reduce((a, b) => a.isAfter(b) ? a : b);
-        final time = formatDateTime(latest);
+        final time = formatDateTime(shots.first.at);
         add(
           MapLayer.screenshots,
           shots.length == 1
@@ -520,7 +515,7 @@ final class MapLayers {
                 }),
           shots.first.system ?? address,
           address,
-          screenshots: shots.length,
+          shots: shots,
         );
       }
     }

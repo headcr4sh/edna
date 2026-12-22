@@ -11,6 +11,7 @@ import 'package:xml/xml.dart';
 const _rdf = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
 const _xmp = 'http://ns.adobe.com/xap/1.0/';
 const _media = 'http://ns.adobe.com/xap/1.0/mm/';
+const _dc = 'http://purl.org/dc/elements/1.1/';
 const _edna = 'https://github.com/headcr4sh/edna/ns/screenshot/1.0/';
 const _jpegTag = '$_xmp\x00';
 const _pngTag = 'XML:com.adobe.xmp\x00\x00\x00\x00\x00';
@@ -26,6 +27,7 @@ typedef ScreenshotMetadata = ({
   String? commander,
   String? systemAddress,
   bool? highRes,
+  String? description,
 });
 
 Uint8List _packet(JournalScreenshot shot) {
@@ -64,12 +66,58 @@ Uint8List _packet(JournalScreenshot shot) {
     },
   );
   xml.processing('xpacket', 'end="w"');
-  final packet = utf8.encode(xml.buildDocument().toXmlString());
-  if (packet.length > _maxPacket) {
-    throw const FormatException('Screenshot metadata too large');
-  }
-  return packet;
+  return _checked(utf8.encode(xml.buildDocument().toXmlString()));
 }
+
+/// The text of `dc:description`, which has one for each language: that for
+/// all of them, else the first.
+String? _description(XmlDocument document) {
+  final texts = document
+      .findAllElements('description', namespaceUri: _dc)
+      .expand((e) => e.findAllElements('li', namespaceUri: _rdf));
+  final text =
+      (texts
+                  .where((e) => e.getAttribute('xml:lang') == 'x-default')
+                  .firstOrNull ??
+              texts.firstOrNull)
+          ?.innerText
+          .trim();
+  return text == null || text.isEmpty ? null : text;
+}
+
+/// [packet], or a new one, with [text] as its description; everything else in
+/// it stays. An empty [text] removes the description.
+Uint8List _describe(Uint8List? packet, String text) {
+  final document = XmlDocument.parse(
+    packet == null
+        ? '<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>'
+              '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="$_rdf">'
+              '<rdf:Description rdf:about=""/></rdf:RDF></x:xmpmeta>'
+              '<?xpacket end="w"?>'
+        : utf8.decode(packet),
+  );
+  for (final old
+      in document.findAllElements('description', namespaceUri: _dc).toList()) {
+    old.remove();
+  }
+  if (text.isNotEmpty) {
+    final description = XmlDocument.parse(
+      '<dc:description xmlns:dc="$_dc" xmlns:rdf="$_rdf"><rdf:Alt>'
+      '<rdf:li xml:lang="x-default"/></rdf:Alt></dc:description>',
+    ).rootElement;
+    description.findAllElements('rdf:li').single.innerText = text;
+    document
+        .findAllElements('Description', namespaceUri: _rdf)
+        .first
+        .children
+        .add(description.copy());
+  }
+  return _checked(utf8.encode(document.toXmlString()));
+}
+
+Uint8List _checked(Uint8List packet) => packet.length <= _maxPacket
+    ? packet
+    : throw const FormatException('Screenshot metadata too large');
 
 ScreenshotMetadata _parse(Uint8List packet) {
   final document = XmlDocument.parse(utf8.decode(packet));
@@ -94,6 +142,7 @@ ScreenshotMetadata _parse(Uint8List packet) {
     commander: field(_edna, 'Commander'),
     systemAddress: field(_edna, 'SystemAddress'),
     highRes: bool.tryParse(field(_edna, 'HighRes') ?? '', caseSensitive: false),
+    description: _description(document),
   );
 }
 
@@ -109,8 +158,16 @@ void writeScreenshot(
   JournalScreenshot shot,
   int width,
   int height,
+) => _embed(file, encoded, format, _packet(shot), width, height);
+
+void _embed(
+  File file,
+  Uint8List encoded,
+  ScreenshotFormat format,
+  Uint8List packet,
+  int width,
+  int height,
 ) {
-  final packet = _packet(shot);
   final data = ByteData.sublistView(encoded);
   final output = file.openSync(mode: FileMode.writeOnly);
   try {
@@ -182,13 +239,72 @@ void writeScreenshot(
   }
 }
 
-/// Follow container lengths, seeking past image data even when the XMP chunk
-/// is at the end of a WebP file. Bound both the work and the XML size.
+/// Whether [file] is still what [before] says.
+bool isUnchanged(File file, FileStat before) {
+  final now = file.statSync();
+  return now.type == FileSystemEntityType.file &&
+      now.size == before.size &&
+      now.modified == before.modified &&
+      now.changed == before.changed;
+}
+
+/// Writes a description into a photo, see [_describe]. Neither the picture nor
+/// its date changes, and the old file stays until the new one is complete.
+/// For `compute`; [width] and [height] are those of the picture.
+Future<void> describeScreenshot(
+  ({String file, FileStat before, String text, int width, int height}) job,
+) async {
+  final file = File(job.file);
+  final found = await _findPacket(file);
+  if (found == null) throw const FormatException('No metadata in this format');
+  final (:format, :start, :end, :packet) = found;
+  final bytes = await file.readAsBytes();
+  // Taken out, for `_embed` to put the new one in.
+  final bare = packet == null
+      ? bytes
+      : (BytesBuilder(copy: false)
+              ..add(Uint8List.sublistView(bytes, 0, start))
+              ..add(Uint8List.sublistView(bytes, end)))
+            .takeBytes();
+  final staging = file.parent.createTempSync('.edna-');
+  try {
+    final temp = File(path.join(staging.path, 'photo'));
+    _embed(
+      temp,
+      bare,
+      format,
+      _describe(packet, job.text),
+      job.width,
+      job.height,
+    );
+    temp.setLastModifiedSync(job.before.modified);
+    if (!isUnchanged(file, job.before)) {
+      throw const FileSystemException('The photo has changed');
+    }
+    temp.renameSync(file.path);
+  } finally {
+    staging.deleteSync(recursive: true);
+  }
+}
+
 Future<ScreenshotMetadata?> readScreenshotMetadata(File file) async {
   if (path.extension(file.path).toLowerCase() == '.bmp') return null;
-  RandomAccessFile? handle;
   try {
-    final input = handle = await file.open();
+    final packet = (await _findPacket(file))?.packet;
+    return packet == null ? null : _parse(packet);
+  } on Exception {
+    // Missing, incomplete or malformed XMP should not hide the picture.
+    return null;
+  }
+}
+
+/// The XMP of [file] and the bytes its chunk takes there, `null` if the format
+/// has none. Follow container lengths, seeking past image data even when the
+/// chunk is at the end of a WebP file. Bound both the work and the XML size.
+Future<({ScreenshotFormat format, int start, int end, Uint8List? packet})?>
+_findPacket(File file) async {
+  final input = await file.open();
+  try {
     final header = await input.read(12);
     if (header.length < 12) return null;
     final jpeg = header[0] == 0xff && header[1] == 0xd8;
@@ -200,12 +316,18 @@ Future<ScreenshotMetadata?> readScreenshotMetadata(File file) async {
         ByteData.sublistView(header).getUint32(0) != 0x89504e47) {
       return null;
     }
+    final format = jpeg
+        ? ScreenshotFormat.jpeg
+        : webp
+        ? ScreenshotFormat.webp
+        : ScreenshotFormat.png;
     var offset = jpeg
         ? 2
         : webp
         ? 12
         : 8;
     for (var i = 0; i < 128; i++) {
+      final start = offset;
       await input.setPosition(offset);
       final size = jpeg ? 4 : 8;
       final chunk = await input.read(size);
@@ -238,13 +360,16 @@ Future<ScreenshotMetadata?> readScreenshotMetadata(File file) async {
       final bytes = await input.read(length);
       if (bytes.length == length &&
           String.fromCharCodes(bytes, 0, tag.length) == tag) {
-        return _parse(Uint8List.sublistView(bytes, tag.length));
+        return (
+          format: format,
+          start: start,
+          end: offset,
+          packet: Uint8List.sublistView(bytes, tag.length),
+        );
       }
     }
-  } on Exception {
-    // Missing, incomplete or malformed XMP should not hide the picture.
+    return (format: format, start: 0, end: 0, packet: null);
   } finally {
-    await handle?.close();
+    await input.close();
   }
-  return null;
 }

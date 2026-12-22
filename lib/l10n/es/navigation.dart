@@ -182,6 +182,20 @@ const Map<String, String> esNavigation = {
   'The jump range is not known.': 'No se conoce el alcance de salto.',
   'Spansh found no route.': 'Spansh no ha encontrado ninguna ruta.',
   'Gallery': 'Galería',
+  'Show in the gallery': 'Mostrar en la galería',
+  'Description':
+      'Descripción',
+  'Add description':
+      'Añadir descripción',
+  'Edit description':
+      'Editar descripción',
+  'Convert the bitmap to add a description':
+      'Convierte el mapa de bits para añadir una descripción',
+  'Saved in the photo: whoever gets the file can read it.':
+      'Se guarda en la foto: quien reciba el archivo puede leerla.',
+  'Could not save the description.':
+      'No se pudo guardar la descripción.',
+  'Show all': 'Mostrar todo',
   'No photos found. Screenshots taken in the game show up here.':
       'No se han encontrado fotos. Aquí aparecen las capturas de pantalla '
       'hechas en el juego.',
@@ -387,6 +401,4 @@ const Map<String, String> esNavigation = {
       '{count}, la última el {time}',
   'E.D.N.A. does not know where {system} is.':
       'E.D.N.A. no sabe dónde está {system}.',
-  'Screenshots which do not say where they were taken: {count}':
-      'Capturas de pantalla sin indicación de lugar: {count}',
 };

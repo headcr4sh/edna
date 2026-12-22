@@ -21,6 +21,7 @@ import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/l10n/dates.dart' show formatDateTime;
+import 'package:edna/navigation.dart' show galleryFocus, pageRequest;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/websocket_server.dart' show WebsocketServer;
 import 'package:edna/status/galaxy_map_page.dart';
@@ -183,10 +184,10 @@ void main() {
           systemAddress: address,
         );
     final shots = [
-      shot(2, 'Next', '2'),
       shot(5, 'Next', '2'),
-      shot(3, 'Sol', '1'),
       shot(4, null),
+      shot(3, 'Sol', '1'),
+      shot(2, 'Next', '2'),
     ];
     final layers = MapLayers()..enabled = {MapLayer.route};
     layers.rebuild(const [], refreshFleet: true, screenshots: shots);
@@ -198,13 +199,72 @@ void main() {
     layers.rebuild(const [], screenshots: shots);
     expect(asked, hasLength(1));
     expect(layers.needsLoad, isFalse);
-    expect(layers.unplacedScreenshots, 1);
     final next = layers.markers['2']!.screenshots!;
-    expect(next.screenshots, 2);
+    expect(next.screenshots, hasLength(2));
     expect(next.title, '2, latest ${formatDateTime(DateTime.utc(2026, 1, 5))}');
     final sol = layers.markers['1']!.screenshots!;
-    expect(sol.screenshots, 1);
+    expect(sol.screenshots, hasLength(1));
     expect(sol.title, formatDateTime(DateTime.utc(2026, 1, 3)));
+
+    // Only the most recent count, those without a place not among them.
+    layers.rebuild(
+      const [],
+      screenshots: [
+        shot(6, null),
+        for (var i = 1; i < MapLayers.maxScreenshots; i++) shot(5, 'Next', '2'),
+        shot(3, 'Sol', '1'),
+        shot(2, 'Sol', '1'),
+      ],
+    );
+    expect(layers.markers['2']!.screenshots!.screenshots, hasLength(99));
+    expect(layers.markers['1']!.screenshots!.screenshots, hasLength(1));
+  });
+
+  testWidgets('a row of screenshots selects its system, its icon opens the '
+      'gallery', (tester) async {
+    const sol = GalaxySystem(name: 'Sol', address: 1, x: 0, y: 0, z: 0);
+    final marker = MapMarker(sol)
+      ..places.add((
+        layer: MapLayer.screenshots,
+        title: 'today',
+        system: 'Sol',
+        star: sol,
+        gecId: null,
+        departure: null,
+        screenshots: [
+          GalleryEntry(
+            file: 'a.png',
+            at: DateTime.utc(2026),
+            systemAddress: '1',
+          ),
+        ],
+      ));
+    final chosen = <String>[];
+    addTearDown(() => galleryFocus.value = pageRequest.value = null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GalaxyLayerPanel(
+          anchor: Alignment.topRight,
+          layers: MapLayers(),
+          current: null,
+          selection: marker,
+          showSelection: true,
+          historyOptions: const SizedBox(),
+          onToggle: (_) {},
+          onSelect: (star, _) => chosen.add(star.name),
+          onFit: (_) {},
+          onClose: () {},
+          onRetry: () {},
+        ),
+      ),
+    );
+    await tester.tap(find.textContaining('today'));
+    expect(chosen, ['Sol']);
+    expect(pageRequest.value, isNull);
+    await tester.tap(find.byTooltip('Show in the gallery'));
+    expect(chosen, ['Sol']);
+    expect(galleryFocus.value, '1');
+    expect(pageRequest.value, 'gallery');
   });
 
   test('a selected system lists the stored ships also while their layer '

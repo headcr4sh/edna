@@ -451,7 +451,8 @@ class GalaxyAnnotations extends CustomPainter {
       icon.paint(canvas, p - icon.size.center(Offset.zero));
       ink.color = layer.color;
       canvas.drawCircle(p, 1, ink);
-      final shots = markers[point.star.addressKey]!.screenshots?.screenshots;
+      final shots =
+          markers[point.star.addressKey]!.screenshots?.screenshots?.length;
       // Behind the glyph of another layer, the number alone tells of them.
       if (shots != null && (shots > 1 || layer != MapLayer.screenshots)) {
         final number = cache.label(

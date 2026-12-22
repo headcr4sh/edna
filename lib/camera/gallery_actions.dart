@@ -18,7 +18,7 @@ class GalleryActions {
   static const _window = MethodChannel('edna/window');
 
   bool get _local => EdnaAppSettings().mode == EdnaAppMode.server;
-  bool get canDelete => _local || RemoteData.instance.remote != null;
+  bool get canChange => _local || RemoteData.instance.remote != null;
 
   /// Only the game PC has the actual files. Never export a client's preview.
   bool get canUseFiles => !kIsWeb && currentPlatformIsDesktop() && _local;
@@ -40,12 +40,23 @@ class GalleryActions {
     localFile == null ? thumbnail() : photoPng(localFile),
   );
 
+  Map<String, Object?> _selection(GalleryEntry entry) => {
+    'file': entry.file,
+    'version': entry.modified?.microsecondsSinceEpoch,
+    'bytes': entry.bytes,
+  };
+
+  /// Writes [text] into the photo as its description, an empty one removes it.
+  Future<void> describe(GalleryEntry entry, String text) async {
+    final change = {..._selection(entry), 'description': text};
+    final saved = _local
+        ? await SessionStorage().describePhoto(change)
+        : await RemoteData.instance.get(DataKind.describeScreenshot, change);
+    if (saved != true) throw StateError('The selected photo has changed');
+  }
+
   Future<void> delete(GalleryEntry entry) async {
-    final selection = {
-      'file': entry.file,
-      'version': entry.modified?.microsecondsSinceEpoch,
-      'bytes': entry.bytes,
-    };
+    final selection = _selection(entry);
     final removed = _local
         ? await SessionStorage().deletePhoto(selection)
         : await RemoteData.instance.get(DataKind.deleteScreenshot, selection);
