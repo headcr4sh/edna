@@ -10,25 +10,31 @@ class FrontierNewsPage extends StatefulWidget {
   const FrontierNewsPage({super.key, this.fetch = fetchFrontierNews});
 
   /// Where the posts come from; for tests.
-  final Future<List<Article>> Function(Locale locale, FrontierFeed feed) fetch;
+  final Future<List<Article>> Function(
+    Locale locale,
+    FrontierFeed feed, {
+    bool keptFirst,
+  })
+  fetch;
 
   @override
   State<FrontierNewsPage> createState() => _FrontierNewsPageState();
 }
 
 class _FrontierNewsPageState extends State<FrontierNewsPage> {
-  /// The update notes among the posts, told apart by their icon.
-  final Set<Article> _updates = Set.identity();
+  /// The update notes among the posts, told apart by their icon. Outlives
+  /// the page, as the articles do, see [ArticleList].
+  static final Expando<bool> _updates = Expando();
 
-  late final Future<List<Article>> _posts = _fetch();
-
-  Future<List<Article>> _fetch() async {
+  Future<List<Article>> _fetch({required final bool keptFirst}) async {
     final locale = Locale(TrLocale.language);
     final [news, updates] = await Future.wait([
-      widget.fetch(locale, FrontierFeed.news),
-      widget.fetch(locale, FrontierFeed.updates),
+      widget.fetch(locale, FrontierFeed.news, keptFirst: keptFirst),
+      widget.fetch(locale, FrontierFeed.updates, keptFirst: keptFirst),
     ]);
-    _updates.addAll(updates);
+    for (final a in updates) {
+      _updates[a] = true;
+    }
     DateTime when(final Article a) =>
         DateTime.tryParse(a.date) ?? DateTime.utc(0);
     return [...news, ...updates]
@@ -37,13 +43,13 @@ class _FrontierNewsPageState extends State<FrontierNewsPage> {
 
   @override
   Widget build(final BuildContext context) => ArticleList(
-    articles: _posts,
+    fetch: _fetch,
     loading: tr('Loading the news of Frontier...'),
     failed: (error) =>
         tr('Could not load the news of Frontier: {error}', {'error': error}),
     empty: tr('No news from Frontier found.'),
     icon: Icons.campaign_outlined,
-    iconOf: (final a) => _updates.contains(a)
+    iconOf: (final a) => _updates[a] ?? false
         ? Icons.system_update_alt
         : Icons.campaign_outlined,
     source: 'Frontier Developments',

@@ -1,3 +1,5 @@
+import 'dart:async' show Timer;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -42,4 +44,41 @@ class EliteSpinner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// An [EliteSpinner] for what is mostly there at once, e.g. kept on disk: it
+/// shows up only after a moment, so that it does not flash.
+class LateSpinner extends StatefulWidget {
+  const LateSpinner({super.key, this.message, this.size = 90.0});
+
+  final String? message;
+  final double size;
+
+  @override
+  State<LateSpinner> createState() => _LateSpinnerState();
+}
+
+class _LateSpinnerState extends State<LateSpinner> {
+  bool _late = false;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(
+      const Duration(milliseconds: 300),
+      () => setState(() => _late = true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) => _late
+      ? EliteSpinner(message: widget.message, size: widget.size)
+      : const SizedBox.shrink();
 }

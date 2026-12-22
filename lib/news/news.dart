@@ -29,14 +29,18 @@ RemoteImage? galnetImageAt(final String path) =>
     : null;
 
 /// The latest Galnet articles. Servers fetch them from Galnet, clients from
-/// their server; both keep them in SQLite, see [RemoteData].
+/// their server; both keep them in SQLite, see [RemoteData]. With [keptFirst],
+/// outdated ones are given at once, see [RemoteData.getKeptFirst].
 Future<List<Article>> fetchGalnetNews(
   Locale locale, {
   int offset = 0,
   int limit = 12,
+  bool keptFirst = false,
   RemoteData? data,
 }) async {
-  final decoded = await (data ?? RemoteData.instance).get(DataKind.galnet, {
+  final source = data ?? RemoteData.instance;
+  final get = keptFirst ? source.getKeptFirst : source.get;
+  final decoded = await get(DataKind.galnet, {
     'language': locale.languageCode,
     if (locale.countryCode != null) 'country': locale.countryCode,
     'offset': offset,
@@ -76,26 +80,27 @@ enum FrontierFeed {
 const eliteDangerousSite = 'https://www.elitedangerous.com';
 
 /// The latest posts of [feed] on elitedangerous.com, newest first. Servers
-/// fetch them from Frontier, clients from their server.
+/// fetch them from Frontier, clients from their server; [keptFirst] as for
+/// [fetchGalnetNews].
 Future<List<Article>> fetchFrontierNews(
   Locale locale,
   FrontierFeed feed, {
   int offset = 0,
   int? limit,
+  bool keptFirst = false,
   RemoteData? data,
 }) async {
+  final source = data ?? RemoteData.instance;
+  final get = keptFirst ? source.getKeptFirst : source.get;
   final updates = feed == FrontierFeed.updates;
-  final decoded = await (data ?? RemoteData.instance).get(
-    DataKind.frontierNews,
-    {
-      'language': locale.languageCode,
-      if (locale.countryCode != null) 'country': locale.countryCode,
-      'feed': feed.name,
-      'offset': offset,
-      // Update notes are long: fewer at a time.
-      'limit': limit ?? (updates ? 8 : 12),
-    },
-  );
+  final decoded = await get(DataKind.frontierNews, {
+    'language': locale.languageCode,
+    if (locale.countryCode != null) 'country': locale.countryCode,
+    'feed': feed.name,
+    'offset': offset,
+    // Update notes are long: fewer at a time.
+    'limit': limit ?? (updates ? 8 : 12),
+  });
   final items = decoded is Map ? (decoded['data'] as List<dynamic>?) ?? [] : [];
   String html(final Object? field) => switch (field) {
     {'value': final String value} => value,

@@ -85,7 +85,8 @@ HTTPS): what Frontier accepts was found by registering client ids, December
   (<https://forums.frontier.co.uk/threads/the-visited-stars-cache.291643/>).
 - **Server status, Galnet, news and update notes** - no published rules.
   E.D.N.A. asks the CMS for one page at a time, caches it for an hour (the
-  news) or 15 minutes (Galnet), and links every article to its page on
+  news) or 15 minutes (Galnet) - older articles are shown until the new
+  answer is there - and links every article to its page on
   elitedangerous.com.
 
 When the documents and this file disagree, the documents win: update this

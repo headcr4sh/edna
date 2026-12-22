@@ -93,7 +93,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: FrontierNewsPage(
-            fetch: (locale, feed) async {
+            fetch: (locale, feed, {keptFirst = false}) async {
               asked.add(feed);
               return feed == FrontierFeed.news
                   ? [
@@ -118,7 +118,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(asked, unorderedEquals(FrontierFeed.values));
+    expect(asked.toSet(), FrontierFeed.values.toSet());
     // Newest first, each with the icon of its kind.
     final notes = tester.getTopLeft(find.text('4.5.0.0 Update Notes')).dy;
     final log = tester.getTopLeft(find.text('November Dev Log')).dy;

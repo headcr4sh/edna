@@ -67,16 +67,13 @@ int? daysSinceLatest(final List<Article> articles, [final DateTime? now]) {
 final ValueNotifier<int?> daysSinceLastArticle = ValueNotifier<int?>(null);
 
 class _GalnetNewsPageState extends State<GalnetNewsPage> {
-  late Future<List<Article>> _newsFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    final locale = Locale(TrLocale.language);
-    _newsFuture = galnet.fetchGalnetNews(locale).then((articles) {
-      daysSinceLastArticle.value = daysSinceLatest(articles);
-      return articles;
-    });
+  Future<List<Article>> _fetch({required final bool keptFirst}) async {
+    final articles = await galnet.fetchGalnetNews(
+      Locale(TrLocale.language),
+      keptFirst: keptFirst,
+    );
+    daysSinceLastArticle.value = daysSinceLatest(articles);
+    return articles;
   }
 
   @override
@@ -92,7 +89,7 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
   );
 
   Widget _news(final BuildContext context) => ArticleList(
-    articles: _newsFuture,
+    fetch: _fetch,
     loading: tr('Loading Galnet...'),
     failed: (error) => tr('Could not load Galnet: {error}', {'error': error}),
     empty: tr('No Galnet dispatches found.'),
@@ -103,10 +100,13 @@ class _GalnetNewsPageState extends State<GalnetNewsPage> {
 }
 
 /// Articles, newest first; each opens in an [ArticleDetailPage].
-class ArticleList extends StatelessWidget {
+///
+/// Shows what it has at once - the articles shown last, else those kept on
+/// disk - and newer ones as soon as they are there.
+class ArticleList extends StatefulWidget {
   const ArticleList({
     super.key,
-    required this.articles,
+    required this.fetch,
     required this.loading,
     required this.failed,
     required this.empty,
@@ -117,7 +117,9 @@ class ArticleList extends StatelessWidget {
     this.tagLabel,
   });
 
-  final Future<List<Article>> articles;
+  /// Gets the articles: with `keptFirst` outdated ones too, if that is
+  /// quicker.
+  final Future<List<Article>> Function({required bool keptFirst}) fetch;
   final String loading;
   final String Function(Object? error) failed;
   final String empty;
@@ -136,157 +138,182 @@ class ArticleList extends StatelessWidget {
   final String Function(String tag)? tagLabel;
 
   @override
-  Widget build(final BuildContext context) {
-    return FutureBuilder<List<Article>>(
-      future: articles,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return EliteSpinner(message: loading.toUpperCase());
-        } else if (snapshot.hasError) {
-          return Center(
-            child: Text(
-              failed(snapshot.error),
-              style: TextStyle(color: EdnaTheme.danger),
-            ),
-          );
-        } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return Center(
-            child: Text(
-              empty.toUpperCase(),
-              style: TextStyle(color: EdnaTheme.orange),
-            ),
-          );
-        }
+  State<ArticleList> createState() => _ArticleListState();
+}
 
-        final articles = snapshot.data!;
-        return Container(
-          color: EdnaTheme.bgBlack,
-          child: ListView.separated(
-            padding: const EdgeInsets.all(16.0),
-            itemCount: articles.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final article = articles[index];
-              final tag = article.tag;
-              return Container(
-                decoration: ShapeDecoration(
-                  color: EdnaTheme.panelBg,
-                  shape: EdnaTheme.panelShape(),
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ArticleDetailPage(
-                            article: article,
-                            source: source,
-                            heading: heading,
-                          ),
-                        ),
-                      );
-                    },
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // The newest only: the list stays easy to scan.
-                        if (article.image case final image? when index == 0)
-                          ArticleImage(image),
-                        Padding(
-                          padding: const EdgeInsets.all(14.0),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: EdnaTheme.orange.withValues(
-                                    alpha: 0.1,
-                                  ),
-                                  border: EdnaTheme.frame(
-                                    color: EdnaTheme.darkOrange,
-                                  ),
-                                ),
-                                child: Icon(
-                                  iconOf?.call(article) ?? icon,
-                                  color: EdnaTheme.orange,
-                                  size: 22,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          articleDate(
-                                            article.date,
-                                          ).toUpperCase(),
-                                          style: TextStyle(
-                                            color: EdnaTheme.darkOrange,
-                                            fontSize: EdnaTheme.fontTiny,
-                                            letterSpacing: 1.2,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        if (tag != null) ...[
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              border: EdnaTheme.frame(
-                                                color: EdnaTheme.darkOrange,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              (tagLabel?.call(tag) ?? tag)
-                                                  .toUpperCase(),
-                                              style: TextStyle(
-                                                color: EdnaTheme.orange,
-                                                fontSize: EdnaTheme.fontTiny,
-                                                letterSpacing: 1.2,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      article.title,
-                                      style: const TextStyle(
-                                        color: EdnaTheme.textHighEmphasis,
-                                        fontSize: EdnaTheme.fontBody,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                Icons.chevron_right,
-                                color: EdnaTheme.orange,
-                                size: 22,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
+class _ArticleListState extends State<ArticleList> {
+  /// The articles shown last, by source and language: there at once when the
+  /// page is opened again.
+  static final Map<String, List<Article>> _shown = {};
+
+  late final String _key = '${widget.source}:${TrLocale.language}';
+  late List<Article>? _articles = _shown[_key];
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      if (_articles == null) _show(await widget.fetch(keptFirst: true));
+      if (mounted) _show(await widget.fetch(keptFirst: false));
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = error);
+    }
+  }
+
+  void _show(final List<Article> articles) {
+    _shown[_key] = articles;
+    if (mounted) setState(() => _articles = articles);
+  }
+
+  @override
+  Widget build(final BuildContext context) {
+    final articles = _articles;
+    if (articles == null) {
+      if (_error case final error?) {
+        return Center(
+          child: Text(
+            widget.failed(error),
+            style: TextStyle(color: EdnaTheme.danger),
           ),
         );
-      },
+      }
+      return LateSpinner(message: widget.loading.toUpperCase());
+    }
+    if (articles.isEmpty) {
+      return Center(
+        child: Text(
+          widget.empty.toUpperCase(),
+          style: TextStyle(color: EdnaTheme.orange),
+        ),
+      );
+    }
+    return Container(
+      color: EdnaTheme.bgBlack,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16.0),
+        itemCount: articles.length,
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final article = articles[index];
+          final tag = article.tag;
+          return Container(
+            decoration: ShapeDecoration(
+              color: EdnaTheme.panelBg,
+              shape: EdnaTheme.panelShape(),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ArticleDetailPage(
+                        article: article,
+                        source: widget.source,
+                        heading: widget.heading,
+                      ),
+                    ),
+                  );
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // The newest only: the list stays easy to scan.
+                    if (article.image case final image? when index == 0)
+                      ArticleImage(image),
+                    Padding(
+                      padding: const EdgeInsets.all(14.0),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: EdnaTheme.orange.withValues(alpha: 0.1),
+                              border: EdnaTheme.frame(
+                                color: EdnaTheme.darkOrange,
+                              ),
+                            ),
+                            child: Icon(
+                              widget.iconOf?.call(article) ?? widget.icon,
+                              color: EdnaTheme.orange,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      articleDate(article.date).toUpperCase(),
+                                      style: TextStyle(
+                                        color: EdnaTheme.darkOrange,
+                                        fontSize: EdnaTheme.fontTiny,
+                                        letterSpacing: 1.2,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    if (tag != null) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          border: EdnaTheme.frame(
+                                            color: EdnaTheme.darkOrange,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          (widget.tagLabel?.call(tag) ?? tag)
+                                              .toUpperCase(),
+                                          style: TextStyle(
+                                            color: EdnaTheme.orange,
+                                            fontSize: EdnaTheme.fontTiny,
+                                            letterSpacing: 1.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  article.title,
+                                  style: const TextStyle(
+                                    color: EdnaTheme.textHighEmphasis,
+                                    fontSize: EdnaTheme.fontBody,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            color: EdnaTheme.orange,
+                            size: 22,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
