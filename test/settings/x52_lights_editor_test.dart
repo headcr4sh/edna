@@ -49,15 +49,22 @@ void main() {
     expect(mode.left, lessThan(x52Card.width / 2));
     expect(mode.top, lessThan(x52Card.height / 4));
     // Every light can be chosen; besides, only the display, the ministick,
-    // the pinkie switch and the mode selector have callouts: nothing else
-    // can be set.
+    // the pinkie switch, the mode selector and the wheels have callouts:
+    // nothing else can be set.
     expect(
       x52Controls.map((final c) => c.light).nonNulls.toSet(),
       X52Light.values.toSet(),
     );
     expect(
       x52Controls.where((final c) => c.light == null).map((final c) => c.id),
-      unorderedEquals(['mfd', 'ministick', 'pinkie', 'mode']),
+      unorderedEquals([
+        'mfd',
+        'ministick',
+        'pinkie',
+        'mode',
+        'leftWheel',
+        'rightWheel',
+      ]),
     );
   });
 
@@ -174,10 +181,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('x52-colour-a-red')));
     await tester.tap(find.byKey(const ValueKey('x52-mouse')));
     await tester.tap(find.byKey(const ValueKey('x52-pinkie-shift')));
+    await tester.tap(find.byKey(const ValueKey('x52-activity-wheel')));
+    await tester.tap(find.byKey(const ValueKey('x52-overlay-wheel')));
     await tester.pumpAndSettle();
     final settings = EdnaAppSettings();
     expect(settings.x52PinkieShift(X52Mode.two), isTrue);
     expect(settings.x52PinkieShift(X52Mode.one), isFalse);
+    expect(settings.x52ActivityWheel(X52Mode.two), isTrue);
+    expect(settings.x52ActivityWheel(X52Mode.one), isFalse);
+    expect(settings.x52OverlayWheel(X52Mode.two), isTrue);
+    expect(settings.x52OverlayWheel(X52Mode.one), isFalse);
     expect(settings.x52Colours(X52Mode.two), {X52Light.a: X52Colour.red});
     expect(settings.x52Mouse(X52Mode.two), isTrue);
     expect(settings.x52Colours(X52Mode.one), isEmpty);
