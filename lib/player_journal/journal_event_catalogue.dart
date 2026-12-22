@@ -506,7 +506,7 @@ const List<JournalEventDefinition> journalEventCatalogue = [
   JournalEventDefinition('UpgradeSuit', JournalEventCategory.odyssey),
   JournalEventDefinition('UpgradeWeapon', JournalEventCategory.odyssey),
   JournalEventDefinition('UseConsumable', JournalEventCategory.odyssey),
-  // colonisation: 5 events.
+  // colonisation: 6 events.
   JournalEventDefinition(
     'ColonisationBeaconDeployed',
     JournalEventCategory.colonisation,
@@ -525,6 +525,10 @@ const List<JournalEventDefinition> journalEventCatalogue = [
   ),
   JournalEventDefinition(
     'ColonisationSystemClaimRelease',
+    JournalEventCategory.colonisation,
+  ),
+  JournalEventDefinition(
+    'CompleteConstruction',
     JournalEventCategory.colonisation,
   ),
   // other: 56 events.

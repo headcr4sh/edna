@@ -52,6 +52,13 @@ void main() {
       expect(journalEventDefinition('NoSuchEvent'), isNull);
     });
 
+    test('recognises the fieldless construction completion event', () {
+      final record = PlayerJournalEventRecord.tryParse(
+        '{"timestamp":"2026-12-22T13:27:32Z","event":"CompleteConstruction"}',
+      );
+      expect(record?.eventCategory, JournalEventCategory.colonisation);
+    });
+
     test('names the companion file of each announcing event', () {
       final announced = {
         for (final e in journalEventCatalogue)
