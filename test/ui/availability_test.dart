@@ -1,6 +1,7 @@
 import 'package:edna/app.dart' show EdnaApp;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/navigation.dart' show EdnaDrawerHeader, pageRequest;
+import 'package:edna/widgets/notice_ticker.dart' show NoticeTicker;
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverLinkState;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -137,8 +138,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     serverLinkState.value = ServerLinkState.failed;
     await tester.pumpWidget(EdnaApp());
-    // The version is shown first, see `EdnaDrawerHeader.greetingTime`.
-    await tester.pump(EdnaDrawerHeader.greetingTime);
+    // The version is shown first, see `NoticeTicker.holdTime`.
+    await tester.pump(NoticeTicker.holdTime);
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     expect(find.text('No connection to the server'), findsOneWidget);

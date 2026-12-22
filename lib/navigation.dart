@@ -1,4 +1,4 @@
-import 'dart:async' show Timer, unawaited;
+import 'dart:async' show unawaited;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/galaxy_map/galaxy_model.dart' show proceduralSector;
@@ -7,14 +7,15 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/nav_structure.dart' show navSectionOf;
-import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
+import 'package:edna/notices.dart';
 import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/version.dart' show ednaVersion, ednaVersionDisplay;
 import 'package:edna/widgets/edna_logo.dart' show EdnaLogo;
+import 'package:edna/widgets/notice_ticker.dart' show NoticeTicker;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:material_ui/material_ui.dart';
 
@@ -320,34 +321,25 @@ class ActivityMenu extends StatelessWidget {
 /// The top of the navigation: the logo and the name on one line, and under
 /// them, across the header, room for what there is to tell.
 ///
-/// For the first [greetingTime] after E.D.N.A. starts, that is its version
-/// ("DEVELOPER BUILD" for a build without one); after it a [notice], such as a
-/// lost connection to the server, with an optional [noticeDetail]. Without a
-/// notice it names the services which do not answer, see [ServiceHealth]. The
-/// room is always kept, so that nothing moves or changes size when something
-/// comes or goes.
-class EdnaDrawerHeader extends StatefulWidget {
+/// First, once after E.D.N.A. starts, that is its version ("DEVELOPER BUILD"
+/// for a build without one). After it come, one after the other, a [notice]
+/// such as a lost connection to the server, with an optional [noticeDetail],
+/// and the [currentNotices]. The room is always kept, so that nothing moves
+/// or changes size when something comes or goes.
+class EdnaDrawerHeader extends StatelessWidget {
   const EdnaDrawerHeader({super.key, this.notice, this.noticeDetail});
 
   final String? notice;
   final String? noticeDetail;
 
-  /// How long the version is shown after E.D.N.A. starts.
-  static const Duration greetingTime = Duration(seconds: 5);
-
-  /// Whether the version was shown for [greetingTime]: then it is not shown
-  /// again, not even by a header built anew.
+  /// Whether the version was shown: then it is not shown again, not even by a
+  /// header built anew.
   static bool _greeted = false;
 
   /// Shows the version again, as after a start: for tests.
   @visibleForTesting
   static void debugResetGreeting() => _greeted = false;
 
-  @override
-  State<EdnaDrawerHeader> createState() => _EdnaDrawerHeaderState();
-}
-
-class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
   static const double _logoSize = 32;
 
   /// The height of the line of the name as Aldrich has it: 1475 units above the
@@ -357,25 +349,6 @@ class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
   /// How far down the name goes, in parts of its height, for the middle of
   /// its capitals, 1434 units high, to be that of the logo.
   static const double _capsShift = (430 - (1475 - 1434)) / 2 / (1475 + 430);
-
-  Timer? _greeting;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!EdnaDrawerHeader._greeted) {
-      _greeting = Timer(EdnaDrawerHeader.greetingTime, () {
-        EdnaDrawerHeader._greeted = true;
-        if (mounted) setState(() {});
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _greeting?.cancel();
-    super.dispose();
-  }
 
   @override
   Widget build(final BuildContext context) => Container(
@@ -477,80 +450,24 @@ class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
   );
 
   /// What there is to tell under the name, see [EdnaDrawerHeader].
-  Widget _told() {
-    if (!EdnaDrawerHeader._greeted) {
-      return _notice(
-        ednaVersion == 'undefined'
-            ? tr('DEVELOPER BUILD')
-            : tr('Version {version}', {'version': ednaVersionDisplay}),
-        null,
-        icon: Icons.info_outline,
-        color: EdnaTheme.orange,
-      );
-    }
-    if (widget.notice case final notice?) {
-      return _notice(notice, widget.noticeDetail);
-    }
-    return ListenableBuilder(
-      listenable: ServiceHealth.instance,
-      builder: (final context, _) {
-        final down = ServiceHealth.instance.troubles.keys;
-        return down.isEmpty
-            ? const SizedBox.shrink()
-            : _notice(
-                tr('Not answering: {services}', {
-                  'services': [for (final s in down) s.label].join(', '),
-                }),
-                tr('See Info > About'),
-              );
-      },
-    );
-  }
-
-  Widget _notice(
-    final String text,
-    final String? detail, {
-    final IconData icon = Icons.cloud_off,
-    final Color? color,
-  }) {
-    final tint = color ?? EdnaTheme.warn;
-    final style = TextStyle(
-      fontSize: EdnaTheme.fontSmall,
-      height: 1.3,
-      color: tint,
-    );
-    return Column(
-      key: const ValueKey('nav-notice'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(icon, size: 13, color: tint),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                text,
-                maxLines: detail == null ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: style.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        if (detail != null)
-          Text(
-            detail,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style.copyWith(color: tint.withValues(alpha: 0.75)),
+  Widget _told() => NoticeTicker(
+    greeting: EdnaDrawerHeader._greeted
+        ? null
+        : (
+            level: NoticeLevel.info,
+            text: ednaVersion == 'undefined'
+                ? tr('DEVELOPER BUILD')
+                : tr('Version {version}', {'version': ednaVersionDisplay}),
+            detail: null,
           ),
-      ],
-    );
-  }
+    onGreeted: () => EdnaDrawerHeader._greeted = true,
+    changes: noticeChanges,
+    notices: () => currentNotices(
+      offline: notice == null
+          ? null
+          : (level: NoticeLevel.error, text: notice!, detail: noticeDetail),
+    ),
+  );
 }
 
 /// A page some part of the app wants shown, e.g. the galaxy map from the

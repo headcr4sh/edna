@@ -1,5 +1,6 @@
 import 'package:edna/navigation.dart' show EdnaDrawerHeader;
 import 'package:edna/widgets/edna_logo.dart' show EdnaLogo;
+import 'package:edna/widgets/notice_ticker.dart' show NoticeTicker;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,7 +33,7 @@ void main() {
     expect(find.textContaining('0.'), findsOneWidget);
     expect(find.text('No connection'), findsNothing);
 
-    await tester.pump(EdnaDrawerHeader.greetingTime);
+    await tester.pump(NoticeTicker.holdTime);
     expect(find.textContaining('0.'), findsNothing);
     expect(find.text('No connection'), findsOneWidget);
 
@@ -46,7 +47,7 @@ void main() {
     tester,
   ) async {
     final greeting = await layout(tester, const EdnaDrawerHeader());
-    await tester.pump(EdnaDrawerHeader.greetingTime);
+    await tester.pump(NoticeTicker.holdTime);
     final plain = await layout(tester, const EdnaDrawerHeader());
     expect(find.byKey(const ValueKey('nav-notice')), findsNothing);
 
@@ -83,7 +84,7 @@ void main() {
 
   testWidgets('a notice of two lines fits under the name', (tester) async {
     await layout(tester, const EdnaDrawerHeader());
-    await tester.pump(EdnaDrawerHeader.greetingTime);
+    await tester.pump(NoticeTicker.holdTime);
     await layout(
       tester,
       EdnaDrawerHeader(notice: 'Not answering: ${'EDSM, Inara, ' * 9}'),
