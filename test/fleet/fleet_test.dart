@@ -74,7 +74,9 @@ void main() {
     );
   });
 
-  testWidgets('page lists stored ships', (tester) async {
+  testWidgets('without Frontier the stored ships of the journal are listed', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -83,6 +85,49 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('stored-ship-5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('fleet-ships')), findsNothing);
     expect(find.textContaining('Sol'), findsWidgets);
+  });
+
+  testWidgets('with Frontier every ship is listed once', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: FleetView(
+            state: CapiState(
+              status: CapiStatus.ok,
+              ships: [
+                CapiShip(id: 1, type: 'cobramkiii', current: true),
+                CapiShip(id: 5, type: 'asp', system: 'Sol'),
+              ],
+            ),
+            fleet: FleetState(
+              ships: [
+                StoredShip(
+                  id: 5,
+                  type: 'asp',
+                  system: 'Sol',
+                  hot: true,
+                  transferSeconds: 600,
+                ),
+              ],
+              modules: [StoredModule(name: 'Drive', system: 'Sol')],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('ship-5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stored-ships')), findsNothing);
+    // What only the journal knows of it is told there, too.
+    expect(find.textContaining('(hot)'), findsOneWidget);
+    expect(find.text('Sol · transfer 10 min'), findsOneWidget);
+    // The ships come first.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('fleet-ships'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('stored-modules'))).dy,
+      ),
+    );
   });
 }

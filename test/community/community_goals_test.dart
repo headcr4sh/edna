@@ -1,5 +1,6 @@
 import 'package:edna/community/community_goals.dart';
 import 'package:edna/community/community_goals_panel.dart';
+import 'package:edna/frontier/capi_model.dart' show CapiGoal;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,6 +51,20 @@ void main() {
     expect(t.apply({'event': 'CommunityGoalReward', 'CGID': 1}), isFalse);
     expect(t.apply({'event': 'CommunityGoalDiscard', 'CGID': 726}), isTrue);
     expect(t.goals, isEmpty);
+  });
+
+  test('Frontier adds the goals the journal does not know', () {
+    final journalGoals = (CommunityGoalTracker()..apply(journal)).goals;
+    final goals = joinedGoals(journalGoals, [
+      CapiGoal(title: journalGoals.single.title.toUpperCase(), tier: 1),
+      const CapiGoal(title: 'Another goal', system: 'Sol', station: 'Li Qing'),
+    ]);
+    expect(goals.map((g) => g.title), [
+      journalGoals.single.title,
+      'Another goal',
+    ]);
+    expect(goals.first.tier, 3);
+    expect((goals.last.system, goals.last.market), ('Sol', 'Li Qing'));
   });
 
   testWidgets('the panel shows tier and time left', (tester) async {

@@ -592,7 +592,7 @@ void main() {
       expect(find.byKey(const ValueKey('fleet-ships')), findsNothing);
     });
 
-    testWidgets('shows ships and goals', (tester) async {
+    testWidgets('shows ships', (tester) async {
       String? shown;
       await tester.pumpWidget(
         MaterialApp(

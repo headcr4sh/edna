@@ -336,8 +336,8 @@ const Map<String, String> frNavigation = {
   'Allocated to buy orders': 'Réservé aux ordres d’achat',
   'Open Carrier › Cargo to check your carrier inventory.':
       'Consultez Porte-vaisseaux › Cargaison pour vérifier le stock.',
-  'Log in at Frontier in the settings of the E.D.N.A. instance which reads the journal to see your ships and the community goals.':
-      'Connectez-vous à Frontier dans les paramètres de l’instance E.D.N.A. qui lit le journal pour voir vos vaisseaux et les objectifs communautaires.',
+  'Log in at Frontier in the settings of the E.D.N.A. instance which reads the journal to see all your ships.':
+      'Connectez-vous à Frontier dans les paramètres de l’instance E.D.N.A. qui lit le journal pour voir tous vos vaisseaux.',
   'Cargo, Market & History': 'Cargaison, marché et historique',
   'History': 'Historique',
   'Bartender': 'Barman',

@@ -22,9 +22,7 @@ const Map<String, String> deFleet = {
   'Squadron & friends': 'Geschwader & Freunde',
   'State': 'Zustand',
   'Community goals': 'Community-Ziele',
-  'No community goals known.': 'Keine Community-Ziele bekannt.',
   'tier {tier}': 'Stufe {tier}',
   'your contribution {n}': 'dein Beitrag {n}',
   'top {n} %': 'Top {n} %',
-  'ends {date}': 'endet {date}',
 };

@@ -22,9 +22,7 @@ const Map<String, String> frFleet = {
   'Squadron & friends': 'Escadron et amis',
   'State': 'État',
   'Community goals': 'Objectifs communautaires',
-  'No community goals known.': 'Aucun objectif communautaire connu.',
   'tier {tier}': 'palier {tier}',
   'your contribution {n}': 'votre contribution {n}',
   'top {n} %': 'top {n} %',
-  'ends {date}': 'se termine le {date}',
 };

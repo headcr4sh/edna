@@ -329,8 +329,8 @@ const Map<String, String> deNavigation = {
   'Allocated to buy orders': 'Für Kaufaufträge reserviert',
   'Open Carrier › Cargo to check your carrier inventory.':
       'Prüfe den Warenbestand unter Carrier › Fracht.',
-  'Log in at Frontier in the settings of the E.D.N.A. instance which reads the journal to see your ships and the community goals.':
-      'Melde dich in den Einstellungen der E.D.N.A.-Instanz, die das Journal liest, bei Frontier an, um deine Schiffe und die Community-Ziele zu sehen.',
+  'Log in at Frontier in the settings of the E.D.N.A. instance which reads the journal to see all your ships.':
+      'Melde dich in den Einstellungen der E.D.N.A.-Instanz, die das Journal liest, bei Frontier an, um alle deine Schiffe zu sehen.',
   'Cargo, Market & History': 'Fracht, Markt & Verlauf',
   'History': 'Verlauf',
   'Bartender': 'Barkeeper',

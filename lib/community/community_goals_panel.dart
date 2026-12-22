@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:edna/community/community_goals.dart';
+import 'package:edna/frontier/capi_model.dart' show CapiGoal;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/missions/mission_model.dart' show formatRemaining;
@@ -9,7 +10,8 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The community goals the player joined, from the session; nothing while
+/// The community goals the player joined, from the session: those of the
+/// journal, and those only the Frontier Companion API told of. Nothing while
 /// there are none.
 class SessionCommunityGoals extends StatelessWidget {
   const SessionCommunityGoals({super.key});
@@ -18,12 +20,42 @@ class SessionCommunityGoals extends StatelessWidget {
   Widget build(final BuildContext context) => ListenableBuilder(
     listenable: SessionStorage(),
     builder: (final context, _) {
-      final goals = SessionStorage().communityGoals;
+      final session = SessionStorage();
+      final goals = joinedGoals(
+        session.communityGoals,
+        session.capi?.goals ?? const [],
+      );
       return goals.isEmpty
           ? const SizedBox.shrink()
           : CommunityGoalsPanel(goals: goals);
     },
   );
+}
+
+/// The goals of the [journal], which tells more of each, and those of the
+/// [companion] API the journal does not know, told apart by their title: the
+/// API gives no id E.D.N.A. knows of.
+List<CommunityGoal> joinedGoals(
+  final List<CommunityGoal> journal,
+  final List<CapiGoal> companion,
+) {
+  final titles = {for (final g in journal) g.title.toLowerCase()};
+  return [
+    ...journal,
+    for (final (i, g) in companion.indexed)
+      if (titles.add(g.title.toLowerCase()))
+        CommunityGoal(
+          // Only tells the goals of the panel apart.
+          id: -1 - i,
+          title: g.title,
+          system: g.system,
+          market: g.station,
+          expiry: g.expiry,
+          tier: g.tier,
+          contribution: g.contribution,
+          percentile: g.percentile,
+        ),
+  ];
 }
 
 /// Progress, tier and time left of the community goals the player joined,

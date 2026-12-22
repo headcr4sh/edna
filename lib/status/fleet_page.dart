@@ -1,4 +1,3 @@
-import 'package:edna/l10n/dates.dart';
 import 'package:edna/fleet/fleet_tracker.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -10,9 +9,9 @@ import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// What the Frontier Companion API knows and the journal does not: all the
-/// ships of the player and where they are, and the community
-/// goals. See `CapiService`.
+/// The ships of the player and where they are, and the modules in storage:
+/// the ships from the Frontier Companion API (see `CapiService`), or as far
+/// as the journal tells while nobody is logged in there.
 class FleetPage extends StatelessWidget {
   const FleetPage({super.key});
 
@@ -50,7 +49,7 @@ class FleetView extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final s = state;
-    if (s.status == CapiStatus.loading && s.updated == null) {
+    if (s.status == CapiStatus.loading && s.updated == null && fleet.isEmpty) {
       return const EliteSpinner(size: 80);
     }
     return ListView(
@@ -62,7 +61,7 @@ class FleetView extends StatelessWidget {
             key: const ValueKey('capi-login'),
             text: tr(
               'Log in at Frontier in the settings of the E.D.N.A. instance '
-              'which reads the journal to see your ships and the community goals.',
+              'which reads the journal to see all your ships.',
             ),
           ),
         if (s.status == CapiStatus.unavailable)
@@ -73,11 +72,13 @@ class FleetView extends StatelessWidget {
               'what is shown may be out of date.',
             ),
           ),
-        if (!fleet.isEmpty) _Stored(fleet: fleet, onShowSystem: onShowSystem),
-        if (s.status != CapiStatus.notLoggedIn) ...[
-          _Ships(state: s, onShowSystem: onShowSystem),
-          _Goals(goals: s.goals),
-        ],
+        // Without Frontier only what the journal says is in storage.
+        if (s.ships.isEmpty && fleet.ships.isNotEmpty)
+          _StoredShips(ships: fleet.ships, onShowSystem: onShowSystem)
+        else if (s.status != CapiStatus.notLoggedIn)
+          _Ships(state: s, stored: fleet.ships, onShowSystem: onShowSystem),
+        if (fleet.modules.isNotEmpty)
+          _StoredModules(modules: fleet.modules, onShowSystem: onShowSystem),
       ],
     );
   }
@@ -96,14 +97,18 @@ class _Hint extends StatelessWidget {
 }
 
 class _Ships extends StatelessWidget {
-  const _Ships({required this.state, this.onShowSystem});
+  const _Ships({required this.state, required this.stored, this.onShowSystem});
 
   final CapiState state;
+
+  /// What the journal adds: bounties on a ship, its transfer.
+  final List<StoredShip> stored;
   final void Function(String system)? onShowSystem;
 
   @override
   Widget build(final BuildContext context) {
     final ships = state.ships;
+    final known = {for (final s in stored) s.id: s};
     final total = ships.fold<int>(0, (a, s) => a + (s.value ?? 0));
     return EdnaPanel(
       key: const ValueKey('fleet-ships'),
@@ -135,12 +140,22 @@ class _Ships extends StatelessWidget {
                 if (ship.name != null && ship.name!.isNotEmpty)
                   '"${ship.name}"',
                 if (ship.ident != null && ship.ident!.isNotEmpty) ship.ident,
+                if (!ship.current && (known[ship.id]?.hot ?? false))
+                  tr('(hot)'),
               ].join(' '),
             ),
             subtitle: Text(
               ship.current
                   ? tr('Current ship')
-                  : [?ship.station, ?ship.system].join(' · '),
+                  : [
+                      if (known[ship.id]?.inTransit ?? false) tr('in transit'),
+                      ?ship.station,
+                      ?ship.system,
+                      // The time from where the ship still is.
+                      if (known[ship.id] case final s?
+                          when s.system == ship.system)
+                        ?_transfer(s),
+                    ].join(' · '),
             ),
             trailing: ship.value == null
                 ? null
@@ -154,137 +169,93 @@ class _Ships extends StatelessWidget {
   }
 }
 
-class _Goals extends StatelessWidget {
-  const _Goals({required this.goals});
+/// How long [ship] takes to be brought here; `null` if not known, or if it is
+/// on its way.
+String? _transfer(final StoredShip ship) {
+  final seconds = ship.transferSeconds;
+  if (seconds == null || ship.inTransit) return null;
+  final m = (seconds / 60).ceil();
+  return tr('transfer {time}', {
+    'time': m >= 60 ? '${m ~/ 60} h ${m % 60} min' : '$m min',
+  });
+}
 
-  final List<CapiGoal> goals;
+/// The ships in storage, as the journal tells.
+class _StoredShips extends StatelessWidget {
+  const _StoredShips({required this.ships, this.onShowSystem});
+
+  final List<StoredShip> ships;
+  final void Function(String system)? onShowSystem;
 
   @override
   Widget build(final BuildContext context) => EdnaPanel(
-    key: const ValueKey('fleet-goals'),
-    title: tr('Community goals'),
+    key: const ValueKey('stored-ships'),
+    title: tr('Stored ships'),
     children: [
-      if (goals.isEmpty)
-        Text(
-          tr('No community goals known.'),
-          style: TextStyle(color: EdnaTheme.label),
-        ),
-      for (final g in goals)
+      for (final s in [
+        ...ships,
+      ]..sort((a, b) => (a.system ?? '').compareTo(b.system ?? '')))
         ListTile(
+          key: ValueKey('stored-ship-${s.id}'),
           dense: true,
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.flag_outlined),
-          title: Text(g.title),
-          subtitle: Text(
-            [
-              ?g.station,
-              ?g.system,
-              if (g.tier != null) tr('tier {tier}', {'tier': '${g.tier}'}),
-              if (g.contribution != null)
-                tr('your contribution {n}', {
-                  'n': formatNumber(g.contribution!),
-                }),
-              if (g.percentile != null)
-                tr('top {n} %', {'n': '${g.percentile}'}),
-              if (g.expiry != null)
-                tr('ends {date}', {'date': formatDate(g.expiry!)}),
-            ].join(' · '),
+          leading: Icon(
+            s.inTransit ? Icons.local_shipping : Icons.rocket_outlined,
           ),
+          title: Text(
+            [
+              shipTypeName(s.type),
+              if (s.name != null) '"${s.name}"',
+              if (s.hot) tr('(hot)'),
+            ].join(' '),
+          ),
+          subtitle: Text(
+            s.inTransit
+                ? tr('in transit')
+                : [?s.station, ?s.system, ?_transfer(s)].join(' · '),
+          ),
+          trailing: s.value == null ? null : Text(formatCredits(s.value!)),
+          onTap: s.system == null || onShowSystem == null
+              ? null
+              : () => onShowSystem!(s.system!),
         ),
     ],
   );
 }
 
-String _transferTime(final int seconds) {
-  final m = (seconds / 60).ceil();
-  return m >= 60 ? '${m ~/ 60} h ${m % 60} min' : '$m min';
-}
+/// The modules in storage, as the journal tells.
+class _StoredModules extends StatelessWidget {
+  const _StoredModules({required this.modules, this.onShowSystem});
 
-/// Ships and modules in storage, as the journal tells.
-class _Stored extends StatelessWidget {
-  const _Stored({required this.fleet, this.onShowSystem});
-
-  final FleetState fleet;
+  final List<StoredModule> modules;
   final void Function(String system)? onShowSystem;
 
   @override
-  Widget build(final BuildContext context) {
-    final ships = [...fleet.ships]
-      ..sort((a, b) => (a.system ?? '').compareTo(b.system ?? ''));
-    final modules = [...fleet.modules]
-      ..sort((a, b) => (a.system ?? '').compareTo(b.system ?? ''));
-    return Column(
-      children: [
-        if (ships.isNotEmpty)
-          EdnaPanel(
-            key: const ValueKey('stored-ships'),
-            title: tr('Stored ships'),
-            children: [
-              for (final s in ships)
-                ListTile(
-                  key: ValueKey('stored-ship-${s.id}'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    s.inTransit ? Icons.local_shipping : Icons.rocket_outlined,
-                  ),
-                  title: Text(
-                    [
-                      shipTypeName(s.type),
-                      if (s.name != null) '"${s.name}"',
-                      if (s.hot) tr('(hot)'),
-                    ].join(' '),
-                  ),
-                  subtitle: Text(
-                    s.inTransit
-                        ? tr('in transit')
-                        : [
-                            ?s.station,
-                            ?s.system,
-                            if (s.transferSeconds != null)
-                              tr('transfer {time}', {
-                                'time': _transferTime(s.transferSeconds!),
-                              }),
-                          ].join(' · '),
-                  ),
-                  trailing: s.value == null
-                      ? null
-                      : Text(formatCredits(s.value!)),
-                  onTap: s.system == null || onShowSystem == null
-                      ? null
-                      : () => onShowSystem!(s.system!),
-                ),
-            ],
+  Widget build(final BuildContext context) => EdnaPanel(
+    key: const ValueKey('stored-modules'),
+    title: tr('Stored modules'),
+    children: [
+      for (final m in [
+        ...modules,
+      ]..sort((a, b) => (a.system ?? '').compareTo(b.system ?? '')))
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            m.engineered ? Icons.build : Icons.memory,
+            color: m.engineered ? EdnaTheme.orange : null,
           ),
-        if (modules.isNotEmpty)
-          EdnaPanel(
-            key: const ValueKey('stored-modules'),
-            title: tr('Stored modules'),
-            children: [
-              for (final m in modules)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    m.engineered ? Icons.build : Icons.memory,
-                    color: m.engineered ? EdnaTheme.orange : null,
-                  ),
-                  title: Text(m.hot ? '${m.name} ${tr('(hot)')}' : m.name),
-                  subtitle: Text(
-                    m.inTransit
-                        ? tr('in transit')
-                        : [?m.station, ?m.system].join(' · '),
-                  ),
-                  trailing: m.value == null
-                      ? null
-                      : Text(formatCredits(m.value!)),
-                  onTap: m.system == null || onShowSystem == null
-                      ? null
-                      : () => onShowSystem!(m.system!),
-                ),
-            ],
+          title: Text(m.hot ? '${m.name} ${tr('(hot)')}' : m.name),
+          subtitle: Text(
+            m.inTransit
+                ? tr('in transit')
+                : [?m.station, ?m.system].join(' · '),
           ),
-      ],
-    );
-  }
+          trailing: m.value == null ? null : Text(formatCredits(m.value!)),
+          onTap: m.system == null || onShowSystem == null
+              ? null
+              : () => onShowSystem!(m.system!),
+        ),
+    ],
+  );
 }
