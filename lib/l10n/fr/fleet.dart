@@ -25,4 +25,10 @@ const Map<String, String> frFleet = {
   'tier {tier}': 'palier {tier}',
   'your contribution {n}': 'votre contribution {n}',
   'top {n} %': 'top {n} %',
+  '{count} min ago': 'il y a {count} min',
+  '{count} h ago': 'il y a {count} h',
+  '{count} d ago': 'il y a {count} j',
+  'Journal, {age}: {value}': 'Journal, {age} : {value}',
+  'Not among your ships at Frontier, {age}':
+      'Absent de vos vaisseaux chez Frontier, {age}',
 };

@@ -310,7 +310,8 @@ final class CapiState {
   final bool noCarrier;
   final List<CapiGoal> goals;
 
-  /// When the profile was read.
+  /// When Frontier answered with the profile ([ships], [credits]), which may
+  /// be earlier than it was read: from the cache.
   final DateTime? updated;
 
   /// The name of the squadron the commander belongs to, as CAPI

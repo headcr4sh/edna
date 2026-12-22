@@ -298,7 +298,7 @@ class CapiService {
               ? (commander['credits'] as num).toInt()
               : null,
           ships: fleetFromProfile(json),
-          updated: DateTime.now(),
+          updated: at,
         );
       case CapiEndpoint.fleetCarrier:
         final carrier = CapiCarrier.fromCapi(json, at: at);

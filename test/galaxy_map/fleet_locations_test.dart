@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
@@ -201,6 +202,39 @@ void main() {
         expect(await visited.fleetLocations('F1'), isEmpty);
       },
     );
+
+    test('a snapshot of an older version is completed from all journals', () async {
+      File('${dir.path}/Journal.2026-12-01T110000.01.log').writeAsStringSync(
+        '{"event":"Commander","FID":"F1"}\n'
+        '{"timestamp":"2026-12-01T11:00:00Z","event":"CarrierLocation","CarrierID":8,"StarSystem":"Lave","SystemAddress":66}\n'
+        '{"timestamp":"2026-12-01T11:00:00Z","event":"StoredShips","MarketID":6,"StarSystem":"Sol","ShipsHere":'
+        '[{"ShipID":3,"ShipType":"python"}]}\n'
+        '{"timestamp":"2026-12-01T11:01:00Z","event":"StoredModules","StarSystem":"Sol","Items":[{"Name":"drive"}]}\n',
+      );
+      journal.writeAsStringSync(
+        '{"event":"Commander","FID":"F1"}\n'
+        '{"timestamp":"2026-12-01T12:00:00Z","event":"LoadGame","FID":"F1","Ship":"Asp","ShipID":4}\n',
+      );
+      await visited.importJournals(dir);
+      await visited.close();
+      // As version 1 kept it, with a ship of a journal long gone; the carrier
+      // was decommissioned.
+      final old = await databaseFactoryFfi.openDatabase(database.path);
+      await old.update('galaxy_fleet', {
+        'snapshot':
+            '{"ships":[{"id":9,"type":"adder","system":"Diso"}],"activeId":4}',
+      });
+      await old.close();
+      await visited.importJournals(dir, activeFile: journal.path);
+      final fleet = (await visited.fleetManifest('F1'))!;
+      expect(fleet.active!.type, 'Asp');
+      expect(fleet.active!.at, DateTime.utc(2026, 12, 1, 12));
+      // The list of the game replaces what was known.
+      expect(fleet.ships.map((s) => s.id), [4, 3]);
+      expect(fleet.ships.last.at, DateTime.utc(2026, 12, 1, 11));
+      expect(fleet.modules.single.name, 'drive');
+      expect(fleet.locations().where((l) => l.carrier), isEmpty);
+    });
 
     test('a name-only report needs one match across both indexes', () async {
       const name = 'Phroea Hype FB-M b37-0';

@@ -1,3 +1,5 @@
+import 'package:edna/l10n/tr.dart';
+
 /// How E.D.N.A. shows dates and times, chosen per device in the preferences.
 enum TimeDisplay {
   /// The time zone of the device.
@@ -66,4 +68,15 @@ bool sameDay(final DateTime a, final DateTime b) {
   final x = _zoned(a);
   final y = _zoned(b);
   return x.year == y.year && x.month == y.month && x.day == y.day;
+}
+
+/// How long ago [t] was: `5 min ago`, `3 h ago`, `2 d ago`.
+String formatAge(final DateTime t, final DateTime now) {
+  final age = now.difference(t);
+  if (age.inMinutes < 60) {
+    return tr('{count} min ago', {'count': age.inMinutes.clamp(1, 59)});
+  }
+  return age.inHours < 48
+      ? tr('{count} h ago', {'count': age.inHours})
+      : tr('{count} d ago', {'count': age.inDays});
 }

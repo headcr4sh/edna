@@ -9,6 +9,8 @@ import 'package:edna/carrier/carrier_tracker.dart' show CarrierTracker;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/carrier/fleet_carrier_store.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
+import 'package:edna/fleet/fleet.dart' show OwnedShip;
+import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/catalogue_gzip.dart' show GzipPoint;
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
@@ -408,7 +410,7 @@ class VisitedSystems {
               active.compareTo(cursor) == 0
           ? [active]
           : await journalLogFiles(playerJournalPath: directory);
-      final fleets = await _loadFleets(db, journals, cursor, offset);
+      final fleets = await _loadFleets(db, directory, journals, cursor, offset);
       var resetCarrier = row == null;
       final carriers = resetCarrier
           ? <String, FleetCarrierJournal>{}
@@ -792,10 +794,12 @@ class VisitedSystems {
     return changed;
   }
 
-  /// Recover a missing fleet snapshot from entries before the cursor
-  /// without replaying visits or replacing systems with older data.
+  /// Recover a missing fleet snapshot, or complete one of an older version,
+  /// from entries before the cursor without replaying visits or replacing
+  /// systems with older data.
   static Future<Map<String, FleetManifest>> _loadFleets(
     final Database db,
+    final Directory directory,
     final List<JournalLogFileName> journals,
     final JournalLogFileName? cursor,
     final int offset,
@@ -803,19 +807,21 @@ class VisitedSystems {
     final rows = await db.rawQuery(
       'SELECT c.fid, f.snapshot FROM galaxy_fleet f JOIN commander c ON c.id = f.commander_id',
     );
-    if (rows.isNotEmpty ||
+    final snapshots = {
+      for (final row in rows)
+        row['fid'] as String:
+            jsonDecode(row['snapshot'] as String) as Map<String, dynamic>,
+    };
+    if (rows.isNotEmpty && !snapshots.values.any(FleetManifest.isOutdated) ||
         cursor == null ||
         journals.isEmpty ||
         (await db.rawQuery('SELECT 1 FROM commander LIMIT 1')).isEmpty) {
-      return {
-        for (final row in rows)
-          row['fid'] as String: FleetManifest(
-            jsonDecode(row['snapshot'] as String) as Map<String, dynamic>,
-          ),
-      };
+      return snapshots.map((fid, s) => MapEntry(fid, FleetManifest(s)));
     }
+    // Not only the active journal, which may be all [journals] has.
+    final all = await journalLogFiles(playerJournalPath: directory);
     final fleets = await Isolate.run(
-      () => _backfillFleets(journals, cursor, offset),
+      () => _backfillFleets(all, cursor, offset, snapshots),
     );
     final batch = db.batch();
     for (final entry in fleets.entries) {
@@ -829,22 +835,34 @@ class VisitedSystems {
     return fleets;
   }
 
-  /// Last confirmed positions for exactly one commander. StoredShips
-  /// often gives only a name for remote ships. Never guess which of two
-  /// identically named systems the game meant.
-  Future<List<FleetLocation>> fleetLocations(final String fid) async {
+  /// What the journals say about the ships of exactly one commander.
+  Future<FleetManifest?> fleetManifest(final String fid) async {
     final db = await _database();
-    if (db == null || fid.isEmpty) return const [];
+    if (db == null || fid.isEmpty) return null;
     final rows = await db.rawQuery(
       'SELECT snapshot FROM galaxy_fleet WHERE commander_id = '
       '(SELECT id FROM commander WHERE fid = ?)',
       [fid],
     );
-    if (rows.isEmpty) return const [];
-    final fleet = FleetManifest(
+    if (rows.isEmpty) return null;
+    return FleetManifest(
       jsonDecode(rows.single['snapshot'] as String) as Map<String, dynamic>,
     );
-    final locations = fleet.locations();
+  }
+
+  /// Last confirmed positions for exactly one commander: of [ships], or of
+  /// those the journals tell. StoredShips often gives only a name for remote
+  /// ships. Never guess which of two identically named systems the game meant.
+  Future<List<FleetLocation>> fleetLocations(
+    final String fid, {
+    final List<OwnedShip>? ships,
+  }) async {
+    final db = await _database();
+    if (db == null) return const [];
+    final fleet =
+        await fleetManifest(fid) ?? (ships == null ? null : FleetManifest());
+    if (fleet == null) return const [];
+    final locations = fleet.locations(ships: ships);
     final names = {
       for (final item in locations)
         if (item.address == null) item.system,
@@ -884,9 +902,10 @@ class VisitedSystems {
       final key = systemName(address, row['name'] as String?).toLowerCase();
       unique[key] = unique.containsKey(key) ? null : address.toString();
     }
-    return fleet.locations({
-      for (final name in names) name: ?unique[name.toLowerCase()],
-    });
+    return fleet.locations(
+      ships: ships,
+      addresses: {for (final name in names) name: ?unique[name.toLowerCase()]},
+    );
   }
 
   /// Updates known systems by address, leaving the visit history alone.
@@ -1653,8 +1672,10 @@ Future<Map<String, FleetManifest>> _backfillFleets(
   final List<JournalLogFileName> journals,
   final JournalLogFileName cursor,
   final int offset,
+  final Map<String, Map<String, dynamic>> snapshots,
 ) async {
-  final fleets = <String, FleetManifest>{};
+  // Over what is known: the oldest journals may be gone meanwhile.
+  final fleets = snapshots.map((fid, s) => MapEntry(fid, FleetManifest(s)));
   JournalLogFileName? previous;
   String? fid;
   var telepresence = false;
@@ -1673,6 +1694,11 @@ Future<Map<String, FleetManifest>> _backfillFleets(
     previous = journal;
     fid = read?.fid;
     telepresence = read?.telepresence ?? false;
+  }
+  for (final MapEntry(key: fid, value: snapshot) in snapshots.entries) {
+    // Decommissioned since, see `FleetCarrierStore`: the journals still tell
+    // of it.
+    if (snapshot['carrierId'] == null) fleets[fid]!.forgetCarrier();
   }
   return fleets;
 }

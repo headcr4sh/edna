@@ -58,7 +58,9 @@ import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/hyperspace_tracker.dart';
 import 'package:edna/exploration/jump_exploration.dart';
 import 'package:edna/exploration/survey_tracker.dart';
-import 'package:edna/fleet/fleet_tracker.dart';
+import 'package:edna/commander_match.dart' show sameCommander;
+import 'package:edna/fleet/fleet.dart';
+import 'package:edna/fleet/fleet_manifest.dart';
 import 'package:edna/station/station_services.dart';
 import 'package:edna/galaxy_map/bookmarks.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
@@ -221,6 +223,7 @@ class SessionStorage with ChangeNotifier {
     if (json == _capiJson) return;
     _capiJson = json;
     capi = value;
+    if (_combineFleet() && !_isLoading) galaxyJournalChanges.value++;
     notifyListeners();
   }
 
@@ -240,8 +243,14 @@ class SessionStorage with ChangeNotifier {
       fleetLocations = const [];
       _applyFleetCarrier(null);
     }
+    // Never on clients: they have no manifest, but the fleet of their server.
+    final recombine = cmdr?.fid != value?.fid && _fleetManifest != null;
     _cmdrJson = json;
     cmdr = value;
+    if (recombine) {
+      _fleetManifest = null;
+      _combineFleet();
+    }
   }
 
   /// What the journal says about the missions of the player, see
@@ -523,19 +532,41 @@ class SessionStorage with ChangeNotifier {
     station = value;
   }
 
-  /// Stored ships and modules, see [FleetTracker]. Only filled where the
-  /// journal is read.
-  final FleetTracker fleetTracker = FleetTracker();
-
-  /// The fleet of [fleetTracker], from the server on clients.
-  FleetState fleet = const FleetState();
+  /// The ships and stored modules of the commander: combined of what the
+  /// journals and Frontier say, see [Fleet], and from the server on clients.
+  Fleet fleet = const Fleet();
   String? _fleetJson;
 
-  void _setFleet(final FleetState value) {
+  bool _setFleet(final Fleet value) {
     final json = jsonEncode(value.toJson());
-    if (json == _fleetJson) return;
+    if (json == _fleetJson) return false;
     _fleetJson = json;
     fleet = value;
+    return true;
+  }
+
+  /// What the journals say about the ships of [cmdr], from `galaxy.db`. Only
+  /// filled where the journal is read.
+  FleetManifest? _fleetManifest;
+
+  void setFleetManifest(final FleetManifest? value) {
+    _fleetManifest = value;
+    if (_combineFleet()) notifyListeners();
+  }
+
+  /// Returns whether [fleet] changed.
+  bool _combineFleet() {
+    final account = capi?.commander;
+    // The Frontier account may be the one of another commander.
+    final same =
+        account == null || cmdr == null || sameCommander(cmdr!.name, account);
+    return _setFleet(
+      Fleet.combine(
+        journal: _fleetManifest,
+        frontier: same ? capi?.ships ?? const [] : const [],
+        frontierAt: capi?.updated,
+      ),
+    );
   }
 
   /// The raw, manufactured and encoded materials of the ship, see
@@ -1477,8 +1508,7 @@ class SessionStorage with ChangeNotifier {
       StateSection(
         name: 'fleet',
         produce: () => fleet.isEmpty ? null : fleet.toJson(),
-        apply: (json) =>
-            _setFleet(FleetState.tryFromJson(json) ?? const FleetState()),
+        apply: (json) => _setFleet(Fleet.tryFromJson(json) ?? const Fleet()),
       ),
     );
     StateSections.instance.register(
@@ -1792,8 +1822,8 @@ class SessionStorage with ChangeNotifier {
     missionTracker.clear();
     _setMissions(const []);
     shipTracker.clear();
-    fleetTracker.clear();
-    _setFleet(const FleetState());
+    _fleetManifest = null;
+    _combineFleet();
     fleetLocations = const [];
     stationTracker.clear();
     _setStation(const StationServices());
@@ -2235,10 +2265,6 @@ class SessionStorage with ChangeNotifier {
       _publish(_setStation, () => _setStation(stationTracker.state));
       updated = true;
     }
-    if (fleetTracker.apply(event.rawJson)) {
-      _publish(_setFleet, () => _setFleet(fleetTracker.state));
-      updated = true;
-    }
     if (shipTracker.apply(event.rawJson, companion: event.companion)) {
       _publish(_setShip, () => _setShip(shipTracker.ship));
       updated = true;
@@ -2451,8 +2477,8 @@ class SessionStorage with ChangeNotifier {
     _setCmdr(null);
     missionTracker.clear();
     shipTracker.clear();
-    fleetTracker.clear();
-    _setFleet(const FleetState());
+    _fleetManifest = null;
+    _setFleet(const Fleet());
     fleetLocations = const [];
     stationTracker.clear();
     _setStation(const StationServices());

@@ -52,8 +52,8 @@ String appBarText(final String page, {String? selectedSystem}) {
     'bounty_hunting' ||
     'missions' => [?system],
     'fleet' => [
-      if ((session.capi?.ships.length ?? 0) > 0)
-        tr('{n} ships', {'n': '${session.capi!.ships.length}'}),
+      if (session.fleet.ships.isNotEmpty)
+        tr('{n} ships', {'n': '${session.fleet.ships.length}'}),
     ],
     'system_map' => [?(selectedSystem ?? session.systemMap?.name ?? system)],
     'route' => [

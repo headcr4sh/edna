@@ -126,6 +126,13 @@ challenge `S256`) and no client secret; scopes `auth capi`.
 something changed (e.g. the market after docking) and not more than needed.
 
 - Profile and community goals use `FrontierCache`, including responses confirming they are absent. They are refreshed periodically every 30 minutes. The market is requested five seconds after live docking. Requests to an endpoint are spaced at least a minute apart (`CompanionApi.minGap`). Requests already in flight are shared.
+- The ships of `/profile` are combined with those of the journal (`Fleet`, by
+  ship ID), if the account is the commander of the journal. The newer source
+  is shown. Where they differ, what the journal says is shown as a
+  contradiction only if Frontier answered more than a minute after the journal
+  told it (`Sourced.lag`); the time of an answer from the cache is the one it
+  was asked at. An older answer which differs is outdated, and not mentioned.
+  The two count the value of a ship differently, so that is not compared.
 - `/shipyard` is asked five seconds after a live docking, only where the
   `StationServices` of `Docked` name `outfitting` or `shipyard`, and only
   taken for the station the journal docked at and the commander of the

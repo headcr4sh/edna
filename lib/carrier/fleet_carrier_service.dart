@@ -43,11 +43,27 @@ final class FleetCarrierService {
           }
           if (session.cmdr?.fid != fid) return;
           await publish(session, fid, store: writer);
-          final locations = await writer.fleetLocations(fid);
-          if (session.cmdr?.fid == fid) session.setFleetLocations(locations);
+          await publishFleet(session, fid, writer);
         });
       }
     }
+  }
+
+  /// Hands the ships of the journals to [session], which combines them with
+  /// those of Frontier, and tells it where on the map they are.
+  static Future<void> publishFleet(
+    final SessionStorage session,
+    final String fid,
+    final VisitedSystems store,
+  ) async {
+    final manifest = await store.fleetManifest(fid);
+    if (session.cmdr?.fid != fid) return;
+    session.setFleetManifest(manifest);
+    final locations = await store.fleetLocations(
+      fid,
+      ships: session.fleet.ships,
+    );
+    if (session.cmdr?.fid == fid) session.setFleetLocations(locations);
   }
 
   Future<FleetCarrierRefresh> refresh(

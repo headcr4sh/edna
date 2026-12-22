@@ -25,4 +25,10 @@ const Map<String, String> deFleet = {
   'tier {tier}': 'Stufe {tier}',
   'your contribution {n}': 'dein Beitrag {n}',
   'top {n} %': 'Top {n} %',
+  '{count} min ago': 'vor {count} min',
+  '{count} h ago': 'vor {count} h',
+  '{count} d ago': 'vor {count} d',
+  'Journal, {age}: {value}': 'Journal, {age}: {value}',
+  'Not among your ships at Frontier, {age}':
+      'Bei Frontier nicht unter deinen Schiffen, {age}',
 };

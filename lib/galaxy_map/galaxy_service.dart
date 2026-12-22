@@ -207,9 +207,8 @@ class GalaxyService {
     if (fid != null && directory != null) {
       await FleetCarrierService.instance.publish(session, fid, store: _visited);
       if (_session != session || session.cmdr?.fid != fid) return;
-      final locations = await _visited.fleetLocations(fid);
-      if (_session != session || session.cmdr?.fid != fid) return;
-      session.setFleetLocations(locations);
+      await FleetCarrierService.publishFleet(session, fid, _visited);
+      if (_session != session) return;
     }
     if (!refreshMap) return;
     // The first import takes minutes: the replay of the journal may have

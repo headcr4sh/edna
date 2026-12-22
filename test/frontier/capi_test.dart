@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:edna/fleet/fleet.dart';
 import 'package:edna/frontier/capi.dart';
 import 'package:edna/frontier/capi_model.dart';
 import 'package:edna/frontier/capi_service.dart';
@@ -598,11 +599,8 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: FleetView(
-              state: CapiState(
-                status: CapiStatus.ok,
-                ships: fleetFromProfile(profile),
-                carrier: CapiCarrier.fromCapi(carrier),
-              ),
+              state: const CapiState(status: CapiStatus.ok),
+              fleet: Fleet.combine(frontier: fleetFromProfile(profile)),
               onShowSystem: (s) => shown = s,
             ),
           ),

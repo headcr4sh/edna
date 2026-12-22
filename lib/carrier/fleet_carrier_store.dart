@@ -305,7 +305,7 @@ abstract final class FleetCarrierStore {
       ]);
       txn.execute(
         "UPDATE galaxy_fleet SET snapshot = json_remove(snapshot, "
-        "'\$.carrierId', '\$.carrierName', '\$.callsign', '\$.system', '\$.address') "
+        "'\$.carrierId', '\$.carrierName', '\$.callsign', '\$.system', '\$.address', '\$.systemAt') "
         "WHERE commander_id = ? AND json_extract(snapshot, '\$.carrierId') = ?",
         [commander, market],
       );

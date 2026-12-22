@@ -25,4 +25,10 @@ const Map<String, String> esFleet = {
   'tier {tier}': 'nivel {tier}',
   'your contribution {n}': 'tu contribución {n}',
   'top {n} %': '{n} % superior',
+  '{count} min ago': 'hace {count} min',
+  '{count} h ago': 'hace {count} h',
+  '{count} d ago': 'hace {count} d',
+  'Journal, {age}: {value}': 'Diario, {age}: {value}',
+  'Not among your ships at Frontier, {age}':
+      'No figura entre tus naves en Frontier, {age}',
 };
