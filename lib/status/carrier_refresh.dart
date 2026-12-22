@@ -5,6 +5,7 @@ import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The host reports its cooldown without contacting Frontier.
@@ -131,10 +132,7 @@ class _CarrierRefreshState extends State<CarrierRefresh> {
               key: const ValueKey('carrier-refresh'),
               onPressed: _available && !busy && seconds == 0 ? _refresh : null,
               icon: busy
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const EliteLoader(size: 16)
                   : const Icon(Icons.refresh),
               label: Text(widget.label ?? tr('Refresh carrier')),
             ),

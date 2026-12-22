@@ -73,6 +73,10 @@
   source: https://ed-dsn.net/en/conditions-of-emergence-of-exobiological-species-on-planets-a-atmosphere-fine/
   author: Deep Space Network
   license: game facts used with credit, see doc/deep-space-network.md
+- filename: lib/widgets/elite_loader.dart (the hexagonal loader)
+  source: "Elite Dangerous Inspired Loader - Pure CSS", https://codepen.io/jpanter/pen/PWWQXK, read from the copy at https://github.com/yarwelp/elite-loader and redrawn in Dart
+  author: James Panter, after the loader of Elite Dangerous
+  license: MIT (Copyright (c) 2017 James Panter; see licenses/EliteLoader-MIT.txt)
 - filename: lib/exploration/geo_prediction.dart (geological features)
   source: https://github.com/mcmuttons/GeoPredictor
   author: mcmuttons and GeoPredictor contributors

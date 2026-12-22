@@ -5,6 +5,7 @@ import 'package:edna/help/license_view.dart' show LicenseView;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/hud_fx.dart' show HudAppBar;
 import 'package:edna/theme/hud_shapes.dart' show HudBorder;
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:edna/widgets/hud_section.dart' show HudSectionHeading;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/foundation.dart'
@@ -326,6 +327,13 @@ const List<ThirdPartyCredit> bundledAssets = [
     author: 'Bernd Gollesch',
     license: 'Game data, credited in an independent diagram',
     url: 'https://github.com/bgol/LandingPad',
+  ),
+  ThirdPartyCredit(
+    name: 'Elite Dangerous Inspired Loader',
+    author: 'James Panter',
+    license: 'MIT',
+    url: 'https://codepen.io/jpanter/pen/PWWQXK',
+    licenseAsset: 'assets/licenses/EliteLoader-MIT.txt',
   ),
   ThirdPartyCredit(
     name: 'GeoPredictor',
@@ -678,7 +686,7 @@ class _LicensesViewState extends State<LicensesView> {
               if (!snapshot.hasData)
                 const Padding(
                   padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: EliteLoader()),
                 )
               else
                 for (final name in packages)

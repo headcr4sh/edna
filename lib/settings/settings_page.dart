@@ -34,6 +34,7 @@ import 'package:edna/mcp/mcp_server.dart' show McpServer;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:edna/inara/inara.dart' show Inara;
 import 'package:edna/inara/inara_topics.dart' show InaraTopic;
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:edna/widgets/hud_filter_panel.dart' show HudFilterToggle;
 import 'package:edna/network/mdns_manager.dart';
 import 'package:edna/network/pairing.dart' show serverConnectionIssue;
@@ -3070,10 +3071,7 @@ class _FrontierVisitedSystems extends StatelessWidget {
             ].join('\n'),
           ),
           trailing: visited.busy || requested != null
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const EliteLoader(size: 20)
               : null,
           onTap: loggedIn && visited.canImport
               ? () => unawaited(visited.start())

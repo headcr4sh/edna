@@ -6,6 +6,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_panel.dart';
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:edna/widgets/hud_filter_panel.dart';
 import 'package:edna/widgets/hud_search.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -231,7 +232,7 @@ class _BountyHuntingViewState extends State<BountyHuntingView> {
                     if (snapshot.connectionState != ConnectionState.done) {
                       return const Padding(
                         padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
+                        child: Center(child: EliteLoader()),
                       );
                     }
                     if (snapshot.hasError) {

@@ -5,6 +5,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/theme/hud_shapes.dart' show HudBorder;
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The asset with E.D.N.A.'s own licence: the `LICENSE` file at the root of
@@ -137,7 +138,7 @@ class _LicenseViewState extends State<LicenseView> {
                 child: snapshot.hasError
                     ? Text(tr('The licence could not be read.'))
                     : text == null
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: EliteLoader())
                     : SelectableText(
                         text,
                         key: const ValueKey('edna-license-text'),

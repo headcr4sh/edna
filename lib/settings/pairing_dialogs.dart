@@ -10,6 +10,7 @@ import 'package:edna/network/pairing.dart';
 import 'package:edna/network/trust.dart';
 import 'package:edna/network/web_client.dart' show isWebFingerprint;
 import 'package:edna/network/websocket_server.dart';
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart'
     show FilteringTextInputFormatter, LogicalKeyboardKey;
@@ -724,7 +725,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
     body: Stack(
       children: [
         MobileScanner(onDetect: _onDetect),
-        if (_busy) const Center(child: CircularProgressIndicator()),
+        if (_busy) const Center(child: EliteLoader()),
         if (_error != null)
           Align(
             alignment: Alignment.bottomCenter,
@@ -761,11 +762,7 @@ class LinkBadge extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (state == LinkBadgeState.pending)
-          SizedBox(
-            width: 10,
-            height: 10,
-            child: CircularProgressIndicator(strokeWidth: 2, color: color),
-          )
+          EliteLoader(size: 10, color: color)
         else
           Icon(Icons.circle, size: 10, color: color),
         const SizedBox(width: 6),

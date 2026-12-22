@@ -16,6 +16,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -597,7 +598,7 @@ class Photo extends StatelessWidget {
           return Image.memory(snapshot.data!, fit: fit, gaplessPlayback: true);
         }
         if (snapshot.hasError) return _broken();
-        return const Center(child: CircularProgressIndicator());
+        return const Center(child: EliteLoader());
       },
     );
   }

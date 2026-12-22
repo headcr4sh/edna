@@ -7,6 +7,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/ship_control_availability.dart';
 import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:edna/widgets/hud_row.dart';
 import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -536,14 +537,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
                         width: 60,
                         height: 32,
                         child: Center(
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: activeColor,
-                            ),
-                          ),
+                          child: EliteLoader(size: 18, color: activeColor),
                         ),
                       )
                     else

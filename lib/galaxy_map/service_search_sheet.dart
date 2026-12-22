@@ -7,6 +7,7 @@ import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
+import 'package:edna/widgets/elite_loader.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The name of [kind] for the player.
@@ -146,7 +147,7 @@ class _ServiceSearchSheetState extends State<ServiceSearchSheet> {
       future: results,
       builder: (final context, final snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: EliteLoader());
         }
         if (snapshot.hasError) {
           return Center(
