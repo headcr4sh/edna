@@ -1,4 +1,4 @@
-import 'dart:async' show StreamSubscription, Timer;
+import 'dart:async' show StreamController, StreamSubscription, Timer;
 
 import 'package:flutter/foundation.dart';
 
@@ -9,7 +9,8 @@ import 'x52_usb_stub.dart' if (dart.library.ffi) 'x52_usb_native.dart' as usb;
 /// The mode selected on the X52, and whether its pinkie switch is held,
 /// read from its events like the ministick (see `X52Mouse`): the lights, the
 /// display and the ministick follow the mode, each as the player set it up.
-/// The pinkie may hold Shift, see `X52Display`.
+/// The pinkie may hold Shift, see `X52Display`. Tells of the other buttons
+/// too, see [presses].
 class X52ModeSelector extends ChangeNotifier {
   X52ModeSelector({
     final X52MinistickOpen? open,
@@ -44,6 +45,11 @@ class X52ModeSelector extends ChangeNotifier {
   /// the right to read its events.
   X52Mode? get mode => _mode;
   X52Mode? _mode;
+
+  /// The codes of the buttons as they go down (`BTN_*`), but for the pinkie
+  /// switch.
+  Stream<int> get presses => _presses.stream;
+  final _presses = StreamController<int>.broadcast();
 
   /// Whether the pinkie switch is held.
   bool get pinkie => _pinkie;
@@ -84,6 +90,7 @@ class X52ModeSelector extends ChangeNotifier {
         for (final mode in X52Mode.values) {
           if (mode.code == event.code) _select(mode);
         }
+        _presses.add(event.code);
       },
       // Unplugged: looked for again, a little later.
       onDone: _lost,

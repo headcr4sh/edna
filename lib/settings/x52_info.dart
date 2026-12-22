@@ -162,6 +162,31 @@ class X52InfoDialog extends StatelessWidget {
                 ),
               ],
             ),
+            _section(
+              context,
+              Icons.unfold_more,
+              tr('Wheels below the display'),
+              [
+                tr(
+                  'Per mode, the two wheels of the X52 Pro can control E.D.N.A.:',
+                ),
+              ],
+              bullets: [
+                tr(
+                  'Left wheel: turning it down switches to the next activity, '
+                  'up to the one before. Quick notches are counted and the '
+                  'activity changes once, half a second after the last; the '
+                  'display names it for 3 seconds. Its click stays with the '
+                  'stick, which switches between its clock and stopwatch.',
+                ),
+                tr(
+                  'Right wheel: a click shows or hides the overlay. Turning it '
+                  'up makes the background of the overlay more opaque, down '
+                  'less, from 30 to 90 %; the display shows the new value for '
+                  '2 seconds.',
+                ),
+              ],
+            ),
             _section(context, Icons.favorite_outline, tr('Credits'), [
               tr(
                 'How the stick is driven: libx52 by Nirenjan Krishnan. Where '

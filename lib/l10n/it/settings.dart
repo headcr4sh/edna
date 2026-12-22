@@ -524,6 +524,24 @@ const Map<String, String> itSettings = {
       'Per ogni modalità, il ministick può muovere il puntatore e il pinkie switch può tenere premuto Shift, per i comandi con Shift nel gioco, e accendere SHIFT sul display.',
   'How the stick is driven: libx52 by Nirenjan Krishnan. Where the landing pads are: EDDI. How long docking is granted: the Elite Dangerous Wiki.':
       'Come viene gestito lo stick: libx52 di Nirenjan Krishnan. Dove sono i pad: EDDI. Per quanto tempo è autorizzato l’attracco: l’Elite Dangerous Wiki.',
+  'Left wheel: activity':
+      'Rotella sinistra: attività',
+  'Right wheel: overlay':
+      'Rotella destra: overlay',
+  'Wheels below the display':
+      'Rotelle sotto il display',
+  'Holds Shift for bindings with Shift in the game, and lights SHIFT on the display.':
+      'Tiene premuto Shift per i comandi con Shift nel gioco e accende SHIFT sul display.',
+  'Turn the wheel to switch the activity: down for the next, up for the one before. The display names the new one.':
+      'Girando la rotella si cambia attività: verso il basso la successiva, verso l’alto la precedente. Il display indica quella nuova.',
+  'Click the wheel to show or hide the overlay; turn it to change the opacity of its background, from 30 to 90 %.':
+      'Un clic sulla rotella mostra o nasconde l’overlay; girarla cambia l’opacità del suo sfondo, dal 30 al 90 %.',
+  'Per mode, the two wheels of the X52 Pro can control E.D.N.A.:':
+      'Per ogni modalità, le due rotelle dell’X52 Pro possono controllare E.D.N.A.:',
+  'Left wheel: turning it down switches to the next activity, up to the one before. Quick notches are counted and the activity changes once, half a second after the last; the display names it for 3 seconds. Its click stays with the stick, which switches between its clock and stopwatch.':
+      'Rotella sinistra: girandola verso il basso si passa all’attività successiva, verso l’alto alla precedente. Gli scatti rapidi vengono contati e l’attività cambia una sola volta, mezzo secondo dopo l’ultimo; il display la indica per 3 secondi. Il clic resta allo stick, che così passa dall’orologio al cronometro e viceversa.',
+  'Right wheel: a click shows or hides the overlay. Turning it up makes the background of the overlay more opaque, down less, from 30 to 90 %; the display shows the new value for 2 seconds.':
+      'Rotella destra: un clic mostra o nasconde l’overlay. Girandola verso l’alto lo sfondo dell’overlay diventa più opaco, verso il basso meno, dal 30 al 90 %; il display mostra il nuovo valore per 2 secondi.',
   'Pinkie switch as Shift': 'Pinkie switch come Shift',
   'Mode {n}': 'Mode {n}',
   'selected on the stick': 'selezionata sullo stick',

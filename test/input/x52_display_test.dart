@@ -708,4 +708,45 @@ void main() {
       x52.configure(enabled: false);
     });
   });
+
+  test('a notice shows for its time, before all else', () {
+    fakeAsync((final async) {
+      final device = _FakeX52();
+      final x52 = X52Display(
+        open: () => (device: device, status: X52Status.ready, detail: null),
+        system: () => 'Sol',
+        danger: () => false,
+        docking: () => landingPadAssignment,
+        autodocking: () => false,
+        landingGearDown: () => true,
+        jumpingTo: () => null,
+        dockedAt: () => null,
+        ship: () => null,
+        changes: ValueNotifier(0),
+        messageFor: Duration.zero,
+      );
+      // Nowhere to show it: forgotten.
+      x52.notice(['EARLY']);
+      x52.configure(enabled: true);
+      expect(_line1(device.sent), isNot('EARLY'));
+
+      x52.notice(['ACTIVITY', '> TRADING', '']);
+      expect(_lines(device.sent), ['ACTIVITY', '> TRADING', '']);
+      async.elapse(const Duration(seconds: 2));
+      expect(_line1(device.sent), 'ACTIVITY');
+      // Another one has its own 3 seconds.
+      x52.notice(['ACTIVITY', '> MINING', '']);
+      async.elapse(const Duration(milliseconds: 2900));
+      expect(_lines(device.sent)[1], '> MINING');
+      async.elapse(const Duration(milliseconds: 200));
+      expect(_lines(device.sent)[1], startsWith('Pad #13'));
+      x52.notice(['HUD OPACITY', '', ''], time: const Duration(seconds: 2));
+      async.elapse(const Duration(milliseconds: 1900));
+      expect(_line1(device.sent), 'HUD OPACITY');
+      async.elapse(const Duration(milliseconds: 200));
+      expect(_line1(device.sent), isNot('HUD OPACITY'));
+      x52.configure(enabled: false);
+      expect(async.pendingTimers, isEmpty);
+    });
+  });
 }

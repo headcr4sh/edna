@@ -53,6 +53,8 @@ const _inputX52BrightnessKey = 'input.x52Brightness';
 const _inputX52BacklightTimeoutKey = 'input.x52BacklightTimeout';
 const _inputX52MouseKey = 'input.x52Mouse';
 const _inputX52PinkieShiftKey = 'input.x52PinkieShift';
+const _inputX52ActivityWheelKey = 'input.x52ActivityWheel';
+const _inputX52OverlayWheelKey = 'input.x52OverlayWheel';
 const _inputX52ModeActionKey = 'input.x52ModeAction';
 const _razerChromaKey = 'hardware.razerChroma';
 const _razerChromaOffKey = 'hardware.razerChromaOff';
@@ -1355,6 +1357,30 @@ class EdnaAppSettings with ChangeNotifier {
     _save([
       _preferences.setBool(_x52Key(_inputX52PinkieShiftKey, mode), enabled),
     ]);
+  }
+
+  /// Whether the left wheel below the display of the X52 switches the
+  /// activity in [mode], see `X52Wheels`. Off until the player turns it on.
+  bool x52ActivityWheel(final X52Mode mode) =>
+      _x52Switch(_inputX52ActivityWheelKey, mode);
+
+  void setX52ActivityWheel(final X52Mode mode, final bool enabled) =>
+      _setX52Switch(_inputX52ActivityWheelKey, mode, enabled);
+
+  /// Whether the right wheel below the display of the X52 controls the
+  /// overlay in [mode], see `X52Wheels`. Off until the player turns it on.
+  bool x52OverlayWheel(final X52Mode mode) =>
+      _x52Switch(_inputX52OverlayWheelKey, mode);
+
+  void setX52OverlayWheel(final X52Mode mode, final bool enabled) =>
+      _setX52Switch(_inputX52OverlayWheelKey, mode, enabled);
+
+  bool _x52Switch(final String key, final X52Mode mode) =>
+      _isInitialized && (_preferences.getBool(_x52Key(key, mode)) ?? false);
+
+  void _setX52Switch(final String key, final X52Mode mode, final bool on) {
+    if (!_isInitialized || on == _x52Switch(key, mode)) return;
+    _save([_preferences.setBool(_x52Key(key, mode), on)]);
   }
 
   /// What turning the mode selector of the X52 to [mode] sets in the game,

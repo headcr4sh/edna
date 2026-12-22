@@ -27,7 +27,8 @@ const Size _pictureSize = Size(928, 1075);
 /// [x52Picture], in its pixels; on the [stick], else on the throttle. The
 /// colour of its [light], if it has one; else the backlight of the display
 /// (`mfd`), the ministick as a mouse (`ministick`) or the pinkie switch as
-/// Shift (`pinkie`), or what the mode selector sets in the game (`mode`).
+/// Shift (`pinkie`), what the mode selector sets in the game (`mode`), or
+/// the wheels below the display (`leftWheel`, `rightWheel`).
 /// The callouts of the throttle are on the left, those of the stick on the
 /// right, unless [onLeft] says otherwise.
 class X52Control {
@@ -69,6 +70,8 @@ class X52Control {
     'pinkie' => tr('Pinkie switch as Shift'),
     'mfd' => tr('Display'),
     'mode' => tr('Mode selector'),
+    'leftWheel' => tr('Left wheel: activity'),
+    'rightWheel' => tr('Right wheel: overlay'),
     _ => id,
   };
 }
@@ -91,6 +94,8 @@ const List<X52Control> x52Controls = [
   X52Control('ministick', Offset(322, 482), stick: false),
   X52Control('clutch', Offset(360, 520), stick: false, light: X52Light.clutch),
   X52Control('mfd', Offset(415, 795), stick: false),
+  X52Control('leftWheel', Offset(440, 905), stick: false),
+  X52Control('rightWheel', Offset(520, 862), stick: false),
   X52Control(
     'throttleLights',
     Offset(262, 800),
@@ -308,6 +313,7 @@ class _Callout extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final light = control.light;
+    final settings = EdnaAppSettings();
     final theme = Theme.of(context);
     return MouseRegion(
       onEnter: (_) => onEnter(),
@@ -349,7 +355,43 @@ class _Callout extends StatelessWidget {
               else if (control.id == 'ministick')
                 _MouseMode(mode: mode, onEnter: onEnter, onExit: onExit)
               else if (control.id == 'pinkie')
-                _PinkieShift(mode: mode, onEnter: onEnter, onExit: onExit)
+                _Switch(
+                  id: 'x52-pinkie-shift',
+                  value: settings.x52PinkieShift(mode),
+                  onChanged: (final on) => settings.setX52PinkieShift(mode, on),
+                  onEnter: onEnter,
+                  onExit: onExit,
+                  tooltip: tr(
+                    'Holds Shift for bindings with Shift in the game, and '
+                    'lights SHIFT on the display.',
+                  ),
+                )
+              else if (control.id == 'leftWheel')
+                _Switch(
+                  id: 'x52-activity-wheel',
+                  value: settings.x52ActivityWheel(mode),
+                  onChanged: (final on) =>
+                      settings.setX52ActivityWheel(mode, on),
+                  onEnter: onEnter,
+                  onExit: onExit,
+                  tooltip: tr(
+                    'Turn the wheel to switch the activity: down for the next, '
+                    'up for the one before. The display names the new one.',
+                  ),
+                )
+              else if (control.id == 'rightWheel')
+                _Switch(
+                  id: 'x52-overlay-wheel',
+                  value: settings.x52OverlayWheel(mode),
+                  onChanged: (final on) =>
+                      settings.setX52OverlayWheel(mode, on),
+                  onEnter: onEnter,
+                  onExit: onExit,
+                  tooltip: tr(
+                    'Click the wheel to show or hide the overlay; turn it to '
+                    'change the opacity of its background, from 30 to 90 %.',
+                  ),
+                )
               else if (control.id == 'mode')
                 _ModeAction(mode: mode, onEnter: onEnter, onExit: onExit)
               else if (light != null)
@@ -362,7 +404,7 @@ class _Callout extends StatelessWidget {
                         selected: c == colour,
                         onTap: () {
                           onEnter();
-                          EdnaAppSettings().setX52Colour(mode, light, c);
+                          settings.setX52Colour(mode, light, c);
                         },
                         // Working a colour with the keys lights its line.
                         onFocus: (final on) => on ? onEnter() : onExit(),
@@ -516,17 +558,23 @@ class _MouseMode extends StatelessWidget {
   );
 }
 
-/// Whether the pinkie switch holds Shift - on E.D.N.A.'s virtual keyboard,
-/// for bindings with Shift in the game - and lights SHIFT on the display.
-class _PinkieShift extends StatelessWidget {
-  const _PinkieShift({
-    required this.mode,
+/// A switch for what a control does, explained in its [tooltip].
+class _Switch extends StatelessWidget {
+  const _Switch({
+    required this.id,
+    required this.value,
+    required this.onChanged,
     required this.onEnter,
     required this.onExit,
+    required this.tooltip,
   });
 
-  final X52Mode mode;
+  /// The key of the toggle.
+  final String id;
+  final bool value;
+  final ValueChanged<bool> onChanged;
   final VoidCallback onEnter, onExit;
+  final String tooltip;
 
   @override
   Widget build(final BuildContext context) => SizedBox(
@@ -535,13 +583,16 @@ class _PinkieShift extends StatelessWidget {
       children: [
         Focus(
           onFocusChange: (final on) => on ? onEnter() : onExit(),
-          child: HudToggle(
-            key: const ValueKey('x52-pinkie-shift'),
-            value: EdnaAppSettings().x52PinkieShift(mode),
-            onChanged: (final value) {
-              onEnter();
-              EdnaAppSettings().setX52PinkieShift(mode, value);
-            },
+          child: Tooltip(
+            message: tooltip,
+            child: HudToggle(
+              key: ValueKey(id),
+              value: value,
+              onChanged: (final value) {
+                onEnter();
+                onChanged(value);
+              },
+            ),
           ),
         ),
       ],

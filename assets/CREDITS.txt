@@ -238,7 +238,7 @@
   author: CMDR Kayahr (diagram), Bernd Gollesch (LandingPad)
   license: E.D.N.A. diagram with game facts credited to their source
 - filename: (no file) lib/input/x52_display.dart, lib/input/x52_usb_native.dart (the display and lights of the X52, Preferences > Hardware)
-  source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines, of the clock and the date, of the SHIFT indicator, the LEDs and the brightness of the display - its udev rule, the names of the controls of the X52 Pro, the buttons of its mode selector and pinkie switch, its mouse buttons and the 4 bits of its ministick (docs/specs/x52pro_controller_map.md), and the idea of the ministick as a mouse, after libx52's daemon
+  source: libx52 (https://github.com/nirenjan/libx52): the protocol of the X52's display and lights - vendor request 0x91, the commands of the lines, of the clock and the date, of the SHIFT indicator, the LEDs and the brightness of the display - its udev rule, the names of the controls of the X52 Pro, the buttons of its mode selector, its pinkie switch and the wheels below its display, its mouse buttons and the 4 bits of its ministick (docs/specs/x52pro_controller_map.md), and the idea of the ministick as a mouse, after libx52's daemon
   author: Nirenjan Krishnan
   license: GPL-2.0; E.D.N.A. uses the protocol only, no code of libx52
 - filename: (no file) lib/input/x52_display.dart, lib/input/x52_mouse.dart (Preferences > Hardware)

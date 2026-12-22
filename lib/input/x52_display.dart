@@ -170,7 +170,8 @@ class X52Display extends ChangeNotifier {
 
   X52Device? _device;
   Timer? _retryTimer, _watchTimer, _messageTimer, _flashTimer, _clockTimer;
-  Timer? _tickTimer;
+  Timer? _tickTimer, _noticeTimer;
+  List<String>? _notice;
 
   /// The requests which last set the clock; `null` where unknown.
   List<(int, int)>? _clockBy;
@@ -224,6 +225,9 @@ class X52Display extends ChangeNotifier {
       _messageTimer?.cancel();
       _messageTimer = null;
       _message = null;
+      _noticeTimer?.cancel();
+      _noticeTimer = null;
+      _notice = null;
       for (var line = 1; line <= 3; line++) {
         _write(line, '');
       }
@@ -283,6 +287,23 @@ class X52Display extends ChangeNotifier {
     });
   }
 
+  /// Shows [lines] for [time] whatever else there is to show: the
+  /// answer to what the player just did on the stick.
+  void notice(
+    final List<String> lines, {
+    final Duration time = const Duration(seconds: 3),
+  }) {
+    if (_device == null) return;
+    _notice = lines;
+    _noticeTimer?.cancel();
+    _noticeTimer = Timer(time, () {
+      _noticeTimer = null;
+      _notice = null;
+      _update();
+    });
+    _update();
+  }
+
   void _update() {
     _holdShift(_enabled && _shift());
     if (_device == null) return;
@@ -324,9 +345,10 @@ class X52Display extends ChangeNotifier {
     }
   }
 
-  /// What the display shows, the first that applies: the jump, the
+  /// What the display shows, the first that applies: a [notice], the jump, the
   /// docking, a message, the station docked at, the system.
   List<String> _lines() {
+    if (_notice case final notice?) return notice;
     if (_jumpingTo() case final jump?) {
       return x52JumpLines(jump, now: _now());
     }

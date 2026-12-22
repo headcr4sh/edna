@@ -532,6 +532,24 @@ const Map<String, String> deSettings = {
       'Je Modus kann der Ministick den Mauszeiger bewegen und der Pinkie-Schalter die Umschalttaste halten, für Belegungen mit Umschalt im Spiel, und SHIFT im Display anzeigen.',
   'How the stick is driven: libx52 by Nirenjan Krishnan. Where the landing pads are: EDDI. How long docking is granted: the Elite Dangerous Wiki.':
       'Wie der Stick angesteuert wird: libx52 von Nirenjan Krishnan. Wo die Landeplätze liegen: EDDI. Wie lange das Andocken freigegeben ist: das Elite Dangerous Wiki.',
+  'Left wheel: activity':
+      'Linkes Rad: Aktivität',
+  'Right wheel: overlay':
+      'Rechtes Rad: Overlay',
+  'Wheels below the display':
+      'Räder unter dem Display',
+  'Holds Shift for bindings with Shift in the game, and lights SHIFT on the display.':
+      'Hält die Umschalttaste für Belegungen mit Umschalt im Spiel und zeigt SHIFT im Display an.',
+  'Turn the wheel to switch the activity: down for the next, up for the one before. The display names the new one.':
+      'Drehen am Rad wechselt die Aktivität: nach unten zur nächsten, nach oben zur vorherigen. Das Display nennt die neue.',
+  'Click the wheel to show or hide the overlay; turn it to change the opacity of its background, from 30 to 90 %.':
+      'Ein Klick auf das Rad zeigt oder verbirgt das Overlay; Drehen ändert die Deckkraft seines Hintergrunds, von 30 bis 90 %.',
+  'Per mode, the two wheels of the X52 Pro can control E.D.N.A.:':
+      'Je Modus können die beiden Räder des X52 Pro E.D.N.A. steuern:',
+  'Left wheel: turning it down switches to the next activity, up to the one before. Quick notches are counted and the activity changes once, half a second after the last; the display names it for 3 seconds. Its click stays with the stick, which switches between its clock and stopwatch.':
+      'Linkes Rad: Drehen nach unten wechselt zur nächsten Aktivität, nach oben zur vorherigen. Schnelle Rasten werden gezählt, und die Aktivität wechselt einmal, eine halbe Sekunde nach der letzten; das Display nennt sie 3 Sekunden lang. Der Klick bleibt dem Stick, der damit zwischen Uhr und Stoppuhr wechselt.',
+  'Right wheel: a click shows or hides the overlay. Turning it up makes the background of the overlay more opaque, down less, from 30 to 90 %; the display shows the new value for 2 seconds.':
+      'Rechtes Rad: Ein Klick zeigt oder verbirgt das Overlay. Drehen nach oben macht den Hintergrund des Overlays deckender, nach unten durchsichtiger, von 30 bis 90 %; das Display zeigt den neuen Wert 2 Sekunden lang.',
   'Pinkie switch as Shift': 'Pinkie-Schalter als Umschalttaste',
   'Mode {n}': 'Modus {n}',
   'selected on the stick': 'am Stick gewählt',
