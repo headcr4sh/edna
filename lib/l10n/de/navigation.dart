@@ -178,7 +178,6 @@ const Map<String, String> deNavigation = {
   'The current system is not known.': 'Das aktuelle System ist nicht bekannt.',
   'The jump range is not known.': 'Die Sprungreichweite ist nicht bekannt.',
   'Spansh found no route.': 'Spansh hat keine Route gefunden.',
-  'Suite': 'Suite',
   'Gallery': 'Galerie',
   'No photos found. Screenshots taken in the game show up here.':
       'Keine Fotos gefunden. Im Spiel aufgenommene Screenshots erscheinen hier.',

@@ -130,8 +130,8 @@ void main() {
     expect(find.text('Unfriendly'), findsOneWidget);
     expect(find.text('+96.5%'), findsOneWidget);
 
-    expect(find.text('Aisling Duval'), findsOneWidget);
-    expect(find.text('2d 3h 0m'), findsOneWidget);
+    // The pledge has a page of its own.
+    expect(find.text('Aisling Duval'), findsNothing);
     expect(find.text('Mobius Guard'), findsOneWidget);
     expect(find.text('Officer'), findsOneWidget);
     expect(find.text('PASSENGERS'), findsOneWidget);

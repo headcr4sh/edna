@@ -16,7 +16,7 @@ same data.
 - **Navigation:** the plotted route with fuel stars, a system map with body
   values, a galaxy map of where you are and have been, and bookmarks.
 - **Exploration:** a survey guide (honk, scan, map, sample) that shows what is still worth doing and flags [astronomical curiosities](doc/astronomical-curiosities.md) in the current system.
-- **Camera Suite** groups screenshots by day. Open the gallery from the screenshot notification, then right-click or long-press a photo to copy or delete it. Paired clients also offer the game's camera controls.
+- **Camera Suite** groups screenshots by day. Open the gallery from the screenshot notification, then right-click or long-press a photo to copy or delete it.
 - **Activities:** missions, mining, cargo selling prices, materials and the
   locker, bounty hunting grounds, Powerplay, colonisation, fleet carrier and
   crimes.

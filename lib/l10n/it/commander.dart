@@ -15,8 +15,6 @@ const Map<String, String> itCommander = {
   'Powerplay': 'Powerplay',
   'Power': 'Power',
   'Rank': 'Grado',
-  'Merits': 'Merit',
-  'Time pledged': 'Tempo di fedeltà',
   'Name': 'Nome',
   'ID': 'ID',
   'Engineers': 'Engineer',

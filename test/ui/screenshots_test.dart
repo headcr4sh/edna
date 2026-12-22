@@ -291,7 +291,7 @@ Widget _app(final String page) {
       actions: [
         IconButton(
           icon: const Icon(Icons.info_outline),
-          tooltip: tr('Status & information'),
+          tooltip: tr('Info'),
           onPressed: () {},
         ),
         IconButton(

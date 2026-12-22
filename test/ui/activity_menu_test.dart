@@ -33,6 +33,7 @@ void main() {
       'Exploration',
       'Mining',
       'Hunting',
+      'Powerplay',
     ]);
     await tester.tap(find.text('Mining'));
     await tester.pumpAndSettle();

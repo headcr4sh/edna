@@ -4,15 +4,10 @@ const Map<String, String> esNetwork = {
           'soon as it is back.':
       'Se ha perdido la conexión con el servidor. La vista se abrirá de '
       'nuevo en cuanto vuelva.',
-  'Elite Dangerous is not running. The view opens again as soon as '
-          'it is.':
-      'Elite Dangerous no se está ejecutando. La vista se abrirá de nuevo en '
-      'cuanto lo haga.',
   'The view is available again.': 'La vista vuelve a estar disponible.',
   'No connection to the server': 'Sin conexión con el servidor',
   'DEVELOPER BUILD': 'VERSIÓN DE DESARROLLO',
   'Not answering: {services}': 'No responden: {services}',
-  'See Status & information': 'Consulta Estado e información',
   'Frontier Companion API': 'Frontier Companion API',
   'Frontier login': 'Inicio de sesión de Frontier',
   'Elite Dangerous server status':
@@ -44,8 +39,6 @@ const Map<String, String> esNetwork = {
       'introduce allí el código.',
   'Valid for another {time} minutes.': 'Válido durante {time} minutos más.',
   'Or pair by address:': 'O empareja por dirección:',
-  'Or open in a browser and enter the code:':
-      'O ábrelo en un navegador e introduce el código:',
   'Cancel': 'Cancelar',
   'In network': 'En la red',
   'Not selected': 'No seleccionado',
@@ -162,7 +155,6 @@ const Map<String, String> esNetwork = {
   'Camera Suite': 'Cámara',
   'Comms': 'Comunicaciones',
   'Pilot Information': 'Información del piloto',
-  'Status & information': 'Estado e información',
   'Forget this pairing': 'Olvidar este emparejamiento',
   'This Browser': 'Este navegador',
   'How this browser is shown on the E.D.N.A. server.':
@@ -170,7 +162,6 @@ const Map<String, String> esNetwork = {
   'Asks for a pairing code again. The server lists this browser until it is unpaired there.':
       'Vuelve a pedir un código de emparejamiento. El servidor muestra este navegador hasta que se desempareje allí.',
   'Connecting to the server…': 'Conectando con el servidor…',
-  'Elite Dangerous is not running.': 'Elite Dangerous no se está ejecutando.',
   'Waiting for the server…': 'Esperando al servidor…',
   // Web client page served by the server.
   'E.D.N.A. server': 'Servidor de E.D.N.A.',
@@ -310,4 +301,10 @@ const Map<String, String> esNetwork = {
       'Los puertos {ports} están en uso por otros programas, probablemente otras instancias de E.D.N.A. que siguen abiertas. Cierra una y vuelve a iniciar E.D.N.A.',
   'The server cannot listen at port {port}: {error}':
       'El servidor no puede escuchar en el puerto {port}: {error}',
+  'About': 'Acerca de',
+  'Connections': 'Conexiones',
+  'Connect web browser': 'Conectar un navegador web',
+  'See Info > About': 'Consulta Info > Acerca de',
+  'Scan this QR code, or open the address in a browser on any device in this network, and enter the code there. The browser warns about the self-signed certificate: that is expected.':
+      'Escanea este código QR o abre la dirección en el navegador de cualquier dispositivo de esta red e introduce allí el código. El navegador avisa del certificado autofirmado: es lo esperado.',
 };

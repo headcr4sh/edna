@@ -3,7 +3,6 @@ const Map<String, String> itApp = {
   'Support {name} on {site}': 'Sostieni {name} su {site}',
   'the connection to the server is lost':
       'la connessione al server si è interrotta',
-  'Elite Dangerous is not running': 'Elite Dangerous non è in esecuzione',
   '{page} is not available: {reason}. It opens again as soon as it is.':
       '{page} non è disponibile: {reason}. Si riapre non appena lo sarà.',
   '{page} is available again.': '{page} è di nuovo disponibile.',
@@ -14,7 +13,6 @@ const Map<String, String> itApp = {
       'La vista torna da sola non appena la connessione è attiva.',
   'Elite Dangerous Navigation Assistant':
       'Elite Dangerous Navigation Assistant',
-  'Status & information': 'Stato e informazioni',
   'Fullscreen': 'Schermo intero',
   'Exit fullscreen': 'Esci da schermo intero',
   'Maximize content': 'Massimizza contenuto',
@@ -46,14 +44,11 @@ const Map<String, String> itApp = {
   'demand {count}': 'domanda {count}',
   'live': 'live',
   'Camera Suite': 'Camera Suite',
-  'Photo & Free Camera': 'Foto e telecamera libera',
   'Wing': 'Wing',
   '{count} wing mates': '{count} compagni di wing',
   'Pilot Information': 'Informazioni pilota',
   'Comms': 'Comms',
   'Galnet News': 'Notizie Galnet',
-  'Elite Dangerous is not running.': 'Elite Dangerous non è in esecuzione.',
-  'Status & Information': 'Stato e informazioni',
   '<unknown>': '<sconosciuto>',
   'Waiting for the login': "In attesa dell'accesso",
   'Failed: {reason}': 'Non riuscito: {reason}',
@@ -87,13 +82,6 @@ const Map<String, String> itApp = {
   'Journal': 'Journal',
   'Read by the server': 'Letto dal server',
   'Client': 'Client',
-  'Web app': 'Web app',
-  'Open it in a browser on any device in this network and enter the pairing '
-          'code. The browser warns about the self-signed certificate: that is '
-          'expected.':
-      'Aprila in un browser su qualsiasi dispositivo di questa rete e '
-      'inserisci il codice di abbinamento. Il browser avvisa del certificato '
-      'autofirmato: è normale.',
   'Connected': 'Connesso',
   'Connecting…': 'Connessione…',
   'Connection failed': 'Connessione non riuscita',

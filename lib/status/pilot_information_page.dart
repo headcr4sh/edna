@@ -190,25 +190,6 @@ class PilotDossierView extends StatelessWidget {
             ],
           ),
 
-        if (cmdr.powerplay case final pledge?)
-          EdnaTheme.buildPanel(
-            children: [
-              EdnaTheme.buildHeader(tr('Powerplay'), Icons.bolt),
-              _Facts(
-                key: const ValueKey('powerplay'),
-                facts: [
-                  (tr('Power'), pledge.power),
-                  if (pledge.rank != null)
-                    (tr('Rank'), formatNumber(pledge.rank!)),
-                  if (pledge.merits != null)
-                    (tr('Merits'), formatNumber(pledge.merits!)),
-                  if (pledge.timePledged != null)
-                    (tr('Time pledged'), formatDuration(pledge.timePledged!)),
-                ],
-              ),
-            ],
-          ),
-
         if (cmdr.squadron case final squadron?)
           EdnaTheme.buildPanel(
             children: [

@@ -5,10 +5,17 @@ import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverLinkState;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
 import 'package:edna/preferences.dart' show forgetPreferences;
+import 'package:edna/status/cargo_page.dart' show CargoPage;
+import 'package:edna/status/gallery_page.dart' show GalleryPage;
+import 'package:edna/status/locker_page.dart' show LockerPage;
+import 'package:edna/status/materials_page.dart' show MaterialsPage;
 import 'package:edna/status/missions_page.dart' show MissionsPage;
 import 'package:edna/status/pilot_information_page.dart'
     show PilotInformationPage;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/status/ship_controls_page.dart' show ShipControlsPage;
+import 'package:edna/status/ship_status_page.dart' show ShipStatusPage;
+import 'package:edna/status/wing_page.dart' show WingPage;
 import 'package:edna/web_client/web_app.dart' show WebShell;
 import 'package:edna/web_client/web_connection.dart' show WebClientConnection;
 import 'package:edna/widgets/hud_navigation.dart' show HudTabBar;
@@ -77,7 +84,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('pilot and missions are shown while the game is not running', (
+  testWidgets('every page is shown while the game is not running', (
     tester,
   ) async {
     mockPreferences({'app.mode': 'client', 'app.locale': 'en'});
@@ -92,13 +99,27 @@ void main() {
     for (final (page, shown) in [
       ('pilot_information', find.byType(PilotInformationPage)),
       ('missions', find.byType(MissionsPage)),
-      ('cargo', find.text('Elite Dangerous is not running.')),
+      ('ship_status', find.byType(ShipStatusPage)),
+      ('cargo', find.byType(CargoPage)),
+      ('materials', find.byType(MaterialsPage)),
+      ('locker', find.byType(LockerPage)),
+      ('wing', find.byType(WingPage)),
+      // Remembered from when there was such a page.
+      ('camera_suite', find.byType(GalleryPage)),
+      // Without states: there is no ship to tell of.
+      ('ship_controls', find.byType(ShipControlsPage)),
+      (
+        'ship_controls',
+        find.text('No active game session. Controls disabled.'),
+      ),
     ]) {
       pageRequest.value = page;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(shown, findsOneWidget, reason: page);
     }
+    expect(find.text('SHIP SYSTEMS ONLINE'), findsNothing);
+    expect(find.text('OFFLINE'), findsNothing);
     serverLinkState.value = null;
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 5));

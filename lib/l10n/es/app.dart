@@ -3,7 +3,6 @@ const Map<String, String> esApp = {
   'Support {name} on {site}': 'Apoyar a {name} en {site}',
   'the connection to the server is lost':
       'se ha perdido la conexión con el servidor',
-  'Elite Dangerous is not running': 'Elite Dangerous no se está ejecutando',
   '{page} is not available: {reason}. It opens again as soon as it '
           'is.':
       '{page} no está disponible: {reason}. Se abrirá de nuevo en cuanto lo '
@@ -16,7 +15,6 @@ const Map<String, String> esApp = {
       'La vista volverá por sí sola en cuanto haya conexión.',
   'Elite Dangerous Navigation Assistant':
       'Asistente de navegación de Elite Dangerous',
-  'Status & information': 'Estado e información',
   'Fullscreen': 'Pantalla completa',
   'Exit fullscreen': 'Salir de pantalla completa',
   'Maximize content': 'Maximizar contenido',
@@ -48,14 +46,11 @@ const Map<String, String> esApp = {
   'demand {count}': 'demanda {count}',
   'live': 'en directo',
   'Camera Suite': 'Cámara',
-  'Photo & Free Camera': 'Foto y cámara libre',
   'Wing': 'Ala',
   '{count} wing mates': '{count} compañeros de ala',
   'Pilot Information': 'Información del piloto',
   'Comms': 'Comunicaciones',
   'Galnet News': 'Noticias de Galnet',
-  'Elite Dangerous is not running.': 'Elite Dangerous no se está ejecutando.',
-  'Status & Information': 'Estado e información',
   '<unknown>': '<desconocido>',
   'Waiting for the login': 'Esperando el inicio de sesión',
   'Failed: {reason}': 'Error: {reason}',
@@ -92,13 +87,6 @@ const Map<String, String> esApp = {
   'Journal': 'Diario',
   'Read by the server': 'Lo lee el servidor',
   'Client': 'Cliente',
-  'Web app': 'Aplicación web',
-  'Open it in a browser on any device in this network and enter the '
-          'pairing code. The browser warns about the self-signed '
-          'certificate: that is expected.':
-      'Ábrela en un navegador en cualquier dispositivo de esta red e '
-      'introduce el código de emparejamiento. El navegador avisará del '
-      'certificado autofirmado: es lo esperado.',
   'Connected': 'Conectado',
   'Connecting…': 'Conectando…',
   'Connection failed': 'Error de conexión',

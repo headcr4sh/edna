@@ -181,7 +181,6 @@ const Map<String, String> esNavigation = {
   'The current system is not known.': 'No se conoce el sistema actual.',
   'The jump range is not known.': 'No se conoce el alcance de salto.',
   'Spansh found no route.': 'Spansh no ha encontrado ninguna ruta.',
-  'Suite': 'Cámara',
   'Gallery': 'Galería',
   'No photos found. Screenshots taken in the game show up here.':
       'No se han encontrado fotos. Aquí aparecen las capturas de pantalla '

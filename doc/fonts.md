@@ -37,7 +37,7 @@ licence next to it in `assets/fonts/`:
 | Sintony, Eduardo Rodríguez Tunni | itself | Text (`EdnaTheme.bodyFontFamily`) | `Sintony-Regular.ttf`, `Sintony-Bold.ttf`, `Sintony-OFL.txt` |
 | Share Tech Mono, Carrois Type Design | Telegrama | Numeric readouts (`EdnaTheme.numbers`) | `ShareTechMono-Regular.ttf`, `ShareTechMono-OFL.txt` |
 
-They are credited in `assets/CREDITS.txt` and under Status & information >
+They are credited in `assets/CREDITS.txt` and under Info >
 Third parties (`lib/help/third_party.dart`), where their licences are shown.
 
 ### How they were chosen

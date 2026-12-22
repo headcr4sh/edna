@@ -1,7 +1,7 @@
 # Authors of E.D.N.A. (MIT licence, see LICENSE)
 # - Benjamin P. Jung (CMDR headcr4sh), https://github.com/headcr4sh, Inara: https://inara.cz/elite/searchglobal/?search=headcr4sh
 # - Klaus Reimer (CMDR Kayahr), https://github.com/kayahr, Inara: https://inara.cz/elite/searchglobal/?search=Kayahr
-- filename: authors/headcr4sh.webp, authors/kayahr.webp (Status & information > Licenses > Authors)
+- filename: authors/headcr4sh.webp, authors/kayahr.webp (Info > Licenses > Authors)
   source: the authors' own avatars on Inara (https://inara.cz), uploaded there by the authors; converted to WebP by E.D.N.A.
   author: Benjamin P. Jung and Klaus Reimer; portraits of their commanders in Elite Dangerous
   license: used with the authors' permission; imagery of Elite Dangerous is the intellectual property of Frontier Developments plc, used under Frontier's media usage rules for non-commercial purposes
@@ -25,7 +25,7 @@
   source: https://edassets.org/#/wings (https://github.com/SpyTec/EDAssets, public/static/img/wings/wings-icon-01.svg ... 04.svg), rendered to PNG by E.D.N.A. on 2026-12-15 without the gauge below each ring
   author: CMDR SpyTec (Eric Gustavsson), fan-made after the wing icons of Elite Dangerous
   license: MIT (Copyright (c) 2015 Eric "SpyTec" Gustavsson, see licenses/EDAssets-MIT.txt). Imagery of Elite Dangerous is the intellectual property of Frontier Developments plc; EDAssets uses it with Frontier's permission for non-commercial purposes
-- filename: books/*.webp, books/books.json (Status & information > Books, see doc/books.md)
+- filename: books/*.webp, books/books.json (Info > Books, see doc/books.md)
   source: Open Library (https://openlibrary.org): the covers (https://covers.openlibrary.org/b/id/<id>-M.jpg, downloaded once) and the facts of the books; the source of each book is given in books.json; the covers of Elite: Reclamation, Elite: And Here the Wheel and Elite: Mostly Harmless from the store of their publisher, Fantastic Books Publishing (https://www.fantasticbooksstore.com), downloaded once and scaled down; all converted to WebP by E.D.N.A.
   author: the covers of Elite: Wanted (Gollancz), Elite: Docking is Difficult (Gollancz), Elite: Nemorensis (Gollancz), Elite: Reclamation, Elite: And Here the Wheel and Elite: Mostly Harmless (Fantastic Books Publishing) and Elite Dangerous: Premonition (Frontier Developments plc); descriptions written for E.D.N.A. from the publishers' blurbs
   license: the covers are the intellectual property of their publishers and of Frontier Developments plc, shown to identify the books, under Frontier's media usage rules for non-commercial purposes; Open Library's data is free to use

@@ -10,7 +10,8 @@ enum PilotActivity {
   trading(IcarusIcons.cargo),
   exploration(IcarusIcons.scan),
   mining(Icons.diamond_outlined),
-  hunting(Icons.gps_fixed);
+  hunting(Icons.gps_fixed),
+  powerplay(IcarusIcons.power);
 
   const PilotActivity(this.icon);
 
@@ -23,5 +24,6 @@ enum PilotActivity {
     exploration => tr('Exploration'),
     mining => tr('Mining'),
     hunting => tr('Hunting'),
+    powerplay => tr('Powerplay'),
   };
 }

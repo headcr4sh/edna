@@ -16,8 +16,6 @@ const Map<String, String> esCommander = {
   'Powerplay': 'Powerplay',
   'Power': 'Potencia',
   'Rank': 'Rango',
-  'Merits': 'Méritos',
-  'Time pledged': 'Tiempo de lealtad',
   'Name': 'Nombre',
   'ID': 'ID',
   'Engineers': 'Ingenieros',

@@ -675,7 +675,7 @@ class _SettingsPageState extends State<SettingsPage> {
               title: tr('Log size'),
               description: Text(
                 tr(
-                  'How large the log of the debug page (Status & Information) '
+                  'How large the log of the debug page (Info > Debug) '
                   'may grow on disk. Once it is close to full, the oldest '
                   'entries make room.',
                 ),

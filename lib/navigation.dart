@@ -102,7 +102,6 @@ String? pageTitle(final String page) => switch (page) {
   'codex' => tr('Codex'),
   'emergency' => tr('Emergency'),
   'survey' => tr('Exploration'),
-  'camera_suite' => tr('Camera Suite'),
   'gallery' => tr('Gallery'),
   'bookmarks' => tr('Bookmarks'),
   'carrier' => tr('Fleet Carrier'),
@@ -502,7 +501,7 @@ class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
                 tr('Not answering: {services}', {
                   'services': [for (final s in down) s.label].join(', '),
                 }),
-                tr('See Status & information'),
+                tr('See Info > About'),
               );
       },
     );

@@ -101,10 +101,23 @@ class PairedClientsList extends StatelessWidget {
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: FilledButton.icon(
-              icon: const Icon(Icons.qr_code_2),
-              label: Text(tr('Pair new device')),
-              onPressed: () => showPairingModeDialog(context),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.qr_code_2),
+                  label: Text(tr('Pair new device')),
+                  onPressed: () => showPairingModeDialog(context),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('connect-browser'),
+                  icon: const Icon(Icons.language),
+                  label: Text(tr('Connect web browser')),
+                  onPressed: () =>
+                      showPairingModeDialog(context, browser: true),
+                ),
+              ],
             ),
           ),
         ],
@@ -115,8 +128,12 @@ class PairedClientsList extends StatelessWidget {
 
 /// Puts the server into pairing mode and shows the QR code and the six digit
 /// code a client needs. Closes itself once a client got paired or the time ran
-/// out.
-Future<void> showPairingModeDialog(final BuildContext context) async {
+/// out. For a [browser] the QR code is the address of the web app, which asks
+/// for the code.
+Future<void> showPairingModeDialog(
+  final BuildContext context, {
+  final bool browser = false,
+}) async {
   final server = WebsocketServer();
   if (!server.isRunning) {
     await showDialog<void>(
@@ -144,15 +161,17 @@ Future<void> showPairingModeDialog(final BuildContext context) async {
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (final context) => _PairingModeDialog(server: server),
+    builder: (final context) =>
+        _PairingModeDialog(server: server, browser: browser),
   );
   server.stopPairing();
 }
 
 class _PairingModeDialog extends StatefulWidget {
-  const _PairingModeDialog({required this.server});
+  const _PairingModeDialog({required this.server, required this.browser});
 
   final WebsocketServer server;
+  final bool browser;
 
   @override
   State<_PairingModeDialog> createState() => _PairingModeDialogState();
@@ -178,8 +197,12 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
   /// The pairing mode ends with the first success, or after too many wrong
   /// codes, or when it timed out.
   void _onChange() {
-    if (widget.server.pairing.value == null && mounted) {
-      Navigator.of(context).maybePop();
+    if (widget.server.pairing.value == null &&
+        mounted &&
+        // Closed by the player, which ends the pairing mode as well: another
+        // pop would close the page below.
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
+      Navigator.of(context).pop();
     }
   }
 
@@ -209,82 +232,92 @@ class _PairingModeDialogState extends State<_PairingModeDialog> {
     final remaining = session.expiresAt.difference(DateTime.now());
     final seconds = remaining.inSeconds.clamp(0, 1 << 30);
     final code = session.code;
+    final browser = widget.browser;
+    final addresses = browser
+        ? widget.server.webAddresses
+        : [
+            for (final host in url.hosts)
+              host.contains(':') ? '[$host]:${url.port}' : '$host:${url.port}',
+          ];
     return AlertDialog(
-      title: Text(tr('Pair a new device')),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              tr(
-                'Scan this QR code with E.D.N.A. on the other device, or enter '
-                'the code there.',
+      title: Text(tr(browser ? 'Connect web browser' : 'Pair a new device')),
+      // As wide for a browser as for an app: the dialog would grow with its
+      // longest text.
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                browser
+                    ? tr(
+                        'Scan this QR code, or open the address in a browser on '
+                        'any device in this network, and enter the code there. '
+                        'The browser warns about the self-signed certificate: '
+                        'that is expected.',
+                      )
+                    : tr(
+                        'Scan this QR code with E.D.N.A. on the other device, or '
+                        'enter the code there.',
+                      ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(8),
-              // Not `QrImageView`: it is built on a `LayoutBuilder`, which an
-              // `AlertDialog` cannot ask for its intrinsic size.
-              child: SizedBox.square(
-                dimension: 220,
-                child: CustomPaint(
-                  painter: QrPainter(
-                    data: url.toString(),
-                    version: QrVersions.auto,
-                    eyeStyle: const QrEyeStyle(
-                      eyeShape: QrEyeShape.square,
-                      color: Colors.black,
-                    ),
-                    dataModuleStyle: const QrDataModuleStyle(
-                      dataModuleShape: QrDataModuleShape.square,
-                      color: Colors.black,
+              if (!browser || addresses.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(8),
+                  // Not `QrImageView`: it is built on a `LayoutBuilder`, which an
+                  // `AlertDialog` cannot ask for its intrinsic size.
+                  child: SizedBox.square(
+                    dimension: 220,
+                    child: CustomPaint(
+                      painter: QrPainter(
+                        data: browser
+                            ? addresses.firstOrNull ?? ''
+                            : url.toString(),
+                        version: QrVersions.auto,
+                        eyeStyle: const QrEyeStyle(
+                          eyeShape: QrEyeShape.square,
+                          color: Colors.black,
+                        ),
+                        dataModuleStyle: const QrDataModuleStyle(
+                          dataModuleShape: QrDataModuleShape.square,
+                          color: Colors.black,
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              ],
+              const SizedBox(height: 16),
+              SelectableText(
+                '${code.substring(0, 3)} ${code.substring(3)}',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  letterSpacing: 2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            SelectableText(
-              '${code.substring(0, 3)} ${code.substring(3)}',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                letterSpacing: 2,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            ...[
-              const SizedBox(height: 8),
-              Text(
-                tr('Valid for another {time} minutes.', {
-                  'time':
-                      '${seconds ~/ 60}:'
-                      '${(seconds % 60).toString().padLeft(2, '0')}',
-                }),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 8),
-              Text(tr('Or pair by address:')),
-              for (final host in url.hosts)
-                SelectableText(
-                  host.contains(':')
-                      ? '[$host]:${url.port}'
-                      : '$host:${url.port}',
+              ...[
+                const SizedBox(height: 8),
+                Text(
+                  tr('Valid for another {time} minutes.', {
+                    'time':
+                        '${seconds ~/ 60}:'
+                        '${(seconds % 60).toString().padLeft(2, '0')}',
+                  }),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-              const SizedBox(height: 8),
-              // Browsers need no app: the server delivers its web client, which
-              // asks for the same code.
-              Text(tr('Or open in a browser and enter the code:')),
-              for (final host in url.hosts)
-                SelectableText(
-                  host.contains(':')
-                      ? 'https://[$host]:${url.port}/'
-                      : 'https://$host:${url.port}/',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                const SizedBox(height: 8),
+                if (!browser) Text(tr('Or pair by address:')),
+                for (final address in addresses)
+                  SelectableText(
+                    address,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [

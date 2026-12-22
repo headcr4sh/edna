@@ -1,4 +1,4 @@
-# Books (Status & information > Books)
+# Books (Info > Books)
 
 The books are data, not code: `assets/books/books.json`, read by
 `lib/help/books.dart`. To add a book, add an entry there; a test checks

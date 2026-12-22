@@ -16,8 +16,8 @@ import 'package:edna/l10n/tr.dart';
 /// Interactive Ship Controls View matching Elite Dangerous cockpit HUD.
 ///
 /// Only clients have this page: they send the key presses to their server,
-/// see [EdnaActions.canTriggerFromUserInterface]. The app shows it only while
-/// the game runs, see `EdnaApp`.
+/// see [EdnaActions.canTriggerFromUserInterface]. Without a running
+/// game it shows the controls, but neither states nor telemetry.
 class ShipControlsPage extends StatefulWidget {
   const ShipControlsPage({super.key});
 
@@ -89,12 +89,14 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             _buildSystemStatusBanner(),
             const SizedBox(height: 16),
 
-            // Mode Banner (Combat Mode vs Analysis Mode)
-            _buildHudModeBanner(status),
-            const SizedBox(height: 16),
+            if (_running) ...[
+              // Mode Banner (Combat Mode vs Analysis Mode)
+              _buildHudModeBanner(status),
+              const SizedBox(height: 16),
 
-            // Grid of Controls
-            _buildTelemetryPanel(status),
+              // Grid of Controls
+              _buildTelemetryPanel(status),
+            ],
             _buildFlightControlsPanel(status),
             _buildDefensiveTacticalPanel(status),
             _buildFsdPanel(status),
@@ -104,10 +106,14 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     );
   }
 
+  bool get _running => _sessionStorage.isGameRunning;
+
   Widget _buildSystemStatusBanner() {
     final bannerColor = EdnaTheme.orange;
     final unavailable = _actions.unavailableReason;
-    final details = unavailable != null
+    final details = !_running
+        ? tr('No active game session. Controls disabled.')
+        : unavailable != null
         ? tr('Controls unavailable: {reason}', {'reason': unavailable})
         : tr('Live journal stream active. Controls connected.');
     return Container(
@@ -124,15 +130,16 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr('SHIP SYSTEMS ONLINE'),
-                  style: TextStyle(
-                    color: bannerColor,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1,
-                    fontSize: EdnaTheme.fontBody,
+                if (_running)
+                  Text(
+                    tr('SHIP SYSTEMS ONLINE'),
+                    style: TextStyle(
+                      color: bannerColor,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                      fontSize: EdnaTheme.fontBody,
+                    ),
                   ),
-                ),
                 Text(
                   details,
                   style: TextStyle(
@@ -442,7 +449,11 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
     String? onText,
     String? offText,
   }) {
-    final state = isActive
+    // What the status file says without a game is no state of the ship.
+    isActive = isActive && _running;
+    final state = !_running
+        ? '–'
+        : isActive
         ? onText ?? tr('DEPLOYED')
         : offText ?? tr('RETRACTED');
     final blocked = action == null
@@ -450,6 +461,7 @@ class _ShipControlsPageState extends State<ShipControlsPage> {
         : shipControlBlockedReason(action, _playerJournal.status);
     final canTrigger =
         action != null &&
+        _running &&
         blocked == null &&
         _actions.canTriggerFromUserInterface &&
         _actions.isActionAvailable(action);

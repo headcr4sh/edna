@@ -14,8 +14,7 @@ import 'package:edna/wing/wing_model.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The wing the player is in: who flies with them, what EDSM knows about
-/// them, and what was said. Only reachable while in a wing, see
-/// `_EdnaAppState._effectivePage`.
+/// them, and what was said. Says so while there is none.
 class WingPage extends StatelessWidget {
   const WingPage({super.key});
 

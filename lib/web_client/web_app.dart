@@ -5,7 +5,6 @@ import 'package:edna/window/fullscreen.dart' show FullscreenKey;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/bounty_hunting_page.dart';
 import 'package:edna/status/cargo_page.dart';
 import 'package:edna/status/bookmarks_page.dart';
@@ -274,15 +273,6 @@ class _Page {
 /// and the codex only links to the wiki.
 const _withoutServer = {'emergency', 'codex'};
 
-const _needsGame = {
-  'ship_controls',
-  'ship_status',
-  'srv',
-  'on_foot',
-  'camera_suite',
-  'wing',
-};
-
 class _WebShellState extends State<WebShell> {
   late String _selected;
 
@@ -293,8 +283,7 @@ class _WebShellState extends State<WebShell> {
 
   bool _viewable(final String page) =>
       _withoutServer.contains(page) ||
-      widget.connection.state == WebLinkState.connected &&
-          (SessionStorage().isGameRunning || !_needsGame.contains(page));
+      widget.connection.state == WebLinkState.connected;
 
   /// Tells the visitor when the page they are on is gone and when it is back.
   /// The page stays selected, so it comes back by itself; going to another
@@ -310,13 +299,9 @@ class _WebShellState extends State<WebShell> {
         ..showSnackBar(
           SnackBar(
             content: Text(
-              widget.connection.state != WebLinkState.connected
-                  ? tr(
-                      'The connection to the server is lost. The view opens again as soon as it is back.',
-                    )
-                  : tr(
-                      'Elite Dangerous is not running. The view opens again as soon as it is.',
-                    ),
+              tr(
+                'The connection to the server is lost. The view opens again as soon as it is back.',
+              ),
             ),
           ),
         );
@@ -361,12 +346,15 @@ class _WebShellState extends State<WebShell> {
     super.dispose();
   }
 
+  /// Where the player is, unknown while no game runs.
+  PlayerLocation get _location => SessionStorage().isGameRunning
+      ? PlayerJournal().status.location
+      : PlayerLocation.unknown;
+
   /// The page for [id]: where the player is decides what the controls page
   /// of the vehicle section shows.
   _Page _page(final String id) {
-    final effective = id == 'ship_controls'
-        ? vehiclePageFor(PlayerJournal().status.location)
-        : id;
+    final effective = id == 'ship_controls' ? vehiclePageFor(_location) : id;
     return switch (effective) {
       'on_foot' => _Page(
         id,
@@ -520,12 +508,6 @@ class _WebShellState extends State<WebShell> {
         Icons.gps_fixed,
         () => const BountyHuntingPage(),
       ),
-      'camera_suite' => _Page(
-        id,
-        tr('Camera Suite'),
-        Icons.photo_camera,
-        () => const CameraSuitePage(),
-      ),
       'wing' => _Page(id, tr('Wing'), Icons.groups, () => const WingPage()),
       'pilot_information' => _Page(
         id,
@@ -585,14 +567,8 @@ class _WebShellState extends State<WebShell> {
     ]),
     builder: (final context, _) {
       final page = _page(_selected);
-      final location = SessionStorage().isGameRunning
-          ? PlayerJournal().status.location
-          : PlayerLocation.unknown;
+      final location = _location;
       final connected = widget.connection.state == WebLinkState.connected;
-      final running = SessionStorage().isGameRunning;
-      // The page of the visitor needs the game, and the game does not run: say
-      // so, as the app does, instead of showing another page.
-      final gone = !running && _needsGame.contains(_selected);
       return AdaptiveShell(
         pageKey: page.id,
         title: EdnaAppBarTitle(page: page.id),
@@ -600,13 +576,15 @@ class _WebShellState extends State<WebShell> {
           IconButton(
             key: const ValueKey('info-button'),
             icon: const Icon(Icons.info_outline),
-            tooltip: tr('Status & information'),
+            tooltip: tr('Info'),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (_) => InfoScreen(
-                  connectionLine: () =>
-                      widget.connection.message ?? tr('Connected'),
+                  connection: () => (
+                    text: widget.connection.message ?? tr('Connected'),
+                    up: widget.connection.state == WebLinkState.connected,
+                  ),
                 ),
               ),
             ),
@@ -647,8 +625,8 @@ class _WebShellState extends State<WebShell> {
                 actions: const [SizedBox.shrink()],
               ),
             Expanded(
-              child: (!connected && !_withoutServer.contains(_selected)) || gone
-                  ? _NotRunning(connected: connected)
+              child: !connected && !_withoutServer.contains(_selected)
+                  ? const _Waiting()
                   : page.build(),
             ),
           ],
@@ -658,10 +636,8 @@ class _WebShellState extends State<WebShell> {
   );
 }
 
-class _NotRunning extends StatelessWidget {
-  const _NotRunning({required this.connected});
-
-  final bool connected;
+class _Waiting extends StatelessWidget {
+  const _Waiting();
 
   @override
   Widget build(final BuildContext context) => Center(
@@ -669,16 +645,12 @@ class _NotRunning extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          connected ? Icons.power_settings_new : Icons.sync,
+          Icons.sync,
           size: 48,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         const SizedBox(height: 16),
-        Text(
-          connected
-              ? tr('Elite Dangerous is not running.')
-              : tr('Waiting for the server…'),
-        ),
+        Text(tr('Waiting for the server…')),
       ],
     ),
   );

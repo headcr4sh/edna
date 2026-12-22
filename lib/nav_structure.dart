@@ -8,9 +8,9 @@ import 'package:material_ui/material_ui.dart';
 /// The top level of the navigation: what the side navigation lists. Every
 /// section has pages of its own, which the bottom navigation bar lists.
 ///
-/// Camera and ship controls are only offered on clients, see
+/// Ship controls are only offered on clients, see
 /// [isClientControl]. Pages that are temporarily
-/// unavailable (the game is not running, the server is out of reach) say so.
+/// unavailable (the server is out of reach) say so.
 enum NavSection {
   cmdr,
   vehicle,
@@ -86,7 +86,6 @@ const Map<NavSection, List<NavItem>> navItems = {
   ],
   NavSection.camera: [
     NavItem('gallery', Icons.photo_library_outlined, 'Gallery'),
-    NavItem('camera_suite', Icons.photo_camera, 'Suite'),
   ],
   NavSection.news: [
     NavItem('galnet_news', Icons.newspaper, 'Galnet'),
@@ -114,18 +113,18 @@ String navPageId(final String page) => switch (page) {
   'srv' || 'on_foot' => 'ship_controls',
   'carrier_services' => 'carrier',
   'carrier_jumps' => 'carrier_history',
+  // Remembered from when clients could control the camera.
+  'camera_suite' => 'gallery',
   // The earnings, vouchers and fines are part of the pilot dossier.
   'earnings' || 'crime' => 'pilot_information',
   _ => page,
 };
 
-/// Whether [item] controls the game, which only clients do: the camera suite
-/// and, in a ship, the ship controls. The pages of an SRV and of being on foot
+/// Whether [item] controls the game, which only clients do: in a ship, the
+/// ship controls. The pages of an SRV and of being on foot
 /// only show the state.
 bool isClientControl(final NavItem item, final PlayerLocation location) =>
-    item.page == 'camera_suite' ||
-    (item.page == 'ship_controls' &&
-        vehiclePageFor(location) == 'ship_controls');
+    item.page == 'ship_controls' && vehiclePageFor(location) == 'ship_controls';
 
 /// The control page of where the player is.
 String vehiclePageFor(final PlayerLocation location) => switch (location) {
@@ -184,7 +183,7 @@ String sectionSubtitle(final NavSection s, final PlayerLocation location) =>
       NavSection.colonies => tr('Construction Sites & Supplies'),
       NavSection.nav => tr('Galaxy, System, Route & Bookmarks'),
       NavSection.comms => tr('Messages & Feed'),
-      NavSection.camera => tr('Photo & Free Camera'),
+      NavSection.camera => tr('Gallery'),
       NavSection.news => tr('Galnet & Frontier News'),
       NavSection.codex => tr('Ships, Engineers & the Wiki'),
       NavSection.emergency => tr('Fuel Rats & Hull Seals'),
@@ -250,7 +249,6 @@ class EdnaSectionNavigation extends StatelessWidget {
             subtitle: showClientControls
                 ? sectionSubtitle(section, location)
                 : switch (section) {
-                    NavSection.camera => tr('Gallery'),
                     NavSection.vehicle
                         when vehiclePageFor(location) == 'ship_controls' =>
                       tr('Status, Cargo & Materials'),

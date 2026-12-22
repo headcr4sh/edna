@@ -1,5 +1,5 @@
 {
-  "about": "The books of the Books section (Status & information), oldest first. Facts and covers from Open Library (openlibrary.org), covers Open Library lacks from the publisher's own store; descriptions written for E.D.N.A. from the publishers' blurbs. Texts are given per language, 'en' is required. 'published' is an ISO 8601 date as precise as known (2014, 2014-05 or 2017-08-18); 'language' is the language of the title, for sorting. 'asin' is the Amazon item id (for printed books the ISBN-10); the app links to it in the Amazon store of the device's region, always as a plain link. See doc/books.md.",
+  "about": "The books of the Books section (Info), oldest first. Facts and covers from Open Library (openlibrary.org), covers Open Library lacks from the publisher's own store; descriptions written for E.D.N.A. from the publishers' blurbs. Texts are given per language, 'en' is required. 'published' is an ISO 8601 date as precise as known (2014, 2014-05 or 2017-08-18); 'language' is the language of the title, for sorting. 'asin' is the Amazon item id (for printed books the ISBN-10); the app links to it in the Amazon store of the device's region, always as a plain link. See doc/books.md.",
   "books": [
     {
       "title": "Elite: Wanted",

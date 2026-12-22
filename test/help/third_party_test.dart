@@ -13,18 +13,18 @@ import '../mock_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('the status screen opens on the status; the bar leads to the '
+  testWidgets('the info screen opens on About; the bar leads to the '
       'licences, E.D.N.A.\'s own first', (tester) async {
     mockPreferences(<String, Object>{});
     await tester.runAsync(() => EdnaAppSettings().initialize());
     await tester.pumpWidget(const MaterialApp(home: InfoScreen()));
-    expect(find.text('STATUS & INFORMATION'), findsOneWidget);
+    expect(find.text('ABOUT'), findsWidgets);
     final bar = tester.widget<HudTabBar>(
       find.byKey(const ValueKey('info-nav')),
     );
     expect(bar.selected, 0);
     expect(bar.tabs.map((t) => t.label), [
-      'Status',
+      'About',
       'Licenses',
       'Links',
       'Books',

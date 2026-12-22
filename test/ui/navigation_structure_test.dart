@@ -60,46 +60,17 @@ void main() {
     expect(memory.pageFor(NavSection.vehicle), 'ship_controls');
   });
 
-  testWidgets('camera opens Gallery first and offers Suite only on clients', (
-    tester,
-  ) async {
-    final memory = SectionMemory();
-    expect(memory.pageFor(NavSection.camera), 'gallery');
-    await tester.pumpWidget(
-      host('gallery', PlayerLocation.ship, memory.remember),
-    );
-    final gallery = find.byKey(const ValueKey('nav-gallery'));
-    final suite = find.byKey(const ValueKey('nav-camera_suite'));
-    expect(tester.getCenter(gallery).dx, lessThan(tester.getCenter(suite).dx));
-    await tester.tap(suite);
-    expect(memory.pageFor(NavSection.camera), 'camera_suite');
-
-    for (final page in ['gallery', 'camera_suite']) {
-      expect(
-        subNavigationBar(
-          currentPage: page,
-          showClientControls: false,
-          location: PlayerLocation.ship,
-          onPage: memory.remember,
-        ),
-        isNull,
-      );
-    }
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: EdnaSectionNavigation(
-            currentPage: 'gallery',
-            showClientControls: false,
-            location: PlayerLocation.ship,
-            header: const SizedBox(),
-            onSection: (_) {},
-          ),
-        ),
+  test('camera has the gallery only', () {
+    expect(SectionMemory().pageFor(NavSection.camera), 'gallery');
+    expect(navPageId('camera_suite'), 'gallery');
+    expect(
+      subNavigationBar(
+        currentPage: 'gallery',
+        location: PlayerLocation.ship,
+        onPage: (_) {},
       ),
+      isNull,
     );
-    expect(find.text('Gallery'), findsOneWidget);
-    expect(find.text('Photo & Free Camera'), findsNothing);
   });
 
   testWidgets('Carrier keeps its menu position while disabled', (tester) async {

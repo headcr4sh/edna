@@ -29,34 +29,23 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:edna/edsm/edsm_journal_upload.dart';
 import 'package:edna/eddn/eddn_upload.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:qr_flutter/qr_flutter.dart'
-    show
-        QrPainter,
-        QrVersions,
-        QrEyeStyle,
-        QrEyeShape,
-        QrDataModuleStyle,
-        QrDataModuleShape;
+
+/// What to say about the link to the server, and whether it is up.
+typedef ServerLink = ({String text, bool up});
 
 /// [InfoPage] as a screen of its own, opened like the preferences are.
 ///
-/// A bottom navigation bar switches between the status (the default), the
+/// A bottom navigation bar switches between what E.D.N.A. is and is connected to (the default), the
 /// licences - E.D.N.A.'s own and those of what it is built from (see
 /// [LicensesView]) -, the links to the ecosystem around it (see [LinksView]),
 /// books of the galaxy (see [BooksView]) and what helps debugging (see
 /// [DebugView]).
 class InfoScreen extends StatefulWidget {
-  const InfoScreen({
-    super.key,
-    this.connectionLine,
-    this.webAddresses,
-    this.initialTab = 0,
-  });
+  const InfoScreen({super.key, this.connection, this.initialTab = 0});
 
-  final String Function()? connectionLine;
-  final List<String> Function()? webAddresses;
+  final ServerLink Function()? connection;
 
-  /// 0 for the status, 1 for the licences, 2 for the links, 3 for the books,
+  /// 0 for about E.D.N.A., 1 for the licences, 2 for the links, 3 for the books,
   /// 4 for debugging.
   final int initialTab;
 
@@ -77,7 +66,7 @@ class _InfoScreenState extends State<InfoScreen> {
             2 => tr('Links'),
             3 => tr('Books'),
             4 => tr('Debug'),
-            _ => tr('Status & Information'),
+            _ => tr('About'),
           }.toUpperCase(),
         ),
       ),
@@ -86,8 +75,7 @@ class _InfoScreenState extends State<InfoScreen> {
       index: _tab,
       children: [
         InfoPage(
-          connectionLine: widget.connectionLine,
-          webAddresses: widget.webAddresses,
+          connection: widget.connection,
           onShowLinks: () => setState(() => _tab = 2),
         ),
         const LicensesView(),
@@ -102,9 +90,9 @@ class _InfoScreenState extends State<InfoScreen> {
       onSelected: (final i) => setState(() => _tab = i),
       tabs: [
         HudTab(
-          key: const ValueKey('info-tab-status'),
+          key: const ValueKey('info-tab-about'),
           icon: Icons.info_outline,
-          label: tr('Status'),
+          label: tr('About'),
         ),
         HudTab(
           key: const ValueKey('info-tab-licenses'),
@@ -131,25 +119,17 @@ class _InfoScreenState extends State<InfoScreen> {
   );
 }
 
-/// Read-only facts on one page: the Elite Dangerous servers, the Frontier
-/// login, the game and this app. Logging in and out is done in the
+/// Read-only facts on one page: this app, and in one section all it is
+/// connected to - its server, those of the game, the Frontier login, the game. Logging in and out is done in the
 /// preferences.
 class InfoPage extends StatelessWidget {
-  const InfoPage({
-    super.key,
-    this.connectionLine,
-    this.webAddresses,
-    this.onShowLinks,
-  });
+  const InfoPage({super.key, this.connection, this.onShowLinks});
 
   /// Shows the links to the ecosystem, see [EdnaMission].
   final VoidCallback? onShowLinks;
 
-  /// The addresses of the web app of this server, for server instances.
-  final List<String> Function()? webAddresses;
-
-  /// What to say about the link to the server, for instances which have one.
-  final String Function()? connectionLine;
+  /// The link to the server, for instances which have one.
+  final ServerLink Function()? connection;
 
   @override
   Widget build(final BuildContext context) {
@@ -227,11 +207,6 @@ class InfoPage extends StatelessWidget {
                   rows: [
                     (tr('Version'), ednaVersionDisplay),
                     (tr('Mode'), _modeName(mode)),
-                    if (connectionLine != null)
-                      (tr('Server'), connectionLine!())
-                    else if (mode == EdnaAppMode.client &&
-                        serverLinkState.value != null)
-                      (tr('Server'), describeServerLink()),
                     if (_formatLine(session.gameVersion.value) case final line?)
                       (tr('Journal format'), line),
                     if (mode == EdnaAppMode.client)
@@ -246,121 +221,155 @@ class InfoPage extends StatelessWidget {
                 ),
                 EdnaMission(onShowLinks: onShowLinks),
                 const EdnaFeedback(),
-                _InfoCard(
-                  icon: serverIcon,
-                  title: tr('Elite Dangerous servers'),
-                  badge: _Badge(tr(status.status ?? 'Unknown'), serverColor),
-                  rows: [
-                    if (status.hasMessage) (tr('Message'), status.message),
-                    if (status.lastRefreshed != null)
-                      (tr('Checked'), _time(status.lastRefreshed!)),
-                    for (final e in frontierTroubles.entries)
-                      (e.key.label, _trouble(e.value)),
-                    if (!frontierTroubles.containsKey(ExternalService.capi) &&
-                        session.capi?.status == CapiStatus.ok)
-                      (ExternalService.capi.label, tr('Answers')),
-                  ],
-                  footnote: frontierTroubles.isEmpty
-                      ? null
-                      : tr(
-                          'While a service of Frontier does not answer, what '
-                          'E.D.N.A. gets from it - the fleet, the fleet '
-                          'carrier, markets, Galnet - is missing or out of '
-                          'date. That is not a fault of E.D.N.A.',
+                Card(
+                  key: const ValueKey('info-connections'),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        EdnaHeading(
+                          tr('Connections'),
+                          icon: Icons.lan_outlined,
                         ),
+                        if (connection?.call() case final link?)
+                          _Connection(
+                            icon: Icons.dns_outlined,
+                            title: tr('E.D.N.A. server'),
+                            badge: _Badge(
+                              link.text,
+                              link.up ? EdnaTheme.ok : EdnaTheme.warn,
+                            ),
+                          ),
+                        _Connection(
+                          icon: serverIcon,
+                          title: tr('Elite Dangerous servers'),
+                          badge: _Badge(
+                            tr(status.status ?? 'Unknown'),
+                            serverColor,
+                          ),
+                          rows: [
+                            if (status.hasMessage)
+                              (tr('Message'), status.message),
+                            if (status.lastRefreshed != null)
+                              (tr('Checked'), _time(status.lastRefreshed!)),
+                            for (final e in frontierTroubles.entries)
+                              (e.key.label, _trouble(e.value)),
+                            if (!frontierTroubles.containsKey(
+                                  ExternalService.capi,
+                                ) &&
+                                session.capi?.status == CapiStatus.ok)
+                              (ExternalService.capi.label, tr('Answers')),
+                          ],
+                          footnote: frontierTroubles.isEmpty
+                              ? null
+                              : tr(
+                                  'While a service of Frontier does not answer, what '
+                                  'E.D.N.A. gets from it - the fleet, the fleet '
+                                  'carrier, markets, Galnet - is missing or out of '
+                                  'date. That is not a fault of E.D.N.A.',
+                                ),
+                        ),
+                        if (otherTroubles.isNotEmpty)
+                          _Connection(
+                            key: const ValueKey('info-service-troubles'),
+                            icon: Icons.cloud_off_outlined,
+                            title: tr('Community services'),
+                            badge: _Badge(
+                              tr('{n} not answering', {
+                                'n': '${otherTroubles.length}',
+                              }),
+                              EdnaTheme.warn,
+                            ),
+                            rows: [
+                              for (final e in otherTroubles.entries)
+                                (e.key.label, _trouble(e.value)),
+                            ],
+                            footnote: tr(
+                              'What E.D.N.A. gets from these services is missing or '
+                              'out of date until they answer again. That is not a '
+                              'fault of E.D.N.A.',
+                            ),
+                          ),
+                        _Connection(
+                          icon: Icons.account_circle_outlined,
+                          title: tr('Frontier account'),
+                          badge: _Badge(loginText, loginColor),
+                          // Only a server instance logs in and out, see the preferences.
+                          footnote: mode == EdnaAppMode.server
+                              ? tr('Log in and out in the preferences.')
+                              : null,
+                        ),
+                        _Connection(
+                          icon: Icons.sports_esports_outlined,
+                          title: tr('Game'),
+                          badge: _Badge(
+                            running ? tr('Running') : tr('Not running'),
+                            running ? EdnaTheme.ok : Colors.grey,
+                          ),
+                          rows: [
+                            if (running)
+                              (
+                                tr('Version'),
+                                session.gameVersion.value ?? tr('Unknown'),
+                              ),
+                            if (session.commander != null)
+                              (tr('Commander'), session.commander!.name),
+                            if (running && session.location?.starsystem != null)
+                              (tr('System'), session.location!.starsystem!),
+                          ],
+                        ),
+                        if (_edsmStatus() case final upload?)
+                          _Connection(
+                            icon: Icons.route_outlined,
+                            title: tr('EDSM travel log'),
+                            badge: upload.enabled
+                                ? _Badge(
+                                    _edsmResultText(upload.result),
+                                    _edsmResultColor(upload.result),
+                                  )
+                                : _Badge(tr('Off'), Colors.grey),
+                            rows: [
+                              if (upload.enabled)
+                                (tr('Waiting'), '${upload.queued}'),
+                              if (upload.enabled)
+                                (tr('Sent'), '${upload.sent}'),
+                              if (upload.at != null)
+                                (tr('Last try'), _time(upload.at!)),
+                            ],
+                            footnote: tr(
+                              'Switch it on and off in the preferences of the server.',
+                            ),
+                          ),
+                        if (_eddnStatus() case final upload?)
+                          _Connection(
+                            icon: Icons.hub_outlined,
+                            title: 'EDDN',
+                            badge: upload.enabled
+                                ? _Badge(
+                                    _eddnResultText(upload.result),
+                                    _eddnResultColor(upload.result),
+                                  )
+                                : _Badge(tr('Off'), Colors.grey),
+                            rows: [
+                              if (upload.enabled)
+                                (tr('Waiting'), '${upload.queued}'),
+                              if (upload.enabled)
+                                (tr('Sent'), '${upload.sent}'),
+                              if (upload.refused > 0)
+                                (tr('Refused'), '${upload.refused}'),
+                              if (upload.at != null)
+                                (tr('Last try'), _time(upload.at!)),
+                            ],
+                            footnote: tr(
+                              'Switch it on and off in the preferences of the server.',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-                if (otherTroubles.isNotEmpty)
-                  _InfoCard(
-                    key: const ValueKey('info-service-troubles'),
-                    icon: Icons.cloud_off_outlined,
-                    title: tr('Community services'),
-                    badge: _Badge(
-                      tr('{n} not answering', {'n': '${otherTroubles.length}'}),
-                      EdnaTheme.warn,
-                    ),
-                    rows: [
-                      for (final e in otherTroubles.entries)
-                        (e.key.label, _trouble(e.value)),
-                    ],
-                    footnote: tr(
-                      'What E.D.N.A. gets from these services is missing or '
-                      'out of date until they answer again. That is not a '
-                      'fault of E.D.N.A.',
-                    ),
-                  ),
-                _InfoCard(
-                  icon: Icons.account_circle_outlined,
-                  title: tr('Frontier account'),
-                  badge: _Badge(loginText, loginColor),
-                  // Only a server instance logs in and out, see the preferences.
-                  footnote: mode == EdnaAppMode.server
-                      ? tr('Log in and out in the preferences.')
-                      : null,
-                ),
-                _InfoCard(
-                  icon: Icons.sports_esports_outlined,
-                  title: tr('Game'),
-                  badge: _Badge(
-                    running ? tr('Running') : tr('Not running'),
-                    running ? EdnaTheme.ok : Colors.grey,
-                  ),
-                  rows: [
-                    if (running)
-                      (
-                        tr('Version'),
-                        session.gameVersion.value ?? tr('Unknown'),
-                      ),
-                    if (session.commander != null)
-                      (tr('Commander'), session.commander!.name),
-                    if (running && session.location?.starsystem != null)
-                      (tr('System'), session.location!.starsystem!),
-                  ],
-                ),
-                if (_edsmStatus() case final upload?)
-                  _InfoCard(
-                    icon: Icons.route_outlined,
-                    title: tr('EDSM travel log'),
-                    badge: upload.enabled
-                        ? _Badge(
-                            _edsmResultText(upload.result),
-                            _edsmResultColor(upload.result),
-                          )
-                        : _Badge(tr('Off'), Colors.grey),
-                    rows: [
-                      if (upload.enabled) (tr('Waiting'), '${upload.queued}'),
-                      if (upload.enabled) (tr('Sent'), '${upload.sent}'),
-                      if (upload.at != null)
-                        (tr('Last try'), _time(upload.at!)),
-                    ],
-                    footnote: tr(
-                      'Switch it on and off in the preferences of the server.',
-                    ),
-                  ),
-                if (_eddnStatus() case final upload?)
-                  _InfoCard(
-                    icon: Icons.hub_outlined,
-                    title: 'EDDN',
-                    badge: upload.enabled
-                        ? _Badge(
-                            _eddnResultText(upload.result),
-                            _eddnResultColor(upload.result),
-                          )
-                        : _Badge(tr('Off'), Colors.grey),
-                    rows: [
-                      if (upload.enabled) (tr('Waiting'), '${upload.queued}'),
-                      if (upload.enabled) (tr('Sent'), '${upload.sent}'),
-                      if (upload.refused > 0)
-                        (tr('Refused'), '${upload.refused}'),
-                      if (upload.at != null)
-                        (tr('Last try'), _time(upload.at!)),
-                    ],
-                    footnote: tr(
-                      'Switch it on and off in the preferences of the server.',
-                    ),
-                  ),
-                if (webAddresses?.call() case final addresses?
-                    when addresses.isNotEmpty)
-                  _WebAppCard(addresses),
               ],
             ),
           ),
@@ -400,12 +409,9 @@ class InfoPage extends StatelessWidget {
 
 class _InfoCard extends StatelessWidget {
   const _InfoCard({
-    super.key,
     required this.icon,
     required this.title,
-    this.badge,
     this.rows = const [],
-    this.footnote,
     this.leading,
   });
 
@@ -414,9 +420,7 @@ class _InfoCard extends StatelessWidget {
 
   /// Shown left of the rest, such as a logo.
   final Widget? leading;
-  final Widget? badge;
   final List<(String, String)> rows;
-  final String? footnote;
 
   @override
   Widget build(final BuildContext context) {
@@ -457,121 +461,107 @@ class _InfoCard extends StatelessWidget {
       Row(
         children: [Expanded(child: EdnaHeading(title, icon: icon))],
       ),
-      if (badge != null) ...[const SizedBox(height: 12), badge!],
-      if (rows.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        for (final (label, value) in rows)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 104,
-                  child: Text(
-                    label,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                ),
-                Expanded(child: SelectableText(value)),
-              ],
-            ),
-          ),
-      ],
-      if (footnote != null) ...[
-        const SizedBox(height: 8),
-        Text(
-          footnote!,
-          style: TextStyle(
-            fontSize: EdnaTheme.fontSmall,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
+      _Facts(rows: rows),
     ],
   );
 }
 
-/// Where browsers open the web app of this server, with a QR code of the
-/// first address for phones and tablets.
-class _WebAppCard extends StatelessWidget {
-  const _WebAppCard(this.addresses);
+/// One of the connections of E.D.N.A. and how it is.
+class _Connection extends StatelessWidget {
+  const _Connection({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.badge,
+    this.rows = const [],
+    this.footnote,
+  });
 
-  final List<String> addresses;
+  final IconData icon;
+  final String title;
+  final Widget badge;
+  final List<(String, String)> rows;
+  final String? footnote;
+
+  @override
+  Widget build(final BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          // The badge below the title where both do not fit.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 20, color: EdnaTheme.orange),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text(title)),
+                ],
+              ),
+              badge,
+            ],
+          ),
+        ),
+        _Facts(rows: rows, footnote: footnote),
+      ],
+    ),
+  );
+}
+
+/// Labelled values, and what there is to say about them.
+class _Facts extends StatelessWidget {
+  const _Facts({this.rows = const [], this.footnote});
+
+  final List<(String, String)> rows;
+  final String? footnote;
 
   @override
   Widget build(final BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.language, color: theme.colorScheme.primary),
-                const SizedBox(width: 12),
-                EdnaHeading(tr('Web app')),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  key: const ValueKey('web-app-qr'),
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(6),
-                  child: SizedBox.square(
-                    dimension: 104,
-                    child: CustomPaint(
-                      painter: QrPainter(
-                        data: addresses.first,
-                        version: QrVersions.auto,
-                        eyeStyle: const QrEyeStyle(
-                          eyeShape: QrEyeShape.square,
-                          color: Colors.black,
-                        ),
-                        dataModuleStyle: const QrDataModuleStyle(
-                          dataModuleShape: QrDataModuleShape.square,
-                          color: Colors.black,
-                        ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (rows.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final (label, value) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 104,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final address in addresses)
-                        SelectableText(
-                          address,
-                          style: const TextStyle(fontFamily: 'monospace'),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        tr(
-                          'Open it in a browser on any device in this network '
-                          'and enter the pairing code. The browser warns about '
-                          'the self-signed certificate: that is expected.',
-                        ),
-                        style: TextStyle(
-                          fontSize: EdnaTheme.fontSmall,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                  Expanded(child: SelectableText(value)),
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
+        ],
+        if (footnote != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            footnote!,
+            style: TextStyle(
+              fontSize: EdnaTheme.fontSmall,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

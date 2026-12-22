@@ -69,10 +69,8 @@ const Map<String, String> frDebug = {
   // The size of the log, see lib/settings/settings_page.dart.
   'Diagnostics': 'Diagnostic',
   'Log size': 'Taille du journal',
-  'How large the log of the debug page (Status & Information) may grow on disk. Once it is close to full, the oldest entries make room.':
-      'Taille maximale du journal de la page de débogage (État et '
-      'informations) sur le disque. Quand il est presque plein, les entrées '
-      'les plus anciennes font place.',
+  'How large the log of the debug page (Info > Debug) may grow on disk. Once it is close to full, the oldest entries make room.':
+      'Taille maximale du journal de la page de débogage (Infos > Débogage) sur le disque. Quand il est presque plein, les entrées les plus anciennes font place.',
   '{n} MB': '{n} Mo',
   '{n} GB': '{n} Go',
   'Oldest first - show the newest first':

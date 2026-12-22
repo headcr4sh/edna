@@ -71,10 +71,8 @@ const Map<String, String> itDebug = {
       'permesso lo accompagni. Viene fornito senza alcuna garanzia.',
   'Diagnostics': 'Diagnostica',
   'Log size': 'Dimensione del log',
-  'How large the log of the debug page (Status & Information) may grow on '
-          'disk. Once it is close to full, the oldest entries make room.':
-      'Quanto può crescere su disco il log della pagina di debug (Stato e '
-      'informazioni). Quando è quasi pieno, le voci più vecchie fanno posto.',
+  'How large the log of the debug page (Info > Debug) may grow on disk. Once it is close to full, the oldest entries make room.':
+      'Quanto può crescere su disco il log della pagina di debug (Info > Debug). Quando è quasi pieno, le voci più vecchie fanno posto.',
   '{n} MB': '{n} MB',
   '{n} GB': '{n} GB',
   'Oldest first - show the newest first':

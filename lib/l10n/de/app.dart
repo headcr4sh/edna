@@ -3,7 +3,6 @@ const Map<String, String> deApp = {
   'Support {name} on {site}': '{name} auf {site} unterstützen',
   'the connection to the server is lost':
       'die Verbindung zum Server ist unterbrochen',
-  'Elite Dangerous is not running': 'Elite Dangerous läuft nicht',
   '{page} is not available: {reason}. It opens again as soon as it is.':
       '{page} ist nicht verfügbar: {reason}. Die Ansicht öffnet sich wieder, sobald sie verfügbar ist.',
   '{page} is available again.': '{page} ist wieder verfügbar.',
@@ -14,7 +13,6 @@ const Map<String, String> deApp = {
       'Die Ansicht kehrt von selbst zurück, sobald die Verbindung steht.',
   'Elite Dangerous Navigation Assistant':
       'Elite Dangerous Navigations-Assistent',
-  'Status & information': 'Status & Informationen',
   'Fullscreen': 'Vollbild',
   'Exit fullscreen': 'Vollbild beenden',
   'Maximize content': 'Inhalt maximieren',
@@ -46,14 +44,11 @@ const Map<String, String> deApp = {
   'demand {count}': 'Nachfrage {count}',
   'live': 'aktuell',
   'Camera Suite': 'Kamera-Suite',
-  'Photo & Free Camera': 'Foto & freie Kamera',
   'Wing': 'Wing',
   '{count} wing mates': '{count} Wing-Mitglieder',
   'Pilot Information': 'Pilotendaten',
   'Comms': 'Comms',
   'Galnet News': 'Galnet-Nachrichten',
-  'Elite Dangerous is not running.': 'Elite Dangerous läuft nicht.',
-  'Status & Information': 'Status & Informationen',
   '<unknown>': '<unbekannt>',
   'Waiting for the login': 'Warten auf die Anmeldung',
   'Failed: {reason}': 'Fehlgeschlagen: {reason}',
@@ -91,9 +86,6 @@ const Map<String, String> deApp = {
   'Journal': 'Journal',
   'Read by the server': 'Wird vom Server gelesen',
   'Client': 'Client',
-  'Web app': 'Web-App',
-  'Open it in a browser on any device in this network and enter the pairing code. The browser warns about the self-signed certificate: that is expected.':
-      'Auf einem beliebigen Gerät in diesem Netzwerk im Browser öffnen und den Kopplungscode eingeben. Der Browser warnt vor dem selbstsignierten Zertifikat: Das ist so gewollt.',
   'Connected': 'Verbunden',
   'Connecting…': 'Verbinden…',
   'Connection failed': 'Verbindung fehlgeschlagen',

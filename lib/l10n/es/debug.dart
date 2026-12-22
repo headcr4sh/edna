@@ -74,12 +74,8 @@ const Map<String, String> esDebug = {
   // The size of the log, see lib/settings/settings_page.dart.
   'Diagnostics': 'Diagnóstico',
   'Log size': 'Tamaño del registro',
-  'How large the log of the debug page (Status & Information) may '
-          'grow on disk. Once it is close to full, the oldest entries make '
-          'room.':
-      'Cuánto puede crecer en disco el registro de la página de depuración '
-      '(Estado e información). Cuando está casi lleno, las entradas más '
-      'antiguas dejan sitio.',
+  'How large the log of the debug page (Info > Debug) may grow on disk. Once it is close to full, the oldest entries make room.':
+      'Cuánto puede crecer en disco el registro de la página de depuración (Info > Depuración). Cuando está casi lleno, las entradas más antiguas dejan sitio.',
   '{n} MB': '{n} MB',
   '{n} GB': '{n} GB',
   'Oldest first - show the newest first':

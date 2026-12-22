@@ -181,7 +181,6 @@ const Map<String, String> frNavigation = {
   'The current system is not known.': 'Le système actuel est inconnu.',
   'The jump range is not known.': 'La portée de saut est inconnue.',
   'Spansh found no route.': 'Spansh n’a trouvé aucun itinéraire.',
-  'Suite': 'Caméra',
   'Gallery': 'Galerie',
   'No photos found. Screenshots taken in the game show up here.':
       'Aucune photo trouvée. Les captures d’écran prises dans le jeu '

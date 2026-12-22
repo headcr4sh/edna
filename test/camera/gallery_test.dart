@@ -10,7 +10,6 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/status.dart' show Status;
-import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/status/gallery_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
@@ -617,14 +616,5 @@ void main() {
       ),
     );
     expect(find.textContaining('Keine Fotos gefunden'), findsOneWidget);
-  });
-
-  testWidgets('the camera suite page builds', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: CameraSuitePage())),
-    );
-    expect(tester.takeException(), isNull);
   });
 }

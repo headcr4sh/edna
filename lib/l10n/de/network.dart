@@ -2,13 +2,10 @@
 const Map<String, String> deNetwork = {
   'The connection to the server is lost. The view opens again as soon as it is back.':
       'Die Verbindung zum Server ist unterbrochen. Die Ansicht öffnet sich wieder, sobald sie steht.',
-  'Elite Dangerous is not running. The view opens again as soon as it is.':
-      'Elite Dangerous läuft nicht. Die Ansicht öffnet sich wieder, sobald es läuft.',
   'The view is available again.': 'Die Ansicht ist wieder verfügbar.',
   'No connection to the server': 'Keine Verbindung zum Server',
   'DEVELOPER BUILD': 'ENTWICKLER-BUILD',
   'Not answering: {services}': 'Antworten nicht: {services}',
-  'See Status & information': 'Siehe Status & Informationen',
   'Frontier Companion API': 'Frontier Companion API',
   'Frontier login': 'Frontier-Anmeldung',
   'Elite Dangerous server status': 'Status der Elite-Dangerous-Server',
@@ -38,8 +35,6 @@ const Map<String, String> deNetwork = {
       'Code dort eingeben.',
   'Valid for another {time} minutes.': 'Noch {time} Minuten gültig.',
   'Or pair by address:': 'Oder per Adresse koppeln:',
-  'Or open in a browser and enter the code:':
-      'Oder im Browser öffnen und den Code eingeben:',
   'Cancel': 'Abbrechen',
   'In network': 'Im Netzwerk',
   'Not selected': 'Nicht ausgewählt',
@@ -158,7 +153,6 @@ const Map<String, String> deNetwork = {
   'Camera Suite': 'Kamera-Suite',
   'Comms': 'Comms',
   'Pilot Information': 'Pilotinformationen',
-  'Status & information': 'Status & Informationen',
   'Forget this pairing': 'Diese Kopplung vergessen',
   'This Browser': 'Dieser Browser',
   'How this browser is shown on the E.D.N.A. server.':
@@ -166,7 +160,6 @@ const Map<String, String> deNetwork = {
   'Asks for a pairing code again. The server lists this browser until it is unpaired there.':
       'Fragt erneut nach einem Kopplungscode. Der Server führt diesen Browser, bis er dort entkoppelt wird.',
   'Connecting to the server…': 'Verbinde mit dem Server…',
-  'Elite Dangerous is not running.': 'Elite Dangerous läuft nicht.',
   'Waiting for the server…': 'Warte auf den Server…',
 
   // Web client page served by the server.
@@ -306,4 +299,10 @@ const Map<String, String> deNetwork = {
       'Die Ports {ports} werden von anderen Programmen belegt, wahrscheinlich von anderen E.D.N.A.s, die noch laufen. Eines beenden und E.D.N.A. neu starten.',
   'The server cannot listen at port {port}: {error}':
       'Der Server kann nicht an Port {port} lauschen: {error}',
+  'About': 'Über',
+  'Connections': 'Verbindungen',
+  'Connect web browser': 'Webbrowser verbinden',
+  'See Info > About': 'Siehe Info > Über',
+  'Scan this QR code, or open the address in a browser on any device in this network, and enter the code there. The browser warns about the self-signed certificate: that is expected.':
+      'Scanne diesen QR-Code oder öffne die Adresse im Browser eines beliebigen Geräts in diesem Netzwerk und gib dort den Code ein. Der Browser warnt vor dem selbst signierten Zertifikat: Das ist normal.',
 };

@@ -96,7 +96,6 @@ import 'package:edna/status/route_page.dart';
 import 'package:edna/status/fleet_page.dart';
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/wing_page.dart';
-import 'package:edna/status/camera_suite_page.dart';
 import 'package:edna/system_map/system_map_service.dart';
 
 const String title = 'E.D.N.A.';
@@ -132,7 +131,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'emergency': () => const EmergencyPage(),
     'survey': () => const SurveyPage(),
     'wing': () => const WingPage(),
-    'camera_suite': () => const CameraSuitePage(),
     'gallery': () => const GalleryPage(),
     'bookmarks': () => const BookmarksPage(),
     'carrier': () => const CarrierPage(),
@@ -153,7 +151,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       key: _rawLogKey,
       eventSource: _eventRecordSource,
     ),
-    _gameNotRunningPage: () => const _GameNotRunningPage(),
     _connectionLostPage: () => const _ConnectionLostPage(),
     _startingPage: () => const _StartingPage(),
   };
@@ -168,9 +165,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   PlayerLocation get _location => _sessionStorage.isGameRunning
       ? PlayerJournal().status.location
       : PlayerLocation.unknown;
-
-  /// The page shown instead of any status page while the game is not running.
-  static const _gameNotRunningPage = 'game_not_running';
 
   /// The page shown instead of the pages which need the server while a client
   /// has no connection to it.
@@ -208,7 +202,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'powerplay',
     'survey',
     'wing',
-    'camera_suite',
     'gallery',
     'bookmarks',
     'carrier',
@@ -234,7 +227,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
       serverLinkState.value == ServerLinkState.connected;
 
   /// The pages showing the state of the game: the ship, an SRV and on foot.
-  /// None of them is shown while the game is not running.
+  /// Without a running game they stay as the last session left them.
   static const _statusPages = {
     'ship_controls',
     'ship_status',
@@ -244,12 +237,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'materials',
     'locker',
     'wing',
-    'camera_suite',
   };
-
-  // The galaxy and the system map are not among them: they show what is
-  // known with or without a running game, see `GalaxyMapView`. Nor are the
-  // pilot and the missions: they stay as the last session left them.
 
   /// Pages which are no status page but ask other services about what the
   /// journal says (where the player is, their depots): shown only once the
@@ -262,14 +250,10 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   /// [_effectivePage].
   static const _locationPages = {'ship_controls', 'on_foot', 'srv'};
 
-  /// The page to show for [page]. While the game is not running no status page
-  /// is shown at all, see [_gameNotRunningPage]. Otherwise where the player is
-  /// decides which of the location pages can be shown: on foot and in an SRV
-  /// those pages, in a ship - or while no game session tells where the player
-  /// is - the ship pages.
+  /// The page to show for [page]. Where the player is decides which of the
+  /// location pages can be shown: on foot and in an SRV those pages, in a ship
+  /// - or while no game session tells where the player is - the ship pages.
   String _effectivePage(final String page) {
-    // A direct page request or a remembered client tab can outlive a mode change.
-    if (page == 'camera_suite' && !_followsServer) return 'gallery';
     if (_followsServer && !_serverReachable && _serverPages.contains(page)) {
       return _linkSettled ? _connectionLostPage : _startingPage;
     }
@@ -277,24 +261,18 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
         (_statusPages.contains(page) || _journalPages.contains(page))) {
       return _startingPage;
     }
-    if (!_statusPages.contains(page)) {
-      return page;
-    }
-    if (!_sessionStorage.isGameRunning) {
-      return _gameNotRunningPage;
-    }
     if (!_locationPages.contains(page)) {
       return page;
     }
-    final vehiclePage = vehiclePageFor(PlayerJournal().status.location);
+    final vehiclePage = vehiclePageFor(_location);
     // Only clients control the ship: a server shows its status instead.
     return vehiclePage == 'ship_controls' && !_followsServer
         ? 'ship_status'
         : vehiclePage;
   }
 
-  /// The page the player was on when it became unavailable - the game stopped
-  /// or the connection to the server was lost - and which they have not left
+  /// The page the player was on when it became unavailable - the connection to
+  /// the server was lost - and which they have not left
   /// since. It is shown again as soon as it is available again; once the player
   /// goes to another page there is nothing to go back to, see
   /// [_checkAvailability].
@@ -404,18 +382,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     }
     // Nothing known yet: neither gone nor there.
     if (_effectivePage(_currentPage) == _startingPage) return;
-    final unavailable = {
-      _gameNotRunningPage,
-      _connectionLostPage,
-    }.contains(_effectivePage(_currentPage));
+    final unavailable = _effectivePage(_currentPage) == _connectionLostPage;
     final remembered = _rememberedPage;
     if (unavailable && remembered == null) {
       _rememberedPage = _currentPage;
       if (!_seenAvailable) return;
       _toldUnavailable = true;
-      final reason = _followsServer && !_serverReachable
-          ? tr('the connection to the server is lost')
-          : tr('Elite Dangerous is not running');
+      final reason = tr('the connection to the server is lost');
       _notify(
         tr(
           '{page} is not available: {reason}. It opens again as soon as it is.',
@@ -883,16 +856,13 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
           IconButton(
             key: const ValueKey('info-button'),
             icon: const Icon(Icons.info_outline),
-            tooltip: tr('Status & information'),
+            tooltip: tr('Info'),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (context) => InfoScreen(
-                  connectionLine: EdnaAppSettings().mode == EdnaAppMode.client
-                      ? describeServerLink
-                      : null,
-                  webAddresses: EdnaAppSettings().mode == EdnaAppMode.server
-                      ? () => WebsocketServer().webAddresses
+                  connection: EdnaAppSettings().mode == EdnaAppMode.client
+                      ? () => (text: describeServerLink(), up: _serverReachable)
                       : null,
                 ),
               ),
@@ -965,8 +935,7 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
   }
 }
 
-/// Shown instead of the status pages while the game is not running. It shows
-/// nothing of the state of the game.
+/// Shown instead of the pages of the server while there is no connection to it.
 class _ConnectionLostPage extends StatelessWidget {
   const _ConnectionLostPage();
 
@@ -1015,43 +984,6 @@ class _StartingPage extends StatelessWidget {
   @override
   Widget build(final BuildContext context) =>
       const Center(child: EliteSpinner(key: ValueKey('starting'), size: 80));
-}
-
-class _GameNotRunningPage extends StatelessWidget {
-  const _GameNotRunningPage();
-
-  @override
-  Widget build(final BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.power_settings_new,
-          size: 48,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(height: 16),
-        Text(tr('Elite Dangerous is not running.')),
-        // A client which the server does not accept (any more) can not know
-        // whether the game runs, and has to be told what to do about it.
-        ValueListenableBuilder<String?>(
-          valueListenable: serverConnectionIssue,
-          builder: (final context, final issue, _) => issue == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    issue,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-        ),
-      ],
-    ),
-  );
 }
 
 /// The account button of the app bar: how far the login of the player at

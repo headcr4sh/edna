@@ -180,7 +180,6 @@ const Map<String, String> itNavigation = {
   'The current system is not known.': 'Il sistema attuale non è noto.',
   'The jump range is not known.': 'Il raggio di salto non è noto.',
   'Spansh found no route.': 'Spansh non ha trovato nessuna rotta.',
-  'Suite': 'Suite',
   'Gallery': 'Galleria',
   'No photos found. Screenshots taken in the game show up here.':
       'Nessuna foto trovata. Gli screenshot fatti nel gioco compaiono qui.',

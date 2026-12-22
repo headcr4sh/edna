@@ -16,8 +16,6 @@ const Map<String, String> deCommander = {
   'Powerplay': 'Powerplay',
   'Power': 'Macht',
   'Rank': 'Rang',
-  'Merits': 'Verdienste',
-  'Time pledged': 'Verpflichtet seit',
   'Name': 'Name',
   'ID': 'ID',
   'Engineers': 'Ingenieure',

@@ -2,7 +2,6 @@
 const Map<String, String> frApp = {
   'Support {name} on {site}': 'Soutenir {name} sur {site}',
   'the connection to the server is lost': 'la connexion au serveur est perdue',
-  'Elite Dangerous is not running': 'Elite Dangerous n’est pas lancé',
   '{page} is not available: {reason}. It opens again as soon as it is.':
       '{page} n’est pas disponible : {reason}. La vue se rouvrira dès '
       'qu’elle le sera.',
@@ -14,7 +13,6 @@ const Map<String, String> frApp = {
       'La vue revient d’elle-même dès que la connexion est rétablie.',
   'Elite Dangerous Navigation Assistant':
       'Assistant de navigation pour Elite Dangerous',
-  'Status & information': 'État et informations',
   'Fullscreen': 'Plein écran',
   'Exit fullscreen': 'Quitter le plein écran',
   'Maximize content': 'Agrandir le contenu',
@@ -45,14 +43,11 @@ const Map<String, String> frApp = {
   'demand {count}': 'demande {count}',
   'live': 'en direct',
   'Camera Suite': 'Caméra',
-  'Photo & Free Camera': 'Photo et caméra libre',
   'Wing': 'Escadrille',
   '{count} wing mates': '{count} membres d’escadrille',
   'Pilot Information': 'Informations du pilote',
   'Comms': 'Comms',
   'Galnet News': 'Actualités Galnet',
-  'Elite Dangerous is not running.': 'Elite Dangerous n’est pas lancé.',
-  'Status & Information': 'État et informations',
   '<unknown>': '<inconnu>',
   'Waiting for the login': 'En attente de la connexion',
   'Failed: {reason}': 'Échec : {reason}',
@@ -90,11 +85,6 @@ const Map<String, String> frApp = {
   'Journal': 'Journal',
   'Read by the server': 'Lu par le serveur',
   'Client': 'Client',
-  'Web app': 'Application web',
-  'Open it in a browser on any device in this network and enter the pairing code. The browser warns about the self-signed certificate: that is expected.':
-      'Ouvrez-la dans un navigateur sur n’importe quel appareil de ce '
-      'réseau et saisissez le code d’appairage. Le navigateur avertit au '
-      'sujet du certificat auto-signé : c’est normal.',
   'Connected': 'Connecté',
   'Connecting…': 'Connexion…',
   'Connection failed': 'Échec de la connexion',
