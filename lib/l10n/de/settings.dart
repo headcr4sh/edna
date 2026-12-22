@@ -470,12 +470,6 @@ const Map<String, String> deSettings = {
   'Not an http or https address: {url}':
       'Keine http- oder https-Adresse: {url}',
   'Headers': 'Header',
-  'Sent with every export, such as the credentials of the endpoint: '
-          'key=value pairs separated by commas, as in '
-          'OTEL_EXPORTER_OTLP_HEADERS. Left empty, that variable.':
-      'Werden mit jedem Export gesendet, etwa die Zugangsdaten des '
-      'Endpunkts: Paare key=value, durch Kommas getrennt, wie in '
-      'OTEL_EXPORTER_OTLP_HEADERS. Leer: diese Variable.',
   'Signals': 'Signale',
   'Every entry of the log from the moment telemetry is switched on: what '
           'E.D.N.A. says and its requests to other services, as the debug page '
@@ -665,4 +659,13 @@ const Map<String, String> deSettings = {
   'be quiet! Dark Mount': 'be quiet! Dark Mount',
   '#RRGGBB': '#RRGGBB',
   'LED {id} · {colour}': 'LED {id} · {colour}',
+  'Sent with every export, such as the credentials of the endpoint. Without any, those of OTEL_EXPORTER_OTLP_HEADERS.':
+      'Werden mit jedem Export gesendet, etwa die Zugangsdaten des Endpunkts. Ohne eigene gelten die aus OTEL_EXPORTER_OTLP_HEADERS.',
+  'Key': 'Schlüssel',
+  'Add header': 'Header hinzufügen',
+  'Show values': 'Werte anzeigen',
+  'Hide values': 'Werte verbergen',
+  'Missing': 'Fehlt',
+  'Not allowed': 'Nicht erlaubt',
+  'Used twice': 'Doppelt',
 };

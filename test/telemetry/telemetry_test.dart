@@ -186,5 +186,7 @@ void main() {
       'a': '1',
       'b': 'x=y',
     });
+    const headers = {'Authorization': 'Basic a,b=c%20', 'X-Org': '42'};
+    expect(Telemetry.parseHeaders(Telemetry.formatHeaders(headers)), headers);
   });
 }

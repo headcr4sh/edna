@@ -151,6 +151,11 @@ class Telemetry extends ChangeNotifier {
         pair.substring(0, i).trim(): _decode(pair.substring(i + 1).trim()),
   };
 
+  /// [headers] as [parseHeaders] reads them.
+  static String formatHeaders(final Map<String, String> headers) => [
+    for (final e in headers.entries) '${e.key}=${Uri.encodeComponent(e.value)}',
+  ].join(',');
+
   static String _decode(final String value) {
     try {
       return Uri.decodeComponent(value);

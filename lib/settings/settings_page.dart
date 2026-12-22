@@ -47,6 +47,7 @@ import 'package:edna/frontier/visited_stars_stub.dart'
     show FrontierVisitedStars;
 import 'package:edna/frontier/frontier_auth.dart' show FrontierAuth;
 import 'package:edna/network/protocol.dart' show FrontierAuthStatus;
+import 'package:edna/settings/headers_dialog.dart';
 import 'package:edna/settings/pairing_dialogs.dart';
 import 'package:edna/settings/x52_info.dart' show X52InfoButton;
 import 'package:edna/settings/x52_lights_editor.dart' show X52ModePages;
@@ -1685,22 +1686,28 @@ class _SettingsPageState extends State<SettingsPage> {
           leading: const Icon(Icons.key_outlined),
           title: tr('Headers'),
           value: _settings.telemetryHeaders.isNotEmpty
-              ? tr('Configured')
+              // The keys only: the values may be credentials.
+              ? Telemetry.parseHeaders(
+                  _settings.telemetryHeaders,
+                ).keys.join(', ')
               : tr('Not configured'),
           description: Text(
             tr(
               'Sent with every export, such as the credentials of the '
-              'endpoint: key=value pairs separated by commas, as in '
-              'OTEL_EXPORTER_OTLP_HEADERS. Left empty, that variable.',
+              'endpoint. Without any, those of OTEL_EXPORTER_OTLP_HEADERS.',
             ),
           ),
-          onTap: () => _showTextDialog(
-            title: tr('Headers'),
-            hint: 'Authorization=Bearer …',
-            value: _settings.telemetryHeaders,
-            obscure: true,
-            save: (final String value) => _settings.telemetryHeaders = value,
-          ),
+          onTap: () async {
+            final headers = await showHeadersDialog(
+              context,
+              Telemetry.parseHeaders(_settings.telemetryHeaders),
+            );
+            if (headers == null || !mounted) return;
+            setState(
+              () =>
+                  _settings.telemetryHeaders = Telemetry.formatHeaders(headers),
+            );
+          },
         ),
       ],
     ),
