@@ -507,7 +507,7 @@ class _CommanderLink extends StatelessWidget {
         if (url != null)
           IconButton(
             key: ValueKey('cmdr-gankers-$n'),
-            tooltip: tr('Open at gankers.org'),
+            tooltip: tr('Open at {site}', {'site': 'gankers.org'}),
             icon: const Icon(Icons.open_in_new, size: 14),
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(),

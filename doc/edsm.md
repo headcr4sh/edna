@@ -55,7 +55,8 @@ seconds; going over is answered with `429`. EDSM tells in
 - Answers are cached: bodies and nearby systems 7 days, stations 1 day,
   markets 1 hour (`EdsmCache`, `lib/edsm/edsm_api.dart`); searches 1 day,
   system details 7 days, commanders 1 hour, positions 5 min (`RemoteData`,
-  `lib/data/remote_data.dart`). Stale answers are shown when EDSM fails.
+  `lib/data/remote_data.dart`). Stale answers are shown when EDSM fails;
+  the page of a commander shows them until the new answer is there.
 - EDSM is never asked about the player's own commander (`get-ranks`,
   `get-position`): the journal and the Frontier Companion API tell that
   first hand (`DirectFetchers._isOwnCommander`, see `AGENTS.md`). So the

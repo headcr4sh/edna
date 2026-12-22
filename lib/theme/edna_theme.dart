@@ -577,9 +577,14 @@ abstract final class EdnaTheme {
     );
   }
 
-  /// The heading of a panel of [buildPanel]: [title] with its [icon].
-  static Widget buildHeader(final String title, final IconData icon) => Padding(
+  /// The heading of a panel of [buildPanel]: [title] with its [icon], and
+  /// [trailing] at the end of the line.
+  static Widget buildHeader(
+    final String title,
+    final IconData icon, {
+    final Widget? trailing,
+  }) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-    child: EdnaHeading(title, icon: icon),
+    child: EdnaHeading(title, icon: icon, trailing: trailing),
   );
 }

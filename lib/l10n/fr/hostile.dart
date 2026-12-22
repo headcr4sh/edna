@@ -21,7 +21,7 @@ const Map<String, String> frHostile = {
       'vaisseau, ou il a fait l’un ou l’autre à plusieurs reprises. Votre '
       'escadrille et les combats que vous avez engagés ne comptent pas. La '
       'liste reste sur vos propres appareils et n’est jamais envoyée.',
-  'Open at gankers.org': 'Ouvrir sur gankers.org',
+  'Open at {site}': 'Ouvrir sur {site}',
   'in this system now': 'dans ce système en ce moment',
   'last met {time}': 'dernière rencontre {time}',
   'Hostile CMDR {name} in this system': 'CMDR hostile {name} dans ce système',
@@ -43,7 +43,6 @@ const Map<String, String> frHostile = {
   'offline since {time}': 'hors ligne depuis {time}',
   'friend request': 'demande d’ami',
   'status unknown': 'statut inconnu',
-  'Remove from this list': 'Retirer de cette liste',
   'Friends and nearby commanders': 'Amis et commandants à proximité',
   'the commander request': 'la demande sur les commandants',
 };

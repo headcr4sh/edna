@@ -1,16 +1,21 @@
+import 'dart:async' show Completer;
+
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
 import 'package:edna/data/remote_data.dart';
-import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/l10n/dates.dart' show formatClock;
 import 'package:edna/network/protocol.dart';
+import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/navigation.dart' show appBarSubtext;
 import 'package:edna/status/chat_page.dart';
+import 'package:edna/status/commander_details_page.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:edna/widgets/elite_spinner.dart' show EliteSpinner;
+import 'package:edna/widgets/pilot_widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 PlayerJournalEventRecord ev(String event, Map<String, dynamic> fields) =>
@@ -19,6 +24,28 @@ PlayerJournalEventRecord ev(String event, Map<String, dynamic> fields) =>
       'event': event,
       ...fields,
     });
+
+/// Keeps answers by the clock of the test: SQLite does not run in the fake
+/// time of a widget test.
+class _MemoryCache extends Fake implements ResponseCache {
+  _MemoryCache(this.now);
+
+  final DateTime Function() now;
+  final _kept = <String, (DateTime, Map<String, Object?>)>{};
+
+  @override
+  Future<Map<String, Object?>?> read(
+    final String key, {
+    final Duration? maxAge,
+  }) async => switch (_kept[key]) {
+    (final at, final body) when now().difference(at) < maxAge! => body,
+    _ => null,
+  };
+
+  @override
+  Future<void> write(final String key, final Map<String, Object?> body) async =>
+      _kept[key] = (now(), body);
+}
 
 void main() {
   test('chat lines are taken from ReceiveText and SendText', () {
@@ -215,7 +242,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('cmdr-Erimus')));
     await tester.pumpAndSettle();
-    expect(find.text('CMDR Erimus'), findsWidgets);
+    // As on the page of the player's own commander: circles, by EDSM.
+    expect(find.byType(PilotHeader), findsOneWidget);
+    expect(find.text('ERIMUS'), findsOneWidget);
+    expect(find.byType(RankGauge), findsNWidgets(2));
+    expect(find.text('47%'), findsOneWidget);
+    expect(find.text('–'), findsOneWidget, reason: 'no progress told');
     expect(find.text('Elite'), findsOneWidget);
     expect(find.text('Dangerous'), findsOneWidget);
     expect(find.text('Sol'), findsOneWidget);
@@ -234,8 +266,92 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('lookup-go')));
     await tester.pumpAndSettle();
-    expect(find.text('CMDR Hades'), findsWidgets);
+    expect(find.text('HADES'), findsOneWidget);
   });
+
+  testWidgets(
+    'what is kept of a commander shows while EDSM is asked again',
+    (tester) async {
+      var now = DateTime(2026, 12, 22);
+      final edsm = Completer<void>();
+      final asked = <DataKind>[];
+      final data = RemoteData(
+        cache: _MemoryCache(() => now),
+        direct: (kind, params) async {
+          asked.add(kind);
+          if (asked.length > 3) await edsm.future;
+          return switch (kind) {
+            DataKind.edsmCommander => {
+              'ranksVerbose': {
+                'Combat': edsm.isCompleted ? 'Deadly' : 'Dangerous',
+              },
+            },
+            DataKind.edsmCommanderPosition => {
+              'system': edsm.isCompleted ? 'Achenar' : 'Sol',
+              'url': 'https://www.edsm.net/en/user/profile/id/1/cmdr/Kayahr',
+            },
+            DataKind.inaraCommander => {
+              'name': 'Kayahr',
+              'url': 'https://inara.cz/elite/cmdr/1/',
+            },
+            _ => null,
+          };
+        },
+      );
+      Future<void> open(final String name) => tester.pumpWidget(
+        MaterialApp(
+          home: CommanderDetailsPage(
+            key: UniqueKey(),
+            name: name,
+            directory: CommanderDirectory(data: data),
+          ),
+        ),
+      );
+      await open('Kayahr');
+      await tester.pumpAndSettle();
+      expect(asked, hasLength(3));
+      // The heading holds where they were seen and links to their pages.
+      final header = find.byType(PilotHeader);
+      expect(
+        tester
+            .widgetList<PilotLink>(find.byType(PilotLink))
+            .map((l) => '${l.url}'),
+        [
+          'https://inara.cz/elite/cmdr/1/',
+          'https://www.edsm.net/en/user/profile/id/1/cmdr/Kayahr',
+          'https://gankers.org/elite/cmdrs/Kayahr',
+        ],
+      );
+      expect(
+        find.descendant(of: header, matching: find.byType(PilotLink)),
+        findsNWidgets(3),
+      );
+      expect(
+        find.descendant(of: header, matching: find.text('Sol')),
+        findsOneWidget,
+      );
+
+      // However the name is written, it is the same commander.
+      await open('kayahr');
+      await tester.pumpAndSettle();
+      expect(find.text('Dangerous'), findsOneWidget);
+      expect(asked, hasLength(3));
+
+      now = now.add(const Duration(hours: 2));
+      await open('Kayahr');
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(EliteSpinner), findsNothing);
+      expect(find.text('Dangerous'), findsOneWidget);
+      expect(find.text('Sol'), findsOneWidget);
+
+      edsm.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Deadly'), findsOneWidget);
+      expect(find.text('Achenar'), findsOneWidget);
+      expect(asked, hasLength(5), reason: 'ranks and position, once each');
+    },
+  );
 
   test('NPCs are told apart: stations, authorities, ships and events', () {
     final log = ChatLog();
@@ -535,7 +651,7 @@ void main() {
     );
     expect(friendly.style?.color, isNot(EdnaTheme.danger));
 
-    // Friends, with what the game told, and a way to remove them.
+    // Friends, with what the game told.
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('friend-kayahr')),
@@ -550,12 +666,6 @@ void main() {
       ),
       findsOneWidget,
     );
-    final sent = <HostileRequestMessage>[];
-    HostileCommands.instance.remote = (r) async => sent.add(r);
-    addTearDown(() => HostileCommands.instance.remote = null);
-    await tester.tap(find.byKey(const ValueKey('friend-forget-bob')));
-    expect(sent.single.op, HostileOp.forgetFriend);
-    expect(sent.single.params['name'], 'Bob');
 
     // Narrow: behind a button, red while a hostile commander is around.
     await show(500);

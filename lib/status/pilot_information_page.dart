@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/commander/commander.dart';
 import 'package:edna/commander/statistics.dart';
@@ -9,7 +7,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_spinner.dart';
-import 'package:edna/widgets/inara_avatar.dart';
+import 'package:edna/widgets/pilot_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The pilot dossier: who the commander is, what they earned in this session,
@@ -104,38 +102,17 @@ class PilotDossierView extends StatelessWidget {
   /// none.
   final CommanderDirectory? directory;
 
-  static const _shownRanks = [
-    RankKind.combat,
-    RankKind.trade,
-    RankKind.exploration,
-    RankKind.mercenary,
-    RankKind.exobiologist,
-    RankKind.cqc,
-    RankKind.federation,
-    RankKind.empire,
-  ];
-
-  static String _rankTitle(final RankKind kind) => switch (kind) {
-    RankKind.combat => tr('Combat'),
-    RankKind.trade => tr('Trade'),
-    RankKind.exploration => tr('Exploration'),
-    RankKind.mercenary => tr('Mercenary'),
-    RankKind.exobiologist => tr('Exobiologist'),
-    RankKind.cqc => tr('CQC / Arena'),
-    RankKind.federation => tr('Federation Navy'),
-    RankKind.empire => tr('Empire Navy'),
-  };
-
-  static IconData _rankIcon(final RankKind kind) => switch (kind) {
-    RankKind.combat => Icons.shield,
-    RankKind.trade => Icons.swap_horiz,
-    RankKind.exploration => Icons.explore,
-    RankKind.mercenary => Icons.directions_run,
-    RankKind.exobiologist => Icons.biotech,
-    RankKind.cqc => Icons.sports_esports,
-    RankKind.federation => Icons.account_balance,
-    RankKind.empire => Icons.castle,
-  };
+  static String? _mode(final Commander commander) =>
+      switch (commander.gameMode) {
+        null => null,
+        'Open' => tr('Open play'),
+        'Solo' => tr('Solo'),
+        'Group' when commander.group != null => tr('Private group {group}', {
+          'group': commander.group,
+        }),
+        'Group' => tr('Private group'),
+        final other => other,
+      };
 
   @override
   Widget build(final BuildContext context) {
@@ -143,13 +120,36 @@ class PilotDossierView extends StatelessWidget {
     final stats = statistics;
     final ranks = cmdr.ranks;
 
-    final shown = [for (final kind in _shownRanks) ?ranks[kind]];
+    final shown = [for (final kind in RankGauge.order) ?ranks[kind]];
 
     return ListView(
       key: const PageStorageKey('pilot'),
       padding: const EdgeInsets.all(16.0),
       children: [
-        _Header(commander: cmdr, directory: directory),
+        PilotHeader(
+          name: cmdr.name,
+          directory: directory,
+          facts: [
+            if (cmdr.credits case final credits?)
+              PilotFact(
+                key: const ValueKey('cmdr-credits'),
+                label: tr('Credits'),
+                value: formatCredits(credits),
+              ),
+            if (cmdr.loan case final loan? when loan > 0)
+              PilotFact(
+                key: const ValueKey('cmdr-loan'),
+                label: tr('Loan'),
+                value: formatCredits(loan),
+              ),
+            if (_mode(cmdr) case final mode?)
+              PilotFact(
+                key: const ValueKey('cmdr-mode'),
+                label: tr('Game mode'),
+                value: mode,
+              ),
+          ],
+        ),
 
         ?earnings,
 
@@ -162,13 +162,13 @@ class PilotDossierView extends StatelessWidget {
             if (shown.isEmpty)
               _Empty(tr('NO RANK DATA RECEIVED YET.'))
             else
-              _Gauges([
+              Gauges([
                 for (final rank in shown)
-                  _RankRow(
+                  RankGauge(
                     key: ValueKey('rank-${rank.kind.name}'),
-                    title: _rankTitle(rank.kind),
-                    rank: rank,
-                    icon: _rankIcon(rank.kind),
+                    kind: rank.kind,
+                    name: rank.name,
+                    progress: rank.progress ?? 0,
                   ),
               ]),
           ],
@@ -179,7 +179,7 @@ class PilotDossierView extends StatelessWidget {
           EdnaTheme.buildPanel(
             children: [
               EdnaTheme.buildHeader(tr('Superpower Reputation'), Icons.public),
-              _Gauges([
+              Gauges([
                 for (final e in cmdr.reputation.entries)
                   _ReputationRow(
                     key: ValueKey('reputation-${e.key.name}'),
@@ -234,38 +234,6 @@ class PilotDossierView extends StatelessWidget {
   }
 }
 
-/// [gauges] side by side, in as many rows as they need.
-class _Gauges extends StatelessWidget {
-  const _Gauges(this.gauges);
-
-  final List<Widget> gauges;
-
-  /// The least and the most room of a gauge.
-  static const double _minWidth = 100;
-  static const double _maxWidth = 140;
-
-  @override
-  Widget build(final BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 10, 8, 12),
-    child: LayoutBuilder(
-      builder: (final context, final constraints) {
-        final width = constraints.maxWidth;
-        final columns = math.max(1, width ~/ _minWidth);
-        return Wrap(
-          runSpacing: 12,
-          children: [
-            for (final gauge in gauges)
-              SizedBox(
-                width: math.min(width / columns, _maxWidth),
-                child: gauge,
-              ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 class _Empty extends StatelessWidget {
   const _Empty(this.text);
 
@@ -281,178 +249,6 @@ class _Empty extends StatelessWidget {
         fontSize: EdnaTheme.fontSmall,
       ),
     ),
-  );
-}
-
-/// The picture and the name of the commander, and to the right - below, on
-/// narrow screens - the credits and the game mode.
-class _Header extends StatelessWidget {
-  const _Header({required this.commander, this.directory});
-
-  final Commander commander;
-  final CommanderDirectory? directory;
-
-  /// The width of the picture of the commander.
-  static const double _pictureSize = 60;
-
-  /// From this width on everything is in one row.
-  static const double _wideFrom = 560;
-
-  String? get _mode => switch (commander.gameMode) {
-    null => null,
-    'Open' => tr('Open play'),
-    'Solo' => tr('Solo'),
-    'Group' when commander.group != null => tr('Private group {group}', {
-      'group': commander.group,
-    }),
-    'Group' => tr('Private group'),
-    final other => other,
-  };
-
-  @override
-  Widget build(final BuildContext context) {
-    final mode = _mode;
-    final facts = [
-      if (commander.credits case final credits?)
-        _HeaderFact(
-          key: const ValueKey('cmdr-credits'),
-          label: tr('Credits'),
-          value: formatCredits(credits),
-        ),
-      if (commander.loan case final loan? when loan > 0)
-        _HeaderFact(
-          key: const ValueKey('cmdr-loan'),
-          label: tr('Loan'),
-          value: formatCredits(loan),
-        ),
-      if (mode != null)
-        _HeaderFact(
-          key: const ValueKey('cmdr-mode'),
-          label: tr('Game mode'),
-          value: mode,
-        ),
-    ];
-    return Container(
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: EdnaTheme.panelBg,
-        border: EdnaTheme.frame(color: EdnaTheme.orange),
-        boxShadow: [
-          BoxShadow(
-            color: EdnaTheme.orange.withValues(alpha: 0.2),
-            blurRadius: 10,
-            spreadRadius: 1,
-          ),
-        ],
-      ),
-      child: LayoutBuilder(
-        builder: (final context, final constraints) {
-          final wide = constraints.maxWidth >= _wideFrom;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  _picture(),
-                  const SizedBox(width: 16),
-                  Expanded(child: _name()),
-                  if (wide && facts.isNotEmpty) ...[
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: 32,
-                        runSpacing: 12,
-                        children: facts,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              if (!wide && facts.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Wrap(spacing: 32, runSpacing: 12, children: facts),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _picture() {
-    final icon = Icon(Icons.person, color: EdnaTheme.orange, size: 36);
-    return Container(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: EdnaTheme.frame(
-          color: EdnaTheme.orange,
-          width: EdnaTheme.strongLine,
-        ),
-        color: Colors.black,
-      ),
-      child: SizedBox.square(
-        dimension: _pictureSize,
-        child: switch ((commander.name, directory)) {
-          (final name?, final directory?) => InaraAvatar(
-            key: const ValueKey('cmdr-avatar'),
-            name: name,
-            directory: directory,
-            size: _pictureSize,
-            borderRadius: BorderRadius.circular(_pictureSize / 2),
-            fallback: icon,
-          ),
-          _ => icon,
-        },
-      ),
-    );
-  }
-
-  Widget _name() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(tr('COMMANDER'), style: EdnaTheme.subHeading),
-      const SizedBox(height: 4),
-      Text(
-        (commander.name ?? tr('CMDR UNKNOWN')).toUpperCase(),
-        key: const ValueKey('cmdr-name'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: EdnaTheme.orange,
-          fontSize: EdnaTheme.fontTitle,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 1.2,
-        ),
-      ),
-    ],
-  );
-}
-
-/// A value of the [_Header] below its label.
-class _HeaderFact extends StatelessWidget {
-  const _HeaderFact({super.key, required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(final BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(label.toUpperCase(), style: EdnaTheme.subHeading),
-      const SizedBox(height: 4),
-      Text(
-        value,
-        style: TextStyle(
-          color: EdnaTheme.orange,
-          fontSize: EdnaTheme.fontLarge,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    ],
   );
 }
 
@@ -507,32 +303,6 @@ class _Facts extends StatelessWidget {
   );
 }
 
-class _RankRow extends StatelessWidget {
-  const _RankRow({
-    super.key,
-    required this.title,
-    required this.rank,
-    required this.icon,
-  });
-
-  final String title;
-  final CommanderRank rank;
-  final IconData icon;
-
-  @override
-  Widget build(final BuildContext context) {
-    final maxed = rank.rank >= rank.kind.maxRank;
-    final progress = maxed ? 100 : (rank.progress ?? 0).clamp(0, 100);
-    return _Gauge(
-      icon: icon,
-      title: title,
-      value: tr(rank.name),
-      trailing: maxed ? tr('MAX') : '$progress%',
-      fraction: progress / 100.0,
-    );
-  }
-}
-
 class _ReputationRow extends StatelessWidget {
   const _ReputationRow({super.key, required this.power, required this.value});
 
@@ -547,7 +317,7 @@ class _ReputationRow extends StatelessWidget {
       ReputationLevel.neutral => EdnaTheme.orange,
       _ => EdnaTheme.ok,
     };
-    return _Gauge(
+    return Gauge(
       icon: switch (power) {
         Superpower.federation => Icons.account_balance,
         Superpower.empire => Icons.castle,
@@ -561,122 +331,6 @@ class _ReputationRow extends StatelessWidget {
       color: color,
     );
   }
-}
-
-/// A circle around an icon which closes with the progress, and below it how
-/// far it is, what it is about and the level reached.
-class _Gauge extends StatelessWidget {
-  const _Gauge({
-    required this.icon,
-    required this.title,
-    required this.value,
-    required this.trailing,
-    required this.fraction,
-    this.color,
-  });
-
-  final IconData icon;
-  final String title;
-  final String value;
-
-  /// The progress in words, directly below the circle.
-  final String trailing;
-
-  /// How far the circle is closed, from 0 to 1; below 0 it closes the other
-  /// way round.
-  final double fraction;
-  final Color? color;
-
-  @override
-  Widget build(final BuildContext context) {
-    final color = this.color ?? EdnaTheme.orange;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Column(
-        children: [
-          CustomPaint(
-            painter: _GaugePainter(
-              fraction: fraction,
-              color: color,
-              track: EdnaTheme.rule,
-            ),
-            child: SizedBox.square(
-              dimension: 56,
-              child: Icon(icon, color: color, size: 24),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            trailing,
-            style: EdnaTheme.numbers(
-              color: color,
-              fontSize: EdnaTheme.fontSmall,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title.toUpperCase(),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: EdnaTheme.subHeading.copyWith(
-              fontSize: EdnaTheme.fontTiny,
-              letterSpacing: 0,
-            ),
-          ),
-          Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: color,
-              fontSize: EdnaTheme.fontSmall,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GaugePainter extends CustomPainter {
-  const _GaugePainter({
-    required this.fraction,
-    required this.color,
-    required this.track,
-  });
-
-  final double fraction;
-  final Color color;
-  final Color track;
-
-  static const double _stroke = 4;
-
-  @override
-  void paint(final Canvas canvas, final Size size) {
-    final circle = (Offset.zero & size).deflate(_stroke / 2);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = _stroke
-      ..color = track;
-    canvas
-      ..drawOval(circle, paint)
-      ..drawArc(
-        circle,
-        -math.pi / 2,
-        fraction * 2 * math.pi,
-        false,
-        paint..color = color,
-      );
-  }
-
-  @override
-  bool shouldRepaint(final _GaugePainter oldDelegate) =>
-      oldDelegate.fraction != fraction ||
-      oldDelegate.color != color ||
-      oldDelegate.track != track;
 }
 
 /// A panel whose rows can be tapped: a [Material], so that they show their

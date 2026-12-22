@@ -1,6 +1,8 @@
+import 'dart:async' show unawaited;
+import 'dart:math' as math;
+
 import 'package:edna/hostile/gankers_org.dart' show gankersOrgUrl;
 import 'package:edna/l10n/dates.dart';
-import 'dart:math' as math;
 
 import 'package:edna/chat/chat_model.dart';
 import 'package:edna/chat/commander_info.dart';
@@ -8,13 +10,12 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'package:edna/status/hostile_panel.dart' show HostilePanel;
-import 'package:edna/emergency/open_link.dart' show openLink;
+import 'package:edna/inara/inara_commander.dart' show InaraCommander;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
+import 'package:edna/widgets/pilot_widgets.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 /// What the commander details page asks the chat to do when the player leaves
 /// it: show the messages of the commander.
@@ -36,8 +37,9 @@ Future<ShowMessagesOf?> openCommanderDetails(
   ),
 );
 
-/// What EDSM knows about a commander - ranks and where they were last seen -
-/// and what they said in this session. Back goes to the chat, where it was.
+/// Another commander, in the looks of the player's own dossier: their picture
+/// at Inara, what EDSM knows - ranks and where they were last seen - and what
+/// they said in this session. Back goes to the chat, where it was.
 class CommanderDetailsPage extends StatefulWidget {
   const CommanderDetailsPage({super.key, required this.name, this.directory});
 
@@ -51,10 +53,42 @@ class CommanderDetailsPage extends StatefulWidget {
 class _CommanderDetailsPageState extends State<CommanderDetailsPage> {
   late final CommanderDirectory _directory =
       widget.directory ?? CommanderDirectory();
-  late final Future<CommanderInfo> _info = _directory.lookup(widget.name);
-  late final Future<CommanderPosition?> _position = _directory.position(
-    widget.name,
-  );
+
+  /// `null` until there is an answer.
+  CommanderInfo? _info;
+  ({CommanderPosition? position})? _position;
+  InaraCommander? _inara;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadInfo());
+    unawaited(_loadPosition());
+    unawaited(_loadInara());
+  }
+
+  // What is kept at once, however old, then what EDSM says now.
+  Future<void> _loadInfo() async {
+    for (final keptFirst in [true, false]) {
+      final info = await _directory.lookup(widget.name, keptFirst: keptFirst);
+      if (!mounted) return;
+      setState(() => _info = info);
+    }
+  }
+
+  Future<void> _loadPosition() async {
+    for (final keptFirst in [true, false]) {
+      final p = await _directory.position(widget.name, keptFirst: keptFirst);
+      if (!mounted) return;
+      setState(() => _position = (position: p));
+    }
+  }
+
+  // Shared with the picture in the header: Inara is asked once.
+  Future<void> _loadInara() async {
+    final inara = await _directory.inara(widget.name);
+    if (mounted) setState(() => _inara = inara);
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -66,26 +100,22 @@ class _CommanderDetailsPageState extends State<CommanderDetailsPage> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('CMDR {name}', {'name': widget.name})),
-        actions: [
-          // A link for the player to follow, not a look-up: gankers.org asks
-          // programs not to read its pages (robots.txt).
-          if (gankersOrgUrl(widget.name) case final url?)
-            IconButton(
-              key: const ValueKey('commander-gankers-org'),
-              tooltip: tr('Open at gankers.org'),
-              icon: const Icon(Icons.open_in_new),
-              onPressed: () => openLink(url),
-            ),
-        ],
+        title: Text(tr('PILOT DOSSIER')),
+        centerTitle: true,
         leading: BackButton(
           key: const ValueKey('commander-back'),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         children: [
+          PilotHeader(
+            name: widget.name,
+            directory: _directory,
+            facts: [?_positionFact()],
+            links: _links(),
+          ),
           // Whether E.D.N.A. counts them as hostile, to be cleared right here.
           ListenableBuilder(
             listenable: SessionStorage(),
@@ -101,59 +131,15 @@ class _CommanderDetailsPageState extends State<CommanderDetailsPage> {
               );
             },
           ),
-          EdnaPanel(
-            title: tr('Ranks'),
-            children: [
-              FutureBuilder<CommanderInfo>(
-                future: _info,
-                builder: (context, snapshot) {
-                  final info = snapshot.data;
-                  if (info == null) return const _Loading();
-                  if (info.isEmpty) {
-                    return _Note(
-                      tr(
-                        'EDSM knows nothing about this commander, or the '
-                        'profile is private.',
-                      ),
-                    );
-                  }
-                  return Column(
-                    children: [
-                      for (final d in CommanderInfo.disciplines)
-                        if (info.ranks[d] case final rank?)
-                          _RankRow(
-                            discipline: tr(d),
-                            rank: rank,
-                            progress: info.progress[d],
-                          ),
-                    ],
-                  );
-                },
-              ),
-            ],
+          _Panel(
+            title: tr('Pilot Ranks'),
+            icon: Icons.military_tech,
+            padding: EdgeInsets.zero,
+            children: [_ranks()],
           ),
-          EdnaPanel(
-            title: tr('Last known position'),
-            children: [
-              FutureBuilder<CommanderPosition?>(
-                future: _position,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const _Loading();
-                  }
-                  final p = snapshot.data;
-                  if (p == null) {
-                    return _Note(
-                      tr('The commander does not share their position.'),
-                    );
-                  }
-                  return _PositionView(position: p);
-                },
-              ),
-            ],
-          ),
-          EdnaPanel(
+          _Panel(
             title: tr('Messages this session'),
+            icon: Icons.forum_outlined,
             trailing: said.isEmpty
                 ? null
                 : TextButton(
@@ -171,16 +157,47 @@ class _CommanderDetailsPageState extends State<CommanderDetailsPage> {
       ),
     );
   }
-}
 
-class _PositionView extends StatelessWidget {
-  const _PositionView({required this.position});
+  /// The pages of the commander elsewhere, for the player to follow.
+  List<PilotLink> _links() {
+    final inara = _inara?.url;
+    final edsm = Uri.tryParse(_position?.position?.profileUrl ?? '');
+    return [
+      if (inara != null && inara.isScheme('https') && inara.host == 'inara.cz')
+        PilotLink(
+          key: const ValueKey('commander-inara'),
+          site: 'Inara',
+          url: inara,
+        ),
+      if (edsm != null && edsm.isScheme('https') && edsm.host == 'www.edsm.net')
+        PilotLink(
+          key: const ValueKey('commander-edsm'),
+          site: 'EDSM',
+          url: edsm,
+        ),
+      // Not a look-up: gankers.org asks programs not to read its pages
+      // (robots.txt).
+      if (gankersOrgUrl(widget.name) case final url?)
+        PilotLink(
+          key: const ValueKey('commander-gankers-org'),
+          site: 'gankers.org',
+          url: url,
+        ),
+    ];
+  }
 
-  final CommanderPosition position;
-
-  @override
-  Widget build(final BuildContext context) {
-    final p = position;
+  /// Where they were last seen, `null` until there is an answer.
+  PilotFact? _positionFact() {
+    final label = tr('Last known position');
+    final answer = _position;
+    if (answer == null) return null;
+    final p = answer.position;
+    if (p == null) {
+      return PilotFact(
+        label: label,
+        details: [tr('The commander does not share their position.')],
+      );
+    }
     final here = SessionStorage().galaxyMap?.current;
     final distance = here == null || p.x == null || p.y == null || p.z == null
         ? null
@@ -189,89 +206,97 @@ class _PositionView extends StatelessWidget {
                 math.pow(here.y - p.y!, 2) +
                 math.pow(here.z - p.z!, 2),
           );
-    final at = p.at;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                [p.system, ?p.station].join(' · '),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            IconButton(
-              key: const ValueKey('commander-on-map'),
-              tooltip: tr('Show on the galaxy map'),
-              icon: Icon(Icons.blur_circular, color: EdnaTheme.orange),
-              onPressed: () {
-                // Out of the details first: the map is a page of the app.
-                Navigator.of(context).pop();
-                showSystemOnGalaxyMap(p.system);
-              },
-            ),
-          ],
+    return PilotFact(
+      label: label,
+      value: p.system,
+      action: IconButton(
+        key: const ValueKey('commander-on-map'),
+        tooltip: tr('Show on the galaxy map'),
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size.square(28),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        if (distance != null)
-          _Note(
+        icon: Icon(Icons.blur_circular, size: 20, color: EdnaTheme.orange),
+        onPressed: () {
+          // Out of the details first: the map is a page of the app.
+          Navigator.of(context).pop();
+          showSystemOnGalaxyMap(p.system);
+        },
+      ),
+      details: [
+        if ([?p.station, ?p.shipType] case final there when there.isNotEmpty)
+          there.join(' · '),
+        [
+          if (distance != null)
             tr('{distance} from you', {'distance': formatLightYears(distance)}),
-          ),
-        if (at != null) _Note(tr('Seen {date}', {'date': formatDateTime(at)})),
-        if (p.shipType != null) _Note(p.shipType!),
-        if (p.profileUrl != null)
-          Row(
-            children: [
-              Expanded(
-                child: SelectableText(
-                  p.profileUrl!,
-                  style: TextStyle(
-                    color: EdnaTheme.label,
-                    fontSize: EdnaTheme.fontSmall,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: tr('Copy'),
-                icon: const Icon(Icons.copy, size: 18),
-                onPressed: () =>
-                    Clipboard.setData(ClipboardData(text: p.profileUrl!)),
-              ),
-            ],
-          ),
-      ],
+          if (p.at case final at?)
+            tr('Seen {date}', {'date': formatDateTime(at)}),
+        ].join(' · '),
+      ].where((final line) => line.isNotEmpty).toList(),
     );
+  }
+
+  Widget _ranks() {
+    final info = _info;
+    if (info == null) return const _Loading();
+    if (info.isEmpty) {
+      return Padding(
+        padding: _Panel.inset,
+        child: _Note(
+          tr(
+            'EDSM knows nothing about this commander, or the '
+            'profile is private.',
+          ),
+        ),
+      );
+    }
+    return Gauges([
+      for (final kind in RankGauge.order)
+        if (info.ranks[kind.journalKey] case final rank?)
+          RankGauge(
+            key: ValueKey('rank-${kind.name}'),
+            kind: kind,
+            name: rank,
+            progress: info.progress[kind.journalKey],
+          ),
+    ]);
   }
 }
 
-class _RankRow extends StatelessWidget {
-  const _RankRow({required this.discipline, required this.rank, this.progress});
+/// A panel as on the page of the player's own commander, with something at
+/// the end of its heading.
+class _Panel extends StatelessWidget {
+  const _Panel({
+    required this.title,
+    required this.icon,
+    this.trailing,
+    this.padding = inset,
+    required this.children,
+  });
 
-  final String discipline;
-  final String rank;
-  final int? progress;
+  final String title;
+  final IconData icon;
+  final Widget? trailing;
+
+  /// Around the [children].
+  final EdgeInsets padding;
+  final List<Widget> children;
+
+  static const inset = EdgeInsets.fromLTRB(16, 8, 16, 12);
 
   @override
-  Widget build(final BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(discipline, style: TextStyle(color: EdnaTheme.label)),
+  Widget build(final BuildContext context) => EdnaTheme.buildPanel(
+    children: [
+      EdnaTheme.buildHeader(title, icon, trailing: trailing),
+      Padding(
+        padding: padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
-        Expanded(child: Text(rank)),
-        if (progress != null)
-          SizedBox(
-            width: 90,
-            child: LinearProgressIndicator(
-              value: progress!.clamp(0, 100) / 100,
-              color: EdnaTheme.orange,
-              backgroundColor: EdnaTheme.panelBorder,
-            ),
-          ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
@@ -310,7 +335,7 @@ class _Loading extends StatelessWidget {
   @override
   Widget build(final BuildContext context) => const Padding(
     padding: EdgeInsets.all(8),
-    child: Center(child: EliteSpinner(size: 32)),
+    child: Center(child: LateSpinner(size: 32)),
   );
 }
 

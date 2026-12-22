@@ -118,7 +118,7 @@ class HostileTracker {
           _ => null,
         };
         // Declined or Lost: no friend (any more).
-        if (status == null) return forgetFriend(name);
+        if (status == null) return _forgetFriend(name);
         final friend = Friend(name: name, status: status, at: at);
         _friends[commanderKey(name)] = friend;
         if (_db case final db?) _write(db.putFriend(friend));
@@ -298,7 +298,8 @@ class HostileTracker {
     return changed && _update();
   }
 
-  bool forgetFriend(final String name) {
+  /// Removed in the game, or a request declined.
+  bool _forgetFriend(final String name) {
     if (_friends.remove(commanderKey(name)) == null) return false;
     if (_db case final db?) _write(db.deleteFriend(name));
     return _update();

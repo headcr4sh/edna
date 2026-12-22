@@ -19,7 +19,7 @@ const Map<String, String> esHostile = {
       'las dos cosas en ocasiones distintas. Tu ala y los combates que '
       'empezaste tú no cuentan. La lista se queda en tus propios '
       'dispositivos y nunca se sube.',
-  'Open at gankers.org': 'Abrir en gankers.org',
+  'Open at {site}': 'Abrir en {site}',
   'in this system now': 'ahora en este sistema',
   'last met {time}': 'último encuentro {time}',
   'Hostile CMDR {name} in this system': 'CMDR hostil {name} en este sistema',
@@ -41,7 +41,6 @@ const Map<String, String> esHostile = {
   'offline since {time}': 'desconectado desde las {time}',
   'friend request': 'solicitud de amistad',
   'status unknown': 'estado desconocido',
-  'Remove from this list': 'Quitar de esta lista',
   'Friends and nearby commanders': 'Amigos y comandantes cercanos',
   'the commander request': 'la solicitud sobre comandantes',
 };

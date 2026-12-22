@@ -1,4 +1,3 @@
-import 'package:edna/hostile/hostile_commands.dart';
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
@@ -102,12 +101,6 @@ class BuddyList extends StatelessWidget {
       ),
       subtitle: Text(status),
       onTap: () => open(f.name),
-      trailing: IconButton(
-        key: ValueKey('friend-forget-${commanderKey(f.name)}'),
-        tooltip: tr('Remove from this list'),
-        icon: const Icon(Icons.person_remove_outlined, size: 18),
-        onPressed: () => HostileCommands.instance.forgetFriend(f.name),
-      ),
     );
   }
 

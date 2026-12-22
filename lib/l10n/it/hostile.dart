@@ -21,7 +21,7 @@ const Map<String, String> itHostile = {
       "fatto l'una o l'altra cosa in occasioni diverse. Il tuo wing e i "
       "combattimenti iniziati da te non contano. L'elenco resta sui tuoi "
       'dispositivi e non viene mai caricato.',
-  'Open at gankers.org': 'Apri su gankers.org',
+  'Open at {site}': 'Apri su {site}',
   'in this system now': 'ora in questo sistema',
   'last met {time}': 'ultimo incontro {time}',
   'Hostile CMDR {name} in this system': 'CMDR ostile {name} in questo sistema',
@@ -43,7 +43,6 @@ const Map<String, String> itHostile = {
   'offline since {time}': 'offline dalle {time}',
   'friend request': 'richiesta di amicizia',
   'status unknown': 'stato sconosciuto',
-  'Remove from this list': 'Rimuovi da questa lista',
   'Friends and nearby commanders': 'Amici e commander nelle vicinanze',
   'the commander request': 'la richiesta sui commander',
 };

@@ -250,6 +250,7 @@ Inara shows of a commander: their name, their profile picture
 - The player's own picture, on the pilot page, is looked up the same way:
   neither the journal nor the Companion API has one (`InaraAvatar`,
   `lib/widgets/inara_avatar.dart`).
+- So is a commander whose page the player opens (`CommanderDetailsPage`).
 - Through the same limiter as everything else (two requests a minute), and
   at most three lookups wait at once: more would hold up the uploads of the
   player. Those refused are asked again when they are next shown.

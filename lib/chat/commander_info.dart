@@ -15,18 +15,6 @@ final class CommanderInfo {
   /// Whether EDSM knows nothing (or the profile is private).
   bool get isEmpty => ranks.isEmpty;
 
-  /// The disciplines in the order they are shown.
-  static const disciplines = [
-    'Combat',
-    'Trade',
-    'Explore',
-    'Exobiologist',
-    'Soldier',
-    'CQC',
-    'Federation',
-    'Empire',
-  ];
-
   /// From the answer of `api-commander-v1/get-ranks`; empty for anything else
   /// (unknown commander, private profile, errors).
   static CommanderInfo fromEdsm(final Object? json) {
@@ -115,11 +103,16 @@ class CommanderDirectory {
   final RemoteData _data;
 
   /// What is known of [name]; empty if EDSM knows nothing or cannot be
-  /// reached.
-  Future<CommanderInfo> lookup(final String name) async {
+  /// reached. With [keptFirst], an outdated answer is given at once, see
+  /// [RemoteData.getKeptFirst].
+  Future<CommanderInfo> lookup(
+    final String name, {
+    final bool keptFirst = false,
+  }) async {
+    final get = keptFirst ? _data.getKeptFirst : _data.get;
     try {
       return CommanderInfo.fromEdsm(
-        await _data.get(DataKind.edsmCommander, {'name': name}),
+        await get(DataKind.edsmCommander, {'name': name}),
       );
     } on Object {
       return const CommanderInfo();
@@ -127,11 +120,15 @@ class CommanderDirectory {
   }
 
   /// Where [name] was last seen; `null` if EDSM does not tell or cannot be
-  /// reached.
-  Future<CommanderPosition?> position(final String name) async {
+  /// reached. [keptFirst] as for [lookup].
+  Future<CommanderPosition?> position(
+    final String name, {
+    final bool keptFirst = false,
+  }) async {
+    final get = keptFirst ? _data.getKeptFirst : _data.get;
     try {
       return CommanderPosition.fromEdsm(
-        await _data.get(DataKind.edsmCommanderPosition, {'name': name}),
+        await get(DataKind.edsmCommanderPosition, {'name': name}),
       );
     } on Object {
       return null;

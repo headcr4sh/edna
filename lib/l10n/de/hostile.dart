@@ -21,7 +21,7 @@ const Map<String, String> deHostile = {
       'zerstört, oder er hat eines davon bei verschiedenen Gelegenheiten '
       'getan. Dein Wing und Kämpfe, die du begonnen hast, zählen nicht. '
       'Die Liste bleibt auf deinen eigenen Geräten und wird nie hochgeladen.',
-  'Open at gankers.org': 'Bei gankers.org öffnen',
+  'Open at {site}': 'Bei {site} öffnen',
   'in this system now': 'jetzt in diesem System',
   'last met {time}': 'zuletzt getroffen {time}',
   'Hostile CMDR {name} in this system':
@@ -44,7 +44,6 @@ const Map<String, String> deHostile = {
   'offline since {time}': 'offline seit {time}',
   'friend request': 'Freundschaftsanfrage',
   'status unknown': 'Status unbekannt',
-  'Remove from this list': 'Aus dieser Liste entfernen',
   'Friends and nearby commanders': 'Freunde und Commander in der Nähe',
   'the commander request': 'die Commander-Anfrage',
 };

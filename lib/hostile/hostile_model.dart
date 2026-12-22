@@ -63,9 +63,6 @@ enum HostileOp {
 
   /// No longer count anybody as hostile.
   clearAll,
-
-  /// Param `name`: no longer list them as a friend, see [Friend].
-  forgetFriend,
 }
 
 /// How commanders are told apart: the game does not care about case.

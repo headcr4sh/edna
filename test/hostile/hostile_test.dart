@@ -334,9 +334,7 @@ void main() {
         'Kayahr': FriendStatus.unknown,
       });
 
-      // Removed by the player.
-      expect(t.forgetFriend('KAYAHR'), isTrue);
-      expect(t.forgetFriend('Kayahr'), isFalse);
+      t.apply(friend(const Duration(minutes: 8), 'KAYAHR', 'Lost'));
       expect(statuses(t).keys, ['Bob']);
       final copy = HostileReport.tryFromJson(t.report.toJson())!;
       expect(copy.friends.single.name, 'Bob');
@@ -410,7 +408,12 @@ void main() {
         {for (final f in second.report.friends) f.name: f.status},
         {'Alice': FriendStatus.requested, 'Kayahr': FriendStatus.unknown},
       );
-      second.forgetFriend('Kayahr');
+      second.apply(
+        ev('Friends', const Duration(minutes: 9), {
+          'Name': 'Kayahr',
+          'Status': 'Lost',
+        }),
+      );
       await again.close();
 
       final last = await open();
