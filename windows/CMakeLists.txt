@@ -119,7 +119,7 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 # shipped in the bundle as `webclient`, next to the executable.
 set(EDNA_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_custom_target(edna_webclient ALL
-  COMMAND ${CMAKE_COMMAND} -DPROJECT_DIR=${EDNA_PROJECT_DIR}
+  COMMAND ${CMAKE_COMMAND} -DPROJECT_DIR=${EDNA_PROJECT_DIR} -DCONFIG=$<CONFIG>
           -P ${EDNA_PROJECT_DIR}/tool/build_webclient.cmake
   COMMENT "Building the E.D.N.A. web client"
   VERBATIM)

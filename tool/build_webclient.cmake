@@ -1,12 +1,15 @@
 # Builds the web client E.D.N.A. servers deliver to browsers, if it is missing
 # or older than its sources: build/webclient.
 #
-#   cmake -DPROJECT_DIR=<repository> [-DFLUTTER=<flutter>] -P tool/build_webclient.cmake
+#   cmake -DPROJECT_DIR=<repository> [-DFLUTTER=<flutter>] [-DCONFIG=<config>]
+#         -P tool/build_webclient.cmake
 #
 # Run by `make webclient` and by the CMake builds of the desktop apps, so that
-# an assembled desktop app always carries an up to date web client. Set the
-# environment variable EDNA_SKIP_WEBCLIENT to skip it, e.g. for builds without
-# a Flutter SDK for the web.
+# a released desktop app always carries an up to date web client. Debug builds
+# (CONFIG is Debug) only build it when it is missing: it takes about a minute,
+# which every `flutter run` would wait for. Run `make webclient` to update it.
+# Set the environment variable EDNA_SKIP_WEBCLIENT to skip it, e.g. for builds
+# without a Flutter SDK for the web.
 
 if(NOT PROJECT_DIR)
   message(FATAL_ERROR "PROJECT_DIR is not set")
@@ -41,7 +44,7 @@ list(APPEND SOURCES "${PROJECT_DIR}/pubspec.yaml" "${PROJECT_DIR}/pubspec.lock")
 set(STALE FALSE)
 if(NOT EXISTS "${STAMP}")
   set(STALE TRUE)
-else()
+elseif(NOT CONFIG STREQUAL "Debug")
   foreach(source IN LISTS SOURCES)
     if(EXISTS "${source}" AND "${source}" IS_NEWER_THAN "${STAMP}")
       set(STALE TRUE)
@@ -51,7 +54,11 @@ else()
 endif()
 
 if(NOT STALE)
-  message(STATUS "E.D.N.A. web client: up to date")
+  if(CONFIG STREQUAL "Debug")
+    message(STATUS "E.D.N.A. web client: kept as it is (debug build)")
+  else()
+    message(STATUS "E.D.N.A. web client: up to date")
+  endif()
   # Fonts a run without internet could not fetch are tried again.
   include("${CMAKE_CURRENT_LIST_DIR}/web_fallback_fonts.cmake")
   return()
