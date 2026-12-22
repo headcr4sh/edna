@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert' show jsonEncode;
 
 import 'package:edna/chat/chat_model.dart' show cleanCommanderName;
+import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/hostile/commander_db.dart';
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:flutter/foundation.dart' show debugPrint;

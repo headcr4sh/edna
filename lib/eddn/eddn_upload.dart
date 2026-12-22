@@ -1,3 +1,4 @@
+import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/debug/logging_client.dart' show LoggingClient;
 import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show jsonDecode, jsonEncode, utf8;
@@ -296,7 +297,7 @@ class EddnUpload with ChangeNotifier {
   /// The uploader id of [commander]: a hash, the same for the same commander,
   /// which does not give the name away.
   static String uploaderId(final String commander) => sha256
-      .convert(utf8.encode('edna:${commander.trim().toLowerCase()}'))
+      .convert(utf8.encode('edna:${commanderKey(commander)}'))
       .toString()
       .substring(0, 32);
 

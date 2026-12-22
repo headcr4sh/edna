@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
+import 'package:edna/commander_match.dart' show sameCommander;
 import 'package:edna/hostile/gankers_org.dart' show gankersOrgUrl;
 import 'package:edna/l10n/dates.dart';
 
@@ -94,8 +95,8 @@ class _CommanderDetailsPageState extends State<CommanderDetailsPage> {
   Widget build(final BuildContext context) {
     final said = [
       for (final m in SessionStorage().chat.reversed)
-        if (m.commander?.toLowerCase() == widget.name.toLowerCase() ||
-            (m.own && m.to?.toLowerCase() == widget.name.toLowerCase()))
+        if (sameCommander(m.commander, widget.name) ||
+            (m.own && sameCommander(m.to, widget.name)))
           m,
     ];
     return Scaffold(

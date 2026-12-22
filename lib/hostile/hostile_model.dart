@@ -1,3 +1,5 @@
+import 'package:edna/commander_match.dart' show commanderKey;
+
 /// What happened between the player and another commander that tells whether
 /// the other one is hostile. Only what the journal says; nothing is shared
 /// with anybody.
@@ -64,9 +66,6 @@ enum HostileOp {
   /// No longer count anybody as hostile.
   clearAll,
 }
-
-/// How commanders are told apart: the game does not care about case.
-String commanderKey(final String name) => name.trim().toLowerCase();
 
 /// The rules which make a commander hostile, see [HostileReason].
 abstract final class HostileRules {

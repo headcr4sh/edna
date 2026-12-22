@@ -239,8 +239,8 @@ void main() {
       await fetchers.fetch(kind, {'name': 'Kayahr'});
     }
     expect(asked.map((u) => u.queryParameters['commanderName']), [
-      'Kayahr',
-      'Kayahr',
+      'kayahr',
+      'kayahr',
     ]);
     // No key of the player goes along about others.
     expect(asked.any((u) => u.queryParameters.containsKey('apiKey')), isFalse);

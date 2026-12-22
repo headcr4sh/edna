@@ -1,8 +1,9 @@
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/commander_match.dart' show commanderKey, sameCommander;
 import 'package:edna/network/remote_image.dart' show RemoteImage;
 import 'package:http/http.dart' show ClientException;
 
-import 'inara_api.dart' show InaraApi;
+import 'inara_api.dart' show InaraApi, InaraReply;
 import 'inara_cache.dart' show InaraCache;
 
 /// What Inara shows of a commander to everybody: the name, the profile
@@ -87,39 +88,83 @@ const _maxWaiting = 3;
 
 /// What Inara shows of the commander [name], as JSON of [InaraCommander];
 /// `null` if Inara knows no commander of that name. Asked with the key of
-/// the player, else with the generic key of E.D.N.A. (read-only), and kept
-/// for `inaraCacheTtl` - the answer that there is none too.
+/// the player, else - without one, or when Inara refused it - with the
+/// generic key of E.D.N.A. (read-only), and kept for `inaraCacheTtl` - the
+/// answer that there is none too.
+///
+/// With [own], [name] is the player: whose their key is tells the same
+/// without a search, and was asked already when their data is uploaded.
 ///
 /// Throws if there is no key, or Inara did not answer.
-Future<Map<String, Object?>?> fetchInaraCommander(final String name) async {
+Future<Map<String, Object?>?> fetchInaraCommander(
+  final String name, {
+  final bool own = false,
+}) async {
   final settings = EdnaAppSettings();
-  final own = settings.inaraApiKey ?? '';
-  final key = own.isNotEmpty ? own : settings.inaraGenericApiKey ?? '';
-  if (key.isEmpty) throw StateError('No Inara key to ask with.');
+  final ownKey = settings.inaraApiKey ?? '';
+  final genericKey = settings.inaraGenericApiKey ?? '';
+  if (ownKey.isEmpty && genericKey.isEmpty) {
+    throw StateError('No Inara key to ask with.');
+  }
   if (_waiting >= _maxWaiting) throw ClientException('Inara is busy.');
   _waiting++;
-  final api = InaraApi(apiKey: key, cache: InaraCache(), readOnly: own.isEmpty);
   try {
-    // Not about the player: no commander in the header.
-    final reply = await api.query('getCommanderProfile', {
-      'searchName': name,
-    }, anonymous: true);
-    if (reply == null) throw ClientException('Inara did not answer.');
-    final data = reply.data;
-    // 202 brings only names like it, 204 nothing.
-    if (reply.status != 200 || data is! Map) return null;
-    final found = data['commanderName'] ?? data['userName'];
-    Uri? uri(final String key) => switch (data[key]) {
-      final String text when text.isNotEmpty => Uri.tryParse(text),
-      _ => null,
-    };
-    return InaraCommander(
-      name: found is String ? found : name,
-      avatar: uri('avatarImageURL'),
-      url: uri('inaraURL'),
-    ).toJson();
+    final search = {'searchName': commanderKey(name)};
+    if (ownKey.isNotEmpty &&
+        (genericKey.isEmpty || !InaraApi.wasRefused(ownKey))) {
+      for (final question in [if (own) const <String, Object?>{}, search]) {
+        final reply = await _askProfile(ownKey, question);
+        if (_profileOf(reply, name) case final found?) return found.toJson();
+        // Refused: with this key, Inara would refuse the next one as well.
+        if (reply.status >= 400) break;
+        if (question == search) return null;
+      }
+      if (genericKey.isEmpty) return null;
+    }
+    final reply = await _askProfile(genericKey, search, readOnly: true);
+    return _profileOf(reply, name)?.toJson();
   } finally {
     _waiting--;
+  }
+}
+
+Future<InaraReply> _askProfile(
+  final String key,
+  final Map<String, Object?> data, {
+  final bool readOnly = false,
+}) async {
+  final api = InaraApi(apiKey: key, cache: InaraCache(), readOnly: readOnly);
+  try {
+    // Not about the player: no commander in the header.
+    final reply = await api.query('getCommanderProfile', data, anonymous: true);
+    // After a refusal Inara is given a rest; the next lookup after it goes
+    // out with the generic key, see `InaraApi.wasRefused`.
+    if (reply == null) throw ClientException('Inara did not answer.');
+    return reply;
+  } finally {
     api.close();
   }
+}
+
+/// The profile in [reply] if it is the one of [name]: where Inara finds no
+/// such commander, it may answer with another of a similar name. A warning
+/// (202, e.g. that there are more of similar names) does not matter then.
+InaraCommander? _profileOf(final InaraReply reply, final String name) {
+  final data = reply.data;
+  if (!reply.isOk || data is! Map) return null;
+  String? text(final String key) => switch (data[key]) {
+    final String text when text.isNotEmpty => text,
+    _ => null,
+  };
+  Uri? uri(final String key) => switch (text(key)) {
+    final text? => Uri.tryParse(text),
+    null => null,
+  };
+  final found = text('commanderName') ?? text('userName');
+  if (found == null || !sameCommander(found, name)) return null;
+  return InaraCommander(
+    name: found,
+    avatar: uri('avatarImageURL'),
+    url: uri('inaraURL'),
+  );
 }

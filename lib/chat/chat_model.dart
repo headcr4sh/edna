@@ -1,3 +1,4 @@
+import 'package:edna/commander_match.dart' show bareCommanderName;
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournalEventRecord;
 
@@ -149,8 +150,7 @@ String cleanCommanderName(final String raw) {
   var name = raw.trim();
   final decorated = RegExp(r'#name=([^;]+);?').firstMatch(name);
   if (decorated != null) name = decorated.group(1)!;
-  if (name.toUpperCase().startsWith('CMDR ')) name = name.substring(5);
-  return name.trim();
+  return bareCommanderName(name);
 }
 
 /// Who wrote a `ReceiveText`, by its raw [from] and [message] (the keys, not

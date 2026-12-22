@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode;
 
 import 'package:edna/camera/gallery.dart' show readThumbnail;
+import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/data/direct_fetchers.dart' show DirectFetchers;
 import 'package:edna/galaxy_map/service_search.dart' show isColonySearch;
 import 'package:edna/inara/inara_cache.dart' show inaraCacheTtl;
@@ -151,7 +152,7 @@ class RemoteData {
   String _key(final DataKind kind, final Map<String, Object?> params) =>
       '${kind.name}:${jsonEncode(switch (kind) {
         // The same commander, however the name is written.
-        DataKind.edsmCommander || DataKind.edsmCommanderPosition || DataKind.inaraCommander => {...params, 'name': '${params['name']}'.trim().toLowerCase()},
+        DataKind.edsmCommander || DataKind.edsmCommanderPosition || DataKind.inaraCommander => {...params, 'name': commanderKey('${params['name']}')},
         _ => params,
       })}';
 

@@ -1,3 +1,4 @@
+import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/inara/inara_commander.dart' show InaraCommander;
 import 'package:edna/network/protocol.dart' show DataKind;
@@ -139,7 +140,7 @@ class CommanderDirectory {
   /// is kept at once, renewed for the next time when it is outdated;
   /// `null` if Inara knows none or cannot be asked.
   Future<InaraCommander?> inara(final String name) =>
-      _inara[name.toLowerCase()] ??= _inaraOf(name);
+      _inara[commanderKey(name)] ??= _inaraOf(name);
 
   final Map<String, Future<InaraCommander?>> _inara = {};
 
@@ -151,7 +152,7 @@ class CommanderDirectory {
     } on Object {
       // Asked again when wanted next: Inara may only have been busy, see
       // `fetchInaraCommander`.
-      _inara.remove(name.toLowerCase());
+      _inara.remove(commanderKey(name));
       return null;
     }
   }

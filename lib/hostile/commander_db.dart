@@ -1,5 +1,6 @@
 import 'dart:io' show File, Platform;
 
+import 'package:edna/commander_match.dart' show commanderKey;
 import 'package:edna/hostile/hostile_model.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite/sqflite.dart' as mobile show databaseFactory;

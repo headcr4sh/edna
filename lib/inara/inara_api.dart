@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart'
     show debugPrint, kDebugMode, visibleForTesting;
 import 'package:http/http.dart' show Client, Response;
 
-import 'inara_cache.dart' show InaraCache;
+import 'inara_cache.dart' show InaraCache, inaraCacheTtl;
 import 'package:edna/network/rate_limiter.dart';
 
 /// The one address the Inara API is used at, see
@@ -257,6 +257,11 @@ class InaraApi {
           // A request which hangs would hold up every upload after it.
           .timeout(const Duration(seconds: 30));
       final (replies, refused) = _repliesOf(response);
+      if (refused && response.statusCode == 200) {
+        _refusedKeys[apiKey] = DateTime.now();
+      } else if (replies != null) {
+        _refusedKeys.remove(apiKey);
+      }
       if (replies == null || refused) {
         _limiter.failed(
           retryAfter: retryAfterOf(response.headers['retry-after']),
@@ -308,7 +313,19 @@ class InaraApi {
         });
   }
 
-  final Map<String, Future<InaraReply?>> _inFlight = {};
+  /// Shared by all clients: the key check and the picture of the player ask
+  /// the same question at the start of E.D.N.A.
+  static final Map<String, Future<InaraReply?>> _inFlight = {};
+
+  /// The keys Inara refused a batch of, and when.
+  static final Map<String, DateTime> _refusedKeys = {};
+
+  /// Whether Inara refused a batch with [apiKey] within `inaraCacheTtl`, and
+  /// took none since: the key may be wrong or no longer valid.
+  static bool wasRefused(final String apiKey) {
+    final at = _refusedKeys[apiKey];
+    return at != null && DateTime.now().difference(at) < inaraCacheTtl;
+  }
 
   Future<InaraReply?> _query(
     final String key,

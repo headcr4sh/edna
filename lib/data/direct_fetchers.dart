@@ -21,7 +21,7 @@ import 'package:edna/colonisation/colonisation_tracker.dart'
 import 'package:edna/colonisation/raven_colonial_sync.dart'
     show RavenColonialSync;
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
-import 'package:edna/commander_match.dart' show sameCommander;
+import 'package:edna/commander_match.dart' show commanderKey, sameCommander;
 import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/edastro/edastro.dart'
     as edastro
@@ -304,17 +304,20 @@ class DirectFetchers {
         if (_isOwnCommander(params['name'])) return null;
         return _get(
           Uri.https(edsmHost, '/api-commander-v1/get-ranks', {
-            'commanderName': '${params['name']}',
+            'commanderName': commanderKey('${params['name']}'),
           }),
           const Duration(seconds: 15),
         );
       case DataKind.inaraCommander:
-        return fetchInaraCommander('${params['name']}');
+        return fetchInaraCommander(
+          '${params['name']}',
+          own: _isOwnCommander(params['name']),
+        );
       case DataKind.edsmCommanderPosition:
         if (_isOwnCommander(params['name'])) return null;
         return _get(
           Uri.https(edsmHost, '/api-logs-v1/get-position', {
-            'commanderName': '${params['name']}',
+            'commanderName': commanderKey('${params['name']}'),
             'showCoordinates': '1',
           }),
           const Duration(seconds: 15),

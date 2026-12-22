@@ -1,3 +1,4 @@
+import 'package:edna/commander_match.dart' show bareCommanderName;
 import 'package:edna/emergency/emergency_services.dart' show EmergencyServiceId;
 import 'package:edna/l10n/tr.dart';
 
@@ -81,11 +82,7 @@ const maxNicknameLength = 29;
 /// `|{}[]()_`, not starting with a digit, at most [maxNicknameLength]
 /// characters. `null` if nothing is left of [cmdr].
 String? fuelRatsNickname(final String cmdr) {
-  var name = cmdr.trim().replaceFirst(
-    RegExp(r'^cmdr\s+', caseSensitive: false),
-    '',
-  );
-  name = _plain(name).replaceAll(RegExp(r'\s+'), '_');
+  var name = _plain(bareCommanderName(cmdr)).replaceAll(RegExp(r'\s+'), '_');
   name = name.replaceAll(RegExp(r'[^A-Za-z0-9|{}\[\]()_]'), '');
   if (name.isEmpty) return null;
   if (RegExp('^[0-9]').hasMatch(name)) name = 'c_$name';

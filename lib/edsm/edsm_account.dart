@@ -160,7 +160,7 @@ class EdsmAccount with ChangeNotifier {
   /// Where the answer about [key] and [name] is kept: under a hash of the
   /// key, never the key itself.
   static String _keptAs(final String key, final String name) =>
-      'account:${sha256.convert(utf8.encode(key))}:${name.toLowerCase()}';
+      'account:${sha256.convert(utf8.encode(key))}:${commanderKey(name)}';
 
   Future<CommanderMatch> _ask(final String key, final String name) async {
     final keptAs = _keptAs(key, name);

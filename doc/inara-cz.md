@@ -247,9 +247,20 @@ Inara shows of a commander: their name, their profile picture
   beside their messages: with the key of the player, else with the generic
   key of E.D.N.A. (read-only, see below) - `fetchInaraCommander`,
   `lib/inara/inara_commander.dart`. Nobody is looked up without a key.
-- The player's own picture, on the pilot page, is looked up the same way:
-  neither the journal nor the Companion API has one (`InaraAvatar`,
-  `lib/widgets/inara_avatar.dart`).
+- The player's own picture, on the pilot page: neither the journal nor the
+  Companion API has one (`InaraAvatar`, `lib/widgets/inara_avatar.dart`).
+  The answer to whose the key is (see above) has it, so it is one request
+  for both; only if that names another commander, or none, is the player
+  looked up by name.
+- Names are asked for in one spelling, lower case and without `CMDR`
+  (`commanderKey`, `lib/commander_match.dart`): Inara does not care about
+  case (its example finds `Artie` for `artie`). The answer counts only if it
+  names that commander, with status 200 or 202 ("there may be multiple
+  results"): where Inara finds no such commander, it answers with the first
+  of a similar name.
+- When Inara refused the player's key, lookups use the generic key for
+  eight hours - after the pause every refusal brings, never around it
+  (`InaraApi.wasRefused`).
 - So is a commander whose page the player opens (`CommanderDetailsPage`).
 - Through the same limiter as everything else (two requests a minute), and
   at most three lookups wait at once: more would hold up the uploads of the

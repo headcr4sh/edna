@@ -622,7 +622,7 @@ final class RavenColonialSync extends ChangeNotifier {
       } else {
         final response = await _request(
           'POST',
-          ['api', 'project', id, 'contribute', update.commander.toLowerCase()],
+          ['api', 'project', id, 'contribute', commanderKey(update.commander)],
           allowed,
           key: update.key,
           body: update.body,

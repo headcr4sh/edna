@@ -3,7 +3,7 @@ import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' show Request, Response;
+import 'package:http/http.dart' show ClientException, Request, Response;
 import 'package:http/testing.dart' show MockClient;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
@@ -383,6 +383,105 @@ void main() {
         <String, Object?>{'eventStatus': 204},
       ];
       expect(await fetchInaraCommander('Nobody'), isNull);
+    });
+
+    /// What Inara answers about the commander [name].
+    Map<String, Object?> profileOf(
+      final String name, {
+      final int status = 200,
+    }) => {
+      'eventStatus': status,
+      'eventData': {
+        'userName': name,
+        'commanderName': name,
+        'inaraURL': 'https://inara.cz/elite/cmdr/1/',
+      },
+    };
+    Object? asked(final int i) =>
+        ((sent[i]['events']! as List).single as Map)['eventData'];
+    String keyOf(final int i) =>
+        (sent[i]['header']! as Map)['APIkey'] as String;
+
+    test('a commander is asked for in one spelling', () async {
+      answers = [profileOf('Kayahr')];
+      for (final name in ['KAYAHR', 'kayahr', ' CMDR Kayahr ']) {
+        expect((await fetchInaraCommander(name))!['name'], 'Kayahr');
+      }
+      expect(sent, hasLength(1));
+      expect(asked(0), {'searchName': 'kayahr'});
+    });
+
+    test('a warning is no obstacle, another commander is', () async {
+      answers = [profileOf('Kayahr', status: 202)];
+      expect((await fetchInaraCommander('kayahr'))!['name'], 'Kayahr');
+      for (final status in [200, 202]) {
+        answers = [profileOf('Kayahra', status: status)];
+        expect(await fetchInaraCommander('kaya$status'), isNull);
+      }
+    });
+
+    test('the player is who their key belongs to', () async {
+      answers = [profileOf('Kayahr')];
+      expect(
+        (await fetchInaraCommander('KAYAHR', own: true))!['name'],
+        'Kayahr',
+      );
+      expect(asked(0), isEmpty);
+      expect(sent, hasLength(1));
+      // The key check has its answer already.
+      await Inara().refreshProfile();
+      expect(Inara().accountCommander, 'Kayahr');
+      expect(sent, hasLength(1));
+    });
+
+    test('the player is searched for when the key is of another', () async {
+      answers = [profileOf('Somebody Else')];
+      expect(await fetchInaraCommander('Kayahr', own: true), isNull);
+      expect(
+        [asked(0), asked(1)],
+        [
+          isEmpty,
+          {'searchName': 'kayahr'},
+        ],
+      );
+    });
+
+    test('after a refusal of the own key the generic one is used', () async {
+      debugInaraBuiltInGenericApiKey = 'generic-after-refusal';
+      addTearDown(() => debugInaraBuiltInGenericApiKey = null);
+      final bodies = <Map<String, Object?>>[
+        // As Inara refuses an invalid key: the header only.
+        {
+          'header': {'eventStatus': 400, 'eventStatusText': 'Invalid API key'},
+        },
+        {
+          'header': {'eventStatus': 200},
+          'events': [profileOf('Kayahr')],
+        },
+      ];
+      inaraHttpClient = () => MockClient((final request) async {
+        sent.add(jsonDecode(request.body) as Map<String, Object?>);
+        return Response(jsonEncode(bodies[sent.length - 1]), 200);
+      });
+      final own = EdnaAppSettings().inaraApiKey!;
+      addTearDown(inaraLimiter.reset);
+      // Inara is given its rest, the generic key does not go around it.
+      for (var i = 0; i < 2; i++) {
+        await expectLater(
+          fetchInaraCommander('Kayahr', own: true),
+          throwsA(isA<ClientException>()),
+        );
+      }
+      expect(sent, hasLength(1));
+      expect(keyOf(0), own);
+
+      inaraLimiter.reset();
+      expect(
+        (await fetchInaraCommander('Kayahr', own: true))!['name'],
+        'Kayahr',
+      );
+      expect(keyOf(1), 'generic-after-refusal');
+      expect(sent, hasLength(2));
     });
 
     test('only pictures of inara.cz are kept, and in their place', () {

@@ -68,12 +68,23 @@ enum CommanderMatch {
   };
 }
 
-/// Whether [a] and [b] name the same commander: EDSM and Inara do not care
-/// about case or the `CMDR` some players type.
-bool sameCommander(final String? a, final String? b) {
-  String norm(final String s) => s
-      .trim()
-      .replaceFirst(RegExp(r'^cmdr\s+', caseSensitive: false), '')
-      .toLowerCase();
-  return a != null && b != null && norm(a) == norm(b) && norm(a).isNotEmpty;
-}
+final _cmdr = RegExp(r'^cmdr\s+', caseSensitive: false);
+
+/// [name] as the game shows it, without the `CMDR` some players type and some
+/// journal events write before it.
+String bareCommanderName(final String name) =>
+    name.trim().replaceFirst(_cmdr, '');
+
+/// The one spelling of [name] commanders are told apart by, and looked up
+/// with: the game, EDSM and Inara do not care about case. Everything which
+/// compares names, keeps something under one or asks a service about one goes
+/// through here. What is shown, and what is uploaded for the player, keeps
+/// the spelling of the journal.
+String commanderKey(final String name) => bareCommanderName(name).toLowerCase();
+
+/// Whether [a] and [b] name the same commander, see [commanderKey].
+bool sameCommander(final String? a, final String? b) =>
+    a != null &&
+    b != null &&
+    commanderKey(a) == commanderKey(b) &&
+    commanderKey(a).isNotEmpty;
