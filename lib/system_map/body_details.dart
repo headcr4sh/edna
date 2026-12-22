@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:edna/exploration/bio_signal_details.dart';
+import 'package:edna/l10n/dates.dart';
 import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkKind;
 import 'package:edna/status/bookmarks_page.dart'
     show BookmarkButton, BookmarkTarget;
@@ -10,6 +11,7 @@ import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/gestures.dart'
@@ -152,7 +154,12 @@ class BodyDetailsOverlay extends StatefulWidget {
   });
 
   static const panelWidth = 440.0;
-  final Widget Function(Widget panel) builder;
+  final Widget Function(
+    Widget panel,
+    SystemStation? selected,
+    ValueChanged<SystemStation> selectStation,
+  )
+  builder;
   final bool orrery;
   final void Function(SystemBody body, BodyRing? belt) onFocus;
   final SystemMap map;
@@ -192,6 +199,8 @@ class BodyDetailsOverlay extends StatefulWidget {
 
 class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   BodySelection? _selection;
+  SystemStation? _station;
+  bool get _showing => _selection != null || _station != null;
   BodySelection? _candidate;
   Timer? _confirmation;
   _BodyTap? _firstTap;
@@ -218,6 +227,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       if (ring == null && body.name != name) continue;
       _pending = null;
       _clearPreview();
+      _station = null;
       _selection = (body: body, ring: ring, name: name, survey: null);
       return;
     }
@@ -279,16 +289,21 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     if (_confirmation != null) setState(_clearPreview);
   }
 
-  void _commit(BodySelection? next) {
+  void _selectStation(SystemStation station) {
+    _commit(null, station: _station?.id == station.id ? null : station);
+  }
+
+  void _commit(BodySelection? next, {SystemStation? station}) {
     setState(() {
       _clearPreview();
       _pending = null;
       _selection = next;
+      _station = station;
     });
   }
 
   void _close() {
-    if (_selection != null || _confirmation != null) _commit(null);
+    if (_showing || _confirmation != null) _commit(null);
   }
 
   @override
@@ -302,12 +317,16 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             map.addressKey != null &&
             old.addressKey != map.addressKey) {
       _selection = null;
+      _station = null;
       _clearPreview();
       _hovered.value = null;
       _openRequested();
       return;
     }
     if (oldWidget.orrery != widget.orrery) _clearPreview();
+    if (_station case final selected?) {
+      _station = map.stations.where((s) => s.id == selected.id).firstOrNull;
+    }
     if (_selection case final selected?) _selection = _refresh(selected, old);
     if (_candidate case final candidate?) {
       _candidate = _refresh(candidate, old);
@@ -339,6 +358,24 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   }
 
   Widget? _details() {
+    if (_station case final station?) {
+      final parent = station.parentId == null
+          ? null
+          : widget.map.bodies
+                .where(
+                  (b) =>
+                      b.countsForDiscovery &&
+                      b.id == station.parentId &&
+                      b.name.isNotEmpty,
+                )
+                .firstOrNull;
+      return _BodyCard(
+        name: station.name,
+        station: station,
+        parentName: parent?.name ?? station.parentName,
+        onClose: _close,
+      );
+    }
     final selection = _selection;
     if (selection == null) return null;
     final (:body, :ring, :name, :survey) = selection;
@@ -394,7 +431,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
-      if (_selection != null || _confirmation != null)
+      if (_showing || _confirmation != null)
         const SingleActivator(LogicalKeyboardKey.escape): _close,
     },
     child: ValueListenableBuilder(
@@ -406,7 +443,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       ),
       child: widget.builder(
         IgnorePointer(
-          ignoring: _selection == null,
+          ignoring: !_showing,
           child: AnimatedSwitcher(
             key: ValueKey((widget.map.name, widget.map.addressKey)),
             duration: MediaQuery.disableAnimationsOf(context)
@@ -418,6 +455,8 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             child: _details(),
           ),
         ),
+        _station,
+        _selectStation,
       ),
     ),
   );
@@ -542,15 +581,19 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
 
 class _BodyCard extends StatefulWidget {
   const _BodyCard({
-    required this.ring,
-    required this.body,
+    this.ring,
+    this.body,
+    this.station,
+    this.parentName,
     required this.name,
     this.survey,
     required this.onClose,
     this.bookmarks = const [],
-  });
+  }) : assert((station == null) != (body == null));
 
-  final SystemBody body;
+  final SystemBody? body;
+  final SystemStation? station;
+  final String? parentName;
   final String name;
   final SurveyBody? survey;
   final BodyRing? ring;
@@ -635,7 +678,9 @@ class _BodyCardState extends State<_BodyCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.ring case final ring?) ...[
+                if (widget.station case final station?)
+                  ..._stationFacts(context, station, widget.parentName)
+                else if (widget.ring case final ring?) ...[
                   _Facts(facts: _ringFacts(ring)),
                   if (ring.isBelt && ring.clusters.isNotEmpty)
                     _beltClusters(context, ring.clusters),
@@ -695,7 +740,7 @@ class _BodyCardState extends State<_BodyCard> {
 
   List<Widget> _bodyFacts(BuildContext context) {
     final theme = Theme.of(context);
-    final b = widget.body;
+    final b = widget.body!;
     final survey = widget.survey;
     final hasGeology = survey != null && survey.hasGeology;
     final scan =
@@ -866,6 +911,149 @@ class _Facts extends StatelessWidget {
       ],
     );
   }
+}
+
+String _stationType(SystemStation station) => switch (station.resolvedType) {
+  'StationBernalSphere' => 'Ocellus / Bernal',
+  'AsteroidBase' => tr('Asteroid base'),
+  'CraterPort' => tr('Planetary port'),
+  'CraterOutpost' => tr('Planetary outpost'),
+  'OnFootSettlement' => tr('Settlement'),
+  'Outpost' => tr('Outpost'),
+  'Installation' => tr('Installation'),
+  final String type => tr(_propertyName(type)),
+  null => station.surface ? tr('Surface facility') : tr('Station'),
+};
+
+// The same service is written as e.g. CrewLounge or crewlounge
+// depending on the journal version.
+final _stationServiceNames = {
+  for (final name in const [
+    'Apex Interstellar',
+    'Autodock',
+    'Bartender',
+    'Black Market',
+    'Carrier Vendor',
+    'Colonisation Contribution',
+    'Commodities',
+    'Contacts',
+    'Crew Lounge',
+    'Dock',
+    'Engineer',
+    'Exploration',
+    'Facilitator',
+    'Flight Controller',
+    'Frontline Solutions',
+    'Livery',
+    'Material Trader',
+    'Missions',
+    'Missions Generated',
+    'Module Packs',
+    'On Dock Mission',
+    'Outfitting',
+    'Pioneer Supplies',
+    'Powerplay',
+    'Rearm',
+    'Refinery',
+    'Refuel',
+    'Registering Colonisation',
+    'Repair',
+    'Shipyard',
+    'Shop',
+    'Social Space',
+    'Station Menu',
+    'Station Operations',
+    'Tech Broker',
+    'Tuning',
+    'Underworld Contact',
+    'Vista Genomics',
+    'Workshop',
+  ])
+    name.replaceAll(' ', '').toLowerCase(): name,
+  'searchrescue': 'Search and Rescue',
+};
+
+List<Widget> _stationFacts(
+  BuildContext context,
+  SystemStation s,
+  String? parent,
+) {
+  String label(String text) => tr(
+    _propertyName(
+      text
+          .replaceFirst(RegExp(r'^\$economy_'), '')
+          .replaceFirst(RegExp(r';$'), ''),
+    ),
+  );
+  final services =
+      s.services
+          .map(
+            (service) => tr(
+              _stationServiceNames[service.toLowerCase()] ??
+                  _propertyName(service),
+            ),
+          )
+          .toSet()
+          .toList()
+        ..sort();
+  return [
+    _Facts(
+      facts: [
+        (tr('Type'), _stationType(s)),
+        if (parent != null) (tr('Parent body'), parent),
+        if (s.latitude case final n?)
+          (tr('Latitude'), '${_number(n.toDouble(), digits: 6)}°'),
+        if (s.longitude case final n?)
+          (tr('Longitude'), '${_number(n.toDouble(), digits: 6)}°'),
+        if (s.distanceLs case final n?)
+          (
+            tr('Distance from arrival'),
+            tr('{ls} ls', {'ls': _number(n.toDouble())}),
+          ),
+      ],
+    ),
+    _Facts(
+      title: tr('Landing pads'),
+      facts: [
+        if (s.small case final n? when n > 0) (tr('Small'), '$n'),
+        if (s.medium case final n? when n > 0) (tr('Medium'), '$n'),
+        if (s.large case final n? when n > 0) (tr('Large'), '$n'),
+      ],
+    ),
+    _Facts(
+      title: tr('Economy'),
+      facts: [
+        if (s.economy case final name?) (tr('Primary economy'), label(name)),
+        if (s.secondaryEconomy case final name?)
+          (tr('Secondary economy'), label(name)),
+      ],
+    ),
+    _Facts(
+      title: tr('Economy weights'),
+      facts: [
+        for (final item in s.economies)
+          (label(item.name), _number(item.share.toDouble())),
+      ],
+    ),
+    if (services.isNotEmpty) ...[
+      _SectionTitle(tr('Station services')),
+      Text(
+        services.join(' · '),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: EdnaTheme.textMediumEmphasis),
+      ),
+    ],
+    _Facts(
+      title: tr('Journal'),
+      facts: [
+        if (s.firstSeen case final time?)
+          (tr('First seen'), formatDateTime(time)),
+        if (s.lastSeen case final time?)
+          (tr('Last seen'), formatDateTime(time)),
+      ],
+    ),
+  ];
 }
 
 List<(String, String)> _physicalFacts(

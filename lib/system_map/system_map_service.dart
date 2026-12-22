@@ -144,7 +144,11 @@ class SystemMapService {
     try {
       final rows = await db.scans(address, fid);
       if (request != _read || key != _current) return;
-      if (rows.bodies.isEmpty && rows.progress.isEmpty) return;
+      if (rows.bodies.isEmpty &&
+          rows.progress.isEmpty &&
+          rows.stations.isEmpty) {
+        return;
+      }
       _stored = _session!.surveyTracker.restore(name, address, rows);
       _publish(restored: true);
     } on Object catch (error, stack) {

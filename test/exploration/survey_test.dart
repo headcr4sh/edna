@@ -443,6 +443,7 @@ void main() {
       t.apply(cluster);
       expect(t.survey.signalsFound, 2);
       t.restore(_sys, _address, (
+        stations: [],
         bodies: [],
         progress: [
           {...cluster, 'event': 'BodyProgress', 'Scanned': true},
@@ -976,7 +977,8 @@ void main() {
       );
       expect(t.survey.lastSurfaceBodyId, 1);
       expect(t.survey.lastMappedBodyId, 2);
-      final rows = (
+      final SystemScanRows rows = (
+        stations: [],
         bodies: const <SystemBody>[],
         progress: [signals(1, 1, []), organic(1, 'Stratum', 'Analyse')],
       );

@@ -93,6 +93,12 @@ const List<ThirdPartyCredit> bundledAssets = [
     url: 'https://github.com/iaincollins/icarus',
     licenseAsset: 'assets/licenses/ICARUS-ISC.txt',
   ),
+  ThirdPartyCredit(
+    name: 'Elite Dangerous orbital installation symbol',
+    author: 'Frontier Developments plc',
+    license: 'Elite Dangerous Media Usage Rules',
+    url: 'https://www.elitedangerous.com',
+  ),
   // The wing symbols of the Wing page (assets/wing/), rendered from the SVGs
   // of EDAssets without the gauge below them.
   ThirdPartyCredit(

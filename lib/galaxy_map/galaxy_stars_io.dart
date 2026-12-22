@@ -30,7 +30,7 @@ Future<Object?> readSystemScans(String name, int address) async {
   final fid = session.cmdr?.fid;
   final rows = await VisitedSystems.instance.scans(address, fid);
   if (session.cmdr?.fid != fid ||
-      (rows.bodies.isEmpty && rows.progress.isEmpty)) {
+      (rows.bodies.isEmpty && rows.progress.isEmpty && rows.stations.isEmpty)) {
     return null;
   }
   final tracker = SurveyTracker(predictSpecies: false);

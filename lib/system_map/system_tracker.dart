@@ -157,6 +157,7 @@ class SystemTracker {
       name: name,
       address: _address,
       approachedBody: _approachedBody,
+      stations: stored?.stations ?? const [],
       bodyCount: _bodyCount ?? stored?.bodyCount ?? edsmBodyCount,
       allBodiesFound: _allBodiesFound || stored?.allBodiesFound == true,
       bodies: [

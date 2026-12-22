@@ -2128,6 +2128,7 @@ class SessionStorage with ChangeNotifier {
         (JumpLog.reportsTarget(event.rawJson) ||
             event.event == 'Commander' ||
             storedScanEvents.contains(event.event) ||
+            storedStationEvents.contains(event.event) ||
             FleetManifest.events.contains(event.event) ||
             CarrierTracker.events.contains(event.event))) {
       galaxyJournalChanges.value++;

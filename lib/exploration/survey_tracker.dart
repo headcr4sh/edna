@@ -898,11 +898,7 @@ class SurveyTracker {
   /// Incorporate a committed snapshot without losing scans received while
   /// reading it. Physical observations are shared, credit belongs to one FID.
   /// This deliberately bypasses the sale ledger and transient system signals.
-  SystemMap restore(
-    String name,
-    int address,
-    ({List<SystemBody> bodies, List<Map<String, dynamic>> progress}) rows,
-  ) {
+  SystemMap restore(String name, int address, SystemScanRows rows) {
     if (_survey.address != address || _survey.system != name) {
       clear();
       _survey = SystemSurvey(system: name, address: address);
@@ -972,6 +968,7 @@ class SurveyTracker {
       address: address,
       bodyCount: _survey.bodyCount,
       allBodiesFound: _survey.allFound,
+      stations: rows.stations,
       bodies: bodies,
     );
   }

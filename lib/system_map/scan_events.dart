@@ -13,5 +13,17 @@ const Set<String> storedScanEvents = {
   'NavBeaconScan',
 };
 
+/// Observations that can change the permanent station catalogue.
+const storedStationEvents = {
+  'FSSSignalDiscovered',
+  'DockingRequested',
+  'DockingGranted',
+  'Docked',
+  'ApproachSettlement',
+  'SupercruiseDestinationDrop',
+  'SupercruiseExit',
+  'SupercruiseEntry',
+};
+
 bool isBeaconScan(final Map<String, dynamic> event) =>
     event['ScanType'] == 'NavBeaconDetail' || event['ScanType'] == 'NavBeacon';

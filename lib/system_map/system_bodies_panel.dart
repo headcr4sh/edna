@@ -4,6 +4,7 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_markers.dart';
+import 'package:edna/system_map/installations_panel.dart';
 import 'package:edna/system_map/orrery_view.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_orbits.dart';
@@ -187,7 +188,26 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           map: map,
           surveyBodies: widget.surveyBodies,
           request: widget.bodyRequest,
-          builder: layout,
+          builder: (details, selected, selectStation) => LayoutBuilder(
+            builder: (context, constraints) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: layout(details)),
+                if (map.stations.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * .38,
+                    ),
+                    child: InstallationsPanel(
+                      key: ValueKey(map.addressKey ?? map.name),
+                      stations: map.stations,
+                      selected: selected,
+                      onSelected: selectStation,
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

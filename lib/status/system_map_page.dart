@@ -252,6 +252,7 @@ class _SelectedSystemState extends State<_SelectedSystem> {
             addressKey: local.addressKey,
             bodyCount: local.bodyCount ?? preview.bodyCount,
             allBodiesFound: local.allBodiesFound,
+            stations: local.stations,
             bodies: SystemMap.mergeBodies(preview.bodies, local.bodies),
             edsm: preview.edsm,
           );

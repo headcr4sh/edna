@@ -32,7 +32,10 @@ import 'package:edna/player_journal/telepresence.dart';
 import 'package:edna/system_map/body_store.dart';
 import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_progress_store.dart';
-import 'package:edna/system_map/system_body.dart' show SystemBody;
+import 'package:edna/system_map/station_store.dart';
+import 'package:edna/system_map/system_body.dart'
+    show SystemBody, SystemScanRows;
+import 'package:edna/system_map/system_station.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:sqlite3/sqlite3.dart' show OpenMode, jsonb, sqlite3;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
@@ -122,7 +125,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 10;
+  static const _schemaVersion = 11;
 
   final File Function() _file;
   final bool _startup;
@@ -147,12 +150,12 @@ class VisitedSystems {
   Stream<Set<int>> get scanChanges => cellChanges.scans;
 
   /// A consistent snapshot of local measurements and one commander's progress.
-  Future<({List<SystemBody> bodies, List<Map<String, dynamic>> progress})>
-  scans(final int address, final String? fid) async {
+  Future<SystemScanRows> scans(final int address, final String? fid) async {
     final db = await _database();
     if (db == null) {
       return (
         bodies: const <SystemBody>[],
+        stations: const <SystemStation>[],
         progress: const <Map<String, dynamic>>[],
       );
     }
@@ -174,6 +177,7 @@ class VisitedSystems {
       }
       final result = (
         bodies: await BodyStore.read(reader, address),
+        stations: await StationStore.read(reader, address),
         progress: await ScanProgressStore.read(reader, address, commander),
       );
       await reader.execute('COMMIT');
@@ -427,6 +431,7 @@ class VisitedSystems {
       var scanAddress = row?['scan_system_address'] as int?;
       var telepresence = row?['telepresence'] == 1;
       var resDrop = ResKind.values.asNameMap()[row?['res_drop']];
+      var stationDrop = row?['station_drop'] as String?;
 
       // Snapshot lengths only. The reader finds the last complete line
       // as it parses and leaves later appends for the live import.
@@ -482,6 +487,7 @@ class VisitedSystems {
           fid: sameSession ? fid : null,
           scanAddress: sameSession ? scanAddress : null,
           resDrop: sameSession ? resDrop : null,
+          stationDrop: sameSession ? stationDrop : null,
           telepresence: sameSession && telepresence,
         );
         // Keep the cursor before a file that could not be read, so it is retried.
@@ -510,6 +516,7 @@ class VisitedSystems {
               read.systems.values.toList(),
             );
             final changedScans = await _storeScans(txn, read.scans, commanders);
+            await StationStore.write(txn, read.stations, changedScans);
             ResStore.write(txn.execute, read.res);
             for (final visit in read.visits) {
               final id = commanders[visit.fid]!;
@@ -548,9 +555,9 @@ class VisitedSystems {
             final current = commanders[read.fid];
             txn.execute(
               'INSERT OR REPLACE INTO journal_read '
-              '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, importer_version, '
+              '(id, file, offset, commander_id, last_system_address, scan_system_address, telepresence, res_drop, station_drop, importer_version, '
               'full_read_started, full_read_at) '
-              'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              'VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
               [
                 file.toString(),
                 read.end,
@@ -559,6 +566,7 @@ class VisitedSystems {
                 read.scanAddress,
                 read.telepresence ? 1 : 0,
                 read.resDrop?.name,
+                read.stations.pending,
                 version,
                 fullReadStarted,
                 fullReadAt,
@@ -581,6 +589,7 @@ class VisitedSystems {
         fid = read.fid;
         scanAddress = read.scanAddress;
         resDrop = read.resDrop;
+        stationDrop = read.stations.pending;
         telepresence = read.telepresence;
         progress?.call((done: index + 1, files: files.length));
         if (pending) {
@@ -1447,6 +1456,15 @@ class VisitedSystems {
             }
             if (from < 9) await FleetCarrierStore.create(db);
             if (from < 10) await _createFrontierVisitTables(db);
+            if (from < 11) {
+              await StationStore.create(db);
+              await db.execute(
+                'ALTER TABLE journal_read ADD COLUMN station_drop TEXT',
+              );
+              // The new station catalogue needs observations from every file,
+              // even if the importer version asset is unavailable at startup.
+              await db.delete('journal_read');
+            }
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1499,6 +1517,7 @@ class VisitedSystems {
       'fleet_carrier_frontier',
       'fleet_carrier',
       'res',
+      'station',
       'commander_organism',
       'body_organism',
       'body_signal',
@@ -1553,9 +1572,10 @@ class VisitedSystems {
       'last_system_address INTEGER, scan_system_address INTEGER, '
       'telepresence INTEGER NOT NULL DEFAULT 0, res_drop TEXT, '
       'importer_version INTEGER NOT NULL DEFAULT 0, '
-      'full_read_started INTEGER, full_read_at INTEGER)',
+      'full_read_started INTEGER, full_read_at INTEGER, station_drop TEXT)',
     );
     await BodyStore.create(db);
+    await StationStore.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);
@@ -1716,7 +1736,7 @@ final _fleetEvents = {
 final _fleetLine = _eventPattern(_fleetEvents);
 
 /// The events which tell of Resource Extraction Sites, see
-/// [ResSightingTracker]. Of the many `FSSSignalDiscovered`, only RES signals
+/// [ResSightingTracker]. Of the many `FSSSignalDiscovered`, only RES and station signals
 /// are decoded.
 const _resEvents = {
   'FSSSignalDiscovered',
@@ -1733,8 +1753,9 @@ final _journalLine = RegExp(
     'StartJump',
     'FSDTarget',
     'Friends',
-    ...(_resEvents.difference({'FSSSignalDiscovered'})),
+    ...storedStationEvents.difference({'FSSSignalDiscovered'}),
   }).pattern}'
+  r'|"IsStation"[ \t]*:[ \t]*true|"SignalType"[ \t]*:[ \t]*"(?:Installation|Outpost|Station[^"]*)"'
   r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
 );
 
@@ -1801,6 +1822,7 @@ Future<
     String? fid,
     int? scanAddress,
     bool telepresence,
+    StationObservations stations,
     List<ResSighting> res,
     ResKind? resDrop,
     List<Map<String, dynamic>> friends,
@@ -1817,12 +1839,14 @@ _readJournal(
   bool fleetOnly = false,
   int? scanAddress,
   ResKind? resDrop,
+  String? stationDrop,
   int? until,
   int? knownEnd,
   void Function(int)? onBytes,
 }) async {
   final commanders = <String, String?>{?fid: null};
   final crew = JournalTelepresence(active: telepresence);
+  final stations = StationObservations(stationDrop);
   final res = ResSightingTracker()..dropped = resDrop;
   final seen = <(int, ResKind, String), ResSighting>{};
   final systems = <int, _SystemObservation>{};
@@ -1839,6 +1863,13 @@ _readJournal(
     if (limit > from) {
       Future<void>? pendingMarket;
       void readLine(String line) {
+        // Modern carriers also report IsStation. Avoid decoding potentially
+        // hundreds of such signals on every arrival in a busy system.
+        if (line.contains('"SignalType"') &&
+            (line.contains('"FleetCarrier"') ||
+                line.contains('"SquadronCarrier"'))) {
+          return;
+        }
         final Object? json;
         try {
           json = jsonDecode(line);
@@ -1850,7 +1881,10 @@ _readJournal(
         final remote = crew.ignores(json);
         final event = json['event'];
         // A drop on another pilot's ship is no drop of this one's exit.
-        if (crew.active != wasRemote) res.dropped = null;
+        if (crew.active != wasRemote) {
+          res.dropped = null;
+          stations.clearDrop();
+        }
         // A RES belongs to the galaxy, not to whoever's ship saw it: unlike
         // travel and scans, it is kept in multicrew too. Each event names
         // its system, but for the drop, which only waits for its exit.
@@ -1882,6 +1916,13 @@ _readJournal(
           updated.add(commander);
         }
         if (fleetOnly) return;
+        if (storedStationEvents.contains(event) ||
+            _arrivals.contains(event) ||
+            event == 'StartJump' ||
+            event == 'Commander' ||
+            event == 'LoadGame') {
+          stations.apply(json, scanAddress);
+        }
         if (event == 'Friends') {
           friends.add(json);
           return;
@@ -2021,6 +2062,7 @@ _readJournal(
       fid: fid,
       scanAddress: scanAddress,
       telepresence: crew.active,
+      stations: stations,
       res: seen.values.toList(),
       resDrop: res.dropped,
       friends: friends,

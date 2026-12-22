@@ -1,6 +1,11 @@
 {
-  "version": 2,
+  "version": 3,
   "history": [
+    {
+      "version": 3,
+      "date": "2026-12-22",
+      "reason": "Build the permanent station and installation catalogue and associate facilities with their parent bodies"
+    },
     {
       "version": 2,
       "date": "2026-12-20",

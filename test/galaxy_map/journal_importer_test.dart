@@ -82,6 +82,278 @@ void main() {
     }
   }
 
+  test(
+    'station services are kept without political or construction state',
+    () async {
+      const obsolete = [
+        'station_state',
+        'faction',
+        'faction_state',
+        'government',
+        'government_label',
+        'allegiance',
+      ];
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _jump('10:00:01Z') +
+            _line(
+              '10:00:02Z',
+              'Docked',
+              ',"StationName":"Port","MarketID":42,"StationServices":["repair"],'
+                  '"StationFaction":{"Name":"Old","FactionState":"Boom"},'
+                  '"StationState":"Construction","StationGovernment":"Corporate",'
+                  '"StationGovernment_Localised":"Corporate","StationAllegiance":"Federation"',
+            ),
+      );
+      await visited.importJournals(journal);
+      final station = (await visited.scans(_kuang, null)).stations.single;
+      expect(station.services, ['repair']);
+      expect(
+        station.toJson().keys.toSet().intersection(obsolete.toSet()),
+        isEmpty,
+      );
+      final db = await raw();
+      try {
+        final columns = await db.rawQuery('PRAGMA table_info(station)');
+        expect(
+          columns.map((c) => c['name']),
+          isNot(anyElement(isIn(obsolete))),
+        );
+      } finally {
+        await db.close();
+      }
+    },
+  );
+
+  test('station identities and placement survive a split drop and replay', () async {
+    final file = log(first)
+      ..writeAsStringSync(
+        _commander('10:00:00Z') +
+            _jump('10:00:01Z') +
+            _line(
+              '10:00:02Z',
+              'FSSSignalDiscovered',
+              ',"SystemAddress":$_kuang,"SignalName":"Relay","SignalType":"Installation"',
+            ) +
+            _line(
+              '10:00:03Z',
+              'SupercruiseDestinationDrop',
+              ',"Type":"Relay","MarketID":4100000000',
+            ),
+      );
+    await visited.importJournals(journal);
+    final firstSignal = (await visited.scans(_kuang, null)).stations.single;
+    expect(firstSignal.marketId, isNull);
+    expect(firstSignal.parentId, isNull);
+    await visited.close();
+    file.writeAsStringSync(
+      _line(
+            '10:00:04Z',
+            'SupercruiseExit',
+            ',"Body":"Kuang","BodyID":0,"BodyType":"Star","SystemAddress":$_kuang',
+          ) +
+          _line(
+            '10:00:05Z',
+            'SupercruiseDestinationDrop',
+            ',"Type":"Relay","MarketID":4100000000',
+          ) +
+          _line(
+            '10:00:06Z',
+            'SupercruiseExit',
+            ',"Body":"Relay","BodyID":22,"BodyType":"Station","SystemAddress":$_kuang',
+          ) +
+          _line(
+            '10:00:07Z',
+            'FSSSignalDiscovered',
+            ',"SignalName":"Relay II","SignalType":"Installation","SystemAddress":$_kuang',
+          ) +
+          _line(
+            '10:00:08Z',
+            'Docked',
+            ',"StationName":"Relay II","MarketID":4100000000,"StationServices":["repair"],"LandingPads":{"Small":2}',
+          ) +
+          _line(
+            '10:00:09Z',
+            'FSSSignalDiscovered',
+            ',"SignalName":"Relay II","SignalType":"Installation","SystemAddress":$_kuang',
+          ),
+      mode: FileMode.append,
+    );
+    for (final version in [0, 3]) {
+      visited.importerVersion = version;
+      final change = visited.scanChanges.first;
+      await visited.importJournals(journal);
+      expect(await change, contains(_kuang));
+      final row = (await visited.scans(_kuang, null)).stations.single;
+      expect(row.id, firstSignal.id);
+      expect(row.marketId, 4100000000);
+      expect(row.name, 'Relay II');
+      expect(row.stationBodyId, 22);
+      expect(row.parentId, 0);
+      expect(row.parentSource, 'SupercruiseExit');
+      expect(row.small, 2);
+      expect(row.services, ['repair']);
+    }
+  });
+
+  test(
+    'surface fixes outrank exits, exclude carriers and never move a drop across systems',
+    () async {
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _jump('10:00:01Z') +
+            _line(
+              '10:00:02Z',
+              'ApproachSettlement',
+              ',"Name":"Port","MarketID":42,"BodyID":6,"BodyName":"Kuang 5 a","Latitude":-32.5,"Longitude":3.0',
+            ) +
+            _line(
+              '10:00:03Z',
+              'Docked',
+              ',"StationName":"Port","StationType":"CraterPort","MarketID":42,"StationEconomies":[{"Name":"Industrial","Proportion":3.5}]',
+            ) +
+            _line(
+              '10:00:04Z',
+              'SupercruiseDestinationDrop',
+              ',"Type":"Port","MarketID":42',
+            ) +
+            _line(
+              '10:00:05Z',
+              'SupercruiseExit',
+              ',"BodyID":1,"BodyType":"Planet","SystemAddress":$_kuang',
+            ) +
+            _line(
+              '10:00:06Z',
+              'FSSSignalDiscovered',
+              ',"SignalName":"Other ABC-123","IsStation":true',
+            ) +
+            _line(
+              '10:00:07Z',
+              'FSSSignalDiscovered',
+              ',"SignalName":"Other","IsStation":true,"SignalType":"FleetCarrier"',
+            ) +
+            _line(
+              '10:00:08Z',
+              'Docked',
+              ',"StationName":"Other","MarketID":44,"StationType":"SquadronCarrier"',
+            ) +
+            _line(
+              '10:00:09Z',
+              'SupercruiseDestinationDrop',
+              ',"Type":"Beacon","MarketID":43',
+            ) +
+            _line(
+              '10:00:10Z',
+              'SupercruiseExit',
+              ',"BodyID":3,"BodyType":"Planet","SystemAddress":$_other',
+            ) +
+            _line(
+              '10:00:11Z',
+              'FSSSignalDiscovered',
+              ',"SignalName":"Beacon","SystemAddress":$_other,"SignalType":"Installation"',
+            ),
+      );
+      await visited.importJournals(journal);
+      final site = (await visited.scans(_kuang, 'F1')).stations.single;
+      expect(site.parentId, 6);
+      expect(site.parentSource, 'ApproachSettlement');
+      expect(site.latitude, -32.5);
+      expect(site.stationType, 'CraterPort');
+      expect(site.economies.single.share, 3.5);
+      final other = (await visited.scans(_other, 'F1')).stations.single;
+      expect(other.parentId, isNull);
+      expect(other.marketId, isNull);
+    },
+  );
+
+  test(
+    'a marketless drop locates a known installation but never adds arbitrary targets',
+    () async {
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _jump('10:00:01Z') +
+            _line(
+              '10:00:02Z',
+              'FSSSignalDiscovered',
+              ',"SignalName":"Relay","SignalType":"Installation"',
+            ) +
+            _line(
+              '10:00:03Z',
+              'SupercruiseDestinationDrop',
+              ',"Type":"Relay"',
+            ) +
+            _line(
+              '10:00:04Z',
+              'SupercruiseExit',
+              ',"BodyID":7,"BodyType":"Planet"',
+            ) +
+            _line(
+              '10:00:05Z',
+              'SupercruiseDestinationDrop',
+              ',"Type":"Debris"',
+            ) +
+            _line(
+              '10:00:06Z',
+              'SupercruiseExit',
+              ',"BodyID":4,"BodyType":"Planet"',
+            ) +
+            _line(
+              '10:00:07Z',
+              'Docked',
+              ',"StationName":"Relay","LandingPads":{"Small":[]},"StationState":{}',
+            ) +
+            _line(
+              '10:00:08Z',
+              'FSSSignalDiscovered',
+              ',"SignalName":"Debris","SignalType":"Installation"',
+            ),
+      );
+      await visited.importJournals(journal);
+      final rows = (await visited.scans(_kuang, null)).stations;
+      expect(rows, hasLength(2));
+      expect(rows.first.parentId, isNull);
+      expect(rows.last.parentId, 7);
+      expect(rows.last.marketId, isNull);
+      expect(rows.last.small, isNull);
+    },
+  );
+
+  test(
+    'only a real station signal activates a former construction site hint',
+    () async {
+      final file = log(first)
+        ..writeAsStringSync(
+          _commander('10:00:00Z') +
+              _jump('10:00:01Z') +
+              _line(
+                '10:00:02Z',
+                'SupercruiseDestinationDrop',
+                ',"Type":"Orbital Construction Site: Relay","MarketID":23',
+              ) +
+              _line(
+                '10:00:03Z',
+                'SupercruiseExit',
+                ',"BodyID":8,"BodyType":"Planet","SystemAddress":$_kuang',
+              ),
+        );
+      await visited.importJournals(journal);
+      expect((await visited.scans(_kuang, null)).stations, isEmpty);
+      file.writeAsStringSync(
+        _line(
+          '10:00:04Z',
+          'FSSSignalDiscovered',
+          ',"SignalName":"Relay","SignalType":"Installation","SystemAddress":$_kuang',
+        ),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      final site = (await visited.scans(_kuang, null)).stations.single;
+      expect(site.parentId, 8);
+      expect(site.marketId, isNull);
+      expect(site.parentSource, 'ConstructionSite');
+    },
+  );
+
   test('the import keeps the RES the journal tells of', () async {
     // The game writes the signals of a system before the jump into it.
     log(first).writeAsStringSync(
@@ -230,9 +502,9 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 2 of the importer', () async {
+  test('the app is version 3 of the importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 2);
+    expect(await loadJournalImporterVersion(), 3);
   });
 
   group('migrations', () {
@@ -275,6 +547,74 @@ void main() {
     });
 
     test(
+      'v11 resets the v10 cursor and imports earlier stations once at startup',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        final original = visitedSystemsFile;
+        addTearDown(() => visitedSystemsFile = original);
+        visitedSystemsFile = () => visited.databaseFile;
+        const stationSchema =
+            "SELECT name, sql FROM sqlite_schema "
+            "WHERE tbl_name IN ('station', 'journal_read') ORDER BY name";
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _jump('10:00:01Z') +
+              _line(
+                '10:00:02Z',
+                'Docked',
+                ',"StationName":"Port","MarketID":42,"StationType":"Orbis"',
+              ),
+        );
+        const second = 'Journal.2026-12-01T110000.01.log';
+        log(second).writeAsStringSync(_commander('11:00:00Z'));
+        visited.importerVersion = 2;
+        await visited.importJournals(journal);
+        await visited.close();
+        final db = await raw();
+        late final List<Map<String, Object?>> expected;
+        try {
+          expected = await db.rawQuery(stationSchema);
+          expect((await db.query('journal_read')).single['file'], second);
+          await db.execute('DROP TABLE station');
+          await db.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
+          await db.execute('PRAGMA user_version = 10');
+        } finally {
+          await db.close();
+        }
+
+        await visited.openPath();
+        await visited.close();
+        final upgraded = await raw();
+        try {
+          expect(await upgraded.getVersion(), 11);
+          expect(await upgraded.rawQuery(stationSchema), expected);
+          expect(await upgraded.query('journal_read'), isEmpty);
+        } finally {
+          await upgraded.close();
+        }
+
+        final version = await loadJournalImporterVersion();
+        final progress = <JournalByteProgress>[];
+        Future<int> start() => VisitedSystems.importAtStartup(
+          journal,
+          importerVersion: version,
+          onBytes: progress.add,
+        );
+        await start();
+        expect(progress.first.file, first);
+        expect(progress.first.bytes, 0);
+        expect(progress.last.files, 2);
+        expect(await readBy(), version);
+        final stations = (await visited.scans(_kuang, null)).stations;
+        expect(stations.single.marketId, 42);
+        await visited.close();
+        progress.clear();
+        await start();
+        expect(progress, isEmpty);
+      },
+    );
+
+    test(
       'v8 upgrades to the complete carrier schema and replays its journals',
       () async {
         final file = log(first)
@@ -307,6 +647,10 @@ void main() {
             'F1',
           ]);
           await old.insert('journal_read', cursor);
+          await old.execute('DROP TABLE station');
+          await old.execute(
+            'ALTER TABLE journal_read DROP COLUMN station_drop',
+          );
           await old.execute('PRAGMA user_version = 8');
         } finally {
           await old.close();
@@ -317,13 +661,10 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 10},
+            {'user_version': 11},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
-          expect(
-            await upgraded.query('journal_read', columns: cursor.keys.toList()),
-            [cursor],
-          );
+          expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
           await upgraded.close();
         }
@@ -354,6 +695,7 @@ void main() {
       final created = await columns(fresh);
       // Reproduce the version 7 schema.
       for (final table in [
+        'station',
         'res',
         'fleet_carrier_order',
         'fleet_carrier_observation',
@@ -364,6 +706,7 @@ void main() {
       ]) {
         await fresh.execute('DROP TABLE $table');
       }
+      await fresh.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN res_drop');
       await fresh.execute(
         'ALTER TABLE journal_read DROP COLUMN importer_version',
@@ -382,7 +725,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          10,
+          11,
         );
       } finally {
         await upgraded.close();

@@ -11,6 +11,7 @@ import 'dart:math' as math;
 
 import 'package:edna/galaxy_map/spansh_star_class.dart' show spanshStarName;
 import 'package:edna/galaxy_map/system_address.dart';
+import 'package:edna/system_map/system_station.dart';
 
 const double _metresPerKm = 1000;
 const double _gravityOfEarth = 9.80665;
@@ -747,6 +748,12 @@ enum EdsmStatus {
 /// A journal observation may precede the scan identifying the body.
 typedef BodyReference = ({int? id, String? name});
 
+typedef SystemScanRows = ({
+  List<SystemBody> bodies,
+  List<SystemStation> stations,
+  List<Map<String, dynamic>> progress,
+});
+
 /// What is known about the bodies of one system.
 final class SystemMap {
   const SystemMap({
@@ -757,6 +764,7 @@ final class SystemMap {
     this.approachedBody,
     this.allBodiesFound = false,
     this.bodies = const [],
+    this.stations = const [],
     this.edsm = EdsmStatus.unknown,
   });
 
@@ -777,6 +785,7 @@ final class SystemMap {
   /// Whether the player scanned all bodies with the full spectrum scanner.
   final bool allBodiesFound;
   final List<SystemBody> bodies;
+  final List<SystemStation> stations;
   final EdsmStatus edsm;
 
   /// How many stars and planets are known.
@@ -795,6 +804,7 @@ final class SystemMap {
     if (allBodiesFound) 'allBodiesFound': true,
     'edsm': edsm.name,
     'bodies': [for (final b in bodies) b.toJson()],
+    if (stations.isNotEmpty) 'stations': [for (final s in stations) s.toJson()],
   };
 
   static SystemMap? tryFromJson(final Object? json) {
@@ -814,6 +824,12 @@ final class SystemMap {
       },
       allBodiesFound: json['allBodiesFound'] == true,
       edsm: EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown,
+      stations: [
+        if (json['stations'] case final List<dynamic> items)
+          for (final s in items.whereType<Map<String, dynamic>>())
+            if (s['id'] is int && s['name'] is String)
+              SystemStation.fromJson(s),
+      ],
       bodies: [
         if (json['bodies'] is List)
           for (final b in json['bodies'] as List) ?SystemBody.tryFromJson(b),

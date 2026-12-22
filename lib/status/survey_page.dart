@@ -240,6 +240,19 @@ class _SurveyViewState extends State<SurveyView> {
       reported,
     );
     final bioTargets = s.bioTargets;
+    // The persistent catalogue already represents these signals on the map
+    // or in the unplaced list. Keep the FSS counter independent of it.
+    final facilities =
+        map?.stations.map((s) => s.name.toLowerCase()).toSet() ??
+        const <String>{};
+    final signals = s.systemSignals
+        .where(
+          (signal) =>
+              (signal.kind != SystemSignalKind.station &&
+                  signal.kind != SystemSignalKind.installation) ||
+              !facilities.contains(signal.id.toLowerCase()),
+        )
+        .toList();
     final systemKey = ValueKey(s.address ?? s.system);
     final awaitingHonk = !s.honked && !fssDone;
     final progress = awaitingHonk
@@ -258,6 +271,7 @@ class _SurveyViewState extends State<SurveyView> {
         address: s.address ?? map?.address,
         addressKey: map?.addressKey,
         approachedBody: map?.approachedBody,
+        stations: map?.stations ?? const [],
         bodies: bodies,
         bodyCount: reported,
       ),
@@ -337,9 +351,9 @@ class _SurveyViewState extends State<SurveyView> {
                   ),
               ],
             ),
-      bottomRight: s.systemSignals.isEmpty
+      bottomRight: signals.isEmpty
           ? null
-          : _SystemSignals(systemKey: systemKey, signals: s.systemSignals),
+          : _SystemSignals(systemKey: systemKey, signals: signals),
     );
   }
 }

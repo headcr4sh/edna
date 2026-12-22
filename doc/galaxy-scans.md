@@ -28,7 +28,9 @@ Version 7 adds `journal_read.telepresence` to the saved journal position. The up
 
 Version 8 adds the `res` table, `journal_read.res_drop` - a drop into a RES whose `SupercruiseExit`, which names its ring, has not been read yet - and `journal_read.importer_version`.
 
-RES are the galaxy's, not the commander's: unlike travel and scans, the importer keeps them in remote multicrew too. `FSSSignalDiscovered` and `SupercruiseExit` name their system. A pending drop is forgotten when multicrew starts or ends, so a drop on the pilot's ship is never paired with an exit of the player's own. Only RES signals among the many `FSSSignalDiscovered` are decoded. The live session (`commanderEvents`) and the uploads to EDDN and EDSM still leave multicrew events out.
+The importer keeps RES observations even in remote multicrew. `FSSSignalDiscovered` and `SupercruiseExit` name their system. A pending drop is forgotten when multicrew starts or ends, so a drop on the pilot's ship is never paired with an exit of the player's own. The live session (`commanderEvents`) and the uploads to EDDN and EDSM still leave multicrew events out.
+
+Version 11 adds the station catalogue and `journal_read.station_drop`. The upgrade clears the saved journal position in the same transaction. Importer version 3 reads all available journals from the beginning to collect stations and installations. Subsequent starts resume at the new position.
 
 ## Reading every journal again
 
