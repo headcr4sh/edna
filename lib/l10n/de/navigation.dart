@@ -293,6 +293,7 @@ const Map<String, String> deNavigation = {
   'You are on foot: the ship controls are disabled until you are back in a ship.':
       'Du bist zu Fuß unterwegs: Die Schiffssteuerung ist deaktiviert, bis du wieder in einem Schiff sitzt.',
   'Overview': 'Übersicht',
+  'Construction Sites & Supplies': 'Baustellen & Material',
   'Exploration, Mining & Hunting': 'Erkundung, Bergbau & Jagd',
   'The carrier changed during the refresh. Try again.':
       'Die Carrier-Daten haben sich während des Abrufs geändert. Versuch es erneut.',

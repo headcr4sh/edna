@@ -33,6 +33,7 @@ void main() {
     expect(navSectionOf('srv'), NavSection.vehicle);
     expect(navSectionOf('on_foot'), NavSection.vehicle);
     expect(navSectionOf('route'), NavSection.nav);
+    expect(navSectionOf('colonisation'), NavSection.colonies);
     expect(navSectionOf('preferences'), isNull);
     expect(navPageId('srv'), 'ship_controls');
     // Earnings moved into the pilot dossier.
@@ -204,6 +205,7 @@ void main() {
       'CMDR',
       'ON FOOT',
       'ACTIVITIES',
+      'COLONIES',
       'NAV',
       'COMMS',
       'CAMERA SUITE',
