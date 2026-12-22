@@ -1,6 +1,7 @@
 import 'dart:io' show File;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, GalaxySystem;
 import 'package:edna/navigation.dart' show ActivityMenu, EdnaAppBarTitle;
 import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/ship/activity_fit.dart' show activityModel;
@@ -102,11 +103,16 @@ void main() {
     addTearDown(() {
       activityModel.value = null;
       SessionStorage().ship = null;
+      SessionStorage().galaxyMap = null;
     });
     SessionStorage().ship = const ShipLoadout(
       ship: 'python',
       cargoCapacity: 96,
+      maxJumpRange: 20,
       modules: [ShipModule(slot: '1', item: 'hpt_mininglaser_fixed_medium')],
+    );
+    SessionStorage().galaxyMap = const GalaxyMap(
+      current: GalaxySystem(name: 'Far', x: 0, y: 0, z: 60500),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -124,6 +130,8 @@ void main() {
     expect(chosen.style?.fontWeight, FontWeight.bold);
     expect(find.byType(GaugeCircle), findsOneWidget);
     expect(find.text('Fit a refinery'), findsOneWidget);
+    expect(find.text('Location'), findsOneWidget);
+    expect(find.textContaining(' from Colonia, about '), findsOneWidget);
     expect(find.textContaining('Estimated by E.D.N.A.'), findsOneWidget);
   });
 }

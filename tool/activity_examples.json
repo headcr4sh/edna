@@ -11,7 +11,8 @@
     "https://elitecheatsheet.com/ships-and-builds",
     "https://forums.frontier.co.uk/threads/simple-guide-to-res-resource-extraction-site-bounty-hunting.132183/",
     "https://mygamingtutorials.com/2025/05/11/elite-dangerous-beginners-guide-to-bounty-hunting/",
-    "https://newp.io/powerplay"
+    "https://newp.io/powerplay",
+    "https://spansh.co.uk/systems"
   ],
   "activities": {
     "cruising": {
@@ -263,6 +264,47 @@
           {"suitability": 0.05, "with": {"weapons": 2, "defence": 0, "distributor": 0, "thrusters": 0}, "because": "Sidewinder as sold"}
         ]
       }
+    }
+  },
+  "locations": {
+    "trading": {
+      "factors": {"jumps": {"from": 100, "to": 5, "log": true}},
+      "complete": {"jumps": 0},
+      "examples": [
+        {"suitability": 1, "with": {}, "because": "Markets all around"},
+        {"suitability": 0.78, "with": {"jumps": 10}, "because": "A short trip to the next market"},
+        {"suitability": 0.5, "with": {"jumps": 25}, "because": "A trip of half an hour"},
+        {"suitability": 0.05, "with": {"jumps": 300}, "because": "No one to trade with"}
+      ]
+    },
+    "mining": {
+      "factors": {"jumps": {"from": 100, "to": 5, "log": true}},
+      "complete": {"jumps": 0},
+      "examples": [
+        {"suitability": 1, "with": {}, "because": "Rings and buyers all around"},
+        {"suitability": 0.8, "with": {"jumps": 25}, "because": "Rings are everywhere, the buyers half an hour away"},
+        {"suitability": 0.6, "with": {"jumps": 300}, "because": "The hold can be filled anywhere, but not sold"}
+      ]
+    },
+    "hunting": {
+      "factors": {"jumps": {"from": 100, "to": 5, "log": true}},
+      "complete": {"jumps": 0},
+      "examples": [
+        {"suitability": 1, "with": {}, "because": "Wanted ships all around"},
+        {"suitability": 0.78, "with": {"jumps": 10}, "because": "A short trip to the next system with traffic"},
+        {"suitability": 0.5, "with": {"jumps": 25}, "because": "A trip of half an hour"},
+        {"suitability": 0.03, "with": {"jumps": 300}, "because": "No wanted ships, no one to pay a bounty"}
+      ]
+    },
+    "powerplay": {
+      "factors": {"jumps": {"from": 100, "to": 5, "log": true}},
+      "complete": {"jumps": 0},
+      "examples": [
+        {"suitability": 1, "with": {}, "because": "Where the powers contend"},
+        {"suitability": 0.75, "with": {"jumps": 10}, "because": "A short trip"},
+        {"suitability": 0.45, "with": {"jumps": 25}, "because": "A trip of half an hour"},
+        {"suitability": 0.01, "with": {"jumps": 300}, "because": "No system of any power, nowhere to hand anything in"}
+      ]
     }
   }
 }

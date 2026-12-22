@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/l10n/tr.dart' show TrLocale;
 import 'package:edna/pilot_activity.dart';
+import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/ship/activity_fit.dart';
 import 'package:edna/ship/activity_model.dart';
 import 'package:edna/ship/ship_model.dart';
@@ -112,6 +114,66 @@ void main() {
     expect(measures['weapons'], 3);
     expect(measures['miningLasers'], 2);
     expect(measures['warrantScanner'], 1);
+  });
+
+  group('the location', () {
+    ActivityLocation? at(
+      final PilotActivity activity,
+      final double x,
+      final double z, {
+      final double range = 20,
+      final SystemPolitics? politics,
+    }) => activityLocation(
+      model,
+      activity,
+      _ship(_core, range: range),
+      GalaxySystem(name: 'Here', x: x, y: 0, z: z),
+      politics,
+    );
+
+    test('matters only where others are needed', () {
+      for (final a in [PilotActivity.cruising, PilotActivity.exploration]) {
+        expect(at(a, 0, 60000), isNull);
+      }
+      expect(at(PilotActivity.powerplay, 0, 60000)!.score, lessThan(.05));
+      expect(at(PilotActivity.trading, 0, 60000)!.score, lessThan(.1));
+      expect(at(PilotActivity.hunting, 0, 60000)!.score, lessThan(.1));
+      expect(at(PilotActivity.mining, 0, 60000)!.score, closeTo(.6, .05));
+      for (final a in PilotActivity.values) {
+        expect(at(a, 100, 0)?.score ?? 1, 1);
+      }
+    });
+
+    test('counts by the jump range', () {
+      final hauler = at(PilotActivity.trading, 1000, 0, range: 15)!;
+      final explorer = at(PilotActivity.trading, 1000, 0, range: 75)!;
+      expect(hauler.distance, 500);
+      expect(explorer.distance, 500);
+      expect(explorer.jumps, lessThan(hauler.jumps));
+      expect(explorer.score, greaterThan(hauler.score + .2));
+    });
+
+    test('Colonia is inhabited, but without powers', () {
+      final trading = at(PilotActivity.trading, -9530, 19300)!;
+      expect(trading.place, 'Colonia');
+      expect(trading.distance, lessThan(1100));
+      final powerplay = at(PilotActivity.powerplay, -9530, 19808)!;
+      expect(powerplay.place, 'the Bubble');
+      expect(powerplay.score, lessThan(.05));
+    });
+
+    test('a colony far out is inhabited, if the ship is in it', () {
+      SystemPolitics politics(final String system) => SystemPolitics(
+        system: system,
+        at: DateTime.utc(2026),
+        factions: const [SystemFaction(name: 'Settlers', influence: 1)],
+      );
+      double score(final PilotActivity a, final String system) =>
+          at(a, 0, 60000, politics: politics(system))!.score;
+      expect(score(PilotActivity.trading, 'Here'), 1);
+      expect(score(PilotActivity.trading, 'Elsewhere'), lessThan(.1));
+      expect(score(PilotActivity.powerplay, 'Here'), lessThan(.05));
+    });
   });
 
   test('several styles are listed, with hints for the best', () {

@@ -102,4 +102,8 @@ const Map<String, String> frFleet = {
       'À améliorer :',
   'Estimated by E.D.N.A. from the fitted modules.':
       'Estimation d’E.D.N.A. d’après les modules installés.',
+  'Estimated by E.D.N.A. from the fitted modules and the position.':
+      'Estimation d’E.D.N.A. d’après les modules installés et la position.',
+  '{distance} from {place}, about {jumps} jumps':
+      'À {distance} de {place}, environ {jumps} sauts',
 };

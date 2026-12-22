@@ -102,4 +102,8 @@ const Map<String, String> esFleet = {
       'Para mejorar:',
   'Estimated by E.D.N.A. from the fitted modules.':
       'Estimado por E.D.N.A. según los módulos instalados.',
+  'Estimated by E.D.N.A. from the fitted modules and the position.':
+      'Estimado por E.D.N.A. según los módulos instalados y la posición.',
+  '{distance} from {place}, about {jumps} jumps':
+      'A {distance} de {place}, unos {jumps} saltos',
 };

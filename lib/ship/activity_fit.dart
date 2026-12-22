@@ -1,7 +1,10 @@
 import 'package:edna/codex/coriolis_catalogue.dart' show coriolisModules;
 import 'package:edna/debug/app_log.dart' as app;
+import 'package:edna/galaxy_map/galactic_centre.dart' show colonia, sol;
+import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxySystem;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/pilot_activity.dart' show PilotActivity;
+import 'package:edna/powerplay/powerplay_tracker.dart' show SystemPolitics;
 import 'package:edna/ship/activity_model.dart';
 import 'package:edna/ship/module_catalogue.dart' show fdevModules;
 import 'package:edna/ship/ship_fuel.dart' show estimateJumpRanges;
@@ -215,5 +218,60 @@ ActivityFit? activityFit(
         ? tr('To improve ({style}):', {'style': _styleLabel(best.style)})
         : tr('To improve:'),
     hints: best.gaps.map(_hint).nonNulls.take(3).toList(),
+  );
+}
+
+/// How well the place of the ship suits an activity: how far, in ly and in
+/// jumps, it is to the nearest [place] for it; 0 where the ship is in one.
+typedef ActivityLocation = ({
+  double score,
+  String place,
+  double distance,
+  int jumps,
+});
+
+/// How far inhabited space reaches around Sol and Colonia, in ly. Colonisation
+/// left no sharp edge, see doc/activity-suitability.md.
+const _bubbleRadius = 500.0, _coloniaRadius = 50.0;
+
+/// How well [system], where the ship is, suits [activity]. `null` if the
+/// activity can be followed anywhere, or while something is not known.
+/// [politics] is that of the last system reported.
+ActivityLocation? activityLocation(
+  final ActivityModel? model,
+  final PilotActivity activity,
+  final ShipLoadout? ship,
+  final GalaxySystem? system,
+  final SystemPolitics? politics,
+) {
+  final factor = model?.locations[activity.name];
+  if (factor == null || ship == null || system == null) return null;
+  final ranges = estimateJumpRanges(ship);
+  final range = ranges.unladen ?? ranges.maximum;
+  if (range == null || range <= 0) return null;
+
+  // The powers hold no system around Colonia.
+  final powerplay = activity == PilotActivity.powerplay;
+  var place = tr('the Bubble');
+  var distance = system.distanceTo(sol) - _bubbleRadius;
+  final toColonia = system.distanceTo(colonia) - _coloniaRadius;
+  if (!powerplay && toColonia < distance) {
+    place = colonia.name;
+    distance = toColonia;
+  }
+  final here = politics != null && politics.system == system.name;
+  if (distance < 0 ||
+      here &&
+          (powerplay
+              ? politics.powers.isNotEmpty
+              : politics.factions.isNotEmpty)) {
+    distance = 0;
+  }
+  final jumps = (distance / range).ceil();
+  return (
+    score: factor.kept(jumps.toDouble()),
+    place: place,
+    distance: distance,
+    jumps: jumps,
   );
 }

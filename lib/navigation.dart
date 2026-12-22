@@ -12,7 +12,7 @@ import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
 import 'package:edna/notices.dart';
 import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/ship/activity_fit.dart'
-    show activityFit, activityModel, loadActivityModel;
+    show activityFit, activityLocation, activityModel, loadActivityModel;
 import 'package:edna/ship/activity_tooltip.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart';
@@ -343,9 +343,18 @@ class _ActivityMenuState extends State<ActivityMenu> {
           ),
         ),
       );
+      final session = SessionStorage();
+      final model = activityModel.value;
       return ActivityTooltip(
         activity: chosen,
-        fit: activityFit(activityModel.value, chosen, SessionStorage().ship),
+        fit: activityFit(model, chosen, session.ship),
+        location: activityLocation(
+          model,
+          chosen,
+          session.ship,
+          session.currentGalaxySystem,
+          session.powerplay.system,
+        ),
         child: menu,
       );
     },

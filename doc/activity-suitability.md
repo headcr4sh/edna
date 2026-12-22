@@ -26,6 +26,31 @@ missing essential such as the refinery of a miner. The best style counts.
 
 The hints are the factors of the best style that cost the most, at most three.
 
+## Location
+
+Trading, mining, hunting and Powerplay also depend on where the ship is. That
+is rated on its own line, with the same kind of factor, and changes neither
+the suitability of the loadout nor the hints: flying somewhere else makes no
+loadout better. Cruising and exploration can be followed anywhere and have no
+such line.
+
+What counts is the number of jumps to the nearest place for the activity, at
+the unladen range of the ship: 500 ly are 7 jumps for an explorer and 25 for a
+hauler. Up to 5 jumps cost nothing, 100 and more the whole penalty, and each
+doubling in between the same. Places are
+
+- the Bubble, 500 ly around Sol,
+- Colonia, 50 ly around it, but not for Powerplay,
+- the current system, wherever it is, if the journal lists factions in it, or
+  powers for Powerplay.
+
+The radii are set by hand after asking the system search of
+[Spansh](https://spansh.co.uk/systems) on 2026-12-22. Colonisation has left the
+Bubble without a sharp edge: at 300 ly from Sol there is an inhabited system in
+about 4,000 cubic light years, at 500 ly in 40,000, at 850 ly in 450,000. The
+outermost system of a power was 546 ly from Sol, and none was within 500 ly of
+Colonia, where 70 inhabited systems lie within 50 ly.
+
 ## Training
 
 There is no public collection of loadouts labelled with how well they served:
@@ -52,6 +77,10 @@ nothing new. It has not been checked against earnings or results in the game.
 
 ## Limits
 
+- The distance to inhabited space is a rough one: colonies farther out, such as
+  those on the way to Colonia, count only for a ship that is in them.
+- Jumps are counted along a straight line, without neutron stars or stops for
+  fuel.
 - Limpets at once: 1 to 4 per collector controller of size 1, 3, 5 and 7; 4 for
   a mining multi limpet controller, 14 for its Mk II, 8 for the universal one,
   one of them kept for a prospector.

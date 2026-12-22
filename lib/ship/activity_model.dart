@@ -3,8 +3,9 @@ import 'dart:math' as math;
 
 // Free of Flutter: tool/train_activity_model.dart trains with it.
 
-/// One thing an activity needs. [score] is 0 with nothing of it and 1 with as
-/// much as is of use; [penalty] is what is lost at 0, learned from examples.
+/// One thing an activity needs. [score] is 0 at [from] and 1 at [to], which is
+/// the lower one if less is better; [penalty] is what is lost at 0, learned
+/// from examples.
 final class ActivityFactor {
   const ActivityFactor(
     this.measure, {
@@ -31,12 +32,16 @@ final class ActivityFactor {
   final double penalty;
 
   double score(final double value) {
-    if (value <= from) return 0;
-    if (value >= to) return 1;
+    final less = to < from;
+    if (less ? value >= from : value <= from) return 0;
+    if (less ? value <= to : value >= to) return 1;
     return log
         ? math.log(value / from) / math.log(to / from)
         : (value - from) / (to - from);
   }
+
+  /// What is left of 1 with [value].
+  double kept(final double value) => 1 - penalty * (1 - score(value));
 
   Map<String, Object> toJson() => {
     'measure': measure,
@@ -57,7 +62,7 @@ typedef StyleFit = ({String style, double score, List<ActivityGap> gaps});
 /// `1 - penalty * (1 - score)` over what the activity needs, so that nothing
 /// makes up for a missing essential. See doc/activity-suitability.md.
 final class ActivityModel {
-  const ActivityModel(this.activities);
+  const ActivityModel(this.activities, {this.locations = const {}});
 
   static const format = 'edna-activities-v1';
 
@@ -66,21 +71,33 @@ final class ActivityModel {
     if (json['format'] != format) {
       throw const FormatException('Incompatible activity model');
     }
-    return ActivityModel({
-      for (final activity
-          in (json['activities'] as Map<String, dynamic>).entries)
-        activity.key: {
-          for (final style in (activity.value as Map<String, dynamic>).entries)
-            style.key: [
-              for (final factor in style.value as List)
-                ActivityFactor.fromJson(factor as Map<String, dynamic>),
-            ],
-        },
-    });
+    return ActivityModel(
+      {
+        for (final activity
+            in (json['activities'] as Map<String, dynamic>).entries)
+          activity.key: {
+            for (final style
+                in (activity.value as Map<String, dynamic>).entries)
+              style.key: [
+                for (final factor in style.value as List)
+                  ActivityFactor.fromJson(factor as Map<String, dynamic>),
+              ],
+          },
+      },
+      locations: {
+        for (final e in (json['locations'] as Map<String, dynamic>).entries)
+          e.key: ActivityFactor.fromJson(e.value as Map<String, dynamic>),
+      },
+    );
   }
 
   /// What each way of following each activity needs.
   final Map<String, Map<String, List<ActivityFactor>>> activities;
+
+  /// How much the jumps to where an activity takes place matter. Without
+  /// those that can be followed anywhere. Not part of [rate]: flying
+  /// somewhere else makes no loadout better.
+  final Map<String, ActivityFactor> locations;
 
   /// A gap costing less than this is not worth a hint.
   static const _worthTelling = 0.04;

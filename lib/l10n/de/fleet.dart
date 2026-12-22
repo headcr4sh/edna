@@ -102,4 +102,8 @@ const Map<String, String> deFleet = {
       'Verbesserungen:',
   'Estimated by E.D.N.A. from the fitted modules.':
       'Von E.D.N.A. anhand der eingebauten Module geschätzt.',
+  'Estimated by E.D.N.A. from the fitted modules and the position.':
+      'Von E.D.N.A. anhand der eingebauten Module und der Position geschätzt.',
+  '{distance} from {place}, about {jumps} jumps':
+      '{distance} von {place}, etwa {jumps} Sprünge',
 };

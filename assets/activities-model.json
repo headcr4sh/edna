@@ -386,5 +386,35 @@
         }
       ]
     }
+  },
+  "locations": {
+    "trading": {
+      "measure": "jumps",
+      "from": 100.0,
+      "to": 5.0,
+      "log": true,
+      "penalty": 0.946
+    },
+    "mining": {
+      "measure": "jumps",
+      "from": 100.0,
+      "to": 5.0,
+      "log": true,
+      "penalty": 0.394
+    },
+    "hunting": {
+      "measure": "jumps",
+      "from": 100.0,
+      "to": 5.0,
+      "log": true,
+      "penalty": 0.961
+    },
+    "powerplay": {
+      "measure": "jumps",
+      "from": 100.0,
+      "to": 5.0,
+      "log": true,
+      "penalty": 0.993
+    }
   }
 }

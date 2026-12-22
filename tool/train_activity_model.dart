@@ -108,28 +108,36 @@ String trainActivityModel(
 }) {
   final json = jsonDecode(examples) as Map<String, dynamic>;
   final activities = json['activities'] as Map<String, dynamic>;
+  final locations = json['locations'] as Map<String, dynamic>;
+  List<Object> train(final String name, final Object? style) {
+    final (factors, all) = readStyle(style as Map<String, dynamic>);
+    final trained = fit(factors, all);
+    if (report != null) {
+      final seen = rms([
+        for (final e in all) score(trained, e) - e.suitability,
+      ]);
+      // Each example in turn is judged by a model that never saw it.
+      final unseen = rms([
+        for (final (i, e) in all.indexed)
+          if (all.length > 1)
+            score(fit(factors, [...all.take(i), ...all.skip(i + 1)]), e) -
+                e.suitability,
+      ]);
+      report(
+        '$name: ${all.length} examples, '
+        'error ${seen.toStringAsFixed(3)}, '
+        'left out ${unseen.toStringAsFixed(3)}',
+      );
+    }
+    return [for (final f in trained) f.toJson()];
+  }
+
   return '${const JsonEncoder.withIndent('  ').convert({
     'format': ActivityModel.format,
     'activities': {
-      for (final activity in activities.entries) activity.key: {
-          for (final style in (activity.value as Map<String, dynamic>).entries) style.key: () {
-              final (factors, all) = readStyle(style.value as Map<String, dynamic>);
-              final trained = fit(factors, all);
-              if (report != null) {
-                final seen = rms([for (final e in all) score(trained, e) - e.suitability]);
-                // Each example in turn is judged by a model that never saw it.
-                final unseen = rms([
-                  for (final (i, e) in all.indexed)
-                    if (all.length > 1) score(fit(factors, [...all.take(i), ...all.skip(i + 1)]), e) - e.suitability,
-                ]);
-                report('${activity.key}/${style.key}: ${all.length} examples, '
-                'error ${seen.toStringAsFixed(3)}, '
-                'left out ${unseen.toStringAsFixed(3)}');
-              }
-              return [for (final f in trained) f.toJson()];
-            }(),
-        },
+      for (final activity in activities.entries) activity.key: {for (final style in (activity.value as Map<String, dynamic>).entries) style.key: train('${activity.key}/${style.key}', style.value)},
     },
+    'locations': {for (final activity in locations.entries) activity.key: train('${activity.key}/location', activity.value).single},
   })}\n';
 }
 
