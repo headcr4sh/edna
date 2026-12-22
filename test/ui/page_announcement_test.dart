@@ -14,7 +14,7 @@ void main() {
     );
     await tester.pumpWidget(app('cargo'));
     expect(
-      tester.getSemantics(find.byType(EdnaAppBarTitle)),
+      tester.getSemantics(find.bySemanticsLabel('Cargo')),
       isSemantics(label: 'Cargo', isHeader: true),
     );
     tester.takeAnnouncements();

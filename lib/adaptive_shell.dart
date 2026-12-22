@@ -70,6 +70,7 @@ class _AdaptiveShellState extends State<AdaptiveShell> {
     final wide = size.width >= permanentNavigationWidth;
     final appBar = HudAppBar(
       child: AppBar(
+        titleSpacing: 8,
         title: widget.title,
         actions: [
           ...widget.actions,

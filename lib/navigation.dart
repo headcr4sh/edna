@@ -1,5 +1,6 @@
 import 'dart:async' show Timer, unawaited;
 
+import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/galaxy_map/galaxy_model.dart' show proceduralSector;
 import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
 import 'package:edna/l10n/dates.dart';
@@ -8,10 +9,12 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/nav_structure.dart' show navSectionOf;
 import 'package:edna/network/service_health.dart' show ServiceHealth;
 import 'package:edna/news/news_page.dart' show ingameDate, daysSinceLastArticle;
+import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_fx.dart';
 import 'package:edna/version.dart' show ednaVersion, ednaVersionDisplay;
+import 'package:edna/widgets/edna_logo.dart' show EdnaLogo;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:material_ui/material_ui.dart';
 
@@ -174,10 +177,10 @@ String appBarSubtext(final String page) {
   });
 }
 
-/// The title of the app bar: what [appBarText] says for [page], nothing if
-/// there is nothing to say.
+/// The title of the app bar: the [ActivityMenu], and set apart from it by a
+/// rule what [appBarText] says for [page], nothing if there is nothing to say.
 ///
-/// Screen readers hear it as a heading named after the page, see [pageTitle],
+/// Screen readers hear the text as a heading named after the page, see [pageTitle],
 /// and are told the name when another page is shown: what the app bar shows
 /// is about the game, not which page this is.
 class EdnaAppBarTitle extends StatefulWidget {
@@ -205,8 +208,18 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
   }
 
   @override
-  Widget build(final BuildContext context) =>
-      Semantics(header: true, label: pageTitle(widget.page), child: _text());
+  Widget build(final BuildContext context) => Row(
+    children: [
+      const ActivityMenu(),
+      Expanded(
+        child: Semantics(
+          header: true,
+          label: pageTitle(widget.page),
+          child: _text(),
+        ),
+      ),
+    ],
+  );
 
   Widget _text() => StreamBuilder<int>(
     // The age of the last message goes on while nothing else happens.
@@ -222,25 +235,35 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
         );
         if (text.isEmpty) return const SizedBox.shrink();
         final sub = appBarSubtext(widget.page);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+        return Row(
           children: [
-            Text(
-              text.toUpperCase(),
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(letterSpacing: 1.2, color: EdnaTheme.orange),
-            ),
-            if (sub.isNotEmpty)
-              Text(
-                sub.toUpperCase(),
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: EdnaTheme.fontTiny,
-                  letterSpacing: 1.2,
-                  color: EdnaTheme.orange.withValues(alpha: 0.65),
-                ),
+            const HudVerticalRule(),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    text.toUpperCase(),
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      letterSpacing: 1.2,
+                      color: EdnaTheme.orange,
+                    ),
+                  ),
+                  if (sub.isNotEmpty)
+                    Text(
+                      sub.toUpperCase(),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: EdnaTheme.fontTiny,
+                        letterSpacing: 1.2,
+                        color: EdnaTheme.orange.withValues(alpha: 0.65),
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         );
       },
@@ -248,9 +271,54 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
   );
 }
 
-/// The top of the navigation: the name on one line, and under it, across the
-/// header, room for what there is to tell. The logo is on the status page,
-/// where it has the room to be seen.
+/// Lets the pilot choose a [PilotActivity]; shows the icon of the chosen one.
+class ActivityMenu extends StatelessWidget {
+  const ActivityMenu({super.key});
+
+  @override
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: EdnaAppSettings(),
+    builder: (final context, _) {
+      final settings = EdnaAppSettings();
+      final chosen = settings.pilotActivity;
+      return PopupMenuButton<PilotActivity>(
+        key: const ValueKey('activity-menu'),
+        tooltip: [tr('Choose activity'), ?chosen?.label].join(' · '),
+        position: PopupMenuPosition.under,
+        initialValue: chosen,
+        onSelected: (final activity) => settings.pilotActivity = activity,
+        itemBuilder: (_) => [
+          for (final activity in PilotActivity.values)
+            PopupMenuItem(
+              key: ValueKey('activity-${activity.name}'),
+              value: activity,
+              child: Row(
+                children: [
+                  Icon(activity.icon, color: EdnaTheme.orange),
+                  const SizedBox(width: 12),
+                  Text(activity.label),
+                ],
+              ),
+            ),
+        ],
+        child: Container(
+          height: kMinInteractiveDimension,
+          padding: const EdgeInsets.only(left: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(chosen?.icon ?? Icons.assistant, color: EdnaTheme.orange),
+              Icon(Icons.arrow_drop_down, size: 20, color: EdnaTheme.orange),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// The top of the navigation: the logo and the name on one line, and under
+/// them, across the header, room for what there is to tell.
 ///
 /// For the first [greetingTime] after E.D.N.A. starts, that is its version
 /// ("DEVELOPER BUILD" for a build without one); after it a [notice], such as a
@@ -280,8 +348,15 @@ class EdnaDrawerHeader extends StatefulWidget {
 }
 
 class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
-  /// The height of the line of the name.
-  static const double _nameHeight = 32;
+  static const double _logoSize = 32;
+
+  /// The height of the line of the name as Aldrich has it: 1475 units above the
+  /// baseline and 430 below it, of 2048.
+  static const double _lineHeight = (1475 + 430) / 2048;
+
+  /// How far down the name goes, in parts of its height, for the middle of
+  /// its capitals, 1434 units high, to be that of the logo.
+  static const double _capsShift = (430 - (1475 - 1434)) / 2 / (1475 + 430);
 
   Timer? _greeting;
 
@@ -304,7 +379,7 @@ class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
 
   @override
   Widget build(final BuildContext context) => Container(
-    height: 120,
+    height: 104,
     margin: const EdgeInsets.only(bottom: 8),
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
@@ -362,40 +437,43 @@ class _EdnaDrawerHeaderState extends State<EdnaDrawerHeader> {
   Widget _content() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SizedBox(
-        height: _nameHeight,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // As large as it fits the line: the line height trimmed to the
-            // letters.
-            Expanded(
-              child: FittedBox(
-                alignment: Alignment.topLeft,
-                child: Text(
-                  'E.D.N.A.',
-                  maxLines: 1,
-                  textHeightBehavior: const TextHeightBehavior(
-                    applyHeightToFirstAscent: false,
-                    applyHeightToLastDescent: false,
-                  ),
-                  style: TextStyle(
-                    fontFamily: EdnaTheme.fontFamily,
-                    fontSize: EdnaTheme.fontDisplay,
-                    height: 1,
-                    letterSpacing: 2,
-                    color: EdnaTheme.orange,
-                    shadows: HudFx.textBloom(EdnaTheme.orange),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+      Row(
+        children: [
+          EdnaLogo(size: _logoSize, color: EdnaTheme.orange),
+          const SizedBox(width: 10),
+          Expanded(child: _name()),
+        ],
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 6),
       Expanded(child: _told()),
     ],
+  );
+
+  /// The name, its line as high as the logo.
+  Widget _name() => SizedBox(
+    height: _logoSize,
+    child: FittedBox(
+      alignment: Alignment.centerLeft,
+      child: FractionalTranslation(
+        translation: const Offset(0, _capsShift),
+        child: Text(
+          'E.D.N.A.',
+          maxLines: 1,
+          textHeightBehavior: const TextHeightBehavior(
+            applyHeightToFirstAscent: false,
+            applyHeightToLastDescent: false,
+          ),
+          style: TextStyle(
+            fontFamily: EdnaTheme.fontFamily,
+            fontSize: EdnaTheme.fontDisplay,
+            height: _lineHeight,
+            letterSpacing: 2,
+            color: EdnaTheme.orange,
+            shadows: HudFx.textBloom(EdnaTheme.orange),
+          ),
+        ),
+      ),
+    ),
   );
 
   /// What there is to tell under the name, see [EdnaDrawerHeader].

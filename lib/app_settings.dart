@@ -16,6 +16,7 @@ import 'package:edna/input/x52_display.dart'
     show X52Colour, X52Light, X52Mode, x52MaxBacklightTimeout, x52MaxBrightness;
 import 'package:edna/input/x52_mode_actions.dart' show X52ModeAction;
 import 'package:edna/l10n/app_localizations.dart' show AppLocalizations;
+import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/theme/hud_colors.dart' show HudScheme;
 import 'package:edna/network/web_client.dart' show generateWebToken;
 import 'package:edna/inara/inara_api.dart' show inaraBuiltInGenericApiKey;
@@ -105,6 +106,7 @@ const _hudSchemeKey = 'hud.scheme';
 const _hudRememberedKey = 'hud.remembered';
 const _lastPageKey = 'navigation.lastPage';
 const _contentMaximizedKey = 'navigation.contentMaximized';
+const _pilotActivityKey = 'navigation.activity';
 const _collapsedConstructionSitesKey = 'colonisation.collapsedSites';
 const _mcpTokenKey = 'mcp.token';
 const _feedNoToastKey = 'feed.noToast';
@@ -927,6 +929,20 @@ class EdnaAppSettings with ChangeNotifier {
   set contentMaximized(bool maximized) {
     if (!_isInitialized || maximized == contentMaximized) return;
     unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
+  }
+
+  /// The activity the pilot chose on this device; `null` until then.
+  PilotActivity? get pilotActivity => _isInitialized
+      ? PilotActivity.values.asNameMap()[_preferences.getString(
+          _pilotActivityKey,
+        )]
+      : null;
+
+  set pilotActivity(final PilotActivity? activity) {
+    if (!_isInitialized || activity == null || activity == pilotActivity) {
+      return;
+    }
+    _save([_preferences.setString(_pilotActivityKey, activity.name)]);
   }
 
   /// The construction site panels this device keeps collapsed, by market ID.

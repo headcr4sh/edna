@@ -260,6 +260,7 @@ const Map<String, String> deNavigation = {
   'Data': 'Daten',
   'Search items': 'Gegenstände suchen',
   'Nothing here.': 'Nichts vorhanden.',
+  'Choose activity': 'Aktivität wählen',
   'Activities': 'Aktivitäten',
   'Materials': 'Materialien',
   'Raw': 'Rohstoffe',

@@ -1,4 +1,5 @@
 import 'package:edna/navigation.dart' show EdnaDrawerHeader;
+import 'package:edna/widgets/edna_logo.dart' show EdnaLogo;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -62,5 +63,34 @@ void main() {
     expect(find.text('No connection to the server'), findsOneWidget);
     expect(told, plain);
     expect(greeting, plain);
+  });
+
+  testWidgets('the name is next to the logo, on one middle line', (
+    tester,
+  ) async {
+    final rects = await layout(tester, const EdnaDrawerHeader());
+    final header = rects['header']!, name = rects['name']!;
+    final logo = tester.getRect(find.byType(EdnaLogo));
+    expect(logo.left, header.left + 16);
+    expect(name.left, closeTo(logo.right + 10, 0.5));
+    expect(name.right, lessThanOrEqualTo(header.right - 16));
+    // Lower with the wide font of the tests, which makes it fit the width.
+    expect(name.height, lessThanOrEqualTo(logo.height + 0.5));
+    // The middle of the capitals, by the metrics of Aldrich.
+    final capitals = name.top + name.height * (1475 - 1434 / 2) / (1475 + 430);
+    expect(capitals, closeTo(logo.center.dy, 0.5));
+  });
+
+  testWidgets('a notice of two lines fits under the name', (tester) async {
+    await layout(tester, const EdnaDrawerHeader());
+    await tester.pump(EdnaDrawerHeader.greetingTime);
+    await layout(
+      tester,
+      EdnaDrawerHeader(notice: 'Not answering: ${'EDSM, Inara, ' * 9}'),
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('nav-notice'))).bottom,
+      lessThanOrEqualTo(tester.getRect(find.byType(EdnaDrawerHeader)).bottom),
+    );
   });
 }

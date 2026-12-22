@@ -266,6 +266,7 @@ const Map<String, String> esNavigation = {
   'Data': 'Datos',
   'Search items': 'Buscar objetos',
   'Nothing here.': 'Aquí no hay nada.',
+  'Choose activity': 'Elegir actividad',
   'Activities': 'Actividades',
   'Materials': 'Materiales',
   'Raw': 'Materias primas',
