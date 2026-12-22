@@ -38,6 +38,8 @@ EarningsTracker played() {
         {'Genus': 'Tussock', 'Value': 200000, 'Bonus': 50000},
       ],
     }),
+    ev('MarketBuy', 18, {'Type': 'gold', 'Count': 10, 'TotalCost': 90000}),
+    ev('MarketBuy', 19, {'Type': 'grain', 'Count': 10, 'TotalCost': 1500}),
     ev('MarketSell', 20, {
       'Type': 'gold',
       'Type_Localised': 'Gold',
@@ -90,8 +92,8 @@ void main() {
     final s = played().state;
     expect(s.totals[EarningKind.exploration], 1000000);
     expect(s.totals[EarningKind.exobiology], 750000);
-    // 10 t of gold at 3000 profit, 10 t of grain at a loss of 50.
-    expect(s.totals[EarningKind.trade], 30000 - 500);
+    expect(s.totals[EarningKind.trade], 120000 + 1000);
+    expect(s.totals[EarningKind.purchases], 90000 + 1500);
     expect(s.totals[EarningKind.mining], 600000);
     expect(s.totals[EarningKind.combat], 50000);
     expect(s.totals[EarningKind.other], 5000);
@@ -101,7 +103,7 @@ void main() {
     expect(s.totals[EarningKind.supplies], 500);
     expect(s.totals[EarningKind.fines], 400);
     expect(s.totals[EarningKind.rebuy], 20000);
-    expect(s.costs, 3000 + 500 + 500 + 400 + 20000);
+    expect(s.costs, 90000 + 1500 + 3000 + 500 + 500 + 400 + 20000);
     expect(s.net, s.income - s.costs);
     expect(s.span, const Duration(hours: 1));
     expect(s.perHour(s.net), s.net.toDouble());
@@ -110,11 +112,51 @@ void main() {
       s.recent.firstWhere((e) => e.kind == EarningKind.missions).note,
       'Courier to Sol',
     );
-    expect(
-      s.recent.firstWhere((e) => e.kind == EarningKind.mining).note,
-      '2 t Painite',
-    );
+    final mined = s.recent.firstWhere((e) => e.kind == EarningKind.mining);
+    expect(mined.commodities.single.symbol, 'painite');
+    expect(mined.commodities.single.count, 2);
   });
+
+  test(
+    'a carrier purchase and construction delivery are booked separately',
+    () {
+      final tracker = EarningsTracker()..apply(ev('LoadGame', 0));
+      tracker.apply(
+        ev('MarketBuy', 1, {
+          'MarketID': 3704616192,
+          'Type': 'titanium',
+          'Count': 1302,
+          'TotalCost': 5788692,
+        }),
+      );
+      expect(tracker.state.costs, 5788692);
+      expect(tracker.state.net, -5788692);
+
+      tracker.apply(
+        ev('ColonisationConstructionDepot', 2, {
+          'MarketID': 3963598082,
+          'ResourcesRequired': [
+            {'Name': r'$titanium_name;', 'Payment': 5360},
+          ],
+        }),
+      );
+      Map<String, dynamic> deliver(final int marketId) =>
+          ev('ColonisationContribution', 3, {
+            'MarketID': marketId,
+            'Contributions': [
+              {'Name': r'$Titanium_name;', 'Amount': 1302},
+            ],
+          });
+
+      expect(tracker.apply(deliver(1)), isFalse);
+      expect(tracker.apply(deliver(3963598082)), isTrue);
+      expect(tracker.state.totals[EarningKind.trade], 6978720);
+      expect(tracker.state.net, 1190028);
+
+      tracker.apply(ev('Undocked', 4));
+      expect(tracker.apply(deliver(3963598082)), isFalse);
+    },
+  );
 
   test('a new game session starts a new tally', () {
     final t = played();
@@ -176,12 +218,74 @@ void main() {
       find.byKey(const ValueKey('earnings-rebuy')),
       200,
     );
+    expect(find.text('Commodity purchases'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('earnings-recent')),
       200,
     );
     expect(find.textContaining('Courier to Sol'), findsOneWidget);
+  });
+
+  testWidgets('recent commodity payments use catalogue names and bare counts', (
+    tester,
+  ) async {
+    TrLocale.language = 'en';
+    final tracker = EarningsTracker()
+      ..apply(
+        ev('MarketBuy', 1, {
+          'Type': 'aluminium',
+          'Count': 1033,
+          'TotalCost': 2623820,
+        }),
+      )
+      ..apply(
+        ev('MarketSell', 2, {
+          'Type': 'steel',
+          'Count': 20,
+          'AvgPricePaid': 250,
+          'TotalSale': 6000,
+        }),
+      )
+      ..apply(
+        ev('ColonisationConstructionDepot', 3, {
+          'MarketID': 1,
+          'ResourcesRequired': [
+            {'Name': r'$titanium_name;', 'Payment': 5360},
+            {'Name': r'$liquidoxygen_name;', 'Payment': 1500},
+            {'Name': r'$insulatingmembrane_name;', 'Payment': 12000},
+          ],
+        }),
+      )
+      ..apply(
+        ev('ColonisationContribution', 4, {
+          'MarketID': 1,
+          'Contributions': [
+            {'Name': r'$Titanium_name;', 'Amount': 75},
+            {
+              'Name': r'$LiquidOxygen_name;',
+              'Name_Localised': 'Liquid oxygen',
+              'Amount': 194,
+            },
+            {
+              'Name': r'$InsulatingMembrane_name;',
+              'Name_Localised': 'Insulating Membrane',
+              'Amount': 122,
+            },
+          ],
+        }),
+      );
+    final earnings = EarningsState.tryFromJson(tracker.state.toJson());
+    await tester.pumpWidget(host(EarningsView(earnings: earnings)));
+
+    expect(find.text('Bought · 1,033 Aluminium'), findsOneWidget);
+    expect(find.text('Sold · 20 Steel'), findsOneWidget);
+    expect(
+      find.text(
+        'Contributed · 75 Titanium, 194 Liquid Oxygen, 122 Insulating Membrane',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('an empty session says how to fill it', (tester) async {

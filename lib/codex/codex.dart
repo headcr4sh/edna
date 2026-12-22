@@ -164,6 +164,7 @@ int? landingPadOf(final String? type) =>
 
 final Map<String, String> _commodityNames = {
   for (final (_, name, rare: _, :symbol) in fdevCommodities) symbol: name,
+  'liquidoxygen': 'Liquid Oxygen',
 };
 
 /// The English name of the commodity [symbol] (`commoditySymbol`), e.g.

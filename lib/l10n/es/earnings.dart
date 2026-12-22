@@ -8,8 +8,9 @@ const Map<String, String> esEarnings = {
   'Income': 'Ingresos',
   'Expenses': 'Gastos',
   'Latest payments': 'Últimos pagos',
-  'Profit over the average price paid':
-      'Beneficio sobre el precio medio pagado',
+  'Bought': 'Comprado',
+  'Sold': 'Vendido',
+  'Contributed': 'Entregado',
   'Nothing earned in this session yet. Sell cargo or data, redeem '
           'vouchers or complete a mission: it shows here.':
       'Aún no has ganado nada en esta sesión. Vende carga o datos, canjea '
@@ -23,6 +24,7 @@ const Map<String, String> esEarnings = {
   'Mining & salvage': 'Minería y rescate',
   'Bounties & bonds': 'Recompensas y bonos',
   'Other income': 'Otros ingresos',
+  'Commodity purchases': 'Compras de mercancías',
   'Repairs': 'Reparaciones',
   'Ammo, limpets & restock': 'Munición, drones y reabastecimiento',
   'Fines & bounties paid': 'Multas y recompensas pagadas',

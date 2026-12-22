@@ -2152,6 +2152,7 @@ class SessionStorage with ChangeNotifier {
         if (oldFid != null) {
           _hyperspace.clear();
           tracker.clear();
+          carrierTracker.clear();
           surveyTracker.clear();
           _publish(_setSurvey, () => _setSurvey(surveyTracker.survey));
           _clearBodyPrediction();
@@ -2231,7 +2232,14 @@ class SessionStorage with ChangeNotifier {
       updated = true;
     }
     if (mapChanged && !_isLoading) trackerChanges.value++;
-    if (earningsTracker.apply(event.rawJson)) {
+    if (earningsTracker.apply(
+      event.rawJson,
+      ownCarrierMarketId:
+          carrierTracker.state.id ??
+          (cmdr?.fid == commanderTracker.commander?.fid
+              ? fleetCarrier?.carrier.id
+              : null),
+    )) {
       _publish(_setEarnings, () => _setEarnings(earningsTracker.state));
       updated = true;
     }

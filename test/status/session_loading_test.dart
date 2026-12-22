@@ -78,6 +78,65 @@ void main() {
     });
   });
 
+  test('only external commodity payments count during replay and live', () {
+    fakeAsync((async) {
+      final session = SessionStorage();
+      final source = _Source();
+      session.listenTo(source);
+
+      PlayerJournalEventRecord buy(final int market) => _event('MarketBuy', {
+        'MarketID': market,
+        'Type': 'titanium',
+        'Count': 10,
+        'TotalCost': 40000,
+      });
+      PlayerJournalEventRecord sell(final int market) => _event('MarketSell', {
+        'MarketID': market,
+        'Type': 'titanium',
+        'Count': 10,
+        'TotalSale': 50000,
+        'AvgPricePaid': 4000,
+      });
+
+      source.controller
+        ..add(_event('Commander'))
+        ..add(
+          _event('CarrierLocation', {
+            'CarrierType': 'FleetCarrier',
+            'CarrierID': 7,
+            'StarSystem': 'Sol',
+          }),
+        )
+        ..add(
+          _event('CarrierLocation', {
+            'CarrierType': 'SquadronCarrier',
+            'CarrierID': 8,
+            'StarSystem': 'Sol',
+          }),
+        )
+        ..add(buy(7))
+        ..add(sell(7))
+        ..add(buy(8)..endsReplay = true);
+      async.flushMicrotasks();
+      expect(session.earnings.costs, 40000);
+      expect(session.earnings.income, 0);
+      expect(session.earnings.recent.single.amount, 40000);
+
+      source.controller
+        ..add(sell(7))
+        ..add(sell(9));
+      async.flushMicrotasks();
+      expect(session.earnings.costs, 40000);
+      expect(session.earnings.income, 50000);
+      expect(session.earnings.recent.map((payment) => payment.amount), [
+        50000,
+        40000,
+      ]);
+      session.clear();
+      source.controller.close();
+    });
+  });
+
   test('the current music track is restored by replay and updated live', () {
     fakeAsync((async) {
       final session = SessionStorage();

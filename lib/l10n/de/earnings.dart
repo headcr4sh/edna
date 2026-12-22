@@ -9,8 +9,9 @@ const Map<String, String> deEarnings = {
   'Income': 'Einnahmen',
   'Expenses': 'Ausgaben',
   'Latest payments': 'Letzte Zahlungen',
-  'Profit over the average price paid':
-      'Gewinn über dem durchschnittlich gezahlten Preis',
+  'Bought': 'Gekauft',
+  'Sold': 'Verkauft',
+  'Contributed': 'Geliefert',
   'Nothing earned in this session yet. Sell cargo or data, redeem vouchers or '
           'complete a mission: it shows here.':
       'In dieser Sitzung noch nichts verdient. Verkaufe Fracht oder Daten, '
@@ -25,6 +26,7 @@ const Map<String, String> deEarnings = {
   'Mining & salvage': 'Bergbau & Bergung',
   'Bounties & bonds': 'Kopfgelder & Kampfanleihen',
   'Other income': 'Sonstige Einnahmen',
+  'Commodity purchases': 'Wareneinkäufe',
   'Repairs': 'Reparaturen',
   'Ammo, limpets & restock': 'Munition, Drohnen & Nachschub',
   'Fines & bounties paid': 'Bezahlte Bußgelder & Kopfgelder',

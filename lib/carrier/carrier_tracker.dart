@@ -887,8 +887,10 @@ class CarrierTracker {
         _carrierOrbit = address != null && body != null
             ? (carrier: id, address: address, body: body)
             : null;
-        if (id != _state.id) break;
-        _state = _state.copyWith(system: _s(json['StarSystem']));
+        if (_state.id != null && id != _state.id) break;
+        // The game can report the owner's carrier at login before any
+        // management or market event in this session.
+        _state = _state.copyWith(id: id, system: _s(json['StarSystem']));
         final plan = _state.jump;
         if (plan == null || at == null || !plan._matches(json)) break;
         // The game also emits CarrierLocation on login and for remote

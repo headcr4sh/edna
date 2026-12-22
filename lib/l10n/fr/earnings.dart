@@ -9,7 +9,9 @@ const Map<String, String> frEarnings = {
   'Income': 'Revenus',
   'Expenses': 'Dépenses',
   'Latest payments': 'Derniers paiements',
-  'Profit over the average price paid': 'Bénéfice sur le prix moyen payé',
+  'Bought': 'Acheté',
+  'Sold': 'Vendu',
+  'Contributed': 'Livré',
   'Nothing earned in this session yet. Sell cargo or data, redeem vouchers or '
           'complete a mission: it shows here.':
       'Rien gagné pendant cette session pour le moment. Vendez une '
@@ -25,6 +27,7 @@ const Map<String, String> frEarnings = {
   'Mining & salvage': 'Minage et récupération',
   'Bounties & bonds': 'Primes et obligations',
   'Other income': 'Autres revenus',
+  'Commodity purchases': 'Achats de marchandises',
   'Repairs': 'Réparations',
   'Ammo, limpets & restock': 'Munitions, drones et réapprovisionnement',
   'Fines & bounties paid': 'Amendes et primes payées',

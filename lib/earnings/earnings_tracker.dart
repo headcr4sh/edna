@@ -1,3 +1,5 @@
+import 'package:edna/cargo/cargo_model.dart' show CargoItem, commoditySymbol;
+
 /// Where credits of a session came from, or went to.
 enum EarningKind {
   exploration('Exploration data'),
@@ -7,6 +9,7 @@ enum EarningKind {
   combat('Bounties & bonds'),
   missions('Missions'),
   other('Other income'),
+  purchases('Commodity purchases', cost: true),
   repairs('Repairs', cost: true),
   fuel('Fuel', cost: true),
   supplies('Ammo, limpets & restock', cost: true),
@@ -36,24 +39,34 @@ class EarningEntry {
     required this.kind,
     required this.amount,
     this.note,
+    this.commodities = const [],
+    this.constructionDelivery = false,
   });
 
   final DateTime at;
   final EarningKind kind;
 
   /// Credits, always counted from the side of [kind]: what was earned for
-  /// income, what was paid for a cost. Trade can be negative: a sale at a
-  /// loss.
+  /// income, what was paid for a cost.
   final int amount;
 
-  /// What it was, e.g. `4 t Gold` or the name of the mission.
+  /// Context such as the name of a mission.
   final String? note;
+
+  /// The commodities exchanged in this payment.
+  final List<CargoItem> commodities;
+
+  /// Whether this payment came from a construction depot.
+  final bool constructionDelivery;
 
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'kind': kind.name,
     'amount': amount,
     'note': ?note,
+    if (commodities.isNotEmpty)
+      'commodities': [for (final item in commodities) item.toJson()],
+    if (constructionDelivery) 'constructionDelivery': true,
   };
 
   static EarningEntry? tryFromJson(final Object? j) {
@@ -61,12 +74,18 @@ class EarningEntry {
     final at = DateTime.tryParse('${j['at']}');
     final kind = EarningKind.byName(j['kind']);
     final amount = j['amount'];
+    final commodities = j['commodities'];
     if (at == null || kind == null || amount is! num) return null;
     return EarningEntry(
       at: at,
       kind: kind,
       amount: amount.toInt(),
       note: j['note'] is String ? j['note'] as String : null,
+      commodities: [
+        if (commodities is List)
+          for (final item in commodities) ?CargoItem.tryFromJson(item),
+      ],
+      constructionDelivery: j['constructionDelivery'] == true,
     );
   }
 }
@@ -147,54 +166,95 @@ class EarningsState {
 }
 
 /// Folds the payments of the journal into an [EarningsState]: exploration
-/// and organic data sold, commodities sold (trade profit from the average
-/// price paid; goods paid nothing for count as mining and salvage), vouchers
-/// redeemed, mission rewards, and the costs of repairs, fuel, ammunition,
-/// limpets, rebuys and fines. Buying ships and modules is no cost of the
-/// session: the credits are kept in the ship. A new session of the game
-/// (`LoadGame`) starts a new tally.
+/// and organic data sold, commodity sales and construction payouts, vouchers,
+/// mission rewards and expenses. Commodity purchases and proceeds are recorded
+/// when each happens. Buying ships and modules is no cost of the session:
+/// the credits are kept in the ship. A new game session (`LoadGame`) starts
+/// a new tally.
 class EarningsTracker {
   /// How many payments [EarningsState.recent] keeps.
   static const keep = 30;
 
   EarningsState _state = const EarningsState();
+  ({int marketId, Map<String, int> prices})? _depot;
   EarningsState get state => _state;
 
-  void clear() => _state = const EarningsState();
+  void clear() {
+    _state = const EarningsState();
+    _depot = null;
+  }
 
   static String? _s(final Object? v) => v is String && v.isNotEmpty ? v : null;
   static int _i(final Object? v) => v is num ? v.toInt() : 0;
 
   /// Takes the journal event [json] into account; returns whether the state
-  /// changed.
-  bool apply(final Map<String, dynamic> json) {
+  /// changed. Trades with [ownCarrierMarketId] transfer credits between the
+  /// commander's own accounts.
+  bool apply(final Map<String, dynamic> json, {final int? ownCarrierMarketId}) {
     final at = DateTime.tryParse('${json['timestamp']}')?.toUtc();
     if (at == null) return false;
-    if (json['event'] == 'LoadGame') {
-      _state = EarningsState(started: at);
-      return true;
+    switch (json['event']) {
+      case 'LoadGame':
+        _depot = null;
+        _state = EarningsState(started: at);
+        return true;
+      case 'Undocked':
+        _depot = null;
+      case 'ColonisationConstructionDepot':
+        if (json case {
+          'MarketID': final int marketId,
+          'ResourcesRequired': final List<Object?> resources,
+        }) {
+          _depot = (
+            marketId: marketId,
+            prices: {
+              for (final resource in resources)
+                if (resource case {
+                  'Name': final String name,
+                  'Payment': final num price,
+                })
+                  commoditySymbol(name): price.toInt(),
+            },
+          );
+        }
+        return false;
+      case 'MarketBuy' || 'MarketSell'
+          when ownCarrierMarketId != null &&
+              json['MarketID'] == ownCarrierMarketId:
+        return false;
     }
-    final payment = _payment(json);
-    if (payment == null) return false;
-    final (kind, amount, note) = payment;
-    if (amount == 0) return false;
+    final payment = _payment(at, json);
+    if (payment == null || payment.amount == 0) return false;
+    final kind = payment.kind;
     final s = _state;
     _state = EarningsState(
       started: s.started ?? at,
       last: at,
-      totals: {...s.totals, kind: (s.totals[kind] ?? 0) + amount},
-      recent: [
-        EarningEntry(at: at, kind: kind, amount: amount, note: note),
-        ...s.recent.take(keep - 1),
-      ],
+      totals: {...s.totals, kind: (s.totals[kind] ?? 0) + payment.amount},
+      recent: [payment, ...s.recent.take(keep - 1)],
     );
     return true;
   }
 
-  static (EarningKind, int, String?)? _payment(final Map<String, dynamic> j) {
+  EarningEntry? _payment(final DateTime at, final Map<String, dynamic> j) {
+    EarningEntry entry(
+      final EarningKind kind,
+      final int amount, {
+      final String? note,
+      final List<CargoItem> commodities = const [],
+      final bool constructionDelivery = false,
+    }) => EarningEntry(
+      at: at,
+      kind: kind,
+      amount: amount,
+      note: note,
+      commodities: commodities,
+      constructionDelivery: constructionDelivery,
+    );
+
     switch (j['event']) {
       case 'SellExplorationData' || 'MultiSellExplorationData':
-        return (EarningKind.exploration, _i(j['TotalEarnings']), null);
+        return entry(EarningKind.exploration, _i(j['TotalEarnings']));
       case 'SellOrganicData':
         final data = j['BioData'];
         if (data is! List) return null;
@@ -202,49 +262,91 @@ class EarningsTracker {
         for (final d in data) {
           if (d is Map) sum += _i(d['Value']) + _i(d['Bonus']);
         }
-        return (EarningKind.exobiology, sum, null);
-      case 'MarketSell':
-        final count = _i(j['Count']);
-        final paid = _i(j['AvgPricePaid']);
-        final total = _i(j['TotalSale']);
-        final what = _s(j['Type_Localised']) ?? _s(j['Type']) ?? '?';
-        final note = '$count t $what';
-        return paid > 0
-            ? (EarningKind.trade, total - paid * count, note)
-            : (EarningKind.mining, total, note);
+        return entry(EarningKind.exobiology, sum);
+      case 'MarketBuy' || 'MarketSell':
+        final items = [
+          ?CargoItem.fromJournal({
+            'Name': j['Type'],
+            'Name_Localised': j['Type_Localised'],
+            'Count': j['Count'],
+          }),
+        ];
+        if (j['event'] == 'MarketBuy') {
+          return entry(
+            EarningKind.purchases,
+            _i(j['TotalCost']),
+            commodities: items,
+          );
+        }
+        final kind = _i(j['AvgPricePaid']) > 0
+            ? EarningKind.trade
+            : EarningKind.mining;
+        return entry(kind, _i(j['TotalSale']), commodities: items);
+      case 'ColonisationContribution':
+        final depot = _depot;
+        final deliveries = j['Contributions'];
+        if (depot == null ||
+            depot.marketId != j['MarketID'] ||
+            deliveries is! List<Object?>) {
+          return null;
+        }
+        var total = 0;
+        final items = <CargoItem>[];
+        for (final delivery in deliveries) {
+          if (delivery is! Map<Object?, Object?>) continue;
+          final item = CargoItem.fromJournal({
+            'Name': delivery['Name'],
+            'Name_Localised': delivery['Name_Localised'],
+            'Count': delivery['Amount'],
+          });
+          if (item == null || item.count <= 0) continue;
+          final price = depot.prices[item.symbol];
+          if (price == null) continue;
+          items.add(item);
+          total += item.count * price;
+        }
+        return entry(
+          EarningKind.trade,
+          total,
+          commodities: items,
+          constructionDelivery: true,
+        );
       case 'RedeemVoucher':
         final type = _s(j['Type']);
-        return (
+        return entry(
           type == 'bounty' || type == 'CombatBond'
               ? EarningKind.combat
               : EarningKind.other,
           _i(j['Amount']),
-          null,
         );
       case 'MissionCompleted':
-        return (
+        return entry(
           EarningKind.missions,
           _i(j['Reward']),
-          _s(j['LocalisedName']) ?? _s(j['Name']),
+          note: _s(j['LocalisedName']) ?? _s(j['Name']),
         );
       case 'CommunityGoalReward':
-        return (EarningKind.other, _i(j['Reward']), _s(j['Name']));
+        return entry(EarningKind.other, _i(j['Reward']), note: _s(j['Name']));
       case 'SearchAndRescue':
-        return (EarningKind.other, _i(j['Reward']), _s(j['Name_Localised']));
+        return entry(
+          EarningKind.other,
+          _i(j['Reward']),
+          note: _s(j['Name_Localised']),
+        );
       case 'PowerplaySalary':
-        return (EarningKind.other, _i(j['Amount']), _s(j['Power']));
+        return entry(EarningKind.other, _i(j['Amount']), note: _s(j['Power']));
       case 'RepairAll' || 'Repair':
-        return (EarningKind.repairs, _i(j['Cost']), null);
+        return entry(EarningKind.repairs, _i(j['Cost']));
       case 'RefuelAll' || 'RefuelPartial':
-        return (EarningKind.fuel, _i(j['Cost']), null);
+        return entry(EarningKind.fuel, _i(j['Cost']));
       case 'BuyAmmo' || 'RestockVehicle':
-        return (EarningKind.supplies, _i(j['Cost']), null);
+        return entry(EarningKind.supplies, _i(j['Cost']));
       case 'BuyDrones':
-        return (EarningKind.supplies, _i(j['TotalCost']), null);
+        return entry(EarningKind.supplies, _i(j['TotalCost']));
       case 'Resurrect':
-        return (EarningKind.rebuy, _i(j['Cost']), null);
+        return entry(EarningKind.rebuy, _i(j['Cost']));
       case 'PayFines' || 'PayBounties' || 'PayLegacyFines':
-        return (EarningKind.fines, _i(j['Amount']), null);
+        return entry(EarningKind.fines, _i(j['Amount']));
     }
     return null;
   }

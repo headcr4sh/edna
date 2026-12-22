@@ -1,3 +1,4 @@
+import 'package:edna/codex/codex.dart' show commodityNameOf;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
@@ -187,18 +188,12 @@ class EarningsView extends StatelessWidget {
                       : EdnaTheme.orange,
                   backgroundColor: EdnaTheme.panelBorder.withValues(alpha: 0.3),
                 ),
-                if ([
-                      if (!costs)
-                        if (earnings.perHour(row.value) case final r?)
-                          _perHour(r),
-                      if (row.key == EarningKind.trade)
-                        tr('Profit over the average price paid'),
-                    ]
-                    case final notes when notes.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(notes.join('  ·  '), style: small),
-                  ),
+                if (!costs)
+                  if (earnings.perHour(row.value) case final rate?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(_perHour(rate), style: small),
+                    ),
               ],
             ),
           ),
@@ -208,8 +203,17 @@ class EarningsView extends StatelessWidget {
 
   Widget _payment(final BuildContext context, final EarningEntry p) {
     final time = formatClock(p.at);
-    final outgoing = p.kind.cost || p.amount < 0;
     final amount = p.kind.cost ? -p.amount : p.amount;
+    final label = switch (p.kind) {
+      EarningKind.purchases => tr('Bought'),
+      EarningKind.trade when p.constructionDelivery => tr('Contributed'),
+      EarningKind.trade || EarningKind.mining => tr('Sold'),
+      _ => tr(p.kind.label),
+    };
+    final commodities = [
+      for (final item in p.commodities)
+        '${formatNumber(item.count)} ${tr(commodityNameOf(item.symbol) ?? item.name)}',
+    ];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -219,15 +223,19 @@ class EarningsView extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              [tr(p.kind.label), ?p.note].join(' · '),
-              overflow: TextOverflow.ellipsis,
+              [
+                label,
+                ?p.note,
+                if (commodities.isNotEmpty) commodities.join(', '),
+              ].join(' · '),
+              overflow: commodities.isEmpty ? TextOverflow.ellipsis : null,
             ),
           ),
           const SizedBox(width: 8),
           Text(
             '${amount > 0 ? '+' : ''}${formatCredits(amount)}',
             style: EdnaTheme.numbers(
-              color: outgoing ? EdnaTheme.danger : EdnaTheme.ok,
+              color: amount < 0 ? EdnaTheme.danger : EdnaTheme.ok,
             ),
           ),
         ],
