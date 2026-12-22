@@ -116,7 +116,9 @@ class _ShipStatusPageState extends State<ShipStatusPage> {
           final currentSystem =
               fsdJump?.starsystem ?? location?.starsystem ?? tr('UNKNOWN');
           final currentStation =
-              docked?.stationname ?? location?.stationname ?? tr('IN SPACE');
+              docked?.localised('StationName') ??
+              location?.localised('StationName') ??
+              tr('IN SPACE');
           final isDocked = docked != null || (location?.docked ?? false);
 
           return ListView(

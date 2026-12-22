@@ -882,9 +882,17 @@ class SessionStorage with ChangeNotifier {
     final (String?, String?, int?)? dockedAt = !status.docked
         ? null
         : docked != null
-        ? (docked!.stationname, docked!.stationtype, docked!.marketid)
+        ? (
+            docked!.localised('StationName'),
+            docked!.stationtype,
+            docked!.marketid,
+          )
         : location?.docked == true
-        ? (location!.stationname, location!.stationtype, location!.marketid)
+        ? (
+            location!.localised('StationName'),
+            location!.stationtype,
+            location!.marketid,
+          )
         : null;
     kind ??= onSurface
         ? BookmarkKind.surface

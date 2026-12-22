@@ -207,6 +207,7 @@ class CapiService {
               'ShipyardSell' ||
               'ShipyardTransfer' ||
               'ShipyardNew' ||
+              'ShipRedeemed' ||
               'SellShipOnRebuy' ||
               'SetUserShipName'
           when live:

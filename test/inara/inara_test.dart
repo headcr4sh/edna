@@ -649,6 +649,20 @@ void main() {
       expect(of(j, 'Friends', {'Status': 'Added'}), isNull);
     });
 
+    test('the base of an operation is no station', () {
+      const base = {
+        'StarSystem': 'Benapus',
+        'StationName': r'$Operations_Runner_Name:#index=1;',
+        'StationName_Localised': 'Frontline Runner',
+        'MarketID': 127000256,
+      };
+      final j = InaraJournal();
+      expect(of(j, 'Docked', base), isNull);
+      expect(of(j, 'Location', {...base, 'Docked': true})?['eventData'], {
+        'starsystemName': 'Benapus',
+      });
+    });
+
     test('a docking is sent once per visit', () {
       final j = InaraJournal();
       expect(of(j, 'Docked', docked), <String, Object?>{
@@ -1111,11 +1125,13 @@ void main() {
         }).single,
         containsPair('eventName', 'delCommanderShip'),
       );
-      expect(of(j, 'ShipyardNew', {'ShipType': 'hauler', 'NewShipID': 8}), {
-        'eventName': 'addCommanderShip',
-        'eventTimestamp': '2026-01-01T10:00:00Z',
-        'eventData': {'shipType': 'hauler', 'shipGameID': 8},
-      });
+      for (final name in ['ShipyardNew', 'ShipRedeemed']) {
+        expect(of(j, name, {'ShipType': 'hauler', 'NewShipID': 8}), {
+          'eventName': 'addCommanderShip',
+          'eventTimestamp': '2026-01-01T10:00:00Z',
+          'eventData': {'shipType': 'hauler', 'shipGameID': 8},
+        });
+      }
       expect(
         of(j, 'SellShipOnRebuy', {
           'ShipType': 'sidewinder',

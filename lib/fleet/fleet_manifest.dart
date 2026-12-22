@@ -187,6 +187,7 @@ final class FleetManifest {
     'StoredModules',
     'ShipyardSwap',
     'ShipyardBuy',
+    'ShipRedeemed',
     'ShipyardSell',
     'ShipyardTransfer',
     'SellShipOnRebuy',
@@ -308,7 +309,9 @@ final class FleetManifest {
             'MarketID': market,
             'StarSystem': system,
             'SystemAddress': ?(address is int ? address : known),
-            'StationName': ?_text(event['StationName']),
+            'StationName':
+                ?_text(event['StationName_Localised']) ??
+                _text(event['StationName']),
           };
           // Transfer times were to the station before.
           if (!same) {
@@ -382,6 +385,22 @@ final class FleetManifest {
           // Bought: `Loadout` tells the new ship right after.
           _active = null;
         }
+      case 'ShipRedeemed':
+        // A pre-built ship, handed over at the shipyard the player is at.
+        final id = event['NewShipID'];
+        final type = _text(event['ShipType']);
+        final here = _yard;
+        if (id is! int || type == null || here == null) return;
+        _ships[id] = JournalShip(
+          id: id,
+          type: type,
+          at: at,
+          marketId: _int(here['MarketID']),
+          system: _text(here['StarSystem']),
+          address: here['SystemAddress']?.toString(),
+          station: _text(here['StationName']),
+        );
+        _sold.remove(id);
       case 'ShipyardSell' || 'SellShipOnRebuy':
         _sell(event['SellShipID'] ?? event['SellShipId'] ?? shipId, at);
       case 'ShipyardTransfer':

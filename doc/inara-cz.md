@@ -158,7 +158,7 @@ session start and end, `Docked`, `FSDJump`.
       `setCommanderReputationMinorFaction` (`MyReputation` of the factions of
       `FSDJump`, `Location` and `CarrierJump`);
     - `setCommanderShip` and `setCommanderShipLoadout` from `Loadout` (the
-      player's own ship only), `addCommanderShip` (`ShipyardNew`), the old
+      player's own ship only), `addCommanderShip` (`ShipyardNew`, `ShipRedeemed`), the old
       ship stored at the station or `delCommanderShip` (`ShipyardBuy`,
       `ShipyardSwap`, `ShipyardSell`, `SellShipOnRebuy`), the name and ident
       (`SetUserShipName`); nothing of ship, loadout or hold while crew in the

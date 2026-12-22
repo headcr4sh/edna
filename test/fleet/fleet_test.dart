@@ -139,6 +139,28 @@ void main() {
       expect(ship(fleet, 5).station, isNull);
     });
 
+    test('a redeemed ship is stored where it was handed over', () {
+      final manifest = journal()
+        ..apply(
+          ev('Docked', {
+            'MarketID': 127000256,
+            'StarSystem': 'Benapus',
+            'StationName': r'$Operations_Runner_Name:#index=1;',
+            'StationName_Localised': 'Frontline Runner',
+          }, 30),
+        )
+        ..apply(
+          ev('ShipRedeemed', {'ShipType': 'mandalay', 'NewShipID': 31}, 31),
+        );
+      expect(FleetManifest.events, contains('ShipRedeemed'));
+      final ship = manifest.ships.singleWhere((s) => s.id == 31);
+      expect(ship.type, 'mandalay');
+      expect(ship.system, 'Benapus');
+      expect(ship.station, 'Frontline Runner');
+      // It waits at the shipyard: the player still flies the other.
+      expect(manifest.active?.id, isNot(31));
+    });
+
     test('a swap after the answer of Frontier is no contradiction', () {
       final manifest = journal()
         ..apply(

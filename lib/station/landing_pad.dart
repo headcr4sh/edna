@@ -1,3 +1,4 @@
+import 'package:edna/player_journal/event_record/journal_fields.dart';
 import 'package:edna/player_journal/event_record/player_journal_music_event_record.dart';
 
 /// How far from the entrance of a station a landing pad is, on its ring.
@@ -200,9 +201,7 @@ class DockingTracker {
       };
       _autodocking = false;
       _granted = (
-        station: json['StationName'] is String
-            ? json['StationName'] as String
-            : null,
+        station: JournalFields(json).localised('StationName'),
         stationType: type,
         pad: pad,
         position: position,
