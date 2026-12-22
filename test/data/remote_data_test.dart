@@ -1,6 +1,8 @@
+import 'dart:async' show Completer;
 import 'dart:convert' show jsonDecode, jsonEncode;
 import 'dart:io' show Directory, File;
 
+import 'package:edna/chat/commander_info.dart' show CommanderDirectory;
 import 'package:edna/data/direct_fetchers.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/edsm/edsm_api.dart';
@@ -120,6 +122,49 @@ void main() {
     online = false;
     expect(await data.get(DataKind.spanshSystems, colonies), answer);
     expect(asked, 2, reason: 'asked, then the outdated answer was taken');
+  });
+
+  test('an outdated profile picture is known at once, also while Inara '
+      'does not answer', () async {
+    final directory = Directory.systemTemp.createTempSync('edna_remote_data');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    var now = DateTime(2026, 12, 18);
+    final cache = ResponseCache(
+      file: () => File('${directory.path}/remote_data.db'),
+      table: 'remote_data',
+      maxAge: const Duration(days: 30),
+      keepFor: const Duration(days: 30),
+      clock: () => now,
+    );
+    addTearDown(cache.close);
+    var asked = 0;
+    var inara = Completer<Object?>()
+      ..complete({'name': 'Jameson', 'avatar': 'https://inara.cz/a.jpg'});
+    final data = RemoteData(
+      cache: cache,
+      direct: (kind, params) {
+        asked++;
+        return inara.future;
+      },
+    );
+    // As the pilot page does, each time it is opened.
+    Future<String?> avatar() async =>
+        (await CommanderDirectory(data: data).inara('Jameson'))?.avatar?.path;
+
+    expect(await avatar(), '/a.jpg');
+    now = now.add(const Duration(hours: 7));
+    expect(await avatar(), '/a.jpg');
+    expect(asked, 1, reason: 'still fresh');
+
+    now = now.add(const Duration(hours: 2));
+    inara = Completer();
+    expect(await avatar(), '/a.jpg');
+    expect(await avatar(), '/a.jpg');
+    final renewed = data.get(DataKind.inaraCommander, {'name': 'Jameson'});
+    inara.complete({'name': 'Jameson', 'avatar': 'https://inara.cz/b.jpg'});
+    await renewed;
+    expect(await avatar(), '/b.jpg');
+    expect(asked, 2, reason: 'renewed once');
   });
 
   test('a failed body lookup differs from an unlisted system', () async {

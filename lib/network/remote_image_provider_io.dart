@@ -32,7 +32,7 @@ class CachedRemoteImage extends ImageProvider<CachedRemoteImage> {
   ) => MultiFrameImageStreamCompleter(codec: _codec(decode), scale: 1);
 
   Future<Codec> _codec(final ImageDecoderCallback decode) async {
-    final bytes = await cache.image(image);
+    final bytes = await cache.image(image, keptFirst: true);
     if (bytes == null) throw StateError('No image $image to be had.');
     return decode(await ImmutableBuffer.fromUint8List(bytes));
   }

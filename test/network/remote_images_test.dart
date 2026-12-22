@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:convert' show jsonDecode;
 import 'dart:io';
 import 'dart:typed_data' show Uint8List;
@@ -83,6 +84,31 @@ void main() {
       ).readAsStringSync(),
     );
     expect(meta['etag'], '"v2"');
+  });
+
+  test('shows an outdated image at once and renews it behind', () async {
+    final c = cache();
+    expect(await c.image(rats, keptFirst: true), _png);
+    now = now.add(const Duration(days: 2));
+    final website = Completer<void>();
+    var requests = 0;
+    final slow = RemoteImages(
+      directory: () => Directory('${dir.path}/images'),
+      client: MockClient((request) async {
+        requests++;
+        await website.future;
+        return http.Response.bytes(_png2, 200);
+      }),
+      now: () => now,
+    );
+    // The website has not answered yet; it is asked only once.
+    expect(await slow.image(rats, keptFirst: true), _png);
+    expect(await slow.image(rats, keptFirst: true), _png);
+    final renewed = slow.image(rats);
+    website.complete();
+    expect(await renewed, _png2);
+    expect(await slow.image(rats, keptFirst: true), _png2);
+    expect(requests, 1);
   });
 
   test('keeps the old logo while the website does not answer', () async {

@@ -48,7 +48,8 @@ class RemoteImages {
   final http.Client _client;
   final DateTime Function() _now;
 
-  final Map<String, Future<Uint8List?>> _pending = {};
+  /// The images being asked for, so that each is asked for once at a time.
+  final Map<String, Future<Uint8List?>> _asking = {};
   final Map<String, DateTime> _failed = {};
 
   /// The E.D.N.A. server the images come from, `null` for the websites.
@@ -82,16 +83,13 @@ class RemoteImages {
     ),
   );
 
-  /// The bytes of [image], `null` if there are none to be had.
-  Future<Uint8List?> image(final RemoteImage image) {
-    final pending = _pending[image.path];
-    if (pending != null) return pending;
-    final future = _load(image);
-    _pending[image.path] = future;
-    return future.whenComplete(() => _pending.remove(image.path));
-  }
-
-  Future<Uint8List?> _load(final RemoteImage remote) async {
+  /// The bytes of [remote], `null` if there are none to be had. With
+  /// [keptFirst], an outdated image is given at once and renewed behind it,
+  /// for the next time.
+  Future<Uint8List?> image(
+    final RemoteImage remote, {
+    final bool keptFirst = false,
+  }) async {
     final dir = directory();
     final base = joinAll([
       dir.path,
@@ -124,8 +122,28 @@ class RemoteImages {
         when now.difference(failed) < retryAfter) {
       return kept;
     }
+    if (_server == null && !ExternalAccess.allowed) return kept;
+    final asked = _asking[remote.path] ??=
+        _ask(remote, image, meta, kept, etag, now).whenComplete(() {
+          // Not `=>`: the removed future would be waited for - by itself.
+          _asking.remove(remote.path);
+        });
+    if (!keptFirst || kept == null) return asked;
+    asked.ignore();
+    return kept;
+  }
+
+  /// Asks for [remote], which is [kept] with [etag] so far, and keeps what
+  /// comes in [image] and [meta].
+  Future<Uint8List?> _ask(
+    final RemoteImage remote,
+    final File image,
+    final File meta,
+    final Uint8List? kept,
+    final String? etag,
+    final DateTime now,
+  ) async {
     final server = _server;
-    if (server == null && !ExternalAccess.allowed) return kept;
     final url = server?.origin.resolve(remote.path) ?? remote.source;
     try {
       final response = await (server?.client ?? _client)

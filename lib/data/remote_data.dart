@@ -75,22 +75,19 @@ Duration dataTtl(
 /// reached. Browsers have no SQLite and keep answers in memory, for the
 /// page's lifetime, believed as long as they would be there.
 class RemoteData {
-  RemoteData({
-    this.direct,
-    ResponseCache? cache,
-    bool persist = true,
-  }) : cache =
-           cache ??
-           (kIsWeb || !persist
-               ? null
-               : ResponseCache(
-                   file: () => ednaDataFile('remote_data.db'),
-                   // Each read names its own age, see [dataTtl]; what is
-                   // older than the oldest believed goes, see `keepFor`.
-                   maxAge: const Duration(days: 30),
-                   keepFor: const Duration(days: 30),
-                   table: 'remote_data',
-                 ));
+  RemoteData({this.direct, ResponseCache? cache, bool persist = true})
+    : cache =
+          cache ??
+          (kIsWeb || !persist
+              ? null
+              : ResponseCache(
+                  file: () => ednaDataFile('remote_data.db'),
+                  // Each read names its own age, see [dataTtl]; what is
+                  // older than the oldest believed goes, see `keepFor`.
+                  maxAge: const Duration(days: 30),
+                  keepFor: const Duration(days: 30),
+                  table: 'remote_data',
+                ));
 
   static final RemoteData instance = RemoteData(
     direct: (kind, params) => kind == DataKind.screenshot
@@ -137,8 +134,26 @@ class RemoteData {
     });
   }
 
+  /// Like [get], but an outdated answer is given at once, and the source is
+  /// asked behind it: the new answer is there the next time. For what is
+  /// shown and does no harm when old, like a profile picture.
+  Future<Object?> getKeptFirst(
+    final DataKind kind,
+    final Map<String, Object?> params,
+  ) async {
+    final kept = await _read(_key(kind, params), _forever);
+    if (kept?.value == null) return get(kind, params);
+    // Asks nobody while the answer is fresh.
+    get(kind, params).ignore();
+    return kept!.value;
+  }
+
   String _key(final DataKind kind, final Map<String, Object?> params) =>
-      '${kind.name}:${jsonEncode(params)}';
+      '${kind.name}:${jsonEncode(switch (kind) {
+        // The same commander, however the name is written.
+        DataKind.edsmCommander || DataKind.edsmCommanderPosition || DataKind.inaraCommander => {...params, 'name': '${params['name']}'.trim().toLowerCase()},
+        _ => params,
+      })}';
 
   /// Caches an answer returned by a successful update under its lookup key.
   Future<void> remember(

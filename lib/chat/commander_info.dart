@@ -138,7 +138,8 @@ class CommanderDirectory {
     }
   }
 
-  /// What Inara shows of [name], asked once while this directory lives;
+  /// What Inara shows of [name], asked once while this directory lives: what
+  /// is kept at once, renewed for the next time when it is outdated;
   /// `null` if Inara knows none or cannot be asked.
   Future<InaraCommander?> inara(final String name) =>
       _inara[name.toLowerCase()] ??= _inaraOf(name);
@@ -148,7 +149,7 @@ class CommanderDirectory {
   Future<InaraCommander?> _inaraOf(final String name) async {
     try {
       return InaraCommander.fromJson(
-        await _data.get(DataKind.inaraCommander, {'name': name}),
+        await _data.getKeptFirst(DataKind.inaraCommander, {'name': name}),
       );
     } on Object {
       // Asked again when wanted next: Inara may only have been busy, see
