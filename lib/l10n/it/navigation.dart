@@ -377,4 +377,10 @@ const Map<String, String> itNavigation = {
   'Stock replenished': 'Scorte rifornite',
   'Decommissioning requested': 'Dismissione richiesta',
   'Decommissioning cancelled': 'Dismissione annullata',
+  '{count}, latest {time}':
+      '{count}, l’ultimo il {time}',
+  'E.D.N.A. does not know where {system} is.':
+      'E.D.N.A. non sa dove si trova {system}.',
+  'Screenshots which do not say where they were taken: {count}':
+      'Screenshot che non indicano dove sono stati scattati: {count}',
 };

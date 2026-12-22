@@ -13,6 +13,8 @@ import 'package:edna/data/remote_data.dart' show RemoteData;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart' show formatDecimal;
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/navigation.dart'
+    show showSystemOnGalaxyMap, showSystemOnSystemMap;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -190,15 +192,38 @@ extension _PhotoDetails on GalleryEntry {
     if (bytes case final bytes?) _size(bytes),
   ].join(' · ');
 
-  List<(String, String)> get captureDetails => [
-    (tr('Date and time'), formatDateTime(at, seconds: true)),
-    if (commander case final name?) (tr('Commander'), name),
+  /// With what opens the value on its page, `null` if it has none.
+  List<(String, String, VoidCallback?)> get captureDetails => [
+    (tr('Date and time'), formatDateTime(at, seconds: true), null),
+    if (commander case final name?) (tr('Commander'), name, null),
     if (system case final name?)
-      (name == body ? "${tr('System')} / ${tr('Body')}" : tr('System'), name),
-    if (systemAddress case final address?) (tr('System address'), address),
-    if (body case final name? when name != system) (tr('Body'), name),
+      (
+        name == body ? "${tr('System')} / ${tr('Body')}" : tr('System'),
+        name,
+        () => showSystemOnSystemMap(
+          name,
+          address: systemAddress,
+          body: name == body ? body : null,
+        ),
+      ),
+    if (systemAddress case final address?)
+      (tr('System address'), address, null),
+    if (body case final name? when name != system)
+      (
+        tr('Body'),
+        name,
+        // Without a system, nothing tells where to look for the body.
+        switch (system) {
+          final system? => () => showSystemOnSystemMap(
+            system,
+            address: systemAddress,
+            body: name,
+          ),
+          null => null,
+        },
+      ),
     if (originalFile case final name? when name != file)
-      (tr('Original filename'), name),
+      (tr('Original filename'), name, null),
   ];
 }
 
@@ -349,7 +374,7 @@ class _PhotoTooltipState extends State<_PhotoTooltip> {
                     Table(
                       defaultColumnWidth: const IntrinsicColumnWidth(),
                       children: [
-                        for (final (label, value) in entry.captureDetails)
+                        for (final (label, value, _) in entry.captureDetails)
                           TableRow(
                             children: [
                               Padding(
@@ -637,6 +662,12 @@ class _PhotoViewerState extends State<PhotoViewer> {
     super.dispose();
   }
 
+  /// Closes the photo, which covers the pages, and goes to one of them.
+  void _jump(final VoidCallback open) {
+    unawaited(Navigator.of(context).maybePop());
+    open();
+  }
+
   @override
   Widget build(final BuildContext context) {
     final entry = widget.entry;
@@ -700,14 +731,38 @@ class _PhotoViewerState extends State<PhotoViewer> {
                 spacing: 24,
                 runSpacing: 6,
                 children: [
-                  for (final (label, value) in entry.captureDetails)
+                  for (final (label, value, open) in entry.captureDetails)
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(label, style: theme.labelSmall),
-                        Text(value, style: theme.bodyMedium),
+                        if (open == null)
+                          Text(value, style: theme.bodyMedium)
+                        else
+                          InkWell(
+                            onTap: () => _jump(open),
+                            child: Text(
+                              value,
+                              style: theme.bodyMedium?.copyWith(
+                                color: EdnaTheme.orange,
+                                decoration: TextDecoration.underline,
+                                decorationColor: EdnaTheme.orange,
+                              ),
+                            ),
+                          ),
                       ],
+                    ),
+                  if (entry.system case final system?)
+                    OutlinedButton.icon(
+                      onPressed: () => _jump(
+                        () => showSystemOnGalaxyMap(
+                          system,
+                          address: entry.systemAddress,
+                        ),
+                      ),
+                      icon: const Icon(Icons.blur_circular, size: 18),
+                      label: Text(tr('Show on the galaxy map')),
                     ),
                   if (!local)
                     Text(

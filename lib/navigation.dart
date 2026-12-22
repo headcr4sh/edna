@@ -2,7 +2,8 @@ import 'dart:async' show unawaited;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/galaxy_map/galaxy_model.dart' show proceduralSector;
-import 'package:edna/galaxy_map/view/saved_view.dart' show selectedOtherSystem;
+import 'package:edna/galaxy_map/view/saved_view.dart'
+    show galaxySelections, selectedOtherSystem;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
@@ -226,7 +227,11 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
     // The age of the last message goes on while nothing else happens.
     stream: Stream.periodic(const Duration(seconds: 30), (i) => i),
     builder: (final context, _) => ListenableBuilder(
-      listenable: Listenable.merge([SessionStorage(), daysSinceLastArticle]),
+      listenable: Listenable.merge([
+        SessionStorage(),
+        daysSinceLastArticle,
+        galaxySelections,
+      ]),
       builder: (final context, _) {
         final text = appBarText(
           widget.page,
@@ -511,6 +516,20 @@ final ValueNotifier<String?> commsFilter = ValueNotifier<String?>(null);
 void showMessagesInComms(final String name) {
   commsFilter.value = name;
   pageRequest.value = 'comms';
+}
+
+/// A system the system map should show, with the details of [body] open.
+final systemMapFocus =
+    ValueNotifier<({String name, String? address, String? body})?>(null);
+
+/// Opens the system map on the system [name].
+void showSystemOnSystemMap(
+  final String name, {
+  final String? address,
+  final String? body,
+}) {
+  systemMapFocus.value = (name: name, address: address, body: body);
+  pageRequest.value = 'system_map';
 }
 
 /// Opens the galaxy map on the system [name].

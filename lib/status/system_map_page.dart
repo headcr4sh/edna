@@ -1,19 +1,23 @@
 import 'dart:async';
 
 import 'package:async/async.dart' show StreamGroup;
+import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/exploration/exploration_tracker.dart'
     show ExplorationState;
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
+import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/system_lookup.dart';
 import 'package:edna/galaxy_map/view/saved_view.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/navigation.dart' show systemMapFocus;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/local_news_page.dart' show showLocalNews;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/telemetry_widgets.dart';
+import 'package:edna/system_map/body_details.dart' show BodyRequest;
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -23,8 +27,83 @@ import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The Galaxy Map selection, or the commander's live system by default.
-class SystemMapPage extends StatelessWidget {
+class SystemMapPage extends StatefulWidget {
   const SystemMapPage({super.key});
+
+  @override
+  State<SystemMapPage> createState() => _SystemMapPageState();
+}
+
+class _SystemMapPageState extends State<SystemMapPage> {
+  /// The body to open, and the map it belongs to.
+  ({String name, String? address, BodyRequest body})? _request;
+
+  @override
+  void initState() {
+    super.initState();
+    systemMapFocus.addListener(_onFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onFocus());
+  }
+
+  @override
+  void dispose() {
+    systemMapFocus.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  static bool _same(
+    final String name,
+    final String? address,
+    final String otherName,
+    final String? otherAddress,
+  ) => address != null && otherAddress != null
+      ? address == otherAddress
+      : name.toLowerCase() == otherName.toLowerCase();
+
+  Future<void> _onFocus() async {
+    final target = systemMapFocus.value;
+    if (!mounted || target == null) return;
+    systemMapFocus.value = null;
+    final (:name, :address, :body) = target;
+    final live = SessionStorage().systemMap;
+    GalaxySystem? star;
+    if (live == null || !_same(name, address, live.name, live.addressKey)) {
+      final stars = GalaxyStars();
+      try {
+        star = address == null
+            ? await stars.byName(name, unique: true)
+            : await stars.byAddress(address);
+      } on Object catch (error, stack) {
+        app.log('System unavailable', error: error, stackTrace: stack);
+      }
+      // A later request, or the player went elsewhere.
+      if (!mounted || systemMapFocus.value != null) return;
+      if (star == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('E.D.N.A. does not know where {system} is.', {'system': name}),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    selectOnGalaxyMap(context, star);
+    setState(() {
+      _request = body == null
+          ? null
+          : (name: name, address: address, body: BodyRequest(body));
+    });
+  }
+
+  BodyRequest? _bodyIn(final String name, final String? address) {
+    final request = _request;
+    return request != null &&
+            _same(request.name, request.address, name, address)
+        ? request.body
+        : null;
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -47,6 +126,7 @@ class SystemMapPage extends StatelessWidget {
                 session.cmdr?.fid,
               )),
               system: selected,
+              bodyRequest: _bodyIn(selected.name, selected.addressKey),
             );
           }
           if (map == null) {
@@ -61,6 +141,7 @@ class SystemMapPage extends StatelessWidget {
           }
           return SystemMapView(
             map: map,
+            bodyRequest: _bodyIn(map.name, map.addressKey),
             exploration: session.exploration,
             survey: session.survey,
             // Live data is stale while the game is not running.
@@ -79,8 +160,13 @@ class SystemMapPage extends StatelessWidget {
 /// Keep one lookup across telemetry updates. Changing the selection or
 /// arriving at this system disposes the pending view and its result.
 class _SelectedSystem extends StatefulWidget {
-  const _SelectedSystem({required super.key, required this.system});
+  const _SelectedSystem({
+    required super.key,
+    required this.system,
+    this.bodyRequest,
+  });
   final GalaxySystem system;
+  final BodyRequest? bodyRequest;
 
   @override
   State<_SelectedSystem> createState() => _SelectedSystemState();
@@ -175,7 +261,12 @@ class _SelectedSystemState extends State<_SelectedSystem> {
   Widget build(BuildContext context) {
     final map = _map;
     if (map == null) return const EliteSpinner(size: 80);
-    return SystemMapView(map: map, survey: _survey, catalogueOnly: true);
+    return SystemMapView(
+      map: map,
+      survey: _survey,
+      catalogueOnly: true,
+      bodyRequest: widget.bodyRequest,
+    );
   }
 }
 
@@ -189,7 +280,11 @@ class SystemMapView extends StatelessWidget {
     this.exploration = const ExplorationState(),
     this.survey = const SystemSurvey(),
     this.onNews,
+    this.bodyRequest,
   });
+
+  /// A body whose details should open.
+  final BodyRequest? bodyRequest;
 
   /// Opens the local news of the system, `null` if there are none.
   final VoidCallback? onNews;
@@ -221,6 +316,7 @@ class SystemMapView extends StatelessWidget {
       map: map,
       status: live,
       surveyBodies: confirmed,
+      bodyRequest: bodyRequest,
       topLeft: DefaultTextStyle.merge(
         style: const TextStyle(
           color: EdnaTheme.textHighEmphasis,

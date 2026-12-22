@@ -4,6 +4,7 @@ import 'dart:ui' show Paragraph;
 
 import 'package:edna/widgets/hud_toggle.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/camera/gallery.dart' show GalleryEntry;
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart';
@@ -19,6 +20,7 @@ import 'package:edna/galaxy_map/view/map_layers.dart';
 import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
+import 'package:edna/l10n/dates.dart' show formatDateTime;
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/network/websocket_server.dart' show WebsocketServer;
 import 'package:edna/status/galaxy_map_page.dart';
@@ -158,6 +160,52 @@ void main() {
       expect(layers.markers, isEmpty);
     },
   );
+
+  test('screenshots are one marker per system, with the latest time', () async {
+    final asked = <Object?>[];
+    final db = GalaxyStars(
+      data: RemoteData(
+        persist: false,
+        direct: (_, params) async {
+          asked.add(params['addresses']);
+          return [
+            ['2', 'Next', 4, 0, 0, null],
+            ['1', 'Sol', 0, 0, 0, null],
+          ];
+        },
+      ),
+    );
+    GalleryEntry shot(int day, String? system, [String? address]) =>
+        GalleryEntry(
+          file: '$day.png',
+          at: DateTime.utc(2026, 1, day),
+          system: system,
+          systemAddress: address,
+        );
+    final shots = [
+      shot(2, 'Next', '2'),
+      shot(5, 'Next', '2'),
+      shot(3, 'Sol', '1'),
+      shot(4, null),
+    ];
+    final layers = MapLayers()..enabled = {MapLayer.route};
+    layers.rebuild(const [], refreshFleet: true, screenshots: shots);
+    expect(layers.needsLoad, isFalse);
+    layers.enabled = {MapLayer.screenshots};
+    layers.rebuild(const [], refreshFleet: true, screenshots: shots);
+    expect(layers.needsLoad, isTrue);
+    await layers.load(db);
+    layers.rebuild(const [], screenshots: shots);
+    expect(asked, hasLength(1));
+    expect(layers.needsLoad, isFalse);
+    expect(layers.unplacedScreenshots, 1);
+    final next = layers.markers['2']!.screenshots!;
+    expect(next.screenshots, 2);
+    expect(next.title, '2, latest ${formatDateTime(DateTime.utc(2026, 1, 5))}');
+    final sol = layers.markers['1']!.screenshots!;
+    expect(sol.screenshots, 1);
+    expect(sol.title, formatDateTime(DateTime.utc(2026, 1, 3)));
+  });
 
   test('a selected system lists the stored ships also while their layer '
       'is hidden', () async {

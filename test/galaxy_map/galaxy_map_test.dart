@@ -26,7 +26,7 @@ import 'package:edna/galaxy_map/view/scene.dart';
 import 'package:edna/galaxy_map/view/search.dart';
 import 'package:edna/l10n/numbers.dart' show formatLightYears;
 import 'package:edna/navigation.dart'
-    show EdnaAppBarTitle, appBarText, appBarSubtext;
+    show EdnaAppBarTitle, appBarSubtext, appBarText, systemMapFocus;
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/network/websocket_server.dart' show WebsocketServer;
@@ -227,6 +227,75 @@ void main() {
     expect(moving.view.focus, systemFocus(moving.jump!.position));
     expect(moving.view.distance, following.distance);
   });
+  testWidgets('System Map opens the system and body asked for', (tester) async {
+    final session = SessionStorage()..clear();
+    addTearDown(session.clear);
+    const earth = SystemBody(id: 3, name: 'Earth', kind: BodyKind.planet);
+    const next = SystemBody(id: 1, name: 'Next 1', kind: BodyKind.planet);
+    const here = SystemMap(name: 'Sol', address: 1, bodies: [earth]);
+    session.setSystemMap(here);
+    final data = RemoteData.instance;
+    final previous = data.remote;
+    addTearDown(() => data.remote = previous);
+    data.remote = (kind, params) async => switch (kind) {
+      DataKind.systemScans => null,
+      DataKind.edsmBodies => const SystemMap(
+        name: 'Next',
+        address: 2,
+        edsm: EdsmStatus.ok,
+        bodies: [next],
+      ).toJson(),
+      _ =>
+        '$params'.contains('99')
+            ? []
+            : [
+                ['2', 'Next', 4, 0, 0, null],
+              ],
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(title: const EdnaAppBarTitle(page: 'system_map')),
+          body: const SystemMapPage(),
+        ),
+      ),
+    );
+    SystemMap map() =>
+        tester.widget<SystemMapView>(find.byType(SystemMapView)).map;
+    final open = find.byKey(const ValueKey('body-bookmark'));
+    Future<void> ask(String name, String address, String? body) async {
+      systemMapFocus.value = (name: name, address: address, body: body);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    expect(open, findsNothing);
+    await ask('Sol', '1', 'Earth');
+    expect(map(), same(here));
+    expect(open, findsOneWidget);
+    await ask('Next', '2', 'Next 1');
+    expect(map().address, 2);
+    expect(
+      find.descendant(
+        of: find.byType(EdnaAppBarTitle),
+        matching: find.text('NEXT'),
+      ),
+      findsOneWidget,
+    );
+    expect(open, findsOneWidget);
+    // Unknown: said so, and the page stays where it was.
+    await ask('Nowhere', '99', null);
+    expect(map().address, 2);
+    expect(find.textContaining('Nowhere'), findsOneWidget);
+    // Back home, without a body.
+    await ask('Sol', '1', null);
+    expect(map(), same(here));
+    expect(open, findsNothing);
+    expect(systemMapFocus.value, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('System Map follows the Galaxy selection until it is cleared', (
     tester,
   ) async {

@@ -383,4 +383,10 @@ const Map<String, String> esNavigation = {
   'Stock replenished': 'Existencias repuestas',
   'Decommissioning requested': 'Desmantelamiento solicitado',
   'Decommissioning cancelled': 'Desmantelamiento cancelado',
+  '{count}, latest {time}':
+      '{count}, la última el {time}',
+  'E.D.N.A. does not know where {system} is.':
+      'E.D.N.A. no sabe dónde está {system}.',
+  'Screenshots which do not say where they were taken: {count}':
+      'Capturas de pantalla sin indicación de lugar: {count}',
 };

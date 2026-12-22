@@ -7,6 +7,8 @@ import 'package:edna/camera/gallery_actions.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/navigation.dart'
+    show galaxyMapFocus, pageRequest, systemMapFocus;
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/status.dart' show Status;
@@ -432,6 +434,52 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('system, body and place of an open photo lead to their pages', (
+    tester,
+  ) async {
+    addTearDown(() {
+      pageRequest.value = null;
+      systemMapFocus.value = null;
+      galaxyMapFocus.value = null;
+    });
+    final entry = GalleryEntry(
+      file: 'a.png',
+      at: DateTime.utc(2026, 1, 2, 1),
+      system: 'Sol',
+      systemAddress: '18446744073709551615',
+      body: 'Earth',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GalleryView(entries: [entry], source: _Source()),
+        ),
+      ),
+    );
+    Future<void> follow(Finder target) async {
+      await tester.tap(find.byKey(const ValueKey('photo-a.png')));
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      expect(find.byType(PhotoViewer), findsNothing);
+    }
+
+    const address = '18446744073709551615';
+    expect(find.text('Show on the galaxy map'), findsNothing);
+    await follow(find.text('Sol'));
+    expect(pageRequest.value, 'system_map');
+    expect(systemMapFocus.value, (name: 'Sol', address: address, body: null));
+    await follow(find.text('Earth').last);
+    expect(systemMapFocus.value, (
+      name: 'Sol',
+      address: address,
+      body: 'Earth',
+    ));
+    await follow(find.text('Show on the galaxy map'));
+    expect(pageRequest.value, 'galaxy_map');
+    expect(galaxyMapFocus.value, (name: 'Sol', address: address));
+  });
+
   testWidgets('a filename alone supplies no system or body details', (
     tester,
   ) async {
@@ -453,6 +501,7 @@ void main() {
     expect(find.text('System address'), findsNothing);
     expect(find.text('Body'), findsNothing);
     expect(find.text('Sol 1'), findsNothing);
+    expect(find.text('Show on the galaxy map'), findsNothing);
   });
 
   testWidgets('drag files and open their folder from either view', (

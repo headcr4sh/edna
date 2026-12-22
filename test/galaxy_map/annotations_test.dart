@@ -24,6 +24,7 @@ void main() {
       star: a,
       gecId: null,
       departure: null,
+      screenshots: null,
     ));
 
   GalaxyAnnotations annotations(

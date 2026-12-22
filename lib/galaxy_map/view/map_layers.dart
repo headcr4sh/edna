@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/camera/gallery.dart' show GalleryEntry;
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
 import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/galaxy_map/galaxy_cells.dart';
@@ -11,6 +12,7 @@ import 'package:edna/galaxy_map/view/camera.dart' show GalaxyPoint;
 import 'package:edna/galaxy_map/view/map_pin.dart';
 import 'package:edna/galaxy_map/view/nebulae.dart';
 import 'package:edna/galaxy_map/view/regions.dart';
+import 'package:edna/l10n/dates.dart' show formatDateTime;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 enum MapLayer {
   route(Icons.route_outlined, 0xffffac54),
   history(Icons.history, 0xffffffff),
+  screenshots(Icons.photo_library_outlined, 0xffff6fd8),
   regions(Icons.public, 0xfff3dfb6),
   volumes(Icons.blur_on, 0xffc7a6fa),
   nebulae(Icons.cloud_outlined, 0xffe6a3ff),
@@ -51,11 +54,16 @@ enum MapLayer {
   bool get fleet => this == ships || this == carrier;
   bool get hasPlaces => this != route && this != history && this != regions;
   bool get community =>
-      hasPlaces && !fleet && this != volumes && this != colonies;
+      hasPlaces &&
+      !fleet &&
+      this != volumes &&
+      this != colonies &&
+      this != screenshots;
 
   String get label => switch (this) {
     route => tr('Nav Route'),
     history => tr('Flight history'),
+    screenshots => tr('Screenshots'),
     regions => tr('Codex regions'),
     ships => tr('Stored ships'),
     carrier => tr('Fleet Carrier'),
@@ -82,6 +90,7 @@ typedef MapPlace = ({
   GalaxySystem? star,
   int? gecId,
   DateTime? departure,
+  int? screenshots,
 });
 
 /// A single pick target even for multiple sites or ships at the same star.
@@ -91,6 +100,10 @@ final class MapMarker {
   final List<MapPlace> places = [];
   MapLayer get layer => places.first.layer;
   bool get isDestination => places.first.departure != null;
+
+  /// The screenshots taken here, while their layer is shown.
+  MapPlace? get screenshots =>
+      places.where((p) => p.layer == MapLayer.screenshots).firstOrNull;
 
   String caption({required bool selected, String? countdown}) {
     if (layer.fleet && !selected) {
@@ -225,6 +238,9 @@ final class MapLayers {
       _dirty.isNotEmpty ||
       _lookupDestination;
 
+  /// How many screenshots do not say in which system they were taken.
+  int unplacedScreenshots = 0;
+
   void invalidate(final Set<int> cells) {
     for (final id in cells) {
       final addresses = _cells[id];
@@ -334,6 +350,7 @@ final class MapLayers {
     final List<FleetLocation> fleet, {
     bool refreshFleet = false,
     CarrierJumpPlan? carrierJump,
+    List<GalleryEntry> screenshots = const [],
   }) {
     final grouped = <MapLayer, List<MapPlace>>{};
     final visible = <String, MapMarker>{};
@@ -356,6 +373,7 @@ final class MapLayers {
       int? gecId,
       DateTime? departure,
       GalaxySystem? at,
+      int? screenshots,
       bool shown = true,
     }) {
       final star =
@@ -370,6 +388,7 @@ final class MapLayers {
         star: star,
         gecId: gecId,
         departure: departure,
+        screenshots: screenshots,
       );
       if (!shown) {
         if (star != null) {
@@ -395,7 +414,8 @@ final class MapLayers {
         } else {
           places.add(place);
         }
-      } else if (layer.fleet && address != null) {
+      } else if ((layer.fleet || layer == MapLayer.screenshots) &&
+          address != null) {
         _unlocated.add(address);
       }
     }
@@ -470,6 +490,37 @@ final class MapLayers {
           colony.system,
           at?.addressKey,
           at: at,
+        );
+      }
+    }
+    if (enabled.contains(MapLayer.screenshots)) {
+      final systems = <String, List<GalleryEntry>>{};
+      unplacedScreenshots = 0;
+      for (final shot in screenshots) {
+        final address = shot.systemAddress;
+        if (address == null) {
+          unplacedScreenshots++;
+        } else {
+          (systems[address] ??= []).add(shot);
+        }
+      }
+      for (final MapEntry(key: address, value: shots) in systems.entries) {
+        if (refreshFleet && !_stars.containsKey(address)) _dirty.add(address);
+        final latest = shots
+            .map((s) => s.at)
+            .reduce((a, b) => a.isAfter(b) ? a : b);
+        final time = formatDateTime(latest);
+        add(
+          MapLayer.screenshots,
+          shots.length == 1
+              ? time
+              : tr('{count}, latest {time}', {
+                  'count': shots.length,
+                  'time': time,
+                }),
+          shots.first.system ?? address,
+          address,
+          screenshots: shots.length,
         );
       }
     }

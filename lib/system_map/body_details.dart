@@ -57,6 +57,12 @@ typedef BodySelection = ({
   SurveyBody? survey,
 });
 
+/// Each request opens the details once, even for the same body.
+final class BodyRequest {
+  const BodyRequest(this.name);
+  final String name;
+}
+
 typedef _BodyTap = ({Object source, TapUpDetails up});
 
 typedef _Hover = ({Object source, SystemBody body});
@@ -142,6 +148,7 @@ class BodyDetailsOverlay extends StatefulWidget {
     required this.onFocus,
     required this.map,
     required this.surveyBodies,
+    this.request,
   });
 
   static const panelWidth = 440.0;
@@ -150,6 +157,9 @@ class BodyDetailsOverlay extends StatefulWidget {
   final void Function(SystemBody body, BodyRing? belt) onFocus;
   final SystemMap map;
   final Iterable<SurveyBody> surveyBodies;
+
+  /// A body to open as soon as the map knows it.
+  final BodyRequest? request;
 
   /// Both views and the survey lists share one selection.
   static BodySelection? selectionOf(BuildContext context, [SystemBody? body]) =>
@@ -185,12 +195,32 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   BodySelection? _candidate;
   Timer? _confirmation;
   _BodyTap? _firstTap;
+  late BodyRequest? _pending = widget.request;
 
   final _hovered = ValueNotifier<_Hover?>(null);
 
   void _hover(Object source, SystemBody? body) {
     if (body == null && _hovered.value?.source != source) return;
     _hovered.value = body == null ? null : (source: source, body: body);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _openRequested();
+  }
+
+  void _openRequested() {
+    final name = _pending?.name;
+    if (name == null) return;
+    for (final body in widget.map.bodies) {
+      final ring = body.rings.where((r) => r.name == name).firstOrNull;
+      if (ring == null && body.name != name) continue;
+      _pending = null;
+      _clearPreview();
+      _selection = (body: body, ring: ring, name: name, survey: null);
+      return;
+    }
   }
 
   @override
@@ -252,6 +282,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   void _commit(BodySelection? next) {
     setState(() {
       _clearPreview();
+      _pending = null;
       _selection = next;
     });
   }
@@ -265,6 +296,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     super.didUpdateWidget(oldWidget);
     final old = oldWidget.map;
     final map = widget.map;
+    if (oldWidget.request != widget.request) _pending = widget.request;
     if (old.name != map.name ||
         old.addressKey != null &&
             map.addressKey != null &&
@@ -272,6 +304,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _selection = null;
       _clearPreview();
       _hovered.value = null;
+      _openRequested();
       return;
     }
     if (oldWidget.orrery != widget.orrery) _clearPreview();
@@ -280,6 +313,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _candidate = _refresh(candidate, old);
       if (_candidate == null) _clearPreview();
     }
+    _openRequested();
   }
 
   BodySelection? _refresh(BodySelection selected, SystemMap old) {

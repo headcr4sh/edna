@@ -24,6 +24,7 @@ class SystemBodiesPanel extends StatefulWidget {
     this.flightRoute = const [],
     this.surveyBodies = const [],
     this.showSurveyProgress = false,
+    this.bodyRequest,
     this.topLeft,
     this.topRight,
     this.topRightNotice,
@@ -43,6 +44,7 @@ class SystemBodiesPanel extends StatefulWidget {
   final List<SystemBody> flightRoute;
   final Iterable<SurveyBody> surveyBodies;
   final bool showSurveyProgress;
+  final BodyRequest? bodyRequest;
   final Widget? topLeft;
   final Widget? topRight;
 
@@ -184,6 +186,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           onFocus: _focusBody,
           map: map,
           surveyBodies: widget.surveyBodies,
+          request: widget.bodyRequest,
           builder: layout,
         ),
       ),

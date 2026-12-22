@@ -382,4 +382,10 @@ const Map<String, String> frNavigation = {
   'Stock replenished': 'Stock réapprovisionné',
   'Decommissioning requested': 'Mise hors service demandée',
   'Decommissioning cancelled': 'Mise hors service annulée',
+  '{count}, latest {time}':
+      '{count}, la dernière le {time}',
+  'E.D.N.A. does not know where {system} is.':
+      'E.D.N.A. ne sait pas où se trouve {system}.',
+  'Screenshots which do not say where they were taken: {count}':
+      'Captures d’écran sans indication de lieu : {count}',
 };

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/hud_shapes.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/camera/gallery.dart' show GalleryEntry;
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierJumpPlan;
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/exploration/hyperspace_leg.dart';
@@ -65,6 +66,7 @@ class GalaxyMapPage extends StatelessWidget {
         commander: session.cmdr?.fid,
         bookmarks: session.bookmarks,
         fleet: session.fleetLocations,
+        screenshots: session.gallery,
         carrierJump: session.carrier.jump,
         colonies: session.coloniesEnabled,
       ),
@@ -84,6 +86,7 @@ class GalaxyMapView extends StatefulWidget {
     this.commander,
     this.bookmarks = const [],
     this.fleet = const [],
+    this.screenshots = const [],
     this.carrierJump,
     this.colonies = false,
     this.catalogue,
@@ -97,6 +100,7 @@ class GalaxyMapView extends StatefulWidget {
   final String? commander;
   final List<Bookmark> bookmarks;
   final List<FleetLocation> fleet;
+  final List<GalleryEntry> screenshots;
   final CarrierJumpPlan? carrierJump;
 
   /// Whether colonies may be asked for, see `SessionStorage.coloniesEnabled`.
@@ -323,6 +327,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       _refreshOverlays(history: true);
     }
     if (widget.fleet != oldWidget.fleet ||
+        widget.screenshots != oldWidget.screenshots ||
         widget.carrierJump != oldWidget.carrierJump) {
       _rebuildLayers(refreshFleet: true);
       _refreshOverlays();
@@ -503,6 +508,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
     _layers.rebuild(
       widget.fleet,
       refreshFleet: refreshFleet,
+      screenshots: widget.screenshots,
       carrierJump: jump != null && jump.departure.isAfter(now) ? jump : null,
     );
     final departure = _layers.carrierDeparture;
@@ -552,7 +558,9 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
       }
       if (layer.hasPlaces || layer == MapLayer.regions) {
         _layers.failed = false;
-        _rebuildLayers(refreshFleet: layer.fleet);
+        _rebuildLayers(
+          refreshFleet: layer.fleet || layer == MapLayer.screenshots,
+        );
       }
       EdnaAppSettings().galaxyLayers = {
         for (final layer in enabled) layer.name,

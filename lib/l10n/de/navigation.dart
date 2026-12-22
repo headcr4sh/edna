@@ -374,4 +374,10 @@ const Map<String, String> deNavigation = {
   'Stock replenished': 'Bestand aufgefüllt',
   'Decommissioning requested': 'Außerdienststellung beantragt',
   'Decommissioning cancelled': 'Außerdienststellung widerrufen',
+  '{count}, latest {time}':
+      '{count}, zuletzt {time}',
+  'E.D.N.A. does not know where {system} is.':
+      'E.D.N.A. weiß nicht, wo {system} liegt.',
+  'Screenshots which do not say where they were taken: {count}':
+      'Screenshots ohne Angabe, wo sie entstanden sind: {count}',
 };

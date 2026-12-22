@@ -199,6 +199,16 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
     ),
   );
 
+  Widget _screenshotNote() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+    child: Text(
+      tr('Screenshots which do not say where they were taken: {count}', {
+        'count': widget.layers.unplacedScreenshots,
+      }),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  );
+
   Widget _section(String text) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 12, 12, 3),
     child: Text(
@@ -298,7 +308,11 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
           });
     }
     final matches = _matches;
-    final note = category == MapLayer.volumes || category == MapLayer.colonies;
+    final note =
+        category == MapLayer.volumes ||
+        category == MapLayer.colonies ||
+        category == MapLayer.screenshots &&
+            widget.layers.unplacedScreenshots > 0;
     final headerCount = (note ? 1 : 0) + (search ? 1 : 0);
     final empty = matches.isEmpty && !widget.layers.needsLoad;
     return ListView.builder(
@@ -309,9 +323,11 @@ class _GalaxyLayerPanelState extends State<GalaxyLayerPanel> {
       itemCount: matches.length + headerCount + (empty ? 1 : 0),
       itemBuilder: (context, index) {
         if (note && index == 0) {
-          return category == MapLayer.colonies
-              ? _colonyNote()
-              : _illustrationNote();
+          return switch (category) {
+            MapLayer.colonies => _colonyNote(),
+            MapLayer.screenshots => _screenshotNote(),
+            _ => _illustrationNote(),
+          };
         }
         if (index < headerCount) {
           return Padding(

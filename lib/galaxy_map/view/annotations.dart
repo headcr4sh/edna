@@ -429,8 +429,8 @@ class GalaxyAnnotations extends CustomPainter {
     final icons = <_Point>[];
     for (final point in _destinations.places) {
       final p = point.screen;
-      final layer = markers[point.star.addressKey]!.layer;
-      if (layer == MapLayer.carrier) continue;
+      final layer = _glyphLayer(point);
+      if (layer == null) continue;
       final x = (p.dx / 12).floor(), y = (p.dy / 12).floor();
       if (!occupied.contains((x, y))) {
         icons.add(point);
@@ -444,15 +444,44 @@ class GalaxyAnnotations extends CustomPainter {
       canvas.drawCircle(p, 1.8, ink);
     }
     for (final point in icons.reversed) {
-      final layer = markers[point.star.addressKey]!.layer;
+      final layer = _glyphLayer(point)!;
       final icon = cache._icon(layer, layer.glyph!);
       final p = point.screen;
       canvas.drawCircle(p, 9.5, background);
       icon.paint(canvas, p - icon.size.center(Offset.zero));
       ink.color = layer.color;
       canvas.drawCircle(p, 1, ink);
+      final shots = markers[point.star.addressKey]!.screenshots?.screenshots;
+      // Behind the glyph of another layer, the number alone tells of them.
+      if (shots != null && (shots > 1 || layer != MapLayer.screenshots)) {
+        final number = cache.label(
+          '$shots',
+          EdnaTheme.fontTiny,
+          const Color(0xff111921),
+          false,
+        );
+        final badge = Rect.fromCenter(
+          center: p + const Offset(9, -8),
+          width: math.max(13, number.width + 6),
+          height: 13,
+        );
+        ink.color = MapLayer.screenshots.color;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(badge, const Radius.circular(6.5)),
+          ink,
+        );
+        number.paint(canvas, badge.center - number.size.center(Offset.zero));
+      }
     }
     return icons;
+  }
+
+  /// The layer whose glyph is drawn at the star itself; `null` for a carrier,
+  /// which has a pin above it.
+  MapLayer? _glyphLayer(final _Point point) {
+    final marker = markers[point.star.addressKey]!;
+    if (marker.layer != MapLayer.carrier) return marker.layer;
+    return marker.screenshots?.layer;
   }
 
   void _drawHistory(final Canvas canvas) {
@@ -740,7 +769,7 @@ class GalaxyAnnotations extends CustomPainter {
     final place = active
         ? marker?.caption(selected: chosen, countdown: carrierCountdown) ??
               nebulae[address]?.title
-        : null;
+        : marker?.screenshots?.title;
     final at = active ? _latestVisits[address]?.lastVisit : null;
     final detail = at == null
         ? place

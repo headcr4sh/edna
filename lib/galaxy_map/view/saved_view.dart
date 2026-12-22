@@ -11,6 +11,9 @@ typedef SavedGalaxyView = ({
   bool following,
 });
 
+/// Counts the selections made by [selectOnGalaxyMap], for the page title.
+final galaxySelections = ValueNotifier<int>(0);
+
 const galaxyViewKey = #galaxyCameraPose;
 
 SavedGalaxyView? savedGalaxyView(BuildContext context) {
@@ -18,6 +21,26 @@ SavedGalaxyView? savedGalaxyView(BuildContext context) {
     context,
   )?.readState(context, identifier: galaxyViewKey);
   return saved is SavedGalaxyView ? saved : null;
+}
+
+/// Selects [star] as the galaxy map does, `null` for the commander's system.
+void selectOnGalaxyMap(BuildContext context, GalaxySystem? star) {
+  final saved = savedGalaxyView(context);
+  if (star == null && saved == null) return;
+  final pose = saved?.pose ?? OrbitCamera().pose;
+  PageStorage.maybeOf(context)?.writeState(context, (
+    pose: star == null
+        ? pose
+        : (
+            focus: systemFocus(star.position),
+            azimuth: pose.azimuth,
+            elevation: pose.elevation,
+            distance: pose.distance,
+          ),
+    selected: star,
+    following: star == null && saved!.following,
+  ), identifier: galaxyViewKey);
+  galaxySelections.value++;
 }
 
 /// A selection at the commander's location still uses the live journal map.
