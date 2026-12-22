@@ -260,6 +260,7 @@ const Map<String, String> itNavigation = {
   'Data': 'Dati',
   'Search items': 'Cerca oggetti',
   'Nothing here.': "Qui non c'è nulla.",
+  'Cruising': 'Crociera',
   'Choose activity': 'Scegli attività',
   'Activities': 'Attività',
   'Materials': 'Materiali',

@@ -931,17 +931,17 @@ class EdnaAppSettings with ChangeNotifier {
     unawaited(_preferences.setBool(_contentMaximizedKey, maximized));
   }
 
-  /// The activity the pilot chose on this device; `null` until then.
-  PilotActivity? get pilotActivity => _isInitialized
-      ? PilotActivity.values.asNameMap()[_preferences.getString(
-          _pilotActivityKey,
-        )]
-      : null;
+  /// The activity the pilot chose on this device.
+  PilotActivity get pilotActivity =>
+      (_isInitialized
+          ? PilotActivity.values.asNameMap()[_preferences.getString(
+              _pilotActivityKey,
+            )]
+          : null) ??
+      PilotActivity.cruising;
 
-  set pilotActivity(final PilotActivity? activity) {
-    if (!_isInitialized || activity == null || activity == pilotActivity) {
-      return;
-    }
+  set pilotActivity(final PilotActivity activity) {
+    if (!_isInitialized || activity == pilotActivity) return;
     _save([_preferences.setString(_pilotActivityKey, activity.name)]);
   }
 

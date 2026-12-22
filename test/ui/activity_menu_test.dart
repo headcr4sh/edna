@@ -19,13 +19,21 @@ void main() {
       ),
     );
     final menu = find.byType(ActivityMenu);
-    expect(settings.pilotActivity, isNull);
+    expect(settings.pilotActivity, PilotActivity.cruising);
 
     await tester.tap(menu);
     await tester.pumpAndSettle();
-    for (final label in ['Exploration', 'Mining', 'Hunting']) {
-      expect(find.text(label), findsOneWidget);
-    }
+    final labels = find.descendant(
+      of: find.byType(PopupMenuItem<PilotActivity>),
+      matching: find.byType(Text),
+    );
+    expect(tester.widgetList<Text>(labels).map((final t) => t.data), [
+      'Cruising',
+      'Trading',
+      'Exploration',
+      'Mining',
+      'Hunting',
+    ]);
     await tester.tap(find.text('Mining'));
     await tester.pumpAndSettle();
 

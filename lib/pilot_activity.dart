@@ -5,16 +5,21 @@ import 'package:material_ui/material_ui.dart' show IconData, Icons;
 /// What the pilot chose to do, see `EdnaAppSettings.pilotActivity`. Nothing
 /// depends on it yet.
 enum PilotActivity {
+  /// Nothing in particular: the default.
+  cruising(IcarusIcons.ship),
+  trading(IcarusIcons.cargo),
   exploration(IcarusIcons.scan),
   mining(Icons.diamond_outlined),
   hunting(Icons.gps_fixed);
 
   const PilotActivity(this.icon);
 
-  /// As the page of the activity has it, see `navItems`.
+  /// As the page of the activity has it, if there is one, see `navItems`.
   final IconData icon;
 
   String get label => switch (this) {
+    cruising => tr('Cruising'),
+    trading => tr('Trading'),
     exploration => tr('Exploration'),
     mining => tr('Mining'),
     hunting => tr('Hunting'),

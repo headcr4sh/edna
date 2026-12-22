@@ -283,7 +283,7 @@ class ActivityMenu extends StatelessWidget {
       final chosen = settings.pilotActivity;
       return PopupMenuButton<PilotActivity>(
         key: const ValueKey('activity-menu'),
-        tooltip: [tr('Choose activity'), ?chosen?.label].join(' · '),
+        tooltip: '${tr('Choose activity')} · ${chosen.label}',
         position: PopupMenuPosition.under,
         initialValue: chosen,
         onSelected: (final activity) => settings.pilotActivity = activity,
@@ -307,7 +307,7 @@ class ActivityMenu extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(chosen?.icon ?? Icons.assistant, color: EdnaTheme.orange),
+              Icon(chosen.icon, color: EdnaTheme.orange),
               Icon(Icons.arrow_drop_down, size: 20, color: EdnaTheme.orange),
             ],
           ),
