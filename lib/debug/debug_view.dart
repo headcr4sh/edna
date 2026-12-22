@@ -5,6 +5,11 @@ import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/debug/log_store.dart';
 import 'package:edna/debug/mdns_panel.dart';
+import 'package:edna/debug/sql/database_panel.dart';
+import 'package:edna/debug/sql/sql_access_stub.dart'
+    if (dart.library.io) 'package:edna/debug/sql/sql_access_io.dart'
+    show sqlAccess;
+import 'package:edna/debug/sql/sql_model.dart' show SqlAccess;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/network/mdns_manager.dart' show MdnsManager;
 import 'package:edna/settings/preference_widgets.dart'
@@ -15,9 +20,16 @@ import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What helps to find out what went wrong: the logs and the errors of this
-/// run and the servers on the network, in subsections like the preferences.
+/// run, the servers on the network and the databases, in subsections like the preferences.
 class DebugView extends StatelessWidget {
-  const DebugView({super.key, this.store, this.errors, this.mdns, this.ownId});
+  const DebugView({
+    super.key,
+    this.store,
+    this.errors,
+    this.mdns,
+    this.ownId,
+    this.sql,
+  });
 
   final LogStore? store;
   final ErrorLog? errors;
@@ -25,6 +37,9 @@ class DebugView extends StatelessWidget {
 
   /// The server id of this instance; for tests, else read from the trust.
   final String? ownId;
+
+  /// The databases; those of this device by default.
+  final SqlAccess? sql;
 
   @override
   Widget build(final BuildContext context) => PreferenceConsole(
@@ -74,6 +89,19 @@ class DebugView extends StatelessWidget {
           ownId: ownId ?? ownServerId(),
         ),
       ),
+      if (sql ?? sqlAccess case final access?)
+        PreferenceCategory(
+          id: 'databases',
+          icon: Icons.storage_outlined,
+          title: tr('Databases'),
+          subtitle: tr('Browse & query'),
+          explanation: tr(
+            'The SQLite databases E.D.N.A. keeps on this device, to look at '
+            'and to query. They are opened for reading only: nothing can be '
+            'changed here.',
+          ),
+          body: () => DatabasePanel(access: access),
+        ),
     ],
   );
 }

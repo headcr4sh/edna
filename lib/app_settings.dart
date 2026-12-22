@@ -91,6 +91,7 @@ const _edsmQueueKey = 'edsm.journalQueue';
 const _eddnSendDataKey = 'eddn.sendData';
 const _eddnSendDataSinceKey = 'eddn.sendDataSince';
 const _eddnQueueKey = 'eddn.queue';
+const _sqlHistoryPrefix = 'debug.sqlHistory.';
 const _mcpEnabledKey = 'mcp.enabled';
 const _edcasFetchDataKey = 'edcas.fetchData';
 const _spanshColoniesKey = 'spansh.colonies';
@@ -1164,6 +1165,22 @@ class EdnaAppSettings with ChangeNotifier {
   set eddnQueue(final List<String> messages) {
     if (!_isInitialized) return;
     unawaited(_preferences.setStringList(_eddnQueueKey, messages));
+  }
+
+  /// The queries of the debug page in [database], the latest first, see
+  /// `SqlHistory`.
+  List<String> sqlHistory(final String database) => _isInitialized
+      ? _preferences.getStringList('$_sqlHistoryPrefix$database') ?? const []
+      : const [];
+
+  void setSqlHistory(final String database, final List<String> queries) {
+    if (!_isInitialized) return;
+    final key = '$_sqlHistoryPrefix$database';
+    unawaited(
+      queries.isEmpty
+          ? _preferences.remove(key)
+          : _preferences.setStringList(key, queries),
+    );
   }
 
   /// The feed categories (`FeedCategory.name`) which show no toast on this

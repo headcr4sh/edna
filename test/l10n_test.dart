@@ -125,6 +125,9 @@ void main() {
     // Text('…'), title: '…', tooltip: '…' and the like with a literal which
     // is not wrapped in tr(). Names which are no words are fine.
     final allowed = <String>{
+      // The language of queries, on the debug page.
+      'SQL',
+      'SELECT ...',
       'E.D.N.A.',
       'Galnet',
       'EDSM',
