@@ -108,6 +108,10 @@ void main() {
   testWidgets('tables: page by page, sorted and filtered', (tester) async {
     await show(tester);
     expect(find.text('galaxy.db (3 GB)'), findsOneWidget);
+    // One row: the dropdown and the buttons beside it line up.
+    final dropdown = tester.getRect(key('sql-database-galaxy.db'));
+    final mode = tester.getRect(key('sql-mode'));
+    expect((mode.top, mode.bottom), (dropdown.top, dropdown.bottom));
     expect(find.text('Ship 1'), findsOneWidget);
     expect(find.text('Rows 1 to 100 in 0.012 s'), findsOneWidget);
 

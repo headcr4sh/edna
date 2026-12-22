@@ -125,4 +125,25 @@ const Map<String, String> deDebug = {
   'The beginning of {n} bytes': 'Der Anfang von {n} Bytes',
   'The beginning of {n} characters': 'Der Anfang von {n} Zeichen',
   'Apply': 'Anwenden',
+  'Caches': 'Caches',
+  'Size & clearing': 'Größe & Leeren',
+  'What E.D.N.A. fetched and keeps on this device, so that it need not ask again. Once cleared, it is fetched anew when it is next needed. Your own data stays: the galaxy, bookmarks, met commanders, settings and logins. A pause a service asked for lasts until it is over.':
+      'Was E.D.N.A. abgerufen hat und auf diesem Gerät behält, um nicht erneut fragen zu müssen. Nach dem Leeren wird es neu abgerufen, sobald es wieder gebraucht wird. Deine eigenen Daten bleiben: die Galaxie, Lesezeichen, getroffene Kommandanten, Einstellungen und Anmeldungen. Eine Pause, um die ein Dienst gebeten hat, gilt, bis sie vorbei ist.',
+  'Internet data': 'Internetdaten',
+  'News, commanders, stations, routes':
+      'Nachrichten, Kommandanten, Stationen, Routen',
+  'Systems, bodies, stations, markets':
+      'Systeme, Himmelskörper, Stationen, Märkte',
+  'Answers about API keys and profiles':
+      'Antworten auf API-Schlüssel und Profile',
+  'Answers of the Companion API': 'Antworten der Companion API',
+  'Images': 'Bilder',
+  'News pictures, logos, profile pictures':
+      'Nachrichtenbilder, Logos, Profilbilder',
+  'Total': 'Gesamt',
+  'Entries: {n}': 'Einträge: {n}',
+  'Clear all caches': 'Alle Caches leeren',
+  'Clear all caches?': 'Alle Caches leeren?',
+  'This deletes {size}. It is fetched anew when needed.':
+      '{size} werden gelöscht und bei Bedarf neu abgerufen.',
 };

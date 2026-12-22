@@ -5,7 +5,8 @@ import 'package:edna/debug/sql/sql_editor.dart';
 import 'package:edna/debug/sql/sql_grid.dart';
 import 'package:edna/debug/sql/sql_history.dart';
 import 'package:edna/debug/sql/sql_model.dart';
-import 'package:edna/l10n/numbers.dart' show formatDecimal, formatNumber;
+import 'package:edna/l10n/numbers.dart'
+    show formatBytes, formatDecimal, formatNumber;
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/widgets/elite_loader.dart';
@@ -258,12 +259,6 @@ class _DatabasePanelState extends State<DatabasePanel> {
     SqlIssueKind.cancelled => '',
   };
 
-  static String _size(final int bytes) => bytes >= 1 << 30
-      ? '${formatDecimal(bytes / (1 << 30), digits: 1)} GB'
-      : bytes >= 1 << 20
-      ? '${formatDecimal(bytes / (1 << 20), digits: 1)} MB'
-      : '${formatNumber((bytes / 1024).ceil())} KB';
-
   void _show({required final bool writing}) {
     if (_running != null || writing == _writing) return;
     setState(() {
@@ -309,7 +304,7 @@ class _DatabasePanelState extends State<DatabasePanel> {
           key: ValueKey('sql-database-${file.name}'),
           value: file,
           items: files,
-          labelOf: (final f) => '${f.name} (${_size(f.bytes)})',
+          labelOf: (final f) => '${f.name} (${formatBytes(f.bytes)})',
           icon: Icons.storage_outlined,
           onChanged: (final f) {
             if (f != _file) unawaited(_open(f));
@@ -319,6 +314,11 @@ class _DatabasePanelState extends State<DatabasePanel> {
           key: const ValueKey('sql-mode'),
           showSelectedIcon: false,
           style: SegmentedButton.styleFrom(
+            // As high as the dropdown beside it.
+            minimumSize: const Size(0, HudSearch.height),
+            maximumSize: const Size(double.infinity, HudSearch.height),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.standard,
             backgroundColor: HudSearch.fill,
             foregroundColor: EdnaTheme.orange,
             selectedBackgroundColor: EdnaTheme.orange,

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert' show jsonDecode, jsonEncode;
+import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 
 import 'package:edna/camera/gallery.dart' show readThumbnail;
 import 'package:edna/commander_match.dart' show commanderKey;
@@ -9,7 +9,7 @@ import 'package:edna/inara/inara_cache.dart' show inaraCacheTtl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
 import 'package:edna/network/response_cache.dart'
-    show Refused, ResponseCache, ednaDataFile, refusalKey;
+    show CacheUsage, Refused, ResponseCache, ednaDataFile, refusalKey;
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 
 /// Fetches [kind] from the internet, [params] naming what.
@@ -165,6 +165,24 @@ class RemoteData {
     final key = _key(kind, params);
     await _inFlight[key]?.then<void>((_) {}, onError: (Object _) {});
     await _write(key, value);
+  }
+
+  /// How much is kept.
+  Future<CacheUsage> usage() async =>
+      await cache?.usage() ??
+      (
+        entries: _memory.length,
+        bytes: _memory.entries.fold<int>(
+          0,
+          (final sum, final e) =>
+              sum + utf8.encode(e.key + jsonEncode(e.value.value)).length,
+        ),
+      );
+
+  /// Forgets every answer kept, of earlier runs too.
+  Future<void> clear() async {
+    _memory.clear();
+    await cache?.clear(unused: true);
   }
 
   Future<Object?> _get(

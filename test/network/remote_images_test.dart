@@ -48,6 +48,28 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
+  test('cleared: nothing kept, failures asked again, but no website which '
+      'asked to wait', () async {
+    final images = cache();
+    expect(await images.usage(), (entries: 0, bytes: 0));
+    await images.image(rats);
+    final usage = await images.usage();
+    expect(usage.entries, 1);
+    expect(usage.bytes, greaterThan(_png.length));
+
+    await images.clear();
+    expect(await images.usage(), (entries: 0, bytes: 0));
+
+    answer = (r) => http.Response('', r.url == rats.source ? 500 : 429);
+    expect(await images.image(rats), isNull);
+    expect(await images.image(seals), isNull);
+    asked.clear();
+    await images.clear();
+    await images.image(rats);
+    await images.image(seals);
+    expect(asked.map((r) => r.url), [rats.source]);
+  });
+
   test('keeps a logo for a day, then asks with its ETag', () async {
     expect(await cache().image(rats), _png);
     expect(asked.single.url, rats.source);

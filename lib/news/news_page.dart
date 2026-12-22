@@ -137,6 +137,9 @@ class ArticleList extends StatefulWidget {
   /// What [Article.tag] is shown as; as it is if `null`.
   final String Function(String tag)? tagLabel;
 
+  /// Forgets the articles shown last.
+  static void forget() => _ArticleListState._shown.clear();
+
   @override
   State<ArticleList> createState() => _ArticleListState();
 }
