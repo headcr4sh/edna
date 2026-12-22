@@ -1,3 +1,4 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:io';
 
 import 'package:edna/colonisation/colonisation_tracker.dart';
@@ -116,6 +117,47 @@ void main() {
     expect(t.state.depots.single.complete, isTrue);
   });
 
+  test('a completed primary depot takes its name from the finished port', () {
+    final ship = {
+      ..._docked,
+      'StationName': r'$EXT_PANEL_ColonisationShip; Venture',
+    };
+    final port = _e('Docked', '2025-04-11T08:03:00Z', {
+      'MarketID': 42,
+      'StarSystem': ship['StarSystem'],
+      'SystemAddress': ship['SystemAddress'],
+      'StationState': 'Construction',
+      'StationName': 'Founders Rest',
+    });
+    final snapshot = _depot(
+      '2025-04-11T08:04:00Z',
+      progress: 1,
+      complete: true,
+    );
+    final t = ColonisationTracker()
+      ..apply(ship)
+      ..apply(_depot('2025-04-11T08:05:00Z', progress: 1, complete: true));
+
+    t.apply({...port, 'SystemAddress': 42});
+    expect(t.apply(snapshot), isFalse);
+    expect(t.state.depots.single.station, 'Venture');
+
+    t.apply(port);
+    expect(t.apply(snapshot), isTrue);
+    final depot = t.state.depots.single;
+    expect(depot.station, 'Founders Rest');
+    expect(depot.marketId, ship['MarketID']);
+    expect(depot.updated, DateTime.utc(2025, 4, 11, 8, 5));
+    expect(
+      ConstructionDepot.tryFromJson(depot.toJson())?.station,
+      'Founders Rest',
+    );
+
+    t.apply(ship);
+    t.apply(_depot('2025-04-11T08:06:00Z', progress: 1, complete: true));
+    expect(t.state.depots.single.station, 'Founders Rest');
+  });
+
   test('the claim, its beacon and its release', () {
     final t = ColonisationTracker();
     t.apply(
@@ -142,6 +184,88 @@ void main() {
     );
     expect(t.state.claim, isNull);
   });
+
+  test('only completion of the claimed primary port ends its claim', () {
+    final t = ColonisationTracker()
+      ..apply(
+        _e('ColonisationSystemClaim', '2025-04-09T03:45:54Z', {
+          'StarSystem': _docked['StarSystem'],
+          'SystemAddress': _docked['SystemAddress'],
+        }),
+      )
+      ..apply(_e('ColonisationBeaconDeployed', '2025-04-09T08:09:37Z'))
+      ..apply({..._docked, 'MarketID': 42})
+      ..apply({
+        ..._depot('2025-04-11T08:01:00Z', progress: 1, complete: true),
+        'MarketID': 42,
+      });
+    expect(t.state.claim?.beaconDeployed, isTrue);
+
+    t.apply({
+      ..._docked,
+      'StationName': r'$EXT_PANEL_ColonisationShip; Venture',
+    });
+    t.apply(_depot('2025-04-11T09:00:00Z'));
+    expect(t.state.current?.station, 'Venture');
+    expect(t.state.claim, isNotNull);
+    t.apply(_depot('2025-04-11T09:01:00Z', progress: 1, complete: true));
+
+    expect(t.state.claim, isNull);
+    expect(t.state.depots.last.station, 'Venture');
+    expect(t.state.depots.last.complete, isTrue);
+  });
+
+  test(
+    'loads a completed primary port and keeps its claim closed on replay',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('edna_colonisation');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final claim = _e('ColonisationSystemClaim', '2025-04-09T03:45:54Z', {
+        'StarSystem': _docked['StarSystem'],
+        'SystemAddress': _docked['SystemAddress'],
+      });
+      const marketId = 3950995714;
+      final file = File('${dir.path}/colonisation.json')
+        ..writeAsStringSync(
+          jsonEncode({
+            'claim': {
+              'system': claim['StarSystem'],
+              'address': claim['SystemAddress'],
+              'at': claim['timestamp'],
+              'beaconDeployed': true,
+            },
+            'depots': [
+              {
+                'marketId': marketId,
+                'station': r'$EXT_PANEL_ColonisationShip; Venture',
+                'system': _docked['StarSystem'],
+                'systemAddress': _docked['SystemAddress'],
+                'updated': '2025-04-11T09:00:00Z',
+                'progress': 1,
+                'complete': true,
+              },
+            ],
+          }),
+        );
+      final t = ColonisationTracker(file: file);
+      expect(await t.load(), isTrue);
+      expect(t.state.depots.single.station, 'Venture');
+      expect(t.state.claim, isNull);
+      expect(t.remove(marketId), isTrue);
+      await t.saved;
+
+      final next = ColonisationTracker(file: file);
+      await next.load();
+      expect(next.apply(claim), isFalse);
+      expect(next.state.claim, isNull);
+      expect(
+        next.apply({...claim, 'timestamp': '2025-04-12T10:00:00Z'}),
+        isTrue,
+      );
+      expect(next.state.claim, isNotNull);
+      await next.saved;
+    },
+  );
 
   test('the state is kept between runs, and survives the round trip', () async {
     final dir = Directory.systemTemp.createTempSync('edna_colonisation');

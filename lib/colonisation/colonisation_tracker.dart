@@ -24,6 +24,17 @@ String commoditySymbol(final String name) => name
     .replaceFirst(RegExp(r'^\$'), '')
     .replaceFirst(RegExp(r'_name;$'), '');
 
+const _colonisationShipPrefix = r'$EXT_PANEL_ColonisationShip;';
+
+bool _isColonisationShip(final String? name) =>
+    name?.startsWith(_colonisationShipPrefix) == true;
+
+String? _constructionStationName(final String? name) {
+  if (name == null || !_isColonisationShip(name)) return name;
+  final ship = name.substring(_colonisationShipPrefix.length).trim();
+  return ship.isEmpty ? null : ship;
+}
+
 /// One commodity a construction site asks for.
 final class ConstructionResource {
   const ConstructionResource({
@@ -94,9 +105,11 @@ final class ConstructionDepot {
   const ConstructionDepot({
     required this.marketId,
     required this.updated,
-    this.station,
+    this._station,
+    this.completedStation,
     this.system,
     this.systemAddress,
+    this.primaryPort = false,
     this.progress = 0,
     this.complete = false,
     this.failed = false,
@@ -112,13 +125,21 @@ final class ConstructionDepot {
   /// When the depot last told about itself.
   final DateTime updated;
 
-  /// The name of the site, e.g. `Orbital Construction Site: Founders Rest`;
-  /// `null` if the player was not seen docking there.
-  final String? station;
+  final String? _station;
+
+  /// The name of the completed port when its depot was seen from that port.
+  final String? completedStation;
+
+  /// The name of the site, or of its station once the port is identified.
+  String? get station => completedStation ?? _station;
+
   final String? system;
 
   /// The `SystemAddress` of [system], which names it at Raven Colonial.
   final int? systemAddress;
+
+  /// Whether this depot belongs to the colonisation ship of the primary port.
+  final bool primaryPort;
 
   /// From 0 to 1.
   final double progress;
@@ -150,8 +171,10 @@ final class ConstructionDepot {
 
   ConstructionDepot copyWith({
     final String? station,
+    final String? completedStation,
     final String? system,
     final int? systemAddress,
+    final bool? primaryPort,
     final bool? enabled,
     final List<ConstructionResource>? resources,
     final Map<String, int>? contributed,
@@ -159,9 +182,11 @@ final class ConstructionDepot {
   }) => ConstructionDepot(
     marketId: marketId,
     updated: updated,
-    station: station ?? this.station,
+    station: station ?? _station,
+    completedStation: completedStation ?? this.completedStation,
     system: system ?? this.system,
     systemAddress: systemAddress ?? this.systemAddress,
+    primaryPort: primaryPort ?? this.primaryPort,
     progress: progress,
     complete: complete,
     failed: failed,
@@ -175,8 +200,10 @@ final class ConstructionDepot {
     'marketId': marketId,
     'updated': updated.toUtc().toIso8601String(),
     'station': ?station,
+    'completedStation': ?completedStation,
     'system': ?system,
     'systemAddress': ?systemAddress,
+    if (primaryPort) 'primaryPort': true,
     'progress': progress,
     if (complete) 'complete': true,
     if (failed) 'failed': true,
@@ -191,16 +218,21 @@ final class ConstructionDepot {
     if (j is! Map || j['marketId'] is! num) return null;
     final updated = DateTime.tryParse('${j['updated']}');
     if (updated == null) return null;
+    final station = j['station'] is String ? j['station'] as String : null;
     final resources = j['resources'];
     final contributed = j['contributed'];
     return ConstructionDepot(
       marketId: (j['marketId'] as num).toInt(),
       updated: updated,
-      station: j['station'] is String ? j['station'] as String : null,
+      station: _constructionStationName(station),
+      completedStation: j['completedStation'] is String
+          ? j['completedStation'] as String
+          : null,
       system: j['system'] is String ? j['system'] as String : null,
       systemAddress: j['systemAddress'] is num
           ? (j['systemAddress'] as num).toInt()
           : null,
+      primaryPort: j['primaryPort'] == true || _isColonisationShip(station),
       progress: j['progress'] is num ? (j['progress'] as num).toDouble() : 0,
       complete: j['complete'] == true,
       failed: j['failed'] == true,
@@ -353,9 +385,19 @@ class ColonisationTracker {
   ColonisationState _state = const ColonisationState();
   ColonisationState get state => _state;
 
+  /// Prevents journal replay from reopening a claim that has already ended.
+  DateTime? _claimEndedAt;
+
   /// The names of the stations the player docked at, and of their systems
   /// with their address, by market.
-  final Map<int, (String?, String?, int?)> _docks = {};
+  final _docks =
+      <
+        int,
+        ({String? station, String? system, int? address, bool primaryPort})
+      >{};
+
+  /// The named port currently docked at that still reports construction.
+  ({int marketId, int address, String name})? _dockedConstructionPort;
 
   /// Events which came while [load] was reading: applied after it, so that
   /// the file does not overwrite them.
@@ -363,7 +405,9 @@ class ColonisationTracker {
 
   void clear() {
     _state = const ColonisationState();
+    _claimEndedAt = null;
     _docks.clear();
+    _dockedConstructionPort = null;
   }
 
   /// Reads what [file] kept; a damaged file is no reason to fail. Returns
@@ -377,7 +421,11 @@ class ColonisationTracker {
     try {
       if (await kept.read() case final json?) {
         _state = ColonisationState.tryFromJson(json);
+        _claimEndedAt = json is Map
+            ? DateTime.tryParse('${json['claimEndedAt']}')
+            : null;
         changed = !_state.isEmpty;
+        if (_state.depots.any(_finishCompletedClaim)) _save();
       }
     } finally {
       _held = null;
@@ -388,7 +436,10 @@ class ColonisationTracker {
     return changed;
   }
 
-  void _save() => _kept?.write(_state.toJson());
+  void _save() => _kept?.write({
+    ..._state.toJson(),
+    if (_claimEndedAt case final at?) 'claimEndedAt': at.toIso8601String(),
+  });
 
   /// Waits for the state to be written, for tests.
   Future<void> get saved => _kept?.written ?? Future.value();
@@ -468,7 +519,19 @@ class ColonisationTracker {
       case 'Docked':
         _docked(json);
       case 'Location':
-        if (json['Docked'] == true) _docked(json);
+        if (json['Docked'] == true) {
+          _docked(json);
+        } else {
+          _dockedConstructionPort = null;
+        }
+      case 'Undocked' ||
+          'SupercruiseEntry' ||
+          'FSDJump' ||
+          'CarrierJump' ||
+          'LoadGame' ||
+          'Shutdown' ||
+          'Died':
+        _dockedConstructionPort = null;
       case 'ColonisationConstructionDepot':
         _depot(json, at);
       case 'ColonisationContribution':
@@ -476,7 +539,12 @@ class ColonisationTracker {
       case 'ColonisationSystemClaim':
         final system = _s(json['StarSystem']);
         final claim = _state.claim;
-        if (system == null || (claim != null && !at.isAfter(claim.at))) break;
+        final endedAt = _claimEndedAt;
+        if (system == null ||
+            (claim != null && !at.isAfter(claim.at)) ||
+            (endedAt != null && !at.isAfter(endedAt))) {
+          break;
+        }
         _state = ColonisationState(
           removed: _state.removed,
           claim: ColonisationClaim(
@@ -495,10 +563,7 @@ class ColonisationTracker {
             when system != claim.system) {
           break;
         }
-        _state = ColonisationState(
-          depots: _state.depots,
-          removed: _state.removed,
-        );
+        _finishClaim(at);
       case 'ColonisationBeaconDeployed':
         final claim = _state.claim;
         if (claim == null || claim.beaconDeployed || !at.isAfter(claim.at)) {
@@ -521,26 +586,54 @@ class ColonisationTracker {
   }
 
   void _docked(final Map<String, dynamic> json) {
+    _dockedConstructionPort = null;
     final id = json['MarketID'];
     if (id is! num) return;
+    final marketId = id.toInt();
+    final rawStation = _s(json['StationName']);
     final station =
-        _s(json['StationName_Localised']) ?? _s(json['StationName']);
+        _constructionStationName(_s(json['StationName_Localised'])) ??
+        _constructionStationName(rawStation);
     final system = _s(json['StarSystem']);
     final address = json['SystemAddress'] is num
         ? (json['SystemAddress'] as num).toInt()
         : null;
-    _docks[id.toInt()] = (station, system, address);
     // A site known from an earlier run, now with its name.
-    final i = _state.depots.indexWhere((d) => d.marketId == id.toInt());
-    if (i < 0) return;
-    final d = _state.depots[i];
-    if (d.station == station &&
+    final d = _depotOf(marketId);
+    final primaryPort =
+        _isColonisationShip(rawStation) ||
+        d?.primaryPort == true ||
+        _docks[marketId]?.primaryPort == true;
+    if (!primaryPort &&
+        json['StationState'] == 'Construction' &&
+        station != null &&
+        address != null) {
+      _dockedConstructionPort = (
+        marketId: marketId,
+        address: address,
+        name: station,
+      );
+    }
+    _docks[marketId] = (
+      station: station,
+      system: system,
+      address: address,
+      primaryPort: primaryPort,
+    );
+    if (d == null) return;
+    if (d._station == station &&
         d.system == system &&
-        d.systemAddress == address) {
+        d.systemAddress == address &&
+        d.primaryPort == primaryPort) {
       return;
     }
     _replace(
-      d.copyWith(station: station, system: system, systemAddress: address),
+      d.copyWith(
+        station: station,
+        system: system,
+        systemAddress: address,
+        primaryPort: primaryPort,
+      ),
     );
   }
 
@@ -549,22 +642,46 @@ class ColonisationTracker {
     if (id is! num) return;
     final marketId = id.toInt();
     final old = _depotOf(marketId);
-    if (old != null && !at.isAfter(old.updated)) return;
     final removed = _state.removed[marketId];
     if (removed != null && !at.isAfter(removed)) return;
     final names = _docks[marketId];
+    final systemAddress = names?.address ?? old?.systemAddress;
+    final primaryPort = names?.primaryPort ?? old?.primaryPort ?? false;
+    final complete = json['ConstructionComplete'] == true;
+    final port = _dockedConstructionPort;
+    // The completed station can still emit the construction ship's depot
+    // snapshot under the ship's market ID while the station is being updated.
+    final completedStation =
+        complete &&
+            primaryPort &&
+            port != null &&
+            port.marketId != marketId &&
+            port.address == systemAddress
+        ? port.name
+        : null;
+    if (old != null && !at.isAfter(old.updated)) {
+      // Replaying the dock can identify the name of an already saved depot.
+      if (completedStation != null &&
+          old.complete &&
+          old.completedStation == null) {
+        _replace(old.copyWith(completedStation: completedStation));
+      }
+      return;
+    }
     final list = json['ResourcesRequired'];
     _replace(
       ConstructionDepot(
         marketId: marketId,
         updated: at,
-        station: names?.$1 ?? old?.station,
-        system: names?.$2 ?? old?.system,
-        systemAddress: names?.$3 ?? old?.systemAddress,
+        station: names?.station ?? old?._station,
+        completedStation: completedStation ?? old?.completedStation,
+        system: names?.system ?? old?.system,
+        systemAddress: systemAddress,
+        primaryPort: primaryPort,
         progress: json['ConstructionProgress'] is num
             ? (json['ConstructionProgress'] as num).toDouble()
             : old?.progress ?? 0,
-        complete: json['ConstructionComplete'] == true,
+        complete: complete,
         failed: json['ConstructionFailed'] == true,
         enabled: old?.enabled ?? true,
         resources: [
@@ -626,9 +743,31 @@ class ColonisationTracker {
     return null;
   }
 
+  bool _finishCompletedClaim(final ConstructionDepot depot) {
+    final claim = _state.claim;
+    if (claim == null ||
+        !depot.primaryPort ||
+        !depot.complete ||
+        !depot.updated.isAfter(claim.at)) {
+      return false;
+    }
+    final matches = claim.address != null && depot.systemAddress != null
+        ? claim.address == depot.systemAddress
+        : claim.system == depot.system;
+    if (!matches) return false;
+    _finishClaim(depot.updated);
+    return true;
+  }
+
+  void _finishClaim(final DateTime at) {
+    _claimEndedAt = at;
+    _state = ColonisationState(depots: _state.depots, removed: _state.removed);
+  }
+
   /// Puts [depot] in place of the one of its market, keeping the order and
   /// the number of sites in check.
   void _replace(final ConstructionDepot depot) {
+    _finishCompletedClaim(depot);
     final all = [..._state.depots];
     final index = all.indexWhere((d) => d.marketId == depot.marketId);
     if (index < 0) {
