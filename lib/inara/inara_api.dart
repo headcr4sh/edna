@@ -327,6 +327,9 @@ class InaraApi {
     return at != null && DateTime.now().difference(at) < inaraCacheTtl;
   }
 
+  /// Forgets which keys Inara refused, see [wasRefused].
+  static void forgetRefusals() => _refusedKeys.clear();
+
   Future<InaraReply?> _query(
     final String key,
     final String eventName,

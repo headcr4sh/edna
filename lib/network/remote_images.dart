@@ -7,7 +7,8 @@ import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/pairing.dart' show PinnedClient;
 import 'package:edna/network/remote_image.dart';
 import 'package:edna/network/trust.dart' show EdnaTrust;
-import 'package:edna/network/response_cache.dart' show ednaCacheDirectory;
+import 'package:edna/network/response_cache.dart'
+    show CacheUsage, ednaCacheDirectory;
 import 'package:edna/version.dart' show ednaUserAgent;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' show IOClient;
@@ -52,6 +53,9 @@ class RemoteImages {
   final Map<String, Future<Uint8List?>> _asking = {};
   final Map<String, DateTime> _failed = {};
 
+  /// Those of [_failed] whose website asked to wait (HTTP 429, 503).
+  final Set<String> _toldToWait = {};
+
   /// The E.D.N.A. server the images come from, `null` for the websites.
   ({Uri origin, http.Client client})? _server;
 
@@ -67,6 +71,7 @@ class RemoteImages {
             client: LoggingClient(client ?? http.Client(), ownServer: true),
           );
     _failed.clear();
+    _toldToWait.clear();
   }
 
   /// Gets the images from the paired server at [host]:[port], which has to
@@ -133,6 +138,28 @@ class RemoteImages {
     return kept;
   }
 
+  /// How much is kept on disk.
+  Future<CacheUsage> usage() async {
+    var entries = 0, bytes = 0;
+    final dir = directory();
+    if (await dir.exists()) {
+      await for (final file in dir.list(recursive: true, followLinks: false)) {
+        if (file is! File) continue;
+        if (file.path.endsWith('.img')) entries++;
+        bytes += (await file.stat()).size;
+      }
+    }
+    return (entries: entries, bytes: bytes);
+  }
+
+  /// Deletes every image kept, and asks again for those which could not be
+  /// had - unless their website asked to wait.
+  Future<void> clear() async {
+    _failed.removeWhere((final path, _) => !_toldToWait.contains(path));
+    final dir = directory();
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
   /// Asks for [remote], which is [kept] with [etag] so far, and keeps what
   /// comes in [image] and [meta].
   Future<Uint8List?> _ask(
@@ -156,6 +183,11 @@ class RemoteImages {
             },
           )
           .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 429 || response.statusCode == 503) {
+        _toldToWait.add(remote.path);
+      } else {
+        _toldToWait.remove(remote.path);
+      }
       if (response.statusCode == 304 && kept != null) {
         await _keepMeta(meta, etag, now);
         _failed.remove(remote.path);

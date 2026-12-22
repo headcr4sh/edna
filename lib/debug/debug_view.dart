@@ -2,6 +2,8 @@ import 'package:edna/data/remote_data.dart' show DataFetcher, RemoteData;
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/network/external_access.dart' show ExternalAccess;
 import 'package:edna/network/protocol.dart' show DataKind;
+import 'package:edna/debug/cache_panel.dart';
+import 'package:edna/debug/caches.dart';
 import 'package:edna/debug/error_log.dart';
 import 'package:edna/debug/log_store.dart';
 import 'package:edna/debug/mdns_panel.dart';
@@ -20,7 +22,8 @@ import 'package:edna/widgets/hud_search.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What helps to find out what went wrong: the logs and the errors of this
-/// run, the servers on the network and the databases, in subsections like the preferences.
+/// run, the servers on the network, the databases and the caches, in
+/// subsections like the preferences.
 class DebugView extends StatelessWidget {
   const DebugView({
     super.key,
@@ -29,6 +32,7 @@ class DebugView extends StatelessWidget {
     this.mdns,
     this.ownId,
     this.sql,
+    this.caches,
   });
 
   final LogStore? store;
@@ -40,6 +44,9 @@ class DebugView extends StatelessWidget {
 
   /// The databases; those of this device by default.
   final SqlAccess? sql;
+
+  /// The caches; those of this device by default.
+  final List<AppCache>? caches;
 
   @override
   Widget build(final BuildContext context) => PreferenceConsole(
@@ -102,6 +109,20 @@ class DebugView extends StatelessWidget {
           ),
           body: () => DatabasePanel(access: access),
         ),
+      PreferenceCategory(
+        id: 'caches',
+        icon: Icons.cached,
+        title: tr('Caches'),
+        subtitle: tr('Size & clearing'),
+        explanation: tr(
+          'What E.D.N.A. fetched and keeps on this device, so that it need '
+          'not ask again. Once cleared, it is fetched anew when it is next '
+          'needed. Your own data stays: the galaxy, bookmarks, met '
+          'commanders, settings and logins. A pause a service asked for '
+          'lasts until it is over.',
+        ),
+        body: () => CachePanel(caches: caches ?? appCaches()),
+      ),
     ],
   );
 }

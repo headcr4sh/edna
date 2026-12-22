@@ -140,4 +140,25 @@ const Map<String, String> esDebug = {
   'The beginning of {n} bytes': 'El principio de {n} bytes',
   'The beginning of {n} characters': 'El principio de {n} caracteres',
   'Apply': 'Aplicar',
+  'Caches': 'Cachés',
+  'Size & clearing': 'Tamaño y vaciado',
+  'What E.D.N.A. fetched and keeps on this device, so that it need not ask again. Once cleared, it is fetched anew when it is next needed. Your own data stays: the galaxy, bookmarks, met commanders, settings and logins. A pause a service asked for lasts until it is over.':
+      'Lo que E.D.N.A. ha obtenido y guarda en este dispositivo para no tener que volver a preguntar. Una vez vaciado, se obtiene de nuevo cuando haga falta. Tus propios datos se conservan: la galaxia, los marcadores, los comandantes encontrados, los ajustes y los inicios de sesión. Una pausa pedida por un servicio dura hasta que termina.',
+  'Internet data': 'Datos de Internet',
+  'News, commanders, stations, routes':
+      'Noticias, comandantes, estaciones, rutas',
+  'Systems, bodies, stations, markets':
+      'Sistemas, cuerpos, estaciones, mercados',
+  'Answers about API keys and profiles':
+      'Respuestas sobre claves API y perfiles',
+  'Answers of the Companion API': 'Respuestas de la Companion API',
+  'Images': 'Imágenes',
+  'News pictures, logos, profile pictures':
+      'Imágenes de noticias, logotipos, fotos de perfil',
+  'Total': 'Total',
+  'Entries: {n}': 'Entradas: {n}',
+  'Clear all caches': 'Vaciar todas las cachés',
+  'Clear all caches?': '¿Vaciar todas las cachés?',
+  'This deletes {size}. It is fetched anew when needed.':
+      'Se borrarán {size} y se obtendrán de nuevo cuando hagan falta.',
 };

@@ -188,4 +188,31 @@ void main() {
     expect((await cache.keys()).length, 5);
     await cache.close();
   });
+
+  test('tells how much is kept, and forgets what earlier runs kept', () async {
+    final file = File('${caches.directory.path}/answers.db');
+    final unused = caches.of('answers');
+    expect(await unused.usage(), (entries: 0, bytes: 0));
+    expect(file.existsSync(), isFalse, reason: 'none is made to look');
+
+    final before = caches.of('answers');
+    await before.write('a', <String, Object?>{'x': 'é'});
+    await before.refuse('b', 404);
+    expect(await before.usage(), (
+      entries: 2,
+      bytes:
+          'a'.length +
+          '{"x":"é"}'.length +
+          1 +
+          'refused:b{"status":404}'.length,
+    ));
+    await before.close();
+
+    final next = caches.of('answers');
+    await next.clear();
+    await next.clear(unused: true);
+    expect(await next.usage(), (entries: 0, bytes: 0));
+    expect(await next.refusal('b'), isNull);
+    await next.close();
+  });
 }

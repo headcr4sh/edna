@@ -542,14 +542,14 @@ const Map<String, String> deSettings = {
       'Hält die Umschalttaste für Belegungen mit Umschalt im Spiel und zeigt SHIFT im Display an.',
   'Turn the wheel to switch the activity: down for the next, up for the one before. The display names the new one.':
       'Drehen am Rad wechselt die Aktivität: nach unten zur nächsten, nach oben zur vorherigen. Das Display nennt die neue.',
-  'Click the wheel to show or hide the overlay; turn it to change the opacity of its background, from 30 to 90 %.':
-      'Ein Klick auf das Rad zeigt oder verbirgt das Overlay; Drehen ändert die Deckkraft seines Hintergrunds, von 30 bis 90 %.',
+  'Turn the wheel to change the opacity of the background of the overlay, from 30 to 100 %; click it to switch the debug view of the overlay on or off.':
+      'Drehen am Rad ändert die Deckkraft des Overlay-Hintergrunds, von 30 bis 100 %; ein Klick schaltet die Debug-Ansicht des Overlays ein oder aus.',
   'Per mode, the two wheels of the X52 Pro can control E.D.N.A.:':
       'Je Modus können die beiden Räder des X52 Pro E.D.N.A. steuern:',
   'Left wheel: turning it down switches to the next activity, up to the one before. Quick notches are counted and the activity changes once, half a second after the last; the display names it for 3 seconds. Its click stays with the stick, which switches between its clock and stopwatch.':
       'Linkes Rad: Drehen nach unten wechselt zur nächsten Aktivität, nach oben zur vorherigen. Schnelle Rasten werden gezählt, und die Aktivität wechselt einmal, eine halbe Sekunde nach der letzten; das Display nennt sie 3 Sekunden lang. Der Klick bleibt dem Stick, der damit zwischen Uhr und Stoppuhr wechselt.',
-  'Right wheel: a click shows or hides the overlay. Turning it up makes the background of the overlay more opaque, down less, from 30 to 90 %; the display shows the new value for 2 seconds.':
-      'Rechtes Rad: Ein Klick zeigt oder verbirgt das Overlay. Drehen nach oben macht den Hintergrund des Overlays deckender, nach unten durchsichtiger, von 30 bis 90 %; das Display zeigt den neuen Wert 2 Sekunden lang.',
+  'Right wheel: turning it up makes the background of the overlay more opaque, down less, from 30 to 100 %; the display shows the new value for 2 seconds. A click switches the debug view of the overlay on or off.':
+      'Rechtes Rad: Drehen nach oben macht den Hintergrund des Overlays deckender, nach unten durchsichtiger, von 30 bis 100 %; das Display zeigt den neuen Wert 2 Sekunden lang. Ein Klick schaltet die Debug-Ansicht des Overlays ein oder aus.',
   'Pinkie switch as Shift': 'Pinkie-Schalter als Umschalttaste',
   'Mode {n}': 'Modus {n}',
   'selected on the stick': 'am Stick gewählt',

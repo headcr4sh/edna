@@ -434,7 +434,10 @@ class _OverlayHud extends StatelessWidget {
         children: [
           Align(
             alignment: Alignment.topCenter,
-            child: _OverlaySwitch(child: flightPanel),
+            child: OverlayOpacitySample(
+              percent: state.appearance.backgroundOpacity,
+              panel: flightPanel,
+            ),
           ),
           if (state.debug && roleFits)
             Positioned.fill(
@@ -548,6 +551,69 @@ class _OverlayHud extends StatelessWidget {
         tr('Lorem ipsum dolor sit amet, consectetur adipiscing elit.'),
       ),
     ),
+  );
+}
+
+/// Shows [panel]; while there is none, a sample for [time] whenever the
+/// opacity of the background changes to another [percent]: most of the time
+/// no panel is open, and the change could not be seen.
+@visibleForTesting
+class OverlayOpacitySample extends StatefulWidget {
+  const OverlayOpacitySample({
+    super.key,
+    required this.percent,
+    required this.panel,
+  });
+
+  static const time = Duration(seconds: 2);
+
+  final int percent;
+  final Widget? panel;
+
+  @override
+  State<OverlayOpacitySample> createState() => _OverlayOpacitySampleState();
+}
+
+class _OverlayOpacitySampleState extends State<OverlayOpacitySample> {
+  Timer? _timer;
+
+  @override
+  void didUpdateWidget(final OverlayOpacitySample oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.percent == oldWidget.percent) return;
+    _timer?.cancel();
+    _timer = Timer(
+      OverlayOpacitySample.time,
+      () => setState(() => _timer = null),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(final BuildContext context) => _OverlaySwitch(
+    child:
+        widget.panel ??
+        (_timer == null
+            ? null
+            : Padding(
+                key: const ValueKey('opacity-sample'),
+                padding: const EdgeInsets.only(top: 10),
+                child: SizedBox(
+                  width: 320,
+                  child: OverlayPanel(
+                    title: tr('Background opacity'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(13),
+                      child: Text('${widget.percent}%'),
+                    ),
+                  ),
+                ),
+              )),
   );
 }
 

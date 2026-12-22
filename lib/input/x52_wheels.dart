@@ -2,6 +2,8 @@ import 'dart:async' show StreamSubscription, Timer;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/pilot_activity.dart' show PilotActivity;
+import 'package:edna/window/overlay_panel.dart'
+    show maxOverlayOpacity, minOverlayOpacity;
 
 import 'x52_display.dart' show X52Display, X52Mode;
 import 'x52_mode.dart' show X52ModeSelector;
@@ -14,9 +16,11 @@ import 'x52_mode.dart' show X52ModeSelector;
 /// before: the notches are counted, and the activity changes once, when none
 /// came for [settle]; the display then names it. Its click is left alone: the
 /// stick itself switches between its clock and its stopwatch with it (it is
-/// its Function button), and nothing sent to the stick prevents that. A click of the right one shows or hides the
-/// overlay, turning it changes how opaque its background is, which the
-/// display tells.
+/// its Function button), and nothing sent to the stick prevents that.
+///
+/// Turning the right one changes how opaque the background of the overlay
+/// is, which the display tells; a click switches the debug view of the
+/// overlay on or off. Without the overlay it does nothing.
 class X52Wheels {
   X52Wheels({
     final X52ModeSelector? selector,
@@ -33,9 +37,8 @@ class X52Wheels {
   static const int leftUp = 0x2d2, leftDown = 0x2d3;
   static const int rightUp = 0x2d4, rightDown = 0x2d5, rightClick = 0x2d6;
 
-  /// The opacity of the overlay the wheel stays within, and how much a notch
-  /// changes it, in percent.
-  static const int minOpacity = 30, maxOpacity = 90, opacityStep = 5;
+  /// How much a notch changes the opacity of the overlay, in percent.
+  static const int opacityStep = 5;
 
   final X52ModeSelector _selector;
   final void Function(List<String> lines, {Duration time}) _notice;
@@ -74,7 +77,9 @@ class X52Wheels {
         _switching?.cancel();
         _switching = Timer(settle, _switchActivity);
       case rightClick when settings.x52OverlayWheel(mode):
-        settings.gameOverlay = !settings.gameOverlay;
+        if (settings.gameOverlay) {
+          settings.gameOverlayDebug = !settings.gameOverlayDebug;
+        }
       case rightUp when settings.x52OverlayWheel(mode):
         _turnOpacity(opacityStep);
       case rightDown when settings.x52OverlayWheel(mode):
@@ -97,13 +102,13 @@ class X52Wheels {
     final settings = EdnaAppSettings();
     // Not while nobody sees what changes.
     if (!settings.gameOverlay) return;
+    // Pressing the wheel turns it a little.
+    if (_selector.isHeld(rightClick)) return;
     final now = settings.overlayAppearance.value.backgroundOpacity;
-    // The preferences allow more: turning up never makes it less, nor down
-    // more.
-    if (by > 0 ? now >= maxOpacity : now <= minOpacity) {
+    final opacity = (now + by).clamp(minOverlayOpacity, maxOverlayOpacity);
+    if (opacity == now) {
       return _noticeOpacity(by > 0 ? 'AT MAXIMUM' : 'AT MINIMUM', now);
     }
-    final opacity = (now + by).clamp(minOpacity, maxOpacity);
     settings.previewOverlayAppearance(backgroundOpacity: opacity);
     _noticeOpacity(by > 0 ? 'INCREASED' : 'DECREASED', opacity);
     _saving?.cancel();

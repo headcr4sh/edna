@@ -180,10 +180,10 @@ class X52InfoDialog extends StatelessWidget {
                   'stick, which switches between its clock and stopwatch.',
                 ),
                 tr(
-                  'Right wheel: a click shows or hides the overlay. Turning it '
-                  'up makes the background of the overlay more opaque, down '
-                  'less, from 30 to 90 %; the display shows the new value for '
-                  '2 seconds.',
+                  'Right wheel: turning it up makes the background of the '
+                  'overlay more opaque, down less, from 30 to 100 %; the '
+                  'display shows the new value for 2 seconds. A click '
+                  'switches the debug view of the overlay on or off.',
                 ),
               ],
             ),

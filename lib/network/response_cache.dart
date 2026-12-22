@@ -112,6 +112,9 @@ Directory ednaCacheDirectory(final String name) {
   return Directory(join(cache, 'edna', name));
 }
 
+/// How much a cache holds: the answers or files, and their bytes.
+typedef CacheUsage = ({int entries, int bytes});
+
 /// What a remote API answered, kept between runs in SQLite.
 ///
 /// Every answer is stored under a key of the caller's choosing and believed for
@@ -260,16 +263,18 @@ class ResponseCache {
 
   /// Throws every stored answer away.
   ///
-  /// Called when the answers kept here are not to be used any longer. Nothing
-  /// is opened for this: a cache which was never used holds nothing of the
-  /// player.
-  Future<void> clear() async {
-    final db = _db;
+  /// Called when the answers kept here are not to be used any longer. A cache
+  /// which was not used in this run is left alone, unless [unused] asks for
+  /// what earlier runs kept as well.
+  Future<void> clear({final bool unused = false}) async {
+    final db = unused ? await _existing() : _db;
     if (db == null) {
       return;
     }
     try {
       await db.delete(table);
+      // Gives the space back to the disk, too.
+      await db.execute('VACUUM');
     } on Object catch (error) {
       debugPrint(
         'E.D.N.A. cache: the answers of the player could not be '
@@ -277,6 +282,27 @@ class ResponseCache {
       );
     }
   }
+
+  /// How much is kept, outdated answers and refusals included.
+  Future<CacheUsage> usage() async {
+    final db = await _existing();
+    if (db == null) return (entries: 0, bytes: 0);
+    final row = (await db.rawQuery(
+      'SELECT COUNT(*) AS entries, '
+      'TOTAL(LENGTH(CAST(cache_key AS BLOB)) + LENGTH(CAST(body AS BLOB))) '
+      'AS bytes FROM $table',
+    )).single;
+    return (
+      entries: row['entries']! as int,
+      bytes: (row['bytes']! as num).toInt(),
+    );
+  }
+
+  /// The database, `null` if there is none yet: none is made for this.
+  Future<Database?> _existing() async =>
+      _db != null || _opening != null || await file().exists()
+      ? await _database()
+      : null;
 
   /// Releases the file this cache is bound to, so that tests can point [file]
   /// at a directory of their own.

@@ -3,6 +3,8 @@ import 'package:edna/l10n/dates.dart'
     show TimeDisplay, formatDate, formatDateTime;
 import 'package:edna/host_environment.dart' show HostEnvironment;
 import 'package:edna/telemetry/telemetry.dart' show Telemetry;
+import 'package:edna/window/overlay_panel.dart'
+    show maxOverlayOpacity, minOverlayOpacity;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:edna/l10n/tr.dart';
@@ -249,6 +251,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         id: 'background-opacity',
                         title: tr('Background opacity'),
                         value: appearance.backgroundOpacity,
+                        min: minOverlayOpacity,
+                        max: maxOverlayOpacity,
                         onChanged: (value) => _settings
                             .previewOverlayAppearance(backgroundOpacity: value),
                       ),
@@ -2475,6 +2479,8 @@ class _SettingsPageState extends State<SettingsPage> {
     required final String title,
     required final int value,
     required final ValueChanged<int> onChanged,
+    final int min = 0,
+    final int max = 100,
   }) {
     return _SettingTile(
       title: title,
@@ -2486,8 +2492,9 @@ class _SettingsPageState extends State<SettingsPage> {
               label: title,
               child: Slider(
                 key: ValueKey('game-overlay-$id'),
-                max: 100,
-                divisions: 100,
+                min: min.toDouble(),
+                max: max.toDouble(),
+                divisions: max - min,
                 value: value.toDouble(),
                 semanticFormatterCallback: (value) => '${value.round()}%',
                 onChanged: (value) => onChanged(value.round()),

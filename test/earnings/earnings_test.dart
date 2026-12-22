@@ -288,6 +288,31 @@ void main() {
     );
   });
 
+  testWidgets('the expenses are part of the session, largest first', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(EarningsView(earnings: played().state)));
+    Finder row(EarningKind kind) => find.descendant(
+      of: find.byKey(const ValueKey('earnings-summary')),
+      matching: find.byKey(ValueKey('earnings-${kind.name}')),
+    );
+    double y(EarningKind kind) => tester.getTopLeft(row(kind)).dy;
+    for (final kind in EarningKind.values.where((k) => k.cost)) {
+      expect(row(kind), findsOneWidget, reason: 'a slice for ${kind.name}');
+    }
+    expect(y(EarningKind.rebuy), lessThan(y(EarningKind.repairs)));
+    // 20,000 of 115,900.
+    expect(
+      find.descendant(of: row(EarningKind.rebuy), matching: find.text('17%')),
+      findsOneWidget,
+    );
+
+    final earned = EarningsTracker()
+      ..apply(ev('RedeemVoucher', 1, {'Type': 'bounty', 'Amount': 1}));
+    await tester.pumpWidget(host(EarningsView(earnings: earned.state)));
+    expect(find.byKey(const ValueKey('earnings-costs')), findsNothing);
+  });
+
   testWidgets('an empty session says how to fill it', (tester) async {
     await tester.pumpWidget(
       host(const EarningsView(earnings: EarningsState())),

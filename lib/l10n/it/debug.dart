@@ -137,4 +137,25 @@ const Map<String, String> itDebug = {
   'The beginning of {n} bytes': 'L’inizio di {n} byte',
   'The beginning of {n} characters': 'L’inizio di {n} caratteri',
   'Apply': 'Applica',
+  'Caches': 'Cache',
+  'Size & clearing': 'Dimensione e svuotamento',
+  'What E.D.N.A. fetched and keeps on this device, so that it need not ask again. Once cleared, it is fetched anew when it is next needed. Your own data stays: the galaxy, bookmarks, met commanders, settings and logins. A pause a service asked for lasts until it is over.':
+      'Ciò che E.D.N.A. ha scaricato e conserva su questo dispositivo per non doverlo chiedere di nuovo. Una volta svuotato, viene scaricato di nuovo quando serve. I tuoi dati restano: la galassia, i segnalibri, i comandanti incontrati, le impostazioni e gli accessi. Una pausa chiesta da un servizio dura fino alla fine.',
+  'Internet data': 'Dati da Internet',
+  'News, commanders, stations, routes':
+      'Notizie, comandanti, stazioni, rotte',
+  'Systems, bodies, stations, markets':
+      'Sistemi, corpi celesti, stazioni, mercati',
+  'Answers about API keys and profiles':
+      'Risposte su chiavi API e profili',
+  'Answers of the Companion API': 'Risposte della Companion API',
+  'Images': 'Immagini',
+  'News pictures, logos, profile pictures':
+      'Immagini delle notizie, loghi, foto profilo',
+  'Total': 'Totale',
+  'Entries: {n}': 'Voci: {n}',
+  'Clear all caches': 'Svuota tutte le cache',
+  'Clear all caches?': 'Svuotare tutte le cache?',
+  'This deletes {size}. It is fetched anew when needed.':
+      '{size} verranno eliminati e scaricati di nuovo quando servono.',
 };

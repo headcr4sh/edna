@@ -70,3 +70,10 @@ String formatDecimal(final double value, {final int digits = 2}) {
   return '$sign${formatNumber(whole)}${_decimalComma ? ',' : '.'}'
       '$fraction';
 }
+
+/// An amount of data in KB, MB or GB, as large as it is worth: `1.5 MB`.
+String formatBytes(final int bytes) => bytes >= 1 << 30
+    ? '${formatDecimal(bytes / (1 << 30), digits: 1)} GB'
+    : bytes >= 1 << 20
+    ? '${formatDecimal(bytes / (1 << 20), digits: 1)} MB'
+    : '${formatNumber((bytes / 1024).ceil())} KB';

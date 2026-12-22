@@ -24,7 +24,11 @@ import 'package:edna/secrets/secrets.dart' show Secrets;
 import 'package:edna/frontier/frontier_oauth.dart'
     show frontierBuiltInClientId, frontierClientIdOf;
 import 'package:edna/window/overlay_panel.dart'
-    show OverlayAppearance, defaultOverlayAppearance;
+    show
+        OverlayAppearance,
+        defaultOverlayAppearance,
+        maxOverlayOpacity,
+        minOverlayOpacity;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart'
     show ChangeNotifier, Locale, ValueNotifier;
@@ -544,7 +548,7 @@ class EdnaAppSettings with ChangeNotifier {
       backgroundOpacity:
           (_preferences.getInt(_gameOverlayBackgroundOpacityKey) ??
                   defaultOverlayAppearance.backgroundOpacity)
-              .clamp(0, 100),
+              .clamp(minOverlayOpacity, maxOverlayOpacity),
     );
   }
 
@@ -561,7 +565,8 @@ class EdnaAppSettings with ChangeNotifier {
       verticalCurvature:
           verticalCurvature?.clamp(0, 100) ?? current.verticalCurvature,
       backgroundOpacity:
-          backgroundOpacity?.clamp(0, 100) ?? current.backgroundOpacity,
+          backgroundOpacity?.clamp(minOverlayOpacity, maxOverlayOpacity) ??
+          current.backgroundOpacity,
     );
   }
 
