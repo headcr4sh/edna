@@ -13,3 +13,6 @@ Future<List<ResSighting>> readResSightings() =>
 
 Listenable get resSightingChanges =>
     throw UnsupportedError('Only the server reads galaxy.db');
+
+Future<bool> editStation(int market, String? name) =>
+    throw UnsupportedError('Only the server edits galaxy.db');

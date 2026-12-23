@@ -22,6 +22,7 @@ import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/widgets/animated_order_column.dart';
 import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/foundation.dart' show listEquals;
@@ -240,7 +241,13 @@ class _SurveyViewState extends State<SurveyView> {
       reported,
     );
     final bioTargets = s.bioTargets;
-    final signals = s.systemSignals;
+    final stationNames = {
+      if (map != null)
+        for (final station in map.stations) station.name.toLowerCase(),
+    };
+    final signals = s.systemSignals
+        .where((signal) => !signal.listedInPanel(stationNames))
+        .toList();
     final systemKey = ValueKey(s.address ?? s.system);
     final awaitingHonk = !s.honked && !fssDone;
     final progress = awaitingHonk
@@ -265,6 +272,7 @@ class _SurveyViewState extends State<SurveyView> {
       ),
       status: widget.status,
       flightRoute: _stops,
+      carriers: s.systemSignals.where((signal) => signal.isCarrier).toList(),
       surveyBodies: s.bodies,
       showSurveyProgress: true,
       extraTool: OverlayPortal.overlayChildLayoutBuilder(
@@ -837,9 +845,7 @@ class _SystemSignals extends StatelessWidget {
                   switch (signal.kind) {
                     SystemSignalKind.station ||
                     SystemSignalKind.installation => Icons.apartment,
-                    SystemSignalKind.fleetCarrier ||
-                    SystemSignalKind.squadronCarrier ||
-                    SystemSignalKind.megaship => Icons.rocket_launch,
+                    SystemSignalKind.megaship => IcarusIcons.megaship,
                     SystemSignalKind.stellarPhenomena ||
                     SystemSignalKind.anomaly => Icons.auto_awesome,
                     _ => Icons.radar,

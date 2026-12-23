@@ -2,27 +2,21 @@ import 'dart:async';
 
 import 'package:async/async.dart' show StreamGroup;
 import 'package:edna/debug/app_log.dart' as app;
-import 'package:edna/exploration/exploration_tracker.dart'
-    show ExplorationState;
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart';
 import 'package:edna/galaxy_map/galaxy_stars.dart';
 import 'package:edna/galaxy_map/system_lookup.dart';
 import 'package:edna/galaxy_map/view/saved_view.dart';
-import 'package:edna/l10n/numbers.dart';
+import 'package:edna/galaxy_map/view/search.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show systemMapFocus;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/local_news_page.dart' show showLocalNews;
 import 'package:edna/status/session_storage.dart';
-import 'package:edna/status/telemetry_widgets.dart';
 import 'package:edna/system_map/body_details.dart' show BodyRequest;
-import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
-import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/widgets/edna_heading.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,6 +29,16 @@ class SystemMapPage extends StatefulWidget {
 }
 
 class _SystemMapPageState extends State<SystemMapPage> {
+  final _catalogue = GalaxyStars();
+  final _searchKey = GlobalKey();
+  int _selectionRequest = 0;
+
+  void _select(GalaxySystem? star) {
+    _selectionRequest++;
+    selectOnGalaxyMap(context, star);
+    setState(() => _request = null);
+  }
+
   /// The body to open, and the map it belongs to.
   ({String name, String? address, BodyRequest body})? _request;
 
@@ -63,21 +67,21 @@ class _SystemMapPageState extends State<SystemMapPage> {
   Future<void> _onFocus() async {
     final target = systemMapFocus.value;
     if (!mounted || target == null) return;
+    final request = ++_selectionRequest;
     systemMapFocus.value = null;
     final (:name, :address, :body) = target;
     final live = SessionStorage().systemMap;
     GalaxySystem? star;
     if (live == null || !_same(name, address, live.name, live.addressKey)) {
-      final stars = GalaxyStars();
       try {
         star = address == null
-            ? await stars.byName(name, unique: true)
-            : await stars.byAddress(address);
+            ? await _catalogue.byName(name, unique: true)
+            : await _catalogue.byAddress(address);
       } on Object catch (error, stack) {
         app.log('System unavailable', error: error, stackTrace: stack);
       }
       // A later request, or the player went elsewhere.
-      if (!mounted || systemMapFocus.value != null) return;
+      if (!mounted || request != _selectionRequest) return;
       if (star == null) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
@@ -118,6 +122,15 @@ class _SystemMapPageState extends State<SystemMapPage> {
           }
           final map = session.systemMap;
           final selected = selectedOtherSystem(context, map);
+          final search = SystemSearchBar(
+            key: _searchKey,
+            catalogue: _catalogue,
+            bookmarks: session.bookmarks,
+            onSelected: _select,
+            onCurrent: map == null || selected == null
+                ? null
+                : () => _select(null),
+          );
           if (selected != null) {
             return _SelectedSystem(
               key: ValueKey((
@@ -126,12 +139,14 @@ class _SystemMapPageState extends State<SystemMapPage> {
                 session.cmdr?.fid,
               )),
               system: selected,
+              search: search,
               bodyRequest: _bodyIn(selected.name, selected.addressKey),
             );
           }
           if (map == null) {
-            return Center(
-              child: Text(
+            return _waiting(
+              search,
+              Text(
                 tr(
                   'The system is not known yet.\nJump or log in to see it here.',
                 ),
@@ -141,8 +156,8 @@ class _SystemMapPageState extends State<SystemMapPage> {
           }
           return SystemMapView(
             map: map,
+            search: search,
             bodyRequest: _bodyIn(map.name, map.addressKey),
-            exploration: session.exploration,
             survey: session.survey,
             // Live data is stale while the game is not running.
             status: session.isGameRunning ? PlayerJournal().status : null,
@@ -157,15 +172,24 @@ class _SystemMapPageState extends State<SystemMapPage> {
   }
 }
 
+Widget _waiting(Widget search, Widget content) => Stack(
+  children: [
+    Center(child: content),
+    Positioned(top: 12, left: 12, right: 12, child: Center(child: search)),
+  ],
+);
+
 /// Keep one lookup across telemetry updates. Changing the selection or
 /// arriving at this system disposes the pending view and its result.
 class _SelectedSystem extends StatefulWidget {
   const _SelectedSystem({
     required super.key,
     required this.system,
+    required this.search,
     this.bodyRequest,
   });
   final GalaxySystem system;
+  final Widget search;
   final BodyRequest? bodyRequest;
 
   @override
@@ -261,24 +285,27 @@ class _SelectedSystemState extends State<_SelectedSystem> {
   @override
   Widget build(BuildContext context) {
     final map = _map;
-    if (map == null) return const EliteSpinner(size: 80);
+    if (map == null) {
+      return _waiting(widget.search, const EliteSpinner(size: 80));
+    }
     return SystemMapView(
       map: map,
       survey: _survey,
       catalogueOnly: true,
+      search: widget.search,
       bodyRequest: widget.bodyRequest,
     );
   }
 }
 
-/// A [SystemMap] with a compact summary over the upper left of the map.
+/// The selected system in schematic or Orrery mode.
 class SystemMapView extends StatelessWidget {
   const SystemMapView({
     super.key,
     required this.map,
     this.catalogueOnly = false,
+    this.search,
     this.status,
-    this.exploration = const ExplorationState(),
     this.survey = const SystemSurvey(),
     this.onNews,
     this.bodyRequest,
@@ -290,9 +317,6 @@ class SystemMapView extends StatelessWidget {
   /// Opens the local news of the system, `null` if there are none.
   final VoidCallback? onNews;
 
-  /// Unsold data and organic samples, shown in the header.
-  final ExplorationState exploration;
-
   /// Local journal observations for the body details.
   final SystemSurvey survey;
 
@@ -301,11 +325,11 @@ class SystemMapView extends StatelessWidget {
 
   final SystemMap map;
   final bool catalogueOnly;
+  final Widget? search;
 
   @override
   Widget build(final BuildContext context) {
     final live = catalogueOnly ? null : status;
-    final destination = live == null ? null : destinationText(live);
     final confirmed = <SurveyBody>[
       if (survey.matchesMap(map))
         for (final body in survey.bodies)
@@ -316,148 +340,20 @@ class SystemMapView extends StatelessWidget {
     return SystemBodiesPanel(
       map: map,
       status: live,
+      topCenter: search,
+      carriers: !catalogueOnly && survey.matchesMap(map)
+          ? survey.systemSignals.where((signal) => signal.isCarrier).toList()
+          : const [],
       surveyBodies: confirmed,
       bodyRequest: bodyRequest,
-      topLeft: DefaultTextStyle.merge(
-        style: const TextStyle(
-          color: EdnaTheme.textHighEmphasis,
-          fontSize: EdnaTheme.fontBody,
-          height: 1.3,
-          shadows: [Shadow(blurRadius: 4, color: Colors.black)],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 3,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: EdnaHeading(map.name, level: HeadingLevel.section),
-                ),
-                if (onNews case final open?)
-                  IconButton(
-                    key: const ValueKey('system-local-news'),
-                    tooltip: tr('Local News'),
-                    icon: const Icon(Icons.newspaper),
-                    color: EdnaTheme.orange,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: open,
-                  ),
-              ],
+      extraTool: onNews == null
+          ? null
+          : IconButton(
+              key: const ValueKey('system-local-news'),
+              tooltip: tr('Local News'),
+              icon: const Icon(Icons.newspaper),
+              onPressed: onNews,
             ),
-            if (destination case final target?)
-              Text(
-                tr('Destination: {name}', {'name': target}),
-                key: const ValueKey('system-map-destination'),
-              ),
-            Wrap(
-              spacing: 16,
-              runSpacing: 3,
-              children: [
-                Text(_summary(map)),
-                if (_worth(map) case final worth?)
-                  Text(
-                    tr('Worth about {credits} when scanned', {
-                      'credits': formatCredits(worth),
-                    }),
-                    key: const ValueKey('system-worth'),
-                    style: TextStyle(
-                      color: Color.lerp(EdnaTheme.orange, Colors.white, .5),
-                    ),
-                  ),
-              ],
-            ),
-            if (exploration.unsoldBodies > 0 || exploration.unsoldOrganisms > 0)
-              Text(
-                [
-                  if (exploration.unsoldBodies > 0)
-                    tr('Unsold: {bodies} bodies, estimated {credits}', {
-                      'bodies': exploration.unsoldBodies,
-                      'credits': formatCredits(exploration.unsoldScans),
-                    }),
-                  if (exploration.unsoldOrganisms > 0)
-                    tr('{count} organisms analysed', {
-                      'count': exploration.unsoldOrganisms,
-                    }),
-                ].join(' · '),
-                key: const ValueKey('exploration-unsold'),
-              ),
-            if (exploration.organic case final o?)
-              Text(
-                [
-                  '${o.genus}${o.species == null ? '' : ' · ${o.species}'}',
-                  tr('sample {n} of 3', {'n': o.samples}),
-                  if (o.minDistance != null)
-                    tr('{m} m between samples', {'m': o.minDistance}),
-                ].join(' · '),
-                key: const ValueKey('exploration-organic'),
-              ),
-            if (_edsmNote(map) case final note?)
-              Text(
-                note,
-                style: const TextStyle(
-                  color: EdnaTheme.textMediumEmphasis,
-                  fontSize: EdnaTheme.fontSmall,
-                ),
-              ),
-            if (map.knownBodies == 0 && !catalogueOnly)
-              Text(
-                tr(
-                  'No body of this system is known yet. Use the discovery '
-                  'scanner, or wait for EDSM.',
-                ),
-              ),
-          ],
-        ),
-      ),
     );
   }
-
-  /// What the scans of all known bodies are worth, `null` if nothing is.
-  static int? _worth(final SystemMap map) {
-    var sum = 0;
-    for (final b in map.bodies) {
-      sum += estimateScanValue(b) ?? 0;
-    }
-    return sum == 0 ? null : sum;
-  }
-
-  static String _summary(final SystemMap map) {
-    final known = map.knownBodies;
-    final total = map.bodyCount;
-    final scanned = map.bodies
-        .where((final b) => b.countsForDiscovery && b.scannedByPlayer)
-        .length;
-    return [
-      total == null
-          ? tr('{known} bodies known', {'known': known})
-          : tr('{known} of {total} bodies known', {
-              'known': known,
-              'total': total,
-            }),
-      if (scanned > 0) tr('{count} scanned by you', {'count': scanned}),
-      if (map.allBodiesFound) tr('all bodies found'),
-    ].join(' · ');
-  }
-
-  String? _edsmNote(final SystemMap map) => switch (map.edsm) {
-    EdsmStatus.unknown => tr('Asking EDSM…'),
-    EdsmStatus.ok when catalogueOnly =>
-      map.edsmBodies == 0
-          ? tr('EDSM has no body scans for this system yet.')
-          : tr('EDSM bodies loaded: {count}', {'count': map.edsmBodies}),
-    EdsmStatus.ok => null,
-    EdsmStatus.stale => tr(
-      'EDSM could not be reached, showing what it said before.',
-    ),
-    EdsmStatus.notKnown => tr('This system is not listed in EDSM.'),
-    EdsmStatus.unavailable when catalogueOnly => tr(
-      'Could not check whether EDSM lists this system.',
-    ),
-    EdsmStatus.unavailable => tr(
-      'EDSM could not be reached, showing only what you scanned.',
-    ),
-  };
 }

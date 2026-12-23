@@ -1028,32 +1028,21 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
               .firstOrNull;
     final remainingRoute = _remainingRoute(route);
     return Positioned(
-      right: 12,
-      top: 72,
+      left: 12,
+      bottom: 12,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: math.max(0, size.height - 84)),
-        child: SingleChildScrollView(
-          primary: false,
-          child: Column(
+        constraints: BoxConstraints(maxWidth: math.max(0, size.width - 24)),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Material(
                 color: controlsColor,
                 shape: const HudBorder(),
-                child: Column(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      tooltip: tr('Current Position'),
-                      icon: const Icon(Icons.my_location),
-                      isSelected: _camera.following,
-                      onPressed: widget.current == null
-                          ? null
-                          : () {
-                              _selectionRequest++;
-                              _follow(widget.current!);
-                            },
-                    ),
                     IconButton(
                       tooltip: tr('Zoom Out'),
                       icon: const Icon(Icons.zoom_out),
@@ -1102,11 +1091,11 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(width: 8),
               Material(
                 color: controlsColor,
                 shape: const HudBorder(),
-                child: Column(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
@@ -1185,23 +1174,13 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
         final route = _layers.enabled.contains(MapLayer.route)
             ? _displayedRoute
             : const NavRoute();
-        const panelRight = 68.0;
-        final panelWidth = math.min(
-          320.0,
-          math.max(1.0, size.width - panelRight - 12),
-        );
-        final panelLeft = size.width - panelRight - panelWidth;
-        // Keep the search centred until the open panel needs that space.
-        // Preserve the query even when the viewport only fits one control.
+        final panelWidth = math.min(320.0, math.max(1.0, size.width - 24));
         final panelOpen = _panel != null;
-        final hideSearch = panelOpen && panelLeft < 240;
-        final searchRight =
-            (panelOpen && !hideSearch ? panelLeft : size.width) - 12;
-        final searchWidth = (searchRight - 12).clamp(0.0, 360.0);
-        final searchLeft = math.min(
-          (size.width - searchWidth) / 2,
-          searchRight - searchWidth,
-        );
+        final hideSearch = panelOpen && size.height < 560;
+        final panelTop = hideSearch ? 12.0 : 72.0;
+        final searchWidth = (size.width - 24).clamp(0.0, SystemSearchBar.width);
+        final searchLeft = (size.width - searchWidth) / 2;
+        const toolbarWidth = 8 * kMinInteractiveDimension + 8;
         final marker = _layers.selectable[_selected?.addressKey];
         final departure = _layersOpen || marker?.isDestination == true
             ? _layers.carrierDeparture
@@ -1233,9 +1212,14 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
               : [
                   if (!hideSearch)
                     Rect.fromLTWH(searchLeft, 12, searchWidth, 48),
-                  Rect.fromLTWH(size.width - 60, 72, 48, 8 * 48 + 8),
+                  Rect.fromLTWH(12, size.height - 60, toolbarWidth, 48),
                   if (panelOpen)
-                    Rect.fromLTWH(panelLeft, 12, panelWidth, size.height - 24)
+                    Rect.fromLTWH(
+                      12,
+                      panelTop,
+                      panelWidth,
+                      math.max(0, size.height - panelTop - 68),
+                    )
                   else if (marker != null)
                     Rect.fromLTWH(12, 72, size.width < 420 ? 76 : 200, 48),
                 ],
@@ -1294,8 +1278,16 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                 child: Visibility(
                   visible: !hideSearch,
                   maintainState: true,
-                  child: GalaxySearch(
+                  child: SystemSearchBar(
                     catalogue: _catalogue,
+                    bookmarks: widget.bookmarks,
+                    following: _camera.following,
+                    onCurrent: widget.current == null
+                        ? null
+                        : () {
+                            _selectionRequest++;
+                            _follow(widget.current!);
+                          },
                     onSelected: (star) => _select(star, center: true),
                   ),
                 ),
@@ -1303,7 +1295,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
               if (regions?.regionAt(view.focus) case final region?)
                 Positioned(
                   right: 12,
-                  bottom: 12,
+                  bottom: size.width < toolbarWidth + 240 ? 68 : 12,
                   child: IgnorePointer(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
@@ -1326,19 +1318,13 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
               _viewToolbar(size, controlsColor, route),
               if (panelOpen)
                 Positioned(
-                  right: panelRight,
+                  left: 12,
                   width: panelWidth,
-                  top: 12,
-                  bottom: 12,
+                  top: panelTop,
+                  bottom: 68,
                   child: _panel == _MapPanel.options
                       ? GalaxyOptionsPanel(
-                          anchor: FractionalOffset(
-                            1,
-                            math.min(
-                              1.0,
-                              288 / math.max(1.0, size.height - 24),
-                            ),
-                          ),
+                          anchor: Alignment.bottomLeft,
                           options: _camera.options,
                           onChanged: (options) =>
                               _camera.applyOptions(options, size),
@@ -1347,14 +1333,7 @@ class _GalaxyMapViewState extends State<GalaxyMapView>
                           onClose: () => setState(() => _panel = null),
                         )
                       : GalaxyLayerPanel(
-                          // The layers button is the fifth control below the search bar.
-                          anchor: FractionalOffset(
-                            1,
-                            math.min(
-                              1.0,
-                              240 / math.max(1.0, size.height - 24),
-                            ),
-                          ),
+                          anchor: Alignment.bottomLeft,
                           layers: _layers,
                           current: widget.current,
                           selection: marker,

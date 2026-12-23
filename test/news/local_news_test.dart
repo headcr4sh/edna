@@ -147,41 +147,99 @@ void main() {
     expect(storage.localNews.isEmpty, isTrue);
   });
 
-  testWidgets('the page shows station, system, factions and history', (
+  testWidgets('local news grows with content and scrolls at 80% height', (
     tester,
   ) async {
-    final t = LocalNewsTracker();
-    for (final e in [...events('FSDJump'), events('Docked').last]) {
-      t.apply(e);
+    final session = SessionStorage();
+    final previous = session.localNews;
+    addTearDown(() => session.localNews = previous);
+    final tracker = LocalNewsTracker()
+      ..apply({'event': 'FSDJump', 'StarSystem': 'Sol'});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showLocalNews(context),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> open() async {
+      session.localNews = tracker.state;
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
     }
-    await tester.binding.setSurfaceSize(const Size(800, 2400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: LocalNewsView(state: t.state)),
-      ),
-    );
-    expect(find.byKey(const ValueKey('local-station')), findsOneWidget);
-    expect(find.text('OMEGA MINING OPERATION'), findsOneWidget);
-    expect(find.byKey(const ValueKey('faction-Workers Union')), findsOneWidget);
-    expect(find.text('76.2 %'), findsOneWidget);
-    expect(find.text('Wu Guinagi'), findsOneWidget);
-    TrLocale.language = 'de';
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: LocalNewsView(state: t.state)),
-      ),
-    );
-    expect(find.text('Kontrolliert von'), findsWidgets);
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: LocalNewsView(state: LocalNewsState())),
-      ),
-    );
+
+    final panel = find
+        .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+        .first;
+    await open();
+    expect(find.text('SOL'), findsOneWidget);
+    expect(tester.getSize(panel).height, lessThan(480));
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    for (final event in events('FSDJump')) {
+      tracker.apply(event);
+    }
+    await open();
+    expect(tester.getSize(panel).height, closeTo(480, 0.1));
     expect(
-      find.textContaining('Noch keine lokalen Nachrichten'),
-      findsOneWidget,
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .maxScrollExtent,
+      greaterThan(0),
     );
   });
+
+  testWidgets(
+    'local news shows current system, factions and station in order',
+    (tester) async {
+      final t = LocalNewsTracker();
+      for (final e in [...events('FSDJump'), events('Docked').last]) {
+        t.apply(e);
+      }
+      await tester.binding.setSurfaceSize(const Size(800, 2400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: LocalNewsView(state: t.state)),
+        ),
+      );
+      expect(find.byKey(const ValueKey('local-station')), findsOneWidget);
+      expect(find.text('OMEGA MINING OPERATION'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('faction-Workers Union')),
+        findsOneWidget,
+      );
+      expect(find.text('76.2 %'), findsOneWidget);
+      double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+      expect(top('local-system'), lessThan(top('local-factions')));
+      expect(top('local-factions'), lessThan(top('local-station')));
+      expect(find.text('Wu Guinagi'), findsNothing);
+      expect(find.text('Type'), findsNothing);
+      expect(find.byType(Chip), findsNothing);
+      expect(find.text('Investment'), findsWidgets);
+      TrLocale.language = 'de';
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: LocalNewsView(state: t.state)),
+        ),
+      );
+      expect(find.text('Kontrolliert von'), findsWidgets);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: LocalNewsView(state: LocalNewsState())),
+        ),
+      );
+      expect(
+        find.textContaining('Noch keine lokalen Nachrichten'),
+        findsOneWidget,
+      );
+    },
+  );
 }

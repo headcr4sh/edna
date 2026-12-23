@@ -802,7 +802,10 @@ enum DataKind {
   carrierRefreshStatus,
 
   /// A filtered page of the active commander's carrier journal history.
-  carrierHistory;
+  carrierHistory,
+
+  /// Change a local station name or remove the market from the catalogue.
+  editStation;
 
   /// Registration may require several rate-limited lookups before one write.
   Duration get requestTimeout => switch (this) {

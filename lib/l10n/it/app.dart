@@ -117,23 +117,10 @@ const Map<String, String> itApp = {
   'Permit': 'Permesso',
   'The system is not known yet.\nJump or log in to see it here.':
       'Il sistema non è ancora noto.\nSalta o accedi per vederlo qui.',
-  'No body of this system is known yet. Use the discovery scanner, or wait '
-          'for EDSM.':
-      'Nessun corpo celeste di questo sistema è ancora noto. Usa il Discovery '
-      'Scanner o attendi EDSM.',
-  '{known} bodies known': '{known} corpi celesti noti',
-  '{known} of {total} bodies known': '{known} di {total} corpi celesti noti',
-  '{count} scanned by you': '{count} scansionati da te',
-  'all bodies found': 'tutti i corpi celesti trovati',
-  'Asking EDSM…': 'Chiedo a EDSM…',
-  'EDSM could not be reached, showing what it said before.':
-      'EDSM non è raggiungibile, mostro ciò che aveva detto prima.',
   'This system is not listed in EDSM.':
       'Questo sistema non è presente in EDSM.',
   'Could not check whether EDSM lists this system.':
       'Impossibile verificare se questo sistema è presente in EDSM.',
-  'EDSM could not be reached, showing only what you scanned.':
-      'EDSM non è raggiungibile, mostro solo ciò che hai scansionato.',
   'Landable': 'Atterrabile',
   'Terraformable': 'Terraformabile',
   'Rings': 'Anelli',

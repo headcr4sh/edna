@@ -125,7 +125,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 12;
+  static const _schemaVersion = 13;
 
   final File Function() _file;
   final bool _startup;
@@ -141,6 +141,7 @@ class VisitedSystems {
   /// forgotten, and the import starts from the first journal. 0: unknown,
   /// nothing is read again.
   int importerVersion = 0;
+  final _stationTypes = <(int, String), String?>{};
 
   /// Counts the imports which kept Resource Extraction Sites, see
   /// [resSightings].
@@ -148,6 +149,15 @@ class VisitedSystems {
 
   /// System addresses with new local scan data, published after commit.
   Stream<Set<int>> get scanChanges => cellChanges.scans;
+
+  Future<bool> editStation(int market, String? name) async {
+    final db = await _database();
+    if (db == null) return false;
+    final address = await StationStore.edit(db, market, name);
+    if (address == null) return false;
+    cellChanges.publishScans({address});
+    return true;
+  }
 
   /// A consistent snapshot of local measurements and one commander's progress.
   Future<SystemScanRows> scans(final int address, final String? fid) async {
@@ -476,8 +486,10 @@ class VisitedSystems {
           report(0);
         }
         final sameSession = _continuesSession(previous, file);
+        if (!sameSession) _stationTypes.clear();
         final read = await _readJournal(
           file.file,
+          stationTypes: _stationTypes,
           fleets: fleets,
           carriers: carriers,
           marketReads: marketReads,
@@ -1461,10 +1473,13 @@ class VisitedSystems {
                 'ALTER TABLE journal_read ADD COLUMN station_drop TEXT',
               );
             }
-            if (from == 11) await db.execute('DROP TABLE station');
-            await StationStore.create(db);
-            // Rebuild every station from its market-bearing observations.
-            await db.delete('journal_read');
+            if (from < 12) {
+              if (from == 11) await db.execute('DROP TABLE station');
+              await StationStore.create(db);
+              // Rebuild every station from its market-bearing observations.
+              await db.delete('journal_read');
+            }
+            if (from < 13) await StationStore.createEdits(db);
           },
           onOpen: (db) async {
             if (rebuilt) {
@@ -1517,6 +1532,7 @@ class VisitedSystems {
       'fleet_carrier_frontier',
       'fleet_carrier',
       'res',
+      'station_edit',
       'station',
       'commander_organism',
       'body_organism',
@@ -1576,6 +1592,7 @@ class VisitedSystems {
     );
     await BodyStore.create(db);
     await StationStore.create(db);
+    await StationStore.createEdits(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);
@@ -1755,6 +1772,8 @@ final _journalEvents = _eventPattern({
 });
 final _journalLine = RegExp(
   '${_journalEvents.pattern}'
+  r'|"SignalType"[ \t]*:[ \t]*"(?:'
+  '${StationObservations.signalTypes.keys.join('|')})"'
   r'|"SignalName"[ \t]*:[ \t]*"\$MULTIPLAYER_SCENARIO(?:14|77|78|79)_TITLE;"',
 );
 
@@ -1839,13 +1858,14 @@ _readJournal(
   int? scanAddress,
   ResKind? resDrop,
   String? stationDrop,
+  Map<(int, String), String?>? stationTypes,
   int? until,
   int? knownEnd,
   void Function(int)? onBytes,
 }) async {
   final commanders = <String, String?>{?fid: null};
   final crew = JournalTelepresence(active: telepresence);
-  final stations = StationObservations(stationDrop);
+  final stations = StationObservations(stationDrop, stationTypes ?? {});
   final res = ResSightingTracker()..dropped = resDrop;
   final seen = <(int, ResKind, String), ResSighting>{};
   final systems = <int, _SystemObservation>{};
@@ -1876,6 +1896,7 @@ _readJournal(
         if (crew.active != wasRemote) {
           res.dropped = null;
           stations.clearDrop();
+          stationTypes?.clear();
         }
         // A RES belongs to the galaxy, not to whoever's ship saw it: unlike
         // travel and scans, it is kept in multicrew too. Each event names
@@ -1908,7 +1929,8 @@ _readJournal(
           updated.add(commander);
         }
         if (fleetOnly) return;
-        if (storedStationEvents.contains(event) ||
+        if (event == 'FSSSignalDiscovered' ||
+            storedStationEvents.contains(event) ||
             _arrivals.contains(event) ||
             event == 'StartJump' ||
             event == 'Commander' ||

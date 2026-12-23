@@ -1,6 +1,6 @@
 # Local exploration data in galaxy.db
 
-Schema version 12 stores Fleet Carrier data, the system catalogue, flight history, six scan and progress tables, Resource Extraction Sites and stations. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
+Schema version 13 stores Fleet Carrier data, the system catalogue, flight history, six scan and progress tables, Resource Extraction Sites and stations. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
 
 | Table | Contents |
 | --- | --- |
@@ -35,11 +35,13 @@ Version 11 adds the station catalogue and `journal_read.station_drop`. The upgra
 
 ## Stations
 
+Version 13 adds `station_edit` for local station corrections without resetting the journal cursor. A rename overrides the displayed name and a null name hides the station. Both survive journal replay until a newer observation of the same market arrives. Clients share the server's catalogue.
+
 Version 12 makes `market_id` the sole primary key of `station` and clears the journal cursor. The next startup replays the available journals.
 
 Docking events, docked locations and settlement approaches can identify a market directly. A `SupercruiseDestinationDrop` with a MarketID followed by a matching `SupercruiseExit` at a star or planet can also identify an orbital installation. An exit at a station body alone could be a mobile megaship. It can supply a body ID to a confirmed market. Construction depots are temporary.
 
-A rename updates the same market even if two facilities exchange names. When a market changes systems, the latest location wins. Body IDs and coordinates belong to the previous system and cannot follow the market. Exploration shows FSS station and installation contacts for the current visit only. Their names and signal types never update the catalogue.
+A rename updates the same market even if two facilities exchange names. When a market changes systems, the latest location wins. Body IDs and coordinates belong to the previous system and cannot follow the market. Exploration shows FSS station and installation contacts for the current visit only. An FSS signal cannot create or rename a station. During a visit, a signal with the same system address and name can supply the type of a confirmed market when the journal omits it or reports `SurfaceStation`. These signals are held only in memory and discarded on departure.
 
 ## Reading every journal again
 

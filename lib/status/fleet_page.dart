@@ -6,6 +6,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/navigation.dart' show showSystemOnGalaxyMap;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/widgets/edna_panel.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
@@ -124,11 +125,9 @@ class _Ships extends StatelessWidget {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: Icon(
-              ship.current
-                  ? Icons.rocket_launch
-                  : ship.travelling(now)
+              !ship.current && ship.travelling(now)
                   ? Icons.local_shipping
-                  : Icons.rocket_outlined,
+                  : IcarusIcons.ship,
               color: ship.current ? EdnaTheme.ok : null,
             ),
             title: Text(

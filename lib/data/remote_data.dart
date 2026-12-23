@@ -65,6 +65,7 @@ Duration dataTtl(
   DataKind.ravenRegister ||
   DataKind.logs ||
   DataKind.galaxyStars ||
+  DataKind.editStation ||
   DataKind.systemScans => Duration.zero,
 };
 
@@ -123,6 +124,7 @@ class RemoteData {
     // A previous request may belong to another active commander or have
     // started before a new scan was committed.
     if (kind == DataKind.systemScans ||
+        kind == DataKind.editStation ||
         kind == DataKind.deleteScreenshot ||
         kind == DataKind.describeScreenshot ||
         kind == DataKind.carrierRefresh ||

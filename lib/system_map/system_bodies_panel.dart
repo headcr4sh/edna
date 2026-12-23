@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/system_map/body_details.dart';
@@ -23,9 +24,11 @@ class SystemBodiesPanel extends StatefulWidget {
     required this.map,
     this.status,
     this.flightRoute = const [],
+    this.carriers = const [],
     this.surveyBodies = const [],
     this.showSurveyProgress = false,
     this.bodyRequest,
+    this.topCenter,
     this.topLeft,
     this.topRight,
     this.topRightNotice,
@@ -43,9 +46,11 @@ class SystemBodiesPanel extends StatefulWidget {
   final SystemMap map;
   final Status? status;
   final List<SystemBody> flightRoute;
+  final List<SurveySystemSignal> carriers;
   final Iterable<SurveyBody> surveyBodies;
   final bool showSurveyProgress;
   final BodyRequest? bodyRequest;
+  final Widget? topCenter;
   final Widget? topLeft;
   final Widget? topRight;
 
@@ -138,6 +143,8 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
             },
           ),
         ),
+        if (widget.topCenter case final center?)
+          LayoutId(id: _Slot.topCenter, child: center),
         if (widget.topLeft case final left?)
           LayoutId(
             id: _Slot.topLeft,
@@ -193,13 +200,14 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: layout(details)),
-                if (map.stations.isNotEmpty)
+                if (map.stations.isNotEmpty || widget.carriers.isNotEmpty)
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: constraints.maxWidth * .38,
                     ),
                     child: InstallationsPanel(
                       key: ValueKey(map.addressKey ?? map.name),
+                      carriers: widget.carriers,
                       stations: map.stations,
                       selected: selected,
                       onSelected: selectStation,
@@ -216,6 +224,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
 
 enum _Slot {
   map,
+  topCenter,
   topLeft,
   topRight,
   topRightNotice,
@@ -375,7 +384,17 @@ class _OverlayLayout extends RenderBox
         ? math.min(size.height * .49, math.max(0.0, listRoom - minListHeight))
         : size.height * .49;
     var top = 0.0, rightTop = margin;
-    if (hasChild(_Slot.topLeft) ||
+    if (hasChild(_Slot.topCenter)) {
+      final bar = layoutChild(
+        _Slot.topCenter,
+        BoxConstraints(maxWidth: width, maxHeight: topLimit),
+      );
+      positionChild(
+        _Slot.topCenter,
+        Offset((size.width - bar.width) / 2, margin),
+      );
+      top = margin + bar.height;
+    } else if (hasChild(_Slot.topLeft) ||
         hasChild(_Slot.topRight) ||
         hasChild(_Slot.topRightNotice)) {
       final limit = math.min(

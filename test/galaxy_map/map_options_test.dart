@@ -120,8 +120,8 @@ void main() {
         isTrue,
       );
       expect(
-        tester.getRect(find.byType(GalaxyOptionsPanel)).right,
-        lessThan(tester.getRect(find.byTooltip('Map options')).left),
+        tester.getRect(find.byType(GalaxyOptionsPanel)).bottom,
+        lessThan(tester.getRect(find.byTooltip('Map options')).top),
       );
       final initialQueries = queries.length;
       final scale = find.byKey(const ValueKey(MapOption.starScale));

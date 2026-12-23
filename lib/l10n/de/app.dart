@@ -120,22 +120,10 @@ const Map<String, String> deApp = {
   'Permit': 'Genehmigung',
   'The system is not known yet.\nJump or log in to see it here.':
       'Das System ist noch nicht bekannt.\nSpringe oder melde dich an, um es hier zu sehen.',
-  'No body of this system is known yet. Use the discovery scanner, or wait for EDSM.':
-      'Noch kein Himmelskörper dieses Systems bekannt. Verwende den Erkundungsscanner oder warte auf EDSM.',
-  '{known} bodies known': '{known} Himmelskörper bekannt',
-  '{known} of {total} bodies known':
-      '{known} von {total} Himmelskörpern bekannt',
-  '{count} scanned by you': '{count} von dir gescannt',
-  'all bodies found': 'alle Himmelskörper gefunden',
-  'Asking EDSM…': 'Frage EDSM ab…',
-  'EDSM could not be reached, showing what it said before.':
-      'EDSM ist nicht erreichbar, es wird gezeigt, was zuvor gemeldet wurde.',
   'This system is not listed in EDSM.':
       'Dieses System ist nicht bei EDSM gelistet.',
   'Could not check whether EDSM lists this system.':
       'Es konnte nicht geprüft werden, ob dieses System bei EDSM gelistet ist.',
-  'EDSM could not be reached, showing only what you scanned.':
-      'EDSM ist nicht erreichbar, es wird nur gezeigt, was du gescannt hast.',
   'Landable': 'Landbar',
   'Terraformable': 'Terraformbar',
   'Rings': 'Ringe',

@@ -202,3 +202,6 @@ List<List<Object?>> _nearest(
     db.execute('COMMIT');
   }
 }
+
+Future<bool> editStation(int market, String? name) =>
+    VisitedSystems.instance.editStation(market, name);

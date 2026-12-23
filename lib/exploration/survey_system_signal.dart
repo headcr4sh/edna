@@ -30,12 +30,44 @@ final class SurveySystemSignal {
 
   final SystemSignalKind kind;
 
+  bool get isCarrier =>
+      kind == SystemSignalKind.fleetCarrier ||
+      kind == SystemSignalKind.squadronCarrier;
+
+  bool listedInPanel(Set<String> stationNames) =>
+      isCarrier ||
+      ((kind == SystemSignalKind.station ||
+              kind == SystemSignalKind.installation) &&
+          (stationNames.contains(id.toLowerCase()) ||
+              (name != null && stationNames.contains(name!.toLowerCase()))));
+
   /// The journal's display name, if different from the category itself.
   final String? name;
 
   String get label => tr(kind.label);
 
   static final _callsign = RegExp(r'(?:^|\s)([A-Z0-9]{3}-[A-Z0-9]{3})$');
+
+  static final _squadronId = RegExp(r'\s*\|\s*([A-Z0-9]{4})$');
+  static final _initial = RegExp(r'(^|[\s\p{Ps}\-])(\p{L})', unicode: true);
+
+  /// Split the journal label for display without changing signal identity.
+  ({String name, String? callsign}) get carrierLabel {
+    final squadron = kind == SystemSignalKind.squadronCarrier;
+    final pattern = squadron ? _squadronId : _callsign;
+    final label = (name ?? id).trim();
+    final suffix = pattern.firstMatch(label);
+    final raw = label.substring(0, suffix?.start).trimRight();
+    return (
+      name: raw.toLowerCase().replaceAllMapped(
+        _initial,
+        (match) => match[0]!.toUpperCase(),
+      ),
+      callsign: (suffix ?? (squadron ? null : _callsign.firstMatch(id)))?.group(
+        1,
+      ),
+    );
+  }
 
   /// Only some of the signals counted by the FSS are useful destinations.
   static SurveySystemSignal? _destination(

@@ -1,5 +1,10 @@
 import 'dart:convert';
 
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/exploration/survey_system_signal.dart';
+import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/network/protocol.dart';
+import 'package:edna/status/system_map_page.dart';
 import 'package:edna/system_map/installations_panel.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/station_glyph.dart';
@@ -40,10 +45,15 @@ final _stations = [
   }),
 ];
 
-Widget _panel({List<SystemStation>? stations, bool star = true}) => MaterialApp(
+Widget _panel({
+  List<SystemStation>? stations,
+  List<SurveySystemSignal> carriers = const [],
+  bool star = true,
+}) => MaterialApp(
   theme: EdnaTheme.darkTheme,
   home: Scaffold(
     body: SystemBodiesPanel(
+      carriers: carriers,
       map: SystemMap(
         name: 'Test',
         bodies: star ? const [_star] : const [],
@@ -141,6 +151,203 @@ void main() {
       );
     },
   );
+
+  testWidgets('the system map only lists carriers from the current visit', (
+    tester,
+  ) async {
+    Future<void> show(int address, {bool catalogue = false}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SystemMapView(
+              map: SystemMap(
+                name: 'Test',
+                address: address,
+                bodies: const [_star],
+              ),
+              survey: const SystemSurvey(
+                system: 'Test',
+                address: 42,
+                systemSignals: [
+                  SurveySystemSignal(
+                    id: 'ABC-123',
+                    kind: SystemSignalKind.fleetCarrier,
+                  ),
+                ],
+              ),
+              catalogueOnly: catalogue,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(42);
+    expect(find.text('ABC-123'), findsOneWidget);
+    await show(43);
+    expect(find.byType(InstallationsPanel), findsNothing);
+    await show(42, catalogue: true);
+    expect(find.byType(InstallationsPanel), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('station edits prefill the name and require explicit deletion', (
+    tester,
+  ) async {
+    final data = RemoteData.instance;
+    final previous = data.remote;
+    addTearDown(() => data.remote = previous);
+    final edits = <Map<String, Object?>>[];
+    data.remote = (kind, params) async {
+      expect(kind, DataKind.editStation);
+      edits.add(params);
+      return true;
+    };
+    await tester.pumpWidget(_panel());
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).hitTestable());
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Base');
+    await tap('Rename');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Base',
+    );
+    expect(tester.widget<TextField>(find.byType(TextField)).maxLength, isNull);
+    final longName = 'New base ' * 20;
+    await tester.enterText(find.byType(TextField), ' $longName');
+    await tester.pumpAndSettle();
+    await tap('Save');
+    expect(find.byType(AlertDialog), findsNothing);
+    await tap('Delete');
+    await tap('Cancel');
+    expect(edits, [
+      {'marketId': 4, 'name': longName.trim()},
+    ]);
+    await tap('Delete');
+    await tap('Delete');
+    expect(edits.last, {'marketId': 4, 'delete': true});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('squadron tags require a pipe in the displayed name', () {
+    for (final (label, expected) in [
+      ('EDEN', 'Eden'),
+      ('CODEX OF EDEN', 'Codex Of Eden'),
+    ]) {
+      final signal = SurveySystemSignal(
+        id: 'CODEX OF EDEN | SKSA',
+        kind: SystemSignalKind.squadronCarrier,
+        name: label,
+      );
+      expect(signal.carrierLabel, (name: expected, callsign: null));
+    }
+  });
+
+  testWidgets(
+    'carrier callsigns follow title-cased names in smaller grey text',
+    (tester) async {
+      final tracker = SurveySignalTracker();
+      for (final (kind, label) in [
+        ('FleetCarrier', 'THE BLODDY MARRY XZJ-4XZ'),
+        ('SquadronCarrier', 'CODEX OF EDEN SERAPHIM | SKSA'),
+      ]) {
+        tracker.discover({'SignalType': kind, 'SignalName': label});
+      }
+      await tester.pumpWidget(_panel(carriers: tracker.destinations.toList()));
+      await tester.pumpAndSettle();
+      for (final (name, id) in [
+        ('The Bloddy Marry', 'XZJ-4XZ'),
+        ('Codex Of Eden Seraphim', 'SKSA'),
+      ]) {
+        final title = tester.widget<Text>(find.text('$name $id'));
+        final line = title.textSpan! as TextSpan;
+        final suffix = line.children!.last as TextSpan;
+        expect(line.text, name);
+        expect(suffix.text, id);
+        expect(suffix.style!.color, EdnaTheme.textMediumEmphasis);
+        expect(suffix.style!.fontSize, title.style!.fontSize! * .7);
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('carrier categories follow stations in one scrolling list', (
+    tester,
+  ) async {
+    Future<void> show(int ports, int carriers) async {
+      await tester.pumpWidget(
+        _panel(
+          stations: [
+            for (var i = 1; i <= ports; i++)
+              _station(i, 'Port $i', {'station_type': 'Orbis'}),
+          ],
+          carriers: [
+            for (var i = 1; i <= carriers; i++)
+              SurveySystemSignal(
+                id: 'Carrier $i',
+                kind: i == 1
+                    ? SystemSignalKind.squadronCarrier
+                    : SystemSignalKind.fleetCarrier,
+              ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(0, 2);
+    expect(find.byIcon(IcarusIcons.fleetCarrierLg), findsOneWidget);
+    expect(find.byIcon(IcarusIcons.fleetCarrier), findsOneWidget);
+    await show(1, 2);
+    void checkColumns() {
+      final port = find.descendant(
+        of: find.byType(InstallationsPanel),
+        matching: find.text('Port 1'),
+      );
+      final x = tester.getTopLeft(port).dx;
+      final center = tester.getCenter(find.byType(StationGlyph)).dx;
+      for (final (label, icon) in [
+        ('Carrier 1', IcarusIcons.fleetCarrierLg),
+        ('Carrier 2', IcarusIcons.fleetCarrier),
+      ]) {
+        expect(tester.getTopLeft(find.text(label)).dx, x);
+        expect(tester.getCenter(find.byIcon(icon)).dx, center);
+      }
+    }
+
+    checkColumns();
+    await tester.tap(find.text('Port 1'));
+    await tester.pumpAndSettle();
+    checkColumns();
+    await show(30, 30);
+    expect(find.text('INSTALLATIONS'), findsNothing);
+    expect(find.text('CARRIERS'), findsNothing);
+    final squadron = tester.getTopLeft(find.text('SQUADRON CARRIERS')).dy;
+    expect(squadron, greaterThan(tester.getTopLeft(find.text('Port 9')).dy));
+    expect(
+      squadron,
+      lessThan(tester.getTopLeft(find.text('FLEET CARRIERS')).dy),
+    );
+    final scrolls = find.descendant(
+      of: find.byType(InstallationsPanel),
+      matching: find.byType(Scrollable),
+    );
+    final positions = tester
+        .stateList<ScrollableState>(scrolls)
+        .map((s) => s.position)
+        .toList();
+    expect(positions.length, 1);
+    expect(positions.every((p) => p.maxScrollExtent > 0), isTrue);
+    await tester.drag(scrolls.last, const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(positions.last.pixels, greaterThan(0));
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('a full height list occupies its own column in both map modes', (
     tester,

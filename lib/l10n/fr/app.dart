@@ -122,21 +122,9 @@ const Map<String, String> frApp = {
   'The system is not known yet.\nJump or log in to see it here.':
       'Le système n’est pas encore connu.\nSautez ou connectez-vous pour le '
       'voir ici.',
-  'No body of this system is known yet. Use the discovery scanner, or wait for EDSM.':
-      'Aucun corps de ce système n’est encore connu. Utilisez le scanner de '
-      'découverte, ou attendez EDSM.',
-  '{known} bodies known': '{known} corps connus',
-  '{known} of {total} bodies known': '{known} corps connus sur {total}',
-  '{count} scanned by you': '{count} scannés par vous',
-  'all bodies found': 'tous les corps trouvés',
-  'Asking EDSM…': 'Interrogation d’EDSM…',
-  'EDSM could not be reached, showing what it said before.':
-      'EDSM est injoignable, affichage de ce qu’il a indiqué auparavant.',
   'This system is not listed in EDSM.': 'Ce système ne figure pas dans EDSM.',
   'Could not check whether EDSM lists this system.':
       'Impossible de vérifier si ce système figure dans EDSM.',
-  'EDSM could not be reached, showing only what you scanned.':
-      'EDSM est injoignable, affichage de vos seuls scans.',
   'Landable': 'Atterrissable',
   'Terraformable': 'Terraformable',
   'Rings': 'Anneaux',

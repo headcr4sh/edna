@@ -16,6 +16,7 @@ import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_orbits.dart';
+import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent;
@@ -532,12 +533,13 @@ void main() {
         greaterThan(tester.getTopRight(mapping).dx),
       );
       expect(tester.getBottomLeft(box).dy, tester.getBottomLeft(mapping).dy);
+      expect(find.text('Exploration One ABC-123'), findsOneWidget);
       expect(
-        find.text(
-          'Exploration One ABC-123 · Fleet Carrier',
-          findRichText: true,
+        find.descendant(
+          of: box,
+          matching: find.textContaining('ABC-123', findRichText: true),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.text('Gagarin Gate · Station', findRichText: true),
@@ -553,6 +555,34 @@ void main() {
         find.text('Jahn Relay · Installation', findRichText: true),
         findsOneWidget,
       );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SurveyView(
+            survey: survey,
+            systemMap: SystemMap(
+              name: _sys,
+              bodies: const [],
+              stations: [
+                SystemStation.fromJson({
+                  'market_id': 1,
+                  'name': 'GAGARIN GATE',
+                }),
+                SystemStation.fromJson({'market_id': 2, 'name': 'Jahn Relay'}),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text('Gagarin Gate · Station', findRichText: true),
+        findsNothing,
+      );
+      expect(
+        find.text('Jahn Relay · Installation', findRichText: true),
+        findsNothing,
+      );
+      expect(find.text('Jahn Relay'), findsOneWidget);
+      expect(find.text('Guardian Beacon', findRichText: true), findsOneWidget);
       tracker.apply(ev('FSDJump', {'StarSystem': 'Next', 'SystemAddress': 7}));
       expect(
         tracker.survey.systemSignals.where((s) => s.id == 'Jahn Relay'),

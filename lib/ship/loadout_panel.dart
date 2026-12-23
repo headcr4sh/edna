@@ -10,6 +10,7 @@ import 'package:edna/ship/ship_hull.dart' show hullEstimateHint;
 import 'package:edna/ship/ship_model.dart';
 import 'package:edna/ship/slef.dart';
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/theme/icarus_icons.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -26,7 +27,7 @@ class LoadoutPanel extends StatelessWidget {
     if (ship == null) {
       return EdnaTheme.buildPanel(
         children: [
-          EdnaTheme.buildHeader(tr('Ship & Loadout'), Icons.rocket_launch),
+          EdnaTheme.buildHeader(tr('Ship & Loadout'), IcarusIcons.ship),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(tr('NO SHIP DATA RECEIVED YET.')),
@@ -55,7 +56,7 @@ class LoadoutPanel extends StatelessWidget {
       children: [
         EdnaTheme.buildPanel(
           children: [
-            EdnaTheme.buildHeader(tr('Ship & Loadout'), Icons.rocket_launch),
+            EdnaTheme.buildHeader(tr('Ship & Loadout'), IcarusIcons.ship),
             _fact(tr('Ship'), shipTypeName(ship.ship)),
             if (title.isNotEmpty) _fact(tr('Name'), title),
             if (ship.hullHealth != null)

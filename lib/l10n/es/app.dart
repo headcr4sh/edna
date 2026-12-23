@@ -124,22 +124,9 @@ const Map<String, String> esApp = {
   'Permit': 'Permiso',
   'The system is not known yet.\nJump or log in to see it here.':
       'Aún no se conoce el sistema.\nSalta o inicia sesión para verlo aquí.',
-  'No body of this system is known yet. Use the discovery scanner, '
-          'or wait for EDSM.':
-      'Aún no se conoce ningún cuerpo de este sistema. Usa el escáner de '
-      'descubrimiento o espera a EDSM.',
-  '{known} bodies known': '{known} cuerpos conocidos',
-  '{known} of {total} bodies known': '{known} de {total} cuerpos conocidos',
-  '{count} scanned by you': '{count} escaneados por ti',
-  'all bodies found': 'todos los cuerpos encontrados',
-  'Asking EDSM…': 'Consultando a EDSM…',
-  'EDSM could not be reached, showing what it said before.':
-      'No se pudo contactar con EDSM; se muestra lo que dijo antes.',
   'This system is not listed in EDSM.': 'Este sistema no figura en EDSM.',
   'Could not check whether EDSM lists this system.':
       'No se pudo comprobar si este sistema figura en EDSM.',
-  'EDSM could not be reached, showing only what you scanned.':
-      'No se pudo contactar con EDSM; se muestra solo lo que has escaneado.',
   'Landable': 'Aterrizable',
   'Terraformable': 'Terraformable',
   'Rings': 'Anillos',

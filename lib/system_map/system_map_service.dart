@@ -147,6 +147,10 @@ class SystemMapService {
       if (rows.bodies.isEmpty &&
           rows.progress.isEmpty &&
           rows.stations.isEmpty) {
+        if (_stored != null) {
+          _stored = null;
+          _publish();
+        }
         return;
       }
       _stored = _session!.surveyTracker.restore(name, address, rows);

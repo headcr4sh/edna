@@ -619,7 +619,7 @@ void main() {
     );
     final button = find.byTooltip('Map layers');
     final toolbar = tester.getCenter(button);
-    expect(toolbar.dx, tester.getCenter(find.byTooltip('Zoom In')).dx);
+    expect(toolbar.dy, tester.getCenter(find.byTooltip('Zoom In')).dy);
     await tester.tap(button);
     await tester.pump();
     final carrierIcon = find.byWidgetPredicate(
@@ -627,9 +627,9 @@ void main() {
     );
     expect(tester.getSize(carrierIcon), const Size.square(19));
     final panel = tester.getRect(find.byType(GalaxyLayerPanel));
-    expect(panel.right, lessThan(toolbar.dx));
+    expect(panel.bottom, lessThan(toolbar.dy));
     expect(panel.top, lessThan(24));
-    expect(panel.bottom, greaterThan(516));
+    expect(panel.bottom, greaterThan(460));
     expect(find.byType(TextField), findsNothing);
     final checkboxes = find.byType(HudToggle);
     final column = tester.getCenter(checkboxes.first).dx;

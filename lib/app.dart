@@ -906,17 +906,22 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
           location: _location,
           // Nothing of what the server tells can be shown without
           // it: say why the pages are empty.
-          header: _followsServer && !_serverReachable
-              ? EdnaDrawerHeader(
-                  notice: tr('No connection to the server'),
-                  noticeDetail: describeServerLink(),
-                )
-              : const EdnaDrawerHeader(),
+          header: ClipRect(
+            child: CheckedModeBanner(
+              child: _followsServer && !_serverReachable
+                  ? EdnaDrawerHeader(
+                      notice: tr('No connection to the server'),
+                      noticeDetail: describeServerLink(),
+                    )
+                  : const EdnaDrawerHeader(),
+            ),
+          ),
           onSection: (section) => currentPage = _sectionMemory.pageFor(section),
         ),
       ),
     );
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: title,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

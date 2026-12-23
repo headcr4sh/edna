@@ -1,8 +1,6 @@
 import 'package:edna/exploration/exploration_tracker.dart';
-import 'package:edna/status/system_map_page.dart';
 import 'package:edna/system_map/body_value.dart';
 import 'package:edna/system_map/system_body.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> ev(final String n, [final Map<String, dynamic>? m]) => {
@@ -123,30 +121,5 @@ void main() {
       ExplorationState.tryFromJson(t.state.toJson()).toJson(),
       t.state.toJson(),
     );
-  });
-
-  testWidgets('system map shows worth, unsold data and organic progress', (
-    tester,
-  ) async {
-    final t = ExplorationTracker();
-    t.apply(ev('Location', {'StarSystem': 'Sol'}));
-    t.apply(scan(3, 'Earth-like world'));
-    t.apply(
-      ev('ScanOrganic', {'ScanType': 'Log', 'Genus_Localised': 'Bacterium'}),
-    );
-    final body = SystemBody.fromScan(scan(3, 'Earth-like world'))!;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SystemMapView(
-            map: SystemMap(name: 'Sol', bodies: [body]),
-            exploration: t.state,
-          ),
-        ),
-      ),
-    );
-    expect(find.byKey(const ValueKey('system-worth')), findsOneWidget);
-    expect(find.byKey(const ValueKey('exploration-unsold')), findsOneWidget);
-    expect(find.textContaining('500 m'), findsOneWidget);
   });
 }

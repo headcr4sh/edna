@@ -840,7 +840,12 @@ void main() {
     await show();
     expect(find.byKey(const ValueKey('system-local-news')), findsNothing);
     await show(onNews: () => opened++);
-    await tester.tap(find.byKey(const ValueKey('system-local-news')));
+    final news = find.byKey(const ValueKey('system-local-news'));
+    expect(
+      tester.getCenter(news).dy,
+      tester.getCenter(find.byTooltip('Fit system')).dy,
+    );
+    await tester.tap(news);
     expect(opened, 1);
     await _tapBody(tester, find.byType(BodyGlyph));
     expect(find.byKey(const ValueKey('body-bookmark')), findsOneWidget);
@@ -861,7 +866,7 @@ void main() {
       ),
     );
     await show([last]);
-    expect(find.text('1 of 2 bodies known'), findsOneWidget);
+    expect(find.text('1 of 2 bodies known'), findsNothing);
     expect(find.byIcon(Icons.question_mark), findsOneWidget);
     expect(
       tester.getCenter(find.byIcon(Icons.question_mark)).dy,
@@ -871,7 +876,7 @@ void main() {
     expect(find.bySemanticsLabel(RegExp(prediction)), findsOneWidget);
     expect(find.byTooltip(prediction), findsNothing);
     await show([first, last]);
-    expect(find.text('2 of 2 bodies known'), findsOneWidget);
+    expect(find.text('2 of 2 bodies known'), findsNothing);
     expect(find.byIcon(Icons.question_mark), findsNothing);
     expect(find.text('1'), findsOneWidget);
     await show([
@@ -1600,8 +1605,8 @@ void main() {
       ),
     );
     expect(
-      find.text('2 of 32 bodies known · 2 scanned by you'),
-      findsOneWidget,
+      tester.widget<SystemBodiesPanel>(find.byType(SystemBodiesPanel)).topLeft,
+      isNull,
     );
     expect(
       tester.widget<SystemOrbits>(find.byType(SystemOrbits)).showSurveyProgress,

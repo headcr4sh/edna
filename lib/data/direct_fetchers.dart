@@ -34,7 +34,7 @@ import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/system_map/system_body.dart' show EdsmStatus, SystemMap;
 import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
     if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
-    show readGalaxyStars, readSystemScans;
+    show editStation, readGalaxyStars, readSystemScans;
 import 'package:edna/inara/inara_commander.dart' show fetchInaraCommander;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
@@ -253,6 +253,7 @@ class DirectFetchers {
       DataKind.describeScreenshot => 'photos',
       DataKind.logs => 'the log',
       DataKind.galaxyStars ||
+      DataKind.editStation ||
       DataKind.systemScans ||
       DataKind.carrierHistory => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
@@ -432,6 +433,19 @@ class DirectFetchers {
         throw UnsupportedError('The log is not fetched from the internet.');
       case DataKind.galaxyStars:
         return readGalaxyStars(params);
+      case DataKind.editStation:
+        final market = params['marketId'];
+        if (market is! int || market <= 0) {
+          throw ArgumentError('Invalid market');
+        }
+        if (params['delete'] == true) return editStation(market, null);
+        final replacement = (params['name'] as String?)?.trim();
+        if (replacement == null ||
+            replacement.isEmpty ||
+            replacement.contains(RegExp(r'[\x00-\x1f]'))) {
+          throw ArgumentError('Invalid station name');
+        }
+        return editStation(market, replacement);
       case DataKind.systemScans:
         final name = (params['name'] as String?)?.trim();
         final address = parseSystemAddress(params['address']);

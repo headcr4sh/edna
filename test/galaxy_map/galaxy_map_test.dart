@@ -35,6 +35,7 @@ import 'package:edna/player_journal/player_journal.dart'
 import 'package:edna/status/galaxy_map_page.dart';
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/status/system_map_page.dart';
+import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/system_map/orrery_view.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
@@ -230,6 +231,10 @@ void main() {
   testWidgets('System Map opens the system and body asked for', (tester) async {
     final session = SessionStorage()..clear();
     addTearDown(session.clear);
+    session.bookmarks = const [
+      Bookmark(id: '1', systemAddress: '2', comment: 'Home'),
+    ];
+    addTearDown(() => session.bookmarks = const []);
     const earth = SystemBody(id: 3, name: 'Earth', kind: BodyKind.planet);
     const next = SystemBody(id: 1, name: 'Next 1', kind: BodyKind.planet);
     const here = SystemMap(name: 'Sol', address: 1, bodies: [earth]);
@@ -246,7 +251,7 @@ void main() {
         bodies: [next],
       ).toJson(),
       _ =>
-        '$params'.contains('99')
+        '$params'.contains('99') || params['prefix'] == 'oMe'
             ? []
             : [
                 ['2', 'Next', 4, 0, 0, null],
@@ -293,6 +298,28 @@ void main() {
     expect(map(), same(here));
     expect(open, findsNothing);
     expect(systemMapFocus.value, isNull);
+    final current = find.byTooltip('Current system');
+    expect(
+      tester.getCenter(current).dx,
+      lessThan(tester.getRect(find.byType(GalaxySearch)).left),
+    );
+    bool currentEnabled() =>
+        tester
+            .widget<SystemSearchBar>(find.byType(SystemSearchBar))
+            .onCurrent !=
+        null;
+    expect(currentEnabled(), isFalse);
+    await tester.enterText(find.byType(TextField), 'oMe');
+    await tester.pump(const Duration(milliseconds: 170));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next (Home)'));
+    await tester.pumpAndSettle();
+    expect(map().address, 2);
+    expect(currentEnabled(), isTrue);
+    await tester.tap(current);
+    await tester.pumpAndSettle();
+    expect(currentEnabled(), isFalse);
+    expect(map(), same(here));
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -404,7 +431,12 @@ void main() {
     expect(requests, 0);
     await show(galaxy: false);
     await tester.pump();
+    expect(title('SYSTEM MAP'), findsOneWidget);
     expect(title('NEXT'), findsOneWidget);
+    expect(
+      tester.getCenter(title('NEXT')).dy,
+      greaterThan(tester.getCenter(title('SYSTEM MAP')).dy),
+    );
     expect(map().address, 2);
     expect(session.systemMap, same(here));
     // Same name, different address. Telemetry must not start a second request.
@@ -641,7 +673,7 @@ void main() {
       expect(camera().pose.focus, top.focus);
       expect(camera().distance, 24);
       expect(camera().elevation, 0.64);
-      await tester.tap(find.byTooltip('Current Position'));
+      await tester.tap(find.byTooltip('Current system'));
       await finishAnimation();
       expect(camera().focus, systemFocus(newPosition.position));
       expect(camera().following, isTrue);
@@ -730,12 +762,16 @@ void main() {
       expect(_annotations(tester).selectionMarker, marker);
       expect(_annotations(tester).playerMarker, isNull);
       expect(camera().following, isFalse);
+      Color? currentColor() =>
+          tester.widget<Icon>(find.byIcon(Icons.my_location)).color;
+      expect(currentColor(), EdnaTheme.orange);
       expect(camera().pose, before);
 
-      await tester.tap(find.byTooltip('Current Position'));
+      await tester.tap(find.byTooltip('Current system'));
       await finishAnimation();
       expect(camera().following, isTrue);
       expect(camera().focus, systemFocus(arrival.position));
+      expect(currentColor(), Colors.white);
       await tester.tap(find.byTooltip('Zoom In'));
       await finishAnimation();
       camera().rotate(0.5, 0.1);
@@ -755,6 +791,8 @@ void main() {
       expect(camera().following, isTrue);
       camera().move(12, 0, 0);
       final manual = camera().pose;
+      await tester.pump();
+      expect(currentColor(), EdnaTheme.orange);
       expect(camera().following, isFalse);
       await show(next);
       await finishAnimation();
@@ -1032,8 +1070,8 @@ void main() {
     final copyButton = find.widgetWithIcon(IconButton, Icons.copy);
     expect(tester.widget<IconButton>(copyButton).onPressed, isNull);
     expect(
-      tester.getCenter(copyButton).dy,
-      greaterThan(tester.getCenter(find.byTooltip('Add Bookmark')).dy),
+      tester.getCenter(copyButton).dx,
+      greaterThan(tester.getCenter(find.byTooltip('Add Bookmark')).dx),
     );
     await tester.tap(find.byTooltip('Zoom Out'));
     await tester.pump();
@@ -1490,7 +1528,7 @@ void _hyperspace() {
       2,
     );
 
-    await tester.tap(find.byTooltip('Current Position'));
+    await tester.tap(find.byTooltip('Current system'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     final orbit = camera(tester);
@@ -1550,7 +1588,7 @@ void _hyperspace() {
       );
       await tester.pump();
       expect(_annotations(tester).jump!.progress, .5);
-      await tester.tap(find.byTooltip('Current Position'));
+      await tester.tap(find.byTooltip('Current system'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       final orbit = camera(tester);
@@ -1616,7 +1654,7 @@ void _hyperspace() {
     await show(tester, catalogue, jump: leg, now: () => now);
     await tester.pump();
     expect(line(), findsNothing);
-    await tester.tap(find.byTooltip('Current Position'));
+    await tester.tap(find.byTooltip('Current system'));
     await tester.pump();
     now = start.add(const Duration(seconds: 4));
     NavRouteService.instance.publish(route);

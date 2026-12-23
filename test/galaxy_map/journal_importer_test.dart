@@ -104,6 +104,96 @@ void main() {
     ''');
   }
 
+  test('only matching signals from the same visit resolve SurfaceStation', () async {
+    String signal(String name, int address) => _line(
+      '10:00:02Z',
+      'FSSSignalDiscovered',
+      ',"SystemAddress":$address,"SignalName":"$name",'
+          '"SignalType":"StationDodec","IsStation":true',
+    );
+    String location(String time, String name, int market) => _line(
+      time,
+      'Location',
+      ',"StarSystem":"Kuang","SystemAddress":$_kuang,"Docked":true,'
+          '"StationName":"$name","MarketID":$market,"StationType":"SurfaceStation"',
+    );
+
+    log(first).writeAsStringSync(
+      _commander('10:00:00Z') +
+          signal('Aurelian Grand', _kuang) +
+          signal('Unconfirmed', _kuang) +
+          signal('Elsewhere', _other) +
+          location('10:00:02Z', 'Aurelian Grand', 42) +
+          location('10:00:02Z', 'Elsewhere', 43) +
+          _line('10:00:03Z', 'StartJump', ',"JumpType":"Hyperspace"') +
+          location('10:00:03Z', 'Unconfirmed', 44) +
+          location('10:00:04Z', 'Renamed', 42),
+    );
+    for (var pass = 0; pass < 2; pass++) {
+      await visited.importJournals(journal);
+      final stations = (await visited.scans(_kuang, null)).stations;
+      expect({for (final s in stations) s.name: s.resolvedType}, {
+        'Renamed': 'Dodec',
+        'Elsewhere': null,
+        'Unconfirmed': null,
+      });
+      visited.importerVersion++;
+    }
+  });
+
+  test(
+    'v12 preserves the cursor and later observations supersede station edits',
+    () async {
+      final file = log(first)
+        ..writeAsStringSync(
+          _commander('10:00:00Z') +
+              _jump('10:00:01Z') +
+              _line(
+                '10:00:02Z',
+                'Docked',
+                ',"StationName":"Port","MarketID":42,"StationType":"Orbis"',
+              ),
+        );
+      await visited.importJournals(journal);
+      await visited.close();
+      final db = await raw();
+      try {
+        await db.execute('DROP TABLE station_edit');
+        await db.setVersion(12);
+      } finally {
+        await db.close();
+      }
+      await visited.openPath();
+      expect(await readBy(), isNotNull);
+      final changed = visited.scanChanges.first;
+      expect(await visited.editStation(42, 'New name'), isTrue);
+      expect(await changed, {_kuang});
+      visited.importerVersion++;
+      await visited.importJournals(journal);
+      expect(
+        (await visited.scans(_kuang, null)).stations.single.name,
+        'New name',
+      );
+      expect(await visited.editStation(42, null), isTrue);
+      visited.importerVersion++;
+      await visited.importJournals(journal);
+      expect((await visited.scans(_kuang, null)).stations, isEmpty);
+      file.writeAsStringSync(
+        _line(
+          '10:00:05Z',
+          'Docked',
+          ',"StationName":"Reopened","MarketID":42,"StationType":"Orbis"',
+        ).replaceFirst('2026-', '2099-'),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      expect(
+        (await visited.scans(_kuang, null)).stations.single.name,
+        'Reopened',
+      );
+    },
+  );
+
   test(
     'the v11 upgrade rebuilds stations by market ID from the journal',
     () async {
@@ -536,6 +626,7 @@ void main() {
       final site = (await visited.scans(_kuang, null)).stations.single;
       expect(site.parentId, 2);
       expect(site.marketId, 24);
+      expect(site.resolvedType, 'Installation');
       expect(site.firstSeen, DateTime.utc(2026, 12, 1, 10, 0, 6));
       expect(site.parentSource, 'SupercruiseExit');
     },
@@ -689,9 +780,9 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 3 of the importer', () async {
+  test('the app is version 4 of the importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 3);
+    expect(await loadJournalImporterVersion(), 4);
   });
 
   group('migrations', () {
@@ -734,7 +825,7 @@ void main() {
     });
 
     test(
-      'v12 resets the v10 cursor and imports earlier stations once at startup',
+      'v13 resets the v10 cursor and imports earlier stations once at startup',
       () async {
         TestWidgetsFlutterBinding.ensureInitialized();
         final original = visitedSystemsFile;
@@ -773,7 +864,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 12);
+          expect(await upgraded.getVersion(), 13);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -848,7 +939,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 12},
+            {'user_version': 13},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -912,7 +1003,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          12,
+          13,
         );
       } finally {
         await upgraded.close();

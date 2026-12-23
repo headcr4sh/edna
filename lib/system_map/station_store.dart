@@ -9,7 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 /// A drop doesn't carry a system or a body. The next exit can supply both,
 /// even when a live import committed its cursor between the two events.
 final class StationObservations {
-  StationObservations(String? pending) {
+  StationObservations(String? pending, this._types) {
     if (pending != null) {
       final drop = jsonDecode(pending) as Map<String, dynamic>;
       if (drop['market'] case final int id when id > 0) _drop = drop;
@@ -21,6 +21,20 @@ final class StationObservations {
   void clearDrop() => _drop = null;
   final _byMarket = <int, List<Map<String, Object?>>>{};
   final _confirmed = <(int, int)>{};
+
+  // FSS supplies the shape on arrival, often minutes before a drop supplies
+  // the market ID. Only use names within the same visit, never as identity.
+  static const signalTypes = {
+    'StationDodec': 'Dodec',
+    'StationCoriolis': 'Coriolis',
+    'StationONeilOrbis': 'Orbis',
+    'StationONeilCylinder': 'Orbis',
+    'StationBernalSphere': 'StationBernalSphere',
+    'StationAsteroid': 'AsteroidBase',
+    'Outpost': 'Outpost',
+    'Installation': 'Installation',
+  };
+  final Map<(int, String), String?> _types;
 
   static final _carrier = RegExp(
     r'(?:^|\s)[A-Z0-9]{3}-[A-Z0-9]{3}$|\|\s*[A-Z0-9]{4}$',
@@ -58,6 +72,30 @@ final class StationObservations {
     final address = event['SystemAddress'] == null
         ? current
         : parseSystemAddress(event['SystemAddress']);
+    if (kind == 'Commander' ||
+        kind == 'StartJump' && event['JumpType'] == 'Hyperspace') {
+      _types.clear();
+    } else if (kind == 'FSDJump' ||
+        kind == 'CarrierJump' ||
+        kind == 'Location') {
+      // The game can emit the destination signals before the arrival.
+      _types.removeWhere((key, _) => key.$1 != address);
+    }
+    if (kind == 'FSSSignalDiscovered') {
+      final name = _name(event['SignalName']);
+      final type = signalTypes[event['SignalType']];
+      if (address != null &&
+          event['SystemAddress'] != null &&
+          name != null &&
+          type != null) {
+        _types.update(
+          (address, name),
+          (old) => old == type ? type : null,
+          ifAbsent: () => type,
+        );
+      }
+      return;
+    }
     final market = event['MarketID'];
     int? marketId = market is int && market > 0 ? market : null;
     final type = event['StationType'];
@@ -142,7 +180,12 @@ final class StationObservations {
       'name': name,
       'market_id': marketId,
       if (kind == 'ApproachSettlement') 'surface': 1,
-      'station_type': type,
+      'station_type':
+          (type == null || type == 'SurfaceStation') &&
+              kind != 'ApproachSettlement' &&
+              event['Latitude'] == null
+          ? _types[(address, name)] ?? type
+          : type,
       'station_body_id': ownBody,
       'parent_body_id': parent,
       if (parent != null) ...{
@@ -208,6 +251,32 @@ abstract final class StationStore {
       'CREATE INDEX station_name ON station(system_address, name)',
     );
   }
+
+  // Keep local corrections across journal replay. A NULL name hides the
+  // market until the next, strictly newer, confirmed observation.
+  static Future<void> createEdits(Database db) => db.execute(
+    'CREATE TABLE IF NOT EXISTS station_edit ('
+    'market_id INTEGER PRIMARY KEY, edited_at INTEGER NOT NULL, name TEXT)',
+  );
+
+  static Future<int?> edit(
+    Database db,
+    int market,
+    String? name,
+  ) => db.transaction((txn) async {
+    final rows = await txn.rawQuery(
+      'SELECT system_address FROM station WHERE market_id=?',
+      [market],
+    );
+    if (rows.isEmpty) return null;
+    await txn.execute(
+      'INSERT OR REPLACE INTO station_edit (market_id, edited_at, name) '
+      'SELECT market_id, MAX(unixepoch(), COALESCE(unixepoch(last_seen), 0)), ? '
+      'FROM station WHERE market_id=?',
+      [name, market],
+    );
+    return rows.single['system_address'] as int;
+  });
 
   // One read per distinct market in a file. Fold observations in journal
   // order before writing, also when the live writer batches its statements.
@@ -293,7 +362,12 @@ abstract final class StationStore {
       }) {
         continue;
       }
-      if (key == 'first_seen') {
+      if (key == 'station_type' &&
+          target[key] != null &&
+          (value == 'SurfaceStation' || target[key] == 'SurfaceStation')) {
+        // A generic observation neither replaces nor blocks a specific type.
+        if (value != 'SurfaceStation') target[key] = value;
+      } else if (key == 'first_seen') {
         if (target[key] == null ||
             (value as String).compareTo(target[key] as String) < 0) {
           target[key] = value;
@@ -311,17 +385,25 @@ abstract final class StationStore {
     int address,
   ) async {
     final rows = await db.rawQuery(
-      'SELECT * FROM station WHERE system_address=? ORDER BY name,market_id',
+      'SELECT s.*, e.name AS edited_name FROM station s '
+      'LEFT JOIN station_edit e ON e.market_id=s.market_id '
+      'AND e.edited_at >= COALESCE(unixepoch(s.last_seen), 0) '
+      'WHERE s.system_address=? AND (e.market_id IS NULL OR e.name IS NOT NULL) '
+      'ORDER BY COALESCE(e.name,s.name) COLLATE NOCASE,s.market_id',
       [address],
     );
     return [
       for (final row in rows)
         SystemStation.fromJson({
           for (final entry in row.entries)
-            if (entry.value != null && entry.key != 'system_address')
-              entry.key: entry.key == 'services' || entry.key == 'economies'
-                  ? jsonDecode(entry.value as String)
-                  : entry.value,
+            if (entry.value != null &&
+                entry.key != 'system_address' &&
+                entry.key != 'edited_name')
+              entry.key: switch (entry.key) {
+                'services' || 'economies' => jsonDecode(entry.value as String),
+                'name' => row['edited_name'] ?? entry.value,
+                _ => entry.value,
+              },
         }),
     ];
   }

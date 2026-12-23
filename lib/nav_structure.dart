@@ -15,8 +15,8 @@ enum NavSection {
   cmdr,
   vehicle,
   carrier,
-  activities,
   colonies,
+  activities,
   nav,
   comms,
   camera,
@@ -144,7 +144,7 @@ IconData vehicleSectionIcon(final PlayerLocation location) =>
     switch (location) {
       PlayerLocation.onFoot => Icons.directions_walk,
       PlayerLocation.srv => Icons.directions_car,
-      PlayerLocation.ship || PlayerLocation.unknown => Icons.rocket_launch,
+      PlayerLocation.ship || PlayerLocation.unknown => IcarusIcons.ship,
     };
 
 /// The label of the controls entry of the bottom navigation bar.

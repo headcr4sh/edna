@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:edna/data/remote_data.dart';
+import 'package:edna/network/protocol.dart';
 import 'package:edna/exploration/bio_signal_details.dart';
 import 'package:edna/l10n/dates.dart';
 import 'package:edna/galaxy_map/bookmarks.dart' show BookmarkKind;
@@ -1058,7 +1060,90 @@ List<Widget> _stationFacts(
           (tr('Last seen'), formatDateTime(time)),
       ],
     ),
+    const SizedBox(height: 12),
+    Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(
+        spacing: 8,
+        children: [
+          TextButton.icon(
+            onPressed: () => _editStation(context, s, delete: false),
+            icon: const Icon(Icons.edit),
+            label: Text(tr('Rename')),
+          ),
+          TextButton.icon(
+            onPressed: () => _editStation(context, s, delete: true),
+            style: TextButton.styleFrom(foregroundColor: EdnaTheme.danger),
+            icon: const Icon(Icons.delete_outline),
+            label: Text(tr('Delete')),
+          ),
+        ],
+      ),
+    ),
   ];
+}
+
+Future<void> _editStation(
+  BuildContext context,
+  SystemStation station, {
+  required bool delete,
+}) async {
+  var name = station.name;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) {
+        final valid = delete || (name.isNotEmpty && name != station.name);
+        void submit() {
+          if (valid) Navigator.pop(context, true);
+        }
+
+        return AlertDialog(
+          title: Text(delete ? tr('Delete station') : tr('Rename station')),
+          content: delete
+              ? Text(
+                  tr('Remove {station} from the station catalogue?', {
+                    'station': station.name,
+                  }),
+                )
+              : TextFormField(
+                  initialValue: station.name,
+                  autofocus: true,
+                  onChanged: (value) => update(() => name = value.trim()),
+                  onFieldSubmitted: (_) => submit(),
+                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(tr('Cancel')),
+            ),
+            FilledButton(
+              onPressed: valid ? submit : null,
+              style: delete
+                  ? FilledButton.styleFrom(backgroundColor: EdnaTheme.danger)
+                  : null,
+              child: Text(delete ? tr('Delete') : tr('Save')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (confirmed != true) return;
+  try {
+    final changed = await RemoteData.instance.get(DataKind.editStation, {
+      'marketId': station.marketId,
+      if (delete) 'delete': true else 'name': name,
+    });
+    if (changed == true) return;
+  } on Object {
+    // The server might no longer be reachable.
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(tr('Could not update the station catalogue.'))),
+    );
+  }
 }
 
 List<(String, String)> _physicalFacts(

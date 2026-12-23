@@ -29,7 +29,7 @@ import 'package:material_ui/material_ui.dart';
 /// What the app bar says for the page [page]: the system, the carrier, ...
 /// whatever fits the page and is known. Empty if nothing fits. Never the
 /// commander: players know who they are.
-String appBarText(final String page, {String? selectedSystem}) {
+String appBarText(final String page) {
   final session = SessionStorage();
   final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
   final parts = switch (page) {
@@ -60,7 +60,7 @@ String appBarText(final String page, {String? selectedSystem}) {
       if (session.fleet.ships.isNotEmpty)
         tr('{n} ships', {'n': '${session.fleet.ships.length}'}),
     ],
-    'system_map' => [?(selectedSystem ?? session.systemMap?.name ?? system)],
+    'system_map' => [tr('System Map')],
     'route' => [
       if (session.navRoute.destination case final d?) d.system,
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
@@ -128,7 +128,15 @@ String? pageTitle(final String page) => switch (page) {
 
 /// What the app bar says below [appBarText], in small letters: on the galaxy
 /// map how many systems of the sector of the player were visited.
-String appBarSubtext(final String page) {
+String appBarSubtext(final String page, {String? selectedSystem}) {
+  if (page == 'system_map') {
+    final session = SessionStorage();
+    return selectedSystem ??
+        session.systemMap?.name ??
+        session.fsdJump?.starsystem ??
+        session.location?.starsystem ??
+        '';
+  }
   if (page == 'galnet_news') {
     final days = daysSinceLastArticle.value;
     if (days == null) return '';
@@ -236,14 +244,14 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
         galaxySelections,
       ]),
       builder: (final context, _) {
-        final text = appBarText(
+        final text = appBarText(widget.page);
+        if (text.isEmpty) return const SizedBox.shrink();
+        final sub = appBarSubtext(
           widget.page,
           selectedSystem: widget.page == 'system_map'
               ? selectedOtherSystem(context, SessionStorage().systemMap)?.name
               : null,
         );
-        if (text.isEmpty) return const SizedBox.shrink();
-        final sub = appBarSubtext(widget.page);
         return Row(
           children: [
             const HudVerticalRule(),
