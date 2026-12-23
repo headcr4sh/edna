@@ -31,9 +31,9 @@ import 'package:edna/status/cargo_page.dart' show CargoPage;
 import 'package:edna/status/chat_page.dart' show ChatPage;
 import 'package:edna/status/emergency_page.dart' show EmergencyPage;
 import 'package:edna/status/galaxy_map_page.dart' show GalaxyMapPage;
+import 'package:edna/status/system_map_page.dart' show SystemMapPage;
 import 'package:edna/status/missions_page.dart' show MissionsPage;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
-import 'package:edna/status/survey_page.dart' show SurveyPage;
 import 'package:edna/system_map/system_body.dart' show EdsmStatus;
 import 'package:edna/system_map/system_map_service.dart' show SystemMapService;
 import 'package:edna/theme/edna_theme.dart' show EdnaTheme;
@@ -86,7 +86,7 @@ final Map<String, Widget Function()> _pages = {
       ),
     ),
   ),
-  'survey': () => const SurveyPage(),
+  'system_map': () => const SystemMapPage(),
   'galaxy_map': () => const GalaxyMapPage(),
   // The logos come from the groups' websites, which the test does not ask:
   // the page as it is without them, not as if the websites were down.
@@ -325,6 +325,7 @@ void main() {
     mockPreferences(<String, Object>{
       'app.mode': 'server',
       'app.theme': 'dark',
+      'navigation.activity': 'exploration',
     });
     await EdnaAppSettings().initialize();
   });
@@ -379,7 +380,7 @@ void main() {
         await expectLater(
           find.byType(MaterialApp),
           matchesGoldenFile(
-            '../../website/screenshots/${device.name}/$page.png',
+            '../../website/screenshots/${device.name}/${page == 'system_map' ? 'survey' : page}.png',
           ),
         );
         await tester.pumpWidget(const SizedBox.shrink());

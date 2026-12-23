@@ -33,7 +33,7 @@ class SystemBodiesPanel extends StatefulWidget {
     this.topRight,
     this.topRightNotice,
     this.notice,
-    this.extraTool,
+    this.extraTools = const [],
     this.bottomLeft,
     this.aboveBottomRight,
     this.bottomRight,
@@ -60,8 +60,8 @@ class SystemBodiesPanel extends StatefulWidget {
   /// Temporary information just above the toolbar, outside the camera fit.
   final Widget? notice;
 
-  /// A toolbar action available in both views, even before the first scan.
-  final Widget? extraTool;
+  /// Toolbar actions available in both views, even before the first scan.
+  final List<Widget> extraTools;
   final Widget? bottomLeft;
   final Widget? aboveBottomRight;
   final Widget? bottomRight;
@@ -106,7 +106,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
     final map = widget.map;
     final markers = BodyMarkers.forMap(map, widget.status);
     final hasBodies = map.knownBodies > 0;
-    final toolbar = hasBodies || widget.extraTool != null
+    final toolbar = hasBodies || widget.extraTools.isNotEmpty
         ? SystemToolbar.clearance
         : 0.0;
     Widget layout(Widget details) => _Overlays(
@@ -132,7 +132,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 orrery: _orrery && hasBodies,
                 focusRequest: _focus,
                 onModeChanged: _switchMode,
-                extraTool: widget.extraTool,
+                extraTools: widget.extraTools,
                 padding: padding.copyWith(
                   top: area.header + padding.top,
                   bottom: area.controls.bottom + padding.bottom,
@@ -384,6 +384,7 @@ class _OverlayLayout extends RenderBox
         ? math.min(size.height * .49, math.max(0.0, listRoom - minListHeight))
         : size.height * .49;
     var top = 0.0, rightTop = margin;
+    var sideSpace = 0.0;
     if (hasChild(_Slot.topCenter)) {
       final bar = layoutChild(
         _Slot.topCenter,
@@ -394,31 +395,42 @@ class _OverlayLayout extends RenderBox
         Offset((size.width - bar.width) / 2, margin),
       );
       top = margin + bar.height;
-    } else if (hasChild(_Slot.topLeft) ||
+      final side = (width - bar.width) / 2 - gap;
+      if (side >= 280) sideSpace = side;
+      rightTop = top + gap;
+    }
+    if (hasChild(_Slot.topLeft) ||
         hasChild(_Slot.topRight) ||
         hasChild(_Slot.topRightNotice)) {
-      final limit = math.min(
-        size.height * .34,
-        math.max(0.0, topLimit - margin),
-      );
+      // Share the top row on wide displays. On narrower maps keep the
+      // search above the two survey panels.
+      final y = sideSpace > 0 || top == 0 ? margin : top + gap;
+      final limit = math.min(size.height * .34, math.max(0.0, topLimit - y));
       final summary = layoutPanel(
         _Slot.topLeft,
-        hasChild(_Slot.topRight) ? math.max(0, (width - gap) * .55) : width,
+        sideSpace > 0
+            ? sideSpace
+            : hasChild(_Slot.topRight)
+            ? math.max(0, (width - gap) * .55)
+            : width,
         limit,
+        y: y,
       );
-      final rightWidth = summary.isEmpty
+      final rightWidth = sideSpace > 0
+          ? sideSpace
+          : summary.isEmpty
           ? width
           : math.max(0.0, width - gap - summary.width);
-      final values = layoutPanel(_Slot.topRight, rightWidth, limit);
-      top = margin + math.max(summary.height, values.height);
-      final noticeY = margin + values.height + (values.isEmpty ? 0 : 4);
+      final values = layoutPanel(_Slot.topRight, rightWidth, limit, y: y);
+      top = math.max(top, y + math.max(summary.height, values.height));
+      final noticeY = y + values.height + (values.isEmpty ? 0 : 4);
       final notice = layoutPanel(
         _Slot.topRightNotice,
         rightWidth,
         size.height,
         y: noticeY,
       );
-      rightTop = noticeY + notice.height + gap;
+      rightTop = math.max(rightTop, noticeY + notice.height + gap);
       if (summary.width + listWidth > width) {
         rightTop = math.max(rightTop, top + gap);
       }

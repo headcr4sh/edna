@@ -11,11 +11,10 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/player_journal/player_journal.dart'
-    show PlayerJournal, Status;
+import 'package:edna/navigation.dart' show pageRequest;
+import 'package:edna/pilot_activity.dart';
+import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/edsm_body_status.dart';
-import 'package:edna/status/frameshift_view.dart';
-import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_options_panel.dart';
 import 'package:edna/status/survey_tags.dart';
 import 'package:edna/system_map/body_details.dart';
@@ -28,53 +27,45 @@ import 'package:edna/widgets/edna_heading.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
-/// The exploration helper: what to do next in the current system - honk,
-/// find the bodies, map the valuable ones, sample the organisms - and how
-/// far each step got. See `SurveyTracker`.
+/// Temporary entry point for pilots who still open Activities → Exploration.
 class SurveyPage extends StatelessWidget {
   const SurveyPage({super.key});
 
   @override
-  Widget build(final BuildContext context) {
-    final session = SessionStorage();
-    final journal = PlayerJournal();
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ListenableBuilder(
-        listenable: Listenable.merge([session, journal]),
-        builder: (final context, _) {
-          if (session.hyperspaceJump case final leg?
-              when session.isGameRunning && !session.isLoading) {
-            final ship = session.ship;
-            return FrameshiftView(
-              key: ValueKey((leg.startedAt, leg.destination)),
-              leg: leg,
-              exploration: session.jumpExploration,
-              status: journal.status,
-              ship: ship,
-              fuelCapacity: ship?.fuelMain ?? session.cmdr?.ship?.fuelCapacity,
-              hasFuelScoop:
-                  ship?.modules.any(
-                    (module) =>
-                        module.item.toLowerCase().contains('int_fuelscoop_') &&
-                        module.on != false &&
-                        (module.health ?? 1) > 0,
-                  ) ??
-                  false,
-            );
-          }
-          return SurveyView(
-            survey: session.survey,
-            status: journal.status,
-            systemMap: session.systemMap,
-            bodyPrediction: session.bodyPrediction,
-          );
-        },
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 20,
+          children: [
+            Text(
+              tr(
+                'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.',
+              ),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+            FilledButton(
+              onPressed: () {
+                EdnaAppSettings().pilotActivity = PilotActivity.exploration;
+                pageRequest.value = 'system_map';
+              },
+              child: Text(
+                tr('Switch to Exploration activity and open system map'),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
 
+/// Shared system map with optional exploration controls and survey panels.
 class SurveyView extends StatefulWidget {
   const SurveyView({
     super.key,
@@ -82,12 +73,22 @@ class SurveyView extends StatefulWidget {
     this.status,
     this.systemMap,
     this.bodyPrediction,
+    this.search,
+    this.bodyRequest,
+    this.onNews,
+    this.live = true,
+    this.exploration = true,
   });
 
   final SystemSurvey survey;
   final Status? status;
   final SystemMap? systemMap;
   final HonkPrediction? bodyPrediction;
+  final Widget? search;
+  final BodyRequest? bodyRequest;
+  final VoidCallback? onNews;
+  final bool live;
+  final bool exploration;
 
   @override
   State<SurveyView> createState() => _SurveyViewState();
@@ -160,6 +161,36 @@ class _SurveyViewState extends State<SurveyView> {
   }
 
   Widget _bodies(BuildContext context, SystemSurvey survey, SystemMap? map) {
+    final news = widget.onNews == null
+        ? null
+        : IconButton(
+            key: const ValueKey('system-local-news'),
+            tooltip: tr('Local News'),
+            icon: const Icon(Icons.newspaper),
+            onPressed: widget.onNews,
+          );
+    final liveSignals = widget.live
+        ? survey.systemSignals
+        : const <SurveySystemSignal>[];
+    final carriers = liveSignals.where((signal) => signal.isCarrier).toList();
+    if (!widget.exploration && map != null) {
+      _clearRoute();
+      return SystemBodiesPanel(
+        key: const ValueKey('survey-bodies'),
+        map: map,
+        status: widget.status,
+        topCenter: widget.search,
+        bodyRequest: widget.bodyRequest,
+        carriers: carriers,
+        surveyBodies: [
+          for (final body in survey.bodies)
+            body.predictedSpecies.isEmpty
+                ? body
+                : body.copyWith(predictedSpecies: const []),
+        ],
+        extraTools: [?news],
+      );
+    }
     final s = map == null
         ? survey
         : survey.withMapTargets(map, options: _options);
@@ -245,7 +276,7 @@ class _SurveyViewState extends State<SurveyView> {
       if (map != null)
         for (final station in map.stations) station.name.toLowerCase(),
     };
-    final signals = s.systemSignals
+    final signals = liveSignals
         .where((signal) => !signal.listedInPanel(stationNames))
         .toList();
     final systemKey = ValueKey(s.address ?? s.system);
@@ -256,7 +287,7 @@ class _SurveyViewState extends State<SurveyView> {
             scanned: fssDone ? total ?? found : found,
             total: total,
             signalsFound: s.signalsFound,
-            signalTotal: s.nonBodyCount,
+            signalTotal: widget.live ? s.nonBodyCount : null,
             complete: fssDone,
           );
     return SystemBodiesPanel(
@@ -269,30 +300,37 @@ class _SurveyViewState extends State<SurveyView> {
         stations: map?.stations ?? const [],
         bodies: bodies,
         bodyCount: reported,
+        edsm: map?.edsm ?? EdsmStatus.unknown,
+        allBodiesFound: mapComplete,
       ),
       status: widget.status,
       flightRoute: _stops,
-      carriers: s.systemSignals.where((signal) => signal.isCarrier).toList(),
+      carriers: carriers,
+      topCenter: widget.search,
+      bodyRequest: widget.bodyRequest,
       surveyBodies: s.bodies,
       showSurveyProgress: true,
-      extraTool: OverlayPortal.overlayChildLayoutBuilder(
-        key: _optionsAnchor,
-        controller: _optionsMenu,
-        overlayChildBuilder: (context, info) => SurveyOptionsPanel(
-          button: MatrixUtils.transformRect(
-            info.childPaintTransform,
-            Offset.zero & info.childSize,
+      extraTools: [
+        ?news,
+        OverlayPortal.overlayChildLayoutBuilder(
+          key: _optionsAnchor,
+          controller: _optionsMenu,
+          overlayChildBuilder: (context, info) => SurveyOptionsPanel(
+            button: MatrixUtils.transformRect(
+              info.childPaintTransform,
+              Offset.zero & info.childSize,
+            ),
+            options: _options,
+            onChanged: _updateOptions,
+            onClose: _optionsMenu.hide,
           ),
-          options: _options,
-          onChanged: _updateOptions,
-          onClose: _optionsMenu.hide,
+          child: IconButton(
+            tooltip: tr('Exploration options'),
+            icon: const Icon(Icons.tune),
+            onPressed: _optionsMenu.toggle,
+          ),
         ),
-        child: IconButton(
-          tooltip: tr('Exploration options'),
-          icon: const Icon(Icons.tune),
-          onPressed: _optionsMenu.toggle,
-        ),
-      ),
+      ],
       topLeft: KeyedSubtree(
         key: const ValueKey('survey-hero'),
         child: progress,

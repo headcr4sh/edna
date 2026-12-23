@@ -42,7 +42,7 @@ final class ScanProgressStore {
         commander_id INTEGER NOT NULL REFERENCES commander(id),
         system_address INTEGER NOT NULL,
         honked INTEGER NOT NULL DEFAULT 0, honked_at INTEGER,
-        body_count INTEGER, non_body_count INTEGER, progress REAL,
+        body_count INTEGER, progress REAL,
         all_found INTEGER NOT NULL DEFAULT 0, all_found_at INTEGER, found_count INTEGER,
         discovery_bodies INTEGER, beacon_bodies INTEGER,
         PRIMARY KEY (commander_id, system_address)
@@ -132,13 +132,12 @@ final class ScanProgressStore {
         '''
         INSERT INTO commander_system
           (commander_id, system_address, honked, honked_at, body_count,
-           non_body_count, progress, all_found, all_found_at, found_count)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           progress, all_found, all_found_at, found_count)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT DO UPDATE SET
           honked = max(honked, excluded.honked),
           honked_at = coalesce(excluded.honked_at, honked_at),
           body_count = coalesce(excluded.body_count, body_count),
-          non_body_count = coalesce(excluded.non_body_count, non_body_count),
           progress = coalesce(excluded.progress, progress),
           all_found = max(all_found, excluded.all_found),
           all_found_at = coalesce(all_found_at, excluded.all_found_at),
@@ -150,7 +149,6 @@ final class ScanProgressStore {
           honk ? 1 : 0,
           honk ? seconds : null,
           _integer(event['BodyCount']),
-          _integer(event['NonBodyCount']),
           event['Progress'] is num ? event['Progress'] : null,
           found ? 1 : 0,
           found ? seconds : null,
@@ -380,7 +378,6 @@ final class ScanProgressStore {
             'event': 'FSSDiscoveryScan',
             'SystemAddress': address,
             'BodyCount': ?s['body_count'],
-            'NonBodyCount': ?s['non_body_count'],
             'Progress': ?s['progress'],
           });
         }

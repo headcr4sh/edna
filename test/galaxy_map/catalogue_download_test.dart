@@ -141,14 +141,14 @@ void main() {
   );
 
   test(
-    'v5 upgrades to v13 with offline EDSM lookups intact and resets the journal cursor',
+    'v5 upgrades to v14 with offline EDSM lookups intact and resets the journal cursor',
     () async {
       const centre = GalaxySystem(address: 1, name: 'Sol', x: 0, y: 0, z: 0);
       await db.insertExternalSystems([centre]);
       await db.close();
       // Reproduce the released v5 schema, before either Spansh table existed.
       final seed = sqlite3.open(db.databaseFile.path);
-      expect(seed.userVersion, 13);
+      expect(seed.userVersion, 14);
       for (final table in [
         'fleet_carrier_order',
         'fleet_carrier_observation',
@@ -178,6 +178,9 @@ void main() {
       seed.execute(
         "INSERT INTO journal_read(id,file,offset,commander_id) VALUES(1,'Journal.210103125647.01.log',456,7)",
       );
+      seed.execute(
+        'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+      );
       seed.userVersion = 5;
       seed.close();
       final stars = catalogue(() => ok(1));
@@ -186,7 +189,7 @@ void main() {
         db.databaseFile.path,
         mode: OpenMode.readOnly,
       );
-      expect(reader.userVersion, 13);
+      expect(reader.userVersion, 14);
       expect(reader.select('SELECT * FROM res'), isEmpty);
       expect(reader.select('SELECT * FROM journal_read'), isEmpty);
       expect(reader.select('SELECT * FROM spansh_catalogue'), isEmpty);
@@ -323,6 +326,9 @@ void main() {
           'ALTER TABLE journal_read DROP COLUMN full_read_started',
         );
         previous.execute('ALTER TABLE journal_read DROP COLUMN full_read_at');
+        previous.execute(
+          'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+        );
         previous.userVersion = i == 0 ? 5 : 6;
         previous.close();
         db = VisitedSystems(file: () => path);

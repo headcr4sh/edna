@@ -12,468 +12,490 @@ import 'package:edna/ship/ship_hull.dart' show hullEstimateHint;
 import 'package:edna/ship/ship_model.dart' show ShipLoadout;
 import 'package:edna/status/edsm_body_status.dart';
 import 'package:edna/status/frameshift_route.dart';
-import 'package:edna/status/hyperspace_painter.dart';
 import 'package:edna/system_map/system_body.dart'
     show EdsmStatus, starClassName;
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_fx.dart';
-import 'package:edna/widgets/edna_panel.dart';
+import 'package:edna/window/overlay_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Explore's display while the ship is making a hyperspace jump.
-class FrameshiftView extends StatefulWidget {
-  const FrameshiftView({
-    super.key,
-    required this.leg,
-    required this.status,
-    this.fuelCapacity,
-    this.hasFuelScoop = false,
-    this.ship,
+/// Only computed readouts cross the overlay pipe, never the full loadout.
+class JumpHudData {
+  const JumpHudData(
+    this.leg, {
     this.exploration,
+    required this.showExploration,
+    this.fuel,
+    this.capacity,
+    this.hull,
+    this.estimatedHull = false,
+    this.integrity,
+    this.lowFuel = false,
+    this.scoop = false,
+    this.projected,
+    this.maximum,
+    this.current,
+    this.laden,
+    this.unladen,
   });
 
   final HyperspaceLeg leg;
-  final Status status;
-  final double? fuelCapacity;
-  final bool hasFuelScoop;
-  final ShipLoadout? ship;
   final JumpExploration? exploration;
+  final bool showExploration;
+  final double? fuel, capacity, hull, integrity, projected;
+  final double? maximum, current, laden, unladen;
+  final bool estimatedHull, lowFuel, scoop;
 
-  @override
-  State<FrameshiftView> createState() => _FrameshiftViewState();
+  factory JumpHudData.capture({
+    required HyperspaceLeg leg,
+    required Status status,
+    required bool showExploration,
+    ShipLoadout? ship,
+    double? fuelCapacity,
+    JumpExploration? exploration,
+  }) {
+    if (leg.carrier != null ||
+        leg.taxi ||
+        status.inTaxi ||
+        status.telepresenceMulticrew) {
+      return JumpHudData(
+        leg,
+        exploration: exploration,
+        showExploration: showExploration,
+      );
+    }
+    final fuel = status.online ? status.fuelMain : null;
+    final scoop =
+        ship?.modules.any(
+          (m) =>
+              m.item.toLowerCase().contains('int_fuelscoop_') &&
+              m.on != false &&
+              (m.health ?? 1) > 0,
+        ) ??
+        false;
+    final ranges = estimateJumpRanges(
+      ship,
+      fuel: fuel,
+      cargo: status.cargoTons,
+    );
+    return JumpHudData(
+      leg,
+      exploration: exploration,
+      showExploration: showExploration,
+      fuel: fuel,
+      capacity: ship?.fuelMain ?? fuelCapacity,
+      lowFuel: status.online && status.lowFuel,
+      scoop: scoop,
+      hull: ship?.hullHealth,
+      estimatedHull: ship?.hullHealthEstimated == true,
+      integrity: ship?.frameShiftDrive?.health,
+      maximum: ranges.maximum,
+      current: ranges.current,
+      laden: ranges.laden,
+      unladen: ranges.unladen,
+      projected: scoop && leg.scoopable == true && leg.nextScoopable == false
+          ? estimateFuelAfterTwoJumps(
+              ship: ship,
+              fuel: fuel,
+              cargo: status.cargoTons,
+              currentDistance:
+                  leg.distanceLy ?? exploration?.catalogueDistanceLy,
+              nextDistance: leg.nextDistanceLy,
+            )
+          : null,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'leg': leg.toJson(),
+    'showExploration': showExploration,
+    'exploration': ?exploration?.toJson(),
+    'fuel': ?fuel,
+    'capacity': ?capacity,
+    'hull': ?hull,
+    'estimatedHull': estimatedHull,
+    'integrity': ?integrity,
+    'lowFuel': lowFuel,
+    'scoop': scoop,
+    'projected': ?projected,
+    'maximum': ?maximum,
+    'current': ?current,
+    'laden': ?laden,
+    'unladen': ?unladen,
+  };
+
+  static JumpHudData? tryFromJson(Object? json) {
+    if (json is! Map) return null;
+    final leg = HyperspaceLeg.tryFromJson(json['leg']);
+    if (leg == null) return null;
+    double? value(String name) => (json[name] as num?)?.toDouble();
+    return JumpHudData(
+      leg,
+      showExploration: json['showExploration'] == true,
+      exploration: JumpExploration.tryFromJson(json['exploration']),
+      fuel: value('fuel'),
+      capacity: value('capacity'),
+      hull: value('hull'),
+      estimatedHull: json['estimatedHull'] == true,
+      integrity: value('integrity'),
+      lowFuel: json['lowFuel'] == true,
+      scoop: json['scoop'] == true,
+      projected: value('projected'),
+      maximum: value('maximum'),
+      current: value('current'),
+      laden: value('laden'),
+      unladen: value('unladen'),
+    );
+  }
 }
 
-class _FrameshiftViewState extends State<FrameshiftView>
+/// Centre both rails independently and leave the middle free for the game.
+class JumpHud extends StatelessWidget {
+  const JumpHud(this.data, {super.key});
+  final JumpHudData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final leg = data.leg;
+    final carrier = leg.carrier;
+    final distance = leg.distanceLy ?? data.exploration?.catalogueDistanceLy;
+    final forecast = carrier?.forecast(distance);
+    final share = fuelTankShare(data.fuel, data.capacity);
+    final projected = data.projected;
+    final scoopBeforeNext =
+        projected != null &&
+        needsRefuelling(
+          lowFuel: false,
+          tankShare: fuelTankShare(projected, data.capacity),
+        );
+    final exploration = _JumpExplorationPanel(
+      data.exploration ?? const JumpExploration(),
+    );
+    final details = [
+      if (leg.itinerary.isEmpty) ...[
+        if (leg.origin case final origin?) _JumpFact(tr('Departure'), origin),
+        _JumpFact(tr('Arrival'), leg.destination, highlight: true),
+      ],
+      if (distance != null || forecast != null)
+        _JumpFact(
+          distance == null ? tr('Assumed jump distance') : tr('Jump distance'),
+          tr('{distance} ly', {
+            'distance': formatDecimal(distance ?? forecast!.distance),
+          }),
+        ),
+      if (forecast != null) ...[
+        _CarrierRangeDetail(tr('Range on depot'), forecast.depotRange),
+        if (forecast.withReserves case final range?)
+          _CarrierRangeDetail(tr('Range with reserves'), range),
+      ],
+      if (leg.arrivalStarClass case final code?)
+        _JumpFact(tr('Arrival star'), tr(starClassName(code))),
+      if (leg.scoopable case final canScoop?)
+        _JumpFact(
+          tr('Fuel scoop'),
+          canScoop ? tr('Scoopable') : tr('Not scoopable'),
+          color: canScoop ? EdnaTheme.ok : null,
+        ),
+    ];
+    final Widget? warning;
+    if (carrier != null && forecast?.depotRange.jumps == 0) {
+      warning = FuelWarning(
+        title: tr('Refill the Tritium depot on arrival'),
+        detail: tr('The depot may not cover another {distance} ly jump.', {
+          'distance': formatDecimal(carrier.jumpLimit),
+        }),
+      );
+    } else if (scoopBeforeNext) {
+      warning = FuelWarning(
+        title: tr('Scoop fuel before the next jump'),
+        detail: tr(
+          'About {fuel} t left after the next jump. Its arrival star cannot be scooped.',
+          {'fuel': formatDecimal(projected, digits: 1)},
+        ),
+        source: tr(
+          'Fuel estimate from the jump distances, FSD and loaded ship mass.',
+        ),
+      );
+    } else if (needsRefuelling(lowFuel: data.lowFuel, tankShare: share)) {
+      warning = FuelWarning.lowTank((
+        fuel: data.fuel,
+        capacity: data.capacity,
+      ), scoop: leg.scoopable == true && data.scoop);
+    } else {
+      warning = null;
+    }
+    final left = [
+      if (carrier != null)
+        _CarrierFuelPanel(carrier, forecast)
+      else ...[
+        _JumpShipStatus(data, share),
+        if (data.showExploration) exploration,
+      ],
+    ];
+    final right = [
+      if (details.isNotEmpty)
+        _JumpPanel(
+          title: carrier == null
+              ? tr('Hyperspace jump')
+              : tr('Fleet Carrier jump'),
+          children: [
+            if (carrier != null && carrier.label.isNotEmpty)
+              Text(carrier.label, style: OverlayStyle.panelBody),
+            ...details,
+          ],
+        ),
+      if (carrier != null && data.showExploration) exploration,
+    ];
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final width = math.min(380.0, bounds.maxWidth * .35);
+        final centerWidth = math.max(0.0, bounds.maxWidth - 2 * width - 16);
+        // Scale a whole column down if necessary. A click-through HUD cannot scroll.
+        Widget rail(
+          List<Widget> items,
+          Alignment alignment, {
+          bool route = false,
+        }) => Align(
+          alignment: alignment,
+          child: SizedBox(
+            width: width,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Flexible(
+                  fit: FlexFit.loose,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: math.max(width, 324.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 8,
+                        children: items,
+                      ),
+                    ),
+                  ),
+                ),
+                if (route)
+                  Flexible(
+                    flex: 3,
+                    child: FrameshiftRoute(leg: leg, jumpRange: data.maximum),
+                  ),
+              ],
+            ),
+          ),
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (warning != null)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: SizedBox(
+                  width: centerWidth,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: centerWidth.clamp(324.0, 520.0),
+                      child: warning,
+                    ),
+                  ),
+                ),
+              ),
+            rail(left, Alignment.centerLeft),
+            rail(right, Alignment.centerRight, route: leg.itinerary.isNotEmpty),
+          ],
+        );
+      },
+    );
+  }
+}
+
+typedef LowTank = ({double? fuel, double? capacity});
+
+LowTank? cockpitFuelWarning(Status status, double? capacity) {
+  if (!status.online ||
+      !status.inMainShip ||
+      status.inTaxi ||
+      status.telepresenceMulticrew) {
+    return null;
+  }
+  final fuel = status.fuelMain;
+  return needsRefuelling(
+        lowFuel: status.lowFuel,
+        tankShare: fuelTankShare(fuel, capacity),
+      )
+      ? (fuel: fuel, capacity: capacity)
+      : null;
+}
+
+class FuelWarning extends StatefulWidget {
+  factory FuelWarning.lowTank(LowTank tank, {bool scoop = false}) =>
+      FuelWarning(
+        title: scoop
+            ? tr('Scoop fuel on arrival')
+            : tr('Refuel as soon as possible'),
+        detail: fuelTankShare(tank.fuel, tank.capacity) == null
+            ? tr('Fuel low')
+            : tr('Fuel low: {fuel} t of {capacity} t', {
+                'fuel': formatDecimal(tank.fuel!, digits: 1),
+                'capacity': formatDecimal(tank.capacity!, digits: 1),
+              }),
+      );
+
+  const FuelWarning({
+    super.key,
+    required this.title,
+    required this.detail,
+    this.source,
+  });
+
+  final String title;
+  final String detail;
+  final String? source;
+
+  @override
+  State<FuelWarning> createState() => _FuelWarningState();
+}
+
+class _FuelWarningState extends State<FuelWarning>
     with SingleTickerProviderStateMixin {
-  static const _carrierLoop = Duration(seconds: 20);
-  late final _animation = AnimationController(
+  late final _pulse = AnimationController(
     vsync: this,
-    duration: widget.leg.carrier == null ? _carrierLoop ~/ 2 : _carrierLoop,
-    value: 0.23,
+    value: 1,
+    duration: const Duration(milliseconds: 650),
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
-      _animation.stop();
-    } else if (!_animation.isAnimating) {
-      _animation.repeat();
+      _pulse.value = 1;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
     }
   }
 
   @override
   void dispose() {
-    _animation.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(final BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final leg = widget.leg;
-    final carrier = leg.carrier;
-    final distance = leg.distanceLy ?? widget.exploration?.catalogueDistanceLy;
-    final forecast = carrier?.forecast(distance);
-    final refill = forecast?.depotRange.jumps == 0;
-    final starClass = leg.arrivalStarClass;
-    final scoopable = leg.scoopable;
-    final status = widget.status;
-    final fuel = status.online ? status.fuelMain : null;
-    final capacity = widget.fuelCapacity;
-    final share = fuelTankShare(fuel, capacity);
-    final ownShip =
-        carrier == null &&
-        !leg.taxi &&
-        !status.inTaxi &&
-        !status.telepresenceMulticrew;
-    final projected =
-        ownShip &&
-            widget.hasFuelScoop &&
-            scoopable == true &&
-            leg.nextScoopable == false
-        ? estimateFuelAfterTwoJumps(
-            ship: widget.ship,
-            fuel: fuel,
-            currentDistance: distance,
-            nextDistance: leg.nextDistanceLy,
-            cargo: status.cargoTons,
-          )
-        : null;
-    final scoopBeforeNext =
-        projected != null &&
-        needsRefuelling(
-          lowFuel: false,
-          tankShare: fuelTankShare(projected, capacity),
-        );
-    final warn =
-        ownShip &&
-        status.online &&
-        needsRefuelling(lowFuel: status.lowFuel, tankShare: share);
-    final accent = EdnaTheme.orange;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        RepaintBoundary(
-          key: const ValueKey('frameshift-background'),
-          child: CustomPaint(painter: HyperspacePainter(_animation)),
-        ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xE6030710),
-                Color(0xAD030710),
-                Color(0x00030710),
-                Color(0x00030710),
-                Color(0xBF030710),
-                Color(0xF5030710),
+  Widget build(BuildContext context) {
+    const red = Color(0xffdf0000);
+    const yellow = Color(0xffffff00);
+    return Semantics(
+      liveRegion: true,
+      child: AnimatedBuilder(
+        animation: _pulse,
+        child: _content(),
+        builder: (context, child) {
+          final t = Curves.easeInOut.transform(_pulse.value);
+          final background = Color.lerp(red, yellow, t)!;
+          return DecoratedBox(
+            key: const ValueKey('jump-fuel-warning'),
+            decoration: BoxDecoration(
+              color: background,
+              border: Border.all(
+                color: Color.lerp(background, Colors.white, .55)!,
+                width: 3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: background.withValues(alpha: .85 + .15 * t),
+                  blurRadius: 12 + 6 * t,
+                  spreadRadius: 1 + 3 * t,
+                ),
+                BoxShadow(
+                  color: background.withValues(alpha: .55 + .2 * t),
+                  blurRadius: 24 + 32 * t,
+                  spreadRadius: 8 * t,
+                ),
               ],
-              stops: [0, 0.14, 0.34, 0.58, 0.87, 1],
+            ),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _content() {
+    const ink = Colors.black;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 10,
+            children: [
+              const Icon(Icons.local_gas_station, size: 32, color: ink),
+              Flexible(
+                child: Text(
+                  widget.title,
+                  textAlign: TextAlign.center,
+                  style: OverlayStyle.panelBody.copyWith(
+                    color: ink,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            widget.detail,
+            textAlign: TextAlign.center,
+            style: OverlayStyle.panelBody.copyWith(
+              color: ink,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ),
-        SafeArea(
-          child: LayoutBuilder(
-            builder: (final context, final bounds) {
-              final inset = math.min(
-                (bounds.maxWidth * 0.06).clamp(12.0, 56.0),
-                bounds.maxWidth / 4,
-              );
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              final width = bounds.maxWidth - inset * 2;
-              final route = leg.itinerary.isEmpty
-                  ? null
-                  : FrameshiftRoute(
-                      leg: leg,
-                      jumpRange: widget.ship?.maxJumpRange,
-                    );
-              final railWidth = bounds.maxWidth >= 630
-                  ? (width * 0.28).clamp(210.0, 330.0)
-                  : math.min(245.0, width * 0.78);
-              final stackPanels = width < 500 * scale;
-              final panelHeight =
-                  bounds.maxHeight -
-                  (stackPanels && route != null
-                      ? route.minimumHeight(context)
-                      : 0) -
-                  (warn || scoopBeforeNext || refill ? 110 * scale : 0);
-              final compact = panelHeight < 660 * scale;
-              final rowGap = panelHeight < 560 * scale ? 0.0 : 4.0;
-              final edge = compact
-                  ? 8.0
-                  : (bounds.maxHeight * 0.055).clamp(12.0, 40.0);
-              final exploration = _JumpExplorationPanel(
-                widget.exploration ?? const JumpExploration(),
-                rowGap: rowGap,
-              );
-              final split = carrier != null && !stackPanels;
-              final infoPanel = SizedBox(
-                width: stackPanels
-                    ? width
-                    : split
-                    ? math.min(railWidth, (width - 16) / 2)
-                    : math.min(
-                        math.max(railWidth, 288 * scale),
-                        width - (route == null ? 0 : railWidth + 16),
-                      ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (carrier != null)
-                      _CarrierFuelPanel(carrier, forecast, rowGap: rowGap),
-                    if (ownShip)
-                      _JumpShipStatus(
-                        ship: widget.ship,
-                        tankShare: share,
-                        fuel: fuel,
-                        cargo: status.cargoTons,
-                        rowGap: rowGap,
-                      ),
-                    if (!split) exploration,
-                  ],
-                ),
-              );
-              final routePanel = split
-                  ? PositionedDirectional(
-                      end: 0,
-                      top: 0,
-                      bottom: 0,
-                      child: SingleChildScrollView(
-                        primary: false,
-                        child: SizedBox(
-                          width: math.min(railWidth, (width - 16) / 2),
-                          child: exploration,
-                        ),
-                      ),
-                    )
-                  : route == null
-                  ? const SizedBox(height: 54)
-                  : SizedBox(
-                      height: route.minimumHeight(context),
-                      child: Align(
-                        alignment: AlignmentDirectional.topEnd,
-                        child: SizedBox(
-                          width: railWidth,
-                          height: double.infinity,
-                          child: route,
-                        ),
-                      ),
-                    );
-              final routeStyle =
-                  (width >= 580 ? theme.headlineSmall : theme.titleLarge)
-                      ?.copyWith(
-                        color: EdnaTheme.textHighEmphasis,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.3,
-                        shadows: const [],
-                      );
-              final metrics = [
-                if (distance != null || forecast != null)
-                  _JumpDetail(
-                    label: distance == null
-                        ? tr('Assumed jump distance')
-                        : tr('Jump distance'),
-                    value: tr('{distance} ly', {
-                      'distance': formatDecimal(distance ?? forecast!.distance),
-                    }),
-                  ),
-                if (forecast != null) ...[
-                  _CarrierRangeDetail(
-                    tr('Range on depot'),
-                    forecast.depotRange,
-                  ),
-                  if (forecast.withReserves case final range?)
-                    _CarrierRangeDetail(tr('Range with reserves'), range),
-                ],
-                if (starClass != null)
-                  _JumpDetail(
-                    label: tr('Arrival star'),
-                    value: tr(starClassName(starClass)),
-                  ),
-                if (scoopable != null)
-                  _JumpDetail(
-                    label: tr('Fuel scoop'),
-                    value: scoopable ? tr('Scoopable') : tr('Not scoopable'),
-                    color: scoopable ? EdnaTheme.ok : null,
-                  ),
-              ];
-              final factWidth = width < 278 * scale || metrics.length < 2
-                  ? width
-                  : (width + 8) / metrics.length - 8;
-              return CustomScrollView(
-                slivers: [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: inset,
-                        vertical: edge,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Column(
-                            children: [
-                              Text(
-                                carrier == null
-                                    ? tr('Hyperspace jump')
-                                    : [
-                                        tr('Fleet Carrier jump'),
-                                        if (carrier.label.isNotEmpty)
-                                          carrier.label,
-                                      ].join('  ·  '),
-                                textAlign: TextAlign.center,
-                                style: theme.labelLarge?.copyWith(
-                                  color: accent,
-                                  letterSpacing: 2,
-                                  shadows: HudFx.textBloom(accent),
-                                ),
-                              ),
-                              SizedBox(height: compact ? 4 : 15),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (leg.origin case final origin?) ...[
-                                    Expanded(
-                                      child: _JumpDetail(
-                                        label: tr('Departure'),
-                                        value: origin,
-                                        style: routeStyle,
-                                        align: TextAlign.start,
-                                      ),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        8,
-                                        14,
-                                        8,
-                                        0,
-                                      ),
-                                      child: Icon(
-                                        Icons.arrow_forward,
-                                        color: accent,
-                                      ),
-                                    ),
-                                  ],
-                                  Expanded(
-                                    child: _JumpDetail(
-                                      label: tr('Arrival'),
-                                      value: leg.destination,
-                                      style: routeStyle,
-                                      align: leg.origin == null
-                                          ? TextAlign.center
-                                          : TextAlign.end,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              SizedBox(height: compact ? 5 : 10),
-                              EdnaTheme.rowGap,
-                            ],
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: compact ? 6 : 12,
-                              ),
-                              child: stackPanels
-                                  ? Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        infoPanel,
-                                        Expanded(child: routePanel),
-                                      ],
-                                    )
-                                  : Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        PositionedDirectional(
-                                          start: 0,
-                                          top: 0,
-                                          bottom: 0,
-                                          child: SingleChildScrollView(
-                                            primary: false,
-                                            child: infoPanel,
-                                          ),
-                                        ),
-                                        routePanel,
-                                      ],
-                                    ),
-                            ),
-                          ),
-                          Column(
-                            children: [
-                              if (refill && carrier != null) ...[
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 540,
-                                  ),
-                                  child: _RefuelWarning(
-                                    animation: _animation,
-                                    compact: compact,
-                                    urgent: true,
-                                    carrier: true,
-                                    title: tr(
-                                      'Refill the Tritium depot on arrival',
-                                    ),
-                                    reason: tr(
-                                      'The depot may not cover another {distance} ly jump.',
-                                      {
-                                        'distance': formatDecimal(
-                                          carrier.jumpLimit,
-                                        ),
-                                      },
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(height: compact ? 8 : 18),
-                              ] else if (warn || scoopBeforeNext) ...[
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 540,
-                                  ),
-                                  child: _RefuelWarning(
-                                    animation: _animation,
-                                    compact: compact,
-                                    urgent: scoopBeforeNext,
-                                    title: scoopBeforeNext
-                                        ? tr('Scoop fuel before the next jump')
-                                        : scoopable == true &&
-                                              widget.hasFuelScoop
-                                        ? tr('Scoop fuel on arrival')
-                                        : tr('Refuel as soon as possible'),
-                                    reason: scoopBeforeNext
-                                        ? tr(
-                                            'About {fuel} t left after the next jump. Its arrival star cannot be scooped.',
-                                            {
-                                              'fuel': formatDecimal(
-                                                projected,
-                                                digits: 1,
-                                              ),
-                                            },
-                                          )
-                                        : share != null &&
-                                              fuel != null &&
-                                              capacity != null
-                                        ? tr(
-                                            'Fuel low: {fuel} t of {capacity} t',
-                                            {
-                                              'fuel': formatDecimal(
-                                                fuel,
-                                                digits: 1,
-                                              ),
-                                              'capacity': formatDecimal(
-                                                capacity,
-                                                digits: 1,
-                                              ),
-                                            },
-                                          )
-                                        : tr('Fuel low'),
-                                  ),
-                                ),
-                                if (metrics.isNotEmpty)
-                                  SizedBox(height: compact ? 8 : 18),
-                              ],
-                              if (metrics.isNotEmpty) ...[
-                                EdnaTheme.rowGap,
-                                SizedBox(height: compact ? 6 : 14),
-                                Wrap(
-                                  alignment: WrapAlignment.center,
-                                  spacing: 8,
-                                  runSpacing: 12,
-                                  children: [
-                                    for (final fact in metrics)
-                                      SizedBox(width: factWidth, child: fact),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
+          if (widget.source case final source?)
+            Text(
+              source,
+              textAlign: TextAlign.center,
+              style: OverlayStyle.body.copyWith(color: ink),
+            ),
+        ],
+      ),
     );
   }
 }
 
+Widget _estimateNote(String text) =>
+    Text(text, style: OverlayStyle.body.copyWith(color: OverlayStyle.muted));
+
+class _JumpPanel extends StatelessWidget {
+  const _JumpPanel({super.key, this.title, required this.children});
+  final String? title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => OverlayPanel(
+    title: title,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: children,
+      ),
+    ),
+  );
+}
+
 class _CarrierFuelPanel extends StatelessWidget {
-  const _CarrierFuelPanel(this.carrier, this.forecast, {required this.rowGap});
+  const _CarrierFuelPanel(this.carrier, this.forecast);
 
   final CarrierTransit carrier;
   final CarrierForecast? forecast;
-  final double rowGap;
 
   @override
   Widget build(BuildContext context) {
@@ -491,61 +513,48 @@ class _CarrierFuelPanel extends StatelessWidget {
         _JumpFact(tr('Current ship'), formatNumber(ship)),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
-    return EdnaPanel(
+    return _JumpPanel(
       key: const ValueKey('carrier-tritium'),
       title: tr('Tritium'),
-      trailing: arrival == null
-          ? null
-          : Tooltip(
-              message: tr(
-                'NEWP estimate using jump distance, carrier load and depot fuel. Range assumes full jumps, then a shorter final jump. Reserves include known Tritium in the carrier and current ship, transferred as needed.',
-              ),
-              child: Icon(
-                Icons.info_outline,
-                color: EdnaTheme.orange,
-                size: 18,
-              ),
-            ),
       children: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: rowGap,
-          children: [
-            ...rows,
-            if (arrival != null && fuel != null) ...[
-              const SizedBox(height: 4),
-              _JumpFact(
-                tr('Estimated burn'),
-                '≈ ${tons(arrival.burn)}',
-                color: EdnaTheme.orange,
+        ...rows,
+        if (arrival != null && fuel != null) ...[
+          const SizedBox(height: 4),
+          _JumpFact(
+            tr('Estimated burn'),
+            '≈ ${tons(arrival.burn)}',
+            color: EdnaTheme.orange,
+          ),
+          _JumpFact(
+            tr('Depot on arrival'),
+            '≈ ${tons(arrival.remaining)}',
+            highlight: true,
+          ),
+          const SizedBox(height: 2),
+          Stack(
+            children: [
+              LinearProgressIndicator(
+                value: fuel / 1000,
+                minHeight: 6,
+                color: EdnaTheme.orange.withValues(alpha: .42),
+                backgroundColor: EdnaTheme.orange.withValues(alpha: .10),
               ),
-              _JumpFact(
-                tr('Depot on arrival'),
-                '≈ ${tons(arrival.remaining)}',
-                highlight: true,
-              ),
-              const SizedBox(height: 2),
-              Stack(
-                children: [
-                  LinearProgressIndicator(
-                    value: fuel / 1000,
-                    minHeight: 6,
-                    color: EdnaTheme.orange.withValues(alpha: .42),
-                    backgroundColor: EdnaTheme.orange.withValues(alpha: .10),
-                  ),
-                  LinearProgressIndicator(
-                    value: arrival.remaining / 1000,
-                    minHeight: 6,
-                    color: arrival.depotRange.jumps == 0
-                        ? EdnaTheme.warn
-                        : EdnaTheme.orange,
-                    backgroundColor: Colors.transparent,
-                  ),
-                ],
+              LinearProgressIndicator(
+                value: arrival.remaining / 1000,
+                minHeight: 6,
+                color: arrival.depotRange.jumps == 0
+                    ? EdnaTheme.warn
+                    : EdnaTheme.orange,
+                backgroundColor: Colors.transparent,
               ),
             ],
-          ],
-        ),
+          ),
+          _estimateNote(
+            tr(
+              'NEWP estimate using jump distance, carrier load and depot fuel.',
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -559,25 +568,19 @@ class _CarrierRangeDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _JumpDetail(
-          label: title,
-          value:
-              '≈ ${tr('{distance} ly', {'distance': formatNumber(range.ly.floor())})}',
-          style: theme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: EdnaTheme.textHighEmphasis,
-          ),
+        _JumpFact(
+          title,
+          '≈ ${tr('{distance} ly', {'distance': formatNumber(range.ly.floor())})}',
         ),
         Text(
           range.jumps == 1
               ? tr('1 full jump')
               : tr('{count} full jumps', {'count': formatNumber(range.jumps)}),
-          textAlign: TextAlign.center,
-          style: theme.bodySmall?.copyWith(color: EdnaTheme.textMediumEmphasis),
+          textAlign: TextAlign.end,
+          style: OverlayStyle.body.copyWith(color: OverlayStyle.muted),
         ),
       ],
     );
@@ -585,23 +588,13 @@ class _CarrierRangeDetail extends StatelessWidget {
 }
 
 class _JumpShipStatus extends StatelessWidget {
-  const _JumpShipStatus({
-    required this.ship,
-    required this.tankShare,
-    required this.fuel,
-    required this.cargo,
-    required this.rowGap,
-  });
-
-  final ShipLoadout? ship;
+  const _JumpShipStatus(this.data, this.tankShare);
+  final JumpHudData data;
   final double? tankShare;
-  final double? fuel;
-  final double? cargo;
-  final double rowGap;
 
   @override
   Widget build(final BuildContext context) {
-    final ranges = estimateJumpRanges(ship, fuel: fuel, cargo: cargo);
+    final ranges = data;
     String distance(double value, {bool estimated = true}) {
       final ly = tr('{distance} ly', {'distance': formatDecimal(value)});
       return estimated ? '≈ $ly' : ly;
@@ -620,31 +613,28 @@ class _JumpShipStatus extends StatelessWidget {
 
     final facts = [
       ?percent(tr('Fuel'), tankShare),
-      ?percent(
-        tr('Hull'),
-        ship?.hullHealth,
-        estimated: ship?.hullHealthEstimated == true,
-      ),
-      ?percent(tr('FSD Integrity'), ship?.frameShiftDrive?.health),
+      ?percent(tr('Hull'), data.hull, estimated: data.estimatedHull),
+      ?percent(tr('FSD Integrity'), data.integrity),
     ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
         if (facts.isNotEmpty)
-          EdnaPanel(
+          _JumpPanel(
             key: const ValueKey('frameshift-ship'),
             title: tr('Ship condition'),
             children: [
               Column(
                 mainAxisSize: MainAxisSize.min,
-                spacing: rowGap,
+                spacing: 4,
                 children: facts,
               ),
             ],
           ),
         if (ranges.maximum case final maximum?)
-          EdnaPanel(
+          _JumpPanel(
             key: const ValueKey('frameshift-range'),
             title: tr('Jump range'),
             children: [
@@ -654,7 +644,7 @@ class _JumpShipStatus extends StatelessWidget {
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: rowGap,
+                  spacing: 4,
                   children: [
                     if (ranges.laden case final laden?)
                       _JumpFact(tr('Laden'), distance(laden)),
@@ -681,10 +671,9 @@ class _JumpShipStatus extends StatelessWidget {
 }
 
 class _JumpExplorationPanel extends StatelessWidget {
-  const _JumpExplorationPanel(this.info, {required this.rowGap});
+  const _JumpExplorationPanel(this.info);
 
   final JumpExploration info;
-  final double rowGap;
 
   @override
   Widget build(BuildContext context) {
@@ -703,7 +692,7 @@ class _JumpExplorationPanel extends StatelessWidget {
       if (status != null)
         Text(
           status,
-          style: theme.bodySmall?.copyWith(
+          style: OverlayStyle.panelBody.copyWith(
             color:
                 info.edsm == EdsmStatus.notKnown ||
                     (total != null && info.listed > 0 && info.listed != total)
@@ -748,7 +737,7 @@ class _JumpExplorationPanel extends StatelessWidget {
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              spacing: rowGap,
+              spacing: 4,
               children: [
                 if (info.mappingLeft case final count?)
                   _JumpFact(
@@ -768,7 +757,7 @@ class _JumpExplorationPanel extends StatelessWidget {
       ],
     ];
     if (facts.isEmpty && !hasHistory) return const SizedBox.shrink();
-    return EdnaPanel(
+    return _JumpPanel(
       key: const ValueKey('frameshift-exploration'),
       title: tr('Exploration'),
       children: [
@@ -776,7 +765,7 @@ class _JumpExplorationPanel extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
-            spacing: rowGap,
+            spacing: 4,
             children: facts,
           ),
         if (hasHistory) ...[
@@ -790,7 +779,7 @@ class _JumpExplorationPanel extends StatelessWidget {
               'date': formatDate(visit),
               'time': formatClock(visit),
             }),
-          }, style: theme.bodySmall),
+          }, style: OverlayStyle.body),
         ],
       ],
     );
@@ -807,7 +796,7 @@ class _JumpFact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
+    final style = OverlayStyle.panelBody.copyWith(
       fontWeight: highlight ? FontWeight.w800 : null,
       color: highlight ? EdnaTheme.textHighEmphasis : null,
     );
@@ -820,7 +809,7 @@ class _JumpFact extends StatelessWidget {
           Text(label, style: style),
           Text(
             value,
-            style: style?.copyWith(
+            style: style.copyWith(
               fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
               color: color,
             ),
@@ -829,136 +818,4 @@ class _JumpFact extends StatelessWidget {
       ),
     );
   }
-}
-
-class _JumpDetail extends StatelessWidget {
-  const _JumpDetail({
-    required this.label,
-    required this.value,
-    this.style,
-    this.color,
-    this.align = TextAlign.center,
-  });
-
-  final String label;
-  final String value;
-  final TextStyle? style;
-  final Color? color;
-  final TextAlign align;
-
-  @override
-  Widget build(final BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          textAlign: align,
-          style: theme.labelMedium?.copyWith(color: EdnaTheme.orange),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          textAlign: align,
-          style:
-              style ??
-              theme.titleSmall?.copyWith(
-                color: color ?? EdnaTheme.textHighEmphasis,
-                letterSpacing: 0.3,
-              ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RefuelWarning extends StatelessWidget {
-  const _RefuelWarning({
-    required this.animation,
-    required this.compact,
-    required this.title,
-    required this.reason,
-    required this.urgent,
-    this.carrier = false,
-  });
-
-  final AnimationController animation;
-  final bool compact;
-  final String title;
-  final String reason;
-  final bool urgent;
-  final bool carrier;
-
-  @override
-  Widget build(final BuildContext context) => Semantics(
-    liveRegion: true,
-    child: AnimatedBuilder(
-      animation: animation,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: compact ? 7 : 14,
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.local_gas_station, color: EdnaTheme.warn, size: 28),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: EdnaTheme.warn,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  if (urgent && !carrier)
-                    Tooltip(
-                      message: tr(
-                        'Fuel estimate from the jump distances, FSD and loaded ship mass.',
-                      ),
-                      child: Text(reason),
-                    )
-                  else
-                    Text(reason),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      builder: (final context, final child) {
-        // Warning cadence is independent of the tunnel's loop duration.
-        final seconds =
-            (animation.lastElapsedDuration?.inMicroseconds ?? 0) /
-            Duration.microsecondsPerSecond;
-        final period = carrier ? 5 / 3 : (urgent ? 1.5 : 3.0);
-        final pulse = (1 + math.cos(seconds * 2 * math.pi / period)) / 2;
-        return DecoratedBox(
-          decoration: ShapeDecoration(
-            color: Color.alphaBlend(
-              EdnaTheme.warn.withValues(
-                alpha: 0.12 + pulse * (urgent ? 0.27 : 0.16),
-              ),
-              const Color(0xED0B0910),
-            ),
-            shadows: urgent
-                ? HudFx.bloom(EdnaTheme.warn, strength: 0.55 + pulse * 0.5)
-                : null,
-            shape: EdnaTheme.panelShape(
-              color: EdnaTheme.warn.withValues(alpha: 0.60 + pulse * 0.40),
-              holo: false,
-              width: urgent ? 2 : 1.2,
-            ),
-          ),
-          child: child,
-        );
-      },
-    ),
-  );
 }

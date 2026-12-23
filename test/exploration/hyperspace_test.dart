@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/exploration/hyperspace_leg.dart';
@@ -16,14 +17,31 @@ import 'package:edna/ship/ship_model.dart';
 import 'package:edna/status/frameshift_route.dart';
 import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/session_storage.dart';
-import 'package:edna/status/survey_page.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/theme/edna_theme.dart';
-import 'package:edna/theme/hud_fx.dart';
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+Widget _liveJump() => ListenableBuilder(
+  listenable: Listenable.merge([SessionStorage(), PlayerJournal()]),
+  builder: (context, _) {
+    final session = SessionStorage();
+    final leg = session.hyperspaceJump;
+    if (leg == null) return const SizedBox.shrink();
+    final data = JumpHudData.capture(
+      showExploration: true,
+      leg: leg,
+      status: PlayerJournal().status,
+      ship: session.ship,
+      exploration: session.jumpExploration,
+      fuelCapacity: session.cmdr?.ship?.fuelCapacity,
+    );
+    return JumpHud(
+      JumpHudData.tryFromJson(jsonDecode(jsonEncode(data.toJson())))!,
+    );
+  },
+);
 
 const _arrival = <String, dynamic>{
   'StarSystem': 'Alpha Test',
@@ -71,6 +89,31 @@ class _LiveJournal extends PlayerJournalEventRecordSource {
 }
 
 void main() {
+  test(
+    'cockpit warns only for live main ship fuel below a quarter or flagged low',
+    () {
+      Status status(double fuel, {bool online = true, int flags = 1 << 24}) =>
+          Status.fromServer(
+            online: online,
+            flags: flags,
+            flags2: 0,
+            guiFocus: 0,
+            extra: {
+              'Fuel': {'FuelMain': fuel},
+            },
+          );
+      expect(cockpitFuelWarning(status(8), 32), isNull);
+      expect(cockpitFuelWarning(status(7), 32), (fuel: 7.0, capacity: 32.0));
+      expect(cockpitFuelWarning(status(7, online: false), 32), isNull);
+      expect(cockpitFuelWarning(status(7, flags: 1 << 26), 32), isNull);
+      expect(cockpitFuelWarning(status(7), null), isNull);
+      expect(
+        cockpitFuelWarning(status(7, flags: (1 << 24) | (1 << 19)), null),
+        isNotNull,
+      );
+    },
+  );
+
   setUpAll(PlayerJournal.new);
 
   test(
@@ -132,15 +175,18 @@ void main() {
           MaterialApp(
             theme: EdnaTheme.darkTheme,
             home: Scaffold(
-              body: FrameshiftView(
-                leg: leg,
-                status: Status.fromServer(
-                  online: true,
-                  flags: 1 << 30,
-                  flags2: 0,
-                  guiFocus: 0,
+              body: JumpHud(
+                JumpHudData.capture(
+                  leg: leg,
+                  status: Status.fromServer(
+                    online: true,
+                    flags: 1 << 30,
+                    flags2: 0,
+                    guiFocus: 0,
+                  ),
+                  exploration: info,
+                  showExploration: true,
                 ),
-                exploration: info,
               ),
             ),
           ),
@@ -327,7 +373,7 @@ void main() {
   );
 
   testWidgets(
-    'Explore shows a live carrier ride without Frontier until arrival',
+    'The HUD shows a live carrier ride without Frontier until arrival',
     (tester) async {
       final session = SessionStorage();
       final source = _LiveJournal();
@@ -380,9 +426,9 @@ void main() {
           })..endsReplay = true,
         );
       await tester.pumpWidget(
-        MaterialApp(theme: EdnaTheme.darkTheme, home: const SurveyPage()),
+        MaterialApp(theme: EdnaTheme.darkTheme, home: _liveJump()),
       );
-      expect(find.byType(FrameshiftView), findsNothing);
+      expect(find.byType(JumpHud), findsNothing);
       source.controller.add(
         _event('CarrierLocation', at, {
           'CarrierID': 34,
@@ -423,8 +469,10 @@ void main() {
           'Docked': true,
         }),
       );
+      await tester.idle();
+      expect(session.hyperspaceJump, isNull);
       await tester.pump();
-      expect(find.byType(FrameshiftView), findsNothing);
+      expect(find.byType(JumpHud), findsNothing);
       expect(session.jumpExploration, isNull);
       session.clear();
     },
@@ -461,7 +509,7 @@ void main() {
   );
 
   testWidgets(
-    'Explore shows the live hyperspace jump and relays it with fuel advice',
+    'The HUD shows the live hyperspace jump and relays it with fuel advice',
     (tester) async {
       final time = DateTime.now().toUtc().subtract(const Duration(seconds: 10));
       final journal = PlayerJournal();
@@ -519,15 +567,15 @@ void main() {
             ..endsReplay = true,
         );
       await tester.pumpWidget(
-        MaterialApp(theme: EdnaTheme.darkTheme, home: const SurveyPage()),
+        MaterialApp(theme: EdnaTheme.darkTheme, home: _liveJump()),
       );
-      expect(find.byType(FrameshiftView), findsNothing);
+      expect(find.byType(JumpHud), findsNothing);
       // 3.96 points repair 1% of the Krait's 220 * 1.8 hull.
       source.controller
         ..add(_event('RepairDrone', time, {'HullRepaired': 3.96}))
         ..add(_start(time.add(const Duration(seconds: 1))));
       await tester.pump();
-      expect(find.byType(FrameshiftView), findsOneWidget);
+      expect(find.byType(JumpHud), findsOneWidget);
       expect(find.text('≈ 96%'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('frameshift-exploration')),
@@ -551,14 +599,10 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(
-        tester.getRect(find.byKey(const ValueKey('frameshift-background'))),
-        tester.getRect(find.byType(SurveyPage)),
-      );
-      expect(find.text('Sol'), findsNWidgets(2));
-      expect(find.text('Alpha Test'), findsNWidgets(2));
+      expect(find.text('Sol'), findsOneWidget);
+      expect(find.text('Alpha Test'), findsOneWidget);
       expect(find.text('Beta Test'), findsOneWidget);
-      expect(find.text('2 jumps left'), findsOneWidget);
+      expect(find.text('2 JUMPS LEFT'), findsOneWidget);
       expect(find.text('5 ly'), findsOneWidget);
       expect(find.text('K (Yellow-Orange) Star'), findsOneWidget);
       expect(find.text('Scoopable'), findsOneWidget);
@@ -573,7 +617,7 @@ void main() {
         )
         ..add(_event('NavRouteClear', time.add(const Duration(seconds: 3))));
       await tester.pump();
-      expect(find.text('Alpha Test'), findsNWidgets(2));
+      expect(find.text('Alpha Test'), findsOneWidget);
       expect(find.text('Beta Test'), findsOneWidget);
       expect(find.text('5 ly'), findsOneWidget);
       expect(find.text('Scoop fuel on arrival'), findsNothing);
@@ -675,7 +719,7 @@ void main() {
       mirror(sections, fuel: 10);
       await tester.pump();
       expect(inRange('≈ 30.77 ly'), findsOneWidget);
-      expect(find.text('Alpha Test'), findsNWidgets(2));
+      expect(find.text('Alpha Test'), findsOneWidget);
       expect(find.text('5 ly'), findsOneWidget);
       expect(find.text(forecast), findsOneWidget);
       expect(
@@ -718,8 +762,8 @@ void main() {
 
       mirror({...sections}..remove('hyperspace'), fuel: 20);
       await tester.pump(const Duration(seconds: 2));
-      expect(find.byType(FrameshiftView), findsNothing);
-      expect(find.text('Discovery scan pending'), findsOneWidget);
+      expect(find.byType(JumpHud), findsNothing);
+      expect(session.survey.system, 'Sol');
     },
   );
 
@@ -772,14 +816,21 @@ void main() {
       MaterialApp(
         theme: EdnaTheme.darkTheme,
         home: Scaffold(
-          body: FrameshiftView(
-            leg: HyperspaceLeg.tryFromJson(leg.toJson())!,
-            ship: const ShipLoadout(ship: 'krait_mkii', maxJumpRange: 40),
-            status: Status.fromServer(
-              online: true,
-              flags: (1 << 30) | (1 << 19),
-              flags2: 0,
-              guiFocus: 0,
+          body: JumpHud(
+            JumpHudData.capture(
+              leg: HyperspaceLeg.tryFromJson(leg.toJson())!,
+              showExploration: false,
+              exploration: const JumpExploration(
+                edsm: EdsmStatus.ok,
+                listed: 8,
+              ),
+              ship: const ShipLoadout(ship: 'krait_mkii', maxJumpRange: 40),
+              status: Status.fromServer(
+                online: true,
+                flags: (1 << 30) | (1 << 19),
+                flags2: 0,
+                guiFocus: 0,
+              ),
             ),
           ),
         ),
@@ -802,17 +853,60 @@ void main() {
       tester.getRect(rangePanel).right,
       lessThan(tester.getRect(rail).left),
     );
-    final arrivalHeading = tester.getRect(find.text('Arrival'));
-    final fuelDetail = tester.getRect(find.text('Fuel scoop'));
-    final routeBounds = tester.getRect(rail);
-    expect(arrivalHeading.right, closeTo(routeBounds.right, 1));
-    expect(fuelDetail.right, closeTo(routeBounds.right, 1));
-    expect(routeBounds.top, greaterThan(arrivalHeading.bottom));
-    expect(
-      routeBounds.bottom,
-      lessThan(tester.getTopLeft(find.text('Refuel as soon as possible')).dy),
+    expect(find.byKey(const ValueKey('frameshift-exploration')), findsNothing);
+    final warning = tester.getRect(
+      find.byKey(const ValueKey('jump-fuel-warning')),
     );
-    expect(inRail(find.text('52 jumps left')), findsOneWidget);
+    expect(warning.bottomCenter, const Offset(480, 760));
+    BoxDecoration fuelDecoration() =>
+        tester
+                .widget<DecoratedBox>(
+                  find.byKey(const ValueKey('jump-fuel-warning')),
+                )
+                .decoration
+            as BoxDecoration;
+    Color? warningInk() => tester
+        .widget<Text>(find.text('Refuel as soon as possible'))
+        .style
+        ?.color;
+    final bright = fuelDecoration();
+    expect(bright.color, const Color(0xffffff00));
+    expect(warningInk(), Colors.black);
+    await tester.pump(const Duration(milliseconds: 325));
+    expect(warningInk(), Colors.black);
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: find.byType(FuelWarning),
+              matching: find.byIcon(Icons.local_gas_station),
+            ),
+          )
+          .color,
+      warningInk(),
+    );
+    await tester.pump(const Duration(milliseconds: 325));
+    final dim = fuelDecoration();
+    expect(dim.color, const Color(0xffdf0000));
+    expect(warningInk(), Colors.black);
+    expect(
+      dim.boxShadow!.first.blurRadius,
+      lessThan(bright.boxShadow!.first.blurRadius),
+    );
+    expect(
+      tester.getRect(find.byKey(const ValueKey('jump-fuel-warning'))),
+      warning,
+    );
+    final routeBounds = tester.getRect(rail);
+    expect(
+      routeBounds.top,
+      greaterThan(tester.getBottomLeft(find.text('Fuel scoop')).dy),
+    );
+    expect(
+      tester.getRect(find.text('Refuel as soon as possible')).right,
+      lessThan(routeBounds.left),
+    );
+    expect(inRail(find.text('52 JUMPS LEFT')), findsOneWidget);
     final departure = inRail(find.text('Departure System'));
     final arrival = inRail(find.text('Arrival System'));
     final arrow = inRail(find.byIcon(Icons.arrow_downward));
@@ -858,105 +952,11 @@ void main() {
     tester.view.physicalSize = const Size(420, 690);
     await tester.pump();
     expect(
-      tester.getRect(rangePanel).bottom,
-      lessThanOrEqualTo(tester.getRect(rail).top),
+      tester.getRect(rangePanel).right,
+      lessThanOrEqualTo(tester.getRect(rail).left),
     );
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets(
-    'Explore shares the tunnel at double speed in a ship and respects reduced motion',
-    (tester) async {
-      final oldStill = HudFx.still;
-      final oldEnabled = HudFx.enabled.value;
-      HudFx.still = false;
-      HudFx.enabled.value = false;
-      addTearDown(() {
-        HudFx.enabled.value = oldEnabled;
-        HudFx.still = oldStill;
-      });
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(360, 640);
-      addTearDown(tester.view.reset);
-
-      final leg = HyperspaceLeg(
-        startedAt: DateTime.utc(2026, 12, 12),
-        origin: 'Outopps BT-U d2-9',
-        destination: 'Outopps LO-K c8-0',
-        distanceLy: 38,
-        starClass: 'K',
-      );
-      GameStateMessage stateFor(HyperspaceLeg jump) => GameStateMessage(
-        loading: false,
-        running: true,
-        status: Status.fromServer(
-          online: true,
-          flags: 1 << 30,
-          flags2: 0,
-          guiFocus: 0,
-        ),
-        journal: const {},
-        sections: {'hyperspace': jump.toJson()},
-      );
-      final state = stateFor(leg);
-      final session = SessionStorage()..applyServerState(state);
-      final journal = PlayerJournal()..followServer(state);
-      addTearDown(() {
-        journal.followLocal();
-        session.applyServerState(null);
-      });
-
-      Future<void> show({required final bool reduceMotion}) =>
-          tester.pumpWidget(
-            MaterialApp(
-              theme: EdnaTheme.darkTheme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(disableAnimations: reduceMotion),
-                child: child!,
-              ),
-              home: const SurveyPage(),
-            ),
-          );
-
-      Future<List<int>> frame() async => (await tester.runAsync(() async {
-        final tunnel = tester.renderObject<RenderRepaintBoundary>(
-          find.byKey(const ValueKey('frameshift-background')),
-        );
-        final image = await tunnel.toImage(pixelRatio: 0.25);
-        try {
-          return (await image.toByteData())!.buffer.asUint8List();
-        } finally {
-          image.dispose();
-        }
-      }))!;
-
-      await show(reduceMotion: false);
-      final first = await frame();
-      await tester.pump(const Duration(milliseconds: 520));
-      final shipFrame = await frame();
-      expect(shipFrame, isNot(orderedEquals(first)));
-
-      session.applyServerState(
-        stateFor(
-          HyperspaceLeg(
-            startedAt: leg.startedAt.add(const Duration(minutes: 1)),
-            destination: leg.destination,
-            carrier: const CarrierTransit(label: 'Carrier'),
-          ),
-        ),
-      );
-      await show(reduceMotion: false);
-      await tester.pump(const Duration(milliseconds: 1040));
-      expect(await frame(), orderedEquals(shipFrame));
-
-      await show(reduceMotion: true);
-      final still = await frame();
-      await tester.pump(const Duration(milliseconds: 520));
-      expect(await frame(), orderedEquals(still));
-    },
-  );
 
   test('arrival ends the hyperspace record', () {
     final time = DateTime.now().toUtc();

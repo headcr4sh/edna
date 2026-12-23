@@ -1,6 +1,6 @@
 # Local exploration data in galaxy.db
 
-Schema version 13 stores Fleet Carrier data, the system catalogue, flight history, six scan and progress tables, Resource Extraction Sites and stations. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
+Schema version 14 stores Fleet Carrier data, the system catalogue, flight history, six scan and progress tables, Resource Extraction Sites and stations. The instance following the local player journal owns the database. Network clients receive the current system through the game state and can request the Galaxy Map selection with `systemScans`. The server chooses the active commander from the journal.
 
 | Table | Contents |
 | --- | --- |
@@ -8,7 +8,7 @@ Schema version 13 stores Fleet Carrier data, the system catalogue, flight histor
 | `body` | Physical measurements, direct parent, orbit and measurement epoch keyed by `(system_address, body_id)`. Stars, planets, moons, barycentres, rings and belt clusters share this key. |
 | `body_signal` | Signal type, localised name and count for a body or ring. |
 | `body_organism` | Reported genera, identified species and variants, and confirmed geological Codex entries. Several species can share a genus. |
-| `commander_system` | Honk, body counts, FSS progress and completion. |
+| `commander_system` | Honk, body counts, FSS progress and completion. The non-body signal count belongs to the current visit only. |
 | `commander_body` | Personal scan and mapping times, first discovery flags, probes and efficiency target. |
 | `commander_organism` | Personal Codex, sampling and analysis progress. |
 | `res` | Resource Extraction Sites keyed by `(system_address, kind, ring)`, with when they were seen last; see [edtools.md](edtools.md). Name and position come from the `system` row. |

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
-import 'package:edna/status/hyperspace_painter.dart' show HyperspacePainter;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:flutter/foundation.dart';
@@ -103,12 +102,8 @@ class DeviceLights<D extends LightDevice> extends ChangeNotifier {
   /// Whether this platform can light the devices at all.
   final bool supported;
 
-  /// The colours the hyperspace tunnel of the jump view is painted in, the
-  /// devices breathe from one to the other.
-  static final jumpColours = (
-    HyperspacePainter.colours[1].toARGB32(),
-    HyperspacePainter.colours[2].toARGB32(),
-  );
+  /// The two colours devices breathe between during hyperspace.
+  static const jumpColours = (0xff27bddd, 0xff7954d9);
 
   /// The red the devices flash in danger, as the buttons of the X52.
   static const dangerColour = 0xFFFF0000;

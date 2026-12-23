@@ -104,9 +104,6 @@ const Map<String, String> esApp = {
   'Last message {count} d ago': 'Último mensaje hace {count} d',
   'Last article today': 'Último artículo hoy',
   'Last article {count} days ago': 'Último artículo hace {count} días',
-  '{count} systems visited': '{count} sistemas visitados',
-  '{count} systems visited in {sector}':
-      '{count} sistemas visitados en {sector}',
   '{distance} from {name}': '{distance} de {name}',
   'You are here': 'Estás aquí',
   'Visited {count}×': 'Visitado {count}×',

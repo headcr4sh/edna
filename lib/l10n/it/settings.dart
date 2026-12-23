@@ -62,6 +62,7 @@ const Map<String, String> itSettings = {
       'Imposta Elite Dangerous in modalità Borderless per usare l’overlay. '
       'La modalità Fullscreen esclusiva nasconde il HUD.',
   'GUI Focus: {focus}': 'Focus dell’interfaccia: {focus}',
+  'Main Menu': 'Menu principale',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Internal panel',
   'Navigation panel': 'Navigation panel',

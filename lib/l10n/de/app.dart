@@ -102,8 +102,6 @@ const Map<String, String> deApp = {
   'Last message {count} d ago': 'Letzte Nachricht vor {count} d',
   'Last article today': 'Letzter Artikel heute',
   'Last article {count} days ago': 'Letzter Artikel vor {count} Tagen',
-  '{count} systems visited': '{count} Systeme besucht',
-  '{count} systems visited in {sector}': '{count} Systeme in {sector} besucht',
   '{distance} from {name}': '{distance} von {name}',
   'You are here': 'Du bist hier',
   'Visited {count}×': '{count}× besucht',

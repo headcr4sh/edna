@@ -17,6 +17,7 @@ import 'package:edna/player_journal/event_record/player_journal_music_event_reco
 import 'package:edna/player_journal/status.dart' show GuiFocus, PlayerLocation;
 import 'package:edna/station/landing_pad.dart'
     show DockingGuideAssignment, DockingGuideLayout;
+import 'package:edna/status/frameshift_view.dart';
 import 'package:edna/status/galaxy_map_page.dart'
     show GalaxyMapHud, GalaxyMapView;
 import 'package:edna/widgets/cobra_wireframe.dart' show CobraWireframe;
@@ -51,12 +52,14 @@ class GameOverlay {
   void configure({
     required final bool enabled,
     required final GuiFocus focus,
+    required final bool commanderActive,
     final PlayerLocation location = PlayerLocation.unknown,
     final String? musicTrack,
     final bool debug = false,
     final OverlayAppearance appearance = defaultOverlayAppearance,
     final GalaxySystem? current,
-    final HyperspaceLeg? jump,
+    final JumpHudData? jump,
+    final LowTank? fuelWarning,
     final bool inHyperspace = false,
     final DockingGuideAssignment? docking,
     final List<ConstructionShoppingLine> Function()? shoppingList,
@@ -80,16 +83,23 @@ class GameOverlay {
     if (!enabled || jump == null) {
       _observedJumpStart = null;
     } else if (inHyperspace) {
-      _observedJumpStart = jump.startedAt;
+      _observedJumpStart = jump.leg.startedAt;
     }
     if (!enabled) return;
-    final overlayFocus = resolveFocus(focus, location, musicTrack: musicTrack);
+    final overlayFocus = resolveFocus(
+      focus,
+      location,
+      commanderActive: commanderActive,
+      musicTrack: musicTrack,
+      jump: jump?.leg,
+    );
+    final aboard = overlayFocus == GuiFocus.carrierJump;
     final cockpit = overlayFocus == GuiFocus.noFocus;
     final purchases = overlayFocus == GuiFocus.stationServices
         ? shoppingList?.call()
         : null;
     // The FSD flag can disappear before the journal reports the arrival.
-    final flying = jump != null && jump.startedAt == _observedJumpStart;
+    final flying = jump != null && jump.leg.startedAt == _observedJumpStart;
     final state = jsonEncode([
       overlayFocus.name,
       debug,
@@ -97,11 +107,15 @@ class GameOverlay {
       appearance.verticalCurvature,
       appearance.backgroundOpacity,
       TrLocale.language,
-      if (cockpit || (debug && overlayFocus == GuiFocus.rolePanel))
+      if (cockpit || aboard || (debug && overlayFocus == GuiFocus.rolePanel))
         current?.toJson(),
-      if (cockpit) ...[
-        flying ? jump.toJson() : null,
-        if (docking != null)
+      if (cockpit || aboard) ...[
+        if (aboard || flying) jump?.toJson() else null,
+        if (cockpit && !flying && fuelWarning != null)
+          [fuelWarning.fuel, fuelWarning.capacity]
+        else
+          null,
+        if (cockpit && docking != null)
           [
             docking.layout.name,
             docking.pad,
@@ -126,7 +140,12 @@ class GameOverlay {
     final GuiFocus focus,
     final PlayerLocation location, {
     final String? musicTrack,
+    final bool commanderActive = true,
+    final HyperspaceLeg? jump,
   }) => switch ((musicTrack, focus, location)) {
+    _ when !commanderActive => GuiFocus.mainMenu,
+    ('MainMenu', _, _) => GuiFocus.mainMenu,
+    _ when jump?.carrier != null => GuiFocus.carrierJump,
     (PlayerJournalMusicEventRecord.fleetCarrierManagementTrack, _, _) =>
       GuiFocus.carrierManagement,
     (_, GuiFocus.noFocus, PlayerLocation.onFoot) => GuiFocus.onFoot,
@@ -225,10 +244,15 @@ class GameOverlay {
     }
   }
 
-  void dispose() => configure(enabled: false, focus: GuiFocus.noFocus);
+  void dispose() => configure(
+    enabled: false,
+    focus: GuiFocus.noFocus,
+    commanderActive: false,
+  );
 }
 
 String _focusLabel(final GuiFocus focus) => switch (focus) {
+  GuiFocus.mainMenu => tr('Main Menu'),
   GuiFocus.noFocus => tr('Cockpit'),
   GuiFocus.internalPanel => tr('Internal panel'),
   GuiFocus.externalPanel => tr('Navigation panel'),
@@ -241,6 +265,7 @@ String _focusLabel(final GuiFocus focus) => switch (focus) {
   GuiFocus.fssMode => tr('Full Spectrum System Scanner'),
   GuiFocus.ssaMode => tr('Detailed Surface Scanner'),
   GuiFocus.codex => tr('Codex'),
+  GuiFocus.carrierJump => tr('Fleet Carrier jump'),
   GuiFocus.carrierManagement => tr('Carrier Management'),
   GuiFocus.onFoot => tr('On foot'),
 };
@@ -252,7 +277,8 @@ typedef _OverlayState = ({
   OverlayAppearance appearance,
   String language,
   GalaxySystem? current,
-  HyperspaceLeg? jump,
+  JumpHudData? jump,
+  LowTank? fuelWarning,
   DockingGuideAssignment? docking,
   List<BuyHereItem> buyHere,
 });
@@ -301,9 +327,16 @@ void runGameOverlay() {
           ),
           language: language,
           current: GalaxySystem.tryFromJson(rest.firstOrNull),
-          jump: HyperspaceLeg.tryFromJson(rest.length > 1 ? rest[1] : null),
+          jump: JumpHudData.tryFromJson(rest.length > 1 ? rest[1] : null),
+          fuelWarning: switch (rest) {
+            [_, _, [final num? fuel, final num? capacity], ...] => (
+              fuel: fuel?.toDouble(),
+              capacity: capacity?.toDouble(),
+            ),
+            _ => null,
+          },
           docking: switch (rest) {
-            [_, _, [final String layout, final int pad, final int? deadline]]
+            [_, _, _, [final String layout, final int pad, final int? deadline]]
                 when DockingGuideLayout.values.byName(layout).hasPad(pad) =>
               (
                 layout: DockingGuideLayout.values.byName(layout),
@@ -414,7 +447,7 @@ class _OverlayHud extends StatelessWidget {
             width: jumpWidth,
             height: jumpWidth * 5 / 8,
             child: OverlayPanel(
-              child: _map(GalaxyMapHud.hyperspace, jump: jump),
+              child: _map(GalaxyMapHud.hyperspace, jump: jump.leg),
             ),
           ),
         ),
@@ -437,6 +470,28 @@ class _OverlayHud extends StatelessWidget {
             child: OverlayOpacitySample(
               percent: state.appearance.backgroundOpacity,
               panel: flightPanel,
+            ),
+          ),
+          Positioned.fill(
+            left: gap,
+            right: gap,
+            top: gap,
+            bottom: gap,
+            child: _OverlaySwitch(
+              child: switch ((state.jump, state.fuelWarning)) {
+                (final jump?, _) => JumpHud(jump, key: ValueKey(state.focus)),
+                (null, final tank?) when cockpit => Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 520,
+                      child: FuelWarning.lowTank(tank),
+                    ),
+                  ),
+                ),
+                _ => null,
+              },
             ),
           ),
           if (state.debug && roleFits)

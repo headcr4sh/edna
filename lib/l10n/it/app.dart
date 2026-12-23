@@ -98,8 +98,6 @@ const Map<String, String> itApp = {
   'Last message {count} d ago': 'Ultimo messaggio {count} g fa',
   'Last article today': 'Ultimo articolo oggi',
   'Last article {count} days ago': 'Ultimo articolo {count} giorni fa',
-  '{count} systems visited': '{count} sistemi visitati',
-  '{count} systems visited in {sector}': '{count} sistemi visitati in {sector}',
   '{distance} from {name}': '{distance} da {name}',
   'You are here': 'Sei qui',
   'Visited {count}×': 'Visitato {count}×',

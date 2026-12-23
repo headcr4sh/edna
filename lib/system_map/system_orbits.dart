@@ -40,7 +40,7 @@ class SystemOrbits extends StatefulWidget {
     this.orrery = false,
     this.focusRequest,
     this.onModeChanged,
-    this.extraTool,
+    this.extraTools = const [],
     this.padding = const EdgeInsets.all(16),
     this.controlsPadding = EdgeInsets.zero,
     this.dimmedAreas = const [],
@@ -56,7 +56,7 @@ class SystemOrbits extends StatefulWidget {
   final bool orrery;
   final OrreryFocus? focusRequest;
   final ValueChanged<bool>? onModeChanged;
-  final Widget? extraTool;
+  final List<Widget> extraTools;
 
   /// Excluded from automatic framing only. The canvas always fills its parent.
   final EdgeInsets padding;
@@ -326,7 +326,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
               dimmedAreas: widget.dimmedAreas,
               orrerySelected: widget.orrery,
               onModeChanged: widget.onModeChanged,
-              extraTool: widget.extraTool,
+              extraTools: widget.extraTools,
               diagram: {
                 for (final MapEntry(key: node, value: cell)
                     in layout.cells.entries)
@@ -416,13 +416,13 @@ class _SystemOrbitsState extends State<SystemOrbits>
           child: layer,
         ),
       ),
-      if (hasBodies || widget.extraTool != null)
+      if (hasBodies || widget.extraTools.isNotEmpty)
         SystemToolbar(
           padding: widget.controlsPadding,
           orrery: false,
           onModeChanged: hasBodies ? widget.onModeChanged : null,
           onFit: hasBodies ? _fitSystem : null,
-          extraTool: widget.extraTool,
+          extraTools: widget.extraTools,
         ),
     ],
   );

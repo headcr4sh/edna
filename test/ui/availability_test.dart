@@ -5,6 +5,7 @@ import 'package:edna/widgets/notice_ticker.dart' show NoticeTicker;
 import 'package:edna/network/pairing.dart'
     show ServerLinkState, serverLinkState;
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
+import 'package:edna/pilot_activity.dart';
 import 'package:edna/preferences.dart' show forgetPreferences;
 import 'package:edna/status/cargo_page.dart' show CargoPage;
 import 'package:edna/status/gallery_page.dart' show GalleryPage;
@@ -79,6 +80,14 @@ void main() {
     final browser = MaterialApp(home: WebShell(connection: connection));
     await tester.pumpWidget(browser);
     expect(find.byKey(const ValueKey('nav-survey')), findsOneWidget);
+    expect(settings.pilotActivity, PilotActivity.cruising);
+    await tester.tap(
+      find.text('Switch to Exploration activity and open system map'),
+    );
+    await tester.pump();
+    expect(settings.pilotActivity, PilotActivity.exploration);
+    expect(settings.lastPage, 'system_map');
+    expect(find.byKey(const ValueKey('nav-system_map')), findsOneWidget);
     pageRequest.value = 'galaxy_map';
     await tester.pump();
     expect(settings.lastPage, 'galaxy_map');

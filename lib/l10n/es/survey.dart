@@ -1,5 +1,9 @@
 /// The Spanish texts of the exploration helper (survey page).
 const Map<String, String> esSurvey = {
+  'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.':
+      'Esta página desaparecerá pronto. Las herramientas de exploración se han trasladado al mapa del sistema. Selecciona la actividad Exploración en la barra de título para verlas.',
+  'Switch to Exploration activity and open system map':
+      'Cambiar a la actividad Exploración y abrir el mapa del sistema',
   'Exploration options': 'Opciones de exploración',
   'Options for {category}': 'Opciones de {category}',
   'Back to exploration options': 'Volver a las opciones de exploración',
@@ -125,8 +129,8 @@ const Map<String, String> esSurvey = {
       'Rellena el depósito de tritio al llegar',
   'The depot may not cover another {distance} ly jump.':
       'Puede que el tritio del depósito no alcance para otro salto de {distance} al.',
-  'NEWP estimate using jump distance, carrier load and depot fuel. Range assumes full jumps, then a shorter final jump. Reserves include known Tritium in the carrier and current ship, transferred as needed.':
-      'La estimación de NEWP tiene en cuenta la distancia del salto, la carga del portanaves y el combustible del depósito. El alcance se calcula con saltos de alcance máximo y un último salto más corto. Las reservas incluyen el tritio conocido en las bodegas del portanaves y de la nave actual, que se transfiere al depósito según sea necesario.',
+  'NEWP estimate using jump distance, carrier load and depot fuel.':
+      'Estimación de NEWP según distancia del salto, carga y combustible en depósito.',
   'Departure': 'Salida',
   'Arrival': 'Llegada',
   'Jump distance': 'Distancia del salto',

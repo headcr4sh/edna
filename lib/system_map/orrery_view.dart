@@ -39,7 +39,7 @@ class OrreryView extends StatefulWidget {
     this.dimmedAreas = const [],
     this.orrerySelected = true,
     this.onModeChanged,
-    this.extraTool,
+    this.extraTools = const [],
     this.progress = 1,
     this.orbitOpacity = 1,
     this.diagram = const {},
@@ -63,7 +63,7 @@ class OrreryView extends StatefulWidget {
   final List<Rect> dimmedAreas;
   final bool orrerySelected;
   final ValueChanged<bool>? onModeChanged;
-  final Widget? extraTool;
+  final List<Widget> extraTools;
   final double progress;
   final double orbitOpacity;
   final Map<SystemBody, DiagramBody> diagram;
@@ -354,7 +354,7 @@ class _OrreryViewState extends State<OrreryView>
             orrery: widget.orrerySelected,
             onModeChanged: widget.onModeChanged,
             onFit: () => _focusOn(null),
-            extraTool: widget.extraTool,
+            extraTools: widget.extraTools,
             progress: t,
             clock: _clockControls(partial, local),
             orbitTools: [
@@ -365,7 +365,7 @@ class _OrreryViewState extends State<OrreryView>
                   animate: !MediaQuery.disableAnimationsOf(context),
                 ),
               ),
-              _bodyPicker(),
+              _bodyPicker(size.height),
             ],
           ),
         ],
@@ -373,33 +373,64 @@ class _OrreryViewState extends State<OrreryView>
     },
   );
 
-  Widget _bodyPicker() => PopupMenuButton<SystemBody>(
-    tooltip: tr('Focus on a body'),
-    enabled: _model.bodies.isNotEmpty,
-    icon: const Icon(Icons.travel_explore),
-    onSelected: (body) {
-      if (_model.match(body) case final node?) _focusOn(node);
-    },
-    itemBuilder: (context) => [
-      for (final node in _model.bodies)
-        PopupMenuItem(
-          value: node.body,
-          height: 38,
-          child: Row(
-            children: [
-              BodyGlyph(
+  Widget _bodyPicker(double height) {
+    const rowHeight = 38.0;
+    const padding = EdgeInsets.symmetric(vertical: 8);
+    final above =
+        height - widget.controlsPadding.bottom - SystemToolbar.clearance - 8;
+    final menuHeight = math.min(
+      rowHeight * _model.bodies.length + padding.vertical,
+      math.max(rowHeight + padding.vertical, above),
+    );
+    return MenuAnchor(
+      animated: !MediaQuery.disableAnimationsOf(context),
+      consumeOutsideTap: true,
+      crossAxisUnconstrained: false,
+      alignmentOffset: Offset(0, -menuHeight),
+      style: MenuStyle(
+        alignment: Alignment.topLeft,
+        backgroundColor: WidgetStatePropertyAll(
+          PopupMenuTheme.of(context).color,
+        ),
+        maximumSize: WidgetStatePropertyAll(Size(double.infinity, menuHeight)),
+        padding: const WidgetStatePropertyAll(padding),
+      ),
+      builder: (context, controller, _) => IconButton(
+        tooltip: tr('Focus on a body'),
+        icon: const Icon(Icons.travel_explore),
+        onPressed: _model.bodies.isEmpty
+            ? null
+            : controller.isOpen
+            ? controller.close
+            : controller.open,
+      ),
+      menuChildren: [
+        for (final node in _model.bodies)
+          SizedBox(
+            height: rowHeight,
+            child: MenuItemButton(
+              onPressed: () {
+                if (_model.match(node.body) case final target?) {
+                  _focusOn(target);
+                }
+              },
+              leadingIcon: BodyGlyph(
                 kind: node.body.kind,
                 subType: node.body.subType,
                 rings: node.body.rings,
                 size: 27,
               ),
-              const SizedBox(width: 8),
-              Expanded(child: Text(node.body.name)),
-            ],
+              child: Text(
+                node.body.name,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _clockControls(bool partial, bool local) {
     final speeds = {

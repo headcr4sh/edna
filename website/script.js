@@ -8,7 +8,7 @@
     ["missions", "CMDR · Missions"],
     ["cargo", "Ship · Cargo"],
     ["comms", "Comms · Messages"],
-    ["survey", "Activities · Explore"],
+    ["survey", "Nav · System Map"],
     ["galaxy_map", "Nav · Galaxy"],
     ["emergency", "Emergency"],
   ];

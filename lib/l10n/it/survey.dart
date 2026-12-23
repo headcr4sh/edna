@@ -1,5 +1,9 @@
 /// The Italian texts of the exploration helper (survey page).
 const Map<String, String> itSurvey = {
+  'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.':
+      'Questa pagina verrà rimossa a breve. Gli strumenti di esplorazione si trovano ora nella System Map. Seleziona l’attività Esplorazione nella barra del titolo per visualizzarli.',
+  'Switch to Exploration activity and open system map':
+      'Passa all’attività Esplorazione e apri la System Map',
   'Exploration options': 'Opzioni di esplorazione',
   'Options for {category}': 'Opzioni per {category}',
   'Back to exploration options': 'Torna alle opzioni di esplorazione',
@@ -124,8 +128,8 @@ const Map<String, String> itSurvey = {
   'Refill the Tritium depot on arrival': 'Riempi il Tritium Depot all’arrivo',
   'The depot may not cover another {distance} ly jump.':
       'Il Tritium nel deposito potrebbe non bastare per un altro salto di {distance} ly.',
-  'NEWP estimate using jump distance, carrier load and depot fuel. Range assumes full jumps, then a shorter final jump. Reserves include known Tritium in the carrier and current ship, transferred as needed.':
-      'La stima di NEWP tiene conto della distanza del salto, del carico del Fleet Carrier e del carburante nel deposito. Il calcolo dell’autonomia prevede salti a raggio massimo seguiti da un ultimo salto più breve. Le riserve includono il Tritium noto nelle stive del Fleet Carrier e della nave attuale, trasferito nel deposito secondo necessità.',
+  'NEWP estimate using jump distance, carrier load and depot fuel.':
+      'Stima NEWP basata su distanza del salto, carico e carburante nel deposito.',
   'Departure': 'Partenza',
   'Arrival': 'Arrivo',
   'Jump distance': 'Distanza del salto',

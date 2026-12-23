@@ -125,7 +125,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 13;
+  static const _schemaVersion = 14;
 
   final File Function() _file;
   final bool _startup;
@@ -1370,34 +1370,6 @@ class VisitedSystems {
     }
   }
 
-  /// The names of the systems [commander] (their FID; null: every commander)
-  /// visited, from the journals or Frontier's list, whose position is not
-  /// known: [all] leaves them out, the map cannot draw them. A name not
-  /// stored is the procedural one of the address.
-  Future<List<String>> unplaced({final String? commander}) async {
-    final db = await _database();
-    if (db == null) return const [];
-    const id = '(SELECT id FROM commander WHERE fid = ?)';
-    final only = commander == null ? '' : 'WHERE commander_id = $id';
-    try {
-      final rows = await db.rawQuery(
-        'SELECT v.system_address, s.name '
-        'FROM (SELECT system_address FROM visit $only '
-        'UNION SELECT system_address FROM frontier_visit $only) v '
-        'LEFT JOIN system s ON s.address = v.system_address '
-        'WHERE s.cell IS NULL',
-        [?commander, ?commander],
-      );
-      return [
-        for (final row in rows)
-          systemName(row['system_address'] as int, row['name'] as String?),
-      ];
-    } on Object catch (error) {
-      debugPrint('E.D.N.A. galaxy: visited systems cannot be read: $error');
-      return const [];
-    }
-  }
-
   Future<void> close() async {
     await _importing;
     final db = _db ?? await _opening;
@@ -1480,6 +1452,11 @@ class VisitedSystems {
               await db.delete('journal_read');
             }
             if (from < 13) await StationStore.createEdits(db);
+            if (from < 14) {
+              await db.execute(
+                'ALTER TABLE commander_system DROP COLUMN non_body_count',
+              );
+            }
           },
           onOpen: (db) async {
             if (rebuilt) {

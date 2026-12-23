@@ -13,6 +13,7 @@ import 'package:edna/network/remote_images.dart' show RemoteImages;
 import 'package:edna/frontier/capi_service.dart' show CapiService;
 import 'package:edna/frontier/visited_stars.dart' show FrontierVisitedStars;
 import 'package:edna/input/edna_actions.dart' show EdnaActions;
+import 'package:edna/pilot_activity.dart' show PilotActivity;
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/settings/settings_page.dart';
 import 'package:edna/status/ship_status_page.dart';
@@ -60,6 +61,8 @@ import 'package:edna/widgets/update_banner.dart' show UpdateBanner;
 import 'package:edna/theme/hud_colors.dart' show HudColors;
 import 'package:edna/theme/hud_fx.dart' show HudFx;
 import 'package:edna/window/fullscreen.dart' show FullscreenKey;
+import 'package:edna/status/frameshift_view.dart'
+    show JumpHudData, cockpitFuelWarning;
 import 'package:edna/window/game_overlay.dart' show GameOverlay;
 import 'package:edna/window/window_state.dart' show desktopWindow;
 import 'app_settings.dart';
@@ -130,8 +133,8 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'powerplay': () => const PowerplayPage(),
     'codex': () => const CodexPage(),
     'emergency': () => const EmergencyPage(),
-    'survey': () => const SurveyPage(),
     'wing': () => const WingPage(),
+    'survey': () => const SurveyPage(),
     'gallery': () => const GalleryPage(),
     'bookmarks': () => const BookmarksPage(),
     'carrier': () => const CarrierPage(),
@@ -201,7 +204,6 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     'mining',
     'colonisation',
     'powerplay',
-    'survey',
     'wing',
     'gallery',
     'bookmarks',
@@ -784,19 +786,34 @@ class _EdnaAppState extends State<EdnaApp> with WidgetsBindingObserver {
     final status = PlayerJournal().status;
     final jump = _sessionStorage.hyperspaceJump;
     final docking = _sessionStorage.dockingTracker.guide;
-    final showGame =
-        _sessionStorage.isGameRunning &&
-        !_sessionStorage.isLoading &&
-        !status.telepresenceMulticrew;
+    final active = _sessionStorage.hasActiveCommander;
+    final capacity =
+        _sessionStorage.ship?.fuelMain ??
+        _sessionStorage.cmdr?.ship?.fuelCapacity;
+    final showGame = active && !status.telepresenceMulticrew;
     _gameOverlay.configure(
       enabled: !_quitting && settings.gameOverlay,
       debug: settings.gameOverlayDebug,
       appearance: settings.overlayAppearance.value,
       focus: status.guiFocus,
+      commanderActive: active,
       location: showGame ? status.location : PlayerLocation.unknown,
       musicTrack: _sessionStorage.musicTrack,
       current: _sessionStorage.currentGalaxySystem,
-      jump: showGame && jump?.carrier == null ? jump : null,
+      jump: showGame && settings.gameOverlay && jump != null
+          ? JumpHudData.capture(
+              leg: jump,
+              status: status,
+              ship: _sessionStorage.ship,
+              fuelCapacity: capacity,
+              exploration: _sessionStorage.jumpExploration,
+              showExploration:
+                  settings.pilotActivity == PilotActivity.exploration,
+            )
+          : null,
+      fuelWarning: showGame && settings.gameOverlay
+          ? cockpitFuelWarning(status, capacity)
+          : null,
       inHyperspace: status.inHyperspace,
       docking: showGame ? docking : null,
       shoppingList: showGame ? _sessionStorage.constructionShoppingList : null,

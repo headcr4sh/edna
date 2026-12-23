@@ -3,7 +3,6 @@ import 'dart:io' show Directory, File, FileMode;
 
 import 'package:edna/galaxy_map/galaxy_cells.dart';
 import 'package:edna/galaxy_map/galaxy_model.dart' show GalaxyMap, GalaxySystem;
-import 'package:edna/galaxy_map/procedural_names.dart' show systemName;
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/network/protocol.dart' show GameStateMessage;
 import 'package:edna/player_journal/status.dart' show Status;
@@ -476,9 +475,6 @@ void main() {
       [('Sol', 1), ('Lave', null)],
     );
     expect(await visited.all(), hasLength(2));
-    // Counted, though the map cannot draw it.
-    expect(await visited.unplaced(commander: 'F1'), [systemName(99, null)]);
-    expect(await visited.unplaced(commander: 'F2'), isEmpty);
   });
 
   test('reading every journal again hands over the friends events', () async {
@@ -955,7 +951,7 @@ void main() {
     },
   );
 
-  test('version 13 rebuilds version 2 state from the journal', () async {
+  test('version 14 rebuilds version 2 state from the journal', () async {
     sqfliteFfiInit();
     final old = await databaseFactoryFfi.openDatabase(
       '${dir.path}/galaxy.db',
@@ -997,7 +993,7 @@ void main() {
     try {
       expect(
         (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-        13,
+        14,
       );
       expect(await upgraded.query('system', columns: ['name']), [
         {'name': 'Sol'},
@@ -1150,7 +1146,7 @@ void main() {
       try {
         expect(
           (await db.rawQuery('PRAGMA user_version')).single.values.single,
-          13,
+          14,
         );
         for (final table in [
           'system',

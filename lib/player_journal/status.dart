@@ -181,6 +181,12 @@ enum GuiFocus {
 
   /// Overlay focus inferred from the on-foot flag when no game panel is open.
   onFoot,
+
+  /// Overlay focus during a confirmed ride aboard a jumping carrier.
+  carrierJump,
+
+  /// Overlay only. The game reports no dedicated menu focus in Status.json.
+  mainMenu,
 }
 
 enum HudMode { combat, analysis }
@@ -405,6 +411,7 @@ class Status with ChangeNotifier {
   bool get fsdCharging => _isFlagSet(_flagFsdCharging);
   bool get fsdCooldown => _isFlagSet(_flagFsdCooldown);
   bool get inWing => _isFlagSet(_flagInWing);
+  bool get inMainShip => _isFlagSet(_flagInMainShip);
   bool get lowFuel => _isFlagSet(_flagLowFuel);
   bool get overHeating => _isFlagSet(_flagOverHeating);
   bool get hasLatLong => _isFlagSet(_flagHasLatLong);
@@ -422,7 +429,7 @@ class Status with ChangeNotifier {
   PlayerLocation get location {
     if (_isFlag2Set(_flag2OnFoot)) return PlayerLocation.onFoot;
     if (_isFlagSet(_flagInSrv)) return PlayerLocation.srv;
-    if (_isFlagSet(_flagInMainShip) || _isFlagSet(_flagInFighter)) {
+    if (inMainShip || _isFlagSet(_flagInFighter)) {
       return PlayerLocation.ship;
     }
     return PlayerLocation.unknown;

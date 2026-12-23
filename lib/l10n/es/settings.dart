@@ -63,6 +63,7 @@ const Map<String, String> esSettings = {
       'Configura Elite Dangerous en modo sin bordes para usar la '
       'superposición. La pantalla completa exclusiva oculta el HUD.',
   'GUI Focus: {focus}': 'Foco de la interfaz: {focus}',
+  'Main Menu': 'Menú principal',
   'Cockpit': 'Cabina',
   'Internal panel': 'Panel interno',
   'Navigation panel': 'Panel de navegación',

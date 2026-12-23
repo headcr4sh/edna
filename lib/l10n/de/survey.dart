@@ -1,5 +1,9 @@
 /// The German texts of the exploration helper (survey page).
 const Map<String, String> deSurvey = {
+  'This page will be removed soon. The exploration tools have moved to the System Map. Select Exploration in the title bar to show them.':
+      'Diese Seite wird bald entfernt. Die Erkundungswerkzeuge findest du jetzt in der Systemkarte. Wähle in der Titelleiste die Aktivität „Erkundung“, um sie einzublenden.',
+  'Switch to Exploration activity and open system map':
+      'Zu Erkundung wechseln und Systemkarte öffnen',
   'Exploration options': 'Erkundungsoptionen',
   'Options for {category}': 'Optionen für {category}',
   'Back to exploration options': 'Zurück zu den Erkundungsoptionen',
@@ -127,8 +131,8 @@ const Map<String, String> deSurvey = {
   'Refill the Tritium depot on arrival': 'Tritiumdepot bei Ankunft auffüllen',
   'The depot may not cover another {distance} ly jump.':
       'Das Tritium im Depot reicht möglicherweise nicht für einen weiteren Sprung über {distance} Lj.',
-  'NEWP estimate using jump distance, carrier load and depot fuel. Range assumes full jumps, then a shorter final jump. Reserves include known Tritium in the carrier and current ship, transferred as needed.':
-      'Die Schätzung nach NEWP berücksichtigt Sprungdistanz, Beladung des Flottenträgers und Treibstoff im Depot. Sie geht von Sprüngen über die volle Distanz und einem kürzeren letzten Sprung aus. Als Reserven zählen die bekannten Tritiumvorräte in den Frachträumen des Trägers und des aktuellen Schiffs. Sie werden bei Bedarf ins Depot umgefüllt.',
+  'NEWP estimate using jump distance, carrier load and depot fuel.':
+      'NEWP-Schätzung aus Sprungdistanz, Beladung und Depotfüllstand.',
   'Departure': 'Abflug',
   'Arrival': 'Ankunft',
   'Jump distance': 'Sprungdistanz',

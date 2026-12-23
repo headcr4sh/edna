@@ -271,7 +271,7 @@ class _Page {
 
 /// The pages which need no server: help in distress is never out of reach,
 /// and the codex only links to the wiki.
-const _withoutServer = {'emergency', 'codex'};
+const _withoutServer = {'emergency', 'codex', 'survey'};
 
 class _WebShellState extends State<WebShell> {
   late String _selected;

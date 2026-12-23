@@ -1471,6 +1471,11 @@ class SessionStorage with ChangeNotifier {
   String? get musicTrack => _isGameRunning && !_isLoading ? _musicTrack : null;
   String? _musicTrack;
 
+  // The last commander record remains available between play sessions.
+  bool _commanderActive = false;
+  bool get hasActiveCommander =>
+      _isGameRunning && !_isLoading && _commanderActive;
+
   bool _isGameRunning = true;
   bool get isGameRunning => _isGameRunning;
 
@@ -1501,6 +1506,18 @@ class SessionStorage with ChangeNotifier {
   static Duration processCheckInterval = const Duration(seconds: 15);
 
   SessionStorage._internal() {
+    StateSections.instance.register(
+      StateSection(
+        name: 'gameSession',
+        produce: () => {'active': hasActiveCommander, 'music': ?musicTrack},
+        apply: (json) {
+          _commanderActive = json is Map
+              ? json['active'] == true
+              : commander != null;
+          _musicTrack = json is Map ? json['music'] as String? : null;
+        },
+      ),
+    );
     StateSections.instance.register(
       StateSection(
         name: 'hyperspace',
@@ -1842,6 +1859,7 @@ class SessionStorage with ChangeNotifier {
     _subscription?.cancel();
     _journalSource = source;
     _hyperspace.clear();
+    _commanderActive = false;
     _musicTrack = null;
     tracker.clear();
     jumpLog.clear();
@@ -1977,6 +1995,7 @@ class SessionStorage with ChangeNotifier {
     _processCheck = null;
     _isGameRunning = false;
     _hyperspace.clear();
+    _commanderActive = false;
     _musicTrack = null;
     _clearBodyPrediction();
     gameVersion.value = null;
@@ -2139,12 +2158,18 @@ class SessionStorage with ChangeNotifier {
       gameVersion.value = event.gameVersion;
       fileheader = event;
       loadGame = null;
-    } else if (event is PlayerJournalLoadGameEventRecord) {
-      loadGame = event;
-      if (_musicTrack != null) {
+      if (event.part == 1) {
+        _commanderActive = false;
         _musicTrack = null;
         updated = true;
       }
+    } else if (event is PlayerJournalCommanderEventRecord ||
+        event is PlayerJournalLoadGameEventRecord ||
+        event is PlayerJournalResurrectEventRecord) {
+      if (event is PlayerJournalLoadGameEventRecord) loadGame = event;
+      _commanderActive = true;
+      _musicTrack = null;
+      updated = true;
     } else if (event is PlayerJournalMusicEventRecord &&
         event.musicTrack != _musicTrack) {
       _musicTrack = event.musicTrack;
@@ -2488,6 +2513,7 @@ class SessionStorage with ChangeNotifier {
     location = null;
     docked = null;
     fsdJump = null;
+    _commanderActive = false;
     _musicTrack = null;
     _hyperspace.clear();
   }

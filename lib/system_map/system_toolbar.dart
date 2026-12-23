@@ -12,17 +12,17 @@ class SystemToolbar extends StatelessWidget {
     required this.orrery,
     required this.onModeChanged,
     required this.onFit,
-    this.extraTool,
+    this.extraTools = const [],
     this.orbitTools = const [],
     this.clock,
     this.progress = 1,
-  }) : assert(onFit != null || extraTool != null);
+  }) : assert(onFit != null || extraTools.length > 0);
 
   final EdgeInsets padding;
   final bool orrery;
   final ValueChanged<bool>? onModeChanged;
   final VoidCallback? onFit;
-  final Widget? extraTool;
+  final List<Widget> extraTools;
   final List<Widget> orbitTools;
   final Widget? clock;
   final double progress;
@@ -52,7 +52,7 @@ class SystemToolbar extends StatelessWidget {
     // Budget for Fit, both Orrery tools and the clock with its reset button
     // in both modes so switching views never resizes the buttons.
     final buttons =
-        (extraTool == null ? 0 : 1) +
+        extraTools.length +
         (onModeChanged == null ? 0 : 2) +
         (onFit == null ? 0 : 5);
     final gaps = onFit == null ? 0.0 : 2 * _gap;
@@ -101,7 +101,7 @@ class SystemToolbar extends StatelessWidget {
                 width: width * progress,
                 child: FittedBox(fit: BoxFit.scaleDown, child: button(tool)),
               ),
-            if (extraTool case final item?) button(item),
+            for (final item in extraTools) button(item),
           ]),
         ),
         if (clock case final selector?) ...[

@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:async/async.dart' show StreamGroup;
+import 'package:edna/app_settings.dart';
+import 'package:edna/exploration/honk_model.dart' show HonkPrediction;
+import 'package:edna/pilot_activity.dart';
 import 'package:edna/debug/app_log.dart' as app;
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
@@ -15,7 +18,7 @@ import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/local_news_page.dart' show showLocalNews;
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/body_details.dart' show BodyRequest;
-import 'package:edna/system_map/system_bodies_panel.dart';
+import 'package:edna/status/survey_page.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/widgets/elite_spinner.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,7 +123,15 @@ class _SystemMapPageState extends State<SystemMapPage> {
           if (session.isLoading) {
             return const EliteSpinner(size: 80);
           }
-          final map = session.systemMap;
+          final map =
+              session.systemMap ??
+              switch (session.survey.system) {
+                final name? => SystemMap(
+                  name: name,
+                  address: session.survey.address,
+                ),
+                null => null,
+              };
           final selected = selectedOtherSystem(context, map);
           final search = SystemSearchBar(
             key: _searchKey,
@@ -159,8 +170,10 @@ class _SystemMapPageState extends State<SystemMapPage> {
             search: search,
             bodyRequest: _bodyIn(map.name, map.addressKey),
             survey: session.survey,
-            // Live data is stale while the game is not running.
-            status: session.isGameRunning ? PlayerJournal().status : null,
+            prediction: session.bodyPrediction,
+            catalogueOnly:
+                !session.hasActiveCommander || session.musicTrack == 'MainMenu',
+            status: PlayerJournal().status,
             // The local news is of the system the player is in.
             onNews: session.localNews.current?.system == map.name
                 ? () => showLocalNews(context)
@@ -304,6 +317,7 @@ class SystemMapView extends StatelessWidget {
     super.key,
     required this.map,
     this.catalogueOnly = false,
+    this.prediction,
     this.search,
     this.status,
     this.survey = const SystemSurvey(),
@@ -325,35 +339,29 @@ class SystemMapView extends StatelessWidget {
 
   final SystemMap map;
   final bool catalogueOnly;
+  final HonkPrediction? prediction;
   final Widget? search;
 
   @override
-  Widget build(final BuildContext context) {
-    final live = catalogueOnly ? null : status;
-    final confirmed = <SurveyBody>[
-      if (survey.matchesMap(map))
-        for (final body in survey.bodies)
-          body.predictedSpecies.isEmpty
-              ? body
-              : body.copyWith(predictedSpecies: const []),
-    ];
-    return SystemBodiesPanel(
-      map: map,
-      status: live,
-      topCenter: search,
-      carriers: !catalogueOnly && survey.matchesMap(map)
-          ? survey.systemSignals.where((signal) => signal.isCarrier).toList()
-          : const [],
-      surveyBodies: confirmed,
-      bodyRequest: bodyRequest,
-      extraTool: onNews == null
-          ? null
-          : IconButton(
-              key: const ValueKey('system-local-news'),
-              tooltip: tr('Local News'),
-              icon: const Icon(Icons.newspaper),
-              onPressed: onNews,
-            ),
-    );
-  }
+  Widget build(final BuildContext context) => ListenableBuilder(
+    listenable: EdnaAppSettings(),
+    builder: (context, _) {
+      final matches = survey.matchesMap(map);
+      return SurveyView(
+        exploration:
+            EdnaAppSettings().pilotActivity == PilotActivity.exploration &&
+            (matches || survey.isEmpty),
+        survey: matches
+            ? survey
+            : SystemSurvey(system: map.name, address: map.address),
+        systemMap: map,
+        status: catalogueOnly ? null : status,
+        bodyPrediction: matches && !catalogueOnly ? prediction : null,
+        search: search,
+        bodyRequest: bodyRequest,
+        onNews: onNews,
+        live: !catalogueOnly,
+      );
+    },
+  );
 }

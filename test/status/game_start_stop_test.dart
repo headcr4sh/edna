@@ -87,6 +87,29 @@ void main() {
     }
   }
 
+  test(
+    'a new game starts in the menu even with a previous commander',
+    () async {
+      final log = newLog();
+      startSession(log);
+      listen();
+      await until(() => session.hasActiveCommander);
+      expect(session.hasActiveCommander, isTrue);
+      write(log, 'Shutdown');
+      await until(() => !session.isGameRunning);
+      expect(session.hasActiveCommander, isFalse);
+
+      final next = newLog();
+      write(next, 'Fileheader');
+      await until(() => session.fileheader != null && !session.isLoading);
+      expect(session.isGameRunning, isTrue);
+      expect(session.hasActiveCommander, isFalse);
+      write(next, 'Commander');
+      await until(() => session.hasActiveCommander);
+      expect(session.hasActiveCommander, isTrue);
+    },
+  );
+
   /// Whether listeners were told about the game running as [running].
   Future<bool> told(final bool running) async {
     var seen = false;

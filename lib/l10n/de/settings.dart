@@ -62,6 +62,7 @@ const Map<String, String> deSettings = {
       'Stelle Elite Dangerous für das Overlay auf Borderless. Im exklusiven '
       'Fullscreen bleibt das HUD unsichtbar.',
   'GUI Focus: {focus}': 'GUI-Fokus: {focus}',
+  'Main Menu': 'Hauptmenü',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Rechtes Panel',
   'Navigation panel': 'Navigationspanel',

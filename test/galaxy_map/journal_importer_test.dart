@@ -159,6 +159,9 @@ void main() {
       final db = await raw();
       try {
         await db.execute('DROP TABLE station_edit');
+        await db.execute(
+          'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+        );
         await db.setVersion(12);
       } finally {
         await db.close();
@@ -211,6 +214,9 @@ void main() {
       final db = await raw();
       try {
         await legacyStations(db);
+        await db.execute(
+          'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+        );
         await db.setVersion(11);
       } finally {
         await db.close();
@@ -786,6 +792,41 @@ void main() {
   });
 
   group('migrations', () {
+    test(
+      'v14 drops old signal totals without losing scans or the journal cursor',
+      () async {
+        await visited.openPath();
+        await visited.close();
+        final old = await raw();
+        try {
+          await old.execute(
+            'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+          );
+          await old.execute("INSERT INTO commander(id,fid) VALUES(7,'F1')");
+          await old.execute(
+            'INSERT INTO commander_system(commander_id,system_address,body_count,non_body_count) VALUES(7,42,40,58)',
+          );
+          await old.execute(
+            "INSERT INTO journal_read(id,file,offset) VALUES(1,'Journal.01.log',123)",
+          );
+          await old.setVersion(13);
+        } finally {
+          await old.close();
+        }
+        await visited.openPath();
+        await visited.close();
+        final db = await raw();
+        try {
+          final row = (await db.query('commander_system')).single;
+          expect(row.containsKey('non_body_count'), isFalse);
+          expect(row['body_count'], 40);
+          expect((await db.query('journal_read')).single['offset'], 123);
+        } finally {
+          await db.close();
+        }
+      },
+    );
+
     test('a newer galaxy database stops startup before any writes', () async {
       final original = visitedSystemsFile;
       addTearDown(() => visitedSystemsFile = original);
@@ -825,7 +866,7 @@ void main() {
     });
 
     test(
-      'v13 resets the v10 cursor and imports earlier stations once at startup',
+      'v14 resets the v10 cursor and imports earlier stations once at startup',
       () async {
         TestWidgetsFlutterBinding.ensureInitialized();
         final original = visitedSystemsFile;
@@ -855,6 +896,9 @@ void main() {
           expect((await db.query('journal_read')).single['file'], second);
           await db.execute('DROP TABLE station');
           await db.execute('ALTER TABLE journal_read DROP COLUMN station_drop');
+          await db.execute(
+            'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+          );
           await db.execute('PRAGMA user_version = 10');
         } finally {
           await db.close();
@@ -864,7 +908,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 13);
+          expect(await upgraded.getVersion(), 14);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -929,6 +973,9 @@ void main() {
           await old.execute(
             'ALTER TABLE journal_read DROP COLUMN station_drop',
           );
+          await old.execute(
+            'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+          );
           await old.execute('PRAGMA user_version = 8');
         } finally {
           await old.close();
@@ -939,7 +986,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 13},
+            {'user_version': 14},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -993,6 +1040,9 @@ void main() {
         'ALTER TABLE journal_read DROP COLUMN full_read_started',
       );
       await fresh.execute('ALTER TABLE journal_read DROP COLUMN full_read_at');
+      await fresh.execute(
+        'ALTER TABLE commander_system ADD COLUMN non_body_count INTEGER',
+      );
       await fresh.execute('PRAGMA user_version = 7');
       await fresh.close();
 
@@ -1003,7 +1053,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          13,
+          14,
         );
       } finally {
         await upgraded.close();

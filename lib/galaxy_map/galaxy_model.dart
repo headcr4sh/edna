@@ -201,13 +201,6 @@ class JumpLog {
   }
 }
 
-/// The sector a procedurally named system is named after: "Eorld Byoi" of
-/// "Eorld Byoi AB-C d1-2"; null for other names.
-String? proceduralSector(final String name) =>
-    _procedural.firstMatch(name)?.group(1);
-
-final _procedural = RegExp(r'^(.+?) [A-Z]{2}-[A-Z] [a-h]\d+(?:-\d+)?$');
-
 /// Everything the galaxy map shows.
 final class GalaxyMap {
   const GalaxyMap({
@@ -215,8 +208,6 @@ final class GalaxyMap {
     this.trail = const [],
     this.visited = const [],
     this.nearby = const [],
-    this.unplaced = 0,
-    this.unplacedInSector = 0,
     this.importing,
   });
 
@@ -232,13 +223,6 @@ final class GalaxyMap {
   /// Systems around [current] which EDSM knows.
   final List<GalaxySystem> nearby;
 
-  /// How many systems the player has been to whose position is not known,
-  /// so they are not in [visited]: most come from Frontier's list of
-  /// visited systems. [unplacedInSector] of them are in the sector of
-  /// [current] (see [proceduralSector]).
-  final int unplaced;
-  final int unplacedInSector;
-
   /// How far reading the journal of earlier sessions got, while it is read
   /// (see `VisitedSystems.importJournals`); `null` when it is done.
   final ({int done, int files})? importing;
@@ -248,7 +232,6 @@ final class GalaxyMap {
     'trail': [for (final s in trail) s.toJson()],
     'visited': [for (final s in visited) s.toJson()],
     'nearby': [for (final s in nearby) s.toJson()],
-    if (unplaced > 0) 'unplaced': [unplaced, unplacedInSector],
     if (importing case final i?) 'importing': [i.done, i.files],
   };
 
@@ -263,14 +246,6 @@ final class GalaxyMap {
       trail: list(json['trail']),
       visited: list(json['visited']),
       nearby: list(json['nearby']),
-      unplaced: switch (json['unplaced']) {
-        [final int all, _] => all,
-        _ => 0,
-      },
-      unplacedInSector: switch (json['unplaced']) {
-        [_, final int inSector] => inSector,
-        _ => 0,
-      },
       importing: switch (json['importing']) {
         [final int done, final int files] => (done: done, files: files),
         _ => null,

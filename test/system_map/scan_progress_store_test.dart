@@ -99,6 +99,7 @@ void main() {
       ]);
       final before = await survey(1);
       expect(before.honked, isTrue);
+      expect(before.nonBodyCount, isNull);
       expect(before.allFound, isFalse);
       expect(before.bodies.single.scanned, isTrue);
       expect(before.bodies.single.mapped, isFalse);
@@ -108,7 +109,7 @@ void main() {
       ]);
       final after = await survey(1);
       expect(after.bodyCount, 20);
-      expect(after.nonBodyCount, 4);
+      expect(after.nonBodyCount, isNull);
       expect(after.allFound, isTrue);
       expect(await read(2), isEmpty);
       expect((await survey(2)).bodies.single.scanned, isFalse);
@@ -137,7 +138,7 @@ void main() {
       ]);
       final restored = await survey(1);
       expect(restored.signalsFound, 1);
-      expect(restored.nonBodyCount, 3);
+      expect(restored.nonBodyCount, isNull);
       expect(restored.bodies, isEmpty);
       expect((await survey(2)).signalsFound, 0);
     },

@@ -7,6 +7,7 @@ import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/system_body.dart' show BodyKind, starClassName;
 import 'package:edna/theme/edna_theme.dart';
+import 'package:edna/window/overlay_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _starSize = 24.0;
@@ -21,23 +22,12 @@ class FrameshiftRoute extends StatelessWidget {
   static double _rowHeight(final TextScaler scale) =>
       math.max(29, scale.scale(16) + 13);
 
-  static double _titleHeight(final TextScaler scale) => scale.scale(14) + 25;
-
-  /// Room for departure, arrival, the summary and the final system.
-  double minimumHeight(final BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context);
-    return _titleHeight(scale) +
-        _rowHeight(scale) *
-            math.min(4, leg.itinerary.length + (leg.origin == null ? 0 : 1));
-  }
-
   @override
   Widget build(final BuildContext context) => LayoutBuilder(
     builder: (final context, final bounds) {
-      final theme = Theme.of(context).textTheme;
       final scale = MediaQuery.textScalerOf(context);
       final rowHeight = _rowHeight(scale);
-      final titleHeight = _titleHeight(scale);
+      final titleHeight = scale.scale(32) + 35;
       final budget = math.max(
         4,
         ((bounds.maxHeight - titleHeight) / rowHeight).floor(),
@@ -101,69 +91,48 @@ class FrameshiftRoute extends StatelessWidget {
           stopRow(route.length - 1),
         ],
       ];
-      return SingleChildScrollView(
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: const Color(0xE808101C),
-            shape: EdnaTheme.panelShape(
-              color: accent.withValues(alpha: 0.42),
-              holo: false,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: titleHeight - 8,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      jumps == 1
-                          ? tr('1 jump left')
-                          : tr('{count} jumps left', {
-                              'count': formatNumber(jumps),
-                            }),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.labelLarge?.copyWith(color: accent),
-                    ),
-                  ),
-                ),
-                Stack(
-                  children: [
-                    for (var index = 0; index < rows.length - 1; index++)
-                      PositionedDirectional(
-                        start: 0,
-                        top: rowHeight * (index + 0.5),
-                        width: _starSize,
-                        height: rowHeight,
-                        child: Center(
-                          child: index == 0 && leg.origin != null
-                              ? Icon(
-                                  Icons.arrow_downward,
-                                  size: 15,
-                                  color: accent,
-                                )
-                              : SizedBox(
-                                  width: 1,
-                                  height: rowHeight,
-                                  child: ColoredBox(
-                                    color: accent.withValues(alpha: 0.35),
-                                  ),
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: math.max(bounds.maxWidth, 264.0),
+          child: OverlayPanel(
+            title: jumps == 1
+                ? tr('1 jump left')
+                : tr('{count} jumps left', {'count': formatNumber(jumps)}),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: Stack(
+                children: [
+                  for (var index = 0; index < rows.length - 1; index++)
+                    PositionedDirectional(
+                      start: 0,
+                      top: rowHeight * (index + 0.5),
+                      width: _starSize,
+                      height: rowHeight,
+                      child: Center(
+                        child: index == 0 && leg.origin != null
+                            ? Icon(
+                                Icons.arrow_downward,
+                                size: 15,
+                                color: accent,
+                              )
+                            : SizedBox(
+                                width: 1,
+                                height: rowHeight,
+                                child: ColoredBox(
+                                  color: accent.withValues(alpha: 0.35),
                                 ),
-                        ),
+                              ),
                       ),
-                    Column(
-                      children: [
-                        for (final row in rows)
-                          SizedBox(height: rowHeight, child: row),
-                      ],
                     ),
-                  ],
-                ),
-              ],
+                  Column(
+                    children: [
+                      for (final row in rows)
+                        SizedBox(height: rowHeight, child: row),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -225,7 +194,7 @@ class _RouteRow extends StatelessWidget {
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              style: OverlayStyle.panelBody.copyWith(
                 color: color,
                 fontWeight: prominent ? FontWeight.w700 : null,
               ),

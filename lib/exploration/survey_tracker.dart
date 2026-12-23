@@ -766,12 +766,13 @@ class SurveyTracker {
     final bool? honked,
     final int? bodyCount,
     final int? nonBodyCount,
+    bool resetSignals = false,
     final bool? allFound,
     final int? lastSurfaceBodyId,
     final int? lastMappedBodyId,
   }) {
     final s = _survey;
-    final total = nonBodyCount ?? s.nonBodyCount;
+    final total = resetSignals ? null : nonBodyCount ?? s.nonBodyCount;
     final found = _clusters.length + _systemSignals.count;
     _survey = SystemSurvey(
       system: s.system,
@@ -1021,9 +1022,11 @@ class SurveyTracker {
         // The game can resend the entire arrival batch on login, even when
         // Location stays the same. Scanned clusters belong to the commander.
         _pendingSignals.clear();
-        if (_systemSignals.count == 0) return false;
+        if (_systemSignals.count == 0 && _survey.nonBodyCount == null) {
+          return false;
+        }
         _systemSignals = SurveySignalTracker();
-        _publish();
+        _publish(resetSignals: true);
       case 'Location' || 'FSDJump' || 'CarrierJump':
         final name = _s(j['StarSystem']);
         final address = _i(j['SystemAddress']);
@@ -1066,9 +1069,7 @@ class SurveyTracker {
           bodyCount: restoring && _survey.bodyCount != null
               ? null
               : _i(j['BodyCount']),
-          nonBodyCount: restoring && _survey.nonBodyCount != null
-              ? null
-              : _i(j['NonBodyCount']),
+          nonBodyCount: restoring ? null : _i(j['NonBodyCount']),
           allFound: j['Progress'] == 1 ? true : null,
         );
       case 'FSSAllBodiesFound':

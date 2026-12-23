@@ -4,7 +4,10 @@ import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/exploration/survey_value.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
-import 'package:edna/navigation.dart' show appBarText;
+import 'package:edna/app_settings.dart';
+import 'package:edna/pilot_activity.dart';
+import 'package:edna/status/system_map_page.dart';
+import '../mock_preferences.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/state_sections.dart';
 import 'package:edna/player_journal/player_journal.dart' show PlayerJournal;
@@ -425,6 +428,7 @@ void main() {
       t
         ..apply(ev('LoadGame'))
         ..apply(phenomenon);
+      expect(t.survey.nonBodyCount, isNull);
       expect(t.survey.signalsFound, 1);
       t.apply(ev('CarrierJump', {'StarSystem': 'Next', 'SystemAddress': 42}));
       expect(t.survey.signalsFound, 0);
@@ -1097,7 +1101,7 @@ void main() {
       );
       expect(storage.survey.scanned, 4);
       expect(storage.survey.signalsFound, 1);
-      expect(appBarText('survey'), _sys);
+      expect(storage.survey.system, _sys);
       final bio = storage.survey.bioTargets.single;
       expect(bio.genuses.single.codexScanned, isTrue);
       expect(bio.genuses.single.species?.value, 19010800);
@@ -1414,6 +1418,13 @@ void main() {
       expect(tester.widget<Text>(signals).data, '2/2');
       expect(tester.widget<Text>(signals).style!.color, EdnaTheme.ok);
       expect(completion, findsNothing);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SurveyView(survey: t.survey, systemMap: map, live: false),
+        ),
+      );
+      expect(signals, findsNothing);
+      expect(find.text('1/1'), findsOneWidget);
     });
 
     testWidgets('a complete honk fills the body circle without new scans', (
@@ -1670,7 +1681,15 @@ void main() {
       }
 
       publish(arrived, const SystemMap(name: _sys, address: _address));
-      await tester.pumpWidget(const MaterialApp(home: SurveyPage()));
+      mockPreferences();
+      final settings = await EdnaAppSettings().initialize();
+      addTearDown(() => settings.pilotActivity = PilotActivity.cruising);
+      await tester.pumpWidget(const MaterialApp(home: SystemMapPage()));
+      expect(find.byTooltip('Exploration options'), findsNothing);
+      settings.pilotActivity = PilotActivity.exploration;
+      await tester.pump();
+      expect(find.byTooltip('Exploration options'), findsOneWidget);
+      expect(find.byTooltip('Current system'), findsOneWidget);
       final notice = find.byKey(const ValueKey('survey-edsm'));
       EdgeInsets padding() =>
           tester.widget<SystemOrbits>(find.byType(SystemOrbits)).padding;

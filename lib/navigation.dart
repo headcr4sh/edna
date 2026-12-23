@@ -1,7 +1,6 @@
 import 'dart:async' show unawaited;
 
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
-import 'package:edna/galaxy_map/galaxy_model.dart' show proceduralSector;
 import 'package:edna/galaxy_map/view/saved_view.dart'
     show galaxySelections, selectedOtherSystem;
 import 'package:edna/l10n/dates.dart';
@@ -29,7 +28,7 @@ import 'package:material_ui/material_ui.dart';
 /// What the app bar says for the page [page]: the system, the carrier, ...
 /// whatever fits the page and is known. Empty if nothing fits. Never the
 /// commander: players know who they are.
-String appBarText(final String page) {
+String appBarText(final String page, {String? selectedSystem}) {
   final session = SessionStorage();
   final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
   final parts = switch (page) {
@@ -60,7 +59,13 @@ String appBarText(final String page) {
       if (session.fleet.ships.isNotEmpty)
         tr('{n} ships', {'n': '${session.fleet.ships.length}'}),
     ],
-    'system_map' => [tr('System Map')],
+    'system_map' => [
+      selectedSystem ??
+          session.systemMap?.name ??
+          session.survey.system ??
+          system ??
+          tr('System Map'),
+    ],
     'route' => [
       if (session.navRoute.destination case final d?) d.system,
       if (!session.navRoute.isEmpty && !session.navRoute.arrived)
@@ -70,7 +75,7 @@ String appBarText(final String page) {
       if (session.mining.totalRefined > 0) '${session.mining.totalRefined} t',
       ?system,
     ],
-    'survey' => [?(session.survey.system ?? system)],
+    'survey' => [?pageTitle(page)],
     'colonisation' => [?pageTitle(page)],
     'powerplay' => [
       ?session.powerplay.system?.system,
@@ -126,17 +131,8 @@ String? pageTitle(final String page) => switch (page) {
   _ => null,
 };
 
-/// What the app bar says below [appBarText], in small letters: on the galaxy
-/// map how many systems of the sector of the player were visited.
-String appBarSubtext(final String page, {String? selectedSystem}) {
-  if (page == 'system_map') {
-    final session = SessionStorage();
-    return selectedSystem ??
-        session.systemMap?.name ??
-        session.fsdJump?.starsystem ??
-        session.location?.starsystem ??
-        '';
-  }
+/// Optional second line below [appBarText].
+String appBarSubtext(final String page) {
   if (page == 'galnet_news') {
     final days = daysSinceLastArticle.value;
     if (days == null) return '';
@@ -169,25 +165,7 @@ String appBarSubtext(final String page, {String? selectedSystem}) {
     final time = formatClock(since);
     return '$count · ${tr('since {time}', {'time': time})}';
   }
-  if (page != 'galaxy_map') return '';
-  final map = SessionStorage().galaxyMap;
-  final name = map?.current?.name;
-  if (map == null || name == null) return '';
-  // Systems of the sector are named after it: "Eorld Byoi AB-C d1-2". Those
-  // without a position count too, though the map cannot draw them.
-  final sector = proceduralSector(name);
-  if (sector == null) {
-    return tr('{count} systems visited', {
-      'count': map.visited.length + map.unplaced,
-    });
-  }
-  final count =
-      map.visited.where((s) => s.name.startsWith('$sector ')).length +
-      map.unplacedInSector;
-  return tr('{count} systems visited in {sector}', {
-    'count': count,
-    'sector': sector,
-  });
+  return '';
 }
 
 /// The title of the app bar: the [ActivityMenu], and set apart from it by a
@@ -244,14 +222,14 @@ class _EdnaAppBarTitleState extends State<EdnaAppBarTitle> {
         galaxySelections,
       ]),
       builder: (final context, _) {
-        final text = appBarText(widget.page);
-        if (text.isEmpty) return const SizedBox.shrink();
-        final sub = appBarSubtext(
+        final text = appBarText(
           widget.page,
           selectedSystem: widget.page == 'system_map'
               ? selectedOtherSystem(context, SessionStorage().systemMap)?.name
               : null,
         );
+        if (text.isEmpty) return const SizedBox.shrink();
+        final sub = appBarSubtext(widget.page);
         return Row(
           children: [
             const HudVerticalRule(),

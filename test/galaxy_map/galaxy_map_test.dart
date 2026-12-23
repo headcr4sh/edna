@@ -431,12 +431,8 @@ void main() {
     expect(requests, 0);
     await show(galaxy: false);
     await tester.pump();
-    expect(title('SYSTEM MAP'), findsOneWidget);
+    expect(title('SYSTEM MAP'), findsNothing);
     expect(title('NEXT'), findsOneWidget);
-    expect(
-      tester.getCenter(title('NEXT')).dy,
-      greaterThan(tester.getCenter(title('SYSTEM MAP')).dy),
-    );
     expect(map().address, 2);
     expect(session.systemMap, same(here));
     // Same name, different address. Telemetry must not start a second request.
@@ -1226,11 +1222,8 @@ void main() {
       current: GalaxySystem(name: 'A', x: 1, y: 2, z: 3, visits: 2),
       visited: [GalaxySystem(name: 'B', x: 4, y: 5, z: 6)],
       nearby: [GalaxySystem(name: 'C', x: 7, y: 8, z: 9)],
-      unplaced: 40,
-      unplacedInSector: 3,
     );
     final back = GalaxyMap.tryFromJson(map.toJson())!;
-    expect((back.unplaced, back.unplacedInSector), (40, 3));
     expect(back.current!.name, 'A');
     expect(back.current!.visits, 2);
     expect(back.visited.single.z, 6);
@@ -1672,34 +1665,11 @@ void _hyperspace() {
 }
 
 void _appBarInfo() {
-  test('the galaxy map has a fixed title and shows the sector visit count', () {
+  test('both maps have single-line titles', () {
     expect(appBarText('galaxy_map'), 'Galaxy Map');
-    SessionStorage().galaxyMap = GalaxyMap(
-      current: GalaxySystem(name: 'Eorld Byoi AB-C d1-2', x: 0, y: 0, z: 0),
-      visited: [
-        GalaxySystem(name: 'Eorld Byoi AB-C d1-2', x: 0, y: 0, z: 0),
-        GalaxySystem(name: 'Eorld Byoi XY-Z a3-1', x: 1, y: 0, z: 0),
-        GalaxySystem(name: 'Sol', x: 2, y: 0, z: 0),
-      ],
-    );
-    expect(appBarText('galaxy_map'), 'Galaxy Map');
-    expect(appBarSubtext('galaxy_map'), '2 systems visited in Eorld Byoi');
-
-    // With those only Frontier's list knows, which the map cannot draw.
-    final map = SessionStorage().galaxyMap!;
-    SessionStorage().galaxyMap = GalaxyMap(
-      current: map.current,
-      visited: map.visited,
-      unplaced: 40,
-      unplacedInSector: 3,
-    );
-    expect(appBarSubtext('galaxy_map'), '5 systems visited in Eorld Byoi');
-    SessionStorage().galaxyMap = GalaxyMap(
-      current: GalaxySystem(name: 'Sol', x: 0, y: 0, z: 0),
-      visited: map.visited,
-      unplaced: 40,
-    );
-    expect(appBarSubtext('galaxy_map'), '43 systems visited');
+    expect(appBarSubtext('galaxy_map'), isEmpty);
+    expect(appBarText('system_map', selectedSystem: 'Sol'), 'Sol');
+    expect(appBarSubtext('system_map'), isEmpty);
   });
 }
 

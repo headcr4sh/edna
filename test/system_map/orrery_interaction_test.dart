@@ -14,12 +14,13 @@ import 'package:material_ui/material_ui.dart';
 SystemBody _satellite(
   int id,
   double axis, {
+  String? name,
   double phase = 0,
   double inclination = 0,
   bool timed = true,
 }) => SystemBody(
   id: id,
-  name: 'Test $id',
+  name: name ?? 'Test $id',
   kind: BodyKind.planet,
   radiusKm: 500,
   parents: const [BodyParent('Null', 0)],
@@ -41,6 +42,7 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     bool scanned = false,
+    String? name,
     EdgeInsets padding = EdgeInsets.zero,
     double width = 800,
   }) => tester.pumpWidget(
@@ -53,7 +55,7 @@ void main() {
             map: SystemMap(
               name: 'Test',
               bodies: [
-                _satellite(1, .001),
+                _satellite(1, .001, name: name),
                 _satellite(2, .002, phase: 180),
                 if (scanned) _satellite(3, .01, phase: 90, inclination: -45),
               ],
@@ -65,6 +67,32 @@ void main() {
       ),
     ),
   );
+
+  testWidgets('body picker fits long names on one line above the toolbar', (
+    tester,
+  ) async {
+    const name = 'Col 359 Sector CH-K c9-15 ABC 12 a b c d e';
+    await show(tester, name: name);
+    final button = find.byTooltip('Focus on a body');
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final rows = find.byType(MenuItemButton);
+    final openingTop = tester.getTopLeft(rows.first).dy;
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(rows.first).dy, lessThan(openingTop));
+    expect(
+      tester.getBottomLeft(rows.last).dy,
+      lessThan(tester.getTopLeft(button).dy),
+    );
+    final label = find.descendant(of: rows.first, matching: find.text(name));
+    final box = tester.renderObject<RenderBox>(label);
+    expect(
+      box.size.width,
+      greaterThanOrEqualTo(box.getMaxIntrinsicWidth(double.infinity)),
+    );
+    expect(tester.getSize(rows.first).height, tester.getSize(rows.last).height);
+  });
 
   testWidgets('overlay changes and scans animate the fitted overview', (
     tester,
@@ -131,7 +159,7 @@ void main() {
         case 'focus':
           await tester.tap(find.byTooltip('Focus on a body'));
           await tester.pumpAndSettle();
-          expect(find.byType(PopupMenuItem<SystemBody>), findsNWidgets(2));
+          expect(find.byType(MenuItemButton), findsNWidgets(2));
           expect(find.text('Barycentre 0'), findsNothing);
           await tester.tap(find.text('Test 1'));
           await tester.pumpAndSettle();

@@ -61,6 +61,7 @@ const Map<String, String> frSettings = {
       'Activez le mode sans bordure dans Elite Dangerous pour utiliser la '
       'superposition. Le plein écran exclusif masque le HUD.',
   'GUI Focus: {focus}': 'Focus de l’interface : {focus}',
+  'Main Menu': 'Menu principal',
   'Cockpit': 'Cockpit',
   'Internal panel': 'Panneau interne',
   'Navigation panel': 'Panneau de navigation',

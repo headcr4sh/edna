@@ -101,9 +101,6 @@ const Map<String, String> frApp = {
   'Last message {count} d ago': 'Dernier message il y a {count} j',
   'Last article today': 'Dernier article aujourd’hui',
   'Last article {count} days ago': 'Dernier article il y a {count} jours',
-  '{count} systems visited': '{count} systèmes visités',
-  '{count} systems visited in {sector}':
-      '{count} systèmes visités dans {sector}',
   '{distance} from {name}': 'à {distance} de {name}',
   'You are here': 'Vous êtes ici',
   'Visited {count}×': 'Visité {count}×',
