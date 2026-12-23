@@ -15,6 +15,7 @@ import 'package:edna/galaxy_map/view/regions.dart';
 import 'package:edna/l10n/dates.dart' show formatDateTime;
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/theme/edna_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Colours are part of the map legend, independent of the HUD palette.
@@ -26,7 +27,7 @@ enum MapLayer {
   volumes(Icons.blur_on, 0xffc7a6fa),
   nebulae(Icons.cloud_outlined, 0xffe6a3ff),
   carrier(null, mapPinOrange),
-  ships(Icons.navigation_outlined, 0xff9edbff),
+  ships(EdnaIcons.cobra, 0xffffdd00),
   ruins(Icons.change_history, 0xff5fe6ff),
   structures(Icons.details, 0xff729fff),
   beacons(Icons.cell_tower, 0xffab9bff),

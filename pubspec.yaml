@@ -78,6 +78,9 @@ flutter:
     - family: ShareTechMono
       fonts:
         - asset: assets/fonts/ShareTechMono-Regular.ttf
+    - family: EdnaIcons
+      fonts:
+        - asset: assets/fonts/EdnaIcons.ttf
     # The icons of ICARUS Terminal, see lib/theme/icarus_icons.dart.
     - family: IcarusTerminal
       fonts:

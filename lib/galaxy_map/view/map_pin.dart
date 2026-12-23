@@ -69,8 +69,15 @@ final class FleetCarrierGlyph extends CustomPainter {
 
 /// One framed icon in a system's stack.
 final class MapPin {
-  const MapPin.bookmark({required this.color}) : destination = null;
-  const MapPin.fleet({required bool this.destination, required this.color});
+  const MapPin.bookmark({required this.color})
+    : destination = null,
+      icon = null;
+  const MapPin.fleet({required bool this.destination, required this.color})
+    : icon = null;
+  const MapPin.ships({required this.color, required TextPainter this.icon})
+    : destination = null;
+
+  final TextPainter? icon;
 
   final bool? destination;
   final Color color;
@@ -94,7 +101,9 @@ final class MapPin {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     canvas.drawRect(body.deflate(1), paint);
-    if (destination case final isDestination?) {
+    if (icon case final glyph?) {
+      glyph.paint(canvas, body.center - glyph.size.center(Offset.zero));
+    } else if (destination case final isDestination?) {
       canvas.save();
       const size = Size.square(18);
       canvas.translate(x - size.width / 2, body.center.dy - size.height / 2);

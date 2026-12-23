@@ -1,4 +1,5 @@
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
+import 'package:edna/theme/edna_icons.dart';
 import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/player_journal/status.dart' show PlayerLocation;
@@ -46,7 +47,7 @@ const Map<NavSection, List<NavItem>> navItems = {
   NavSection.cmdr: [
     NavItem('pilot_information', Icons.person_outline, 'Pilot'),
     NavItem('missions', Icons.assignment_outlined, 'Missions'),
-    NavItem('fleet', IcarusIcons.ship, 'Fleet'),
+    NavItem('fleet', EdnaIcons.cobra, 'Fleet'),
     NavItem('wing', Icons.groups, 'Wing'),
     NavItem('powerplay', IcarusIcons.power, 'Powerplay'),
   ],
@@ -144,7 +145,7 @@ IconData vehicleSectionIcon(final PlayerLocation location) =>
     switch (location) {
       PlayerLocation.onFoot => Icons.directions_walk,
       PlayerLocation.srv => Icons.directions_car,
-      PlayerLocation.ship || PlayerLocation.unknown => IcarusIcons.ship,
+      PlayerLocation.ship || PlayerLocation.unknown => EdnaIcons.cobra,
     };
 
 /// The label of the controls entry of the bottom navigation bar.

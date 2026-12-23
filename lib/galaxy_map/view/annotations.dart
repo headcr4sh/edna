@@ -87,7 +87,7 @@ final class GalaxyAnnotationCache {
             fontFamily: glyph.fontFamily,
             package: glyph.fontPackage,
             color: layer.color,
-            fontSize: EdnaTheme.fontLarge,
+            fontSize: layer == MapLayer.ships ? 18 : EdnaTheme.fontLarge,
             height: 1,
           ),
         ),
@@ -205,8 +205,8 @@ class GalaxyAnnotations extends CustomPainter {
       ? null
       : systemAt(pointer!);
 
-  // Keep the carrier in the same pick list as other destinations, even
-  // beyond the local star volume. Only its symbol moves above the star.
+  // Keep fleet pins in the same pick list as other destinations, even
+  // beyond the local star volume. Only their symbols move above the star.
   ({
     List<_Point> places,
     Map<Offset, MapPinStack> pins,
@@ -223,7 +223,17 @@ class GalaxyAnnotations extends CustomPainter {
     for (final marker in markers.values) {
       final point = _projectMarker(marker.star);
       if (point != null) places.add(point);
-      if (marker.layer != MapLayer.carrier) continue;
+      if (!marker.layer.fleet) continue;
+      if (point != null &&
+          marker.places.any((p) => p.layer == MapLayer.ships)) {
+        const ships = MapLayer.ships;
+        (pins[point.screen] ??= []).add(
+          MapPin.ships(
+            color: ships.color,
+            icon: cache._icon(ships, ships.glyph!),
+          ),
+        );
+      }
       for (final place in marker.places) {
         if (place.layer != MapLayer.carrier) continue;
         final isDestination = place.departure != null;
@@ -477,11 +487,10 @@ class GalaxyAnnotations extends CustomPainter {
     return icons;
   }
 
-  /// The layer whose glyph is drawn at the star itself; `null` for a carrier,
-  /// which has a pin above it.
+  /// The layer whose glyph is drawn at the star itself. Fleet pins sit above it.
   MapLayer? _glyphLayer(final _Point point) {
     final marker = markers[point.star.addressKey]!;
-    if (marker.layer != MapLayer.carrier) return marker.layer;
+    if (!marker.layer.fleet) return marker.layer;
     return marker.screenshots?.layer;
   }
 

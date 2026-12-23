@@ -270,6 +270,9 @@ Future<void> _loadFonts() async {
   final icarus = FontLoader('IcarusTerminal')
     ..addFont(read('assets/fonts/IcarusTerminal.ttf'));
   await icarus.load();
+  final edna = FontLoader('EdnaIcons')
+    ..addFont(read('assets/fonts/EdnaIcons.ttf'));
+  await edna.load();
 }
 
 /// The app as `EdnaApp` lays it out, on [page].

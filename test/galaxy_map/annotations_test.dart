@@ -301,7 +301,7 @@ void main() {
   });
 
   testWidgets(
-    'bookmark and carrier pins stack with one tip and a pickable star',
+    'bookmark, ship and carrier pins stack with one tip and a pickable star',
     (tester) async {
       final camera = OrbitCamera()..zoom(8, size);
       addTearDown(camera.dispose);
@@ -310,26 +310,46 @@ void main() {
       expect(view.depth(a.position), greaterThan(view.frustum.far));
       const orange = Color(0xffff9f0a);
       const blue = Color(0xff3fa9ff);
-      for (final (bookmarkColors, fleet) in const [
-        ([orange], false),
-        (<Color>[], true),
-        ([blue], true),
-        ([orange, blue], false),
-        ([blue, orange], false),
+      const ship = (
+        layer: MapLayer.ships,
+        title: 'Ship',
+        system: 'A',
+        star: a,
+        gecId: null,
+        departure: null,
+        screenshots: null,
+      );
+      for (final (bookmarkColors, fleet, ships) in const [
+        ([orange], false, false),
+        (<Color>[], true, false),
+        ([blue], true, false),
+        ([orange, blue], false, false),
+        ([blue, orange], false, false),
+        (<Color>[], false, true),
+        ([blue], true, true),
       ]) {
+        final marker = MapMarker(a)
+          ..places.addAll([
+            if (fleet) ...carrier.places,
+            if (ships) ...[ship, ship],
+          ]);
         final map = annotations(
           view,
           bookmarks: [
             for (final color in bookmarkColors) (star: a, color: color),
           ],
-          markers: {if (fleet) a.addressKey!: carrier},
+          markers: {if (fleet || ships) a.addressKey!: marker},
         );
         expect(map.systemAt(center), a);
         expect(map.systemAt(center.translate(0, -11)), isNull);
         final canvas = TestRecordingCanvas();
         map.paint(canvas, size);
         final calls = canvas.invocations.map((call) => call.invocation);
-        final colors = [...bookmarkColors, if (fleet) MapLayer.carrier.color];
+        final colors = [
+          ...bookmarkColors,
+          if (ships) const Color(0xffffdd00),
+          if (fleet) MapLayer.carrier.color,
+        ];
         final frames = calls
             .where(
               (call) =>

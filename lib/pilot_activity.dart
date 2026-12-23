@@ -1,4 +1,5 @@
 import 'package:edna/l10n/tr.dart' show tr;
+import 'package:edna/theme/edna_icons.dart';
 import 'package:edna/theme/icarus_icons.dart' show IcarusIcons;
 import 'package:material_ui/material_ui.dart' show IconData, Icons;
 
@@ -6,7 +7,7 @@ import 'package:material_ui/material_ui.dart' show IconData, Icons;
 /// well the ship suits it is estimated by `activityFit`.
 enum PilotActivity {
   /// Nothing in particular: the default.
-  cruising(IcarusIcons.ship),
+  cruising(EdnaIcons.cobra),
   trading(IcarusIcons.cargo),
   exploration(IcarusIcons.scan),
   mining(Icons.diamond_outlined),
