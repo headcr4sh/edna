@@ -30,11 +30,18 @@ import 'package:edna/edcas/edcas.dart' show edcasApiHost, edcasTickFields;
 import 'package:edna/edsm/edsm_api.dart' show EdsmApi;
 import 'package:edna/galaxy_map/service_search.dart'
     show isColonySearch, trimSpanshSystems;
+import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/system_map/system_body.dart' show EdsmStatus, SystemMap;
 import 'package:edna/galaxy_map/galaxy_stars_stub.dart'
     if (dart.library.io) 'package:edna/galaxy_map/galaxy_stars_io.dart'
-    show editStation, readGalaxyStars, readSystemScans;
+    show
+        detachStations,
+        editFacility,
+        editStation,
+        editSystemReserves,
+        readGalaxyStars,
+        readSystemScans;
 import 'package:edna/inara/inara_commander.dart' show fetchInaraCommander;
 import 'package:edna/intra/intra_model.dart' show intraApiUrl;
 import 'package:edna/network/external_access.dart' show ExternalAccess;
@@ -254,6 +261,7 @@ class DirectFetchers {
       DataKind.logs => 'the log',
       DataKind.galaxyStars ||
       DataKind.editStation ||
+      DataKind.editSystemReserves ||
       DataKind.systemScans ||
       DataKind.carrierHistory => 'the galaxy database',
       DataKind.carrierRefreshStatus => 'the Carrier refresh status',
@@ -335,6 +343,25 @@ class DirectFetchers {
           }),
           const Duration(seconds: 15),
         );
+      case DataKind.deleteEdsmBody:
+        final name = params['name'];
+        final id = params['edsmId'];
+        final address = parseSystemAddress(params['address']);
+        if (name is! String ||
+            name.isEmpty ||
+            id is! int ||
+            id <= 0 ||
+            (params['address'] != null && address == null)) {
+          throw ArgumentError('Invalid EDSM body');
+        }
+        final changed = await _edsm.deleteCachedBody(
+          name,
+          id,
+          address: address,
+          detachStations: detachStations,
+        );
+        if (changed) GalaxyCellChanges.local.publishEdsmChange(name);
+        return changed;
       case DataKind.edsmBodies:
         final name = (params['name'] as String?)?.trim();
         final address = parseSystemAddress(params['address']);
@@ -343,7 +370,9 @@ class DirectFetchers {
             (params['address'] != null && address == null)) {
           throw ArgumentError('Invalid system map request');
         }
-        final answer = await _edsm.bodies(name);
+        final answer = params['cacheOnly'] == true
+            ? await _edsm.cachedBodies(name)
+            : await _edsm.bodies(name);
         // The endpoint looks up a name. Never attach a namesake's bodies
         // to the address selected in the galaxy database.
         final mismatch =
@@ -433,10 +462,19 @@ class DirectFetchers {
         throw UnsupportedError('The log is not fetched from the internet.');
       case DataKind.galaxyStars:
         return readGalaxyStars(params);
+      case DataKind.editSystemReserves:
+        final address = parseSystemAddress(params['address']);
+        if (address == null || !params.containsKey('reserveLevel')) {
+          throw ArgumentError('Invalid system reserve update');
+        }
+        return editSystemReserves(address, params['reserveLevel'] as String?);
       case DataKind.editStation:
         final market = params['marketId'];
         if (market is! int || market <= 0) {
           throw ArgumentError('Invalid market');
+        }
+        if (params['facility'] case final Map<String, Object?> fields) {
+          return editFacility(market, fields);
         }
         if (params['delete'] == true) return editStation(market, null);
         final replacement = (params['name'] as String?)?.trim();
@@ -467,10 +505,7 @@ class DirectFetchers {
     final Map<String, Object?> params,
   ) async {
     final market = params['marketId'];
-    ConstructionDepot? trackedDepot() => SessionStorage()
-        .colonisationTracker
-        .state
-        .depots
+    ConstructionDepot? trackedDepot() => SessionStorage().colonisation.depots
         .where((d) => d.marketId == market && d.active)
         .firstOrNull;
 

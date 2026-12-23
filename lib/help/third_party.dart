@@ -465,6 +465,13 @@ const List<ThirdPartyCredit> dataServices = [
     url: 'https://ravencolonial.com',
   ),
   ThirdPartyCredit(
+    name: 'Raven Colonial (station types and layouts)',
+    author: 'njthomson',
+    license: 'Game data',
+    url:
+        'https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts',
+  ),
+  ThirdPartyCredit(
     name: 'Raven Colonial EDMC plugin (sync documentation)',
     author: 'Fenris159 and the plugin contributors',
     license: 'MIT',

@@ -108,9 +108,11 @@ final class ActivityModel {
     final String activity,
     final Map<String, double> measures,
   ) {
+    // Construction logistics use the same haulage requirements as trading.
+    final key = activity == 'colonisation' ? 'trading' : activity;
     final fits = <StyleFit>[];
     for (final MapEntry(key: style, value: factors)
-        in (activities[activity] ?? const {}).entries) {
+        in (activities[key] ?? const {}).entries) {
       var score = 1.0;
       final gaps = <ActivityGap>[];
       for (final factor in factors) {

@@ -53,6 +53,7 @@ class GalaxyService {
   void start([final SessionStorage? session]) {
     stop();
     _session = session ?? SessionStorage();
+    _session!.colonyStore = _visited.colonisation;
     _session!.jumpLogChanges.addListener(_update);
     _session!.galaxyJournalChanges.addListener(_updateTargets);
     final directory = _journalDirectory();
@@ -77,6 +78,7 @@ class GalaxyService {
   }
 
   void stop() {
+    _session?.colonyStore = null;
     _session?.jumpLogChanges.removeListener(_update);
     _session?.galaxyJournalChanges.removeListener(_updateTargets);
     _navRoute?.close();
@@ -202,6 +204,9 @@ class GalaxyService {
     }
     final fid = session.cmdr?.fid;
     if (fid != null && directory != null) {
+      final colonies = await _visited.colonisation(fid);
+      if (_session != session || session.cmdr?.fid != fid) return;
+      if (colonies != null) session.publishColonisation(colonies);
       await FleetCarrierService.instance.publish(session, fid, store: _visited);
       if (_session != session || session.cmdr?.fid != fid) return;
       await FleetCarrierService.publishFleet(session, fid, _visited);

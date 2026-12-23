@@ -136,10 +136,7 @@ void main() {
 
     await showDepot(depot, hold: const {'steel': 400});
     expect(tester.takeException(), isNull);
-    expect(
-      find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST'),
-      findsOneWidget,
-    );
+    expect(find.text('FOUNDERS REST'), findsOneWidget);
     expect(find.text('25.0 %'), findsOneWidget);
     // Buying 400 t of steel leaves the depot's 4,100 t of demand intact.
     final summary = tester.widget<Text>(
@@ -182,11 +179,7 @@ void main() {
       tester
           .getTopLeft(find.byKey(const ValueKey('colonisation-summary-7')))
           .dx,
-      greaterThan(
-        tester
-            .getTopLeft(find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST'))
-            .dx,
-      ),
+      greaterThan(tester.getTopLeft(find.text('FOUNDERS REST')).dx),
     );
 
     await showDepot(
@@ -492,7 +485,7 @@ void main() {
     await tester.pumpAndSettle();
     final tallPanel = find.byKey(const ValueKey('colonisation-depot-7'));
     expect(tester.getSize(tallPanel).height, greaterThan(height));
-    final title = find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST');
+    final title = find.text('FOUNDERS REST');
     final dragIcon = find.descendant(
       of: tallPanel,
       matching: find.byIcon(Icons.drag_handle),
@@ -707,6 +700,20 @@ void main() {
     expect(find.byKey(const ValueKey('nearby-Galileo')), findsOneWidget);
   });
 
+  testWidgets('completed sites alone leave no active shopping list', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        ColonisationView(
+          state: ColonisationState(depots: [_site(complete: true)]),
+        ),
+      ),
+    );
+    expect(find.text('No active construction sites.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('colonisation-shopping')), findsNothing);
+  });
+
   testWidgets('a finished site and the claim', (tester) async {
     await tester.pumpWidget(
       _host(
@@ -727,7 +734,7 @@ void main() {
       find.textContaining('deploy the colonisation beacon'),
       findsOneWidget,
     );
-    expect(find.text('Complete'), findsOneWidget);
+    expect(find.text('Complete'), findsNothing);
     expect(find.byKey(const ValueKey('colonisation-need-steel')), findsNothing);
     expect(find.byKey(const ValueKey('colonisation-shopping')), findsNothing);
   });
@@ -739,7 +746,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         ColonisationView(
-          state: ColonisationState(depots: [_site(complete: true)]),
+          state: ColonisationState(depots: [_site()]),
           onRemove: (id) async => removed.add(id),
         ),
       ),
@@ -747,10 +754,7 @@ void main() {
     // Cancelled: nothing happens.
     await tester.tap(find.byKey(const ValueKey('colonisation-remove-7')));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Remove Orbital Construction Site: Founders Rest?'),
-      findsOneWidget,
-    );
+    expect(find.text('Remove Founders Rest?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(removed, isEmpty);
@@ -978,7 +982,7 @@ void main() {
     expect(find.descendant(of: otherPanel, matching: link), findsNothing);
     expect(find.text('SECOND SITE'), findsOneWidget);
 
-    final title = find.text('ORBITAL CONSTRUCTION SITE: FOUNDERS REST');
+    final title = find.text('FOUNDERS REST');
     final firstHeader = find.ancestor(
       of: title,
       matching: find.byType(ListTile),

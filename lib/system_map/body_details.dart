@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_editor.dart';
+import 'package:edna/colonisation/facility_warnings.dart';
+import 'package:edna/colonisation/site_details.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/exploration/bio_signal_details.dart';
@@ -152,14 +156,20 @@ class BodyDetailsOverlay extends StatefulWidget {
     required this.onFocus,
     required this.map,
     required this.surveyBodies,
+    this.sites = const [],
+    this.manageColony = false,
     this.request,
   });
 
+  final List<ConstructionDepot> sites;
+  final bool manageColony;
   static const panelWidth = 440.0;
   final Widget Function(
     Widget panel,
     SystemStation? selected,
     ValueChanged<SystemStation> selectStation,
+    int? selectedSite,
+    ValueChanged<ConstructionDepot> selectSite,
   )
   builder;
   final bool orrery;
@@ -173,6 +183,18 @@ class BodyDetailsOverlay extends StatefulWidget {
   /// Both views and the survey lists share one selection.
   static BodySelection? selectionOf(BuildContext context, [SystemBody? body]) =>
       _SelectionScope.of(context, body)?.selection;
+
+  /// Follow direct body interactions, without treating a ring or a related
+  /// facility's highlight as a selection of the planet.
+  static bool isBodyActive(BuildContext context, int id) {
+    final scope = InheritedModel.inheritFrom<_SelectionScope>(
+      context,
+      aspect: id,
+    );
+    final selection = scope?.selection;
+    return scope?.hover?.body.id == id ||
+        selection != null && selection.ring == null && selection.body.id == id;
+  }
 
   static SystemBody? hoverFromOthers(BuildContext context, Object source) {
     final hover = _SelectionScope.of(context)?.hover;
@@ -202,7 +224,8 @@ class BodyDetailsOverlay extends StatefulWidget {
 class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   BodySelection? _selection;
   SystemStation? _station;
-  bool get _showing => _selection != null || _station != null;
+  ConstructionDepot? _site;
+  bool get _showing => _selection != null || _station != null || _site != null;
   BodySelection? _candidate;
   Timer? _confirmation;
   _BodyTap? _firstTap;
@@ -230,6 +253,7 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
       _pending = null;
       _clearPreview();
       _station = null;
+      _site = null;
       _selection = (body: body, ring: ring, name: name, survey: null);
       return;
     }
@@ -298,12 +322,21 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     );
   }
 
-  void _commit(BodySelection? next, {SystemStation? station}) {
+  void _selectSite(ConstructionDepot site) {
+    _commit(null, site: _site?.marketId == site.marketId ? null : site);
+  }
+
+  void _commit(
+    BodySelection? next, {
+    SystemStation? station,
+    ConstructionDepot? site,
+  }) {
     setState(() {
       _clearPreview();
       _pending = null;
       _selection = next;
       _station = station;
+      _site = site;
     });
   }
 
@@ -323,12 +356,18 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
             old.addressKey != map.addressKey) {
       _selection = null;
       _station = null;
+      _site = null;
       _clearPreview();
       _hovered.value = null;
       _openRequested();
       return;
     }
     if (oldWidget.orrery != widget.orrery) _clearPreview();
+    if (_site case final site?) {
+      _site = widget.sites
+          .where((s) => s.marketId == site.marketId)
+          .firstOrNull;
+    }
     if (_station case final selected?) {
       _station = map.stations
           .where((s) => s.marketId == selected.marketId)
@@ -365,20 +404,33 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
   }
 
   Widget? _details() {
+    if (_site case final site?) {
+      return _BodyCard(
+        manageColony: widget.manageColony,
+        bodies: widget.map.bodies,
+        name: site.siteName ?? tr(site.siteType),
+        warnings: siteWarnings(site, manageColony: widget.manageColony),
+        site: site,
+        onClose: _close,
+      );
+    }
     if (_station case final station?) {
       final parent = station.parentId == null
           ? null
           : widget.map.bodies
-                .where(
-                  (b) =>
-                      b.countsForDiscovery &&
-                      b.id == station.parentId &&
-                      b.name.isNotEmpty,
-                )
+                .where((b) => b.id == station.parentId && canParentFacility(b))
                 .firstOrNull;
       return _BodyCard(
+        manageColony: widget.manageColony,
+        bodies: widget.map.bodies,
         name: station.name,
+        warnings: stationWarnings(
+          station,
+          widget.map.stations,
+          manageColony: widget.manageColony,
+        ),
         station: station,
+        stations: widget.map.stations,
         parentName: parent?.name ?? station.parentName,
         onClose: _close,
       );
@@ -412,6 +464,10 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
     );
     return _BodyCard(
       body: body,
+      onDelete: ring == null && body.edsmOnly && body.edsmOnlyId != null
+          ? () => _deleteBody(context, widget.map, body)
+          : null,
+      reserveLevel: widget.map.reserveLevel,
       ring: ring,
       name: shown,
       survey: live ?? survey,
@@ -464,6 +520,8 @@ class _BodyDetailsOverlayState extends State<BodyDetailsOverlay> {
         ),
         _station,
         _selectStation,
+        _site?.marketId,
+        _selectSite,
       ),
     ),
   );
@@ -491,6 +549,7 @@ class BodyDetails extends StatefulWidget {
     this.survey,
     this.focusOnDoubleTap = false,
     this.highlight,
+    this.relatedHighlight,
     this.toggle = false,
     this.belt,
     this.ringAt,
@@ -502,6 +561,7 @@ class BodyDetails extends StatefulWidget {
   final SurveyBody? survey;
   final bool focusOnDoubleTap;
   final Widget Function(Color color)? highlight;
+  final Color? relatedHighlight;
   final bool toggle;
 
   /// A belt has its own tile, but its measurements belong to the host body.
@@ -529,6 +589,11 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
         ? _overBelt
         : scope?.hover?.body.sameBody(widget.body) == true;
     final indicator = widget.highlight;
+    final color = selected
+        ? EdnaTheme.orange
+        : hovered
+        ? Colors.white
+        : widget.relatedHighlight;
     void open() {
       final up = _release;
       _release = null;
@@ -575,11 +640,7 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
             : Stack(
                 fit: StackFit.passthrough,
                 clipBehavior: Clip.none,
-                children: [
-                  widget.child,
-                  if (selected || hovered)
-                    indicator(selected ? EdnaTheme.orange : Colors.white),
-                ],
+                children: [widget.child, if (color != null) indicator(color)],
               ),
       ),
     );
@@ -587,24 +648,38 @@ class _BodyDetailsState extends State<BodyDetails> with BodyHoverSource {
 }
 
 class _BodyCard extends StatefulWidget {
-  const _BodyCard({
+  _BodyCard({
     this.ring,
+    this.reserveLevel,
     this.body,
     this.station,
+    this.site,
     this.parentName,
+    this.bodies = const [],
+    this.stations = const [],
+    this.warnings = const [],
+    this.manageColony = false,
     required this.name,
     this.survey,
     required this.onClose,
+    this.onDelete,
     this.bookmarks = const [],
-  }) : assert((station == null) != (body == null));
+  }) : assert([station, body, site].whereType<Object>().length == 1);
 
   final SystemBody? body;
+  final String? reserveLevel;
   final SystemStation? station;
+  final ConstructionDepot? site;
   final String? parentName;
+  final List<SystemBody> bodies;
+  final List<SystemStation> stations;
+  final List<String> warnings;
+  final bool manageColony;
   final String name;
   final SurveyBody? survey;
   final BodyRing? ring;
   final VoidCallback onClose;
+  final VoidCallback? onDelete;
 
   /// What of it can be bookmarked: the body or ring, its species.
   final List<BookmarkTarget> bookmarks;
@@ -685,10 +760,46 @@ class _BodyCardState extends State<_BodyCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.station case final station?)
-                  ..._stationFacts(context, station, widget.parentName)
+                for (final warning in widget.warnings)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        Icon(
+                          Icons.warning_amber,
+                          size: 18,
+                          color: EdnaTheme.warn,
+                        ),
+                        Expanded(
+                          child: Text(
+                            warning,
+                            style: TextStyle(color: EdnaTheme.warn),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (widget.site case final site?)
+                  SiteDetails(
+                    site,
+                    bodies: widget.bodies,
+                    manageColony: widget.manageColony,
+                  )
+                else if (widget.station case final station?)
+                  ..._stationFacts(
+                    context,
+                    station,
+                    widget.parentName,
+                    widget.bodies,
+                    widget.stations,
+                    widget.manageColony,
+                  )
                 else if (widget.ring case final ring?) ...[
-                  _Facts(facts: _ringFacts(ring)),
+                  _Facts(
+                    facts: _ringFacts(ring, reserveLevel: widget.reserveLevel),
+                  ),
                   if (ring.isBelt && ring.clusters.isNotEmpty)
                     _beltClusters(context, ring.clusters),
                 ] else
@@ -823,7 +934,11 @@ class _BodyCardState extends State<_BodyCard> {
         ),
       _Facts(
         title: tr('Physical properties'),
-        facts: _physicalFacts(b, showVolcanism: !hasGeology),
+        facts: _physicalFacts(
+          b,
+          showVolcanism: !hasGeology,
+          reserveLevel: widget.reserveLevel,
+        ),
       ),
       _Facts(title: tr('Orbit and rotation'), facts: _orbitFacts(b)),
       _Facts(
@@ -845,12 +960,75 @@ class _BodyCardState extends State<_BodyCard> {
           _Facts(facts: _ringFacts(ring)),
         ],
       ],
+      if (widget.onDelete case final delete?)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: delete,
+              style: TextButton.styleFrom(foregroundColor: EdnaTheme.danger),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(tr('Delete')),
+            ),
+          ),
+        ),
     ];
   }
 }
 
-List<(String, String)> _ringFacts(BodyRing ring) => [
+Future<void> _deleteBody(
+  BuildContext context,
+  SystemMap map,
+  SystemBody body,
+) async {
+  final linked =
+      body.id != null &&
+      map.stations.any((station) => station.parentId == body.id);
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr('Delete body')),
+      content: Text(
+        [
+          tr('Remove {body} from the local EDSM cache?', {'body': body.name}),
+          if (linked) tr('Linked stations will need a new parent body.'),
+        ].join('\n\n'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          style: FilledButton.styleFrom(backgroundColor: EdnaTheme.danger),
+          child: Text(tr('Delete')),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  try {
+    final deleted = await RemoteData.instance.get(DataKind.deleteEdsmBody, {
+      'name': map.name,
+      'address': ?map.addressKey,
+      'edsmId': body.edsmOnlyId,
+    });
+    if (deleted == true) return;
+  } on Object {
+    // The server might no longer be reachable.
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(tr('Could not delete the body.'))));
+  }
+}
+
+List<(String, String)> _ringFacts(BodyRing ring, {String? reserveLevel}) => [
   if (ring.type case final type?) (tr('Type'), tr(type)),
+  if (reserveLevel != null) (tr('Resource reserves'), tr(reserveLevel)),
   if (ring.mapped case final mapped?)
     (tr('Mapping status'), mapped ? tr('Mapped') : tr('Not mapped')),
   if (ring.massMt case final mass?) (tr('Mass'), '${_number(mass)} Mt'),
@@ -984,6 +1162,9 @@ List<Widget> _stationFacts(
   BuildContext context,
   SystemStation s,
   String? parent,
+  List<SystemBody> bodies,
+  List<SystemStation> stations,
+  bool manageColony,
 ) {
   String label(String text) => tr(
     _propertyName(
@@ -1007,6 +1188,13 @@ List<Widget> _stationFacts(
     _Facts(
       facts: [
         (tr('Type'), _stationType(s)),
+        if (manageColony) ...[
+          if (s.primaryPort) (tr('Primary port'), tr('Yes')),
+          if (!s.primaryPort && s.receivesLinks(stations))
+            (tr('Link receiver'), tr('Yes')),
+          if (s.subtype case final v?) (tr('Subtype'), facilityLabel(v)),
+          if (s.layout case final v?) (tr('Layout'), facilityLabel(v)),
+        ],
         if (parent != null) (tr('Parent body'), parent),
         if (s.latitude case final n?)
           (tr('Latitude'), '${_number(n.toDouble(), digits: 6)}°'),
@@ -1066,6 +1254,12 @@ List<Widget> _stationFacts(
       child: Wrap(
         spacing: 8,
         children: [
+          FacilityEditButton(
+            bodies: bodies,
+            station: s,
+            stations: stations,
+            manageColony: manageColony,
+          ),
           TextButton.icon(
             onPressed: () => _editStation(context, s, delete: false),
             icon: const Icon(Icons.edit),
@@ -1149,6 +1343,7 @@ Future<void> _editStation(
 List<(String, String)> _physicalFacts(
   final SystemBody b, {
   required final bool showVolcanism,
+  required String? reserveLevel,
 }) => [
   if (b.spectralClass case final value?) (tr('Spectral class'), value),
   if (b.luminosity case final value?) (tr('Luminosity'), value),
@@ -1180,8 +1375,9 @@ List<(String, String)> _physicalFacts(
       (tr('Volcanism'), _volcanismLabel(value)),
   if (b.terraformState case final value?) (tr('Terraforming'), tr(value)),
   if (b.landable case final value?) (tr('Landable'), _yesNo(value)),
-  if (b.reserveLevel case final value?)
-    (tr('Resource reserves'), _reserveLabel(value)),
+  if (b.rings.isNotEmpty || b.reserveLevel != null)
+    if (reserveLevel ?? b.reserveLevel case final value?)
+      (tr('Resource reserves'), tr(value)),
 ];
 
 List<(String, String)> _orbitFacts(final SystemBody b) => [
@@ -1241,15 +1437,6 @@ String _volcanismLabel(final String value) {
   final type = _propertyName(value).replaceFirst(_volcanismSuffix, '');
   return type == 'No' ? tr('None') : tr(type);
 }
-
-String _reserveLabel(final String value) => switch (value) {
-  'Pristine' => tr('Pristine'),
-  'Major' => tr('Major'),
-  'Common' => tr('Common'),
-  'Low' => tr('Low'),
-  'Depleted' => tr('Depleted'),
-  _ => value,
-};
 
 String _capitalize(final String value) =>
     value.isEmpty ? value : value[0].toUpperCase() + value.substring(1);

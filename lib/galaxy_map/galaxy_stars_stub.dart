@@ -14,5 +14,14 @@ Future<List<ResSighting>> readResSightings() =>
 Listenable get resSightingChanges =>
     throw UnsupportedError('Only the server reads galaxy.db');
 
+Future<void> detachStations(int address, int bodyId) =>
+    throw UnsupportedError('Only the server edits galaxy.db');
+
 Future<bool> editStation(int market, String? name) =>
+    throw UnsupportedError('Only the server edits galaxy.db');
+
+Future<bool> editSystemReserves(int address, String? level) =>
+    throw UnsupportedError('Only the server edits galaxy.db');
+
+Future<bool> editFacility(int market, Map<String, Object?> fields) =>
     throw UnsupportedError('Only the server edits galaxy.db');

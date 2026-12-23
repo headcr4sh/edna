@@ -213,6 +213,10 @@
   source: https://inara.cz (getCommanderProfile of the Inara API)
   author: the commanders who uploaded them to Inara
   license: theirs; not redistributed with E.D.N.A.
+- filename: lib/colonisation/facility_data.dart (facility and layout names)
+  source: https://github.com/njthomson/RavenColonialWeb/blob/main/src/site-data.ts
+  author: njthomson and the Raven Colonial contributors
+  license: game attributes and community measurements
 - filename: (not bundled) construction projects and build type names on the Colonies page, see doc/ravencolonial.md
   source: https://ravencolonial.com (API https://ravencolonial.net and catalogue https://github.com/njthomson/RavenColonialWeb/blob/main/src/assets/colonization-costs2.json)
   author: njthomson (https://github.com/njthomson/RavenColonialWeb) and the commanders who plan their projects there

@@ -1,5 +1,62 @@
 /// The Spanish texts of the colonisation page.
 const Map<String, String> esColonisation = {
+  'Could not update system ownership.':
+      'No se pudo cambiar el propietario del sistema.',
+  'Claim system': 'Reclamar el sistema',
+  'Unclaim system': 'Renunciar al sistema',
+  'Station type': 'Tipo de estación',
+  'Subtype': 'Subtipo',
+  'Layout': 'Diseño',
+  'Primary port': 'Puerto principal',
+  'Link receiver': 'Receptor de enlaces fuertes',
+  'Station type unknown.': 'Tipo de estación desconocido.',
+  'Subtype unknown. Choose Edit to set it.':
+      'Subtipo desconocido. Elige «Editar» para definirlo.',
+  'No primary port selected. Mark the first port built as Primary port.':
+      'No se ha seleccionado un puerto principal. Marca el primer puerto construido como puerto principal.',
+  'Several ports have equal priority. Choose Edit on the first one built '
+          'and select Link receiver.':
+      'Varios puertos tienen la misma prioridad. Elige «Editar» en el primero '
+      'que se construyó y marca «Receptor de enlaces fuertes».',
+  'Edit': 'Editar',
+  'No Truss': 'Sin cercha',
+  'Dual Truss': 'Cercha doble',
+  'Quad Truss': 'Cercha cuádruple',
+  'Quint Truss': 'Cinco cerchas',
+  'Dec Truss': 'Diez cerchas',
+  'Asteroid': 'Asteroide',
+  'Hub': 'Centro',
+  'Commercial': 'Comercial',
+  'Industrial': 'Industrial',
+  'Civilian': 'Civil',
+  'Scientific': 'Científico',
+  'Satellite': 'Satélite',
+  'Communication': 'Comunicación',
+  'Space Farm': 'Granja espacial',
+  'Pirate Base': 'Base pirata',
+  'Mining/Industrial': 'Minería/Industria',
+  'Relay': 'Repetidor',
+  'Medical': 'Médico',
+  'Research': 'Investigación',
+  'Space Bar': 'Bar espacial',
+  'Agriculture': 'Agricultura',
+  'No active construction sites.': 'No hay obras activas.',
+  'Extraction': 'Extracción',
+  'Refinery': 'Refinería',
+  'High Tech': 'Alta tecnología',
+  'Construction Sites': 'Obras',
+  'Parent body unknown. Edit or drag on body.':
+      'Cuerpo principal desconocido. Elige «Editar» o arrastra '
+      'la entrada al cuerpo celeste.',
+  'Construction complete. Dock at the new station or delete this site '
+          'manually.':
+      'Construcción terminada. Atraca en la nueva estación o elimina '
+      'esta obra manualmente.',
+  'Orbital Construction Site': 'Obra orbital',
+  'Planetary Construction Site': 'Obra planetaria',
+  'System Colonisation Ship': 'Nave de colonización del sistema',
+  'Commodity': 'Mercancía',
+  'To buy': 'Por comprar',
   'Register with Raven': 'Registrar en Raven',
   'Register': 'Registrar',
   'Project name': 'Nombre del proyecto',

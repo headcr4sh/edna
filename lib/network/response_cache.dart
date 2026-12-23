@@ -207,6 +207,33 @@ class ResponseCache {
     }
   }
 
+  /// Edits an existing answer atomically without renewing its fetch time.
+  Future<bool> edit(
+    String key,
+    Future<bool> Function(Map<String, dynamic> body) change,
+  ) async {
+    final db = await _existing();
+    if (db == null) return false;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        table,
+        columns: ['body'],
+        where: 'cache_key = ?',
+        whereArgs: [key],
+      );
+      if (rows.isEmpty) return false;
+      final body = jsonDecode(rows.single['body'] as String);
+      if (body is! Map<String, dynamic> || !await change(body)) return false;
+      await txn.update(
+        table,
+        {'body': jsonEncode(body)},
+        where: 'cache_key = ?',
+        whereArgs: [key],
+      );
+      return true;
+    });
+  }
+
   /// Keeps [body] as the answer of [key] until [maxAge] has passed.
   Future<void> write(final String key, final Map<String, Object?> body) async {
     final db = await _database();

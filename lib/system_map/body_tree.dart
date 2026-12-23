@@ -20,6 +20,11 @@ final class BodyNode {
   /// type on [body] still determines its glyph, scans and parent references.
   final BodyKind orbitKind;
 
+  /// Stars and stellar barycentres form a separate column in the diagram.
+  static bool isStellar(BodyNode node) =>
+      node.orbitKind == BodyKind.star ||
+      (node.body.kind == BodyKind.barycentre && node.children.any(isStellar));
+
   final bool placeholder;
 
   /// A position inferred from naming gaps, without a body ID or scan.
@@ -280,10 +285,26 @@ final class BodyTree {
   }
 
   static void _sortOrbits(final List<BodyNode> nodes) {
-    final byDistance = nodes.every(
-      (final n) =>
-          n.body.kind != BodyKind.star && n.body.semiMajorAxisAu != null,
-    );
+    if (nodes.length < 2) return;
+    // A binary's stars share a parent with its planets, but their axes
+    // describe the binary itself. Sort each group independently.
+    final stars = nodes.where(BodyNode.isStellar).toList();
+    if (stars.isEmpty || stars.length == nodes.length) {
+      _sortGroup(nodes, stellar: stars.isNotEmpty);
+      return;
+    }
+    final planets = nodes.where((n) => !BodyNode.isStellar(n)).toList();
+    _sortGroup(stars, stellar: true);
+    _sortGroup(planets, stellar: false);
+    nodes
+      ..clear()
+      ..addAll(stars)
+      ..addAll(planets);
+  }
+
+  static void _sortGroup(List<BodyNode> nodes, {required bool stellar}) {
+    final byDistance =
+        !stellar && nodes.every((n) => n.body.semiMajorAxisAu != null);
     final byId = nodes.any(
       (final n) => n.name.isEmpty || n.body.kind == BodyKind.barycentre,
     );

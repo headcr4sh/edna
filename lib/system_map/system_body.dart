@@ -210,14 +210,7 @@ final class BeltScans {
     if (_byHost.isEmpty) return body;
     final belts = _byHost[(body.kind, body.id)];
     if (belts == null) return body;
-    return body.merge(
-      SystemBody(
-        id: body.id,
-        name: body.name,
-        kind: body.kind,
-        rings: belts.values.toList(),
-      ),
-    );
+    return body.withRings(belts.values);
   }
 }
 
@@ -267,7 +260,9 @@ final class SystemBody {
     this.wasMapped,
     this.wasFootfalled,
     this.knownToEdsm = false,
-  });
+    this.edsmOnlyId,
+    bool? edsmOnly,
+  }) : edsmOnly = edsmOnly ?? knownToEdsm;
 
   /// Identity within a system, including EDSM records without an ID.
   bool sameBody(SystemBody other) =>
@@ -342,6 +337,14 @@ final class SystemBody {
 
   /// Whether EDSM knows the body.
   final bool knownToEdsm;
+
+  /// No journal observation of the body, even by another commander or
+  /// through a navigation beacon. Independent of either catalogue ID.
+  final bool edsmOnly;
+
+  /// The EDSM record ID while this body comes solely from the catalogue.
+  /// Unlike the game's BodyID it also identifies entries without a scan.
+  final int? edsmOnlyId;
 
   /// Distances in a common unit for comparing orbits, surfaces and rings.
   double? get semiMajorAxisKm => semiMajorAxisAu == null
@@ -480,9 +483,7 @@ final class SystemBody {
       meanAnomaly: anomaly,
       anomalyEpoch: epoch,
       axialTilt: _degrees(json['AxialTilt']),
-      reserveLevel: _asString(
-        json['ReserveLevel'],
-      )?.replaceFirst('Resources', ''),
+      reserveLevel: resourceReserveLevel(json['ReserveLevel']),
       atmosphereComposition: _percentList(json['AtmosphereComposition']),
       // The journal reports solid composition as fractions.
       solidComposition: _percentMap(json['Composition'], scale: 100),
@@ -562,8 +563,20 @@ final class SystemBody {
       materials: _percentMap(json['materials']),
       rings: rings,
       knownToEdsm: true,
+      edsmOnlyId: _asInt(json['id']),
     );
   }
+
+  /// A belt or ring observation does not constitute a scan of its host.
+  SystemBody withRings(Iterable<BodyRing> observed) => merge(
+    SystemBody(
+      id: id,
+      name: name,
+      kind: kind,
+      rings: observed.toList(),
+      edsmOnly: edsmOnly,
+    ),
+  );
 
   /// This body with what [other] knows added: values of [other] win where it
   /// has one, so that the journal - which is right now - overrules EDSM.
@@ -618,6 +631,10 @@ final class SystemBody {
     wasMapped: wasMapped ?? other.wasMapped,
     wasFootfalled: wasFootfalled ?? other.wasFootfalled,
     knownToEdsm: other.knownToEdsm || knownToEdsm,
+    edsmOnly: edsmOnly && other.edsmOnly,
+    edsmOnlyId: edsmOnly && other.edsmOnly
+        ? other.edsmOnlyId ?? edsmOnlyId
+        : null,
   );
 
   Map<String, Object?> toJson() => {
@@ -667,6 +684,8 @@ final class SystemBody {
     if (wasMapped != null) 'wasMapped': wasMapped,
     'wasFootfalled': ?wasFootfalled,
     if (knownToEdsm) 'knownToEdsm': true,
+    if (knownToEdsm) 'edsmOnly': edsmOnly,
+    'edsmOnlyId': ?edsmOnlyId,
   };
 
   static SystemBody? tryFromJson(final Object? json) {
@@ -723,6 +742,8 @@ final class SystemBody {
       wasMapped: json['wasMapped'] as bool?,
       wasFootfalled: json['wasFootfalled'] as bool?,
       knownToEdsm: json['knownToEdsm'] == true,
+      edsmOnly: json['edsmOnly'] as bool?,
+      edsmOnlyId: _asInt(json['edsmOnlyId']),
     );
   }
 }
@@ -748,11 +769,37 @@ enum EdsmStatus {
 /// A journal observation may precede the scan identifying the body.
 typedef BodyReference = ({int? id, String? name});
 
+const resourceReserveLevels = [
+  'Pristine',
+  'Major',
+  'Common',
+  'Low',
+  'Depleted',
+];
+
+String? resourceReserveLevel(Object? value) {
+  if (value is! String) return null;
+  const suffix = 'Resources';
+  final level = value.endsWith(suffix)
+      ? value.substring(0, value.length - suffix.length)
+      : value;
+  return resourceReserveLevels.contains(level) ? level : null;
+}
+
 typedef SystemScanRows = ({
+  String? reserveLevel,
   List<SystemBody> bodies,
   List<SystemStation> stations,
   List<Map<String, dynamic>> progress,
 });
+
+extension SystemScanContents on SystemScanRows {
+  bool get isEmpty =>
+      reserveLevel == null &&
+      bodies.isEmpty &&
+      stations.isEmpty &&
+      progress.isEmpty;
+}
 
 /// What is known about the bodies of one system.
 final class SystemMap {
@@ -760,12 +807,14 @@ final class SystemMap {
     required this.name,
     this.address,
     this._addressKey,
+    this._reserveLevel,
     this.bodyCount,
     this.approachedBody,
     this.allBodiesFound = false,
     this.bodies = const [],
     this.stations = const [],
     this.edsm = EdsmStatus.unknown,
+    this._sources,
   });
 
   final String name;
@@ -774,6 +823,22 @@ final class SystemMap {
 
   /// Preserve all 64 bits for comparisons on web clients.
   String? get addressKey => _addressKey ?? address?.toString();
+
+  final String? _reserveLevel;
+
+  /// A live scan or preview can arrive before the stored system details.
+  String? get reserveLevel => _reserveLevel ?? bodyReserveLevel;
+
+  String? get bodyReserveLevel {
+    String? found;
+    for (final body in bodies) {
+      final level = resourceReserveLevel(body.reserveLevel);
+      if (level == null) continue;
+      if (found != null && found != level) return null;
+      found = level;
+    }
+    return found;
+  }
 
   /// How many bodies the system has, as the discovery scan of the player's
   /// ship or EDSM told.
@@ -788,6 +853,35 @@ final class SystemMap {
   final List<SystemStation> stations;
   final EdsmStatus edsm;
 
+  // Clients can use different activities on the same live session. Keep the
+  // original measurements, including fields left blank by the journal.
+  final ({SystemMap journal, List<SystemBody> catalogue, int? count})? _sources;
+
+  SystemMap get journalOnly => _sources?.journal ?? this;
+
+  SystemMap withEdsm(
+    List<SystemBody> catalogue,
+    int? count,
+    EdsmStatus status,
+  ) {
+    if (catalogue.isEmpty && count == null && status == EdsmStatus.unknown) {
+      return this;
+    }
+    return SystemMap(
+      name: name,
+      address: address,
+      addressKey: _addressKey,
+      reserveLevel: _reserveLevel,
+      bodyCount: bodyCount ?? count,
+      approachedBody: approachedBody,
+      allBodiesFound: allBodiesFound,
+      stations: stations,
+      bodies: catalogue.isEmpty ? bodies : mergeBodies(catalogue, bodies),
+      edsm: status,
+      sources: (journal: this, catalogue: catalogue, count: count),
+    );
+  }
+
   /// How many stars and planets are known.
   int get knownBodies => bodies.where((final b) => b.countsForDiscovery).length;
 
@@ -795,25 +889,42 @@ final class SystemMap {
       .where((body) => body.knownToEdsm && body.countsForDiscovery)
       .length;
 
-  Map<String, Object?> toJson() => {
-    'name': name,
-    'address': ?systemAddressJson(address, _addressKey),
-    if (bodyCount != null) 'bodyCount': bodyCount,
-    if (approachedBody case final body?)
-      'approachedBody': {'id': ?body.id, 'name': ?body.name},
-    if (allBodiesFound) 'allBodiesFound': true,
-    'edsm': edsm.name,
-    'bodies': [for (final b in bodies) b.toJson()],
-    if (stations.isNotEmpty) 'stations': [for (final s in stations) s.toJson()],
-  };
+  Map<String, Object?> toJson() {
+    // Send each source once. The receiver builds the same two views locally.
+    if (_sources case final sources?) {
+      return {
+        ...sources.journal.toJson(),
+        'edsm': edsm.name,
+        'edsmBodies': [for (final body in sources.catalogue) body.toJson()],
+        'edsmBodyCount': ?sources.count,
+      };
+    }
+    return {
+      'name': name,
+      'address': ?systemAddressJson(address, _addressKey),
+      'reserveLevel': ?_reserveLevel,
+      if (bodyCount != null) 'bodyCount': bodyCount,
+      if (approachedBody case final body?)
+        'approachedBody': {'id': ?body.id, 'name': ?body.name},
+      if (allBodiesFound) 'allBodiesFound': true,
+      'edsm': edsm.name,
+      'bodies': [for (final b in bodies) b.toJson()],
+      if (stations.isNotEmpty)
+        'stations': [for (final s in stations) s.toJson()],
+    };
+  }
 
   static SystemMap? tryFromJson(final Object? json) {
     if (json is! Map || json['name'] is! String) return null;
     final address = json['address'];
-    return SystemMap(
+    final status =
+        EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown;
+    final catalogue = json['edsmBodies'];
+    final map = SystemMap(
       name: json['name'] as String,
       address: parseSystemAddress(address),
       addressKey: address is String ? address : null,
+      reserveLevel: resourceReserveLevel(json['reserveLevel']),
       bodyCount: json['bodyCount'] as int?,
       approachedBody: switch (json['approachedBody']) {
         final Map<String, dynamic> body => (
@@ -823,7 +934,7 @@ final class SystemMap {
         _ => null,
       },
       allBodiesFound: json['allBodiesFound'] == true,
-      edsm: EdsmStatus.values.asNameMap()[json['edsm']] ?? EdsmStatus.unknown,
+      edsm: catalogue is List ? EdsmStatus.unknown : status,
       stations: [
         if (json['stations'] case final List<dynamic> items)
           for (final s in items) ?SystemStation.tryFromJson(s),
@@ -832,6 +943,12 @@ final class SystemMap {
         if (json['bodies'] is List)
           for (final b in json['bodies'] as List) ?SystemBody.tryFromJson(b),
       ],
+    );
+    if (catalogue is! List) return map;
+    return map.withEdsm(
+      [for (final b in catalogue) ?SystemBody.tryFromJson(b)],
+      json['edsmBodyCount'] as int?,
+      status,
     );
   }
 

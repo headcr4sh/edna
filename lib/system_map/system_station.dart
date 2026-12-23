@@ -1,3 +1,11 @@
+import 'package:edna/colonisation/facility_data.dart';
+
+typedef LinkTie = ({
+  List<SystemStation> rivals,
+  SystemStation? receiver,
+  bool automatic,
+});
+
 /// Listed in display order.
 enum StationGroup {
   starports('Starports'),
@@ -87,19 +95,72 @@ final class SystemStation {
       _data['surface'] == 1 ||
       latitude != null ||
       parentSource == 'ApproachSettlement' ||
-      const {
-        'OnFootSettlement',
-        'CraterPort',
-        'CraterOutpost',
-      }.contains(stationType);
+      isSurfaceFacility(resolvedType);
 
   // Newly built orbital ports can also report this generic type.
   String? get resolvedType =>
-      stationType == 'SurfaceStation' ? null : stationType;
+      stationType == null || stationType == 'SurfaceStation'
+      ? _data['planned_type'] as String?
+      : stationType;
+
+  bool get primaryPort => _data['primary_port'] == 1;
+  bool get linkReceiver => _data['link_receiver'] == 1;
+
+  /// Surface and orbital ports compete separately for local strong links.
+  /// Within a tie at the highest tier the primary port was built first.
+  /// The editor can preview a change of parent or primary designation.
+  LinkTie? linkTie(
+    Iterable<SystemStation> stations,
+    int? parent, {
+    bool? primary,
+  }) {
+    final tier = portTier(resolvedType);
+    if (parent == null || tier == null) return null;
+    final planetary = isSurfaceFacility(resolvedType);
+    final rivals = <SystemStation>[];
+    for (final other in stations) {
+      if (other.marketId == marketId ||
+          other.parentId != parent ||
+          isSurfaceFacility(other.resolvedType) != planetary) {
+        continue;
+      }
+      final otherTier = portTier(other.resolvedType);
+      if (otherTier == null) continue;
+      if (otherTier > tier) return null;
+      if (otherTier == tier) rivals.add(other);
+    }
+    if (rivals.isEmpty) return null;
+    final first = (primary ?? primaryPort)
+        ? this
+        : rivals.where((s) => s.primaryPort).firstOrNull;
+    return (
+      rivals: rivals,
+      receiver:
+          first ??
+          (linkReceiver && parent == parentId
+              ? this
+              : rivals.where((s) => s.linkReceiver).firstOrNull),
+      automatic: first != null,
+    );
+  }
+
+  bool receivesLinks(Iterable<SystemStation> stations) =>
+      (primaryPort || linkReceiver) &&
+      linkTie(stations, parentId)?.receiver == this;
+
+  // An initial, provisional station type may be corrected by a later scan.
+  bool get _planMatches =>
+      _data['planned_type'] == null ||
+      facilityType(_data['planned_type'] as String?) ==
+          facilityType(resolvedType);
+  String? get subtype => _planMatches ? _data['subtype'] as String? : null;
+  String? get layout => _planMatches ? _data['layout'] as String? : null;
+  bool get port => canBePrimary(resolvedType);
 
   StationGroup get group => switch (resolvedType) {
     'CraterPort' || 'CraterOutpost' => StationGroup.ports,
     'OnFootSettlement' => StationGroup.settlements,
+    'Hub' => StationGroup.surface,
     'Installation' => StationGroup.orbital,
     'Outpost' => StationGroup.outposts,
     'Coriolis' ||

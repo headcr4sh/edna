@@ -39,7 +39,7 @@ class CodexPage extends StatelessWidget {
   static List<CodexNow> nowOf(final SessionStorage session) {
     final ship = session.cmdr?.ship?.type;
     final system = session.fsdJump?.starsystem ?? session.location?.starsystem;
-    final map = session.systemMap;
+    final map = session.systemMap?.journalOnly;
     final star = map != null && map.name == system
         ? map.bodies.where((final b) => b.isMainStar).firstOrNull?.subType
         : null;

@@ -119,11 +119,15 @@ class SystemLookup {
   }
 
   /// The Galaxy Map selection, without changing the commander's live map.
-  Future<SystemMap> bodies(GalaxySystem system) async {
+  Future<SystemMap> bodies(
+    GalaxySystem system, {
+    bool cacheOnly = false,
+  }) async {
     try {
       final result = await _data.get(DataKind.edsmBodies, {
         'name': system.name,
         'address': ?system.addressKey,
+        if (cacheOnly) 'cacheOnly': true,
       });
       final map = SystemMap.tryFromJson(result);
       if (map != null) return map;

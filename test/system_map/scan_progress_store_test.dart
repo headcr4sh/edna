@@ -66,6 +66,7 @@ void main() {
   Future<SystemSurvey> survey(final int? commander) async {
     final tracker = SurveyTracker();
     tracker.restore('Synuefe HE-G b44-5', _address, (
+      reserveLevel: null,
       stations: [],
       bodies: await BodyStore.read(db, _address),
       progress: await read(commander),
@@ -195,6 +196,7 @@ void main() {
     expect(rows.map((r) => r['Mapped']), [false, true]);
     final tracker = SurveyTracker();
     final map = tracker.restore('Synuefe HE-G b44-5', _address, (
+      reserveLevel: null,
       stations: [],
       bodies: await BodyStore.read(db, _address),
       progress: rows,

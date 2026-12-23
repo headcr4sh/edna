@@ -1,8 +1,11 @@
 import 'dart:io' show Directory, File, FileMode, Platform, Process;
 
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/galaxy_map/journal_importer.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/mining/edtools_res.dart' show ResKind;
+import 'package:edna/system_map/system_station.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -61,6 +64,19 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
+  Future<void> restoreSchema14(Database db) async {
+    for (final table in const [
+      'system_details',
+      'colony',
+      'construction_site',
+      'station_details',
+      'galaxy_colonisation',
+    ]) {
+      await db.execute('DROP TABLE $table');
+    }
+    await db.setVersion(14);
+  }
+
   File log(final String name) => File('${journal.path}/$name');
   const first = 'Journal.2026-12-01T100000.01.log';
 
@@ -81,6 +97,49 @@ void main() {
       await db.close();
     }
   }
+
+  test(
+    'v14 backfills system reserves before replay and handles missing scans',
+    () async {
+      String scan(int id, String? level) => _line(
+        '10:00:02Z',
+        'Scan',
+        ',"SystemAddress":$_kuang,"BodyID":$id,"BodyName":"Kuang $id",'
+            '"PlanetClass":"Icy body"'
+            '${level == null ? '' : ',"ReserveLevel":"$level"'}',
+      );
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _jump('10:00:01Z') +
+            scan(1, 'PristineResources') +
+            scan(2, null),
+      );
+      await visited.importJournals(journal);
+      expect((await visited.scans(_kuang, null)).reserveLevel, 'Pristine');
+      await visited.close();
+      final old = await raw();
+      await restoreSchema14(old);
+      await old.close();
+
+      expect((await visited.scans(_kuang, 'F2')).reserveLevel, 'Pristine');
+      final upgraded = await raw();
+      expect(await upgraded.query('journal_read'), isEmpty);
+      await upgraded.close();
+      await visited.importJournals(journal);
+      expect(await visited.editSystemReserves(_kuang, 'Major'), isTrue);
+      expect(await visited.editSystemReserves(_kuang, 'Invalid'), isFalse);
+      await visited.close();
+      log(first).writeAsStringSync(scan(3, null), mode: FileMode.append);
+      await visited.importJournals(journal);
+      expect((await visited.scans(_kuang, 'F1')).reserveLevel, 'Major');
+      log(
+        first,
+      ).writeAsStringSync(scan(4, 'CommonResources'), mode: FileMode.append);
+      await visited.importJournals(journal);
+      expect((await visited.scans(_kuang, 'F1')).reserveLevel, 'Common');
+      expect((await visited.scans(_other, null)).reserveLevel, isNull);
+    },
+  );
 
   Future<void> legacyStations(Database db) async {
     await db.execute('DROP TABLE station');
@@ -104,45 +163,47 @@ void main() {
     ''');
   }
 
-  test('only matching signals from the same visit resolve SurfaceStation', () async {
-    String signal(String name, int address) => _line(
-      '10:00:02Z',
-      'FSSSignalDiscovered',
-      ',"SystemAddress":$address,"SignalName":"$name",'
-          '"SignalType":"StationDodec","IsStation":true',
-    );
-    String location(String time, String name, int market) => _line(
-      time,
-      'Location',
-      ',"StarSystem":"Kuang","SystemAddress":$_kuang,"Docked":true,'
-          '"StationName":"$name","MarketID":$market,"StationType":"SurfaceStation"',
-    );
+  test(
+    'only matching signals from the same visit resolve SurfaceStation',
+    () async {
+      String signal(String name, int address) => _line(
+        '10:00:02Z',
+        'FSSSignalDiscovered',
+        ',"SystemAddress":$address,"SignalName":"$name",'
+            '"SignalType":"StationDodec","IsStation":true',
+      );
+      String location(String time, String name, int market) => _line(
+        time,
+        'Location',
+        ',"StarSystem":"Kuang","SystemAddress":$_kuang,"Docked":true,'
+            '"StationName":"$name","MarketID":$market,"StationType":"SurfaceStation"',
+      );
 
-    log(first).writeAsStringSync(
-      _commander('10:00:00Z') +
-          signal('Aurelian Grand', _kuang) +
-          signal('Unconfirmed', _kuang) +
-          signal('Elsewhere', _other) +
-          location('10:00:02Z', 'Aurelian Grand', 42) +
-          location('10:00:02Z', 'Elsewhere', 43) +
-          _line('10:00:03Z', 'StartJump', ',"JumpType":"Hyperspace"') +
-          location('10:00:03Z', 'Unconfirmed', 44) +
-          location('10:00:04Z', 'Renamed', 42),
-    );
-    for (var pass = 0; pass < 2; pass++) {
-      await visited.importJournals(journal);
-      final stations = (await visited.scans(_kuang, null)).stations;
-      expect({for (final s in stations) s.name: s.resolvedType}, {
-        'Renamed': 'Dodec',
-        'Elsewhere': null,
-        'Unconfirmed': null,
-      });
-      visited.importerVersion++;
-    }
-  });
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            signal('Aurelian Grand', _kuang) +
+            signal('Unconfirmed', _kuang) +
+            signal('Elsewhere', _other) +
+            location('10:00:02Z', 'Aurelian Grand', 42) +
+            location('10:00:02Z', 'Elsewhere', 43) +
+            _line('10:00:03Z', 'StartJump', ',"JumpType":"Hyperspace"') +
+            location('10:00:03Z', 'Unconfirmed', 44) +
+            location('10:00:04Z', 'Renamed', 42),
+      );
+      for (var pass = 0; pass < 2; pass++) {
+        await visited.importJournals(journal);
+        final stations = (await visited.scans(_kuang, null)).stations;
+        expect(
+          {for (final s in stations) s.name: s.resolvedType},
+          {'Renamed': 'Dodec', 'Elsewhere': null, 'Unconfirmed': null},
+        );
+        visited.importerVersion++;
+      }
+    },
+  );
 
   test(
-    'v12 preserves the cursor and later observations supersede station edits',
+    'v12 replays the journal and later observations supersede station edits',
     () async {
       final file = log(first)
         ..writeAsStringSync(
@@ -167,7 +228,7 @@ void main() {
         await db.close();
       }
       await visited.openPath();
-      expect(await readBy(), isNotNull);
+      expect(await readBy(), isNull);
       final changed = visited.scanChanges.first;
       expect(await visited.editStation(42, 'New name'), isTrue);
       expect(await changed, {_kuang});
@@ -248,60 +309,53 @@ void main() {
     },
   );
 
-  test(
-    'swapping station names and replaying keeps each market',
-    () async {
-      String port(
-        String time,
-        String name,
-        int market, [
-        String details = '',
-      ]) => _line(
-        time,
-        'Docked',
-        ',"StationName":"$name","MarketID":$market$details',
-      );
-      final file = log(first)
-        ..writeAsStringSync(
-          _commander('10:00:00Z') +
-              _jump('10:00:01Z') +
-              port('10:00:02Z', 'Alpha', 42, ',"StationType":"Orbis"') +
-              port('10:00:03Z', 'Beta', 43, ',"StationType":"Outpost"'),
+  test('swapping station names and replaying keeps each market', () async {
+    String port(String time, String name, int market, [String details = '']) =>
+        _line(
+          time,
+          'Docked',
+          ',"StationName":"$name","MarketID":$market$details',
         );
-      await visited.importJournals(journal);
-      final rows = (await visited.scans(_kuang, null)).stations;
-      final alpha = rows.first;
-      final beta = rows.last;
-      file.writeAsStringSync(
-        port('10:00:04Z', 'Beta', 42) +
-            _line(
-              '10:00:05Z',
-              'FSSSignalDiscovered',
-              ',"SignalName":"Beta","SignalType":"Installation","SystemAddress":$_kuang',
-            ),
-        mode: FileMode.append,
+    final file = log(first)
+      ..writeAsStringSync(
+        _commander('10:00:00Z') +
+            _jump('10:00:01Z') +
+            port('10:00:02Z', 'Alpha', 42, ',"StationType":"Orbis"') +
+            port('10:00:03Z', 'Beta', 43, ',"StationType":"Outpost"'),
       );
-      await visited.importJournals(journal);
-      expect((await visited.scans(_kuang, null)).stations.map((s) => s.name), [
-        'Beta',
-        'Beta',
+    await visited.importJournals(journal);
+    final rows = (await visited.scans(_kuang, null)).stations;
+    final alpha = rows.first;
+    final beta = rows.last;
+    file.writeAsStringSync(
+      port('10:00:04Z', 'Beta', 42) +
+          _line(
+            '10:00:05Z',
+            'FSSSignalDiscovered',
+            ',"SignalName":"Beta","SignalType":"Installation","SystemAddress":$_kuang',
+          ),
+      mode: FileMode.append,
+    );
+    await visited.importJournals(journal);
+    expect((await visited.scans(_kuang, null)).stations.map((s) => s.name), [
+      'Beta',
+      'Beta',
+    ]);
+    file.writeAsStringSync(
+      port('10:00:06Z', 'Alpha', 43),
+      mode: FileMode.append,
+    );
+    await visited.importJournals(journal);
+    for (final replay in [false, true]) {
+      if (replay) await visited.readJournalsAgain(journal, onBytes: (_) {});
+      final current = (await visited.scans(_kuang, null)).stations;
+      expect(current.map((s) => (s.marketId, s.name, s.stationType)), [
+        (beta.marketId, 'Alpha', 'Outpost'),
+        (alpha.marketId, 'Beta', 'Orbis'),
       ]);
-      file.writeAsStringSync(
-        port('10:00:06Z', 'Alpha', 43),
-        mode: FileMode.append,
-      );
-      await visited.importJournals(journal);
-      for (final replay in [false, true]) {
-        if (replay) await visited.readJournalsAgain(journal, onBytes: (_) {});
-        final current = (await visited.scans(_kuang, null)).stations;
-        expect(current.map((s) => (s.marketId, s.name, s.stationType)), [
-          (beta.marketId, 'Alpha', 'Outpost'),
-          (alpha.marketId, 'Beta', 'Orbis'),
-        ]);
-        expect(current.last.lastSeen, DateTime.utc(2026, 12, 1, 10, 0, 4));
-      }
-    },
-  );
+      expect(current.last.lastSeen, DateTime.utc(2026, 12, 1, 10, 0, 4));
+    }
+  });
 
   test(
     'a relocated market only keeps its current system and position across replay',
@@ -786,14 +840,544 @@ void main() {
     expect(await visited.lastFullRead(), isNotNull);
   }, skip: Platform.isWindows ? 'chmod' : null);
 
-  test('the app is version 4 of the importer', () async {
+  test('the app is version 5 of the importer', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await loadJournalImporterVersion(), 4);
+    expect(await loadJournalImporterVersion(), 5);
   });
 
+  test(
+    'ownership survives completion and manual changes until replay',
+    () async {
+      const system = ',"StarSystem":"Kuang","SystemAddress":42';
+      const ship =
+          r',"MarketID":7,"StationName":"$EXT_PANEL_ColonisationShip; Pioneer"';
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line('10:01:00Z', 'ColonisationSystemClaim', system) +
+            _line('10:02:00Z', 'Docked', system + ship) +
+            _line(
+              '10:03:00Z',
+              'ColonisationConstructionDepot',
+              ',"MarketID":7,"ConstructionComplete":true',
+            ),
+      );
+      await visited.importJournals(journal);
+      final initial = (await visited.colonisation('F1'))!;
+      expect(initial.claim, isNull);
+      expect(initial.ownedSystems, {'42'});
+      expect(initial.depots.single.complete, isTrue);
+      expect((await visited.colonisation('F2'))!.ownedSystems, isEmpty);
+      await visited.colonisation('F1', claim: (address: 42, claimed: false));
+      const wide = 9007199254740993;
+      await visited.colonisation('F1', claim: (address: wide, claimed: true));
+      await visited.close();
+      await visited.importJournals(journal);
+      final manual = (await visited.colonisation('F1'))!;
+      expect(manual.ownedSystems, {'$wide'});
+      expect(manual.depots.single.complete, isTrue);
+      await visited.readJournalsAgain(journal, onBytes: (_) {});
+      expect((await visited.colonisation('F1'))!.ownedSystems, {'42', '$wide'});
+      final second = await visited.colonisation(
+        'F2',
+        claim: (address: wide, claimed: true),
+      );
+      expect(second!.isEmpty, isFalse);
+      expect(ColonisationState.tryFromJson(second.toJson()).ownedSystems, {
+        '$wide',
+      });
+      expect((await visited.colonisation('F1'))!.ownedSystems, {'42'});
+      await visited.colonisation('F1', claim: (address: wide, claimed: false));
+      expect((await visited.colonisation('F2'))!.ownedSystems, {'$wide'});
+    },
+  );
+
+  test('release clears only the matching claim, including on replay', () async {
+    const system = ',"StarSystem":"Kuang","SystemAddress":42';
+    final file = log(first)
+      ..writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line('10:01:00Z', 'ColonisationSystemClaim', system),
+      );
+    await visited.importJournals(journal);
+    expect((await visited.colonisation('F1'))!.ownedSystems, {'42'});
+    await visited.close();
+    file.writeAsStringSync(
+      _line(
+            '10:02:00Z',
+            'ColonisationSystemClaimRelease',
+            ',"StarSystem":"Kuang"',
+          ) +
+          _line(
+            '10:03:00Z',
+            'ColonisationSystemClaim',
+            ',"StarSystem":"New","SystemAddress":43',
+          ),
+      mode: FileMode.append,
+    );
+    await visited.importJournals(journal);
+    expect((await visited.colonisation('F1'))!.ownedSystems, {'43'});
+    await visited.readJournalsAgain(journal, onBytes: (_) {});
+    expect((await visited.colonisation('F1'))!.ownedSystems, {'43'});
+  });
+
+  test('v14 imports system ownership once', () async {
+    log(first).writeAsStringSync(
+      _commander('10:00:00Z') +
+          _line(
+            '10:01:00Z',
+            'ColonisationSystemClaim',
+            ',"StarSystem":"Kuang","SystemAddress":42',
+          ),
+    );
+    await visited.importJournals(journal);
+    await visited.close();
+    final db = await raw();
+    await restoreSchema14(db);
+    await db.close();
+    await visited.importJournals(journal);
+    expect((await visited.colonisation('F1'))!.ownedSystems, {'42'});
+    await visited.colonisation('F1', claim: (address: 42, claimed: false));
+    await visited.close();
+    await visited.importJournals(journal);
+    expect((await visited.colonisation('F1'))!.ownedSystems, isEmpty);
+  });
+
+  test(
+    'construction visits span imports, edits and completion at the dock',
+    () async {
+      final file = log(first)
+        ..writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'Docked',
+                ',"StarSystem":"Kuang","SystemAddress":42,"MarketID":7,"StationType":"SpaceConstructionDepot","StationName":"Orbital Construction Site: Flemyng Beacon"',
+              ),
+        );
+      await visited.importJournals(journal);
+      await visited.close();
+      void depot(String time) => file.writeAsStringSync(
+        _line(
+          time,
+          'ColonisationConstructionDepot',
+          ',"MarketID":7,"ConstructionComplete":false,"ResourcesRequired":[{"Name":"Steel","RequiredAmount":100,"ProvidedAmount":40}]',
+        ),
+        mode: FileMode.append,
+      );
+      depot('10:02:00Z');
+      await visited.importJournals(journal);
+      final site = (await visited.colonisation('F1'))!.depots.single;
+      expect(site.systemAddress, 42);
+      expect(site.siteName, 'Flemyng Beacon');
+      expect(site.remaining, 60);
+      expect((await visited.colonisation('F2'))!.depots, isEmpty);
+      await visited.colonisation(
+        'F1',
+        edit: (t) => t.remove(7, now: DateTime.utc(2026, 12, 1, 10, 3)),
+      );
+      await visited.close();
+      expect((await visited.colonisation('F1'))!.depots, isEmpty);
+      depot('10:03:15Z');
+      await visited.importJournals(journal);
+      expect((await visited.colonisation('F1'))!.depots, isEmpty);
+      file.writeAsStringSync(
+        _line('10:03:30Z', 'Undocked', '') +
+            _line(
+              '10:03:55Z',
+              'Docked',
+              ',"StarSystem":"Kuang","SystemAddress":42,"MarketID":7,"StationType":"SpaceConstructionDepot","StationName":"Orbital Construction Site: Flemyng Beacon"',
+            ),
+        mode: FileMode.append,
+      );
+      depot('10:04:00Z');
+      await visited.importJournals(journal);
+      expect((await visited.colonisation('F1'))!.depots.single.active, isTrue);
+      file.writeAsStringSync(
+        _line('10:05:00Z', 'CompleteConstruction', ''),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      expect(
+        (await visited.colonisation('F1'))!.depots.single.complete,
+        isTrue,
+      );
+    },
+  );
+
+  group('construction handover', () {
+    test('a depot keeps its star from a paired drop across live batches', () async {
+      const site = 'Orbital Construction Site: Relay One';
+      for (final batch in [
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'SupercruiseDestinationDrop',
+              ',"MarketID":7,"Type":"$site"',
+            ),
+        _line(
+          '10:01:01Z',
+          'SupercruiseExit',
+          ',"SystemAddress":42,"BodyType":"Star","BodyID":0',
+        ),
+        _line(
+          '10:02:00Z',
+          'Docked',
+          ',"SystemAddress":42,"MarketID":7,"StationName":"$site","StationType":"SpaceConstructionDepot"',
+        ),
+        _line('10:03:00Z', 'ColonisationConstructionDepot', ',"MarketID":7'),
+      ]) {
+        log(first).writeAsStringSync(batch, mode: FileMode.append);
+        await visited.importJournals(journal);
+      }
+      final depot = (await visited.colonisation('F1'))!.depots.single;
+      expect(depot.parentId, 0);
+      expect((await visited.scans(42, 'F1')).stations, isEmpty);
+      await visited.colonisation(
+        'F1',
+        edit: (t) => t.edit(7, const FacilityData(parentId: 3)),
+      );
+      await visited.close();
+      log(first).writeAsStringSync(
+        _line('10:04:00Z', 'ColonisationConstructionDepot', ',"MarketID":7'),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      expect((await visited.colonisation('F1'))!.depots.single.parentId, 3);
+      log(first).writeAsStringSync(
+        _line(
+          '10:05:00Z',
+          'Location',
+          ',"MarketID":7,"StationName":"$site","SystemAddress":42,"Docked":true,"BodyID":4,"BodyType":"Planet"',
+        ),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      expect((await visited.colonisation('F1'))!.depots.single.parentId, 4);
+      await visited.colonisation(
+        'F1',
+        edit: (t) => t.edit(7, const FacilityData()),
+      );
+      expect(
+        (await visited.colonisation('F1'))!.depots.single.parentId,
+        isNull,
+      );
+    });
+
+    Future<void> start({bool ship = false}) async {
+      final name = ship
+          ? r'$EXT_PANEL_ColonisationShip; Venture'
+          : 'Orbital Construction Site: Relay One';
+      log(first).writeAsStringSync(
+        _commander('10:00:00Z') +
+            _line(
+              '10:01:00Z',
+              'Docked',
+              ',"StarSystem":"Kuang","SystemAddress":42,"MarketID":7,"StationName":"$name","StationType":"SpaceConstructionDepot"',
+            ) +
+            _line(
+              '10:02:00Z',
+              'ColonisationConstructionDepot',
+              ',"MarketID":7',
+            ),
+      );
+      await visited.importJournals(journal);
+      await visited.colonisation(
+        'F1',
+        edit: (t) => t.edit(
+          7,
+          ship
+              ? const FacilityData(type: 'Orbis', layout: 'Apollo', parentId: 3)
+              : const FacilityData(
+                  type: 'Installation',
+                  subtype: 'Relay',
+                  layout: 'Enodia',
+                  parentId: 3,
+                ),
+        ),
+      );
+      log(first).writeAsStringSync(
+        _line(
+          '10:03:00Z',
+          'ColonisationConstructionDepot',
+          ',"MarketID":7,"ConstructionComplete":true',
+        ),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+      expect(
+        (await visited.colonisation('F1'))!.depots.single.complete,
+        isTrue,
+      );
+    }
+
+    Future<void> see(
+      int market,
+      String type,
+      String name, {
+      int address = 42,
+      String event = 'Docked',
+      String extra = '',
+    }) async {
+      log(first).writeAsStringSync(
+        _line(
+          '10:04:00Z',
+          event,
+          ',"StarSystem":"Kuang","SystemAddress":$address,"MarketID":$market,"StationType":"$type","StationName":"$name"$extra',
+        ),
+        mode: FileMode.append,
+      );
+      await visited.importJournals(journal);
+    }
+
+    test(
+      'only a same-system name match takes the plan, journal body wins',
+      () async {
+        await start();
+        await see(88, 'Installation', 'Relay One', address: 99);
+        expect((await visited.colonisation('F1'))!.depots, hasLength(1));
+        await see(89, 'Installation', 'RELAY ONE', event: 'DockingGranted');
+        expect((await visited.colonisation('F1'))!.depots, isEmpty);
+        final station = (await visited.scans(42, 'F1')).stations.single;
+        expect(station.subtype, 'Relay');
+        expect(station.layout, 'Enodia');
+        expect(station.parentId, 3);
+        await see(
+          89,
+          'Installation',
+          'Relay One',
+          event: 'Location',
+          extra: ',"Docked":true,"BodyType":"Planet","BodyID":5',
+        );
+        await see(89, 'Installation', 'Relay One');
+        expect((await visited.scans(42, 'F1')).stations.single.parentId, 5);
+      },
+    );
+    test(
+      'a primary designation fills gaps without replacing prior edits',
+      () async {
+        await start(ship: true);
+        await see(88, 'Outpost', 'Other', event: 'DockingGranted');
+        await see(89, 'Orbis', 'Port');
+        await visited.editFacility('F1', 89, {
+          'layout': 'Artemis',
+          'parentId': 0,
+        });
+        await visited.editFacility('F1', 89, {'primary': true});
+        final station = (await visited.scans(
+          42,
+          'F1',
+        )).stations.singleWhere((s) => s.primaryPort);
+        expect(station.parentId, 0);
+        expect(station.layout, 'Artemis');
+        expect((await visited.colonisation('F1'))!.depots, isEmpty);
+      },
+    );
+
+    test(
+      'the primary port resolves only its own highest-tier link tie',
+      () async {
+        await start();
+        for (final (id, type, body) in [
+          (81, 'Dodec', 0),
+          (82, 'Orbis', 0),
+          (83, 'Bernal', 0),
+          (84, 'Coriolis', 0),
+          (85, 'CraterPort', 0),
+          (86, 'CraterPort', 0),
+          (87, 'Outpost', 1),
+          (88, 'Outpost', 1),
+        ]) {
+          await see(id, type, 'Port $id');
+          expect(
+            await visited.editFacility('F1', id, {'parentId': body}),
+            isTrue,
+          );
+        }
+        Future<bool> choose(int market) =>
+            visited.editFacility('F1', market, {'linkReceiver': true});
+        Future<Set<int>> receivers() async => {
+          for (final s in (await visited.scans(42, 'F1')).stations)
+            if (s.linkReceiver) s.marketId,
+        };
+        expect(await visited.editFacility('F1', 84, {'primary': true}), isTrue);
+        expect(await choose(84), isFalse);
+        expect(await choose(85), isTrue);
+        expect(await choose(87), isTrue);
+        expect(await choose(81), isTrue);
+        expect(await choose(82), isTrue);
+        expect(await receivers(), {82, 85, 87});
+        expect(await visited.editFacility('F1', 81, {'primary': true}), isTrue);
+        expect(await receivers(), {85, 87});
+        expect(await choose(81), isFalse);
+        expect(await choose(82), isFalse);
+        expect(await visited.editFacility('F1', 84, {'primary': true}), isTrue);
+        expect(await choose(83), isTrue);
+        await visited.editFacility('F1', 83, {'layout': 'Ocellus'});
+        await visited.close();
+        final db = await raw();
+        await db.delete('journal_read');
+        await db.close();
+        await visited.importJournals(journal);
+        expect(await receivers(), {83, 85, 87});
+        final stations = (await visited.scans(42, 'F1')).stations;
+        expect(stations.singleWhere((s) => s.primaryPort).marketId, 84);
+        expect(stations.singleWhere((s) => s.marketId == 83).layout, 'Ocellus');
+        await visited.editFacility('F1', 83, {'parentId': 2});
+        expect(await receivers(), {85, 87});
+        expect(await choose(83), isFalse);
+        await visited.editFacility('F1', 85, {'linkReceiver': false});
+        expect(await receivers(), {87});
+        await see(
+          87,
+          'Outpost',
+          'Port 87',
+          event: 'Location',
+          extra: ',"Docked":true,"BodyType":"Planet","BodyID":2',
+        );
+        expect(await receivers(), isEmpty);
+      },
+    );
+
+    test(
+      'a journal type correction drops incompatible layout details',
+      () async {
+        await start();
+        await see(88, 'SurfaceStation', 'Relay One');
+        final initial = (await visited.scans(42, 'F1')).stations.single;
+        expect(initial.resolvedType, 'Installation');
+        expect(initial.layout, 'Enodia');
+        await see(88, 'Outpost', 'Relay One');
+        final corrected = (await visited.scans(42, 'F1')).stations.single;
+        expect(corrected.resolvedType, 'Outpost');
+        expect(corrected.subtype, isNull);
+        expect(corrected.layout, isNull);
+        expect(corrected.parentId, 3);
+      },
+    );
+
+    test(
+      'station parents can be changed or cleared until observed again',
+      () async {
+        await start();
+        Future<SystemStation> station() async =>
+            (await visited.scans(42, 'F1')).stations.single;
+        Future<void> land() => see(
+          88,
+          'CraterPort',
+          'Port',
+          event: 'Location',
+          extra:
+              ',"Docked":true,"BodyType":"Planet","BodyID":2,"Body":"Kuang 2"',
+        );
+        await land();
+        expect((await station()).parentName, 'Kuang 2');
+        expect(await visited.editFacility('F1', 88, {'parentId': 0}), isTrue);
+        await visited.close();
+        await see(88, 'CraterPort', 'Port');
+        expect((await station()).parentId, 0);
+        expect((await station()).parentName, isNull);
+        await land();
+        expect((await station()).parentId, 2);
+        expect(
+          await visited.editFacility('F1', 88, {'parentId': null}),
+          isTrue,
+        );
+        expect((await station()).parentId, isNull);
+        await land();
+        expect((await station()).parentId, 2);
+      },
+    );
+
+    test('only docking at the sole port assigns a completed ship', () async {
+      await start(ship: true);
+      await see(88, 'Installation', 'Relay');
+      await see(89, 'Orbis', 'New Port', event: 'DockingRequested');
+      expect((await visited.colonisation('F1'))!.depots, hasLength(1));
+      await see(89, 'Orbis', 'New Port');
+      final port = (await visited.scans(
+        42,
+        'F1',
+      )).stations.singleWhere((s) => s.primaryPort);
+      expect(port.marketId, 89);
+      expect(port.layout, 'Apollo');
+      expect((await visited.colonisation('F1'))!.depots, isEmpty);
+    });
+    test(
+      'two candidates need a manual primary, with only one flag after replay',
+      () async {
+        await start(ship: true);
+        await see(88, 'Outpost', 'Other', event: 'DockingGranted');
+        await see(89, 'Orbis', 'Port');
+        expect((await visited.colonisation('F1'))!.depots, hasLength(1));
+        expect(await visited.editFacility('F1', 89, {'primary': true}), isTrue);
+        expect((await visited.colonisation('F1'))!.depots, isEmpty);
+        final station = (await visited.scans(
+          42,
+          'F1',
+        )).stations.singleWhere((s) => s.primaryPort);
+        expect(station.parentId, 3);
+        expect(station.layout, 'Apollo');
+        await visited.editFacility('F1', 88, {'primary': true});
+        await visited.close();
+        final db = await raw();
+        await db.delete('journal_read');
+        await db.close();
+        await visited.importJournals(journal);
+        expect((await visited.colonisation('F1'))!.depots, isEmpty);
+        expect(
+          (await visited.scans(
+            42,
+            'F1',
+          )).stations.singleWhere((s) => s.primaryPort).marketId,
+          88,
+        );
+      },
+    );
+  });
   group('migrations', () {
     test(
-      'v14 drops old signal totals without losing scans or the journal cursor',
+      'v14 adopts site preferences only for visited sites on replay',
+      () async {
+        await visited.openPath();
+        await visited.close();
+        final old = await raw();
+        await restoreSchema14(old);
+        await old.close();
+        File('${dir.path}/colonisation.json').writeAsStringSync(
+          '{"depots":[{"marketId":7,"updated":"2026-12-01T10:01:00Z","enabled":false}],'
+          '"removed":{"8":"2026-12-01T10:15:00Z"}}',
+        );
+        log(first).writeAsStringSync(
+          _commander('10:00:00Z') +
+              _line(
+                '10:01:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":7',
+              ) +
+              _line(
+                '10:02:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":8',
+              ) +
+              _line('10:03:00Z', 'Commander', ',"FID":"F2","Name":"Second"') +
+              _line(
+                '10:04:00Z',
+                'ColonisationConstructionDepot',
+                ',"MarketID":9',
+              ),
+        );
+        await visited.importJournals(journal);
+        final firstSites = (await visited.colonisation('F1'))!;
+        expect(firstSites.depots.single.enabled, isFalse);
+        expect(firstSites.removed.keys, [8]);
+        final secondSites = (await visited.colonisation('F2'))!;
+        expect(secondSites.depots.single.marketId, 9);
+        expect(secondSites.removed, isEmpty);
+      },
+    );
+
+    test(
+      'v15 preserves scans and resets the cursor to collect construction sites',
       () async {
         await visited.openPath();
         await visited.close();
@@ -820,7 +1404,7 @@ void main() {
           final row = (await db.query('commander_system')).single;
           expect(row.containsKey('non_body_count'), isFalse);
           expect(row['body_count'], 40);
-          expect((await db.query('journal_read')).single['offset'], 123);
+          expect(await db.query('journal_read'), isEmpty);
         } finally {
           await db.close();
         }
@@ -866,7 +1450,7 @@ void main() {
     });
 
     test(
-      'v14 resets the v10 cursor and imports earlier stations once at startup',
+      'v15 resets the v10 cursor and imports earlier stations once at startup',
       () async {
         TestWidgetsFlutterBinding.ensureInitialized();
         final original = visitedSystemsFile;
@@ -908,7 +1492,7 @@ void main() {
         await visited.close();
         final upgraded = await raw();
         try {
-          expect(await upgraded.getVersion(), 14);
+          expect(await upgraded.getVersion(), 15);
           expect(await upgraded.rawQuery(stationSchema), expected);
           expect(await upgraded.query('journal_read'), isEmpty);
         } finally {
@@ -986,7 +1570,7 @@ void main() {
         final upgraded = await raw();
         try {
           expect(await upgraded.rawQuery('PRAGMA user_version'), [
-            {'user_version': 14},
+            {'user_version': 15},
           ]);
           expect(await upgraded.rawQuery(carrierSchema), created);
           expect(await upgraded.query('journal_read'), isEmpty);
@@ -1053,7 +1637,7 @@ void main() {
         expect(await columns(upgraded), created);
         expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          14,
+          15,
         );
       } finally {
         await upgraded.close();

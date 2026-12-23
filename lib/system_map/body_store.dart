@@ -10,14 +10,17 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 final class BodyStore {
   BodyStore(ScanWrite write)
     : _measurements = ScanRows(write, _insert, _upsert),
+      _reserves = ScanRows(write, _reserveInsert, _reserveUpdate),
       _parents = ScanRows(write, _insertParent, _infer);
 
   final ScanRows _measurements;
+  final ScanRows _reserves;
   final ScanRows _parents;
   final _inferred = <(int, int)>{};
 
   void flush() {
     _measurements.flush();
+    _reserves.flush();
     _parents.flush();
     _inferred.clear();
   }
@@ -64,7 +67,8 @@ final class BodyStore {
 
   // Standalone scans can identify a system by address before its name is
   // known. Their measurements do not depend on a matching galaxy map row.
-  static Future<void> create(Database db) => db.execute('''
+  static Future<void> create(Database db) async {
+    await db.execute('''
     CREATE TABLE body (
       system_address INTEGER NOT NULL,
       body_id INTEGER NOT NULL, kind INTEGER NOT NULL, name TEXT,
@@ -76,6 +80,62 @@ final class BodyStore {
       PRIMARY KEY (system_address, body_id)
     ) WITHOUT ROWID
   ''');
+    await db.execute(_createDetails);
+  }
+
+  // Only scanned or edited systems need this data. Do not widen the entire
+  // Spansh catalogue or create positionless catalogue entries for scans.
+  static const _createDetails = '''
+    CREATE TABLE IF NOT EXISTS system_details (
+      system_address INTEGER PRIMARY KEY, reserve_level TEXT NOT NULL
+    )
+  ''';
+  static const _reserveInsert =
+      'INSERT INTO system_details (system_address, reserve_level)';
+  static const _reserveUpdate =
+      'ON CONFLICT(system_address) DO UPDATE SET reserve_level=excluded.reserve_level '
+      'WHERE reserve_level != excluded.reserve_level';
+
+  /// Keep consistent reserves even for scans no longer in the journals.
+  static Future<void> migrateSystemDetails(DatabaseExecutor db) async {
+    await db.execute(_createDetails);
+    await db.execute('''
+        INSERT OR IGNORE INTO system_details (system_address, reserve_level)
+        SELECT system_address, MIN(level) FROM (
+          SELECT system_address, replace(reserve_level, 'Resources', '') AS level
+          FROM body WHERE reserve_level IS NOT NULL
+        ) WHERE level IN (${List.filled(resourceReserveLevels.length, '?').join(',')})
+        GROUP BY system_address HAVING MIN(level) = MAX(level)
+      ''', resourceReserveLevels);
+  }
+
+  static Future<String?> systemReserves(
+    DatabaseExecutor db,
+    int address,
+  ) async {
+    final rows = await db.rawQuery(
+      'SELECT reserve_level FROM system_details WHERE system_address=?',
+      [address],
+    );
+    return rows.firstOrNull?['reserve_level'] as String?;
+  }
+
+  static Future<void> editSystemReserves(
+    DatabaseExecutor db,
+    int address,
+    String? level,
+  ) async {
+    if (level == null) {
+      await db.execute('DELETE FROM system_details WHERE system_address=?', [
+        address,
+      ]);
+    } else {
+      await db.execute('$_reserveInsert VALUES (?, ?) $_reserveUpdate', [
+        address,
+        level,
+      ]);
+    }
+  }
 
   static final _fields = [
     'name',
@@ -132,6 +192,9 @@ final class BodyStore {
       _ => null,
     };
     if (id is! int || id < 0) return false;
+    if (resourceReserveLevel(event['ReserveLevel']) case final level?) {
+      _reserves.add([address, level]);
+    }
     // A parent inferred earlier in the batch must be inserted before a
     // direct observation of that body, including its initial timestamp.
     if (_inferred.contains((address, id))) flush();

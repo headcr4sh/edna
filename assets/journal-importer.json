@@ -1,6 +1,11 @@
 {
-  "version": 4,
+  "version": 5,
   "history": [
+    {
+      "version": 5,
+      "date": "2026-12-23",
+      "reason": "Collect construction depots and claims for each commander"
+    },
     {
       "version": 4,
       "date": "2026-12-23",

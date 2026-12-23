@@ -805,7 +805,13 @@ enum DataKind {
   carrierHistory,
 
   /// Change a local station name or remove the market from the catalogue.
-  editStation;
+  editStation,
+
+  /// Set or clear the shared resource reserves for a system address.
+  editSystemReserves,
+
+  /// Remove a single record from the server's cached EDSM response.
+  deleteEdsmBody;
 
   /// Registration may require several rate-limited lookups before one write.
   Duration get requestTimeout => switch (this) {
@@ -884,16 +890,19 @@ final class GalaxyCellsMessage {
     this.cells, {
     this.visitsChanged = false,
     this.scans = const {},
+    this.edsmSystem,
   });
 
   final Set<int> cells;
   final bool visitsChanged;
   final Set<int> scans;
+  final String? edsmSystem;
 
   String encode() => jsonEncode({
     Protocol.typeField: 'galaxyCells',
     'cells': cells.toList(),
     if (visitsChanged) 'visitsChanged': true,
+    'edsmSystem': ?edsmSystem,
     if (scans.isNotEmpty)
       'scans': [for (final address in scans) address.toString()],
   });
@@ -908,8 +917,11 @@ final class GalaxyCellsMessage {
     }
     final scans = json?['scans'];
     if (scans != null && scans is! List) return null;
+    final edsmSystem = json?['edsmSystem'];
+    if (edsmSystem != null && edsmSystem is! String) return null;
     return GalaxyCellsMessage(
       Set.of(cells.cast<int>()),
+      edsmSystem: edsmSystem as String?,
       visitsChanged: json?['visitsChanged'] == true,
       scans: {
         if (scans is List)

@@ -66,6 +66,8 @@ Duration dataTtl(
   DataKind.logs ||
   DataKind.galaxyStars ||
   DataKind.editStation ||
+  DataKind.editSystemReserves ||
+  DataKind.deleteEdsmBody ||
   DataKind.systemScans => Duration.zero,
 };
 
@@ -125,6 +127,9 @@ class RemoteData {
     // started before a new scan was committed.
     if (kind == DataKind.systemScans ||
         kind == DataKind.editStation ||
+        kind == DataKind.editSystemReserves ||
+        kind == DataKind.deleteEdsmBody ||
+        kind == DataKind.edsmBodies && params['cacheOnly'] == true ||
         kind == DataKind.deleteScreenshot ||
         kind == DataKind.describeScreenshot ||
         kind == DataKind.carrierRefresh ||

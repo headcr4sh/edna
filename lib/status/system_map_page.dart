@@ -212,6 +212,8 @@ class _SelectedSystem extends StatefulWidget {
 class _SelectedSystemState extends State<_SelectedSystem> {
   final _lookup = SystemLookup();
   StreamSubscription<Set<int>>? _changes;
+  StreamSubscription<String>? _edsmChanges;
+  int _previewRead = 0;
   SystemMap? _preview;
   SystemMap? _stored;
   SystemMap? _map;
@@ -233,13 +235,24 @@ class _SelectedSystemState extends State<_SelectedSystem> {
           });
       unawaited(_refresh());
     }
-    unawaited(
-      _lookup.bodies(system).then((map) {
-        if (!mounted) return;
-        _preview = map;
-        setState(_merge);
-      }),
-    );
+    _edsmChanges =
+        StreamGroup.mergeBroadcast([
+          GalaxyCellChanges.local.edsmChanges,
+          GalaxyCellChanges.remote.edsmChanges,
+        ]).listen((name) {
+          if (name == system.name.toLowerCase()) {
+            unawaited(_loadPreview(cacheOnly: true));
+          }
+        });
+    unawaited(_loadPreview());
+  }
+
+  Future<void> _loadPreview({bool cacheOnly = false}) async {
+    final request = ++_previewRead;
+    final map = await _lookup.bodies(widget.system, cacheOnly: cacheOnly);
+    if (!mounted || request != _previewRead) return;
+    _preview = map;
+    setState(_merge);
   }
 
   Future<void> _refresh() async {
@@ -260,6 +273,7 @@ class _SelectedSystemState extends State<_SelectedSystem> {
       });
     } on Object {
       // Keep the last snapshot on a temporary connection failure.
+      if (mounted && _map == null) setState(_merge);
     } finally {
       _reading = false;
       if (mounted && _pending) {
@@ -272,27 +286,23 @@ class _SelectedSystemState extends State<_SelectedSystem> {
   @override
   void dispose() {
     unawaited(_changes?.cancel());
+    unawaited(_edsmChanges?.cancel());
     super.dispose();
   }
 
   // Keep the map stable across unrelated telemetry rebuilds.
   void _merge() {
-    final local = _stored;
+    final local =
+        _stored ??
+        SystemMap(
+          name: widget.system.name,
+          address: widget.system.address,
+          addressKey: widget.system.addressKey,
+        );
     final preview = _preview;
-    _map = local == null
-        ? preview
-        : preview == null
+    _map = preview == null
         ? local
-        : SystemMap(
-            name: local.name,
-            address: local.address,
-            addressKey: local.addressKey,
-            bodyCount: local.bodyCount ?? preview.bodyCount,
-            allBodiesFound: local.allBodiesFound,
-            stations: local.stations,
-            bodies: SystemMap.mergeBodies(preview.bodies, local.bodies),
-            edsm: preview.edsm,
-          );
+        : local.withEdsm(preview.bodies, preview.bodyCount, preview.edsm);
   }
 
   @override
@@ -347,10 +357,26 @@ class SystemMapView extends StatelessWidget {
     listenable: EdnaAppSettings(),
     builder: (context, _) {
       final matches = survey.matchesMap(map);
+      final exploration =
+          EdnaAppSettings().pilotActivity == PilotActivity.exploration &&
+          (matches || survey.isEmpty);
+      final colonising =
+          EdnaAppSettings().pilotActivity == PilotActivity.colonisation;
+      final colonies = SessionStorage().colonisation;
       return SurveyView(
-        exploration:
-            EdnaAppSettings().pilotActivity == PilotActivity.exploration &&
-            (matches || survey.isEmpty),
+        colonyOwned: colonising
+            ? colonies.ownedSystems.contains(map.addressKey)
+            : null,
+        sites: [
+          if (colonising)
+            for (final site in colonies.depots)
+              if (!site.failed &&
+                  (site.systemAddress != null && map.addressKey != null
+                      ? site.systemAddress.toString() == map.addressKey
+                      : site.system == map.name))
+                site,
+        ],
+        exploration: exploration,
         survey: matches
             ? survey
             : SystemSurvey(system: map.name, address: map.address),

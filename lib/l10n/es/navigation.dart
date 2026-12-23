@@ -34,6 +34,12 @@ const Map<String, String> esNavigation = {
   'Rename': 'Renombrar',
   'Rename station': 'Renombrar estación',
   'Delete station': 'Eliminar estación',
+  'Delete body': 'Eliminar cuerpo celeste',
+  'Remove {body} from the local EDSM cache?':
+      '¿Eliminar {body} de la caché local de EDSM?',
+  'Linked stations will need a new parent body.':
+      'Habrá que asignar un nuevo cuerpo principal a las estaciones vinculadas.',
+  'Could not delete the body.': 'No se pudo eliminar el cuerpo celeste.',
   'Remove {station} from the station catalogue?':
       '¿Eliminar {station} del catálogo de estaciones?',
   'Could not update the station catalogue.':

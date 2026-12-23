@@ -8,6 +8,9 @@ import 'package:edna/carrier/carrier_orders.dart';
 import 'package:edna/carrier/carrier_tracker.dart' show CarrierTracker;
 import 'package:edna/carrier/fleet_carrier_snapshot.dart';
 import 'package:edna/carrier/fleet_carrier_store.dart';
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/construction_store.dart';
+import 'package:edna/data/kept_json_file.dart';
 import 'package:edna/frontier/capi_model.dart' show CapiCarrier;
 import 'package:edna/fleet/fleet.dart' show OwnedShip;
 import 'package:edna/fleet/fleet_manifest.dart';
@@ -34,7 +37,7 @@ import 'package:edna/system_map/scan_events.dart';
 import 'package:edna/system_map/scan_progress_store.dart';
 import 'package:edna/system_map/station_store.dart';
 import 'package:edna/system_map/system_body.dart'
-    show SystemBody, SystemScanRows;
+    show SystemBody, SystemScanRows, resourceReserveLevels;
 import 'package:edna/system_map/system_station.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:sqlite3/sqlite3.dart' show OpenMode, jsonb, sqlite3;
@@ -43,6 +46,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
         Database,
         OpenDatabaseOptions,
         SqfliteDatabaseExecutorExt,
+        Transaction,
         databaseFactoryFfi,
         databaseFactoryFfiNoIsolate,
         sqfliteFfiInit;
@@ -125,7 +129,7 @@ class VisitedSystems {
 
   static final instance = VisitedSystems(cellChanges: GalaxyCellChanges.local);
 
-  static const _schemaVersion = 14;
+  static const _schemaVersion = 15;
 
   final File Function() _file;
   final bool _startup;
@@ -150,6 +154,26 @@ class VisitedSystems {
   /// System addresses with new local scan data, published after commit.
   Stream<Set<int>> get scanChanges => cellChanges.scans;
 
+  Future<bool> editSystemReserves(int address, String? level) async {
+    if (address <= 0 ||
+        level != null && !resourceReserveLevels.contains(level)) {
+      return false;
+    }
+    final db = await _database();
+    if (db == null) return false;
+    await BodyStore.editSystemReserves(db, address, level);
+    cellChanges.publishScans({address});
+    return true;
+  }
+
+  Future<void> detachStations(int address, int bodyId) async {
+    final db = await _database();
+    if (db == null) throw StateError('Galaxy database could not be opened');
+    if (await StationStore.detach(db, address, bodyId) > 0) {
+      cellChanges.publishScans({address});
+    }
+  }
+
   Future<bool> editStation(int market, String? name) async {
     final db = await _database();
     if (db == null) return false;
@@ -164,6 +188,7 @@ class VisitedSystems {
     final db = await _database();
     if (db == null) {
       return (
+        reserveLevel: null,
         bodies: const <SystemBody>[],
         stations: const <SystemStation>[],
         progress: const <Map<String, dynamic>>[],
@@ -186,6 +211,7 @@ class VisitedSystems {
         commander = rows.firstOrNull?['id'] as int?;
       }
       final result = (
+        reserveLevel: await BodyStore.systemReserves(reader, address),
         bodies: await BodyStore.read(reader, address),
         stations: await StationStore.read(reader, address),
         progress: await ScanProgressStore.read(reader, address, commander),
@@ -425,6 +451,10 @@ class VisitedSystems {
           ? [active]
           : await journalLogFiles(playerJournalPath: directory);
       final fleets = await _loadFleets(db, directory, journals, cursor, offset);
+      final colonies = <String, ColonisationTracker>{
+        for (final entry in (await ConstructionStore.load(db)).entries)
+          entry.key: entry.value.tracker,
+      };
       var resetCarrier = row == null;
       final carriers = resetCarrier
           ? <String, FleetCarrierJournal>{}
@@ -492,6 +522,7 @@ class VisitedSystems {
           stationTypes: _stationTypes,
           fleets: fleets,
           carriers: carriers,
+          colonies: colonies,
           marketReads: marketReads,
           from: from,
           knownEnd: end,
@@ -522,6 +553,9 @@ class VisitedSystems {
                 [entry.key, entry.value],
               );
               commanders[entry.key] = rows.single['id'] as int;
+            }
+            for (final (fid, change) in read.claims) {
+              ConstructionStore.setClaim(txn, commanders[fid]!, change);
             }
             final changedCells = await _storeSystems(
               txn,
@@ -585,6 +619,22 @@ class VisitedSystems {
               ],
             );
             final results = await txn.flush();
+            // Both the live batch and startup writer must see the final
+            // station rows before handing over the plans, in this transaction.
+            await ConstructionStore.reconcile(
+              txn,
+              read.stations,
+              colonies,
+              read.colonies,
+            );
+            for (final fid in read.colonies) {
+              ConstructionStore.write(
+                txn.execute,
+                commanders[fid]!,
+                colonies[fid]!,
+              );
+            }
+            await txn.flush();
             final count = results.fold<int>(0, (sum, count) => sum + count);
             return (count, changedCells, changedScans);
           });
@@ -618,6 +668,40 @@ class VisitedSystems {
             [DateTime.now().millisecondsSinceEpoch],
           );
           await FleetCarrierStore.purgeDecommissioned(txn);
+          if (colonies.isNotEmpty &&
+              (await txn.query(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='legacy_colonisation'",
+              )).isNotEmpty) {
+            final legacy = (await txn.query(
+              'SELECT snapshot FROM legacy_colonisation',
+            )).single;
+            final choices = ColonisationState.tryFromJson(
+              jsonDecode(legacy['snapshot'] as String),
+            );
+            for (final entry in colonies.entries) {
+              final tracker = entry.value;
+              for (final removed in choices.removed.entries) {
+                if (tracker.state.depots.any(
+                  (d) =>
+                      d.marketId == removed.key &&
+                      !d.updated.isAfter(removed.value),
+                )) {
+                  tracker.remove(removed.key, now: removed.value);
+                }
+              }
+              for (final site in choices.depots) {
+                tracker.setEnabled(site.marketId, site.enabled);
+                tracker.move(site.marketId, null);
+              }
+              final id =
+                  (await txn.query('SELECT id FROM commander WHERE fid=?', [
+                        entry.key,
+                      ])).single['id']
+                      as int;
+              ConstructionStore.write(txn.execute, id, tracker);
+            }
+            txn.execute('DROP TABLE legacy_colonisation', []);
+          }
           await txn.flush();
         });
       }
@@ -629,6 +713,84 @@ class VisitedSystems {
     }
     if (resKept) resChanges.value++;
     return added;
+  }
+
+  /// Serialize user edits with journal imports so a late depot update cannot
+  /// overwrite a change in cargo priority or bring back a removed site.
+  Future<ColonisationState?> colonisation(
+    String fid, {
+    bool Function(ColonisationTracker)? edit,
+    ColonyClaimChange? claim,
+  }) async {
+    ColonisationState? result;
+    await _queued(() async {
+      final db = await _database();
+      if (db == null) return 0;
+      final saved = (await ConstructionStore.load(db, fid))[fid];
+      if (claim != null) {
+        await db.transaction((transaction) async {
+          final txn = JournalWriter.live(transaction);
+          final id = saved?.id ?? await _commanderId(transaction, fid);
+          ConstructionStore.setClaim(txn, id, claim);
+          await txn.flush();
+        });
+      } else if (saved != null && edit?.call(saved.tracker) == true) {
+        await db.transaction((transaction) async {
+          final txn = JournalWriter.live(transaction);
+          ConstructionStore.write(txn.execute, saved.id, saved.tracker);
+          await txn.flush();
+        });
+      }
+      final state = saved?.tracker.state ?? const ColonisationState();
+      final systems = await db.rawQuery(
+        'SELECT system_address FROM colony WHERE commander_id='
+        '(SELECT id FROM commander WHERE fid=?)',
+        [fid],
+      );
+      result = ColonisationState(
+        claim: state.claim,
+        depots: state.depots,
+        removed: state.removed,
+        ownedSystems: {
+          for (final row in systems) row['system_address'].toString(),
+        },
+      );
+      return 0;
+    });
+    return result;
+  }
+
+  Future<bool> editFacility(
+    String? fid,
+    int market,
+    Map<String, Object?> fields,
+  ) async {
+    int? address;
+    await _queued(() async {
+      final db = await _database();
+      if (db == null) return 0;
+      await db.transaction((transaction) async {
+        final saved = fid == null
+            ? null
+            : (await ConstructionStore.load(transaction, fid))[fid];
+        final txn = JournalWriter.live(transaction);
+        final before = saved?.tracker.state;
+        address = await ConstructionStore.editStation(
+          txn,
+          market,
+          fields,
+          saved?.tracker,
+        );
+        if (saved != null && !identical(before, saved.tracker.state)) {
+          ConstructionStore.write(txn.execute, saved.id, saved.tracker);
+        }
+        await txn.flush();
+      });
+      return 0;
+    });
+    if (address == null) return false;
+    cellChanges.publishScans({address!});
+    return true;
   }
 
   Future<FleetCarrierSnapshot?> fleetCarrier(final String fid) async {
@@ -704,6 +866,15 @@ class VisitedSystems {
     return changed;
   }
 
+  static Future<int> _commanderId(Transaction txn, String fid) async {
+    final rows = await txn.rawQuery(
+      'INSERT INTO commander (fid) VALUES (?) '
+      'ON CONFLICT(fid) DO UPDATE SET fid = excluded.fid RETURNING id',
+      [fid],
+    );
+    return rows.single['id'] as int;
+  }
+
   /// Keeps [addresses], the systems the game's `VisitedStarsCache.dat` of
   /// [fid] lists, in place of those of the import before. Kept by address:
   /// [all] shows a system once a catalogue or the journal tells where it is.
@@ -721,14 +892,7 @@ class VisitedSystems {
           if (a >= 0) a,
       };
       stored = await db.transaction((txn) async {
-        final id =
-            (await txn.rawQuery(
-                  'INSERT INTO commander (fid) VALUES (?) '
-                  'ON CONFLICT(fid) DO UPDATE SET fid = excluded.fid '
-                  'RETURNING id',
-                  [fid],
-                )).single['id']
-                as int;
+        final id = await _commanderId(txn, fid);
         await txn.delete(
           'frontier_visit',
           where: 'commander_id = ?',
@@ -1448,14 +1612,30 @@ class VisitedSystems {
             if (from < 12) {
               if (from == 11) await db.execute('DROP TABLE station');
               await StationStore.create(db);
-              // Rebuild every station from its market-bearing observations.
-              await db.delete('journal_read');
             }
             if (from < 13) await StationStore.createEdits(db);
             if (from < 14) {
               await db.execute(
                 'ALTER TABLE commander_system DROP COLUMN non_body_count',
               );
+            }
+            if (from < 15) {
+              await BodyStore.migrateSystemDetails(db);
+              await ConstructionStore.create(db);
+              // Keep legacy choices until the replay identifies each site's
+              // commander, including when the import is interrupted.
+              final legacy = await KeptJsonFile(
+                File('${file.parent.path}/colonisation.json'),
+              ).read();
+              if (legacy is Map) {
+                await db.execute(
+                  'CREATE TABLE legacy_colonisation (snapshot TEXT NOT NULL)',
+                );
+                await db.insert('legacy_colonisation', {
+                  'snapshot': jsonEncode(legacy),
+                });
+              }
+              await db.delete('journal_read');
             }
           },
           onOpen: (db) async {
@@ -1502,6 +1682,10 @@ class VisitedSystems {
       'spansh_catalogue',
       'spansh_resume',
       'galaxy_fleet',
+      'construction_site',
+      'colony',
+      'station_details',
+      'galaxy_colonisation',
       'fleet_carrier_order',
       'fleet_carrier_observation',
       'fleet_carrier_move',
@@ -1516,6 +1700,7 @@ class VisitedSystems {
       'body_signal',
       'commander_body',
       'commander_system',
+      'system_details',
       'body',
       'commander',
     ]) {
@@ -1570,6 +1755,7 @@ class VisitedSystems {
     await BodyStore.create(db);
     await StationStore.create(db);
     await StationStore.createEdits(db);
+    await ConstructionStore.create(db);
     await ScanProgressStore.create(db);
     await ResStore.create(db);
     await FleetCarrierStore.create(db);
@@ -1741,6 +1927,7 @@ final _journalEvents = _eventPattern({
   ..._fleetEvents,
   ..._arrivals,
   ...CarrierTracker.events,
+  ...ColonisationTracker.events,
   ...storedScanEvents,
   ...storedStationEvents,
   'StartJump',
@@ -1813,6 +2000,8 @@ Future<
     List<_Scan> scans,
     Set<String> fleets,
     Set<String> carriers,
+    Set<String> colonies,
+    List<(String, ColonyClaimChange)> claims,
     int end,
     String? fid,
     int? scanAddress,
@@ -1830,6 +2019,7 @@ _readJournal(
   required bool telepresence,
   required Map<String, FleetManifest> fleets,
   Map<String, FleetCarrierJournal>? carriers,
+  Map<String, ColonisationTracker>? colonies,
   _CarrierMarketReads? marketReads,
   bool fleetOnly = false,
   int? scanAddress,
@@ -1850,6 +2040,8 @@ _readJournal(
   final scans = <_Scan>[];
   final updated = <String>{};
   final carrierUpdates = <String>{};
+  final colonyUpdates = <String>{};
+  final claims = <(String, ColonyClaimChange)>[];
   final friends = <Map<String, dynamic>>[];
   final relevant = fleetOnly ? _fleetLine : _journalLine;
   try {
@@ -1912,11 +2104,26 @@ _readJournal(
             event == 'StartJump' ||
             event == 'Commander' ||
             event == 'LoadGame') {
-          stations.apply(json, scanAddress);
+          stations.apply(json, scanAddress, commander);
         }
         if (event == 'Friends') {
           friends.add(json);
           return;
+        }
+        if (colonies != null &&
+            commander != null &&
+            ColonisationTracker.events.contains(event)) {
+          final tracker = colonies.putIfAbsent(
+            commander,
+            ColonisationTracker.new,
+          );
+          final parent = event == 'Docked' ? stations.siteParent : null;
+          if (tracker.applyJournal(
+            parent == null ? json : {...json, 'siteParent': parent},
+            onClaim: (change) => claims.add((commander, change)),
+          )) {
+            colonyUpdates.add(commander);
+          }
         }
         if (carriers != null &&
             commander != null &&
@@ -2049,6 +2256,8 @@ _readJournal(
       scans: scans,
       fleets: updated,
       carriers: carrierUpdates,
+      colonies: colonyUpdates,
+      claims: claims,
       end: end,
       fid: fid,
       scanAddress: scanAddress,

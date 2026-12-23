@@ -34,6 +34,12 @@ const Map<String, String> itNavigation = {
   'Rename': 'Rinomina',
   'Rename station': 'Rinomina stazione',
   'Delete station': 'Elimina stazione',
+  'Delete body': 'Elimina corpo celeste',
+  'Remove {body} from the local EDSM cache?':
+      'Rimuovere {body} dalla cache locale di EDSM?',
+  'Linked stations will need a new parent body.':
+      'Alle stazioni collegate andrà assegnato un nuovo corpo celeste di riferimento.',
+  'Could not delete the body.': 'Impossibile eliminare il corpo celeste.',
   'Remove {station} from the station catalogue?':
       'Rimuovere {station} dal catalogo delle stazioni?',
   'Could not update the station catalogue.':

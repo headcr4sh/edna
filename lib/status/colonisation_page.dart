@@ -6,6 +6,7 @@ import 'package:edna/codex/codex_detail_page.dart' show padSize;
 import 'package:edna/colonisation/colonisation_commands.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/colonisation/construction_supplies.dart';
+import 'package:edna/colonisation/site_details.dart';
 import 'package:edna/colonisation/raven_colonial.dart';
 import 'package:edna/colonisation/raven_registration_dialog.dart';
 import 'package:edna/emergency/open_link.dart' show openLink;
@@ -175,10 +176,13 @@ class _ColonisationViewState extends State<ColonisationView> {
     _collapseDisabledSites();
   }
 
+  List<ConstructionDepot> get _sites =>
+      widget.state.depots.where((site) => !site.complete).toList();
+
   void _collapseDisabledSites() {
     final previous = _collapsedSites.length;
     _collapsedSites.addAll([
-      for (final depot in widget.state.depots)
+      for (final depot in _sites)
         if (!depot.enabled) depot.marketId,
     ]);
     if (_collapsedSites.length != previous) {
@@ -190,7 +194,7 @@ class _ColonisationViewState extends State<ColonisationView> {
   Widget build(final BuildContext context) {
     final state = widget.state;
     final claim = state.claim;
-    final depots = state.depots;
+    final depots = _sites;
     final supplies = ConstructionSupplies(
       hold: widget.hold,
       carrier: widget.carrier,
@@ -227,15 +231,17 @@ class _ColonisationViewState extends State<ColonisationView> {
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
             sliver: SliverList.list(
               children: [
-                if (state.isEmpty)
+                if (claim == null && depots.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      tr(
-                        'No colonisation yet. Claim a system at a System Colonisation '
-                        'Ship, or dock at a construction site and open its depot: '
-                        'what it still needs shows here.',
-                      ),
+                      !state.isEmpty
+                          ? tr('No active construction sites.')
+                          : tr(
+                              'No colonisation yet. Claim a system at a System Colonisation '
+                              'Ship, or dock at a construction site and open its depot: '
+                              'what it still needs shows here.',
+                            ),
                       key: const ValueKey('colonisation-empty'),
                       textAlign: TextAlign.center,
                     ),
@@ -339,7 +345,7 @@ class _ColonisationViewState extends State<ColonisationView> {
 
   _SiteDrop? _dropAt(final double y) {
     _SiteDrop? last;
-    for (final d in widget.state.depots) {
+    for (final d in _sites) {
       if (d.marketId == _dragged) continue;
       // The unshifted row bounds keep the reorder thresholds steady as
       // the panels slide to make room for the dragged one.
@@ -354,7 +360,7 @@ class _ColonisationViewState extends State<ColonisationView> {
 
   void _acceptDrop(final int id, final double y) {
     if (_dragged != id) return;
-    final depots = widget.state.depots;
+    final depots = _sites;
     final from = depots.indexWhere((d) => d.marketId == id);
     final to = _dropIndex(depots, from, _dropAt(y));
     if (from == to) return;
@@ -379,7 +385,7 @@ class _ColonisationViewState extends State<ColonisationView> {
   }
 
   Map<CustomSemanticsAction, VoidCallback> _reorderActions(final int id) {
-    final depots = widget.state.depots;
+    final depots = _sites;
     final index = depots.indexWhere((d) => d.marketId == id);
     final labels = WidgetsLocalizations.of(context);
     return {
@@ -457,32 +463,7 @@ class _ColonisationViewState extends State<ColonisationView> {
     final BuildContext context,
     final ConstructionDepot d,
   ) async {
-    final name = d.station ?? tr('Construction site');
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (final context) => AlertDialog(
-        title: Text(tr('Remove {site}?', {'site': name})),
-        content: Text(
-          d.active
-              ? tr(
-                  'The site is still being built. It comes back the next '
-                  'time you open its depot.',
-                )
-              : tr('It comes back the next time you open its depot.'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(tr('Cancel')),
-          ),
-          FilledButton(
-            key: const ValueKey('colonisation-remove-confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(tr('Remove')),
-          ),
-        ],
-      ),
-    );
+    final sure = await confirmSiteRemoval(context, d);
     if (sure != true || !context.mounted) return;
     await _change(context, () => widget.onRemove!(d.marketId));
   }
@@ -672,8 +653,8 @@ class _ColonisationViewState extends State<ColonisationView> {
         ],
       ],
     ];
-    final label = d.station ?? tr('Construction site');
-    final draggable = widget.onMove != null && widget.state.depots.length > 1;
+    final label = d.siteName ?? tr(d.siteType);
+    final draggable = widget.onMove != null && _sites.length > 1;
     final title = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 40),
       child: Padding(

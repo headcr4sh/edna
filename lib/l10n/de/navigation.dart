@@ -34,6 +34,13 @@ const Map<String, String> deNavigation = {
   'Rename': 'Umbenennen',
   'Rename station': 'Station umbenennen',
   'Delete station': 'Station löschen',
+  'Delete body': 'Himmelskörper löschen',
+  'Remove {body} from the local EDSM cache?':
+      '{body} aus dem lokalen EDSM-Cache entfernen?',
+  'Linked stations will need a new parent body.':
+      'Zugeordnete Stationen benötigen danach einen neuen übergeordneten Himmelskörper.',
+  'Could not delete the body.':
+      'Der Himmelskörper konnte nicht gelöscht werden.',
   'Remove {station} from the station catalogue?':
       '{station} aus dem Stationsverzeichnis entfernen?',
   'Could not update the station catalogue.':

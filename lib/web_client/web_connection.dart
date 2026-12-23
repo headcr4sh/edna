@@ -290,6 +290,9 @@ class WebClientConnection extends ChangeNotifier
     if (GalaxyCellsMessage.tryDecode(message) case final update?) {
       GalaxyCellChanges.remote.publish(update.cells);
       GalaxyCellChanges.remote.publishScans(update.scans);
+      if (update.edsmSystem case final system?) {
+        GalaxyCellChanges.remote.publishEdsmChange(system);
+      }
       if (update.visitsChanged) GalaxyCellChanges.remote.publishVisits();
       return;
     }

@@ -11,12 +11,14 @@ final class GalaxyCellChanges {
   final _events = StreamController<Set<int>>.broadcast();
   final _visits = StreamController<void>.broadcast();
   final _scans = StreamController<Set<int>>.broadcast();
+  final _edsm = StreamController<String>.broadcast();
   int _revision = 0;
 
   Stream<Set<int>> get stream => _events.stream;
   bool get hasCellListeners => _events.hasListener;
   Stream<void> get visits => _visits.stream;
   Stream<Set<int>> get scans => _scans.stream;
+  Stream<String> get edsmChanges => _edsm.stream;
 
   /// Lets a cached sample of the entire galaxy detect committed changes.
   int get revision => _revision;
@@ -28,6 +30,8 @@ final class GalaxyCellChanges {
   }
 
   void publishVisits() => _visits.add(null);
+
+  void publishEdsmChange(String system) => _edsm.add(system.toLowerCase());
 
   void publishScans(final Set<int> addresses) {
     if (addresses.isNotEmpty && _scans.hasListener) {

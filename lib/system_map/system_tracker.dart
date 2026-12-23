@@ -153,35 +153,26 @@ class SystemTracker {
   }) {
     final name = _name;
     if (name == null) return null;
+    SystemBody withObservations(SystemBody source) {
+      final body = _belts.attach(source);
+      final rings = _observedRings[(_address ?? name, body.name.toLowerCase())];
+      return rings == null ? body : body.withRings(rings.values);
+    }
+
+    final journal = SystemMap.mergeBodies(
+      stored?.bodies ?? const [],
+      _bodies.values,
+    );
     return SystemMap(
       name: name,
       address: _address,
       approachedBody: _approachedBody,
+      reserveLevel: stored?.reserveLevel,
       stations: stored?.stations ?? const [],
-      bodyCount: _bodyCount ?? stored?.bodyCount ?? edsmBodyCount,
+      bodyCount: _bodyCount ?? stored?.bodyCount,
       allBodiesFound: _allBodiesFound || stored?.allBodiesFound == true,
-      bodies: [
-        for (final body in SystemMap.mergeBodies(
-          edsmBodies,
-          stored == null
-              ? _bodies.values
-              : SystemMap.mergeBodies(stored.bodies, _bodies.values),
-        ).map(_belts.attach))
-          if (_observedRings[(_address ?? name, body.name.toLowerCase())]
-              case final rings?)
-            body.merge(
-              SystemBody(
-                id: body.id,
-                name: body.name,
-                kind: body.kind,
-                rings: rings.values.toList(),
-              ),
-            )
-          else
-            body,
-      ],
-      edsm: edsm,
-    );
+      bodies: journal.map(withObservations).toList(),
+    ).withEdsm(edsmBodies.map(withObservations).toList(), edsmBodyCount, edsm);
   }
 
   void clear() {

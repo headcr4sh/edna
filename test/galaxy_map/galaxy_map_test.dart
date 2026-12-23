@@ -30,6 +30,7 @@ import 'package:edna/navigation.dart'
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/response_cache.dart' show ResponseCache;
 import 'package:edna/network/websocket_server.dart' show WebsocketServer;
+import 'package:edna/pilot_activity.dart';
 import 'package:edna/player_journal/player_journal.dart'
     show PlayerJournal, PlayerJournalEventRecord;
 import 'package:edna/status/galaxy_map_page.dart';
@@ -243,13 +244,14 @@ void main() {
     final previous = data.remote;
     addTearDown(() => data.remote = previous);
     data.remote = (kind, params) async => switch (kind) {
-      DataKind.systemScans => null,
-      DataKind.edsmBodies => const SystemMap(
-        name: 'Next',
-        address: 2,
-        edsm: EdsmStatus.ok,
-        bodies: [next],
-      ).toJson(),
+      DataKind.systemScans => {
+        'map': const SystemMap(
+          name: 'Next',
+          address: 2,
+          bodies: [next],
+        ).toJson(),
+      },
+      DataKind.edsmBodies => null,
       _ =>
         '$params'.contains('99') || params['prefix'] == 'oMe'
             ? []
@@ -344,6 +346,11 @@ void main() {
     var requests = 0;
     var reads = 0;
     data.remote = (kind, params) async {
+      if (params['cacheOnly'] == true) {
+        expect(kind, DataKind.edsmBodies);
+        expect(params['name'], 'Next');
+        return target.toJson();
+      }
       expect(params, {'name': 'Next', 'address': '2'});
       if (kind == DataKind.systemScans) {
         reads++;
@@ -369,7 +376,19 @@ void main() {
       }
       expect(kind, DataKind.edsmBodies);
       requests++;
-      return target.toJson();
+      return SystemMap(
+        name: target.name,
+        address: target.address,
+        edsm: target.edsm,
+        bodies: [
+          ...target.bodies,
+          SystemBody.fromEdsm({
+            'id': 75,
+            'name': 'Next Test Body',
+            'type': 'Star',
+          })!,
+        ],
+      ).toJson();
     };
     const stop = RouteStop(system: 'Next', address: 2, x: 4, y: 0, z: 0);
     final catalogue = GalaxyStars(
@@ -435,6 +454,21 @@ void main() {
     expect(title('NEXT'), findsOneWidget);
     expect(map().address, 2);
     expect(session.systemMap, same(here));
+    expect(map().knownBodies, 2);
+    expect(requests, 1);
+    EdnaAppSettings().pilotActivity = PilotActivity.exploration;
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(map().knownBodies, 2);
+    expect(requests, 1);
+    final edit = GalaxyCellsMessage.tryDecode(
+      const GalaxyCellsMessage({}, edsmSystem: 'next').encode(),
+    )!;
+    GalaxyCellChanges.remote.publishEdsmChange(edit.edsmSystem!);
+    await tester.pump();
+    await tester.pump();
+    expect(map().bodies.single.name, 'Next');
     // Same name, different address. Telemetry must not start a second request.
     session.setSystemMap(const SystemMap(name: 'Next', address: 3));
     await tester.pump();

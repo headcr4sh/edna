@@ -2,19 +2,25 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/facility_editor.dart' show canParentFacility;
+import 'package:edna/data/remote_data.dart';
 import 'package:edna/edsm/edsm_api.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/numbers.dart';
 import 'package:edna/network/protocol.dart';
 import 'package:edna/network/response_cache.dart';
+import 'package:edna/pilot_activity.dart';
 import 'package:edna/player_journal/player_journal.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/system_map_page.dart';
+import 'package:edna/system_map/belt_glyph.dart';
 import 'package:edna/system_map/body_details.dart' show bodyTypeLabel;
 import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/body_tree.dart';
 import 'package:edna/system_map/body_value.dart';
+import 'package:edna/system_map/orrery_scene.dart' show bodyColorFilter;
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_map_service.dart';
@@ -27,6 +33,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../mock_preferences.dart';
 
 PlayerJournalEventRecord ev(final Map<String, dynamic> json) =>
     PlayerJournalEventRecord.fromJson({
@@ -107,6 +115,27 @@ Future<void> _tapBody(final WidgetTester tester, final Finder target) async {
   // Give the double-tap recognizer time to release the single tap.
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pumpAndSettle();
+}
+
+Offset _labelInkTop(WidgetTester tester, Finder label) {
+  final box = tester.renderObject<RenderBox>(label);
+  final baseline = box.getDryBaseline(
+    box.constraints,
+    TextBaseline.alphabetic,
+  )!;
+  final capHeight = tester.widget<Text>(label).style!.fontSize! * .73;
+  return box.localToGlobal(Offset(0, baseline - capHeight));
+}
+
+double _bracketStroke(WidgetTester tester, Finder brackets) {
+  final canvas = TestRecordingCanvas();
+  final size = tester.getSize(brackets);
+  tester.widget<CustomPaint>(brackets).painter!.paint(canvas, size);
+  final draw = canvas.invocations.singleWhere(
+    (record) => record.invocation.memberName == #drawPath,
+  );
+  final pen = draw.invocation.positionalArguments.last as Paint;
+  return pen.strokeWidth * tester.getRect(brackets).width / size.width;
 }
 
 List<Rect> _orbitSegments(final WidgetTester tester, final Finder diagram) {
@@ -222,6 +251,8 @@ void main() {
       ],
     })!;
     expect(edsm.knownToEdsm, isTrue);
+    expect(edsm.edsmOnly, isTrue);
+    expect(canParentFacility(edsm), isTrue);
     expect(edsm.scannedByPlayer, isFalse);
     expect(edsm.isTerraformable, isFalse);
     expect(edsm.axialTilt, closeTo(23.0, 0.001));
@@ -687,6 +718,64 @@ void main() {
     expect(star.children.first.children.single.body.id, 2);
   });
 
+  testWidgets('Alpha Centauri sorts planets by orbit and masks EDSM discs', (
+    tester,
+  ) async {
+    final bodies = [
+      for (final (id, name, axis) in [
+        (3, 'Alpha Centauri B', 6.3673),
+        (9, '2071 AC3', 23.000016),
+        (7, 'Lagrange', 9.5656852),
+        (2, 'Alpha Centauri', 4.6327),
+        (6, '2045 PC2', 9.5656844),
+      ])
+        SystemBody(
+          id: id,
+          name: name,
+          kind: id <= 3 ? BodyKind.star : BodyKind.planet,
+          parents: const [BodyParent('Null', 1), BodyParent('Null', 0)],
+          semiMajorAxisAu: axis,
+          knownToEdsm: true,
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SystemOrbits(system: 'Alpha Centauri', bodies: bodies),
+        ),
+      ),
+    );
+    final diagram = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.child is Stack,
+    );
+    final plane = tester.renderObject<RenderBox>(diagram);
+    final canvas = TestRecordingCanvas();
+    tester.widget<CustomPaint>(diagram).painter!.paint(canvas, plane.size);
+    final clip =
+        canvas.invocations
+                .singleWhere(
+                  (record) => record.invocation.memberName == #clipPath,
+                )
+                .invocation
+                .positionalArguments
+                .first
+            as Path;
+    final centers = <int, Offset>{};
+    for (final body in bodies) {
+      final glyph = find.descendant(
+        of: find.byKey(ValueKey('orbit-body-${body.kind.name}-${body.id}')),
+        matching: find.byType(BodyGlyph),
+      );
+      final center = plane.globalToLocal(tester.getCenter(glyph));
+      centers[body.id!] = center;
+      expect(clip.contains(center), isFalse, reason: body.name);
+    }
+    expect(centers[2]!.dy, lessThan(centers[3]!.dy));
+    expect(centers[6]!.dx, lessThan(centers[7]!.dx));
+    expect(centers[7]!.dx, lessThan(centers[9]!.dx));
+    expect(clip.contains(Offset.lerp(centers[7], centers[9], .5)!), isTrue);
+  });
+
   test('the orbital tree restores nested barycentres from journal parents', () {
     final tracker = SystemTracker()..apply(ev(jump));
     tracker.apply(
@@ -815,6 +904,169 @@ void main() {
     final binary = planets.last;
     expect(binary.body.kind, BodyKind.barycentre);
     expect(binary.children.map((n) => n.name), ['Colonia 8', 'Colonia 9']);
+  });
+
+  testWidgets('delete confirms an EDSM-only body even without a BodyID', (
+    tester,
+  ) async {
+    mockPreferences();
+    final settings = await EdnaAppSettings().initialize();
+    final previousActivity = settings.pilotActivity;
+    addTearDown(() => settings.pilotActivity = previousActivity);
+    final remote = RemoteData.instance;
+    final previous = remote.remote;
+    addTearDown(() => remote.remote = previous);
+    final deletes = <Map<String, Object?>>[];
+    remote.remote = (kind, params) async {
+      expect(kind, DataKind.deleteEdsmBody);
+      deletes.add(params);
+      return true;
+    };
+    final target = SystemBody.fromEdsm({
+      'id': 648012459,
+      'name': 'Sol Test Body',
+      'type': 'Star',
+      'isMainStar': true,
+      'bodyId': null,
+    })!;
+    Future<void> show(
+      List<SystemBody> catalogue, {
+      List<SystemBody> local = const [],
+    }) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SystemMapView(
+            survey: const SystemSurvey(
+              system: 'Sol',
+              honked: true,
+              bodyCount: 1,
+            ),
+            map: SystemMap(
+              name: 'Sol',
+              bodies: local,
+            ).withEdsm(catalogue, 1, EdsmStatus.ok),
+          ),
+        ),
+      ),
+    );
+    expect(canParentFacility(target), isFalse);
+    settings.pilotActivity = PilotActivity.cruising;
+    await show([target]);
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.byType(BodyGlyph),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is ColorFiltered &&
+              w.colorFilter == bodyColorFilter(target, false),
+        ),
+      ),
+      findsOneWidget,
+    );
+    await _tapBody(tester, find.byType(BodyGlyph));
+    expect(find.text('Delete'), findsOneWidget);
+    settings.pilotActivity = PilotActivity.colonisation;
+    await tester.pumpAndSettle();
+    expect(find.text('Delete'), findsOneWidget);
+    expect(find.byType(BodyGlyph), findsOneWidget);
+    settings.pilotActivity = PilotActivity.exploration;
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Delete');
+    expect(
+      find.text('Remove Sol Test Body from the local EDSM cache?'),
+      findsOneWidget,
+    );
+    await tap('Cancel');
+    expect(deletes, isEmpty);
+    await tap('Delete');
+    await tap('Delete');
+    expect(deletes.single, {'name': 'Sol', 'edsmId': 648012459});
+    await show([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete'), findsNothing);
+    final local = SystemBody.fromScan({
+      'BodyName': target.name,
+      'BodyID': 3,
+      'StarType': 'G',
+    }, scannedByPlayer: false)!;
+    await show([target], local: [local]);
+    await tester.pumpAndSettle();
+    await _tapBody(tester, find.byType(BodyGlyph));
+    expect(find.text('Delete'), findsNothing);
+    expect(find.byTooltip('Close'), findsOneWidget);
+    final merged = tester
+        .widget<SystemBodiesPanel>(find.byType(SystemBodiesPanel))
+        .map
+        .bodies
+        .single;
+    expect(merged.edsmOnly, isFalse);
+    expect(canParentFacility(merged), isTrue);
+    settings.pilotActivity = PilotActivity.cruising;
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SystemBodiesPanel>(find.byType(SystemBodiesPanel))
+          .map
+          .bodies
+          .single,
+      same(merged),
+    );
+  });
+
+  testWidgets('system editor uses the scanned reserves and exact address', (
+    tester,
+  ) async {
+    final remote = RemoteData.instance;
+    final previous = remote.remote;
+    addTearDown(() => remote.remote = previous);
+    final edits = <Map<String, Object?>>[];
+    remote.remote = (kind, params) async {
+      expect(kind, DataKind.editSystemReserves);
+      edits.add(params);
+      return true;
+    };
+    const address = '9007199254740993';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SystemMapView(
+            map: SystemMap(
+              name: 'Colonia',
+              address: int.parse(address),
+              addressKey: address,
+              bodies: [SystemBody.fromScan(planetScan)!],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('system-edit'));
+    Future<void> tap(Finder item) async {
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    expect(
+      tester.getCenter(button).dy,
+      tester.getCenter(find.byTooltip('Fit system')).dy,
+    );
+    await tap(button);
+    expect(find.text('Resource reserves'), findsOneWidget);
+    expect(find.text('Pristine'), findsOneWidget);
+    await tap(find.text('Save'));
+    expect(edits, isEmpty);
+    await tap(button);
+    await tap(find.byType(DropdownButtonFormField<String>));
+    await tap(find.text('Major').last);
+    await tap(find.text('Save'));
+    expect(edits.single, {'address': address, 'reserveLevel': 'Major'});
   });
 
   testWidgets('the local news open from the system map, the body card '
@@ -969,10 +1221,16 @@ void main() {
         );
         final label =
             plane.globalToLocal(tester.getTopLeft(text)) & tester.getSize(text);
-        expect(label.top - center(above).dy - radius(above), closeTo(6, 0.1));
+        final ink = plane.globalToLocal(_labelInkTop(tester, text));
+        final atmosphere = radius(above) * 1.43;
+        final padding = BodyBrackets.paddingFor(2 * atmosphere);
+        expect(
+          ink.dy - center(above).dy,
+          closeTo(atmosphere + 2 * padding, 0.1),
+        );
         expect(
           center(below).dy - radius(below) - label.bottom,
-          closeTo(label.height, 1),
+          closeTo(label.height / 2 + 2 * padding, 1),
         );
       }
       final lines = _orbitSegments(tester, diagram);
@@ -1311,7 +1569,7 @@ void main() {
     });
   });
 
-  testWidgets('unscanned discs are darker and still cover their orbit lines', (
+  testWidgets('journal discs look the same for every commander', (
     tester,
   ) async {
     const snapshotKey = ValueKey('orbit-snapshot');
@@ -1372,12 +1630,9 @@ void main() {
     await show(false);
     final ordinary = await discPixel();
     await show(true);
-    final dimmed = await discPixel();
+    final exploration = await discPixel();
     expect(ordinary.last, 255);
-    expect(dimmed.last, 255);
-    for (var channel = 0; channel < 3; channel++) {
-      expect(dimmed[channel], closeTo(ordinary[channel] * 0.6, 2));
-    }
+    expect(exploration, ordinary);
   });
 
   testWidgets('ringed glyphs share the same drawing and detail data', (
@@ -1490,6 +1745,23 @@ void main() {
       expect(radii, hasLength(2));
       expect(radii.first, greaterThan(radii.last));
       final atmosphereRadius = radii.first;
+      // The same reference radius applies with or without a visible atmosphere
+      // and regardless of the landing arc.
+      for (final id in [1, 2, 5]) {
+        final body = find.byKey(ValueKey('orbit-body-planet-$id'));
+        final glyph = find.descendant(
+          of: body,
+          matching: find.byType(BodyGlyph),
+        );
+        final label = find.descendant(of: body, matching: find.text('$id'));
+        final box = tester.renderObject<RenderBox>(glyph);
+        final top = box.globalToLocal(_labelInkTop(tester, label)).dy;
+        final padding = BodyBrackets.paddingFor(2 * atmosphereRadius);
+        expect(
+          top - box.size.height / 2,
+          closeTo(atmosphereRadius + 2 * padding, .01),
+        );
+      }
       for (final id in [1, 5]) {
         final calls = draw(id);
         final arc = calls.singleWhere((call) => call.memberName == #drawPath);
@@ -1529,7 +1801,12 @@ void main() {
           map: SystemMap(
             name: 'Colonia',
             bodies: [
-              SystemBody(id: 1, name: 'Colonia 1', kind: BodyKind.planet),
+              SystemBody(
+                id: 1,
+                name: 'Colonia 1',
+                kind: BodyKind.planet,
+                landable: true,
+              ),
             ],
           ),
         ),
@@ -1542,17 +1819,59 @@ void main() {
     expect(brackets, findsNothing);
     await mouse.moveTo(center);
     await tester.pump(const Duration(seconds: 1));
-    expect(tester.widget<CustomPaint>(brackets).painter, isNotNull);
     expect(tester.getCenter(brackets), offsetMoreOrLessEquals(center));
+    final frame = tester.getRect(brackets);
+    expect(frame.width, closeTo(frame.height, .01));
+    final size = tester.getRect(find.byType(BodyGlyph)).width;
+    final radius = BodyGlyph.discRadius(BodyKind.planet, size);
+    final stroke = _bracketStroke(tester, brackets);
+    expect(frame.width / 2 - radius * 1.43, closeTo(stroke, .01));
+    final labelTop = _labelInkTop(tester, find.text('1')).dy;
+    expect(labelTop - frame.bottom, closeTo(stroke, .01));
+    final outline = find.byWidgetPredicate(
+      (w) =>
+          w is RichText &&
+          w.text.style?.foreground?.style == PaintingStyle.stroke,
+    );
     expect(
-      tester.getBottomRight(brackets).dy,
-      lessThan(tester.getTopLeft(find.text('1')).dy),
+      tester.widget<RichText>(outline).text.style!.foreground!.color.toARGB32(),
+      SystemOrbits.background.toARGB32(),
     );
     expect(find.byKey(const ValueKey('orbit-body-details')), findsNothing);
     await mouse.moveTo(Offset.zero);
     await tester.pumpAndSettle();
     expect(brackets, findsNothing);
     await mouse.removePointer();
+  });
+
+  testWidgets('belt brackets and labels use the same stroke gap as planets', (
+    tester,
+  ) async {
+    const star = SystemBody(
+      id: 0,
+      name: 'Colonia',
+      kind: BodyKind.star,
+      rings: [BodyRing(name: 'Colonia A Belt', isBelt: true)],
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SystemBodiesPanel(
+          map: SystemMap(name: 'Colonia', bodies: [star]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final belt = tester.getRect(find.byType(BeltGlyph));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: belt.center);
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    final brackets = find.byKey(const ValueKey('orbit-body-hover'));
+    final frame = tester.getRect(brackets);
+    final stroke = _bracketStroke(tester, brackets);
+    expect(frame, rectMoreOrLessEquals(belt.inflate(stroke), epsilon: .01));
+    final labelTop = _labelInkTop(tester, find.text('A Belt')).dy;
+    expect(labelTop - frame.bottom, closeTo(stroke, .01));
   });
 
   testWidgets('Nav/System opens scrollable body details over the map', (
@@ -1614,7 +1933,11 @@ void main() {
     );
     expect(find.byType(ExpansionTile), findsNothing);
 
-    final planetIcon = find.byKey(const ValueKey('orbit-body-planet-1'));
+    // The centre of the entire tile, including the caption, can hit the ring.
+    final planetIcon = find.descendant(
+      of: find.byKey(const ValueKey('orbit-body-planet-1')),
+      matching: find.byType(BodyGlyph),
+    );
     final details = find.byKey(const ValueKey('orbit-body-details'));
     final viewport = tester.getRect(find.byType(SystemBodiesPanel));
     final planetRect = tester.getRect(planetIcon);

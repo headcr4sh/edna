@@ -82,6 +82,39 @@ class EdsmApi {
   final ResponseCache _cache;
   final String _host;
 
+  /// Resolve the game BodyID from the exact entry being removed. A failed
+  /// station update leaves the cache entry available for a retry.
+  Future<bool> deleteCachedBody(
+    String systemName,
+    int edsmId, {
+    int? address,
+    required Future<void> Function(int address, int bodyId) detachStations,
+  }) => _cache.edit('bodies:${systemName.toLowerCase()}', (answer) async {
+    final system = edsmSystemAddress(answer['id64']) ?? address;
+    if (address != null && system != address) return false;
+    final bodies = answer['bodies'];
+    if (bodies is! List) return false;
+    final index = bodies.indexWhere((b) => b is Map && b['id'] == edsmId);
+    if (index < 0) return false;
+    final body = bodies.removeAt(index) as Map;
+    final id = body['bodyId'];
+    if (system != null && id is int && id >= 0) {
+      await detachStations(system, id);
+    }
+    return true;
+  });
+
+  /// Reread an edited preview without requesting another copy from EDSM.
+  Future<EdsmBodies> cachedBodies(String systemName) async {
+    final entry = await _cache.readEntry(
+      'bodies:${systemName.toLowerCase()}',
+      maxAge: const Duration(days: 3650),
+    );
+    if (entry == null) return const EdsmBodies(EdsmStatus.unavailable);
+    final stale = DateTime.now().difference(entry.at) >= edsmCacheTtl;
+    return _parse(entry.body, stale ? EdsmStatus.stale : EdsmStatus.ok);
+  }
+
   /// The bodies of the system called [systemName].
   Future<EdsmBodies> bodies(final String systemName) async {
     ExternalAccess.require('EDSM');

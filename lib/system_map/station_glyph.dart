@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
@@ -7,15 +9,24 @@ import 'package:material_ui/material_ui.dart';
 
 /// Navigation symbols for the installations list.
 class StationGlyph extends StatelessWidget {
-  const StationGlyph(this.station, {super.key, required this.size});
+  const StationGlyph(this.station, {super.key, required this.size, this.tint})
+    : site = null;
+  const StationGlyph.site(this.site, {super.key, required this.size, this.tint})
+    : station = null;
 
-  final SystemStation station;
+  final SystemStation? station;
+  final ConstructionDepot? site;
+  static const normal = Color(0xffaaaaaa);
+  final Color? tint;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final color = EdnaTheme.orange;
-    final type = station.resolvedType;
+    final color = tint ?? normal;
+    final type = station?.resolvedType ?? site?.plan.type;
+    if (type == null && site != null) {
+      return Icon(Icons.construction, size: size, color: color);
+    }
     if (type == 'Installation') {
       return CustomPaint(
         size: Size.square(size),
@@ -32,11 +43,27 @@ class StationGlyph extends StatelessWidget {
       'AsteroidBase' => IcarusIcons.asteroidBase,
       'Outpost' => IcarusIcons.outpost,
       'CraterPort' || 'CraterOutpost' => IcarusIcons.planetaryPortLarge,
-      'OnFootSettlement' when (station.large ?? 0) > 0 =>
+      'OnFootSettlement'
+          when (station?.large ?? 0) > 0 ||
+              site?.plan.subtype?.endsWith(' • Large') == true =>
         IcarusIcons.planetaryPort,
-      _ => station.surface ? IcarusIcons.settlement : IcarusIcons.location,
+      'OnFootSettlement' || 'Hub' => IcarusIcons.settlement,
+      _ =>
+        station?.surface == true
+            ? IcarusIcons.settlement
+            : IcarusIcons.location,
     };
-    return Icon(icon, size: size, color: color);
+    // IcarusTerminal uses a 1232-unit advance on a 1000-unit em.
+    // Let Flutter centre the entire character inside our square slot.
+    final width = size * 1.232;
+    return SizedBox.square(
+      dimension: size,
+      child: OverflowBox(
+        minWidth: width,
+        maxWidth: width,
+        child: Icon(icon, size: size, color: color),
+      ),
+    );
   }
 }
 
@@ -70,4 +97,205 @@ class _InstallationPainter extends CustomPainter {
   @override
   bool shouldRepaint(_InstallationPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// The catalogue and its diagram share the system key, even without an address.
+class FacilityDrag {
+  const FacilityDrag(this.system, {this.station, this.site})
+    : assert((station == null) != (site == null));
+
+  final Key? system;
+  final SystemStation? station;
+  final ConstructionDepot? site;
+  int get marketId => station?.marketId ?? site!.marketId;
+  int? get parentId => station?.parentId ?? site?.parentId;
+  bool get surface => station?.surface ?? site!.surface;
+
+  Map<int, List<FacilityMarker>> previewOrbits(
+    Map<int, List<FacilityMarker>> current,
+    int parent,
+  ) {
+    final old = parentId;
+    return {
+      ...current,
+      ?old: [
+        for (final m in current[old] ?? const <FacilityMarker>[])
+          if (m.marketId == marketId)
+            FacilityMarker.preview(this, EdnaTheme.danger)
+          else
+            m,
+      ],
+      parent: [...?current[parent], FacilityMarker.preview(this, EdnaTheme.ok)],
+    };
+  }
+}
+
+/// Shared selection and hover with the catalogue. The broken rim marks a
+/// depot, independently of how much of its eventual layout is known.
+class FacilityMarker extends StatelessWidget {
+  const FacilityMarker({
+    super.key,
+    this.station,
+    this.site,
+    required this.onTap,
+    required this.onHover,
+    required this.selected,
+    required this.hovered,
+    this.linkReceiver = false,
+  }) : preview = null;
+
+  FacilityMarker.preview(FacilityDrag drag, Color color)
+    : station = drag.station,
+      site = drag.site,
+      preview = color,
+      onTap = null,
+      onHover = null,
+      linkReceiver = false,
+      selected = false,
+      hovered = false;
+
+  final SystemStation? station;
+  final ConstructionDepot? site;
+  final Color? preview;
+  final VoidCallback? onTap;
+  final ValueChanged<bool>? onHover;
+  final bool selected, hovered;
+  final bool linkReceiver;
+  int get marketId => station?.marketId ?? site!.marketId;
+  static const extent = 28.0;
+  static const iconSize = 18.0;
+  static const _frameRadius = (iconSize - 1) / 2;
+  static const lineColor = Color(0xff898989);
+
+  bool get _outpost => station?.group == StationGroup.outposts;
+  double get connectorRadius => _outpost ? _frameRadius : iconSize / 2 + 2;
+
+  int get _tier => portTier(station?.resolvedType ?? site?.plan.type) ?? 0;
+  String get _name => (station?.name ?? site?.siteName ?? '').toLowerCase();
+
+  /// The receiver belongs to its current body only. A planned port can
+  /// occupy a slot by size, but cannot take over a completed port's links.
+  static List<FacilityMarker> orbitOrder(
+    List<FacilityMarker> markers,
+    int? parent,
+  ) {
+    if (markers.length < 2) return markers;
+    final ordered = markers.toList();
+    final highest = ordered
+        .where((m) => m.station != null)
+        .map((m) => m._tier)
+        .fold(0, math.max);
+    bool receiver(FacilityMarker m) =>
+        m.linkReceiver && m.station?.parentId == parent && m._tier == highest;
+    ordered.sort((a, b) {
+      if (receiver(a) != receiver(b)) return receiver(a) ? -1 : 1;
+      final byTier = b._tier.compareTo(a._tier);
+      if (byTier != 0) return byTier;
+      final byName = a._name.compareTo(b._name);
+      return byName != 0 ? byName : a.marketId.compareTo(b.marketId);
+    });
+    return ordered;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        preview ?? (hovered || selected ? Colors.white : StationGlyph.normal);
+    final symbol = CustomPaint(
+      painter: _MarkerRim(
+        construction: site != null,
+        outpost: _outpost,
+        selected: selected,
+        hovered: hovered,
+      ),
+      child: Center(
+        child: station != null
+            ? StationGlyph(station, size: _outpost ? 14 : iconSize, tint: color)
+            : StationGlyph.site(site, size: 12, tint: color),
+      ),
+    );
+    if (preview != null) return IgnorePointer(child: symbol);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => onHover!(true),
+      onExit: (_) => onHover!(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Semantics(
+          label: station?.name ?? site?.siteName,
+          selected: selected,
+          button: true,
+          child: symbol,
+        ),
+      ),
+    );
+  }
+}
+
+class _MarkerRim extends CustomPainter {
+  const _MarkerRim({
+    required this.construction,
+    required this.outpost,
+    required this.selected,
+    required this.hovered,
+  });
+  final bool construction, outpost, selected, hovered;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final pen = Paint()..style = PaintingStyle.stroke;
+    if (construction) {
+      pen
+        ..color = const Color(0xff86502c)
+        ..strokeWidth = 1.1;
+      final rim = Rect.fromCircle(
+        center: rect.center,
+        radius: (FacilityMarker.iconSize - pen.strokeWidth) / 2,
+      );
+      for (var i = 0; i < 10; i++) {
+        canvas.drawArc(rim, i * math.pi / 5, .46, false, pen);
+      }
+    } else if (outpost) {
+      pen
+        ..color = FacilityMarker.lineColor
+        ..strokeWidth = 1;
+      canvas.drawRect(
+        Rect.fromCircle(
+          center: rect.center,
+          radius: FacilityMarker._frameRadius,
+        ),
+        pen,
+      );
+    }
+    if (!selected && !hovered) return;
+    pen
+      ..strokeWidth = 1.35
+      ..color = selected ? EdnaTheme.orange : Colors.white;
+    for (final corner in [
+      rect.topLeft,
+      rect.topRight,
+      rect.bottomLeft,
+      rect.bottomRight,
+    ]) {
+      canvas.drawLine(
+        corner,
+        corner.translate(corner.dx == 0 ? 5 : -5, 0),
+        pen,
+      );
+      canvas.drawLine(
+        corner,
+        corner.translate(0, corner.dy == 0 ? 5 : -5),
+        pen,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkerRim oldDelegate) =>
+      oldDelegate.selected != selected ||
+      oldDelegate.hovered != hovered ||
+      oldDelegate.outpost != outpost ||
+      oldDelegate.construction != construction;
 }

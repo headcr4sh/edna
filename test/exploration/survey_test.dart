@@ -448,6 +448,7 @@ void main() {
       t.apply(cluster);
       expect(t.survey.signalsFound, 2);
       t.restore(_sys, _address, (
+        reserveLevel: null,
         stations: [],
         bodies: [],
         progress: [
@@ -1022,6 +1023,7 @@ void main() {
       expect(t.survey.lastSurfaceBodyId, 1);
       expect(t.survey.lastMappedBodyId, 2);
       final SystemScanRows rows = (
+        reserveLevel: null,
         stations: [],
         bodies: const <SystemBody>[],
         progress: [signals(1, 1, []), organic(1, 'Stratum', 'Analyse')],
@@ -2720,6 +2722,7 @@ void main() {
                 id: 100 + n,
                 name: '$_sys A $n',
                 kind: BodyKind.planet,
+                knownToEdsm: n == 2,
                 radiusKm: n == 1 ? 1700 : 68000,
                 parents: [
                   if (n <= 2) const BodyParent('Null', 90),
@@ -2809,13 +2812,31 @@ void main() {
           find.descendant(of: dimmed, matching: find.text('A 2')),
           findsOneWidget,
         );
+        // A 3 came from a journal, even though this commander never scanned it.
+        expect(
+          find.descendant(
+            of: body('planet', 103),
+            matching: find.byType(ColorFiltered),
+          ),
+          findsNothing,
+        );
         final radius = BodyGlyph.discRadius(
           BodyKind.planet,
           tester.getSize(glyph('planet', 101)).width,
         );
+        final text = tester.renderObject<RenderBox>(label);
+        final baseline = text.getDryBaseline(
+          text.constraints,
+          TextBaseline.alphabetic,
+        )!;
+        final top = text.localToGlobal(
+          Offset(0, baseline - EdnaTheme.fontSmall * .73),
+        );
+        final atmosphere = radius * 1.43;
+        final padding = BodyBrackets.paddingFor(2 * atmosphere);
         expect(
-          tester.getTopLeft(label).dy - axis('planet', 101).dy - radius * scale,
-          closeTo(6 * scale, 0.1),
+          top.dy - axis('planet', 101).dy,
+          closeTo((atmosphere + 2 * padding) * scale, .1),
         );
         await tester.tap(target);
         await tester.pump(const Duration(milliseconds: 350));

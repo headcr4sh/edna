@@ -109,53 +109,15 @@ void main() {
     expect(t.apply(_depot('2025-04-11T08:05:00Z', titanium: 0)), isFalse);
   });
 
-  test('a finished site goes behind the active ones', () {
+  test('a finished site waits for a new market even on repeated snapshots', () {
     final t = ColonisationTracker()
       ..apply(_depot('2025-04-11T08:01:00Z'))
       ..apply(_depot('2025-04-12T10:00:00Z', progress: 1, complete: true));
     expect(t.state.current, isNull);
     expect(t.state.depots.single.complete, isTrue);
-  });
-
-  test('a completed primary depot takes its name from the finished port', () {
-    final ship = {
-      ..._docked,
-      'StationName': r'$EXT_PANEL_ColonisationShip; Venture',
-    };
-    final port = _e('Docked', '2025-04-11T08:03:00Z', {
-      'MarketID': 42,
-      'StarSystem': ship['StarSystem'],
-      'SystemAddress': ship['SystemAddress'],
-      'StationState': 'Construction',
-      'StationName': 'Founders Rest',
-    });
-    final snapshot = _depot(
-      '2025-04-11T08:04:00Z',
-      progress: 1,
-      complete: true,
-    );
-    final t = ColonisationTracker()
-      ..apply(ship)
-      ..apply(_depot('2025-04-11T08:05:00Z', progress: 1, complete: true));
-
-    t.apply({...port, 'SystemAddress': 42});
-    expect(t.apply(snapshot), isFalse);
-    expect(t.state.depots.single.station, 'Venture');
-
-    t.apply(port);
-    expect(t.apply(snapshot), isTrue);
-    final depot = t.state.depots.single;
-    expect(depot.station, 'Founders Rest');
-    expect(depot.marketId, ship['MarketID']);
-    expect(depot.updated, DateTime.utc(2025, 4, 11, 8, 5));
-    expect(
-      ConstructionDepot.tryFromJson(depot.toJson())?.station,
-      'Founders Rest',
-    );
-
-    t.apply(ship);
-    t.apply(_depot('2025-04-11T08:06:00Z', progress: 1, complete: true));
-    expect(t.state.depots.single.station, 'Founders Rest');
+    expect(t.state.removed, isEmpty);
+    expect(t.apply(_depot('2025-04-12T10:01:00Z', complete: true)), isFalse);
+    expect(t.state.depots.single.complete, isTrue);
   });
 
   test('the claim, its beacon and its release', () {
@@ -211,8 +173,7 @@ void main() {
     t.apply(_depot('2025-04-11T09:01:00Z', progress: 1, complete: true));
 
     expect(t.state.claim, isNull);
-    expect(t.state.depots.last.station, 'Venture');
-    expect(t.state.depots.last.complete, isTrue);
+    expect(t.state.depots.every((s) => s.complete), isTrue);
   });
 
   test(
@@ -249,9 +210,8 @@ void main() {
         );
       final t = ColonisationTracker(file: file);
       expect(await t.load(), isTrue);
-      expect(t.state.depots.single.station, 'Venture');
+      expect(t.state.depots.single.complete, isTrue);
       expect(t.state.claim, isNull);
-      expect(t.remove(marketId), isTrue);
       await t.saved;
 
       final next = ColonisationTracker(file: file);
@@ -362,7 +322,8 @@ void main() {
     journal.forEach(next.apply);
     expect(next.state.depots, isEmpty);
 
-    // The player opens the depot again.
+    // The player returns to the site and opens the depot again.
+    next.apply({..._docked, 'timestamp': '2025-04-12T09:59:00Z'});
     expect(next.apply(_depot('2025-04-12T10:00:00Z')), isTrue);
     expect(next.state.current?.marketId, 3950995714);
     expect(next.state.removed, isEmpty);

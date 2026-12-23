@@ -5,6 +5,7 @@ import 'package:edna/edsm/edsm_client.dart' show redactError;
 import 'package:edna/exploration/hyperspace_leg.dart';
 import 'package:edna/exploration/jump_exploration.dart';
 import 'package:edna/exploration/survey_tracker.dart';
+import 'package:edna/galaxy_map/galaxy_cell_changes.dart';
 import 'package:edna/galaxy_map/visited_systems.dart';
 import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/system_body.dart';
@@ -19,7 +20,7 @@ final class _Destination {
 
   final HyperspaceLeg leg;
   final String? fid;
-  final Future<EdsmBodies> request;
+  Future<EdsmBodies> request;
   EdsmBodies? edsm;
   SystemSurvey? survey;
   double? distanceLy;
@@ -41,6 +42,8 @@ class SystemMapService {
   final VisitedSystems? _visited;
   SessionStorage? _session;
   StreamSubscription<Set<int>>? _changes;
+  StreamSubscription<String>? _edsmChanges;
+  int _previewRead = 0;
   _SystemKey? _current;
   _Destination? _destination;
   EdsmBodies? _edsm;
@@ -51,6 +54,17 @@ class SystemMapService {
     stop();
     _session = session ?? SessionStorage();
     _session!.trackerChanges.addListener(_update);
+    _edsmChanges = GalaxyCellChanges.local.edsmChanges.listen((name) {
+      final current = _current;
+      if (current != null && current.name.toLowerCase() == name) {
+        unawaited(_fetch(current, _api.cachedBodies(name)));
+      }
+      final target = _destination;
+      if (target != null && target.leg.destination.toLowerCase() == name) {
+        target.request = _api.cachedBodies(name);
+        unawaited(_fetchDestination(target));
+      }
+    });
     _changes = _visited?.scanChanges.listen((addresses) {
       final current = _current;
       if (current != null && addresses.contains(current.address)) {
@@ -69,6 +83,8 @@ class SystemMapService {
     _session?.trackerChanges.removeListener(_update);
     unawaited(_changes?.cancel());
     _changes = null;
+    unawaited(_edsmChanges?.cancel());
+    _edsmChanges = null;
     _session = null;
     _destination = null;
     _reset();
@@ -144,9 +160,7 @@ class SystemMapService {
     try {
       final rows = await db.scans(address, fid);
       if (request != _read || key != _current) return;
-      if (rows.bodies.isEmpty &&
-          rows.progress.isEmpty &&
-          rows.stations.isEmpty) {
+      if (rows.isEmpty) {
         if (_stored != null) {
           _stored = null;
           _publish();
@@ -186,15 +200,17 @@ class SystemMapService {
   }
 
   Future<void> _fetch(_SystemKey key, Future<EdsmBodies> request) async {
+    final read = ++_previewRead;
     final answer = await request;
-    if (_current != key) return;
+    if (_current != key || read != _previewRead) return;
     _edsm = _checked(answer, key.address);
     _publish();
   }
 
   Future<void> _fetchDestination(_Destination target) async {
-    final answer = await target.request;
-    if (_destination != target) return;
+    final request = target.request;
+    final answer = await request;
+    if (_destination != target || request != target.request) return;
     target.edsm = _checked(answer, target.leg.destinationAddress);
     _publishDestination(target);
   }

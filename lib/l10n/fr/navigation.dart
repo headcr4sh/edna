@@ -34,6 +34,12 @@ const Map<String, String> frNavigation = {
   'Rename': 'Renommer',
   'Rename station': 'Renommer la station',
   'Delete station': 'Supprimer la station',
+  'Delete body': 'Supprimer le corps céleste',
+  'Remove {body} from the local EDSM cache?':
+      'Retirer {body} du cache local d’EDSM ?',
+  'Linked stations will need a new parent body.':
+      'Il faudra attribuer un nouveau corps parent aux stations associées.',
+  'Could not delete the body.': 'Impossible de supprimer le corps céleste.',
   'Remove {station} from the station catalogue?':
       'Retirer {station} du catalogue des stations ?',
   'Could not update the station catalogue.':

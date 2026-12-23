@@ -10,6 +10,7 @@ enum PilotActivity {
   cruising(EdnaIcons.cobra),
   trading(IcarusIcons.cargo),
   exploration(IcarusIcons.scan),
+  colonisation(Icons.construction),
   mining(Icons.diamond_outlined),
   hunting(Icons.gps_fixed),
   powerplay(IcarusIcons.power);
@@ -23,6 +24,7 @@ enum PilotActivity {
     cruising => tr('Cruising'),
     trading => tr('Trading'),
     exploration => tr('Exploration'),
+    colonisation => tr('Colonisation'),
     mining => tr('Mining'),
     hunting => tr('Hunting'),
     powerplay => tr('Powerplay'),

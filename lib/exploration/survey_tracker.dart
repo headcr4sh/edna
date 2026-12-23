@@ -969,6 +969,7 @@ class SurveyTracker {
       address: address,
       bodyCount: _survey.bodyCount,
       allBodiesFound: _survey.allFound,
+      reserveLevel: rows.reserveLevel,
       stations: rows.stations,
       bodies: bodies,
     );

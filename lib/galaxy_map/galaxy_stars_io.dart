@@ -10,6 +10,7 @@ import 'package:edna/galaxy_map/visited_systems.dart' show VisitedSystems;
 import 'package:edna/mining/res_sightings.dart' show ResSighting;
 import 'package:edna/network/protocol.dart' show Protocol;
 import 'package:edna/status/session_storage.dart' show SessionStorage;
+import 'package:edna/system_map/system_body.dart' show SystemScanContents;
 import 'package:flutter/foundation.dart' show Listenable;
 import 'package:sqlite3/sqlite3.dart' show Database, OpenMode, sqlite3;
 
@@ -29,8 +30,7 @@ Future<Object?> readSystemScans(String name, int address) async {
   final session = SessionStorage();
   final fid = session.cmdr?.fid;
   final rows = await VisitedSystems.instance.scans(address, fid);
-  if (session.cmdr?.fid != fid ||
-      (rows.bodies.isEmpty && rows.progress.isEmpty && rows.stations.isEmpty)) {
+  if (session.cmdr?.fid != fid || rows.isEmpty) {
     return null;
   }
   final tracker = SurveyTracker(predictSpecies: false);
@@ -203,5 +203,25 @@ List<List<Object?>> _nearest(
   }
 }
 
+Future<void> detachStations(int address, int bodyId) =>
+    VisitedSystems.instance.detachStations(address, bodyId);
+
 Future<bool> editStation(int market, String? name) =>
     VisitedSystems.instance.editStation(market, name);
+
+Future<bool> editSystemReserves(int address, String? level) =>
+    VisitedSystems.instance.editSystemReserves(address, level);
+
+Future<bool> editFacility(int market, Map<String, Object?> fields) async {
+  final session = SessionStorage();
+  final fid = session.cmdr?.fid;
+  final db = VisitedSystems.instance;
+  final changed = await db.editFacility(fid, market, fields);
+  if (changed && fid != null && fields['primary'] == true) {
+    final state = await db.colonisation(fid);
+    if (state != null && session.cmdr?.fid == fid) {
+      session.publishColonisation(state);
+    }
+  }
+  return changed;
+}

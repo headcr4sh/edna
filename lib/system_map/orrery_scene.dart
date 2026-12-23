@@ -43,7 +43,22 @@ typedef DiagramBody = ({
   bool dimmed,
 });
 
-const dimBodyColors = ColorFilter.matrix(<double>[
+const systemMapBackground = Color(0xFF05090D);
+const edsmPreviewOpacity = .5;
+const _previewColors = ColorFilter.matrix(<double>[
+  1, 0, 0, 0, 0, // Red
+  0, 1, 0, 0, 0, // Green
+  0, 0, 1, 0, 0, // Blue
+  0, 0, 0, edsmPreviewOpacity, 0, // Alpha
+]);
+
+ColorFilter? bodyColorFilter(SystemBody body, bool dimmed) => body.edsmOnly
+    ? _previewColors
+    : dimmed
+    ? _dimBodyColors
+    : null;
+
+const _dimBodyColors = ColorFilter.matrix(<double>[
   0.6, 0, 0, 0, 0, // Red
   0, 0.6, 0, 0, 0, // Green
   0, 0, 0.6, 0, 0, // Blue
@@ -83,6 +98,7 @@ final class OrreryScene extends CustomPainter {
     Offset? pointer, {
     this.markers = const BodyMarkers(),
     this.flightRoute = const [],
+    this.surfaceHighlights = const {},
     this.focused,
     this.listHover,
     this.selectedRing,
@@ -111,6 +127,7 @@ final class OrreryScene extends CustomPainter {
           node != selected &&
           node != focused &&
           node != listHover &&
+          !surfaceHighlights.containsKey(node.body.id) &&
           !markers.marks(node.body);
       for (final child in node.children) {
         final orbit = child.orbit;
@@ -193,6 +210,7 @@ final class OrreryScene extends CustomPainter {
   final ViewProjection view;
   final BodyMarkers markers;
   final List<SystemBody> flightRoute;
+  final Map<int, Color> surfaceHighlights;
   double get _focalPixels => view.size.height * view.focalLength / 2;
   final String system;
   final Map<SystemBody, DiagramBody> diagram;
@@ -302,13 +320,11 @@ final class OrreryScene extends CustomPainter {
     }
     if (flightRoute.length > 1 && orbitOpacity > 0) _drawRoute(canvas);
     for (final rings in _ringsOnly) {
-      final filter = diagram[rings.node.body]?.dimmed == true
-          ? dimBodyColors
-          : null;
+      final body = rings.node.body;
       rings.paint(
         canvas,
         front: false,
-        filter: filter,
+        filter: bodyColorFilter(body, diagram[body]?.dimmed == true),
         highlighted: _highlighted(rings.node),
         hovered: _hoveredRing(rings.node),
       );
@@ -369,6 +385,7 @@ final class OrreryScene extends CustomPainter {
         ? const Color(0xB1E2B889)
         : const Color(0x998AC9E1);
     final alpha = !over && orbit.a > view.distance * 2 ? .28 : color.a;
+    final preview = node.body.edsmOnly && !over && !active;
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = over
@@ -376,7 +393,9 @@ final class OrreryScene extends CustomPainter {
           : active
           ? 1.6
           : 1
-      ..color = color.withValues(alpha: alpha * orbitOpacity);
+      ..color = color.withValues(
+        alpha: alpha * orbitOpacity * (preview ? edsmPreviewOpacity : 1),
+      );
     if (orbit.timed) {
       canvas.drawPath(path, pen);
     } else {
@@ -393,9 +412,8 @@ final class OrreryScene extends CustomPainter {
   void _drawBody(Canvas canvas, _Symbol symbol) {
     final (:node, :disc, :rings, :light, depth: _) = symbol;
     final body = node.body;
-    final dimmed = diagram[body]?.dimmed == true;
     final fading = _unresolved.contains(node);
-    final filter = dimmed ? dimBodyColors : null;
+    final filter = bodyColorFilter(body, diagram[body]?.dimmed == true);
     final highlighted = _highlighted(node);
     rings?.paint(
       canvas,
@@ -417,7 +435,20 @@ final class OrreryScene extends CustomPainter {
       ),
     );
     if (visible.isEmpty) return;
-    if (dimmed || fading) {
+    // Mask the trajectory behind a translucent disc in its projected shape.
+    if (body.edsmOnly) {
+      canvas.save();
+      disc.transform(canvas);
+      canvas.drawPath(
+        BodyGlyph.discPath(Offset.zero, disc.radius),
+        Paint()
+          ..color = systemMapBackground.withValues(
+            alpha: fading ? 1 - progress : 1,
+          ),
+      );
+      canvas.restore();
+    }
+    if (filter != null || fading) {
       canvas.saveLayer(
         visible,
         Paint()
@@ -458,12 +489,18 @@ final class OrreryScene extends CustomPainter {
       );
       canvas.restore();
     }
-    if (_active(node) && highlighted == null) {
+    final related = surfaceHighlights[body.id];
+    final bracketColor = _selectedBody(node)
+        ? EdnaTheme.orange
+        : _active(node)
+        ? Colors.white.withValues(alpha: progress)
+        : related;
+    if (bracketColor != null && highlighted == null) {
       final margin =
           math.min(4.0, disc.radius * .4) +
           (body.hasSurfaceAtmosphere ? math.min(7.0, disc.radius * .43) : 0);
-      // The disc is already interpolated. Only blend the extra space for
-      // the diagram's rings and landing arc, and its scaled stroke width.
+      // The disc is already interpolated. Only blend the frame's margin
+      // and its scaled stroke width.
       final origin = diagram[body];
       var dx = margin, dy = margin, scale = 1.0;
       if (origin != null && progress < 1) {
@@ -474,16 +511,13 @@ final class OrreryScene extends CustomPainter {
         scale = lerpDouble(origin.scale, 1, progress)!;
       }
       final size = Size((disc.extentX + dx) * 2, (disc.extentY + dy) * 2);
-      final color = _selectedBody(node)
-          ? EdnaTheme.orange
-          : Colors.white.withValues(alpha: progress);
       canvas.save();
       canvas.translate(
         disc.center.dx - size.width / 2,
         disc.center.dy - size.height / 2,
       );
       canvas.scale(scale);
-      BodyBrackets(color).paint(canvas, size / scale);
+      BodyBrackets(bracketColor).paint(canvas, size / scale);
       canvas.restore();
     }
   }
@@ -533,7 +567,9 @@ final class OrreryScene extends CustomPainter {
     var color = _selectedBody(node)
         ? EdnaTheme.orange
         : style.color ?? const Color(0xFFE0EDF3);
-    if (origin?.dimmed == true && !active) {
+    if (node.body.edsmOnly && !active) {
+      color = color.withValues(alpha: color.a * edsmPreviewOpacity);
+    } else if (origin?.dimmed == true && !active) {
       color = Color.lerp(color, Colors.black, .4)!;
     }
     return TextPainter(

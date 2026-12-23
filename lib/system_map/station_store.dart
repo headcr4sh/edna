@@ -19,7 +19,27 @@ final class StationObservations {
   Map<String, Object?>? _drop;
   String? get pending => _drop == null ? null : jsonEncode(_drop);
   void clearDrop() => _drop = null;
+
+  // A depot is never a permanent station. Carry the body of its approach
+  // through to Docked only for the same market in the same system.
+  int? siteParent;
+  static bool _construction(Object? value) =>
+      value is String &&
+      (_site.hasMatch(value) ||
+          value.startsWith(r'$EXT_PANEL_ColonisationShip;') ||
+          value == 'System Colonisation Ship');
   final _byMarket = <int, List<Map<String, Object?>>>{};
+  final encounters =
+      <
+        ({
+          String fid,
+          int address,
+          int market,
+          String name,
+          DateTime at,
+          bool docked,
+        })
+      >[];
   final _confirmed = <(int, int)>{};
 
   // FSS supplies the shape on arrival, often minutes before a drop supplies
@@ -55,16 +75,16 @@ final class StationObservations {
     if (name.isEmpty ||
         name.startsWith(r'$') ||
         _carrier.hasMatch(name) ||
-        _site.hasMatch(name) ||
+        _construction(name) ||
         name.startsWith('Rescue Ship - ') ||
-        name == 'System Colonisation Ship' ||
         name == 'Stronghold Carrier') {
       return null;
     }
     return name;
   }
 
-  void apply(Map<String, dynamic> event, int? current) {
+  void apply(Map<String, dynamic> event, int? current, [String? fid]) {
+    siteParent = null;
     final kind = event['event'];
     final at = event['timestamp'] is String
         ? event['timestamp'] as String
@@ -105,14 +125,16 @@ final class StationObservations {
     switch (kind) {
       case 'SupercruiseDestinationDrop':
         final target = _name(event['Type']);
-        _drop = target == null || marketId == null
-            ? null
-            : {'name': target, 'market': marketId, 'system': current, 'at': at};
+        _drop =
+            marketId != null && (target != null || _construction(event['Type']))
+            ? {'name': target, 'market': marketId, 'system': current, 'at': at}
+            : null;
         return;
       case 'SupercruiseExit':
         final drop = _drop;
         _drop = null;
         if (drop == null ||
+            drop['siteParent'] != null ||
             (drop['system'] != null && drop['system'] != address)) {
           return;
         }
@@ -123,9 +145,10 @@ final class StationObservations {
             (to.isBefore(from) || to.difference(from).inSeconds > 30)) {
           return;
         }
-        name = drop['name'] as String;
+        name = drop['name'] as String?;
         marketId = drop['market'] as int;
         if (event['BodyType'] == 'Station') {
+          if (name == null) return;
           if (event['Body'] != name) return;
           if (event['BodyID'] case final int body) ownBody = body;
         } else if (event['BodyType'] == 'Planet' ||
@@ -146,9 +169,16 @@ final class StationObservations {
         }
       case 'ApproachSettlement':
         name = _name(event['Name']);
+        if (name == null && !_construction(event['Name'])) return;
         source = 'ApproachSettlement';
       case 'DockingRequested' || 'DockingGranted' || 'Docked':
         name = _name(event['StationName']);
+        if (kind == 'Docked' && _drop?['siteParent'] != null) {
+          if (_drop?['market'] == marketId && _drop?['system'] == address) {
+            siteParent = _drop?['siteParent'] as int;
+          }
+          clearDrop();
+        }
       case 'SupercruiseEntry' ||
           'StartJump' ||
           'FSDJump' ||
@@ -160,21 +190,36 @@ final class StationObservations {
       default:
         return;
     }
-    if (address == null ||
-        address < 0 ||
-        marketId == null ||
-        name == null ||
-        _mobile.contains(type)) {
+    if (address == null || address < 0 || marketId == null) return;
+    final body = event['BodyID'];
+    final parent = source != null && body is int && body >= 0 ? body : null;
+    if (name == null) {
+      if (parent != null &&
+          (kind == 'SupercruiseExit' || kind == 'ApproachSettlement')) {
+        _drop = {'market': marketId, 'system': address, 'siteParent': parent};
+      }
       return;
     }
+    if (_mobile.contains(type)) return;
     // A Station exit can also be a mobile megaship. It can supply a
     // station body ID, but needs an independent observation of this market.
     if (kind != 'SupercruiseExit' || source != null) {
       _confirmed.add((address, marketId));
     }
+    if (fid != null && at != null) {
+      final time = DateTime.tryParse(at);
+      if (time != null) {
+        encounters.add((
+          fid: fid,
+          address: address,
+          market: marketId,
+          name: name,
+          at: time,
+          docked: kind == 'Docked' || kind == 'Location',
+        ));
+      }
+    }
     final pads = event['LandingPads'];
-    final body = event['BodyID'];
-    final parent = source != null && body is int && body >= 0 ? body : null;
     (_byMarket[marketId] ??= []).add({
       'system_address': address,
       'name': name,
@@ -259,6 +304,22 @@ abstract final class StationStore {
     'market_id INTEGER PRIMARY KEY, edited_at INTEGER NOT NULL, name TEXT)',
   );
 
+  static Future<int> detach(Database db, int address, int bodyId) =>
+      db.transaction((txn) async {
+        const matching = 'system_address=? AND parent_body_id=?';
+        final args = [address, bodyId];
+        await txn.execute(
+          'UPDATE station_details SET link_receiver=0 WHERE market_id IN '
+          '(SELECT market_id FROM station WHERE $matching) AND link_receiver=1',
+          args,
+        );
+        return txn.rawUpdate(
+          'UPDATE station SET parent_body_id=NULL, parent_name=NULL, '
+          'parent_source=NULL WHERE $matching',
+          args,
+        );
+      });
+
   static Future<int?> edit(
     Database db,
     int market,
@@ -269,6 +330,9 @@ abstract final class StationStore {
       [market],
     );
     if (rows.isEmpty) return null;
+    if (name == null) {
+      await txn.execute(_clearReceiver, [market]);
+    }
     await txn.execute(
       'INSERT OR REPLACE INTO station_edit (market_id, edited_at, name) '
       'SELECT market_id, MAX(unixepoch(), COALESCE(unixepoch(last_seen), 0)), ? '
@@ -312,13 +376,29 @@ abstract final class StationStore {
       final current = row['system_address'] as int;
       if (previous != null && previous != current) {
         // Discard data specific to the former system.
+        txn.execute('DELETE FROM station_details WHERE market_id=?', [market]);
         txn.execute('DELETE FROM station WHERE market_id=?', [market]);
         changed.add(previous);
+      } else if (existing.isNotEmpty) {
+        final old = existing.first;
+        if (old['parent_body_id'] != row['parent_body_id']) {
+          txn.execute(_clearReceiver, [market]);
+        } else if (old['station_type'] != row['station_type']) {
+          // A generic station report may be followed by confirmation of
+          // the planned type. Keep a choice made for that same type.
+          txn.execute('$_clearReceiver AND planned_type IS NOT ?', [
+            market,
+            row['station_type'],
+          ]);
+        }
       }
       changed.add(current);
       txn.execute(_upsert, [for (final key in _fields.keys) row[key]]);
     }
   }
+
+  static const _clearReceiver =
+      'UPDATE station_details SET link_receiver=0 WHERE market_id=? AND link_receiver=1';
 
   static final _upsert =
       '''
@@ -380,16 +460,22 @@ abstract final class StationStore {
     }
   }
 
+  // A generic SurfaceStation report does not determine the station's type.
+  static const catalogue = '''
+    SELECT s.*, e.name AS edited_name, d.planned_type, d.subtype, d.layout, d.primary_port, d.link_receiver
+    FROM station s
+    LEFT JOIN station_details d ON d.market_id=s.market_id AND d.system_address=s.system_address
+    LEFT JOIN station_edit e ON e.market_id=s.market_id
+      AND e.edited_at >= COALESCE(unixepoch(s.last_seen), 0)
+    WHERE s.system_address=? AND (e.market_id IS NULL OR e.name IS NOT NULL)
+  ''';
+
   static Future<List<SystemStation>> read(
     DatabaseExecutor db,
     int address,
   ) async {
     final rows = await db.rawQuery(
-      'SELECT s.*, e.name AS edited_name FROM station s '
-      'LEFT JOIN station_edit e ON e.market_id=s.market_id '
-      'AND e.edited_at >= COALESCE(unixepoch(s.last_seen), 0) '
-      'WHERE s.system_address=? AND (e.market_id IS NULL OR e.name IS NOT NULL) '
-      'ORDER BY COALESCE(e.name,s.name) COLLATE NOCASE,s.market_id',
+      '${catalogue}ORDER BY COALESCE(e.name,s.name) COLLATE NOCASE,s.market_id',
       [address],
     );
     return [

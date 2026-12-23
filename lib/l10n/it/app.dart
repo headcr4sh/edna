@@ -164,6 +164,9 @@ const Map<String, String> itApp = {
   'Outer radius': 'Raggio esterno',
   'Absolute magnitude': 'Magnitudine assoluta',
   'Resource reserves': 'Riserve di risorse',
+  'Edit system': 'Modifica sistema',
+  'Could not update resource reserves.':
+      'Impossibile aggiornare le riserve di risorse.',
   'Distance from arrival': 'Distanza dalla stella di arrivo',
   'Semi-major axis': 'Semiasse maggiore',
   'Orbital inclination': 'Inclinazione orbitale',

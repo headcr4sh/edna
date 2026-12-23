@@ -12,8 +12,8 @@ void main() {
       'timestamp': '2025-04-11T08:01:00Z',
       'event': 'ColonisationConstructionDepot',
       'MarketID': 42,
-      'ConstructionProgress': 1.0,
-      'ConstructionComplete': true,
+      'ConstructionProgress': 0.5,
+      'ConstructionComplete': false,
       'ResourcesRequired': <Object>[],
     });
     await storage.handleColonisation(

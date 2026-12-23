@@ -167,6 +167,9 @@ const Map<String, String> deApp = {
   'Outer radius': 'Außenradius',
   'Absolute magnitude': 'Absolute Helligkeit',
   'Resource reserves': 'Rohstoffreserven',
+  'Edit system': 'System bearbeiten',
+  'Could not update resource reserves.':
+      'Die Rohstoffreserven konnten nicht aktualisiert werden.',
   'Distance from arrival': 'Entfernung vom Ankunftsstern',
   'Semi-major axis': 'Große Halbachse',
   'Orbital inclination': 'Bahnneigung',

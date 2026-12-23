@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:edna/colonisation/facility_editor.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/l10n/tr.dart';
 import 'package:edna/system_map/belt_glyph.dart';
@@ -10,6 +11,7 @@ import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/body_tree.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/orrery_view.dart';
+import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_toolbar.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -21,19 +23,24 @@ const _junctionGap = 16.0;
 const _bracketLaneWidth = 8.0;
 const _bodyPadding = 6.0;
 const _glyphScale = 1.5;
-const _labelGap = 6.0;
 const _bodyLabelStyle = TextStyle(
+  fontFamily: EdnaTheme.bodyFontFamily,
   fontSize: EdnaTheme.fontSmall,
-  shadows: [Shadow(color: EdnaTheme.panelBg, blurRadius: 3)],
 );
 
 /// The known orbits and inferred gaps of a system, with optional survey progress.
 class SystemOrbits extends StatefulWidget {
+  static const background = systemMapBackground;
+
   const SystemOrbits({
     super.key,
     required this.system,
     required this.bodies,
     this.markers = const BodyMarkers(),
+    this.facilities = const {},
+    this.draggingFacility = false,
+    this.surfaceBodies = const {},
+    this.surfaceHighlights = const {},
     this.flightRoute = const [],
     this.address,
     this.bodyCount,
@@ -65,6 +72,10 @@ class SystemOrbits extends StatefulWidget {
 
   /// The bodies and barycentres used to build the orbital hierarchy.
   final Iterable<SystemBody> bodies;
+  final Map<int, List<FacilityMarker>> facilities;
+  final bool draggingFacility;
+  final Set<int> surfaceBodies;
+  final Map<int, Color> surfaceHighlights;
   final BodyMarkers markers;
   final List<SystemBody> flightRoute;
 
@@ -91,6 +102,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
   late _Pose _dragStart;
   late Offset _anchor;
   bool _reduceMotion = false;
+  ({FacilityDrag drag, int parent, Offset pointer, Offset grab})? _preview;
 
   _Pose get _pose {
     final t = Curves.easeOutCubic.transform(_motion.value);
@@ -133,8 +145,10 @@ class _SystemOrbitsState extends State<SystemOrbits>
   @override
   void didUpdateWidget(SystemOrbits oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.draggingFacility) _preview = null;
     if (widget.orrery == oldWidget.orrery) return;
     if (widget.orrery) {
+      _preview = null;
       _transition.forward();
     } else {
       _transition.reverse();
@@ -146,6 +160,65 @@ class _SystemOrbitsState extends State<SystemOrbits>
     _transition.dispose();
     _motion.dispose();
     super.dispose();
+  }
+
+  Widget _parentTarget(BodyNode node, _OrbitTile tile, Widget content) {
+    final body = node.body;
+    final child = AbsorbPointer(
+      absorbing: widget.draggingFacility,
+      child: content,
+    );
+    if (widget.orrery ||
+        node.predicted ||
+        node.placeholder ||
+        !canParentFacility(body)) {
+      return child;
+    }
+    final parent = body.id!;
+    bool accepts(FacilityDrag drag) =>
+        drag.system == widget.key &&
+        drag.parentId != parent &&
+        (!drag.surface ||
+            body.kind == BodyKind.planet && body.landable == true);
+    return Builder(
+      builder: (target) => DragTarget<FacilityDrag>(
+        onWillAcceptWithDetails: (details) {
+          final drag = details.data;
+          if (!accepts(drag)) return false;
+          // Measure the exact point on the glyph (or label) before reflow.
+          final box = target.findRenderObject()! as RenderBox;
+          final viewport = context.findRenderObject()! as RenderBox;
+          setState(
+            () => _preview = (
+              drag: drag,
+              parent: parent,
+              pointer: viewport.globalToLocal(details.offset),
+              grab:
+                  box.globalToLocal(details.offset) -
+                  Offset(tile.width / 2, tile.above),
+            ),
+          );
+          return true;
+        },
+        onLeave: (_) {
+          if (_preview?.parent == parent) setState(() => _preview = null);
+        },
+        onAcceptWithDetails: (details) {
+          final drag = details.data;
+          setState(() => _preview = null);
+          if (!accepts(drag)) return;
+          saveFacility(
+            context,
+            marketId: drag.marketId,
+            site: drag.site != null,
+            fields:
+                drag.site?.plan.withParent(parent).toJson() ??
+                {'parentId': parent},
+          );
+        },
+        builder: (_, _, _) => child,
+      ),
+    );
   }
 
   @override
@@ -163,7 +236,40 @@ class _SystemOrbitsState extends State<SystemOrbits>
       system: widget.system,
       predictMissing: bodyCount == null || known < bodyCount,
     );
-    final layout = _OrbitLayout(tree.roots, widget.system, context);
+    final original = _OrbitLayout(
+      tree.roots,
+      widget.system,
+      context,
+      widget.facilities,
+      widget.surfaceBodies,
+    );
+    var layout = original;
+    Offset? anchor;
+    final surfacePreview = <int, FacilityMarker>{};
+    final preview = _preview;
+    if (preview != null) {
+      final (:drag, :parent, :grab, pointer: _) = preview;
+      if (drag.surface) {
+        if (drag.parentId case final old?) {
+          surfacePreview[old] = FacilityMarker.preview(drag, EdnaTheme.danger);
+        }
+        surfacePreview[parent] = FacilityMarker.preview(drag, EdnaTheme.ok);
+      } else {
+        layout = _OrbitLayout(
+          tree.roots,
+          widget.system,
+          context,
+          drag.previewOrbits(widget.facilities, parent),
+          widget.surfaceBodies,
+        );
+      }
+      for (final node in layout.cells.keys) {
+        if (node.body.id == parent) {
+          anchor = layout.cells[node]! + grab;
+          break;
+        }
+      }
+    }
     final marked = {
       if (!widget.markers.isEmpty)
         for (final MapEntry(key: node, value: cell) in layout.cells.entries)
@@ -183,43 +289,85 @@ class _SystemOrbitsState extends State<SystemOrbits>
       width: layout.size.width,
       height: layout.size.height,
       child: CustomPaint(
-        painter: _OrbitLines(layout.lines, lineOpacity),
+        painter: _OrbitLines(layout, lineOpacity),
         child: Stack(
           // Stellar halos extend past the outer tiles. Only the viewport
           // should clip them, even if a tile overflows by a rounding error.
           clipBehavior: Clip.none,
           children: [
+            if (lineOpacity > 0)
+              for (final (:rect, :marker) in layout.markers)
+                Positioned.fromRect(
+                  rect: rect,
+                  child: IgnorePointer(
+                    ignoring: widget.draggingFacility,
+                    child: Opacity(opacity: lineOpacity, child: marker),
+                  ),
+                ),
             for (final (:owner, :belt, :cell, :tile) in layout.belts)
               Positioned(
                 left: cell.dx - tile.width / 2,
                 top: cell.dy - tile.above,
                 width: tile.width,
-                child: _OrbitBody(
-                  key: ValueKey('orbit-belt-${belt.name}'),
-                  node: owner,
-                  belt: belt,
-                  tile: tile,
-                  survey: survey(owner),
-                  showProgress: widget.showSurveyProgress,
+                child: IgnorePointer(
+                  ignoring: widget.draggingFacility,
+                  child: _OrbitBody(
+                    key: ValueKey('orbit-belt-${belt.name}'),
+                    node: owner,
+                    belt: belt,
+                    tile: tile,
+                    survey: survey(owner),
+                    showProgress: widget.showSurveyProgress,
+                  ),
                 ),
               ),
             for (final MapEntry(key: node, value: cell) in layout.cells.entries)
               if (!moving.contains(node.body))
                 Positioned(
+                  key: node.body.id == null
+                      ? ObjectKey(node.body)
+                      : ValueKey((node.body.kind, node.body.id)),
                   left: cell.dx - layout.tiles[node]!.width / 2,
                   top: cell.dy - layout.tiles[node]!.above,
                   width: layout.tiles[node]!.width,
-                  child: _OrbitBody(
-                    key: ValueKey(
-                      'orbit-body-${node.body.kind.name}-'
-                      '${node.body.id ?? node.body.name}',
+                  child: _parentTarget(
+                    node,
+                    layout.tiles[node]!,
+                    _OrbitBody(
+                      surfaceHighlight: widget.surfaceHighlights[node.body.id],
+                      key: ValueKey(
+                        'orbit-body-${node.body.kind.name}-'
+                        '${node.body.id ?? node.body.name}',
+                      ),
+                      node: node,
+                      tile: layout.tiles[node]!,
+                      survey: survey(node),
+                      showProgress: widget.showSurveyProgress,
                     ),
-                    node: node,
-                    tile: layout.tiles[node]!,
-                    survey: survey(node),
-                    showProgress: widget.showSurveyProgress,
                   ),
                 ),
+            if (surfacePreview.isNotEmpty)
+              for (final MapEntry(key: node, value: cell)
+                  in layout.cells.entries)
+                if (surfacePreview[node.body.id] case final marker?)
+                  Positioned.fromRect(
+                    rect: Rect.fromCenter(
+                      center:
+                          cell +
+                          const Offset(-.7, -.7) * layout.tiles[node]!.radius,
+                      width: FacilityMarker.iconSize + 4,
+                      height: FacilityMarker.iconSize + 4,
+                    ),
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: EdnaTheme.bgBlack,
+                          shape: BoxShape.circle,
+                        ),
+                        child: marker,
+                      ),
+                    ),
+                  ),
           ],
         ),
       ),
@@ -236,7 +384,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
         final size = constraints.biggest;
         if (size.isEmpty) return const SizedBox.shrink();
         final area = widget.padding.deflateRect(Offset.zero & size);
-        final bounds = layout.bounds;
+        final bounds = original.bounds;
         final scale = bounds.isEmpty || area.isEmpty
             ? 1.0
             : math.min(
@@ -252,7 +400,16 @@ class _SystemOrbitsState extends State<SystemOrbits>
           animation: Listenable.merge([_transition, _motion]),
           child: diagram(),
           builder: (context, child) {
-            final pose = _pose;
+            final camera = _pose;
+            final pose = anchor == null
+                ? camera
+                : _previewPose(
+                    camera.scale,
+                    preview!.pointer,
+                    anchor,
+                    layout.bounds,
+                    area,
+                  );
             final phase = _reduceMotion
                 ? (widget.orrery ? 1.0 : 0.0)
                 : _transition.value;
@@ -274,7 +431,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  CustomPaint(painter: _DiagramGrid(pose)),
+                  CustomPaint(painter: _DiagramGrid(camera)),
                   if (!layout.size.isEmpty)
                     ClipRect(
                       clipBehavior: dim
@@ -320,6 +477,7 @@ class _SystemOrbitsState extends State<SystemOrbits>
               map: map,
               markers: widget.markers,
               flightRoute: widget.flightRoute,
+              surfaceHighlights: widget.surfaceHighlights,
               focusRequest: widget.focusRequest,
               padding: widget.padding,
               controlsPadding: widget.controlsPadding,
@@ -349,6 +507,27 @@ class _SystemOrbitsState extends State<SystemOrbits>
     );
   }
 
+  // Fit the extra slot around the pointer, without changing the saved camera.
+  _Pose _previewPose(
+    double scale,
+    Offset pointer,
+    Offset anchor,
+    Rect bounds,
+    Rect area,
+  ) {
+    if (_automatic && area.contains(pointer) && bounds.contains(anchor)) {
+      final fit = [
+        (pointer.dx - area.left) / (anchor.dx - bounds.left),
+        (area.right - pointer.dx) / (bounds.right - anchor.dx),
+        (pointer.dy - area.top) / (anchor.dy - bounds.top),
+        (area.bottom - pointer.dy) / (bounds.bottom - anchor.dy),
+      ].reduce(math.min);
+      // Avoid collapsing the diagram if the pointer grazes the viewport edge.
+      scale = fit.clamp(scale * .5, scale);
+    }
+    return (offset: pointer - anchor * scale, scale: scale);
+  }
+
   DiagramBody _origin(
     BodyNode node,
     Offset center,
@@ -360,15 +539,16 @@ class _SystemOrbitsState extends State<SystemOrbits>
     radius: BodyGlyph.discRadius(node.body.kind, tile.size) * pose.scale,
     brackets: tile.brackets * pose.scale,
     scale: pose.scale,
-    labelTop: (tile.radius + _labelGap) * pose.scale,
+    labelTop: tile.labelTop * pose.scale,
     label: tile.label,
     labelStyle: tile.labelStyle.copyWith(
       fontSize: tile.labelStyle.fontSize! * pose.scale,
+      shadows: const [Shadow(color: EdnaTheme.panelBg, blurRadius: 3)],
       color: widget.showSurveyProgress && survey?.mapped == true
           ? EdnaTheme.ok
           : null,
     ),
-    dimmed: widget.showSurveyProgress && !hasBodyScan(node.body, survey),
+    dimmed: node.placeholder,
   );
 
   void _fitSystem() {
@@ -476,9 +656,11 @@ typedef _OrbitTile = ({
   String label,
   TextStyle labelStyle,
   Size labelSize,
+  double labelTop,
   double size,
   double radius,
   Size brackets,
+  bool hasSurfaceFacilities,
   double width,
   double above,
   double below,
@@ -501,14 +683,28 @@ class _OrbitColumn {
 /// Places successive orbits on alternating axes. Barycentres group bodies
 /// on the same axis and give perpendicular orbits their own slot.
 class _OrbitLayout {
-  _OrbitLayout(final List<BodyNode> roots, this.system, this.context) {
+  final Map<int, List<FacilityMarker>> facilities;
+  final Set<int> surfaceBodies;
+  final markers = <({Rect rect, Widget marker})>[];
+  static const _extent = FacilityMarker.extent;
+  List<FacilityMarker> _facilities(BodyNode node) =>
+      node.body.countsForDiscovery
+      ? facilities[node.body.id] ?? const []
+      : const [];
+  _OrbitLayout(
+    final List<BodyNode> roots,
+    this.system,
+    this.context,
+    this.facilities,
+    this.surfaceBodies,
+  ) {
     final stars = _placeGroup(
-      roots.where(_stellar),
+      roots.where(BodyNode.isStellar),
       Offset.zero,
       Axis.vertical,
       0,
     );
-    final otherRoots = roots.where((final node) => !_stellar(node));
+    final otherRoots = roots.where((final node) => !BodyNode.isStellar(node));
     final planets = _placeGroup(
       otherRoots,
       Offset(0, stars.end.dy + _horizontalAbove(otherRoots, 0)),
@@ -527,6 +723,33 @@ class _OrbitLayout {
       <({BodyNode owner, BodyRing belt, Offset cell, _OrbitTile tile})>[];
   final lines = Path();
   late final Size size;
+  late final Path lineClip = _lineClip();
+
+  Path _lineClip() {
+    final clip = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect((Offset.zero & size).inflate(1));
+    void exclude(Offset center, _OrbitTile tile) {
+      clip.addRect(
+        center.translate(-tile.labelSize.width / 2, tile.labelTop) &
+            tile.labelSize,
+      );
+    }
+
+    cells.forEach((node, center) {
+      final tile = tiles[node]!;
+      exclude(center, tile);
+      // The connector ends at the centre, even for translucent previews.
+      if (node.body.edsmOnly) {
+        final radius = BodyGlyph.discRadius(node.body.kind, tile.size);
+        clip.addOval(Rect.fromCircle(center: center, radius: radius));
+      }
+    });
+    for (final belt in belts) {
+      exclude(belt.cell, belt.tile);
+    }
+    return clip;
+  }
 
   // Do not count the layout's trailing blank line or the width reserved for
   // a whole column as part of the visible bounds of its last body.
@@ -545,7 +768,7 @@ class _OrbitLayout {
         center.dx - half,
         center.dy - tile.radius,
         center.dx + half,
-        center.dy + tile.radius + _labelGap + tile.labelSize.height,
+        center.dy + tile.labelTop + tile.labelSize.height,
       );
       box = box?.expandToInclude(rect) ?? rect;
     }
@@ -554,19 +777,18 @@ class _OrbitLayout {
         cell.dx - tile.width / 2 + _bodyPadding,
         cell.dy - tile.above,
         tile.width - 2 * _bodyPadding,
-        tile.above + tile.radius + _labelGap + tile.labelSize.height,
+        tile.above + tile.labelTop + tile.labelSize.height,
       );
       box = box?.expandToInclude(rect) ?? rect;
+    }
+    for (final item in markers) {
+      box = box?.expandToInclude(item.rect) ?? item.rect;
     }
     if (box == null) return Rect.zero;
     final pathBounds = lines.getBounds();
     if (pathBounds != Rect.zero) box = box.expandToInclude(pathBounds);
     return box;
   }
-
-  static bool _stellar(final BodyNode node) =>
-      node.orbitKind == BodyKind.star ||
-      (node.body.kind == BodyKind.barycentre && node.children.any(_stellar));
 
   static bool _hasBody(final BodyNode node) =>
       node.body.kind != BodyKind.barycentre || node.children.any(_hasBody);
@@ -595,6 +817,35 @@ class _OrbitLayout {
         : null;
     final items = <_Placement>[];
     var end = origin;
+    // Infrastructure occupies the innermost slots on the same axis as
+    // this body's planets or moons, independent of their orbital distances.
+    if (owner != null) {
+      final horizontal = axis == Axis.horizontal;
+      const half = _extent / 2;
+      const margin = 4.0;
+      final slots = FacilityMarker.orbitOrder(
+        _facilities(owner),
+        owner.body.id,
+      );
+      for (final marker in slots) {
+        final radius = marker.connectorRadius;
+        final gap = horizontal ? Offset(radius, 0) : Offset(0, radius);
+        final cell = horizontal
+            ? Offset(end.dx + margin + half, origin.dy)
+            : Offset(
+                origin.dx + sharedColumn!.left,
+                end.dy + (items.isEmpty ? 0 : margin) + half,
+              );
+        final rect = Rect.fromCenter(
+          center: cell,
+          width: _extent,
+          height: _extent,
+        );
+        markers.add((rect: rect, marker: marker));
+        end = _bounds(end, rect.inflate(margin).bottomRight);
+        items.add((anchor: cell, near: cell - gap, far: cell + gap, end: end));
+      }
+    }
     // Merge the belts into the ordered satellites without reordering
     // predicted gaps or splitting binary planets into separate slots.
     final bands = owner == null || owner.body.rings.isEmpty
@@ -656,13 +907,17 @@ class _OrbitLayout {
     return (items: items, end: end);
   }
 
-  Iterable<BodyNode> _satellites(final BodyNode node) => _stellar(node)
-      ? node.children.where((final child) => !_stellar(child))
+  Iterable<BodyNode> _satellites(final BodyNode node) =>
+      BodyNode.isStellar(node)
+      ? node.children.where((final child) => !BodyNode.isStellar(child))
       : node.children;
 
   _OrbitColumn _horizontalColumn(final BodyNode node, final int depth) {
     if (node.body.kind == BodyKind.barycentre) return const _OrbitColumn(0, 0);
-    final halfWidth = _tile(node, depth).width / 2;
+    final halfWidth = math.max(
+      _tile(node, depth).width / 2,
+      _facilities(node).isNotEmpty ? _extent / 2 + 4 : 0.0,
+    );
     return _OrbitColumn(
       halfWidth,
       halfWidth,
@@ -691,7 +946,7 @@ class _OrbitLayout {
         column = column.fit(_OrbitColumn(halfWidth, halfWidth));
         if (node.orbitKind == BodyKind.star) {
           column = column.fit(
-            _verticalColumn(node.children.where(_stellar), 0),
+            _verticalColumn(node.children.where(BodyNode.isStellar), 0),
           );
         }
       }
@@ -722,23 +977,25 @@ class _OrbitLayout {
       tiles.putIfAbsent(node, () {
         final label = _labelFor(node, system);
         final size = _glyphSize(node.body, moon: depth > 0) * _glyphScale;
-        final radius = BodyGlyph.outlineRadius(
+        final hasSurfaceFacilities =
+            node.body.kind == BodyKind.planet &&
+            surfaceBodies.contains(node.body.id);
+        final radii = BodyGlyph.diagramRadii(
           node.body.kind,
           size,
           hasAtmosphere: node.body.hasSurfaceAtmosphere,
-          landable: node.body.landable == true,
+          landable: hasSurfaceFacilities || node.body.landable == true,
         );
-        final bracketHeight = 2 * (radius + math.min(4.0, radius * .4));
-        final bracketWidth = node.body.rings.any((ring) => !ring.isBelt)
-            ? math.max(bracketHeight, size)
-            : bracketHeight;
+        final radius = radii.outline;
+        final top = hasSurfaceFacilities ? radius * 1.35 : radius;
         return _measure(
           label,
           size,
           radius,
-          above: node.body.kind == BodyKind.star ? size / 2 : radius,
+          hasSurfaceFacilities: hasSurfaceFacilities,
+          above: node.body.kind == BodyKind.star ? size / 2 : top,
           width: math.max(size, 2 * radius),
-          brackets: Size(bracketWidth, bracketHeight),
+          glyphBounds: Size.square(2 * radii.frame),
         );
       });
 
@@ -758,7 +1015,7 @@ class _OrbitLayout {
       size.height / 2,
       above: size.height / 2,
       width: size.width,
-      brackets: Size(size.width + 6, size.height + 6),
+      glyphBounds: size,
     );
   }
 
@@ -768,8 +1025,14 @@ class _OrbitLayout {
     double radius, {
     required double above,
     required double width,
-    required Size brackets,
+    required Size glyphBounds,
+    bool hasSurfaceFacilities = false,
   }) {
+    final labelGap = BodyBrackets.paddingFor(glyphBounds.shortestSide);
+    final brackets = Size(
+      glyphBounds.width + 2 * labelGap,
+      glyphBounds.height + 2 * labelGap,
+    );
     final base = DefaultTextStyle.of(context).style.merge(_bodyLabelStyle);
     final style = MediaQuery.boldTextOf(context)
         ? base.copyWith(fontWeight: FontWeight.bold)
@@ -782,18 +1045,29 @@ class _OrbitLayout {
       maxLines: 2,
     )..layout();
     width = math.max(width, painter.width.ceilToDouble());
-    // Leave one blank line between this label and the next body.
+    // Sintony's digits and capitals rise 730 units per em above the baseline.
+    // Measure the gap from the frame to the ink, excluding the line's leading.
+    final fontSize = textScaler.scale(style.fontSize!);
+    final baseline = painter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    final labelTop = brackets.height / 2 + labelGap + fontSize * .73 - baseline;
     final below =
-        radius + _labelGap + painter.height + painter.preferredLineHeight;
+        labelTop +
+        painter.height +
+        painter.preferredLineHeight / 2 +
+        2 * labelGap;
     final labelSize = painter.size;
     painter.dispose();
     return (
       label: label,
+      labelTop: labelTop,
       labelSize: labelSize,
-      labelStyle: style.copyWith(fontSize: textScaler.scale(style.fontSize!)),
+      labelStyle: style.copyWith(fontSize: fontSize),
       size: size,
       radius: radius,
       brackets: brackets,
+      hasSurfaceFacilities: hasSurfaceFacilities,
       width: width + 2 * _bodyPadding,
       above: above,
       below: below,
@@ -839,7 +1113,7 @@ class _OrbitLayout {
     _linkOrbit(anchor, children, orbitAxis);
     if (isStar) {
       final companions = _placeGroup(
-        node.children.where(_stellar),
+        node.children.where(BodyNode.isStellar),
         Offset(origin.dx, end.dy),
         Axis.vertical,
         0,
@@ -857,7 +1131,10 @@ class _OrbitLayout {
     int depth,
   ) => math.max(
     _horizontalAbove(children, depth),
-    node.body.rings.any((r) => r.isBelt) ? BeltGlyph.size.height / 2 : 0,
+    math.max(
+      _facilities(node).isNotEmpty ? _extent / 2 + 4 : 0.0,
+      node.body.rings.any((r) => r.isBelt) ? BeltGlyph.size.height / 2 : 0.0,
+    ),
   );
 
   // The number of suffixes after the planet number distinguishes bodies
@@ -884,8 +1161,8 @@ class _OrbitLayout {
   }
 
   Iterable<BodyNode> _circumbaryOrbits(final List<BodyNode> children) {
-    if (children.any(_stellar)) {
-      return children.where((final n) => !_stellar(n));
+    if (children.any(BodyNode.isStellar)) {
+      return children.where((final n) => !BodyNode.isStellar(n));
     }
     final depths = {for (final child in children) child: _namedDepth(child)};
     final known = depths.values.nonNulls;
@@ -963,7 +1240,7 @@ class _OrbitLayout {
     Offset? junction;
     if (hasOrbits) {
       final gap = _next(origin, end, axis);
-      final stellar = _stellar(node);
+      final stellar = BodyNode.isStellar(node);
       final orbitDepth = stellar ? 0 : depth + 1;
       const junctionHalfWidth = _junctionGap / 2 + _bodyPadding;
       final gapColumn = horizontal
@@ -984,7 +1261,7 @@ class _OrbitLayout {
       final orbits = _placeGroup(
         satellites,
         horizontal
-            ? gap.translate(0, _junctionGap + _labelGap)
+            ? gap.translate(0, _junctionGap + 3)
             : gap.translate(gapColumn.width, junctionAbove),
         orbitAxis,
         orbitDepth,
@@ -1066,25 +1343,29 @@ class _OrbitLayout {
 }
 
 class _OrbitLines extends CustomPainter {
-  const _OrbitLines(this.lines, this.opacity);
+  const _OrbitLines(this.layout, this.opacity);
 
-  final Path lines;
+  final _OrbitLayout layout;
   final double opacity;
 
   @override
   void paint(final Canvas canvas, final Size size) {
     if (opacity == 0) return;
     final paint = Paint()
-      ..color = EdnaTheme.panelBorder.withValues(alpha: opacity)
+      ..color = FacilityMarker.lineColor.withValues(alpha: opacity)
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
-    // Draw the network in one stroke so its junctions share the same coverage.
-    canvas.drawPath(lines, paint);
+    // Keep connectors out of the gaps between letters as well. The grid
+    // and star glow behind the text are unaffected.
+    canvas.save();
+    canvas.clipPath(layout.lineClip, doAntiAlias: false);
+    canvas.drawPath(layout.lines, paint);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(final _OrbitLines oldDelegate) =>
-      oldDelegate.lines != lines || oldDelegate.opacity != opacity;
+      oldDelegate.layout != layout || oldDelegate.opacity != opacity;
 }
 
 class _OrbitBody extends StatelessWidget {
@@ -1093,15 +1374,49 @@ class _OrbitBody extends StatelessWidget {
     required this.node,
     required this.tile,
     required this.showProgress,
+    this.surfaceHighlight,
     this.belt,
     this.survey,
   });
 
   final BodyNode node;
+  final Color? surfaceHighlight;
   final BodyRing? belt;
   final _OrbitTile tile;
   final bool showProgress;
   final SurveyBody? survey;
+
+  Widget _label(Color? color) {
+    // The fill covers the inner half of the stroke.
+    final outline = Paint()
+      ..color = SystemOrbits.background
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = tile.labelStyle.fontSize! * .2;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        ExcludeSemantics(
+          child: RichText(
+            text: TextSpan(
+              text: tile.label,
+              style: tile.labelStyle.copyWith(foreground: outline),
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ),
+        Text(
+          tile.label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: _bodyLabelStyle.copyWith(color: color),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(final BuildContext context) {
@@ -1110,7 +1425,6 @@ class _OrbitBody extends StatelessWidget {
     final unknown =
         node.predicted || node.placeholder && body.kind == BodyKind.planet;
     final mapped = survey?.mapped == true;
-    final scanned = hasBodyScan(body, survey);
     final selection = body.rings.isEmpty
         ? null
         : BodyDetailsOverlay.selectionOf(context, body);
@@ -1151,7 +1465,9 @@ class _OrbitBody extends StatelessWidget {
                       kind: body.kind,
                       subType: body.subType,
                       hasAtmosphere: body.hasSurfaceAtmosphere,
-                      landable: body.landable == true,
+                      landable:
+                          tile.hasSurfaceFacilities || body.landable == true,
+                      hasSurfaceFacilities: tile.hasSurfaceFacilities,
                       rings: body.rings,
                       highlightedRing: selectedRing,
                       size: tile.size,
@@ -1161,33 +1477,22 @@ class _OrbitBody extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: tile.above + tile.radius + _labelGap),
-              Text(
-                tile.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: _bodyLabelStyle.copyWith(
-                  color: unknown
-                      ? EdnaTheme.textDisabled
-                      : showProgress && mapped
-                      ? EdnaTheme.ok
-                      : null,
-                ),
+              SizedBox(height: tile.above + tile.labelTop),
+              _label(
+                unknown
+                    ? EdnaTheme.textDisabled
+                    : showProgress && mapped
+                    ? EdnaTheme.ok
+                    : null,
               ),
             ],
           ),
         ],
       ),
     );
-    final dimmed =
-        !unknown &&
-        (node.placeholder ||
-            showProgress &&
-                !scanned &&
-                (band == null || band.clusters.isEmpty));
-    final cell = dimmed
-        ? ColorFiltered(colorFilter: dimBodyColors, child: glyphAndLabel)
+    final filter = bodyColorFilter(body, node.placeholder && !unknown);
+    final cell = filter != null
+        ? ColorFiltered(colorFilter: filter, child: glyphAndLabel)
         : glyphAndLabel;
     if (node.predicted) {
       return Semantics(
@@ -1200,6 +1505,7 @@ class _OrbitBody extends StatelessWidget {
     }
     return BodyDetails(
       body: body,
+      relatedHighlight: surfaceHighlight,
       name: band?.name ?? (node.name.isEmpty ? tile.label : node.name),
       belt: band,
       survey: survey,

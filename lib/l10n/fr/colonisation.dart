@@ -1,5 +1,62 @@
 /// The French texts of the colonisation page.
 const Map<String, String> frColonisation = {
+  'Could not update system ownership.':
+      'Impossible de modifier le propriétaire du système.',
+  'Claim system': 'Revendiquer ce système',
+  'Unclaim system': 'Retirer la revendication',
+  'Station type': 'Type de station',
+  'Subtype': 'Sous-type',
+  'Layout': 'Agencement',
+  'Primary port': 'Port principal',
+  'Link receiver': 'Destinataire des liens forts',
+  'Station type unknown.': 'Type de station inconnu.',
+  'Subtype unknown. Choose Edit to set it.':
+      'Sous-type inconnu. Choisissez « Modifier » pour le définir.',
+  'No primary port selected. Mark the first port built as Primary port.':
+      'Aucun port principal sélectionné. Désignez le premier port construit comme port principal.',
+  'Several ports have equal priority. Choose Edit on the first one built '
+          'and select Link receiver.':
+      'Plusieurs ports ont la même priorité. Choisissez « Modifier » sur le '
+      'premier port construit et cochez « Destinataire des liens forts ».',
+  'Edit': 'Modifier',
+  'No Truss': 'Sans treillis',
+  'Dual Truss': 'Double treillis',
+  'Quad Truss': 'Quadruple treillis',
+  'Quint Truss': 'Cinq treillis',
+  'Dec Truss': 'Dix treillis',
+  'Asteroid': 'Astéroïde',
+  'Hub': 'Centre',
+  'Commercial': 'Commerce',
+  'Industrial': 'Industrie',
+  'Civilian': 'Civil',
+  'Scientific': 'Scientifique',
+  'Satellite': 'Satellite',
+  'Communication': 'Communication',
+  'Space Farm': 'Ferme spatiale',
+  'Pirate Base': 'Base pirate',
+  'Mining/Industrial': 'Extraction/Industrie',
+  'Relay': 'Relais',
+  'Medical': 'Médical',
+  'Research': 'Recherche',
+  'Space Bar': 'Bar spatial',
+  'Agriculture': 'Agriculture',
+  'No active construction sites.': 'Aucun chantier en cours.',
+  'Extraction': 'Extraction',
+  'Refinery': 'Raffinerie',
+  'High Tech': 'Haute technologie',
+  'Construction Sites': 'Chantiers',
+  'Parent body unknown. Edit or drag on body.':
+      'Corps parent inconnu. Choisissez « Modifier » ou faites glisser '
+      'l’entrée sur le corps céleste.',
+  'Construction complete. Dock at the new station or delete this site '
+          'manually.':
+      'Construction terminée. Appontez à la nouvelle station ou '
+      'supprimez ce chantier manuellement.',
+  'Orbital Construction Site': 'Chantier orbital',
+  'Planetary Construction Site': 'Chantier planétaire',
+  'System Colonisation Ship': 'Vaisseau de colonisation du système',
+  'Commodity': 'Marchandise',
+  'To buy': 'À acheter',
   'Register with Raven': 'Enregistrer auprès de Raven',
   'Register': 'Enregistrer',
   'Project name': 'Nom du projet',

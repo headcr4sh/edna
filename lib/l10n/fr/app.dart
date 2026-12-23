@@ -167,6 +167,9 @@ const Map<String, String> frApp = {
   'Outer radius': 'Rayon extérieur',
   'Absolute magnitude': 'Magnitude absolue',
   'Resource reserves': 'Réserves de ressources',
+  'Edit system': 'Modifier le système',
+  'Could not update resource reserves.':
+      'Impossible de mettre à jour les réserves de ressources.',
   'Distance from arrival': 'Distance depuis l’étoile d’arrivée',
   'Semi-major axis': 'Demi-grand axe',
   'Orbital inclination': 'Inclinaison orbitale',

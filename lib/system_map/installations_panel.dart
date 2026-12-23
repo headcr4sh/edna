@@ -1,5 +1,8 @@
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_warnings.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/l10n/tr.dart';
+import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
@@ -13,12 +16,26 @@ class InstallationsPanel extends StatelessWidget {
     super.key,
     required this.stations,
     required this.carriers,
+    this.sites = const [],
+    required this.manageColony,
+    this.hovered,
+    this.onHover,
+    this.onDragging,
+    this.selectedSite,
+    this.onSite,
     required this.selected,
     required this.onSelected,
   });
 
   final List<SystemStation> stations;
   final List<SurveySystemSignal> carriers;
+  final List<ConstructionDepot> sites;
+  final bool manageColony;
+  final int? hovered;
+  final void Function(int, bool)? onHover;
+  final ValueChanged<bool>? onDragging;
+  final int? selectedSite;
+  final ValueChanged<ConstructionDepot>? onSite;
   final SystemStation? selected;
   final ValueChanged<SystemStation> onSelected;
 
@@ -66,14 +83,35 @@ class InstallationsPanel extends StatelessWidget {
                 if (groups[group] case final entries?) ...[
                   _heading(group.label),
                   for (final station in entries)
-                    _FacilityRow(
+                    Builder(
                       key: ValueKey(station.marketId),
-                      name: station.name,
-                      icon: StationGlyph(station, size: 20),
-                      selected: selected?.marketId == station.marketId,
-                      onTap: () => onSelected(station),
+                      builder: (context) => _stationRow(context, station),
                     ),
                 ],
+              if (sites.isNotEmpty) ...[
+                _heading('Construction Sites'),
+                for (final site in sites)
+                  _FacilityRow(
+                    key: ValueKey(('site', site.marketId)),
+                    drag: FacilityDrag(key, site: site),
+                    onDragging: onDragging,
+                    name: site.siteName ?? tr(site.siteType),
+                    warnings: siteWarnings(site, manageColony: manageColony),
+                    icon: StationGlyph.site(
+                      site,
+                      size: 20,
+                      tint:
+                          selectedSite == site.marketId ||
+                              hovered == site.marketId
+                          ? Colors.white
+                          : null,
+                    ),
+                    hovered: hovered == site.marketId,
+                    onHover: (value) => onHover?.call(site.marketId, value),
+                    selected: selectedSite == site.marketId,
+                    onTap: () => onSite!(site),
+                  ),
+              ],
               for (final (kind, label) in const [
                 (SystemSignalKind.squadronCarrier, 'Squadron Carriers'),
                 (SystemSignalKind.fleetCarrier, 'Fleet Carriers'),
@@ -89,6 +127,31 @@ class InstallationsPanel extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _stationRow(BuildContext context, SystemStation station) {
+    final parent = station.parentId;
+    final active = selected?.marketId == station.marketId;
+    final over =
+        hovered == station.marketId ||
+        station.surface &&
+            parent != null &&
+            BodyDetailsOverlay.isBodyActive(context, parent);
+    return _FacilityRow(
+      drag: FacilityDrag(key, station: station),
+      onDragging: onDragging,
+      name: station.name,
+      warnings: stationWarnings(station, stations, manageColony: manageColony),
+      hovered: over,
+      onHover: (value) => onHover?.call(station.marketId, value),
+      icon: StationGlyph(
+        station,
+        size: 20,
+        tint: active || over ? Colors.white : null,
+      ),
+      selected: active,
+      onTap: () => onSelected(station),
     );
   }
 
@@ -122,15 +185,24 @@ class _FacilityRow extends StatelessWidget {
     required this.name,
     required this.icon,
     this.callsign,
+    this.warnings = const [],
     this.selected = false,
+    this.hovered = false,
+    this.onHover,
     this.onTap,
+    this.drag,
+    this.onDragging,
   });
 
   final String name;
   final Widget icon;
   final String? callsign;
-  final bool selected;
+  final List<String> warnings;
+  final bool selected, hovered;
+  final ValueChanged<bool>? onHover;
   final VoidCallback? onTap;
+  final FacilityDrag? drag;
+  final ValueChanged<bool>? onDragging;
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +216,7 @@ class _FacilityRow extends StatelessWidget {
         spacing: 9,
         children: [
           SizedBox(width: 20, child: Center(child: icon)),
-          Expanded(
+          Flexible(
             child: callsign == null
                 ? Text(name, style: titleStyle)
                 : Text.rich(
@@ -164,16 +236,27 @@ class _FacilityRow extends StatelessWidget {
                     style: titleStyle,
                   ),
           ),
+          if (warnings.isNotEmpty)
+            Tooltip(
+              message: warnings.join('\n\n'),
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Icon(Icons.warning_amber, size: 16, color: EdnaTheme.warn),
+            ),
         ],
       ),
     );
     if (onTap == null) return row;
-    return Semantics(
+    final entry = Semantics(
       selected: selected,
       button: true,
       child: Ink(
-        color: selected ? EdnaTheme.orange.withValues(alpha: .16) : null,
+        color: selected
+            ? EdnaTheme.orange.withValues(alpha: .16)
+            : hovered
+            ? Colors.white.withValues(alpha: .12)
+            : null,
         child: InkWell(
+          onHover: onHover,
           onTap: onTap,
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -190,6 +273,18 @@ class _FacilityRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (drag == null || onDragging == null) return entry;
+    return Draggable<FacilityDrag>(
+      data: drag,
+      affinity: Axis.horizontal,
+      maxSimultaneousDrags: 1,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragStarted: () => onDragging!(true),
+      onDragCompleted: () => onDragging!(false),
+      onDraggableCanceled: (_, _) => onDragging!(false),
+      feedback: Transform.translate(offset: const Offset(12, -32), child: icon),
+      child: entry,
     );
   }
 }

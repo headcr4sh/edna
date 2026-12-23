@@ -15,6 +15,7 @@ import 'package:edna/status/session_storage.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_map_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 class _Source extends PlayerJournalEventRecordSource {
   final controller = StreamController<PlayerJournalEventRecord>.broadcast();
@@ -134,6 +135,106 @@ Future<void> _until(SessionStorage session, bool Function() condition) async {
 }
 
 void main() {
+  test(
+    'a cache deletion detaches stations only at that system and BodyID',
+    () async {
+      final store = VisitedSystems.instance;
+      final db = sqlite3.open(await store.openPath());
+      addTearDown(() async {
+        db.close();
+        await store.close();
+      });
+      db.execute('''
+      INSERT INTO station(market_id,system_address,name,parent_body_id,parent_name,parent_source)
+      VALUES (1,42,'First',0,'Home','Location'),(2,42,'Second',0,NULL,NULL),
+             (3,42,'Other body',75,NULL,NULL),(4,43,'Other system',0,NULL,NULL);
+      INSERT INTO station_details(market_id,system_address,link_receiver) VALUES (1,42,1);
+    ''');
+      final cache = EdsmCache();
+      await cache.write('bodies:home', {
+        'id64': '42',
+        'bodies': [
+          {'name': 'Home', 'type': 'Star', 'bodyId': 0, 'id': 75},
+        ],
+      });
+      final server = DirectFetchers();
+      Future<Object?> remove(String address) => server.fetch(
+        DataKind.deleteEdsmBody,
+        {'name': 'Home', 'address': address, 'edsmId': 75},
+      );
+      expect(await remove('43'), isFalse);
+      final changes = store.scanChanges.first;
+      expect(await remove('42'), isTrue);
+      expect(await changes, {42});
+      expect((await cache.readEntry('bodies:home'))!.body['bodies'], isEmpty);
+      final stations = (await store.scans(42, null)).stations;
+      expect(stations, hasLength(3));
+      for (final station in stations.where((s) => s.marketId <= 2)) {
+        expect(station.parentId, isNull);
+        expect(station.parentName, isNull);
+        expect(station.linkReceiver, isFalse);
+      }
+      expect(stations.singleWhere((s) => s.marketId == 3).parentId, 75);
+      expect((await store.scans(43, null)).stations.single.parentId, 0);
+      expect(await remove('42'), isFalse);
+    },
+  );
+
+  test('deleting a cached EDSM body refreshes the live system', () async {
+    final session = SessionStorage()..clear();
+    final source = _Source();
+    final api = EdsmApi();
+    final service = SystemMapService(api: api);
+    addTearDown(() async {
+      service.stop();
+      session.clear();
+      await source.controller.close();
+      api.close();
+    });
+    final cache = EdsmCache();
+    const key = 'bodies:home';
+    await cache.write(key, {
+      'name': 'Home',
+      'id64': 42,
+      'bodyCount': 1,
+      'bodies': [
+        {'name': 'Home', 'type': 'Star', 'bodyId': 0, 'id': 42},
+        {'name': 'Home Test Body', 'type': 'Star', 'bodyId': null, 'id': 75},
+      ],
+    });
+    final original = (await cache.readEntry(key))!;
+    session.listenTo(source);
+    service.start(session);
+    source.send(_commander);
+    source.send(_arrival, end: true);
+    await _until(session, () => session.systemMap?.knownBodies == 2);
+    expect(session.systemMap!.journalOnly.bodies, isEmpty);
+    expect(session.systemMap!.journalOnly.bodyCount, isNull);
+
+    final server = DirectFetchers();
+    const query = {'name': 'Home', 'address': '42', 'cacheOnly': true};
+    Future<SystemMap> preview() async =>
+        SystemMap.tryFromJson(await server.fetch(DataKind.edsmBodies, query))!;
+    final unwanted = (await preview()).bodies.singleWhere((b) => b.id == null);
+    expect(unwanted.edsmOnlyId, 75);
+    Future<Object?> remove() => server.fetch(DataKind.deleteEdsmBody, {
+      'name': 'Home',
+      'edsmId': unwanted.edsmOnlyId,
+    });
+    expect(await remove(), isTrue);
+    await _until(session, () => session.systemMap?.knownBodies == 1);
+    expect(session.systemMap!.bodies.single.name, 'Home');
+    expect((await preview()).bodies.single.id, 0);
+    final edited = (await cache.readEntry(key))!;
+    expect(edited.at, original.at);
+    expect(edited.body['bodyCount'], 1);
+    expect(edited.body['bodies'], hasLength(1));
+    expect(await remove(), isFalse);
+    // A replacement response is used as received, with no exclusion list.
+    await cache.write(key, original.body);
+    expect((await api.bodies('Home')).bodies, hasLength(2));
+  });
+
   test(
     'a carrier ride gets its distance from the local system address before EDSM responds',
     () async {
@@ -482,8 +583,55 @@ void main() {
       expect(planet.wasMapped, isFalse);
       expect(planet.wasFootfalled, isFalse);
       expect(planet.rings.single.mapped, isTrue);
+      final remote = SystemMap.tryFromJson(
+        jsonDecode(jsonEncode(session.systemMap)),
+      )!;
+      for (final map in [session.systemMap!, remote]) {
+        expect(map.bodies.singleWhere((b) => b.id == 1).edsmOnly, isFalse);
+        expect(map.bodies.singleWhere((b) => b.id == 2).edsmOnly, isTrue);
+        expect(map.bodies.singleWhere((b) => b.id == 1).radiusKm, 123);
+        expect(map.journalOnly.bodies.single.radiusKm, isNull);
+        expect(map.journalOnly.bodies.single.rings.single.mapped, isTrue);
+        expect(map.journalOnly.bodyCount, 2);
+        expect(map.journalOnly.edsm, EdsmStatus.unknown);
+      }
       expect(session.exploration.unsoldBodies, 0);
       expect(session.exploration.unsoldOrganisms, 0);
+
+      final server = DirectFetchers();
+      expect(
+        await server.fetch(DataKind.editSystemReserves, {
+          'address': '42',
+          'reserveLevel': 'Low',
+        }),
+        isTrue,
+      );
+      await _until(session, () => session.systemMap?.reserveLevel == 'Low');
+      expect(session.survey.bioTargets.single.analysed, 1);
+      // Editing an unvisited system must work even without any scan rows.
+      const address = '9007199254740993';
+      final params = {'name': 'Other', 'address': address};
+      expect(
+        await server.fetch(DataKind.editSystemReserves, {
+          'address': address,
+          'reserveLevel': 'Depleted',
+        }),
+        isTrue,
+      );
+      final otherMap = await server.fetch(DataKind.systemScans, params) as Map;
+      final otherSystem = SystemMap.tryFromJson(otherMap['map'])!;
+      expect(otherSystem.addressKey, address);
+      expect(otherSystem.reserveLevel, 'Depleted');
+      expect(otherSystem.bodies, isEmpty);
+      expect(
+        await server.fetch(DataKind.editSystemReserves, {
+          'address': address,
+          'reserveLevel': null,
+        }),
+        isTrue,
+      );
+      expect(await server.fetch(DataKind.systemScans, params), isNull);
+      expect(session.systemMap?.reserveLevel, 'Low');
 
       // Querying from another client cannot select a different commander or
       // accidentally pull EDSM data into the stored snapshot.
@@ -495,6 +643,7 @@ void main() {
               })
               as Map;
       final local = SystemMap.tryFromJson(result['map'])!;
+      expect(local.reserveLevel, 'Low');
       expect(local.bodies.single.scannedByPlayer, isTrue);
       expect(local.bodies.single.radiusKm, isNull);
       expect(

@@ -48,6 +48,7 @@ import 'package:edna/carrier/carrier_tracker.dart';
 import 'package:edna/carrier/carrier_transit.dart';
 import 'package:edna/earnings/earnings_tracker.dart';
 import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_data.dart';
 import 'package:edna/colonisation/construction_supplies.dart';
 import 'package:edna/powerplay/powerplay_tracker.dart';
 import 'package:edna/powerplay/faction_watch.dart';
@@ -67,6 +68,7 @@ import 'package:edna/galaxy_map/fleet_locations.dart';
 import 'package:edna/network/response_cache.dart' show ednaDataFile;
 import 'package:edna/codex/codex_log.dart' show CodexLog, CodexTracker;
 import 'package:edna/galaxy_map/planned_route.dart';
+import 'package:edna/galaxy_map/system_address.dart' show parseSystemAddress;
 import 'package:edna/camera/gallery.dart'
     show GalleryEntry, picturesDirectory, scanGallery;
 import 'package:edna/camera/screenshot_converter.dart';
@@ -242,6 +244,7 @@ class SessionStorage with ChangeNotifier {
     if (json == _cmdrJson) return;
     if (cmdr?.fid != value?.fid) {
       fleetLocations = const [];
+      _setColonisation(const ColonisationState());
       _applyFleetCarrier(null);
     }
     // Never on clients: they have no manifest, but the fleet of their server.
@@ -302,16 +305,22 @@ class SessionStorage with ChangeNotifier {
     earnings = value;
   }
 
-  /// The colonisation claim and construction sites, see
-  /// [ColonisationTracker]: kept in a file between runs, since a construction
-  /// outlasts the journal. Only filled where the journal is read.
-  final ColonisationTracker colonisationTracker = ColonisationTracker(
-    file: kIsWeb ? null : ednaDataFile('colonisation.json'),
-  );
-
-  /// The state of [colonisationTracker], from the server on clients.
+  /// Local journal substitutes can run without the galaxy service.
+  final colonisationTracker = ColonisationTracker();
+  Future<ColonisationState?> Function(
+    String, {
+    bool Function(ColonisationTracker)? edit,
+    ColonyClaimChange? claim,
+  })?
+  colonyStore;
   ColonisationState colonisation = const ColonisationState();
   String? _colonisationJson;
+
+  void publishColonisation(ColonisationState value) {
+    final previous = colonisation;
+    _setColonisation(value);
+    if (!identical(previous, colonisation)) notifyListeners();
+  }
 
   /// The construction inventory and the current station's offers.
   ConstructionSupplies get constructionSupplies {
@@ -351,31 +360,51 @@ class SessionStorage with ChangeNotifier {
   Future<void> handleColonisation(
     final ColonisationRequestMessage request,
   ) async {
+    final fid = cmdr?.fid;
+    final store = colonyStore;
+    if (request.op == ColonisationOp.setClaim) {
+      final address = parseSystemAddress(request.params['address']);
+      final claimed = request.params['claimed'];
+      if (address == null ||
+          address <= 0 ||
+          claimed is! bool ||
+          fid == null ||
+          fid.isEmpty ||
+          store == null) {
+        return;
+      }
+      final result = await store(
+        fid,
+        claim: (address: address, claimed: claimed),
+      );
+      if (result == null) throw StateError('Colony store unavailable');
+      if (cmdr?.fid == fid) publishColonisation(result);
+      return;
+    }
     final marketId = request.params['marketId'];
     if (marketId is! num) return;
     final id = marketId.toInt();
-    final changed = switch (request.op) {
-      ColonisationOp.remove => colonisationTracker.remove(id),
+    bool edit(ColonisationTracker tracker) => switch (request.op) {
+      ColonisationOp.setClaim => false,
+      ColonisationOp.edit => tracker.edit(
+        id,
+        FacilityData.fromJson(request.params),
+      ),
+      ColonisationOp.remove => tracker.remove(id),
       ColonisationOp.move => switch (request.params['beforeMarketId']) {
-        final int? before => colonisationTracker.move(id, before),
+        final int? before => tracker.move(id, before),
         _ => false,
       },
       ColonisationOp.setEnabled => switch (request.params['enabled']) {
-        final bool enabled => colonisationTracker.setEnabled(id, enabled),
+        final bool enabled => tracker.setEnabled(id, enabled),
         _ => false,
       },
     };
-    if (!changed) return;
-    _setColonisation(colonisationTracker.state);
-    notifyListeners();
-  }
-
-  /// Reads what the colonisation tracker kept; the events the journal brings
-  /// meanwhile are applied after it.
-  Future<void> _loadColonisation() async {
-    if (await colonisationTracker.load()) {
-      _setColonisation(colonisationTracker.state);
-      notifyListeners();
+    if (store != null && fid != null) {
+      final result = await store(fid, edit: edit);
+      if (result != null && cmdr?.fid == fid) publishColonisation(result);
+    } else if (edit(colonisationTracker)) {
+      publishColonisation(colonisationTracker.state);
     }
   }
 
@@ -1904,9 +1933,7 @@ class SessionStorage with ChangeNotifier {
     _setCarrier(const CarrierState());
     // The bookmarks are not in the journal: they are read from their file.
     unawaited(loadBookmarks());
-    // Nor are the construction sites of earlier runs, nor the factions at
-    // the last visits.
-    unawaited(_loadColonisation());
+    // The factions at the last visits.
     unawaited(_loadFactionWatch());
     // Nor what was logged in the codex in earlier sessions.
     codexTracker.clear();
@@ -2187,6 +2214,7 @@ class SessionStorage with ChangeNotifier {
             event.event == 'Commander' ||
             storedScanEvents.contains(event.event) ||
             storedStationEvents.contains(event.event) ||
+            ColonisationTracker.events.contains(event.event) ||
             FleetManifest.events.contains(event.event) ||
             CarrierTracker.events.contains(event.event))) {
       galaxyJournalChanges.value++;
@@ -2302,7 +2330,8 @@ class SessionStorage with ChangeNotifier {
       _publish(_setEarnings, () => _setEarnings(earningsTracker.state));
       updated = true;
     }
-    if (colonisationTracker.apply(event.rawJson)) {
+    if (_journalSource is! LocalPlayerJournalEventRecordSource &&
+        colonisationTracker.apply(event.rawJson)) {
       _publish(
         _setColonisation,
         () => _setColonisation(colonisationTracker.state),

@@ -93,14 +93,14 @@ void main() {
       expect(notices, isEmpty);
       async.elapse(const Duration(milliseconds: 100));
       settings.removeListener(note);
-      expect(settings.pilotActivity, PilotActivity.mining);
-      expect(seen, {PilotActivity.cruising, PilotActivity.mining});
+      expect(settings.pilotActivity, PilotActivity.colonisation);
+      expect(seen, {PilotActivity.cruising, PilotActivity.colonisation});
       expect(notices, [
-        ['ACTIVITY', '> MINING', '', '3 s'],
+        ['ACTIVITY', '> COLONISATION', '', '3 s'],
       ]);
 
       // Counted anew, and round after the last.
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 5; i++) {
         press(X52Wheels.leftDown);
       }
       async.elapse(const Duration(seconds: 1));

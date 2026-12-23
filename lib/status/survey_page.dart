@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/app_settings.dart' show EdnaAppSettings;
 import 'package:edna/exploration/bio_signal_details.dart';
 import 'package:edna/exploration/honk_model.dart' show HonkPrediction;
@@ -15,11 +17,13 @@ import 'package:edna/navigation.dart' show pageRequest;
 import 'package:edna/pilot_activity.dart';
 import 'package:edna/player_journal/status.dart';
 import 'package:edna/status/edsm_body_status.dart';
+import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/survey_options_panel.dart';
 import 'package:edna/status/survey_tags.dart';
 import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/system_bodies_panel.dart';
 import 'package:edna/system_map/system_body.dart';
+import 'package:edna/system_map/system_editor.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
 import 'package:edna/widgets/animated_order_column.dart';
@@ -78,6 +82,8 @@ class SurveyView extends StatefulWidget {
     this.onNews,
     this.live = true,
     this.exploration = true,
+    this.sites = const [],
+    this.colonyOwned,
   });
 
   final SystemSurvey survey;
@@ -89,6 +95,10 @@ class SurveyView extends StatefulWidget {
   final VoidCallback? onNews;
   final bool live;
   final bool exploration;
+  final List<ConstructionDepot> sites;
+
+  /// Null outside the Colonisation activity.
+  final bool? colonyOwned;
 
   @override
   State<SurveyView> createState() => _SurveyViewState();
@@ -139,6 +149,21 @@ class _SurveyViewState extends State<SurveyView> {
     EdnaAppSettings().surveyOptions = next;
   }
 
+  Future<void> _setClaim(String address, bool claimed) async {
+    try {
+      await ColonisationCommands.instance.run(ColonisationOp.setClaim, {
+        'address': address,
+        'claimed': claimed,
+      });
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(tr('Could not update system ownership.'))),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(final BuildContext context) {
     final survey = widget.survey;
@@ -161,20 +186,24 @@ class _SurveyViewState extends State<SurveyView> {
   }
 
   Widget _bodies(BuildContext context, SystemSurvey survey, SystemMap? map) {
-    final news = widget.onNews == null
-        ? null
-        : IconButton(
-            key: const ValueKey('system-local-news'),
-            tooltip: tr('Local News'),
-            icon: const Icon(Icons.newspaper),
-            onPressed: widget.onNews,
-          );
+    final systemTools = [
+      if (widget.onNews != null)
+        IconButton(
+          key: const ValueKey('system-local-news'),
+          tooltip: tr('Local News'),
+          icon: const Icon(Icons.newspaper),
+          onPressed: widget.onNews,
+        ),
+      if (map != null)
+        SystemEditButton(map.journalOnly, key: const ValueKey('system-edit')),
+    ];
     final liveSignals = widget.live
         ? survey.systemSignals
         : const <SurveySystemSignal>[];
     final carriers = liveSignals.where((signal) => signal.isCarrier).toList();
     if (!widget.exploration && map != null) {
       _clearRoute();
+      final address = map.addressKey;
       return SystemBodiesPanel(
         key: const ValueKey('survey-bodies'),
         map: map,
@@ -182,13 +211,29 @@ class _SurveyViewState extends State<SurveyView> {
         topCenter: widget.search,
         bodyRequest: widget.bodyRequest,
         carriers: carriers,
+        sites: widget.sites,
+        manageColony: widget.colonyOwned == true,
         surveyBodies: [
           for (final body in survey.bodies)
             body.predictedSpecies.isEmpty
                 ? body
                 : body.copyWith(predictedSpecies: const []),
         ],
-        extraTools: [?news],
+        extraTools: [
+          ...systemTools,
+          if (widget.colonyOwned case final owned?)
+            IconButton(
+              key: const ValueKey('system-claim'),
+              tooltip: owned ? tr('Unclaim system') : tr('Claim system'),
+              icon: Icon(owned ? Icons.flag : Icons.flag_outlined),
+              color: owned ? Colors.white : null,
+              onPressed:
+                  address == null ||
+                      SessionStorage().cmdr?.fid?.isNotEmpty != true
+                  ? null
+                  : () => _setClaim(address, !owned),
+            ),
+        ],
       );
     }
     final s = map == null
@@ -296,6 +341,7 @@ class _SurveyViewState extends State<SurveyView> {
         name: s.system!,
         address: s.address ?? map?.address,
         addressKey: map?.addressKey,
+        reserveLevel: map?.reserveLevel,
         approachedBody: map?.approachedBody,
         stations: map?.stations ?? const [],
         bodies: bodies,
@@ -311,7 +357,6 @@ class _SurveyViewState extends State<SurveyView> {
       surveyBodies: s.bodies,
       showSurveyProgress: true,
       extraTools: [
-        ?news,
         OverlayPortal.overlayChildLayoutBuilder(
           key: _optionsAnchor,
           controller: _optionsMenu,
@@ -330,6 +375,7 @@ class _SurveyViewState extends State<SurveyView> {
             onPressed: _optionsMenu.toggle,
           ),
         ),
+        ...systemTools,
       ],
       topLeft: KeyedSubtree(
         key: const ValueKey('survey-hero'),

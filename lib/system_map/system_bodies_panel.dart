@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:edna/colonisation/colonisation_tracker.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/player_journal/status.dart';
@@ -7,6 +8,7 @@ import 'package:edna/system_map/body_details.dart';
 import 'package:edna/system_map/body_markers.dart';
 import 'package:edna/system_map/installations_panel.dart';
 import 'package:edna/system_map/orrery_view.dart';
+import 'package:edna/system_map/station_glyph.dart';
 import 'package:edna/system_map/system_body.dart';
 import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/system_map/system_toolbar.dart';
@@ -25,6 +27,8 @@ class SystemBodiesPanel extends StatefulWidget {
     this.status,
     this.flightRoute = const [],
     this.carriers = const [],
+    this.sites = const [],
+    this.manageColony = false,
     this.surveyBodies = const [],
     this.showSurveyProgress = false,
     this.bodyRequest,
@@ -47,6 +51,8 @@ class SystemBodiesPanel extends StatefulWidget {
   final Status? status;
   final List<SystemBody> flightRoute;
   final List<SurveySystemSignal> carriers;
+  final List<ConstructionDepot> sites;
+  final bool manageColony;
   final Iterable<SurveyBody> surveyBodies;
   final bool showSurveyProgress;
   final BodyRequest? bodyRequest;
@@ -74,14 +80,31 @@ class SystemBodiesPanel extends StatefulWidget {
 }
 
 class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
+  int? _hovered;
+  void _hover(int id, bool entered) {
+    if (!mounted || _dragging || (!entered && _hovered != id)) return;
+    setState(() => _hovered = entered ? id : null);
+  }
+
   bool _orrery = false;
+  bool _dragging = false;
   OrreryFocus? _focus;
+
+  void _drag(bool active) {
+    if (!mounted) return;
+    setState(() {
+      _dragging = active;
+      _hovered = null;
+    });
+  }
 
   @override
   void didUpdateWidget(SystemBodiesPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if ((oldWidget.map.addressKey ?? oldWidget.map.name) !=
         (widget.map.addressKey ?? widget.map.name)) {
+      _hovered = null;
+      _dragging = false;
       _focus = null;
     }
   }
@@ -109,7 +132,12 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
     final toolbar = hasBodies || widget.extraTools.isNotEmpty
         ? SystemToolbar.clearance
         : 0.0;
-    Widget layout(Widget details) => _Overlays(
+    Widget layout(
+      Widget details,
+      Map<int, List<FacilityMarker>> facilities,
+      Set<int> surfaceBodies,
+      Map<int, Color> surfaceHighlights,
+    ) => _Overlays(
       toolbar: toolbar,
       verticalPadding: widget.contentPadding.vertical,
       children: [
@@ -124,6 +152,10 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
                 system: map.name,
                 address: map.address,
                 bodies: map.bodies,
+                facilities: facilities,
+                draggingFacility: _dragging,
+                surfaceBodies: surfaceBodies,
+                surfaceHighlights: surfaceHighlights,
                 markers: markers,
                 flightRoute: widget.flightRoute,
                 bodyCount: map.bodyCount,
@@ -176,7 +208,14 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           LayoutId(id: _Slot.upperRight, child: upper),
         if (widget.bottomRight case final right?)
           LayoutId(id: _Slot.right, child: right),
-        LayoutId(id: _Slot.details, child: details),
+        LayoutId(
+          id: _Slot.details,
+          child: Visibility(
+            visible: !_dragging,
+            maintainState: true,
+            child: details,
+          ),
+        ),
       ],
     );
     return Listener(
@@ -187,7 +226,7 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
         }
       },
       child: Material(
-        color: const Color(0xFF05090D),
+        color: SystemOrbits.background,
         clipBehavior: Clip.hardEdge,
         child: BodyDetailsOverlay(
           orrery: _orrery,
@@ -195,27 +234,97 @@ class _SystemBodiesPanelState extends State<SystemBodiesPanel> {
           map: map,
           surveyBodies: widget.surveyBodies,
           request: widget.bodyRequest,
-          builder: (details, selected, selectStation) => LayoutBuilder(
-            builder: (context, constraints) => Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: layout(details)),
-                if (map.stations.isNotEmpty || widget.carriers.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth * .38,
-                    ),
-                    child: InstallationsPanel(
-                      key: ValueKey(map.addressKey ?? map.name),
-                      carriers: widget.carriers,
-                      stations: map.stations,
-                      selected: selected,
-                      onSelected: selectStation,
+          sites: widget.sites,
+          manageColony: widget.manageColony,
+          builder: (details, selected, selectStation, siteId, selectSite) {
+            final facilities = <int, List<FacilityMarker>>{};
+            final surfaceBodies = <int>{};
+            final surfaceHighlights = <int, Color>{};
+            for (final station in map.stations) {
+              final parent = station.parentId;
+              if (parent == null) continue;
+              if (station.surface) {
+                surfaceBodies.add(parent);
+                if (selected?.marketId == station.marketId) {
+                  surfaceHighlights[parent] = Colors.white;
+                } else if (_hovered == station.marketId) {
+                  surfaceHighlights[parent] ??= StationGlyph.normal;
+                }
+                continue;
+              }
+              (facilities[parent] ??= []).add(
+                FacilityMarker(
+                  key: ValueKey('orbit-station-${station.marketId}'),
+                  station: station,
+                  linkReceiver:
+                      widget.manageColony &&
+                      station.receivesLinks(map.stations),
+                  selected: selected?.marketId == station.marketId,
+                  hovered: _hovered == station.marketId,
+                  onHover: (v) => _hover(station.marketId, v),
+                  onTap: () => selectStation(station),
+                ),
+              );
+            }
+            for (final site in widget.sites) {
+              final parent = site.parentId;
+              if (parent == null) continue;
+              if (site.surface) {
+                surfaceBodies.add(parent);
+                continue;
+              }
+              (facilities[parent] ??= []).add(
+                FacilityMarker(
+                  key: ValueKey('orbit-site-${site.marketId}'),
+                  site: site,
+                  selected: siteId == site.marketId,
+                  hovered: _hovered == site.marketId,
+                  onHover: (v) => _hover(site.marketId, v),
+                  onTap: () => selectSite(site),
+                ),
+              );
+            }
+            return LayoutBuilder(
+              builder: (context, constraints) => Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: layout(
+                      details,
+                      facilities,
+                      surfaceBodies,
+                      surfaceHighlights,
                     ),
                   ),
-              ],
-            ),
-          ),
+                  if (map.stations.isNotEmpty ||
+                      widget.carriers.isNotEmpty ||
+                      widget.sites.isNotEmpty)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth * .38,
+                      ),
+                      child: IgnorePointer(
+                        ignoring: _dragging,
+                        child: InstallationsPanel(
+                          key: ValueKey(map.addressKey ?? map.name),
+                          carriers: widget.carriers,
+                          hovered: _hovered,
+                          onHover: _hover,
+                          onDragging: _orrery || !hasBodies ? null : _drag,
+                          sites: widget.sites,
+                          manageColony: widget.manageColony,
+                          selectedSite: siteId,
+                          onSite: selectSite,
+                          stations: map.stations,
+                          selected: selected,
+                          onSelected: selectStation,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

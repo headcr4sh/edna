@@ -169,6 +169,9 @@ const Map<String, String> esApp = {
   'Outer radius': 'Radio exterior',
   'Absolute magnitude': 'Magnitud absoluta',
   'Resource reserves': 'Reservas de recursos',
+  'Edit system': 'Editar sistema',
+  'Could not update resource reserves.':
+      'No se pudieron actualizar las reservas de recursos.',
   'Distance from arrival': 'Distancia a la estrella de llegada',
   'Semi-major axis': 'Semieje mayor',
   'Orbital inclination': 'Inclinación orbital',

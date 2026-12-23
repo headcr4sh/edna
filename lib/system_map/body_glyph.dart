@@ -18,9 +18,19 @@ class BodyBrackets extends CustomPainter {
 
   final Color color;
 
+  static const _strokeRatio = .035;
+
+  static double _strokeWidth(double span) =>
+      (span * _strokeRatio).clamp(1.2, 1.8);
+
+  /// One stroke on each side. The stroke scales with the padded frame, so
+  /// account for both sides when computing it from the unpadded span.
+  static double paddingFor(double span) =>
+      _strokeWidth(span / (1 - 2 * _strokeRatio));
+
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = (size.shortestSide * .035).clamp(1.2, 1.8);
+    final stroke = _strokeWidth(size.shortestSide);
     final bounds = (Offset.zero & size).deflate(stroke / 2);
     final arm = size.shortestSide * .18;
     final path = Path();
@@ -52,6 +62,7 @@ class BodyGlyph extends StatelessWidget {
     this.subType,
     this.hasAtmosphere = false,
     this.landable = false,
+    this.hasSurfaceFacilities = false,
     this.rings = const [],
     this.highlightedRing,
     this.size = 40,
@@ -62,6 +73,7 @@ class BodyGlyph extends StatelessWidget {
   final String? subType;
   final bool hasAtmosphere;
   final bool landable;
+  final bool hasSurfaceFacilities;
   final List<BodyRing> rings;
   final BodyRing? highlightedRing;
   final double size;
@@ -175,18 +187,23 @@ class BodyGlyph extends StatelessWidget {
   static double _atmosphereRadius(final double size) =>
       discRadius(BodyKind.planet, size) * 1.43;
 
-  /// The outer edge of the disc, halo and landing arc.
-  static double outlineRadius(
+  /// Planet frames and labels always use the atmosphere radius, even on
+  /// airless worlds. Only the layout needs the actual outline and landing arc.
+  static ({double outline, double frame}) diagramRadii(
     final BodyKind kind,
     final double size, {
     required final bool hasAtmosphere,
     required final bool landable,
   }) {
-    if (kind != BodyKind.planet || (!hasAtmosphere && !landable)) {
-      return discRadius(kind, size);
-    }
-    return _atmosphereRadius(size) +
-        (landable ? _landingGap + _landingStroke : 0);
+    final disc = discRadius(kind, size);
+    if (kind != BodyKind.planet) return (outline: disc, frame: disc);
+    final frame = _atmosphereRadius(size);
+    final outline = landable
+        ? frame + _landingGap + _landingStroke
+        : hasAtmosphere
+        ? frame
+        : disc;
+    return (outline: outline, frame: frame);
   }
 
   @override
@@ -203,6 +220,7 @@ class BodyGlyph extends StatelessWidget {
           landable,
           rings,
           highlightedRing: highlightedRing,
+          hasSurfaceFacilities: hasSurfaceFacilities,
         ),
       ),
     );
@@ -244,6 +262,7 @@ class _GlyphPainter extends CustomPainter {
     this.landable,
     this.rings, {
     this.projected = false,
+    this.hasSurfaceFacilities = false,
     this.ringOpacity = 1,
     this.highlightedRing,
     this.bandAngle = 0,
@@ -259,6 +278,7 @@ class _GlyphPainter extends CustomPainter {
   final String? subType;
   final bool hasAtmosphere;
   final bool landable;
+  final bool hasSurfaceFacilities;
   final List<BodyRing> rings;
 
   static Color _starColour(final String t) {
@@ -444,7 +464,19 @@ class _GlyphPainter extends CustomPainter {
         false,
       )
       ..close();
-    canvas.drawPath(path, Paint()..color = _landingColour);
+    final paint = Paint()..color = _landingColour;
+    canvas.drawPath(path, paint);
+    if (!hasSurfaceFacilities) return;
+    // Three vertical bars rooted in the arc, just left of twelve o'clock.
+    paint.strokeWidth = (inner * .085).clamp(1.0, 2.0);
+    for (final (x, height) in const [(-.55, .28), (-.4, .45), (-.25, .21)]) {
+      final base = center + Offset(x, -math.sqrt(1 - x * x)) * inner;
+      canvas.drawLine(
+        base.translate(0, -0.5),
+        base.translate(0, -height * inner),
+        paint,
+      );
+    }
   }
 
   void _drawRings(
@@ -485,6 +517,7 @@ class _GlyphPainter extends CustomPainter {
       old.subType != subType ||
       old.hasAtmosphere != hasAtmosphere ||
       old.landable != landable ||
+      old.hasSurfaceFacilities != hasSurfaceFacilities ||
       old.highlightedRing != highlightedRing ||
       old.rings != rings;
 }

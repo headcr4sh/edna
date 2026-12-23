@@ -284,6 +284,7 @@ void main() {
     );
     final map = SystemMap(
       name: 'Test',
+      reserveLevel: 'Major',
       bodies: const [
         _star,
         star,
@@ -327,6 +328,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.text(belt.name), findsOneWidget);
+    expect(find.text('Resource reserves'), findsOneWidget);
+    expect(find.text('Major'), findsOneWidget);
     expect(find.text('84,632,000,000,000 Mt'), findsOneWidget);
     expect(find.text('1,162,080 km'), findsOneWidget);
     expect(find.text('Cluster 1'), findsOneWidget);
@@ -724,6 +727,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     final origin = tester.getCenter(glyph) - tester.getTopLeft(diagram);
+    final caption = find.descendant(of: diagram, matching: find.text('A'));
+    final labelTop = tester.getTopLeft(caption).dy - tester.getCenter(glyph).dy;
     final radius = BodyGlyph.discRadius(
       BodyKind.star,
       _screenWidth(tester, glyph),
@@ -737,6 +742,12 @@ void main() {
       offsetMoreOrLessEquals(origin),
     );
     expect(_scene(tester).diagram[_star]!.radius, closeTo(radius, .001));
+    final scale = _scene(tester).diagram[_star]!.scale;
+    final padding = BodyBrackets.paddingFor(2 * radius / scale) * scale;
+    expect(
+      _scene(tester).diagram[_star]!.brackets.width,
+      closeTo(2 * (radius + padding), .001),
+    );
     expect(_scene(tester).diagram[_star]!.dimmed, isFalse);
 
     Offset label(OrreryScene scene) {
@@ -752,7 +763,7 @@ void main() {
 
     final below = label(_scene(tester)) - origin;
     expect(below.dx, lessThan(0));
-    expect(below.dy, greaterThan(radius));
+    expect(below.dy, closeTo(labelTop, .001));
     await tester.pump(const Duration(milliseconds: 330));
     final mid = _scene(tester);
     final t = mid.progress;
@@ -1275,7 +1286,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     final scene = _scene(tester);
     expect(scene.movingBodies, unorderedEquals([_star, planet]));
-    expect(scene.diagram[_star]!.dimmed, isTrue);
+    expect(scene.diagram[_star]!.dimmed, isFalse);
     expect(scene.diagram[planet]!.labelStyle.color, EdnaTheme.ok);
     expect(find.byKey(const ValueKey('orbit-body-planet-2')), findsOneWidget);
     await tester.pumpAndSettle();

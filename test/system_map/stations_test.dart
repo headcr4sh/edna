@@ -1,10 +1,18 @@
 import 'dart:convert';
 
+import 'package:edna/app_settings.dart';
+import 'package:edna/colonisation/colonisation_commands.dart';
+import 'package:edna/colonisation/colonisation_tracker.dart';
+import 'package:edna/colonisation/facility_data.dart';
+import 'package:edna/commander/commander.dart';
 import 'package:edna/data/remote_data.dart';
 import 'package:edna/exploration/survey_system_signal.dart';
 import 'package:edna/exploration/survey_tracker.dart';
 import 'package:edna/network/protocol.dart';
+import 'package:edna/pilot_activity.dart';
+import 'package:edna/status/session_storage.dart';
 import 'package:edna/status/system_map_page.dart';
+import 'package:edna/system_map/body_glyph.dart';
 import 'package:edna/system_map/installations_panel.dart';
 import 'package:edna/system_map/orrery_scene.dart';
 import 'package:edna/system_map/station_glyph.dart';
@@ -14,8 +22,11 @@ import 'package:edna/system_map/system_orbits.dart';
 import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:edna/theme/icarus_icons.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../mock_preferences.dart';
 
 SystemStation _station(int id, String name, Map<String, dynamic> fields) =>
     SystemStation.fromJson({'name': name, 'market_id': id, ...fields});
@@ -47,16 +58,21 @@ final _stations = [
 
 Widget _panel({
   List<SystemStation>? stations,
+  List<ConstructionDepot> sites = const [],
+  bool manageColony = false,
   List<SurveySystemSignal> carriers = const [],
   bool star = true,
+  List<SystemBody>? bodies,
 }) => MaterialApp(
   theme: EdnaTheme.darkTheme,
   home: Scaffold(
     body: SystemBodiesPanel(
       carriers: carriers,
+      sites: sites,
+      manageColony: manageColony,
       map: SystemMap(
         name: 'Test',
-        bodies: star ? const [_star] : const [],
+        bodies: bodies ?? (star ? const [_star] : const []),
         stations: stations ?? _stations,
       ),
     ),
@@ -64,6 +80,1137 @@ Widget _panel({
 );
 
 void main() {
+  testWidgets('claim control and owner fields follow activity and system', (
+    tester,
+  ) async {
+    mockPreferences();
+    final settings = await EdnaAppSettings().initialize();
+    final session = SessionStorage();
+    final oldCommander = session.cmdr;
+    final oldState = session.colonisation;
+    final oldStore = session.colonyStore;
+    final oldActivity = settings.pilotActivity;
+    addTearDown(() {
+      session.cmdr = oldCommander;
+      session.colonyStore = oldStore;
+      session.publishColonisation(oldState);
+      settings.pilotActivity = oldActivity;
+    });
+    const address = 9007199254740993;
+    final site = ConstructionDepot(
+      marketId: 55,
+      updated: DateTime.utc(2026),
+      systemAddress: address,
+      station: 'Orbital Construction Site: Relay One',
+      plan: const FacilityData(
+        type: 'Installation',
+        subtype: 'Relay',
+        layout: 'Enodia',
+      ),
+      resources: const [
+        ConstructionResource(
+          symbol: 'water',
+          name: 'Water',
+          required: 90,
+          provided: 45,
+        ),
+      ],
+    );
+    ColonisationState snapshot(bool owned) => ColonisationState(
+      ownedSystems: {'123', if (owned) '$address'},
+      depots: [site],
+    );
+    session.cmdr = const Commander(fid: 'F1');
+    session.publishColonisation(snapshot(false));
+    final edits = <bool>[];
+    session.colonyStore = (fid, {edit, claim}) async {
+      expect(fid, 'F1');
+      expect(claim!.address, address);
+      edits.add(claim.claimed);
+      return snapshot(claim.claimed);
+    };
+    final map = SystemMap(
+      name: 'Test',
+      address: address,
+      bodies: const [_star],
+      stations: [
+        _station(1, 'Alpha', {
+          'station_type': 'Outpost',
+          'primary_port': 1,
+          'parent_body_id': 0,
+          'subtype': 'Commercial',
+          'layout': 'Plutus',
+        }),
+        _station(2, 'Beta', {'station_type': 'Outpost', 'parent_body_id': 0}),
+      ],
+    );
+    settings.pilotActivity = PilotActivity.cruising;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: EdnaTheme.darkTheme,
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: session,
+            builder: (_, _) => SystemMapView(map: map),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final flag = find.byKey(const ValueKey('system-claim'));
+    expect(flag, findsNothing);
+    settings.pilotActivity = PilotActivity.colonisation;
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Claim system'), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber), findsNothing);
+    Future<void> tap(Finder item) async {
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Relay One'));
+    expect(find.text('Water'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    expect(find.text('Enodia'), findsNothing);
+    await tap(find.text('Alpha').first);
+    expect(find.text('Primary port'), findsNothing);
+    expect(find.text('Plutus'), findsNothing);
+    await tap(find.text('Edit'));
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Parent body'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Subtype'), findsNothing);
+    expect(find.text('Layout'), findsNothing);
+    expect(find.text('Primary port'), findsNothing);
+    expect(find.text('Link receiver'), findsNothing);
+    await tap(find.text('Cancel'));
+    await tap(flag);
+    expect(edits, [true]);
+    expect(find.byTooltip('Unclaim system'), findsOneWidget);
+    // Alpha is primary. Only Beta's subtype and the site's parent are missing.
+    expect(
+      find.descendant(
+        of: find.byType(InstallationsPanel),
+        matching: find.byIcon(Icons.warning_amber),
+      ),
+      findsNWidgets(2),
+    );
+    expect(
+      find.textContaining('Several ports have equal priority'),
+      findsNothing,
+    );
+    expect(find.text('Primary port'), findsOneWidget);
+    expect(find.text('Plutus'), findsOneWidget);
+    settings.pilotActivity = PilotActivity.cruising;
+    await tester.pumpAndSettle();
+    expect(flag, findsNothing);
+    expect(find.byIcon(Icons.warning_amber), findsNothing);
+    expect(find.text('Primary port'), findsNothing);
+    expect(find.text('Plutus'), findsNothing);
+    settings.pilotActivity = PilotActivity.colonisation;
+    await tester.pumpAndSettle();
+    await tap(flag);
+    expect(edits, [true, false]);
+    expect(find.text('Primary port'), findsNothing);
+    expect(find.text('Relay One'), findsOneWidget);
+  });
+
+  testWidgets(
+    'only a tie for the highest local port tier offers a link receiver',
+    (tester) async {
+      final remote = RemoteData.instance;
+      final previous = remote.remote;
+      addTearDown(() => remote.remote = previous);
+      final edits = <Map<String, Object?>>[];
+      remote.remote = (kind, params) async {
+        expect(kind, DataKind.editStation);
+        edits.add(params);
+        return true;
+      };
+      await tester.pumpWidget(
+        _panel(
+          manageColony: true,
+          bodies: const [
+            _star,
+            SystemBody(id: 1, name: 'Test A 1', kind: BodyKind.planet),
+          ],
+          stations: [
+            _station(1, 'Alpha', {
+              'station_type': 'Outpost',
+              'parent_body_id': 0,
+            }),
+            _station(2, 'Beta', {
+              'station_type': 'Outpost',
+              'parent_body_id': 0,
+            }),
+            _stations[2], // An Orbis outranks both outposts at the star.
+            _station(3, 'Gamma', {
+              'station_type': 'Outpost',
+              'parent_body_id': 1,
+            }),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alpha').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Link receiver'), findsNothing);
+      await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test A 1').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Link receiver'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Primary port'));
+      await tester.pumpAndSettle();
+      expect(find.text('Link receiver'), findsNothing);
+      await tester.tap(find.text('Primary port'));
+      await tester.pumpAndSettle();
+      expect(find.text('Link receiver'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(edits.single['marketId'], 1);
+      expect(edits.single['facility'], containsPair('parentId', 1));
+      expect(edits.single['facility'], containsPair('linkReceiver', true));
+    },
+  );
+
+  group('dragging facilities from the catalogue', () {
+    const planet = SystemBody(
+      id: 1,
+      name: 'Test A 1',
+      kind: BodyKind.planet,
+      parents: [BodyParent('Star', 0)],
+    );
+    const moon = SystemBody(
+      id: 2,
+      name: 'Test A 1 a',
+      kind: BodyKind.planet,
+      landable: true,
+      parents: [BodyParent('Planet', 1), BodyParent('Star', 0)],
+    );
+    const bodies = [_star, planet, moon];
+    final edits = <Map<String, Object?>>[];
+    final previews = find.byWidgetPredicate(
+      (w) => w is FacilityMarker && w.preview != null,
+    );
+    Finder body(int id) =>
+        find.byKey(ValueKey('orbit-body-${id == 0 ? 'star' : 'planet'}-$id'));
+    Future<TestGesture> start(WidgetTester tester, String name) async {
+      final mouse = await tester.startGesture(
+        tester.getCenter(find.text(name).first),
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveBy(const Offset(-40, 0));
+      await tester.pumpAndSettle();
+      return mouse;
+    }
+
+    setUp(() {
+      edits.clear();
+      final data = RemoteData.instance;
+      final previous = data.remote;
+      addTearDown(() => data.remote = previous);
+      data.remote = (kind, params) async {
+        expect(kind, DataKind.editStation);
+        edits.add(params);
+        return true;
+      };
+    });
+
+    testWidgets('drag and edit use the game BodyID of an EDSM-only planet', (
+      tester,
+    ) async {
+      final mars = SystemBody.fromEdsm({
+        'name': 'Mars',
+        'type': 'Planet',
+        'id': 12345,
+        'bodyId': 5,
+        'parents': [
+          {'Star': 0},
+        ],
+      })!;
+      Future<void> show({int? parent}) async {
+        await tester.pumpWidget(
+          _panel(
+            bodies: [_star, mars],
+            stations: [
+              _station(1, 'Mars High', {
+                'station_type': 'Orbis',
+                'parent_body_id': parent,
+              }),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await show();
+      final drag = await start(tester, 'Mars High');
+      await drag.moveTo(tester.getCenter(body(5)));
+      await tester.pumpAndSettle();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(edits.single['facility'], {'parentId': 5});
+      await show(parent: 5);
+      await tester.tap(find.text('Mars High').first);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('orbit-body-details')),
+          matching: find.text('Mars'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      final field = tester.widget<DropdownButtonFormField<String>>(
+        find.byType(DropdownButtonFormField<String>),
+      );
+      expect(field.initialValue, '5');
+    });
+
+    testWidgets('previews both positions and writes only the dropped parent', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_panel(bodies: bodies, stations: [_stations[2]]));
+      await tester.pumpAndSettle();
+      final mouse = await start(tester, 'Enterprise');
+      final target = tester.getCenter(body(1));
+      await mouse.moveTo(target);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(body(1)).contains(target), isTrue);
+      expect(
+        tester.widgetList<FacilityMarker>(previews).map((w) => w.preview),
+        unorderedEquals([EdnaTheme.danger, EdnaTheme.ok]),
+      );
+      expect(find.byKey(const ValueKey('orbit-body-hover')), findsNothing);
+      expect(edits, isEmpty);
+      await mouse.moveTo(const Offset(15, 15));
+      await tester.pumpAndSettle();
+      expect(previews, findsNothing);
+      await mouse.moveTo(tester.getCenter(body(2)));
+      await tester.pumpAndSettle();
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.pumpAndSettle();
+      expect(previews, findsNWidgets(2));
+      expect(edits, isEmpty);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(previews, findsNothing);
+      expect(edits, [
+        {
+          'marketId': 123456789,
+          'facility': {'parentId': 2},
+        },
+      ]);
+      await tester.pumpWidget(
+        _panel(
+          bodies: bodies,
+          stations: [
+            _station(123456789, 'Enterprise', {
+              'station_type': 'Orbis',
+              'parent_body_id': 2,
+            }),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final placed = find.byKey(const ValueKey('orbit-station-123456789'));
+      final moonGlyph = find.descendant(
+        of: body(2),
+        matching: find.byType(BodyGlyph),
+      );
+      expect(
+        tester.getCenter(placed).dx,
+        greaterThan(tester.getCenter(moonGlyph).dx),
+      );
+      expect(
+        tester.getCenter(placed).dy,
+        closeTo(tester.getCenter(moonGlyph).dy, 1),
+      );
+      expect(previews, findsNothing);
+    });
+
+    testWidgets(
+      'a starport previews before outposts even when last in the catalogue',
+      (tester) async {
+        final others = [
+          for (var i = 1; i < 7; i++)
+            _station(i, 'Port $i', {
+              'station_type': 'Outpost',
+              'parent_body_id': 1,
+            }),
+        ];
+        await tester.pumpWidget(
+          _panel(bodies: bodies, stations: [...others, _stations[2]]),
+        );
+        await tester.pumpAndSettle();
+        final mouse = await start(tester, 'Enterprise');
+        final point = tester.getCenter(body(1));
+        await mouse.moveTo(point);
+        await tester.pumpAndSettle();
+        final green = find.byWidgetPredicate(
+          (w) => w is FacilityMarker && w.preview == EdnaTheme.ok,
+        );
+        final first = find.byKey(const ValueKey('orbit-station-1'));
+        expect(
+          tester.getCenter(green).dy,
+          inExclusiveRange(point.dy, tester.getCenter(first).dy),
+        );
+        expect(
+          tester.getRect(body(2)).bottom,
+          lessThanOrEqualTo(tester.getSize(find.byType(SystemOrbits)).height),
+        );
+        await mouse.moveTo(tester.getCenter(body(2)));
+        await tester.pumpAndSettle();
+        await mouse.moveBy(const Offset(1, 0));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(green).dx,
+          greaterThan(tester.getCenter(body(2)).dx),
+        );
+        await mouse.moveTo(const Offset(15, 15));
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(edits, isEmpty);
+        expect(previews, findsNothing);
+      },
+    );
+
+    testWidgets('first placement on star zero, cancellation and no-op drops', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _panel(bodies: bodies, stations: [_stations[0], _stations[2]]),
+      );
+      await tester.pumpAndSettle();
+      final same = await start(tester, 'Enterprise');
+      await same.moveTo(tester.getCenter(body(0)));
+      await tester.pumpAndSettle();
+      expect(previews, findsNothing);
+      await same.up();
+      await tester.pumpAndSettle();
+      final outside = await start(tester, 'Tower');
+      await outside.moveTo(tester.getCenter(body(1)));
+      await tester.pumpAndSettle();
+      expect(previews, findsOneWidget);
+      await outside.cancel();
+      await tester.pumpAndSettle();
+      expect(previews, findsNothing);
+      expect(edits, isEmpty);
+      final mouse = await start(tester, 'Tower');
+      await mouse.moveTo(tester.getCenter(body(0)));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FacilityMarker>(previews).preview, EdnaTheme.ok);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(edits, [
+        {
+          'marketId': 1,
+          'facility': {'parentId': 0},
+        },
+      ]);
+    });
+
+    testWidgets(
+      'settlements only preview on confirmed landable worlds without hover',
+      (tester) async {
+        await tester.pumpWidget(
+          _panel(
+            bodies: const [
+              ...bodies,
+              SystemBody(
+                id: 3,
+                name: 'Test A 2',
+                kind: BodyKind.planet,
+                landable: false,
+                parents: [BodyParent('Star', 0)],
+              ),
+              SystemBody(
+                id: 4,
+                name: 'Test A 3',
+                kind: BodyKind.planet,
+                parents: [BodyParent('Star', 0)],
+              ),
+            ],
+            stations: [
+              _station(7, 'Port', {
+                'station_type': 'OnFootSettlement',
+                'parent_body_id': 1,
+              }),
+              _station(8, 'Village', {
+                'station_type': 'CraterPort',
+                'parent_body_id': 2,
+              }),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        final mouse = await start(tester, 'Port');
+        await mouse.moveTo(tester.getCenter(find.text('Village')));
+        await tester.pumpAndSettle();
+        void noHover() {
+          expect(find.byKey(const ValueKey('orbit-body-hover')), findsNothing);
+          final icons = tester.widgetList<StationGlyph>(
+            find.descendant(
+              of: find.byType(InstallationsPanel),
+              matching: find.byType(StationGlyph),
+            ),
+          );
+          expect(icons.every((g) => g.tint == null), isTrue);
+        }
+
+        noHover();
+        for (final id in [0, 3, 4]) {
+          await mouse.moveTo(tester.getCenter(body(id)));
+          await tester.pumpAndSettle();
+          expect(previews, findsNothing);
+          noHover();
+        }
+        await mouse.moveTo(tester.getCenter(body(2)));
+        await tester.pumpAndSettle();
+        noHover();
+        for (final (id, color) in [(1, EdnaTheme.danger), (2, EdnaTheme.ok)]) {
+          final marker = find.byWidgetPredicate(
+            (w) => w is FacilityMarker && w.preview == color,
+          );
+          expect(
+            tester.getRect(body(id)).contains(tester.getCenter(marker)),
+            isTrue,
+          );
+        }
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(edits.single['facility'], {'parentId': 2});
+      },
+    );
+
+    testWidgets('construction sites retain their plan on drop', (tester) async {
+      final site = ConstructionDepot(
+        marketId: 55,
+        updated: DateTime.utc(2026),
+        station: 'Orbital Construction Site: Delta',
+        plan: const FacilityData(
+          type: 'Installation',
+          subtype: 'Relay',
+          layout: 'Enodia',
+        ),
+      );
+      final commands = ColonisationCommands.instance;
+      final previous = commands.remote;
+      addTearDown(() => commands.remote = previous);
+      final requests = <ColonisationRequestMessage>[];
+      commands.remote = (r) async => requests.add(r);
+      await tester.pumpWidget(
+        _panel(bodies: bodies, stations: [], sites: [site]),
+      );
+      await tester.pumpAndSettle();
+      final mouse = await start(tester, 'Delta');
+      await mouse.moveTo(tester.getCenter(body(1)));
+      await tester.pumpAndSettle();
+      expect(requests, isEmpty);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(edits, isEmpty);
+      expect(requests.single.op, ColonisationOp.edit);
+      expect(requests.single.params, {
+        'marketId': 55,
+        'parentId': 1,
+        'type': 'Installation',
+        'subtype': 'Relay',
+        'layout': 'Enodia',
+      });
+    });
+  });
+
+  testWidgets('choosing a receiver clears warnings for its entire tie only', (
+    tester,
+  ) async {
+    Future<void> showPorts({
+      int primary = 4,
+      int? receiver,
+      bool colonising = true,
+    }) async {
+      await tester.pumpWidget(
+        _panel(
+          manageColony: colonising,
+          stations: [
+            for (final (id, type) in [
+              (1, 'Orbis'),
+              (2, 'Dodec'),
+              (3, 'Ocellus'),
+              (4, 'Outpost'),
+              (5, 'CraterPort'),
+              (6, 'CraterPort'),
+            ])
+              _station(id, 'Port $id', {
+                'station_type': type,
+                'parent_body_id': 0,
+                if (id == primary) 'primary_port': 1,
+                if (type == 'Outpost') 'subtype': 'Commercial',
+                if (id == receiver) 'link_receiver': 1,
+              }),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final warning = find.byTooltip(
+      'Several ports have equal priority. Choose Edit on the first one built '
+      'and select Link receiver.',
+    );
+    await showPorts();
+    expect(warning, findsNWidgets(5));
+    expect(find.byIcon(Icons.warning_amber), findsNWidgets(5));
+    await showPorts(colonising: false);
+    expect(warning, findsNothing);
+    expect(find.byIcon(Icons.warning_amber), findsNothing);
+    await showPorts(receiver: 2);
+    expect(warning, findsNWidgets(2));
+    for (final id in [5, 6]) {
+      expect(
+        find.descendant(of: find.byKey(ValueKey(id)), matching: warning),
+        findsOneWidget,
+      );
+    }
+    await showPorts();
+    expect(warning, findsNWidgets(5));
+    // The primary port resolves the three orbital starports only.
+    await showPorts(primary: 1);
+    expect(warning, findsNWidgets(2));
+    await tester.tap(find.text('Port 2').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Link receiver'), findsNothing);
+    await tester.tap(find.text('Primary port'));
+    await tester.pumpAndSettle();
+    expect(find.text('Link receiver'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Port 1').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Link receiver'), findsNothing);
+    await tester.tap(find.text('Primary port').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Link receiver'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await showPorts(primary: 4);
+    expect(warning, findsNWidgets(5));
+  });
+
+  testWidgets('one triangle lists every warning also shown on touch', (
+    tester,
+  ) async {
+    const parent = 'Parent body unknown. Edit or drag on body.';
+    const subtype = 'Subtype unknown. Choose Edit to set it.';
+    const type = 'Station type unknown.';
+    const primary =
+        'No primary port selected. Mark the first port built as Primary port.';
+    const receiver =
+        'Several ports have equal priority. Choose Edit on the first one built '
+        'and select Link receiver.';
+    const completed =
+        'Construction complete. Dock at the new station or delete this site manually.';
+    await tester.pumpWidget(
+      _panel(
+        manageColony: true,
+        stations: [
+          _stations.first,
+          _station(2, 'Alpha', {
+            'station_type': 'Outpost',
+            'parent_body_id': 0,
+          }),
+          _station(3, 'Beta', {'station_type': 'Outpost', 'parent_body_id': 0}),
+          _station(4, 'Gamma', {
+            'station_type': 'SurfaceStation',
+            'parent_body_id': 0,
+          }),
+        ],
+        sites: [
+          ConstructionDepot(
+            marketId: 55,
+            updated: DateTime.utc(2026),
+            station: 'Orbital Construction Site: Delta',
+            complete: true,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = find.byType(InstallationsPanel);
+    final card = find.byKey(const ValueKey('orbit-body-details'));
+    for (final (name, warnings) in [
+      ('Tower', [parent, subtype]),
+      ('Alpha', [subtype, primary, receiver]),
+      ('Gamma', [type]),
+      ('Delta', [completed, parent, type]),
+    ]) {
+      final label = find.descendant(of: list, matching: find.text(name));
+      final row = find.ancestor(of: label, matching: find.byType(Row)).first;
+      expect(
+        find.descendant(of: row, matching: find.byIcon(Icons.warning_amber)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byTooltip(warnings.join('\n\n')),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      for (final message in warnings) {
+        expect(
+          find.descendant(of: card, matching: find.text(message)),
+          findsOneWidget,
+        );
+      }
+    }
+  });
+
+  testWidgets('only calculation inputs matter, layouts are optional', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _panel(
+        manageColony: true,
+        stations: [
+          _station(1, 'Alpha', {
+            'station_type': 'Dodec',
+            'parent_body_id': 0,
+            'primary_port': 1,
+          }),
+          _station(2, 'Beta', {
+            'station_type': 'SurfaceStation',
+            'planned_type': 'Installation',
+            'subtype': 'Relay',
+            'parent_body_id': 0,
+          }),
+        ],
+        sites: [
+          ConstructionDepot(
+            marketId: 55,
+            updated: DateTime.utc(2026),
+            station: 'Planetary Construction Site: Delta',
+            plan: const FacilityData(type: 'CraterPort', parentId: 1),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.warning_amber), findsNothing);
+  });
+
+  testWidgets('missing parents and completed sites show warning tips', (
+    tester,
+  ) async {
+    final active = ConstructionDepot(
+      marketId: 55,
+      updated: DateTime.utc(2026),
+      station: 'Orbital Construction Site: Delta',
+    );
+    final complete = ConstructionDepot(
+      marketId: 56,
+      updated: DateTime.utc(2026),
+      station: 'Orbital Construction Site: Vista',
+      complete: true,
+    );
+    await tester.pumpWidget(
+      _panel(stations: [_stations[0], _stations[2]], sites: [active, complete]),
+    );
+    await tester.pumpAndSettle();
+    final warnings = find.byIcon(Icons.warning_amber);
+    expect(warnings, findsNWidgets(2));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    for (final (label, hint) in [
+      ('Tower', 'Parent body unknown. Edit or drag on body.'),
+      ('Vista', 'delete this site manually'),
+    ]) {
+      final name = tester.getRect(find.text(label));
+      final icon = label == 'Tower' ? warnings.first : warnings.last;
+      final target = tester.getCenter(icon);
+      expect(target.dx, greaterThan(name.right));
+      expect(target.dy, name.center.dy);
+      await mouse.moveTo(target);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(hint), findsOneWidget);
+    }
+    await mouse.removePointer();
+    await tester.pumpWidget(
+      _panel(
+        stations: [
+          _station(1, 'Tower', {
+            'station_type': 'Installation',
+            'parent_body_id': 0,
+          }),
+          _stations[2],
+        ],
+        sites: [active],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(warnings, findsNothing);
+  });
+
+  testWidgets('orbital slots start with the link receiver, then follow size', (
+    tester,
+  ) async {
+    const planet = SystemBody(
+      id: 1,
+      name: 'Test A 1',
+      kind: BodyKind.planet,
+      parents: [BodyParent('Star', 0)],
+    );
+    final site = ConstructionDepot(
+      marketId: 6,
+      updated: DateTime.utc(2026),
+      station: 'Orbital Construction Site: Delta',
+      plan: const FacilityData(type: 'Coriolis', parentId: 1),
+    );
+    Future<void> check(int receiver, List<int> order, {int? primary}) async {
+      await tester.pumpWidget(
+        _panel(
+          manageColony: true,
+          bodies: const [_star, planet],
+          stations: [
+            for (final (id, name, type) in [
+              (1, 'Alpha', 'Installation'),
+              (2, 'Bravo', 'Outpost'),
+              (3, 'Charlie', 'AsteroidBase'),
+              (4, 'Echo', 'Orbis'),
+              (5, 'Zulu', 'Dodec'),
+            ])
+              _station(id, name, {
+                'station_type': type,
+                'parent_body_id': 1,
+                if (id == primary) 'primary_port': 1,
+                if (id == receiver) 'link_receiver': 1,
+              }),
+          ],
+          sites: [site],
+        ),
+      );
+      await tester.pumpAndSettle();
+      var previous = tester
+          .getCenter(find.byKey(const ValueKey('orbit-body-planet-1')))
+          .dy;
+      for (final id in order) {
+        final key = id == 6 ? 'orbit-site-6' : 'orbit-station-$id';
+        final y = tester.getCenter(find.byKey(ValueKey(key))).dy;
+        expect(y, greaterThan(previous), reason: key);
+        previous = y;
+      }
+    }
+
+    await check(5, [5, 4, 3, 6, 2, 1]);
+    await check(4, [4, 5, 3, 6, 2, 1]);
+    await check(4, [5, 4, 3, 6, 2, 1], primary: 5);
+    await check(4, [4, 5, 3, 6, 2, 1], primary: 2);
+  });
+
+  testWidgets(
+    'facilities occupy the first inner slots and open their details',
+    (tester) async {
+      const planet = SystemBody(
+        id: 1,
+        name: 'Test A 1',
+        kind: BodyKind.planet,
+        parents: [BodyParent('Star', 0)],
+      );
+      const moon = SystemBody(
+        id: 2,
+        name: 'Test A 1 a',
+        kind: BodyKind.planet,
+        parents: [BodyParent('Planet', 1), BodyParent('Star', 0)],
+      );
+      final site = ConstructionDepot(
+        marketId: 55,
+        updated: DateTime.utc(2026),
+        station: 'Orbital Construction Site: Relay One',
+        plan: const FacilityData(
+          type: 'Installation',
+          subtype: 'Relay',
+          layout: 'Enodia',
+          parentId: 1,
+        ),
+      );
+      await tester.pumpWidget(
+        _panel(
+          manageColony: true,
+          bodies: const [_star, planet, moon],
+          sites: [site],
+          stations: [_stations[2]],
+        ),
+      );
+      await tester.pumpAndSettle();
+      Finder item(String id) => find.byKey(ValueKey('orbit-$id'));
+      Offset center(String id) => tester.getCenter(item(id));
+      expect(
+        center('station-123456789').dx,
+        inExclusiveRange(center('body-star-0').dx, center('body-planet-1').dx),
+      );
+      expect(
+        center('site-55').dy,
+        inExclusiveRange(
+          center('body-planet-1').dy,
+          center('body-planet-2').dy,
+        ),
+      );
+      await tester.tap(item('site-55'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enodia'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Station type'), findsOneWidget);
+      expect(find.text('Primary port'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enterprise'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Station type'), findsNothing);
+      expect(find.text('Primary port'), findsOneWidget);
+      expect(find.text('Link receiver'), findsNothing);
+      final parent = tester
+          .widgetList<DropdownButtonFormField<String>>(
+            find.byType(DropdownButtonFormField<String>),
+          )
+          .last;
+      expect(parent.initialValue, '0');
+      expect(parent.onChanged, isNotNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'surface facilities and their planet highlight each other without selecting each other',
+    (tester) async {
+      const planet = SystemBody(
+        id: 1,
+        name: 'Test A 1',
+        kind: BodyKind.planet,
+        parents: [BodyParent('Star', 0)],
+        semiMajorAxisAu: 1,
+        orbitalPeriodDays: 200,
+        meanAnomaly: 20,
+      );
+      await tester.pumpWidget(
+        _panel(
+          bodies: const [_star, planet],
+          stations: [
+            _station(7, 'Port', {
+              'station_type': 'CraterPort',
+              'parent_body_id': 1,
+            }),
+            _station(8, 'Village', {
+              'station_type': 'OnFootSettlement',
+              'parent_body_id': 1,
+            }),
+            _station(9, 'Base', {
+              'station_type': 'Outpost',
+              'parent_body_id': 1,
+            }),
+            _station(10, 'Elsewhere', {
+              'station_type': 'CraterPort',
+              'parent_body_id': 2,
+            }),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      final body = find.byKey(const ValueKey('orbit-body-planet-1'));
+      final brackets = find.descendant(
+        of: body,
+        matching: find.byKey(const ValueKey('orbit-body-hover')),
+      );
+      Color bracketColor() =>
+          (tester.widget<CustomPaint>(brackets).painter! as BodyBrackets).color;
+      final list = find.byType(InstallationsPanel);
+      Finder row(int market) =>
+          find.descendant(of: list, matching: find.byKey(ValueKey(market)));
+      Iterable<int> lit() => tester
+          .widgetList<StationGlyph>(
+            find.descendant(of: list, matching: find.byType(StationGlyph)),
+          )
+          .where((glyph) => glyph.tint == Colors.white)
+          .map((glyph) => glyph.station!.marketId);
+      Future<void> pointAt(Finder? target) async {
+        await mouse.moveTo(
+          target == null ? Offset.zero : tester.getCenter(target),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await pointAt(row(7));
+      expect(bracketColor(), StationGlyph.normal);
+      expect(lit(), [7]);
+      await tester.tap(row(7));
+      await pointAt(null);
+      expect(bracketColor(), Colors.white);
+      expect(lit(), [7]);
+      await pointAt(row(8));
+      expect(bracketColor(), Colors.white);
+      await tester.tap(row(7));
+      await pointAt(null);
+      expect(brackets, findsNothing);
+      await pointAt(body);
+      expect(lit(), unorderedEquals([7, 8]));
+      await tester.tap(body);
+      await tester.pump(const Duration(milliseconds: 350));
+      await pointAt(null);
+      expect(bracketColor(), EdnaTheme.orange);
+      expect(lit(), unorderedEquals([7, 8]));
+      await tester.tap(row(8));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.blur_circular));
+      await tester.pumpAndSettle();
+      final canvas = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is OrreryScene,
+      );
+      final scene = tester.widget<CustomPaint>(canvas).painter! as OrreryScene;
+      expect(scene.surfaceHighlights, {1: Colors.white});
+      expect(scene.selected, isNull);
+      await mouse.removePointer();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'surface sites and ports share the landing arc, leaving the orbital lane clear',
+    (tester) async {
+      const planet = SystemBody(
+        id: 1,
+        name: 'Test A 1',
+        kind: BodyKind.planet,
+        parents: [BodyParent('Star', 0)],
+      );
+      final site = ConstructionDepot(
+        marketId: 7,
+        updated: DateTime.utc(2026),
+        station: 'Planetary Construction Site: Port',
+        plan: const FacilityData(parentId: 1),
+      );
+      final ports = [
+        for (final (id, type) in [
+          'CraterPort',
+          'OnFootSettlement',
+          'Hub',
+        ].indexed)
+          _station(id + 10, type, {'station_type': type, 'parent_body_id': 1}),
+      ];
+      final orbital = _station(9, 'Relay', {
+        'station_type': 'Installation',
+        'parent_body_id': 1,
+      });
+      for (final source in ['site', 'station', 'neither']) {
+        await tester.pumpWidget(
+          _panel(
+            bodies: const [_star, planet],
+            stations: [orbital, if (source == 'station') ...ports],
+            sites: [if (source == 'site') site],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(FacilityMarker), findsOneWidget);
+        expect(find.byKey(const ValueKey('orbit-station-9')), findsOneWidget);
+        final glyph = tester.widget<BodyGlyph>(
+          find.descendant(
+            of: find.byKey(const ValueKey('orbit-body-planet-1')),
+            matching: find.byType(BodyGlyph),
+          ),
+        );
+        expect(glyph.hasSurfaceFacilities, source != 'neither');
+        expect(glyph.landable, source != 'neither');
+        if (source == 'site') expect(find.text('Port'), findsOneWidget);
+        if (source == 'station') {
+          expect(find.text('CraterPort'), findsOneWidget);
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'a single layout is filled in and locked, even with one editable parent',
+    (tester) async {
+      final site = ConstructionDepot(
+        marketId: 7,
+        updated: DateTime.utc(2026),
+        station: 'Orbital Construction Site: Farm',
+        plan: const FacilityData(type: 'Installation', subtype: 'Space Farm'),
+      );
+      await tester.pumpWidget(
+        _panel(stations: [], sites: [site], manageColony: true),
+      );
+      await tester.tap(find.text('Farm'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      final dropdowns = tester
+          .widgetList<DropdownButtonFormField<String>>(
+            find.byType(DropdownButtonFormField<String>),
+          )
+          .toList();
+      expect(dropdowns, hasLength(4));
+      expect(dropdowns[1].onChanged, isNotNull);
+      expect(dropdowns[2].initialValue, 'Demeter');
+      expect(dropdowns[2].onChanged, isNull);
+      expect(dropdowns[3].onChanged, isNotNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a construction site opens its needs and closes when removed', (
+    tester,
+  ) async {
+    final site = ConstructionDepot(
+      marketId: 55,
+      updated: DateTime.utc(2026),
+      station: 'Planetary Construction Site: Test Port',
+      resources: const [
+        ConstructionResource(
+          symbol: 'water',
+          name: 'Water',
+          required: 90,
+          provided: 45,
+        ),
+      ],
+    );
+    await tester.pumpWidget(_panel(stations: [], sites: [site]));
+    await tester.tap(find.text('Test Port'));
+    await tester.pumpAndSettle();
+    expect(find.text('Water'), findsOneWidget);
+    expect(find.text('45'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove Test Port?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(_panel(stations: []));
+    await tester.pumpAndSettle();
+    expect(find.text('Water'), findsNothing);
+    expect(find.text('Test Port'), findsNothing);
+  });
+
   test('station metadata travels with the map without adding discoveries', () {
     final map = SystemMap(
       name: 'Test',
@@ -141,7 +1288,7 @@ void main() {
         IcarusIcons.planetaryPortLarge,
         IcarusIcons.planetaryPortLarge,
       ]);
-      expect(icons.every((icon) => icon.color == EdnaTheme.orange), isTrue);
+      expect(icons.every((icon) => icon.color == StationGlyph.normal), isTrue);
       expect(
         find.descendant(
           of: find.byType(StationGlyph).last,
@@ -347,6 +1494,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(positions.last.pixels, greaterThan(0));
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('facilities fade with the connectors as the Orrery opens', (
+    tester,
+  ) async {
+    final site = ConstructionDepot(
+      marketId: 55,
+      updated: DateTime.utc(2026),
+      plan: const FacilityData(type: 'Outpost', parentId: 0),
+    );
+    final outpost = _station(9, 'Base', {
+      'station_type': 'Outpost',
+      'parent_body_id': 0,
+    });
+    await tester.pumpWidget(_panel(stations: [outpost], sites: [site]));
+    await tester.pumpAndSettle();
+    final markers = find.byType(FacilityMarker);
+    expect(markers, findsNWidgets(2));
+    final frame = paints
+      ..rect(
+        rect: const Rect.fromLTRB(5.5, 5.5, 22.5, 22.5),
+        strokeWidth: 1,
+        color: FacilityMarker.lineColor,
+        style: PaintingStyle.stroke,
+      );
+    expect(find.byKey(const ValueKey('orbit-station-9')), frame);
+    expect(find.byKey(const ValueKey('orbit-site-55')), isNot(frame));
+    await tester.tap(find.byIcon(Icons.blur_circular));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(markers, findsNWidgets(2));
+    for (final marker in tester.elementList(markers)) {
+      final fade = marker.findAncestorWidgetOfExactType<Opacity>()!;
+      expect(fade.opacity, closeTo(.5, .05));
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(markers, findsNothing);
+    expect(find.text('Base'), findsOneWidget);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a full height list occupies its own column in both map modes', (

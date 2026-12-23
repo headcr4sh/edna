@@ -40,6 +40,7 @@ void main() {
       'Cruising',
       'Trading',
       'Exploration',
+      'Colonisation',
       'Mining',
       'Hunting',
       'Powerplay',

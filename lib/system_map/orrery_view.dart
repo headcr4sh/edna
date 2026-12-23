@@ -33,6 +33,7 @@ class OrreryView extends StatefulWidget {
     required this.map,
     this.markers = const BodyMarkers(),
     this.flightRoute = const [],
+    this.surfaceHighlights = const {},
     this.focusRequest,
     this.padding = defaultPadding,
     this.controlsPadding = EdgeInsets.zero,
@@ -51,6 +52,7 @@ class OrreryView extends StatefulWidget {
   final SystemMap map;
   final BodyMarkers markers;
   final List<SystemBody> flightRoute;
+  final Map<int, Color> surfaceHighlights;
 
   /// Start a flight during the morph or refocus the current Orrery.
   final OrreryFocus? focusRequest;
@@ -282,6 +284,7 @@ class _OrreryViewState extends State<OrreryView>
         _pointer,
         markers: widget.markers,
         flightRoute: widget.flightRoute,
+        surfaceHighlights: widget.surfaceHighlights,
         focused: _target,
         listHover: _model.match(
           BodyDetailsOverlay.hoverFromOthers(context, this),
@@ -406,25 +409,28 @@ class _OrreryViewState extends State<OrreryView>
       ),
       menuChildren: [
         for (final node in _model.bodies)
-          SizedBox(
-            height: rowHeight,
-            child: MenuItemButton(
-              onPressed: () {
-                if (_model.match(node.body) case final target?) {
-                  _focusOn(target);
-                }
-              },
-              leadingIcon: BodyGlyph(
-                kind: node.body.kind,
-                subType: node.body.subType,
-                rings: node.body.rings,
-                size: 27,
-              ),
-              child: Text(
-                node.body.name,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
+          Opacity(
+            opacity: node.body.edsmOnly ? edsmPreviewOpacity : 1,
+            child: SizedBox(
+              height: rowHeight,
+              child: MenuItemButton(
+                onPressed: () {
+                  if (_model.match(node.body) case final target?) {
+                    _focusOn(target);
+                  }
+                },
+                leadingIcon: BodyGlyph(
+                  kind: node.body.kind,
+                  subType: node.body.subType,
+                  rings: node.body.rings,
+                  size: 27,
+                ),
+                child: Text(
+                  node.body.name,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
           ),
