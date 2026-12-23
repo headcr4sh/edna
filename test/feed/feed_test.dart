@@ -437,6 +437,39 @@ void main() {
     );
   });
 
+  testWidgets('toasts use the page width even while only a spinner is shown', (
+    tester,
+  ) async {
+    final feed = ValueNotifier<List<FeedEntry>>(const []);
+    final tracker = FeedTracker();
+    Future<void> show(double width) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: width,
+            child: FeedToasts(
+              feed: feed,
+              now: () => DateTime.utc(2026, 12, 8, 12),
+              noToast: () => {},
+              child: const SizedBox.square(dimension: 32),
+            ),
+          ),
+        ),
+      ),
+    );
+    await show(500);
+    tracker.apply(ev('Screenshot'));
+    feed.value = tracker.entries;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(tester.getTopRight(find.byType(InkWell).first).dx, 492);
+    await show(32);
+    expect(tester.takeException(), isNull);
+    await show(500);
+    expect(find.text('Screenshot taken'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+  });
+
   testWidgets('toasts for news only, not for what was there', (tester) async {
     addTearDown(() => pageRequest.value = null);
     final now = DateTime.utc(2026, 12, 8, 12);

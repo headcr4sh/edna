@@ -149,38 +149,43 @@ class _FeedToastsState extends State<FeedToasts> {
   }
 
   @override
-  Widget build(final BuildContext context) => Stack(
+  Widget build(final BuildContext context) => LayoutBuilder(builder: _layout);
+
+  Widget _layout(BuildContext context, BoxConstraints bounds) => Stack(
     children: [
-      widget.child,
-      Positioned(
-        top: 8,
-        right: 8,
-        left: 8,
-        child: Align(
-          alignment: Alignment.topRight,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final e in _shown)
-                  _Toast(
-                    key: ValueKey('toast-${e.id}'),
-                    entry: e,
-                    onClose: () => _dismiss(e),
-                    onOpen: () {
-                      _dismiss(e);
-                      pageRequest.value = e.kind == 'screenshot'
-                          ? 'gallery'
-                          : 'feed';
-                    },
-                  ),
-              ],
+      // Anchor to the viewport even when the page is just a small loader.
+      Align(alignment: Alignment.topLeft, child: widget.child),
+      // Leave space for the icon, close button and text during a resize.
+      if (_shown.isNotEmpty && bounds.maxWidth >= 160)
+        Positioned(
+          top: 8,
+          right: 8,
+          left: 8,
+          child: Align(
+            alignment: Alignment.topRight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final e in _shown)
+                    _Toast(
+                      key: ValueKey('toast-${e.id}'),
+                      entry: e,
+                      onClose: () => _dismiss(e),
+                      onOpen: () {
+                        _dismiss(e);
+                        pageRequest.value = e.kind == 'screenshot'
+                            ? 'gallery'
+                            : 'feed';
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
     ],
   );
 }

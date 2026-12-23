@@ -22,7 +22,7 @@ import 'package:material_ui/material_ui.dart';
 const _junctionGap = 16.0;
 const _bracketLaneWidth = 8.0;
 const _bodyPadding = 6.0;
-const _glyphScale = 1.5;
+const _diagramUnit = 20.0;
 const _bodyLabelStyle = TextStyle(
   fontFamily: EdnaTheme.bodyFontFamily,
   fontSize: EdnaTheme.fontSmall,
@@ -617,7 +617,7 @@ class _DiagramGrid extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    var step = 48 * pose.scale;
+    var step = _diagramUnit * pose.scale;
     while (step < 20) {
       step *= 5;
     }
@@ -976,7 +976,7 @@ class _OrbitLayout {
   _OrbitTile _tile(final BodyNode node, final int depth) =>
       tiles.putIfAbsent(node, () {
         final label = _labelFor(node, system);
-        final size = _glyphSize(node.body, moon: depth > 0) * _glyphScale;
+        final size = _glyphSize(node, moon: depth > 0);
         final hasSurfaceFacilities =
             node.body.kind == BodyKind.planet &&
             surfaceBodies.contains(node.body.id);
@@ -1533,21 +1533,23 @@ class _OrbitBody extends StatelessWidget {
   }
 }
 
-// The radius ranges of stars and planets use separate logarithmic scales
-// so very small bodies and very large ones are both legible.
-double _glyphSize(final SystemBody body, {required final bool moon}) {
-  if (body.kind == BodyKind.star) {
-    final radius = body.solarRadii;
-    return radius != null && radius.isFinite && radius > 0
-        ? (54 + 10 * math.log(radius) / math.ln10).clamp(26.0, 64.0)
-        : 52;
-  }
-  final radius = body.radiusKm;
+// Approximate visible disc radii in map grid units, measured in Sol,
+// Alpha Centauri, HD 31798 and Wredguia WQ-D d12-14. Numbered stars
+// follow the planet scale but still draw a stellar glyph.
+double _glyphSize(BodyNode node, {required bool moon}) {
+  final body = node.body;
+  final stellar = node.orbitKind == BodyKind.star;
+  final radius = stellar ? body.solarRadii : body.physicalRadiusKm;
   if (radius != null && radius.isFinite && radius > 0) {
-    return (18 + 14 * math.log(radius / 1500) / math.ln10).clamp(14.0, 52.0);
+    final units = stellar
+        ? 1 + 6 * (radius / (radius + 1.5))
+        : math.min(7.0, .16 + radius / 52000);
+    return units * _diagramUnit / BodyGlyph.discRadius(body.kind, 1);
   }
-  if (body.subType?.toLowerCase().contains('giant') == true) return 42;
-  return moon ? 22 : 30;
+  // Keep the existing placeholder sizes when the radius is unknown.
+  if (body.kind == BodyKind.star) return 78;
+  if (body.subType?.toLowerCase().contains('giant') == true) return 63;
+  return moon ? 33 : 45;
 }
 
 String _labelFor(final BodyNode node, final String system) {

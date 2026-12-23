@@ -1513,6 +1513,73 @@ void main() {
     });
   });
 
+  testWidgets('diagram scales visible discs by orbit and physical radius', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SystemOrbits(
+            system: 'Example',
+            bodies: const [
+              SystemBody(
+                id: 0,
+                name: 'Example A',
+                kind: BodyKind.star,
+                solarRadii: 1,
+              ),
+              SystemBody(
+                id: 1,
+                name: 'Example B',
+                kind: BodyKind.star,
+                solarRadii: 148,
+              ),
+              SystemBody(
+                id: 2,
+                name: 'Example C',
+                kind: BodyKind.star,
+                solarRadii: .000015,
+              ),
+              SystemBody(
+                id: 3,
+                name: 'Example A 1',
+                kind: BodyKind.planet,
+                radiusKm: 6378,
+                parents: [BodyParent('Star', 0)],
+              ),
+              SystemBody(
+                id: 4,
+                name: 'Example A 1 a',
+                kind: BodyKind.planet,
+                radiusKm: 1738,
+                parents: [BodyParent('Planet', 3)],
+              ),
+              SystemBody(
+                id: 5,
+                name: 'Example A 2',
+                kind: BodyKind.star,
+                solarRadii: 46334 / 695700,
+                parents: [BodyParent('Star', 0)],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    double radius(BodyKind kind, int id) {
+      final tile = find.byKey(ValueKey('orbit-body-${kind.name}-$id'));
+      final glyph = find.descendant(of: tile, matching: find.byType(BodyGlyph));
+      return BodyGlyph.discRadius(kind, tester.getSize(glyph).width);
+    }
+
+    final unit = radius(BodyKind.star, 0) / 3.4;
+    expect(radius(BodyKind.star, 1) / unit, closeTo(6.94, .01));
+    expect(radius(BodyKind.star, 2) / unit, closeTo(1, .001));
+    expect(radius(BodyKind.planet, 3) / unit, closeTo(.283, .001));
+    expect(radius(BodyKind.planet, 4) / unit, closeTo(.193, .001));
+    expect(radius(BodyKind.star, 5) / unit, closeTo(1.051, .001));
+  });
+
   testWidgets('the arrival star glows beyond the edge of the diagram', (
     tester,
   ) async {
