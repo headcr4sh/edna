@@ -120,9 +120,11 @@ final class OrreryScene extends CustomPainter {
     this.orbitOpacity = 1,
     this.flyingToBody = false,
   }) : super(
-         repaint: surfaceClock == null
-             ? bodyProgram
-             : Listenable.merge([bodyProgram, surfaceClock]),
+         repaint: Listenable.merge([
+           bodyProgram,
+           terminatorProgram,
+           surfaceClock,
+         ]),
        ) {
     final viewport = Offset.zero & view.size;
     final minimum = <OrreryNode, double>{};

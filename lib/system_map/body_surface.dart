@@ -4,15 +4,15 @@ import 'dart:ui' as ui;
 import 'package:edna/system_map/system_body.dart';
 import 'package:flutter/foundation.dart';
 
-// A single runtime effect for the diagram and Orrery. Load on first use and
-// repaint both views when ready, keeping the gradient fallback on failure.
-final bodyProgram = _loadProgram();
+// Load on first use and repaint when ready.
+final bodyProgram = _loadProgram('assets/body.frag');
+final terminatorProgram = _loadProgram('assets/terminator.frag');
 
-ValueNotifier<ui.FragmentProgram?> _loadProgram() {
+ValueNotifier<ui.FragmentProgram?> _loadProgram(String asset) {
   final program = ValueNotifier<ui.FragmentProgram?>(null);
-  ui.FragmentProgram.fromAsset('assets/body.frag').then<void>(
+  ui.FragmentProgram.fromAsset(asset).then<void>(
     (value) => program.value = value,
-    onError: (Object error) => debugPrint('Loading body shader: $error'),
+    onError: (Object error) => debugPrint('Loading $asset: $error'),
   );
   return program;
 }

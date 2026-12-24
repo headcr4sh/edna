@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:edna/galaxy_map/view/camera.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_light.dart';
@@ -251,6 +252,11 @@ void main() {
   testWidgets('each off-screen sun lights its own hemisphere and ring sector', (
     tester,
   ) async {
+    await tester.runAsync(() async {
+      terminatorProgram.value = await FragmentProgram.fromAsset(
+        'assets/terminator.frag',
+      );
+    });
     const east = (x: 1000000.0, y: 0.0, z: 0.0);
     const south = (x: 0.0, y: 0.0, z: 1000000.0);
     Future<_Pixel Function(OrbitPoint)> litBy(List<OrbitPoint> stars) =>

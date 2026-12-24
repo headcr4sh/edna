@@ -129,6 +129,41 @@ void main() {
     expect(texture('Water', 1884, 36256), SurfaceKind.lava);
   });
 
+  testWidgets('the terminator fades continuously across the horizon', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      terminatorProgram.value = await ui.FragmentProgram.fromAsset(
+        'assets/terminator.frag',
+      );
+      final camera = OrbitCamera(
+        galacticBounds: false,
+        pose: (focus: orbitOrigin, azimuth: 0, elevation: 0, distance: 100000),
+      );
+      final light = OrreryLight.at(
+        const SystemBody(id: 1, name: 'Planet', kind: BodyKind.planet),
+        orbitOrigin,
+        [(x: 1000000.0, y: 0.0, z: 0.0)],
+        camera.view(const ui.Size(512, 512)),
+        1,
+      )!;
+      final recorder = ui.PictureRecorder();
+      light.paintSurface(ui.Canvas(recorder), const ui.Offset(256, 256), 250);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(512, 512);
+      final pixels = (await image.toByteData())!;
+      int alpha(int x) => pixels.getUint8((256 * 512 + x) * 4 + 3);
+      expect(alpha(220), closeTo(179, 1));
+      expect(alpha(292), 0);
+      for (var x = 221; x <= 292; x++) {
+        expect(alpha(x - 1) - alpha(x), inInclusiveRange(0, 7));
+      }
+      image.dispose();
+      picture.dispose();
+      camera.dispose();
+    });
+  });
+
   testWidgets('Orrery night darkens even dark crust and keeps lava luminous', (
     tester,
   ) async {
@@ -150,6 +185,9 @@ void main() {
         pose: (focus: orbitOrigin, azimuth: 0, elevation: 0, distance: 100000),
       );
       final view = camera.view(const ui.Size(128, 128));
+      terminatorProgram.value = await ui.FragmentProgram.fromAsset(
+        'assets/terminator.frag',
+      );
       final night = OrreryLight.at(
         body,
         orbitOrigin,

@@ -63,6 +63,7 @@ flutter:
   uses-material-design: true
   shaders:
   - assets/body.frag
+  - assets/terminator.frag
   - path: assets/overlay/visor.frag
     platforms: [linux, windows]
   fonts:

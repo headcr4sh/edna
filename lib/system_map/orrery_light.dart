@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:edna/galaxy_map/view/camera.dart';
 import 'package:edna/system_map/body_glyph.dart';
+import 'package:edna/system_map/body_surface.dart';
 import 'package:edna/system_map/kepler_orbit.dart';
 import 'package:edna/system_map/orrery_disc.dart';
 import 'package:edna/system_map/orrery_model.dart';
@@ -53,8 +54,10 @@ final class OrreryLight {
 
   // Each missing sun dims the surface by its share. Black preserves 30% of
   // the original colour at full night without brightening dark materials.
+  double get _darkness => .7 * fade / sources.length;
+
   Paint shadowPaint() => Paint()
-    ..color = Color.fromRGBO(0, 0, 0, .7 * fade / sources.length)
+    ..color = Color.fromRGBO(0, 0, 0, _darkness)
     ..blendMode = sources.length > 1 ? BlendMode.plus : BlendMode.srcOver;
 
   void paintSurface(Canvas canvas, Offset center, double r) {
@@ -63,73 +66,35 @@ final class OrreryLight {
     if (!distance.isFinite || distance <= radius) return;
     final towardEye = eye * (1 / distance);
     final ratio = (radius / distance).clamp(0.0, 1.0);
-    final limb = math.sqrt(1 - ratio * ratio);
+    final shader = terminatorProgram.value?.fragmentShader();
+    if (shader == null) return;
     final (:right, :down) = discAxes(view, towardEye);
-    final pen = shadowPaint();
-    final softness = r < 12 ? 0.0 : math.min(7.0, r * .035);
-    final accumulate = sources.length > 1 || softness > 0;
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.clipPath(BodyGlyph.discPath(Offset.zero, r));
-    if (accumulate) {
-      // Use the intersection of the viewport and the disc clip. A mask blur
-      // would first rasterize the entire projected night side, even off screen.
+    shader
+      ..setFloat(0, center.dx)
+      ..setFloat(1, center.dy)
+      ..setFloat(2, r)
+      ..setFloat(3, ratio)
+      ..setFloat(4, _darkness);
+    final disc = BodyGlyph.discPath(center, r);
+    final pen = Paint()..shader = shader;
+    if (sources.length > 1) {
+      // Accumulate each star's share of darkness before compositing once.
+      canvas.save();
+      canvas.clipRect(Rect.fromCircle(center: center, radius: r));
       canvas.saveLayer(null, Paint());
       pen.blendMode = BlendMode.plus;
     }
-    final shade = pen.color;
     for (final sun in sources) {
-      final phase = sun.dot(towardEye);
-      if (phase >= limb) continue;
-      if (phase <= -limb) {
-        canvas.drawColor(shade, pen.blendMode);
-        continue;
-      }
-      canvas.save();
-      canvas.rotate(math.atan2(sun.dot(down), sun.dot(right)));
-      final night = _night(r, phase, ratio, limb);
-      if (softness == 0) {
-        canvas.drawPath(night, pen);
-      } else {
-        // Feather the terminator with weighted samples of the same path.
-        // Their combined contribution is exactly one sun's share of night.
-        canvas.translate(-2 * softness, 0);
-        for (final weight in const [.06, .24, .4, .24, .06]) {
-          pen.color = shade.withValues(alpha: shade.a * weight);
-          canvas.drawPath(night, pen);
-          canvas.translate(softness, 0);
-        }
-      }
+      shader
+        ..setFloat(5, sun.dot(right))
+        ..setFloat(6, sun.dot(down))
+        ..setFloat(7, sun.dot(towardEye));
+      canvas.drawPath(disc, pen);
+    }
+    if (sources.length > 1) {
+      canvas.restore();
       canvas.restore();
     }
-    if (accumulate) canvas.restore();
-    canvas.restore();
-  }
-
-  // The terminator is the great circle perpendicular to the light. Project
-  // its visible arc as two rational quadratics. At close zoom the visible
-  // surface ends at the tangent to the sphere, short of a full hemisphere.
-  static Path _night(double r, double phase, double ratio, double limb) {
-    final sine = math.sqrt(1 - phase * phase);
-    final half = math.acos((ratio / sine).clamp(0.0, 1.0)) / 2;
-    final depth = 1 - ratio * sine;
-    final weight = math.cos(half) * math.sqrt(depth) / limb;
-    final mid = -phase * limb * r / depth;
-    final control = math.tan(half) * limb * r / depth;
-    final angle = math.acos((-phase * ratio / (sine * limb)).clamp(-1.0, 1.0));
-    final end = Offset.fromDirection(angle, r);
-    // Extend the dark limb past the clip so the soft edge is confined to
-    // the terminator, without adding a bright rim to the back of the planet.
-    return Path()
-      ..moveTo(end.dx, -end.dy)
-      ..conicTo(mid, -control, mid, 0, weight)
-      ..conicTo(mid, control, end.dx, end.dy, weight)
-      ..arcTo(
-        Rect.fromCircle(center: Offset.zero, radius: r * 1.15),
-        angle,
-        2 * (math.pi - angle),
-        false,
-      )
-      ..close();
+    shader.dispose();
   }
 }
