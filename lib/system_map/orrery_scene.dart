@@ -57,7 +57,7 @@ typedef DiagramBody = ({
   double radius,
   Size brackets,
   double scale,
-  double labelTop,
+  Offset labelOffset,
   String label,
   TextStyle labelStyle,
   bool dimmed,
@@ -1050,7 +1050,16 @@ final class OrreryScene extends CustomPainter {
         disc.center.dy - size.height / 2,
       );
       canvas.scale(scale);
-      BodyBrackets(bracketColor).paint(canvas, size / scale);
+      BodyBrackets(
+        bracketColor,
+        stroke:
+            lerpDouble(
+              BodyBrackets.diagramStroke,
+              BodyBrackets.strokeWidth(size.shortestSide),
+              progress,
+            )! /
+            scale,
+      ).paint(canvas, size / scale);
       canvas.restore();
     }
   }
@@ -1093,7 +1102,7 @@ final class OrreryScene extends CustomPainter {
         origin?.labelStyle ??
         const TextStyle(
           fontFamily: EdnaTheme.fontFamily,
-          fontSize: EdnaTheme.fontSmall,
+          fontSize: EdnaTheme.fontBody,
           fontWeight: FontWeight.w500,
           shadows: [Shadow(blurRadius: 4, color: Colors.black)],
         );
@@ -1106,11 +1115,7 @@ final class OrreryScene extends CustomPainter {
       color = Color.lerp(color, Colors.black, .4)!;
     }
     final textStyle = style.copyWith(
-      fontSize: lerpDouble(
-        style.fontSize,
-        active ? EdnaTheme.fontBody : EdnaTheme.fontSmall,
-        progress,
-      ),
+      fontSize: EdnaTheme.fontBody,
       fontWeight: active ? FontWeight.bold : null,
       color: color.withValues(alpha: color.a * opacity),
     );
@@ -1129,18 +1134,33 @@ final class OrreryScene extends CustomPainter {
     return text;
   }
 
-  // Keep the text clear of the moving disc along a quarter ellipse.
-  Offset _labelPosition(OrreryDisc disc, DiagramBody? origin, Size text) {
-    final right = disc.extentX + math.min(7, disc.extentX * .52) + 7;
+  // Keep the text clear of the moving disc from any diagram side.
+  Offset _labelPosition(
+    OrreryDisc disc,
+    DiagramBody? origin,
+    Size text,
+    bool atmosphere,
+  ) {
+    final right =
+        disc.extentX + (atmosphere ? math.min(7.0, disc.radius * .43) : 0) + 7;
     if (origin == null || progress == 1) {
       return disc.center.translate(right, -text.height / 2);
     }
-    final angle = progress * math.pi / 2;
-    final bottom = disc.radius + origin.labelTop - origin.radius;
-    return disc.center.translate(
-      (right + text.width / 2) * math.sin(angle) - text.width / 2,
-      (bottom + text.height / 2) * math.cos(angle) - text.height / 2,
-    );
+    final start = origin.labelOffset;
+    final finish = right + text.width / 2;
+    if (start.dx == 0) {
+      final angle = progress * math.pi / 2;
+      return disc.center.translate(
+            finish * progress,
+            start.dy * math.cos(angle),
+          ) -
+          text.center(Offset.zero);
+    }
+    final angle = math.atan2(start.dy, start.dx) * (1 - progress);
+    final extent = lerpDouble(start.distance, finish, progress)!;
+    return disc.center +
+        Offset.fromDirection(angle, extent) -
+        text.center(Offset.zero);
   }
 
   void _labels(Canvas canvas, Size size) {
@@ -1163,7 +1183,7 @@ final class OrreryScene extends CustomPainter {
         (depth: s.depth, disc: s.disc, bounds: s.disc.visibleBounds(size)),
     ];
     final silhouettes = <OrreryDisc, Path>{};
-    final labels = <({TextPainter text, Rect box, Path? clip})>[];
+    final labels = <({TextPainter text, Rect box, Path? clip, double scale})>[];
     for (final (:node, :start, :disc, :depth) in captions) {
       final active = _active(node);
       final opacity = disc == null
@@ -1172,10 +1192,17 @@ final class OrreryScene extends CustomPainter {
           ? 1 - progress
           : 1.0;
       var text = _text(node, active, opacity);
+      final scale = disc == null ? 1.0 : BodyGlyph.labelScale(2 * disc.radius);
+      final labelSize = text.size * scale;
       final topLeft = disc == null
           ? start.translate(0, -text.height / 2)
-          : _labelPosition(disc, diagram[node.body], text.size);
-      final box = topLeft & text.size;
+          : _labelPosition(
+              disc,
+              diagram[node.body],
+              labelSize,
+              node.body.hasSurfaceAtmosphere,
+            );
+      final box = topLeft & labelSize;
       if (!(Offset.zero & size).overlaps(box)) {
         if (renderer == null) text.dispose();
         continue;
@@ -1217,14 +1244,23 @@ final class OrreryScene extends CustomPainter {
           );
         }
       }
-      labels.add((text: text, box: box, clip: clip));
+      labels.add((text: text, box: box, clip: clip, scale: scale));
     }
     for (final label in labels.reversed) {
       if (label.clip case final clip?) {
         canvas.save();
         canvas.clipPath(clip);
       }
-      label.text.paint(canvas, label.box.topLeft);
+      // Reuse the same paragraph as the camera moves.
+      if (label.scale < 1) {
+        canvas.save();
+        canvas.translate(label.box.left, label.box.top);
+        canvas.scale(label.scale);
+        label.text.paint(canvas, Offset.zero);
+        canvas.restore();
+      } else {
+        label.text.paint(canvas, label.box.topLeft);
+      }
       if (label.clip != null) canvas.restore();
       if (renderer == null) label.text.dispose();
     }

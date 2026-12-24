@@ -331,7 +331,7 @@ void main() {
             radius: 10,
             brackets: const Size.square(28),
             scale: 1,
-            labelTop: 16,
+            labelOffset: const Offset(0, 16),
             label: body.name,
             labelStyle: const TextStyle(),
             dimmed: true,
@@ -370,7 +370,7 @@ void main() {
       radius: 20.0,
       brackets: Size(80, 56),
       scale: 2.0,
-      labelTop: 32.0,
+      labelOffset: Offset(0, 32),
       label: '1',
       labelStyle: TextStyle(fontSize: 20),
       dimmed: false,
@@ -392,12 +392,13 @@ void main() {
       final pen = brackets.positionalArguments.last as Paint;
       expect(path.computeMetrics().length, 4);
       expect(pen.color.toARGB32(), EdnaTheme.orange.toARGB32());
-      final move = calls.lastWhere((c) => c.memberName == #translate);
+      final beforeBrackets = calls.takeWhile((call) => call != brackets);
+      final move = beforeBrackets.lastWhere((c) => c.memberName == #translate);
       final offset = Offset(
         move.positionalArguments[0] as double,
         move.positionalArguments[1] as double,
       );
-      final zoom = calls.lastWhere((c) => c.memberName == #scale);
+      final zoom = beforeBrackets.lastWhere((c) => c.memberName == #scale);
       final scale = zoom.positionalArguments.first as double;
       final bounds = path.getBounds().inflate(pen.strokeWidth / 2);
       final center = offset + bounds.center * scale;
@@ -526,6 +527,41 @@ void main() {
     },
   );
 
+  testWidgets('orrery labels shrink continuously below the normal font size', (
+    _,
+  ) async {
+    final node = OrreryModel(
+      const SystemMap(name: 'Test', bodies: [_planet]),
+    ).primary!;
+    for (final diameter in [13.9, 14.1]) {
+      final focal = _size.height * _view(30000).focalLength / 2;
+      final view = _view(
+        6000 * math.sqrt(1 + math.pow(2 * focal / diameter, 2)),
+      );
+      final canvas = TestRecordingCanvas();
+      OrreryScene(
+        view,
+        'Test',
+        {node: orbitOrigin},
+        null,
+        null,
+      ).paint(canvas, _size);
+      final calls = canvas.invocations.map((call) => call.invocation);
+      expect(
+        calls.where((call) => call.memberName == #drawParagraph),
+        hasLength(1),
+      );
+      final scales = calls.where((call) => call.memberName == #scale);
+      if (diameter < EdnaTheme.fontBody) {
+        expect(
+          scales.last.positionalArguments.first,
+          closeTo(diameter / EdnaTheme.fontBody, .0001),
+        );
+      }
+      expect(canvas.getSaveCount(), 0);
+    }
+  });
+
   testWidgets('a nearer planet hides all or part of a selected label', (
     _,
   ) async {
@@ -533,7 +569,7 @@ void main() {
       id: 2,
       name: 'Test Moon',
       kind: BodyKind.planet,
-      radiusKm: 100,
+      radiusKm: 900,
     );
     final model = OrreryModel(
       const SystemMap(name: 'Test', bodies: [_planet, moon]),
@@ -558,7 +594,7 @@ void main() {
 
     final hidden = paint(-6000);
     expect(hidden.where((c) => c.memberName == #drawParagraph), hasLength(1));
-    final partial = paint(10000);
+    final partial = paint(9000);
     expect(partial.where((c) => c.memberName == #drawParagraph), hasLength(2));
     final mask =
         partial
@@ -584,8 +620,8 @@ void main() {
     );
     final front = model.match(_planet)!;
     final back = model.match(other)!;
-    final view = _view(1e8);
-    const behind = (x: 400000.0, y: 0.0, z: 1e6);
+    final view = _view(300000);
+    const behind = (x: 1200.0, y: 0.0, z: 3000.0);
     List<Offset> labels(bool overlap) {
       final canvas = TestRecordingCanvas();
       OrreryScene(

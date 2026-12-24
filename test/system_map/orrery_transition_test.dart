@@ -21,6 +21,7 @@ import 'package:flutter/gestures.dart'
         kBackMouseButton,
         kForwardMouseButton;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -742,8 +743,7 @@ void main() {
       offsetMoreOrLessEquals(origin),
     );
     expect(_scene(tester).diagram[_star]!.radius, closeTo(radius, .001));
-    final scale = _scene(tester).diagram[_star]!.scale;
-    final padding = BodyBrackets.paddingFor(2 * radius / scale) * scale;
+    const padding = BodyBrackets.diagramStroke;
     expect(
       _scene(tester).diagram[_star]!.brackets.width,
       closeTo(2 * (radius + padding), .001),
@@ -1104,10 +1104,82 @@ void main() {
     }
   });
 
+  testWidgets('side labels clear the previous moon column at every zoom', (
+    tester,
+  ) async {
+    const name = 'Long named moon';
+    final bodies = [
+      _star,
+      _planet(1),
+      _planet(2),
+      for (final (id, parent, label) in [
+        (3, 1, 'Inner'),
+        (4, 2, name),
+        (5, 2, 'Outer'),
+      ])
+        SystemBody(
+          id: id,
+          name: label,
+          kind: BodyKind.planet,
+          parents: [BodyParent('Planet', parent), const BodyParent('Star', 0)],
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SystemBodiesPanel(
+          map: SystemMap(name: 'Test', bodies: bodies),
+        ),
+      ),
+    );
+    final label = find.text(name);
+    final moon = _glyph('planet-4');
+    final anchor = tester.getCenter(moon);
+    final width = _screenWidth(tester, label);
+    final diameter = _screenWidth(tester, moon);
+    final diagram = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.child is Stack,
+    );
+    void check() {
+      final canvas = TestRecordingCanvas();
+      final size = tester.getSize(diagram);
+      tester.widget<CustomPaint>(diagram).painter!.paint(canvas, size);
+      final path = canvas.invocations.singleWhere(
+        (call) => call.invocation.memberName == #drawPath,
+      );
+      final paint = path.invocation.positionalArguments.last as Paint;
+      final scale = _screenWidth(tester, diagram) / size.width;
+      expect(paint.strokeWidth * scale, closeTo(OrreryScene.orbitWidth, .001));
+      expect(_screenWidth(tester, label), closeTo(width, .01));
+      expect(tester.getCenter(moon), offsetMoreOrLessEquals(anchor));
+      expect(
+        tester.getTopLeft(label).dx,
+        greaterThan(tester.getTopRight(_glyph('planet-3')).dx),
+      );
+      final edge =
+          anchor.dx -
+          BodyGlyph.discRadius(BodyKind.planet, _screenWidth(tester, moon));
+      expect(
+        edge - tester.getTopRight(label).dx,
+        closeTo(3 * BodyBrackets.diagramStroke, .01),
+      );
+    }
+
+    check();
+    await _wheel(tester, anchor);
+    expect(_screenWidth(tester, moon), greaterThan(diameter));
+    check();
+  });
+
   testWidgets('fit a long row, zoom around the cursor, reverse and reset', (
     tester,
   ) async {
     const padding = EdgeInsets.fromLTRB(12, 88, 12, 26);
+    // Measure the real labels, since the square test glyphs cannot fit.
+    await tester.runAsync(
+      () => (FontLoader(
+        EdnaTheme.bodyFontFamily,
+      )..addFont(rootBundle.load('assets/fonts/Sintony-Regular.ttf'))).load(),
+    );
     final bodies = [_star, for (var i = 1; i <= 25; i++) _planet(i)];
     await tester.pumpWidget(
       MaterialApp(
@@ -1122,7 +1194,7 @@ void main() {
     final end = tester.getCenter(last);
     expect(start.dx, greaterThan(padding.left));
     expect(end.dx, lessThan(800 - padding.right));
-    expect(end.dx - start.dx, greaterThan(660));
+    expect(end.dx - start.dx, greaterThan(650));
     expect(
       end.dy,
       lessThan(tester.getTopLeft(find.byTooltip('Fit system')).dy),
@@ -1212,7 +1284,7 @@ void main() {
     await tester.pumpAndSettle();
     final map = diagram();
     expect(600 - map.padding.vertical, closeTo(600 * .2, .01));
-    // At this height the star and its label no longer fit at 2x.
+    // The fixed-size label and star fit together at the maximum zoom.
     final radius = BodyGlyph.discRadius(
       BodyKind.star,
       _screenWidth(tester, star),
@@ -1221,11 +1293,11 @@ void main() {
       of: find.byKey(const ValueKey('orbit-body-star-0')),
       matching: find.byType(Text),
     );
-    expect(center().dy - radius, closeTo(map.padding.top, .01));
-    expect(
-      tester.getBottomLeft(label).dy,
-      closeTo(600 - map.padding.bottom, .01),
-    );
+    final topGap = center().dy - radius - map.padding.top;
+    final bottomGap = 600 - map.padding.bottom - tester.getBottomLeft(label).dy;
+    expect(topGap, greaterThanOrEqualTo(-.01));
+    expect(topGap, closeTo(bottomGap, .01));
+    expect(_screenWidth(tester, star), 2 * tester.getSize(star).width);
 
     await show(0, left: 90, right: 40);
     await tester.pumpAndSettle();

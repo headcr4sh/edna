@@ -7,6 +7,7 @@ import 'package:edna/theme/edna_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _landingGap = 1.0;
+const _facilityBars = [(-.55, .28), (-.4, .45), (-.25, .21)];
 // Keep the tapered arc and the three port marks distinct on small moons.
 double _landingStroke(double inner) => math.min(2.0, inner * .095);
 const _landingStart = 115 * math.pi / 180;
@@ -17,7 +18,10 @@ const _ringAspect = .36;
 
 /// Corner strokes shared by the diagram and the projected Orrery disc.
 class BodyBrackets extends CustomPainter {
-  const BodyBrackets(this.color);
+  const BodyBrackets(this.color, {this.stroke});
+
+  static const diagramStroke = 1.8;
+  final double? stroke;
 
   final Color color;
 
@@ -35,7 +39,7 @@ class BodyBrackets extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = strokeWidth(size.shortestSide);
+    final stroke = this.stroke ?? strokeWidth(size.shortestSide);
     final bounds = (Offset.zero & size).deflate(stroke / 2);
     final arm = size.shortestSide * .18;
     final path = Path();
@@ -57,11 +61,16 @@ class BodyBrackets extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(BodyBrackets oldDelegate) => color != oldDelegate.color;
+  bool shouldRepaint(BodyBrackets oldDelegate) =>
+      color != oldDelegate.color || stroke != oldDelegate.stroke;
 }
 
 /// A body's schematic glyph, with a blue halo and landing arc where applicable.
 class BodyGlyph extends StatelessWidget {
+  /// Scale a normal label so its font size never exceeds the disc diameter.
+  static double labelScale(double diameter) =>
+      math.min(1.0, diameter / EdnaTheme.fontBody);
+
   const BodyGlyph({
     required this.kind,
     this.body,
@@ -236,26 +245,32 @@ class BodyGlyph extends StatelessWidget {
       ..close();
   }
 
-  static double _atmosphereRadius(final double size) =>
-      discRadius(BodyKind.planet, size) * atmosphereScale;
+  static double _limb(double disc, bool hasAtmosphere) =>
+      hasAtmosphere ? disc * atmosphereScale : disc;
 
-  /// Planet frames and labels always use the atmosphere radius, even on
-  /// airless worlds. Only the layout needs the actual outline and landing arc.
-  static ({double outline, double frame}) diagramRadii(
-    final BodyKind kind,
-    final double size, {
-    required final bool hasAtmosphere,
-    required final bool landable,
+  /// Frame the whole landing arc. Only labels above a world need the extra
+  /// height of the settlement bars, which sit between the two corners.
+  static ({double outline, double top}) diagramRadii(
+    BodyKind kind,
+    double size, {
+    required bool hasAtmosphere,
+    required bool landable,
+    required bool hasSurfaceFacilities,
   }) {
     final disc = discRadius(kind, size);
-    if (kind != BodyKind.planet) return (outline: disc, frame: disc);
-    final frame = _atmosphereRadius(size);
-    final outline = landable
-        ? frame + _landingGap + _landingStroke(frame + _landingGap)
-        : hasAtmosphere
-        ? frame
-        : disc;
-    return (outline: outline, frame: frame);
+    if (kind != BodyKind.planet) return (outline: disc, top: disc);
+    final limb = _limb(disc, hasAtmosphere);
+    if (!landable && !hasSurfaceFacilities) return (outline: limb, top: limb);
+    final inner = limb + _landingGap;
+    final stroke = _landingStroke(inner);
+    final outline = inner + stroke;
+    var top = outline;
+    if (hasSurfaceFacilities) {
+      for (final (x, height) in _facilityBars) {
+        top = math.max(top, (math.sqrt(1 - x * x) + height) * inner + stroke);
+      }
+    }
+    return (outline: outline, top: top);
   }
 
   @override
@@ -371,9 +386,9 @@ class _GlyphPainter extends CustomPainter {
     final r = BodyGlyph.discRadius(kind, size.shortestSide);
     final surface = bodySurface(kind, subType, body);
     final starColour = kind == BodyKind.star ? surface.color : null;
-    final halo = projected
+    final halo = projected && hasAtmosphere
         ? r + math.min(7.0, r * .43)
-        : BodyGlyph._atmosphereRadius(size.shortestSide);
+        : BodyGlyph._limb(r, hasAtmosphere);
     final externalDisc = decorationsOnly && !projected;
     if (externalDisc) {
       canvas.save();
@@ -591,7 +606,7 @@ class _GlyphPainter extends CustomPainter {
     if (!hasSurfaceFacilities) return;
     // Three vertical bars rooted in the arc, just left of twelve o'clock.
     paint.strokeWidth = math.min(inner * .085, 2.0);
-    for (final (x, height) in const [(-.55, .28), (-.4, .45), (-.25, .21)]) {
+    for (final (x, height) in _facilityBars) {
       final base = center + Offset(x, -math.sqrt(1 - x * x)) * inner;
       canvas.drawLine(
         base.translate(0, -stroke * .25),

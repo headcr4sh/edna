@@ -23,6 +23,7 @@ import 'package:edna/system_map/system_station.dart';
 import 'package:edna/theme/edna_theme.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -2695,6 +2696,15 @@ void main() {
       },
     );
 
+    // The test font's square letters alone exceed the entire viewport.
+    Future<void> loadDiagramFont(WidgetTester tester) async {
+      await tester.runAsync(
+        () => (FontLoader(
+          EdnaTheme.bodyFontFamily,
+        )..addFont(rootBundle.load('assets/fonts/Sintony-Regular.ttf'))).load(),
+      );
+    }
+
     testWidgets(
       'the orbital tree fits the viewport and keeps axes aligned during zoom and pan',
       (tester) async {
@@ -2756,6 +2766,7 @@ void main() {
             ),
           ],
         );
+        await loadDiagramFont(tester);
         await show(tester, survey, size: const Size(920, 640), map: map);
         Finder body(final String kind, final int id) =>
             find.byKey(ValueKey('orbit-body-$kind-$id'));
@@ -2802,6 +2813,17 @@ void main() {
           findsNothing,
         );
         final label = find.descendant(of: target, matching: find.text('A 1'));
+        final smallWidth = tester.getRect(label).width;
+        expect(smallWidth, greaterThan(0));
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            kind: PointerDeviceKind.mouse,
+            position: axis('planet', 101),
+            scrollDelta: const Offset(0, -1500),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(label).width, greaterThan(smallWidth));
         expect(tester.widget<Text>(label).style!.color, EdnaTheme.ok);
         final dimmed = find.descendant(
           of: body('planet', 102),
@@ -2820,24 +2842,25 @@ void main() {
           ),
           findsNothing,
         );
-        final radius = BodyGlyph.discRadius(
-          BodyKind.planet,
-          tester.getSize(glyph('planet', 101)).width,
-        );
-        final text = tester.renderObject<RenderBox>(label);
-        final baseline = text.getDryBaseline(
-          text.constraints,
-          TextBaseline.alphabetic,
-        )!;
-        final top = text.localToGlobal(
-          Offset(0, baseline - EdnaTheme.fontSmall * .73),
-        );
-        final atmosphere = radius * 1.43;
-        final padding =
-            BodyBrackets.paddingFor(2 * atmosphere, clearance: true) / 2;
+        // A 1 connects left to the star, up to its binary partner and
+        // down to its moon. Only the right side is free for its label.
         expect(
-          top.dy - axis('planet', 101).dy,
-          closeTo((atmosphere + 3 * padding) * scale, .1),
+          tester.getTopLeft(label).dx,
+          greaterThan(
+            axis('planet', 101).dx +
+                BodyGlyph.discRadius(
+                  BodyKind.planet,
+                  tester.getRect(glyph('planet', 101)).width,
+                ),
+          ),
+        );
+        expect(
+          tester.getCenter(label).dy,
+          closeTo(axis('planet', 101).dy, .01),
+        );
+        expect(
+          tester.getTopRight(label).dx,
+          lessThan(tester.getTopLeft(glyph('planet', 102)).dx),
         );
         await tester.tap(target);
         await tester.pump(const Duration(milliseconds: 350));
@@ -2860,6 +2883,9 @@ void main() {
         await tester.tap(find.byTooltip('Close'));
         await tester.pumpAndSettle();
 
+        await tester.tap(find.byTooltip('Fit system'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(label).width, closeTo(smallWidth, .01));
         final start = tester.getCenter(diagram);
         final beforeZoom = axis('planet', 126) - axis('star', 1);
         await tester.sendEventToBinding(
@@ -2934,6 +2960,7 @@ void main() {
           ),
         ],
       );
+      await loadDiagramFont(tester);
       await show(tester, survey, size: const Size(920, 640), map: map);
       Finder body(final String kind, final int id) =>
           find.byKey(ValueKey('orbit-body-$kind-$id'));

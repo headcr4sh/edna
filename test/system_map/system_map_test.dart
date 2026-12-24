@@ -1200,55 +1200,54 @@ void main() {
           find.descendant(of: body(id), matching: find.byType(BodyGlyph));
       Offset center(final int id) =>
           plane.globalToLocal(tester.getCenter(glyph(id)));
-      double radius(final int id) => BodyGlyph.discRadius(
-        BodyKind.planet,
-        tester.getSize(glyph(id)).width,
-      );
       final before = center(1);
       final first = center(3);
       final second = center(4);
       final after = center(5);
       expect(first.dx - before.dx, lessThan(60));
       expect(after.dx - second.dx, greaterThan(second.dx - first.dx));
-      for (final (above, below, name) in [
-        (1, 11, '1'),
-        (11, 12, '1 a'),
-        (12, 13, '1 b'),
-      ]) {
-        final text = find.descendant(
-          of: body(above),
-          matching: find.text(name),
-        );
-        final label =
-            plane.globalToLocal(tester.getTopLeft(text)) & tester.getSize(text);
-        final ink = plane.globalToLocal(_labelInkTop(tester, text));
-        final atmosphere = radius(above) * 1.43;
-        final padding =
-            BodyBrackets.paddingFor(2 * atmosphere, clearance: true) / 2;
+      Rect caption(int id, String label) => tester.getRect(
+        find.descendant(of: body(id), matching: find.text(label)),
+      );
+      // The planet leads down to its moons. The intermediate moons have
+      // vertical connectors on both sides, the last has only one above it.
+      Rect disc(int id) => Rect.fromCircle(
+        center: tester.getCenter(glyph(id)),
+        radius: BodyGlyph.discRadius(
+          BodyKind.planet,
+          tester.getRect(glyph(id)).width,
+        ),
+      );
+      expect(caption(1, '1').bottom, lessThan(disc(1).top));
+      for (final (id, name) in [(11, '1 a'), (12, '1 b')]) {
+        expect(caption(id, name).right, lessThan(disc(id).left));
         expect(
-          ink.dy - center(above).dy,
-          closeTo(atmosphere + 3 * padding, 0.1),
-        );
-        expect(
-          center(below).dy - radius(below) - label.bottom,
-          closeTo(label.height / 2 + 2 * padding, 1),
+          caption(id, name).center.dy,
+          closeTo(tester.getCenter(glyph(id)).dy, .01),
         );
       }
+      expect(
+        caption(13, '1 c').top,
+        greaterThan(tester.getCenter(glyph(13)).dy),
+      );
       final lines = _orbitSegments(tester, diagram);
       final bracket = lines.singleWhere(
         (line) =>
             (line.left - first.dx).abs() < .001 &&
             (line.right - second.dx).abs() < .001,
       );
-      expect(bracket.height, 0);
+      // Both legs and the crossbar must form one stroked contour.
+      expect(bracket.bottomLeft, offsetMoreOrLessEquals(first, epsilon: .001));
+      expect(
+        bracket.bottomRight,
+        offsetMoreOrLessEquals(second, epsilon: .001),
+      );
       expect(bracket.top, lessThan(first.dy));
       expect(
         lines,
         containsAll(
           [
             Rect.fromPoints(before, first),
-            Rect.fromPoints(Offset(first.dx, bracket.top), first),
-            Rect.fromPoints(Offset(second.dx, bracket.top), second),
             Rect.fromPoints(second, after),
             Rect.fromPoints(before, center(11)),
             Rect.fromPoints(center(11), center(12)),
@@ -1332,11 +1331,8 @@ void main() {
 
       final lanes = <double>[];
       for (final line in _orbitSegments(tester, diagram)) {
-        if (vertical && line.width == 0 && line.height > 0) {
-          lanes.add(line.left);
-        }
-        if (!vertical && line.height == 0 && line.width > 0) {
-          lanes.add(line.top);
+        if (line.width > 0 && line.height > 0) {
+          lanes.add(vertical ? line.left : line.top);
         }
       }
       lanes.sort();
@@ -1453,7 +1449,7 @@ void main() {
             (line.left - positions[i].dx).abs() < .001 &&
             (line.right - positions[i + 1].dx).abs() < .001,
       );
-      expect(bracket.height, 0);
+      expect(bracket.bottom, closeTo(planet.dy, .001));
       expect(bracket.top, lessThan(planet.dy));
       expect(
         lines,
@@ -1467,7 +1463,7 @@ void main() {
     }
 
     final rails =
-        lines.where((line) => line.width == 0 && line.left < a.dx).toList()
+        lines.where((line) => line.height > 8 && line.left < a.dx).toList()
           ..sort((a, b) => a.left.compareTo(b.left));
     expect(rails, hasLength(2));
     final outer = rails.first;
@@ -1475,7 +1471,9 @@ void main() {
     expect(outer.top, closeTo(a.dy, 0.001));
     expect(outer.bottom, closeTo(inner.center.dy, 0.001));
     final cross = Offset(a.dx, planet.dy);
-    final diagonals = lines.where((line) => line.width > 0 && line.height > 0);
+    final diagonals = lines.where(
+      (line) => line.width == 8 && line.height == 8,
+    );
     expect(diagonals, hasLength(2));
     for (final diagonal in diagonals) {
       expect(diagonal.center, offsetMoreOrLessEquals(cross, epsilon: 0.001));
@@ -1809,9 +1807,8 @@ void main() {
       }
       final [atmosphereRadius, disc] = circles(1);
       expect(atmosphereRadius, closeTo(disc * BodyGlyph.atmosphereScale, .01));
-      // The same reference radius applies with or without a visible atmosphere
-      // and regardless of the landing arc.
-      for (final id in [1, 2, 5]) {
+      // A gas giant has atmospheric composition but no separate halo.
+      for (final id in [1, 2, 3, 4, 5]) {
         final body = find.byKey(ValueKey('orbit-body-planet-$id'));
         final glyph = find.descendant(
           of: body,
@@ -1819,13 +1816,15 @@ void main() {
         );
         final label = find.descendant(of: body, matching: find.text('$id'));
         final box = tester.renderObject<RenderBox>(glyph);
-        final top = box.globalToLocal(_labelInkTop(tester, label)).dy;
-        final padding =
-            BodyBrackets.paddingFor(2 * atmosphereRadius, clearance: true) / 2;
-        expect(
-          top - box.size.height / 2,
-          closeTo(atmosphereRadius + 3 * padding, .01),
+        final top = _labelInkTop(tester, label).dy;
+        final inner = circles(id).first + 1;
+        final outer = id == 1 || id == 5
+            ? inner + math.min(2.0, inner * .095)
+            : circles(id).first;
+        final limb = box.localToGlobal(
+          box.size.center(Offset.zero) + Offset(0, outer),
         );
+        expect(top - limb.dy, closeTo(3 * BodyBrackets.diagramStroke, .01));
       }
       for (final id in [1, 5]) {
         final calls = draw(id);
@@ -1842,18 +1841,18 @@ void main() {
           (call) => call.memberName == #drawCircle,
         );
         final center = outerDisc.positionalArguments[0] as Offset;
-        // Both landing arcs use the same radius even when no halo is painted.
+        final limb = id == 1 ? atmosphereRadius : disc;
         bool contains(final double degrees, final double distance) =>
             path.contains(
               center +
                   Offset.fromDirection(
                     degrees * math.pi / 180,
-                    atmosphereRadius + distance,
+                    limb + distance,
                   ),
             );
         expect(contains(215, 0.95), isFalse);
         expect(contains(215, 1.05), isTrue);
-        expect(contains(215, 2.8), isTrue);
+        expect(contains(215, 2.4), isTrue);
         for (final tip in [120.0, 310.0]) {
           expect(contains(tip, 1.05), isTrue);
           expect(contains(tip, 1.5), isFalse);
@@ -1895,7 +1894,11 @@ void main() {
     final size = tester.getRect(find.byType(BodyGlyph)).width;
     final radius = BodyGlyph.discRadius(BodyKind.planet, size);
     final stroke = _bracketStroke(tester, brackets);
-    expect(frame.width / 2 - radius * 1.43, closeTo(2 * stroke, .01));
+    final arc =
+        tester.getRect(find.byType(BodyGlyph)).width /
+        tester.getSize(find.byType(BodyGlyph)).width;
+    final outer = radius + arc * (1 + math.min(2.0, (radius / arc + 1) * .095));
+    expect(frame.width / 2 - outer, closeTo(2 * stroke, .01));
     final labelTop = _labelInkTop(tester, find.text('1')).dy;
     expect(labelTop - frame.bottom, closeTo(stroke, .01));
     final outline = find.byWidgetPredicate(
@@ -1903,10 +1906,7 @@ void main() {
           w is RichText &&
           w.text.style?.foreground?.style == PaintingStyle.stroke,
     );
-    expect(
-      tester.widget<RichText>(outline).text.style!.foreground!.color.toARGB32(),
-      SystemOrbits.background.toARGB32(),
-    );
+    expect(outline, findsNothing);
     expect(find.byKey(const ValueKey('orbit-body-details')), findsNothing);
     await mouse.moveTo(Offset.zero);
     await tester.pumpAndSettle();
